@@ -1,0 +1,32 @@
+Patch:  qlog-whole-records (was the Kotlin function patchQuicheQlogWholeRecords in
+        quic-quiche/build.gradle.kts)
+For:    quiche's qlog file is written through a BufWriter: a connection still open when its process
+        ends leaves the file cut off mid-record. A LineWriter puts every whole record on disk as it
+        is logged.
+Proof:  unknown (no test named in the old comments)
+Kind:   unknown
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Makes quiche write each qlog record to the file as it is logged. `quiche_conn_set_qlog_path` wraps the file in a `BufWriter`
+  (8 KiB), which empties only when full or when the connection is freed; a connection still open when its process ends (the
+  interop runner stops the server with live connections) left a qlog cut off mid-record, and the gate could not tell what we
+  did ("our qlog is truncated"). A `LineWriter` writes through every complete line, and a JSON-SEQ record ends in a newline, so
+  the file always holds whole records. Only builds with the qlog feature have the function; the one that ships has none.
+  Idempotent, fails loudly on drift.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -797,8 +797,9 @@ pub extern "C" fn quiche_conn_set_qlog_path(
+         .create_new(true)
+         .open(filename);
+ 
++    // socket-qlog-whole-records: a LineWriter, so every whole record is on disk when it is logged.
+     let writer = match file {
+-        Ok(f) => std::io::BufWriter::new(f),
++        Ok(f) => std::io::LineWriter::new(f),
+ 
+         Err(_) => return false,
+     };

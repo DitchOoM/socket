@@ -1,0 +1,182 @@
+Patch:  evicted-path-frames-requeued (was the Kotlin function patchQuicheEvictedPathFramesRequeued
+        in quic-quiche/build.gradle.kts)
+For:    Requeue the frames an evicted path still owed the peer onto the active path, so evicting a
+        path with data in flight cannot leave a permanent hole in a stream.
+Proof:  QuichePatchEvictedPathTests.streamDataInFlightOnAnEvictedPathIsStillDelivered
+Kind:   unknown
+
+Details (the Kotlin function's KDoc, as it was):
+
+  When quiche evicts a path from its table to make room for a new one, queue every frame that path still
+  owed the peer for retransmission on the active path, instead of dropping it with the path.
+
+  `make_room_for_new_path` evicts the first `unused()` path once the table holds `max_concurrent_paths`,
+  and `unused()` looks only at the path's designation and connection ID — upstream marks it `FIXME: we
+  should check that there is nothing in the sent queue`. The path goes with its `Recovery`, and with it
+  every packet still in flight and every frame already declared lost but not yet resent. Nothing else
+  holds those frames: STREAM data in them is never retransmitted (RFC 9000 §13.3 requires it until it is
+  acknowledged), and the peer's stream has a hole for the life of the connection.
+
+  A client reaches this whenever it migrates off a path holding unacknowledged data and probes again
+  before any ACK arrives: retiring the old path's connection ID (`retire-dcid-no-relink`) makes
+  it `unused()`, and `socket-orphan-path-loss` (`orphan-path-loss`) can only declare its
+  packets lost on an ACK, which a held uplink keeps away. Seen on the 2026-09-28 iPhone walk: 67 STREAM
+  frames lost this way, a 6 h stall. A server reaches it the same way after its peer migrates.
+
+  The edits: `RecoveryOps` gains `socket_take_outstanding_frames` (the frames of every packet neither
+  acknowledged nor declared lost, and every lost frame not yet resent) and `socket_requeue_lost_frames`,
+  in both recovery implementations; `make_room_for_new_path` returns the evicted path, and `insert_path`
+  moves its frames into the lost queue of the designated-active path (the new path when there is none),
+  which `send` drains for every path. PING, PATH_CHALLENGE and PATH_RESPONSE stay behind: each belongs to
+  the path it was sent on and none is retransmitted. A frame whose packet did arrive is sent again, which
+  the peer discards as a duplicate. Which paths are evicted, and when, is unchanged.
+
+  Reproduced by `QuichePatchEvictedPathTests.streamDataInFlightOnAnEvictedPathIsStillDelivered`. Marker-guarded
+  and loud: a re-run returns, a moved anchor throws.
+
+---
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -808,9 +808,11 @@ impl PathMap {
+     /// fails to do so, returns [`Done`].
+     ///
+     /// [`Done`]: enum.Error.html#variant.Done
+-    fn make_room_for_new_path(&mut self) -> Result<()> {
++    // socket-evicted-path-frames-requeued: returns the evicted path, so insert_path can
++    // requeue the frames it still owed the peer.
++    fn make_room_for_new_path(&mut self) -> Result<Option<Path>> {
+         if self.paths.len() < self.max_concurrent_paths {
+-            return Ok(());
++            return Ok(None);
+         }
+ 
+         let (pid_to_remove, _) = self
+@@ -825,7 +827,7 @@ impl PathMap {
+ 
+         self.notify_event(PathEvent::Closed(path.local_addr, path.peer_addr));
+ 
+-        Ok(())
++        Ok(Some(path))
+     }
+ 
+     /// Records the provided `Path` and returns its assigned identifier.
+@@ -839,7 +841,7 @@ impl PathMap {
+     ///
+     /// [`Done`]: enum.Error.html#variant.Done
+     pub fn insert_path(&mut self, path: Path, is_server: bool) -> Result<usize> {
+-        self.make_room_for_new_path()?;
++        let evicted = self.make_room_for_new_path()?;
+ 
+         let local_addr = path.local_addr;
+         let peer_addr = path.peer_addr;
+@@ -852,6 +854,36 @@ impl PathMap {
+             self.notify_event(PathEvent::New(local_addr, peer_addr));
+         }
+ 
++        // socket-evicted-path-frames-requeued: an evicted path's frames still owed to the peer are
++        // resent from the active path, not dropped with it.
++        if let Some(mut evicted) = evicted {
++            let heir = self
++                .paths
++                .iter()
++                .find(|(_, p)| p.socket_designated_active())
++                .map_or(pid, |(heir, _)| heir);
++            for &epoch in crate::packet::Epoch::epochs(
++                crate::packet::Epoch::Initial..=crate::packet::Epoch::Application,
++            ) {
++                let frames = evicted
++                    .recovery
++                    .socket_take_outstanding_frames(epoch)
++                    .into_iter()
++                    .filter(|f| {
++                        !matches!(
++                            f,
++                            crate::frame::Frame::Ping { .. } |
++                                crate::frame::Frame::PathChallenge { .. } |
++                                crate::frame::Frame::PathResponse { .. }
++                        )
++                    })
++                    .collect();
++                self.paths[heir]
++                    .recovery
++                    .socket_requeue_lost_frames(epoch, frames);
++            }
++        }
++
+         Ok(pid)
+     }
+ 
+diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/congestion/recovery.rs
+--- a/quiche/src/recovery/congestion/recovery.rs
++++ b/quiche/src/recovery/congestion/recovery.rs
+@@ -596,6 +596,24 @@ impl RecoveryOps for LegacyRecovery {
+         self.epochs[epoch].has_lost_frames()
+     }
+ 
++    // socket-evicted-path-frames-requeued
++    fn socket_take_outstanding_frames(&mut self, epoch: Epoch) -> Vec<frame::Frame> {
++        let e = &mut self.epochs[epoch];
++        let mut frames: Vec<frame::Frame> = e.lost_frames_ack.drain(..).collect();
++        frames.extend(e.lost_frames_pto.drain(..));
++        for p in e.sent_packets.iter_mut() {
++            if p.time_acked.is_none() && p.time_lost.is_none() {
++                frames.extend(p.frames.drain(..));
++            }
++        }
++        frames
++    }
++
++    // socket-evicted-path-frames-requeued
++    fn socket_requeue_lost_frames(&mut self, epoch: Epoch, frames: Vec<frame::Frame>) {
++        self.epochs[epoch].lost_frames_ack.extend(frames);
++    }
++
+     fn loss_probes(&self, epoch: Epoch) -> usize {
+         self.epochs[epoch].loss_probes
+     }
+diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/gcongestion/recovery.rs
+--- a/quiche/src/recovery/gcongestion/recovery.rs
++++ b/quiche/src/recovery/gcongestion/recovery.rs
+@@ -716,6 +716,24 @@ impl RecoveryOps for GRecovery {
+         self.epochs[epoch].has_lost_frames()
+     }
+ 
++    // socket-evicted-path-frames-requeued
++    fn socket_take_outstanding_frames(&mut self, epoch: packet::Epoch) -> Vec<frame::Frame> {
++        let e = &mut self.epochs[epoch];
++        let mut frames: Vec<frame::Frame> = e.lost_frames_ack.drain(..).collect();
++        frames.extend(e.lost_frames_pto.drain(..));
++        for p in e.sent_packets.iter_mut() {
++            if let SentStatus::Sent { frames: sent, .. } = &mut p.status {
++                frames.extend(sent.drain(..));
++            }
++        }
++        frames
++    }
++
++    // socket-evicted-path-frames-requeued
++    fn socket_requeue_lost_frames(&mut self, epoch: packet::Epoch, frames: Vec<frame::Frame>) {
++        self.epochs[epoch].lost_frames_ack.extend(frames);
++    }
++
+     fn loss_probes(&self, epoch: packet::Epoch) -> usize {
+         self.epochs[epoch].loss_probes
+     }
+diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
+--- a/quiche/src/recovery/mod.rs
++++ b/quiche/src/recovery/mod.rs
+@@ -200,6 +200,13 @@ pub trait RecoveryOps {
+ 
+     fn get_largest_acked_on_epoch(&self, epoch: packet::Epoch) -> Option<u64>;
+     fn has_lost_frames(&self, epoch: packet::Epoch) -> bool;
++
++    // socket-evicted-path-frames-requeued: every frame of a packet neither acknowledged nor declared lost, and every lost
++    // frame not yet resent, taken out of this recovery.
++    fn socket_take_outstanding_frames(&mut self, epoch: packet::Epoch) -> Vec<frame::Frame>;
++
++    // socket-evicted-path-frames-requeued: queue [frames] for retransmission as if this path had declared them lost.
++    fn socket_requeue_lost_frames(&mut self, epoch: packet::Epoch, frames: Vec<frame::Frame>);
+     fn loss_probes(&self, epoch: packet::Epoch) -> usize;
+     #[cfg(test)]
+     fn inc_loss_probes(&mut self, epoch: packet::Epoch);

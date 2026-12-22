@@ -1,0 +1,87 @@
+Patch:  key-update-sim-hooks (was the Kotlin function patchQuicheKeyUpdateSimHooks in
+        quic-quiche/build.gradle.kts)
+For:    The simulation library's key-update hooks (see patchQuicheKeyUpdate): the AEAD limits a test
+        sets for the process, so the limit paths run in a few packets, and a key update started
+        whether or not section 6.1 allows one yet, so a test can play a peer that updates twice.
+        Applied to a [QuicheFlavour.Sim] tree only, after patchQuicheKeyUpdate; compiled only under
+        `--cfg socket_sim`.
+Proof:  unknown (no test named in the old comments)
+Kind:   our need: simulation library only (never published)
+Used by: the simulation library (libquiche_sim) only
+
+Details (the Kotlin function's KDoc, as it was):
+
+  The simulation library's key-update hooks (see `key-update`): the AEAD limits a test sets for the
+  process, so the limit paths run in a few packets, and a key update started whether or not section 6.1 allows
+  one yet, so a test can play a peer that updates twice. Applied to a [QuicheFlavour.Sim] tree only, after
+  `key-update`; compiled only under `--cfg socket_sim`.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -2790,3 +2790,23 @@ pub extern "C" fn quiche_conn_initiate_key_update(conn: &mut Connection) -> bool
+ pub extern "C" fn quiche_conn_key_updates(conn: &Connection) -> u64 {
+     conn.socket_key_updates
+ }
++
++// socket-key-update-sim: the simulation library's key-update hooks. The limits are the process's.
++#[cfg(socket_sim)]
++#[no_mangle]
++pub extern "C" fn quiche_sim_set_aead_limits(confidentiality: u64, integrity: u64) {
++    crate::set_sim_aead_limits(Some((confidentiality, integrity)));
++}
++
++#[cfg(socket_sim)]
++#[no_mangle]
++pub extern "C" fn quiche_sim_clear_aead_limits() {
++    crate::set_sim_aead_limits(None);
++}
++
++// Starts a key update whether or not RFC 9001 section 6.1 allows one yet, so a test can play a peer that updates twice.
++#[cfg(socket_sim)]
++#[no_mangle]
++pub extern "C" fn quiche_sim_force_key_update(conn: &mut Connection) -> bool {
++    conn.socket_start_key_update(crate::now()).is_ok()
++}
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -10624,7 +10624,37 @@ const SOCKET_AEAD_LIMIT_REACHED: u64 = 0xf;
+ const SOCKET_KEY_UPDATE_AFTER: u64 = 1 << 22;
+ 
+ /// (confidentiality limit in packets, integrity limit in packets), RFC 9001 section 6.6 and appendix B.
++#[cfg(socket_sim)]
++static SOCKET_SIM_CONFIDENTIALITY: std::sync::atomic::AtomicU64 =
++    std::sync::atomic::AtomicU64::new(0);
++
++#[cfg(socket_sim)]
++static SOCKET_SIM_INTEGRITY: std::sync::atomic::AtomicU64 =
++    std::sync::atomic::AtomicU64::new(0);
++
++#[cfg(socket_sim)]
++pub(crate) fn set_sim_aead_limits(limits: Option<(u64, u64)>) {
++    let (confidentiality, integrity) = limits.unwrap_or((0, 0));
++
++    SOCKET_SIM_CONFIDENTIALITY
++        .store(confidentiality, std::sync::atomic::Ordering::Relaxed);
++    SOCKET_SIM_INTEGRITY.store(integrity, std::sync::atomic::Ordering::Relaxed);
++}
++
+ fn socket_aead_limits(alg: crypto::Algorithm) -> (u64, u64) {
++    #[cfg(socket_sim)]
++    {
++        let confidentiality =
++            SOCKET_SIM_CONFIDENTIALITY.load(std::sync::atomic::Ordering::Relaxed);
++
++        if confidentiality != 0 {
++            return (
++                confidentiality,
++                SOCKET_SIM_INTEGRITY.load(std::sync::atomic::Ordering::Relaxed),
++            );
++        }
++    }
++
+     match alg {
+         crypto::Algorithm::AES128_GCM | crypto::Algorithm::AES256_GCM =>
+             (1 << 23, 1 << 52),

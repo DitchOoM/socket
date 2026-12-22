@@ -1,0 +1,155 @@
+Patch:  probe-path-with-ffi (was the Kotlin function patchQuicheProbePathWithFfi in
+        quic-quiche/build.gradle.kts)
+For:    Export quiche_conn_probe_path_with: a probe that seeds a new path's RTT from the caller's
+        prior for its link and sends its PATH_CHALLENGE past the congestion window.
+Proof:  PathValidationPolicyTests; ProbePathWithTests
+Kind:   our need: adds a C export that quiche's C API lacks
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Export `quiche_conn_probe_path_with`: `quiche_conn_probe_path`, and two things about the path probed.
+
+  Its RTT estimate, while it has no sample, starts from `initial_rtt_ns` (zero keeps the configured one). quiche
+  creates a path with the connection's configured initial RTT, which the client set from the link it connected on: a
+  move from Wi-Fi to cellular probed the cellular path with a Wi-Fi round trip, and quiche forgot each challenge at
+  that path's PTO, before a cellular answer could come.
+
+  Its next packet is a probe the congestion window does not hold (RFC 9002 §6.2.4), as a PTO's is: the packet
+  carrying the PATH_CHALLENGE. quiche counts a challenge's packet in flight until the path's loss timer declares it
+  lost, and that timer backs off, so on a path that stayed dark the unanswered challenges filled the window and a
+  fresh challenge asked for waited out the backed-off timer, seconds, before it left.
+
+  Returns 0 and the destination id sequence number as `quiche_conn_probe_path` does, or a negative quiche error.
+  Reproduced by `PathValidationPolicyTests` (the rehome re-probe migrates within a round trip) and
+  `ProbePathWithTests`. Marker-guarded and loud in both directions: a re-run returns, a moved anchor throws, and an
+  upstream that exports the same throws.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -2651,3 +2651,20 @@ pub extern "C" fn quiche_conn_retire_path_dcid(
+         Err(e) => e.to_c() as c_int,
+     }
+ }
++
++// socket-probe-path-with: probe_path, with the new path's initial RTT and its challenge past the congestion window.
++#[no_mangle]
++pub extern "C" fn quiche_conn_probe_path_with(
++    conn: &mut Connection, local: &sockaddr, local_len: socklen_t,
++    peer: &sockaddr, peer_len: socklen_t, initial_rtt_ns: u64, seq: *mut u64,
++) -> c_int {
++    let local = std_addr_from_c(local, local_len);
++    let peer = std_addr_from_c(peer, peer_len);
++    match conn.socket_probe_path_with(local, peer, std::time::Duration::from_nanos(initial_rtt_ns)) {
++        Ok(v) => {
++            unsafe { *seq = v }
++            0
++        },
++        Err(e) => e.to_c() as c_int,
++    }
++}
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -7140,6 +7140,25 @@ impl<F: BufFactory> Connection<F> {
+         self.retire_dcid(seq)
+     }
+ 
++    /// socket-probe-path-with: `probe_path`; the path's RTT estimate, while it has no sample, starts from
++    /// `initial_rtt` (zero keeps the configured one), and its PATH_CHALLENGE leaves past the
++    /// congestion window.
++    pub fn socket_probe_path_with(
++        &mut self, local: SocketAddr, peer: SocketAddr, initial_rtt: Duration,
++    ) -> Result<u64> {
++        let seq = self.probe_path(local, peer)?;
++        let pid = self
++            .paths
++            .path_id_from_addrs(&(local, peer))
++            .ok_or(Error::InvalidState)?;
++        let path = self.paths.get_mut(pid)?;
++        if !initial_rtt.is_zero() {
++            path.recovery.socket_reseed_rtt(initial_rtt);
++        }
++        path.recovery.socket_probe_past_cwnd();
++        Ok(seq)
++    }
++
+     pub fn send_ack_eliciting(&mut self) -> Result<()> {
+         if self.is_closed() || self.is_draining() {
+             return Ok(());
+diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/congestion/recovery.rs
+--- a/quiche/src/recovery/congestion/recovery.rs
++++ b/quiche/src/recovery/congestion/recovery.rs
+@@ -875,6 +875,17 @@ impl RecoveryOps for LegacyRecovery {
+         matches!(self.socket_pto_ceiling, crate::recovery::SocketPtoCeiling::Held { .. })
+     }
+ 
++    // socket-probe-path-with: an RTT estimate with no sample starts from `initial_rtt`.
++    fn socket_reseed_rtt(&mut self, initial_rtt: Duration) {
++        self.rtt_stats.socket_reseed(initial_rtt);
++    }
++
++    // socket-probe-path-with: the next application packet is a probe the congestion window does not hold.
++    fn socket_probe_past_cwnd(&mut self) {
++        let epoch = &mut self.epochs[crate::packet::Epoch::Application];
++        epoch.loss_probes = epoch.loss_probes.max(1);
++    }
++
+     fn on_loss_detection_timeout(
+         &mut self, handshake_status: HandshakeStatus, now: Instant,
+         trace_id: &str,
+diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/gcongestion/recovery.rs
+--- a/quiche/src/recovery/gcongestion/recovery.rs
++++ b/quiche/src/recovery/gcongestion/recovery.rs
+@@ -1019,6 +1019,17 @@ impl RecoveryOps for GRecovery {
+         matches!(self.socket_pto_ceiling, crate::recovery::SocketPtoCeiling::Held { .. })
+     }
+ 
++    // socket-probe-path-with: an RTT estimate with no sample starts from `initial_rtt`.
++    fn socket_reseed_rtt(&mut self, initial_rtt: Duration) {
++        self.rtt_stats.socket_reseed(initial_rtt);
++    }
++
++    // socket-probe-path-with: the next application packet is a probe the congestion window does not hold.
++    fn socket_probe_past_cwnd(&mut self) {
++        let epoch = &mut self.epochs[crate::packet::Epoch::Application];
++        epoch.loss_probes = epoch.loss_probes.max(1);
++    }
++
+     fn on_loss_detection_timeout(
+         &mut self, handshake_status: HandshakeStatus, now: Instant,
+         trace_id: &str,
+diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
+--- a/quiche/src/recovery/mod.rs
++++ b/quiche/src/recovery/mod.rs
+@@ -306,6 +306,12 @@ pub trait RecoveryOps {
+     // socket-handshake-pto-ceiling-v3
+     fn socket_pto_ceiling_held(&self) -> bool;
+ 
++    // socket-probe-path-with: an RTT estimate with no sample starts from `initial_rtt`.
++    fn socket_reseed_rtt(&mut self, initial_rtt: Duration);
++
++    // socket-probe-path-with: the next application packet is a probe the congestion window does not hold.
++    fn socket_probe_past_cwnd(&mut self);
++
+     fn on_loss_detection_timeout(
+         &mut self, handshake_status: HandshakeStatus, now: Instant,
+         trace_id: &str,
+diff --git a/quiche/src/recovery/rtt.rs b/quiche/src/recovery/rtt.rs
+--- a/quiche/src/recovery/rtt.rs
++++ b/quiche/src/recovery/rtt.rs
+@@ -60,6 +60,13 @@ impl std::fmt::Debug for RttStats {
+ }
+ 
+ impl RttStats {
++    // socket-probe-path-with: an estimate with no sample starts again from `initial_rtt`.
++    pub(crate) fn socket_reseed(&mut self, initial_rtt: Duration) {
++        if !self.has_first_rtt_sample {
++            *self = RttStats::new(initial_rtt, self.max_ack_delay);
++        }
++    }
++
+     pub(crate) fn new(initial_rtt: Duration, max_ack_delay: Duration) -> Self {
+         RttStats {
+             latest_rtt: Duration::ZERO,

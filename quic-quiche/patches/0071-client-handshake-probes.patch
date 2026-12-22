@@ -1,0 +1,126 @@
+Patch:  client-handshake-probes (was the Kotlin function patchQuicheClientHandshakeProbes in
+        quic-quiche/build.gradle.kts)
+For:    A client whose handshake is unanswered sends two probes from its first PTO, and two
+        datagrams a PTO at most.
+Proof:  CoreRecordingReplayTests (names this patch)
+Kind:   unknown
+Order:  Applied after patchQuichePtoProbes.
+
+Details (the Kotlin function's KDoc, as it was):
+
+  A client whose handshake the server has not answered sends two probes from its first PTO, and never more than two
+  datagrams a PTO.
+
+  **Why.** quiche sends one probe on the first PTO, about a second in, and two on each after it. Most of the short
+  downloads that fail at 30 % loss are clients whose first packets were all lost (docs/perf-log.md).
+
+  The edits, in both recovery implementations:
+   - until the server acknowledges a Handshake or 1-RTT packet, or confirms the handshake, a PTO with handshake data to
+     re-send sends two probes. A probe with none, sent to let a server past its anti-amplification limit, is as it was.
+     A server never waits for that answer, so nothing of its changes.
+   - a Handshake PTO that re-sends 1-RTT data beside its probe (`handshake-probe-carries-app-data`) sends one
+     Handshake probe: the 1-RTT data has a datagram of its own, and RFC 9002 §6.2.4 allows two. It was three from the
+     second PTO.
+
+  The timeout and its backoff are unchanged, so against base a connect that is never answered sends one datagram more.
+  Reproduced by `PtoProbeTestSuite`.
+
+  **Idempotent and loud** (the `for-caller-clock` discipline).
+
+---
+diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/congestion/recovery.rs
+--- a/quiche/src/recovery/congestion/recovery.rs
++++ b/quiche/src/recovery/congestion/recovery.rs
+@@ -626,13 +626,17 @@ impl RecoveryOps for LegacyRecovery {
+     // socket-handshake-probe-carries-app-data
+     fn socket_requeue_oldest_unacked_data(&mut self, epoch: Epoch) {
+         let e = &mut self.epochs[epoch];
++        if !e.has_lost_frames() {
++            e.socket_probes.one(
++                socket_outstanding(&e.sent_packets),
++                &mut e.lost_frames_pto,
++            );
++        }
++        // socket-client-handshake-probes: one Handshake probe beside it, two datagrams in all (RFC 9002 §6.2.4).
+         if e.has_lost_frames() {
+-            return;
++            let probing = &mut self.epochs[crate::packet::Epoch::Handshake];
++            probing.loss_probes = probing.loss_probes.min(1);
+         }
+-        e.socket_probes.one(
+-            socket_outstanding(&e.sent_packets),
+-            &mut e.lost_frames_pto,
+-        );
+     }
+ 
+     // socket-evicted-path-frames-requeued
+@@ -987,7 +991,9 @@ impl RecoveryOps for LegacyRecovery {
+         // socket-pto-probes: skipped while frames queued by an earlier PTO wait to be sent. A PTO with stream data to
+         // re-send sends two probes from its first expiry (RFC 9002 §6.2.4).
+         if epoch.lost_frames_pto.is_empty() {
+-            let limit = if socket_application {
++            // socket-client-handshake-probes: and so does a client's PTO until the server answers its handshake.
++            let socket_unanswered = !handshake_status.peer_verified_address;
++            let limit = if socket_application || socket_unanswered {
+                 MAX_PTO_PROBES_COUNT
+             } else {
+                 epoch.loss_probes
+@@ -998,7 +1004,9 @@ impl RecoveryOps for LegacyRecovery {
+                 socket_outstanding(&epoch.sent_packets),
+                 &mut epoch.lost_frames_pto,
+             );
+-            if streams {
++            if streams ||
++                (socket_unanswered && !epoch.lost_frames_pto.is_empty())
++            {
+                 epoch.loss_probes = MAX_PTO_PROBES_COUNT;
+             }
+         }
+diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/gcongestion/recovery.rs
+--- a/quiche/src/recovery/gcongestion/recovery.rs
++++ b/quiche/src/recovery/gcongestion/recovery.rs
+@@ -751,13 +751,17 @@ impl RecoveryOps for GRecovery {
+     // socket-handshake-probe-carries-app-data
+     fn socket_requeue_oldest_unacked_data(&mut self, epoch: packet::Epoch) {
+         let e = &mut self.epochs[epoch];
++        if !e.has_lost_frames() {
++            e.socket_probes.one(
++                socket_outstanding(&e.sent_packets),
++                &mut e.lost_frames_pto,
++            );
++        }
++        // socket-client-handshake-probes: one Handshake probe beside it, two datagrams in all (RFC 9002 §6.2.4).
+         if e.has_lost_frames() {
+-            return;
++            let probing = &mut self.epochs[crate::packet::Epoch::Handshake];
++            probing.loss_probes = probing.loss_probes.min(1);
+         }
+-        e.socket_probes.one(
+-            socket_outstanding(&e.sent_packets),
+-            &mut e.lost_frames_pto,
+-        );
+     }
+ 
+     // socket-evicted-path-frames-requeued
+@@ -1137,7 +1141,9 @@ impl RecoveryOps for GRecovery {
+         // socket-pto-probes: skipped while frames queued by an earlier PTO wait to be sent. A PTO with stream data to
+         // re-send sends two probes from its first expiry (RFC 9002 §6.2.4).
+         if epoch.lost_frames_pto.is_empty() {
+-            let limit = if socket_application {
++            // socket-client-handshake-probes: and so does a client's PTO until the server answers its handshake.
++            let socket_unanswered = !handshake_status.peer_verified_address;
++            let limit = if socket_application || socket_unanswered {
+                 MAX_PTO_PROBES_COUNT
+             } else {
+                 epoch.loss_probes
+@@ -1148,7 +1154,9 @@ impl RecoveryOps for GRecovery {
+                 socket_outstanding(&epoch.sent_packets),
+                 &mut epoch.lost_frames_pto,
+             );
+-            if streams {
++            if streams ||
++                (socket_unanswered && !epoch.lost_frames_pto.is_empty())
++            {
+                 epoch.loss_probes = MAX_PTO_PROBES_COUNT;
+             }
+         }

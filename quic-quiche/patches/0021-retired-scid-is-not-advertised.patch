@@ -1,0 +1,64 @@
+Patch:  retired-scid-is-not-advertised (was the Kotlin function
+        patchQuicheRetiredScidIsNotAdvertised in quic-quiche/build.gradle.kts)
+For:    Never queue a NEW_CONNECTION_ID for a source id the peer has retired, so a lost
+        advertisement the peer answered with RETIRE_CONNECTION_ID cannot make every later send fail
+        with InvalidState (the interop runner's handshakeloss / handshakecorruption against quinn).
+Proof:  QuichePatchCidRetirementTests
+Kind:   unknown
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Make sure quiche never has a NEW_CONNECTION_ID queued for a source connection ID the peer has retired.
+
+  **The defect.** quiche keeps the sequence numbers of the source IDs it still has to advertise in a
+  queue (`ConnectionIdentifiers::advertise_new_scid_seqs`). Two things put a number there and neither
+  asks whether the ID still exists: issuing a new ID, and declaring lost a packet that carried a
+  NEW_CONNECTION_ID (`Frame::NewConnectionId` in the loss handler re-queues it). A RETIRE_CONNECTION_ID
+  from the peer removes the ID (`retire_scid`) but leaves its number in the queue. `send_single` then
+  builds the frame for the head of the queue with `get_new_connection_id_frame_for(seq)?`, which answers
+  `InvalidState` for a missing ID, and the `?` returns that out of `send()`. The head never leaves the
+  queue, so every later `quiche_conn_send` fails the same way: the connection sends nothing at all, not
+  even an ACK, while `recv()` keeps accepting the peer's packets, until the idle timer ends it.
+
+  **Seen in the quic-interop-runner** (`handshakeloss` and `handshakecorruption`, client against quinn,
+  run 41385368697): a packet carrying our NEW_CONNECTION_ID frames for IDs 1 to 3 was declared lost, and
+  quinn, which had received those IDs (that packet or another copy of its frames), retired them: in the `handshakeloss` trace the ACK that
+  declared the loss and the RETIRE_CONNECTION_ID frames arrived in the same packet, in the
+  `handshakecorruption` trace the retirement arrived 30 ms before the loss. Either way the client's qlog
+  has no `packet_sent` from then until `connection_closed` 30 s later, across a dozen ack-eliciting
+  packets from quinn.
+
+  quiche moves a lost packet's frames into the queue only when it next builds a packet, so the loss
+  writer is the one both traces hit: it re-queues only an ID that is still live. RFC 9000 §19.15/§19.16: a
+  retired ID is never used again, so advertising it again is pointless as well as fatal here.
+
+  A second edit, which took a retired ID's number out of the queue in `retire_scid`, is not carried: it
+  matters only when the frames stay queued because the congestion window left after a loss is narrower than
+  a NEW_CONNECTION_ID frame, and with the window cut as quiche cuts it, the narrowest a pair can stage is
+  532 bytes, so no test could ever go red without it.
+
+  Regression guards in `QuichePatchCidRetirementTests`: with this patch reverted alone these go red
+  (`quiche_conn_send` answering -6, InvalidState):
+  `theClientKeepsSendingAfterThePeerRetiresIdsItHadQueuedToAdvertiseAgain` (the `handshakeloss` order),
+  `theClientKeepsSendingWhenAPacketAdvertisingIdsThePeerAlreadyRetiredIsSentAgain` (the `handshakecorruption`
+  order) and `theClientKeepsSendingWhenThePeerRetiresIdsQueuedBehindAFullCongestionWindow`.
+  Upstream at the time of writing has the same code. Idempotent and loud in both directions (the
+  `for-caller-clock` discipline).
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -4325,7 +4325,11 @@ impl<F: BufFactory> Connection<F> {
+                     },
+ 
+                     frame::Frame::NewConnectionId { seq_num, .. } => {
+-                        self.ids.mark_advertise_new_scid_seq(seq_num, true);
++                        // socket-retired-scid-is-not-advertised: not for an id the peer has
++                        // already retired; see cid.rs retire_scid.
++                        if self.ids.get_scid(seq_num).is_ok() {
++                            self.ids.mark_advertise_new_scid_seq(seq_num, true);
++                        }
+                     },
+ 
+                     frame::Frame::RetireConnectionId { seq_num } => {

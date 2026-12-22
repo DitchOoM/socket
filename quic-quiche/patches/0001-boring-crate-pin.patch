@@ -1,0 +1,37 @@
+Patch:  boring-crate-pin (was the Kotlin function patchQuicheBoringCratePin in
+        quic-quiche/build.gradle.kts)
+For:    Applied to every consumer of this clone (idempotent). Only affects the
+        boringssl-boring-crate code path; external `ffi,qlog` builds are untouched.
+Proof:  unknown (no test named in the old comments)
+Kind:   our need: build
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Pin the `boring` / `boring-sys` crates quiche's workspace resolves to [version].
+
+  quiche accepts `boring` 4.19 through 5.x and ships no lockfile, so an unpinned build takes whatever
+  crates.io has newest. The boring crate is the BoringSSL of every self-contained libquiche (Apple,
+  Android, Windows, the Linux fallback), while the Linux external build links the canonical
+  boringssl-kmp bundle, which is boring-sys 4.22.0's BoringSSL. Pinning keeps every platform on that
+  one BoringSSL: the 5.x line changes TLS behaviour (post-quantum key shares by default, so a
+  ClientHello that spans several Initial packets) and would make the self-contained builds diverge
+  from Linux. Moving to 5.x is a move of the canonical bundle and this pin together.
+
+  Loud on drift: a manifest whose `boring` requirement is not the anchored one throws.
+
+---
+diff --git a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -55,8 +55,9 @@ assert_matches = { version = "1" }
+ #
+ # `boring-sys` uses `links = "boringssl"`, so only one major version
+ # can ever be in the dep graph at a time.
+-boring = { version = ">=4.19, <6" }
+-boring-sys = { version = ">=4.19, <6" }
++# socket-boring-crate-pin: every platform's BoringSSL is boring-sys 4.22.0's (the canonical Linux bundle's).
++boring = { version = "=4.22.0" }
++boring-sys = { version = "=4.22.0" }
+ buffer-pool = { version = "0.2.1", path = "./buffer-pool" }
+ bytes = { version = "1.11.1" }
+ clap = { version = "4" }

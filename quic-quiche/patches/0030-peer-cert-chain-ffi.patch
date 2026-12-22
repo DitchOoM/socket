@@ -1,0 +1,41 @@
+Patch:  peer-cert-chain-ffi (was the Kotlin function patchQuichePeerCertChainFfi in
+        quic-quiche/build.gradle.kts)
+For:    Export the peer's certificate chain (quiche's C API has only the leaf), for SecTrust on iOS
+        and ServerCertVerifier.
+Proof:  VendoredQuicheHeaderSyncTest (names this patch)
+Kind:   our need: adds a C export that quiche's C API lacks
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Export `quiche_conn_peer_cert_chain_at`: the peer's certificate chain, one DER certificate per index,
+  leaf first, as the peer sent it. quiche's Rust API has `Connection::peer_cert_chain`; its C API exports
+  only the leaf. Index-addressed, so a binding reads until the length comes back 0 and cannot disagree
+  with itself about the chain's length. The bytes are conn-owned, like the leaf's.
+
+  Marker-guarded and loud in both directions: a re-run returns, a moved anchor throws, and an upstream
+  that exports the chain itself throws, telling you to delete this patch.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -2554,3 +2554,19 @@ pub extern "C" fn quiche_conn_stream_data_unacknowledged(conn: &Connection) -> b
+ pub extern "C" fn quiche_conn_recv_gaps(conn: &Connection) -> u64 {
+     conn.socket_recv_gaps
+ }
++
++
++// socket-peer-cert-chain: the peer's certificate at `index` of its chain (0 = leaf), or out_len = 0 past the end.
++#[no_mangle]
++pub extern "C" fn quiche_conn_peer_cert_chain_at(
++    conn: &Connection, index: size_t, out: &mut *const u8, out_len: &mut size_t,
++) {
++    match conn.peer_cert_chain().and_then(|chain| chain.get(index).copied()) {
++        Some(cert) => {
++            *out = cert.as_ptr();
++            *out_len = cert.len();
++        },
++
++        None => *out_len = 0,
++    }
++}

@@ -1,0 +1,50 @@
+Patch:  ack-before-any-send-is-an-error (was the Kotlin function
+        patchQuicheAckBeforeAnySendIsAnError in quic-quiche/build.gradle.kts)
+For:    RFC 9000 conformance the h3spec rows pin (§7.4 malformed or invalid transport parameters
+        closed with TRANSPORT_PARAMETER_ERROR and told to the peer, §12.4 a cut-short frame is
+        FRAME_ENCODING_ERROR, §17.2/§17.3.1 reserved bits).rs and transport_params.rs text the
+        patches above leave alone. Each is idempotent and fails loudly on drift.
+Proof:  AckForUnsentPacketTests; AckForUnsentPacketTests (names this patch)
+Kind:   unknown
+Order:  Applied last: they edit lib.
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Patch quiche so an ACK frame is a PROTOCOL_VIOLATION also when this endpoint has sent nothing yet in that packet number
+  space (RFC 9000 §13.1: "An endpoint SHOULD treat receipt of an acknowledgment for a packet it did not send as a
+  connection error of type PROTOCOL_VIOLATION").
+
+  **The defect.** The check in `recv_single`'s ACK arm reads `largest_tx_pkt_num.is_some_and(|sent| sent < largest_acked)`.
+  A space in which nothing has been sent has `None`, so `is_some_and` is false and any ACK passes: the one acknowledgement
+  that is certainly for a packet never sent. It is reachable by an honest-looking peer on a clean path: a client puts its
+  first 1-RTT packet in the same datagram as its Finished, and a server sends nothing in 1-RTT until `send` runs after that
+  datagram, so the 1-RTT packet is read while the server's Application space is still empty. h3spec's "ACK for a packet never
+  sent" forges an ACK for packet 1000000 into every 1-RTT packet its client builds: when the first one is read before the
+  server's first 1-RTT send, it slips through, and the connection closes only when a later forged packet arrives after
+  the server has sent. `AckForUnsentPacketTests` reproduces the first packet being accepted (and the close one packet
+  later); that this order produced the one CI failure (run 50115681062) is inferred, not seen: the lane kept no server
+  evidence, so `run-h3spec.sh` now keeps one trace per connection.
+
+  **The fix.** `None` counts as "nothing sent", so the ACK is rejected with `InvalidAckRange`, which closes with
+  PROTOCOL_VIOLATION (the same error the arm returns today). One `Option` combinator changes; no cost per packet.
+
+  Regression guard, outliving this patch: `AckForUnsentPacketTests` and the "ACK for a packet never sent" h3spec row.
+  Idempotent and loud in both directions.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -9126,9 +9126,11 @@ impl<F: BufFactory> Connection<F> {
+                 );
+ 
+                 for (_, p) in self.paths.iter_mut() {
++                    // socket-ack-before-any-send: a space that has sent nothing has no largest packet number, and an ACK for it is for
++                    // a packet never sent too (RFC 9000 section 13.1).
+                     if self.pkt_num_spaces[epoch]
+                         .largest_tx_pkt_num
+-                        .is_some_and(|largest_sent| largest_sent < largest_acked)
++                        .map_or(true, |largest_sent| largest_sent < largest_acked)
+                     {
+                         // https://www.rfc-editor.org/rfc/rfc9000#section-13.1
+                         // An endpoint SHOULD treat receipt of an acknowledgment

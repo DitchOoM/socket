@@ -1,0 +1,86 @@
+# The quiche patches, in the order they are applied, one file per line.
+# Second column: the libraries a file is for (production, sim, diag; comma-separated); none means all three.
+# A sim/ variant has the context of the simulation tree, where an earlier sim-only patch added text beside it.
+0001-boring-crate-pin.patch
+0002-build-rs-for-boring-crate.patch
+0003-build-rs-for-unversioned-soname.patch
+0004-for-caller-clock.patch
+sim/0005-for-sim-entropy.patch  sim
+diag/0006-diag-soname.patch  diag
+0007-qlog-stub.patch
+0008-qlog-whole-records.patch
+0009-host-name-for-ip-literal.patch
+0010-pacing-time-on-apple.patch
+0011-pacing-time-on-windows.patch
+0012-transport-params-repr.patch
+0013-retire-dcid-no-relink.patch
+0014-orphan-path-loss.patch
+0015-evicted-path-frames-requeued.patch
+0016-server-releases-abandoned-paths.patch
+0017-server-releases-left-paths.patch
+0018-failed-path-revalidates.patch
+0019-lost-challenge-is-asked-again.patch
+0020-retired-cid-recv-is-drop.patch
+0021-retired-scid-is-not-advertised.patch
+0022-repeated-retirement-is-ignored.patch
+0023-retired-scid-still-received-on-a-held-path.patch
+0024-close-before-confirmation-also-in-one-rtt.patch
+0025-closing-sends-no-probes.patch
+0026-initial-padding-within-amplification-budget.patch
+0027-early-data-reason-ffi.patch  production,diag
+sim/0027-early-data-reason-ffi.patch  sim
+0028-stream-data-unacknowledged-ffi.patch
+0029-recv-gap-counter.patch
+0030-peer-cert-chain-ffi.patch
+0031-fin-is-sent-until-acknowledged.patch
+0032-stream-send-counts-ffi.patch
+0033-duplicate-data-fin-is-kept.patch
+0034-drained-stream-is-collected.patch
+0035-pto-waits-for-confirmation.patch
+0036-peer-key-update-read-before-confirmation.patch
+0037-handshake-probes-carry-crypto.patch
+0038-lost-flight-is-resent-whole.patch
+0039-probe-datagram-carries-handshake.patch
+0040-handshake-done-rides-every-probe.patch
+0041-early-one-rtt-is-buffered.patch
+0042-client-keeps-early-handshake-packets.patch
+0043-handshake-confirmed-ffi.patch
+0044-coalesced-packets-after-an-undecryptable-one.patch
+0045-pto-backoff-resets-on-key-discard.patch
+0046-handshake-probe-carries-app-data.patch
+0047-probe-app-data-in-its-own-datagram.patch
+0048-probe-now-ffi.patch
+0049-handshake-pto-ceiling.patch
+0050-one-rtt-ack-confirms.patch
+0051-client-pto-backoff-kept-until-address-validated.patch
+0052-validated-path-survives-probe-loss.patch
+0053-requeue-path-ffi.patch
+0054-retire-path-dcid-ffi.patch
+0055-probe-path-with-ffi.patch
+0056-probe-replaces-left-path.patch
+0057-transport-params-fit-their-buffer.patch
+0058-close-ignores-congestion-window.patch
+0059-new-token-ffi.patch
+0060-resumed-stream-limits-from-the-handshake.patch
+0061-rejected-early-data-is-dropped.patch
+0062-resumed-session-forgets-reset-token.patch
+0063-new-scid-checks-capacity-first.patch
+0064-own-ids-ffi.patch
+0065-pmtud-waits-for-bulk.patch
+0066-pmtud-probes-to-receive-ceiling.patch
+0067-peer-close-frame-type-ffi.patch
+0068-stateless-reset-on-every-used-id.patch
+0069-pto-probes.patch
+0070-first-pto-from-handshake.patch
+0071-client-handshake-probes.patch
+0072-malformed-transport-param-is-invalid.patch
+0073-transport-param-error-is-closed.patch
+0074-first-close-is-initial.patch
+0075-truncated-frame-is-frame-encoding-error.patch
+0076-reserved-bits-must-be-zero.patch
+0077-ack-before-any-send-is-an-error.patch
+0078-key-update.patch
+sim/0079-key-update-sim-hooks.patch  sim
+0080-path-choice.patch
+0081-path-state-ffi.patch  production,diag
+sim/0081-path-state-ffi.patch  sim

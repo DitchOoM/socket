@@ -1,0 +1,90 @@
+Patch:  pmtud-probes-to-receive-ceiling (was the Kotlin function
+        patchQuichePmtudProbesToReceiveCeiling in quic-quiche/build.gradle.kts)
+For:    A path's PMTU discovery probes up to what the endpoint advertises it receives, its
+        interface's ceiling, and never past what the peer advertises.rs edits it sits beside.
+Proof:  QuichePatchPmtudCeilingTests; QuichePatchPmtudCeilingTests (names this patch)
+Kind:   unknown
+Order:  Applied after patchQuichePmtudWaitsForBulk, whose pmtud.
+
+Details (the Kotlin function's KDoc, as it was):
+
+  A path's PMTU discovery probes up to the larger of the endpoint's advertised receive size (`max_udp_payload_size`) and
+  its send size, capped by what the peer advertises it receives; upstream probes up to the smaller of the two local
+  sizes and ignores the peer's.
+
+  **Why.** The core advertises its path's interface ceiling (8972 bytes on a 9000-byte MTU) as its receive size and
+  keeps its send size at the options' 1452. quiche sends that send size, unprobed, on every path it opens without
+  discovery (a migrated-to path, a server's view of a client that moved), so it must stay a size every path carries;
+  only the path that discovers may grow, and its first probe asks for the whole ceiling (the optimistic search of
+  pmtud.rs), so a jumbo path is found in one round trip. Capped by the peer's `max_udp_payload_size`: a probe the peer
+  drops by its own advertised limit only costs three lost probes and a longer search.
+
+  Two edits. path.rs `Path::new`: the probe ceiling is `max(receive, send)`, at most 16383 (quiche's own cap on a
+  datagram, `max_send_udp_payload_size()`). pmtud.rs: `cap_maximum_supported_mtu`, which lib.rs
+  `process_peer_transport_params` calls with the peer's size before it sizes the active path's recovery.
+
+  What is unchanged: a lost probe is still not congestion (recovery counts it apart), the search after a lost ceiling
+  probe is upstream's, and with equal receive and send sizes (every caller but the core's jumbo paths) the ceiling is
+  upstream's.
+
+  Regression guards: `QuichePatchPmtudCeilingTests`. Idempotent and loud on drift.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -8653,6 +8653,13 @@ impl<F: BufFactory> Connection<F> {
+ 
+         active_path.recovery.update_max_ack_delay(max_ack_delay);
+ 
++        // socket-pmtud-probes-to-receive-ceiling: no probe past what the peer receives.
++        if let Some(pmtud) = active_path.pmtud.as_mut() {
++            pmtud.cap_maximum_supported_mtu(
++                peer_params.max_udp_payload_size.try_into().unwrap_or(usize::MAX),
++            );
++        }
++
+         if active_path
+             .pmtud
+             .as_ref()
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -271,13 +271,14 @@ impl Path {
+ 
+         let pmtud = config.and_then(|c| {
+             if c.pmtud {
+-                let maximum_supported_mtu: usize = std::cmp::min(
+-                    // if the max_udp_payload_size doesn't fit into a usize, then
+-                    // max_send_udp_payload_size must be smaller so use that
++                // socket-pmtud-probes-to-receive-ceiling: up to what this endpoint receives,
++                // which may exceed what it sends unprobed.
++                let maximum_supported_mtu: usize = std::cmp::max(
+                     c.local_transport_params
+                         .max_udp_payload_size
+                         .try_into()
+-                        .unwrap_or(c.max_send_udp_payload_size),
++                        .unwrap_or(c.max_send_udp_payload_size)
++                        .min(16383),
+                     c.max_send_udp_payload_size,
+                 );
+                 Some(pmtud::Pmtud::new(maximum_supported_mtu, c.pmtud_max_probes))
+diff --git a/quiche/src/pmtud.rs b/quiche/src/pmtud.rs
+--- a/quiche/src/pmtud.rs
++++ b/quiche/src/pmtud.rs
+@@ -116,6 +116,15 @@ impl Pmtud {
+         self.probe_size = std::cmp::min(probe_size, self.maximum_supported_mtu);
+     }
+ 
++    /// socket-pmtud-probes-to-receive-ceiling: the peer receives no datagram larger than `cap`.
++    pub fn cap_maximum_supported_mtu(&mut self, cap: usize) {
++        let cap = std::cmp::max(cap, MIN_PLPMTU);
++        if cap < self.maximum_supported_mtu {
++            self.maximum_supported_mtu = cap;
++            self.probe_size = std::cmp::min(self.probe_size, cap);
++        }
++    }
++
+     /// Returns the PMTUD probe size.
+     pub fn get_probe_size(&self) -> usize {
+         self.probe_size

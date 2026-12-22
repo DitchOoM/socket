@@ -1,0 +1,97 @@
+Patch:  requeue-path-ffi (was the Kotlin function patchQuicheRequeuePathFfi in
+        quic-quiche/build.gradle.kts)
+For:    Export quiche_conn_requeue_path: a client that migrated away from a path whose socket is
+        gone resends what that path had in flight now, from the active path.
+Proof:  unknown (no test named in the old comments)
+Kind:   our need: adds a C export that quiche's C API lacks
+Order:  Applied after patchQuicheEvictedPathFramesRequeued, whose recovery methods it uses.
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Export `quiche_conn_requeue_path`: every frame a path still owes the peer (in packets neither acknowledged nor
+  declared lost, and lost frames not yet resent) is queued for retransmission on the active path, now.
+
+  A client that migrates because its local address went away has nothing left on the old path: its socket is closed.
+  quiche declares the old path's packets lost only by its own rules, by time against the largest acknowledged packet
+  when the active path changes, and by the first acknowledgement of a later packet afterwards: what the old path sent
+  after its last acknowledgement waits a round trip on the new path before it is resent. This hands it to the new path
+  at once. PING, PATH_CHALLENGE and PATH_RESPONSE stay behind, as in `evicted-path-frames-requeued`, whose
+  recovery methods this uses; the old path's packets stay counted in its own recovery, which no longer sends.
+
+  Returns the number of frames moved, or a negative quiche error: `InvalidState` for the active path or no path at
+  the 4-tuple. Marker-guarded and loud in both directions: a re-run returns, a moved anchor throws, and an upstream
+  that exports the same throws.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -2623,3 +2623,17 @@ pub extern "C" fn quiche_conn_set_handshake_pto_ceiling(
+ pub extern "C" fn quiche_conn_handshake_pto_ceiling_held(conn: &Connection) -> bool {
+     conn.socket_handshake_pto_ceiling_held()
+ }
++
++// socket-requeue-path: the path at local/peer carries nothing more; resend what it owes from the active path.
++#[no_mangle]
++pub extern "C" fn quiche_conn_requeue_path(
++    conn: &mut Connection, local: &sockaddr, local_len: socklen_t,
++    peer: &sockaddr, peer_len: socklen_t,
++) -> ssize_t {
++    let local = std_addr_from_c(local, local_len);
++    let peer = std_addr_from_c(peer, peer_len);
++    match conn.socket_requeue_path(local, peer) {
++        Ok(moved) => moved as ssize_t,
++        Err(e) => e.to_c(),
++    }
++}
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -7086,6 +7086,47 @@ impl<F: BufFactory> Connection<F> {
+             .unwrap_or(false)
+     }
+ 
++    /// socket-requeue-path: the path at `local`/`peer` will carry nothing more; what it still owes
++    /// the peer is resent from the active path. Returns how many frames moved.
++    pub fn socket_requeue_path(
++        &mut self, local: SocketAddr, peer: SocketAddr,
++    ) -> Result<usize> {
++        let pid = self
++            .paths
++            .path_id_from_addrs(&(local, peer))
++            .ok_or(Error::InvalidState)?;
++        let active = self.paths.get_active_path_id()?;
++        if pid == active {
++            return Err(Error::InvalidState);
++        }
++        let mut moved = 0;
++        for &epoch in packet::Epoch::epochs(
++            packet::Epoch::Initial..=packet::Epoch::Application,
++        ) {
++            let frames: Vec<frame::Frame> = self
++                .paths
++                .get_mut(pid)?
++                .recovery
++                .socket_take_outstanding_frames(epoch)
++                .into_iter()
++                .filter(|f| {
++                    !matches!(
++                        f,
++                        frame::Frame::Ping { .. } |
++                            frame::Frame::PathChallenge { .. } |
++                            frame::Frame::PathResponse { .. }
++                    )
++                })
++                .collect();
++            moved += frames.len();
++            self.paths
++                .get_mut(active)?
++                .recovery
++                .socket_requeue_lost_frames(epoch, frames);
++        }
++        Ok(moved)
++    }
++
+     pub fn send_ack_eliciting(&mut self) -> Result<()> {
+         if self.is_closed() || self.is_draining() {
+             return Ok(());

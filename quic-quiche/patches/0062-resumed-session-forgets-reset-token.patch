@@ -1,0 +1,37 @@
+Patch:  resumed-session-forgets-reset-token (was the Kotlin function
+        patchQuicheResumedSessionForgetsResetToken in quic-quiche/build.gradle.kts)
+For:    A resumed client forgets the ticket's stateless reset token (RFC 9000 §7.4.1), so a reset
+        for the ticket's connection does not end the new one.
+Proof:  unknown (no test named in the old comments)
+Kind:   unknown
+
+Details (the Kotlin function's KDoc, as it was):
+
+  A resumed client does not take the stateless reset token its ticket remembers. RFC 9000 §7.4.1: a client MUST NOT use
+  a remembered `stateless_reset_token`. quiche's `set_session` applies every parameter the ticket remembers, the token
+  among them, and until the new handshake's parameters replace it each datagram the client cannot open is compared with
+  it (`is_stateless_reset`): a reset its server sends for the first id of the connection the ticket came from, whose
+  late packets drew it, ends the new connection with no error recorded. Here the token is dropped before the
+  remembered parameters are applied. Marker-guarded, loud on drift.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -2491,12 +2491,15 @@ impl<F: BufFactory> Connection<F> {
+         let raw_params_len = b.get_u64()? as usize;
+         let raw_params_bytes = b.get_bytes(raw_params_len)?;
+ 
+-        let peer_params = TransportParams::decode(
++        let mut peer_params = TransportParams::decode(
+             raw_params_bytes.as_ref(),
+             self.is_server,
+             self.peer_transport_params_track_unknown,
+         )?;
+ 
++        // socket-resumed-session-forgets-reset-token: RFC 9000 §7.4.1, a remembered token is not used.
++        peer_params.stateless_reset_token = None;
++
+         self.process_peer_transport_params(peer_params)?;
+ 
+         Ok(())

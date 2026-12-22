@@ -1,0 +1,32 @@
+Patch:  handshake-confirmed-ffi (was the Kotlin function patchQuicheHandshakeConfirmedFfi in
+        quic-quiche/build.gradle.kts)
+For:    Export whether the handshake is CONFIRMED (RFC 9001 §4.1.2), which the C API lacks: a client
+        must not migrate before it (RFC 9000 §9), and is complete one round trip earlier.
+Proof:  VendoredQuicheHeaderSyncTest (names this patch)
+Kind:   our need: adds a C export that quiche's C API lacks
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Export `quiche_conn_is_handshake_confirmed`: whether the handshake is confirmed (RFC 9001 §4.1.2). A
+  server confirms when it completes; a client only when HANDSHAKE_DONE arrives, one round trip after it
+  completes. `quiche_conn_is_established` answers completion, and RFC 9000 §9 forbids initiating a
+  migration until confirmation, so the driver needs this fact and quiche's C API has no way to read it.
+
+  Marker-guarded and loud in both directions: a re-run returns, a moved anchor throws, and an upstream
+  that exports the fact itself throws, telling you to delete this patch.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -2577,3 +2577,10 @@ pub extern "C" fn quiche_conn_peer_cert_chain_at(
+ pub extern "C" fn quiche_conn_stream_send_count(conn: &Connection, stream_id: u64, which: u32) -> u64 {
+     conn.streams.socket_send_count(stream_id, which)
+ }
++
++
++// socket-handshake-confirmed: whether the handshake is confirmed (RFC 9001 §4.1.2), not merely complete.
++#[no_mangle]
++pub extern "C" fn quiche_conn_is_handshake_confirmed(conn: &Connection) -> bool {
++    conn.handshake_confirmed
++}

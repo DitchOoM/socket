@@ -1,0 +1,74 @@
+Patch:  path-state-ffi (was the Kotlin function patchQuichePathStateFfi in
+        quic-quiche/build.gradle.kts)
+For:    Export quiche_conn_path_state: a server keeps an address for each path quiche follows.
+Proof:  ServerPathsSprayedAddressesTests; ChangedAddressVirtualTests
+Kind:   our need: adds a C export that quiche's C API lacks
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Export `quiche_conn_path_state`: what quiche holds of the path at a local/peer address, for a server that keeps an address for each
+  path quiche follows and no more. `is_path_validated` tells neither a failed validation from one under way, nor a full path table.
+
+  Tested by `ServerPathsSprayedAddressesTests` and `ChangedAddressVirtualTests`. Marker-guarded and loud.
+
+Simulation variant: this file is the same change as ../0081-path-state-ffi.patch with the context of the simulation tree, where sim/0005-for-sim-entropy.patch (and sim/0079 for the later one)
+has already added text at the same place. The two files make the same edit.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -2810,3 +2810,14 @@ pub extern "C" fn quiche_sim_clear_aead_limits() {
+ pub extern "C" fn quiche_sim_force_key_update(conn: &mut Connection) -> bool {
+     conn.socket_start_key_update(crate::now()).is_ok()
+ }
++
++// socket-path-state: what is held of the path at local/peer.
++#[no_mangle]
++pub extern "C" fn quiche_conn_path_state(
++    conn: &Connection, local: &sockaddr, local_len: socklen_t,
++    peer: &sockaddr, peer_len: socklen_t,
++) -> c_int {
++    let local = std_addr_from_c(local, local_len);
++    let peer = std_addr_from_c(peer, peer_len);
++    conn.socket_path_state(local, peer) as c_int
++}
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -7366,6 +7366,11 @@ impl<F: BufFactory> Connection<F> {
+         Ok(())
+     }
+ 
++    /// socket-path-state: what is held of the path at `local`/`peer`, as quiche.h numbers it.
++    pub fn socket_path_state(&self, local: SocketAddr, peer: SocketAddr) -> i32 {
++        self.paths.socket_path_state(&(local, peer))
++    }
++
+     pub fn send_ack_eliciting(&mut self) -> Result<()> {
+         if self.is_closed() || self.is_draining() {
+             return Ok(());
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -885,6 +885,20 @@ impl PathMap {
+     /// [`Done`]: enum.Error.html#variant.Done
+     // socket-evicted-path-frames-requeued: returns the evicted path, so insert_path can
+     // requeue the frames it still owed the peer.
++    // socket-path-state
++    pub fn socket_path_state(&self, addrs: &(SocketAddr, SocketAddr)) -> i32 {
++        let Some(pid) = self.path_id_from_addrs(addrs) else {
++            let room = self.paths.len() < self.max_concurrent_paths ||
++                self.paths.iter().any(|(_, p)| p.unused());
++            return if room { 0 } else { 1 };
++        };
++        match self.paths[pid].state {
++            PathState::Failed => 2,
++            PathState::Validated => 4,
++            _ => 3,
++        }
++    }
++
+     fn make_room_for_new_path(&mut self) -> Result<Option<Path>> {
+         if self.paths.len() < self.max_concurrent_paths {
+             return Ok(None);

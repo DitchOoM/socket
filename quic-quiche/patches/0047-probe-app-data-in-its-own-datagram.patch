@@ -1,0 +1,89 @@
+Patch:  probe-app-data-in-its-own-datagram (was the Kotlin function
+        patchQuicheProbeAppDataInItsOwnDatagram in quic-quiche/build.gradle.kts)
+For:    The 1-RTT data a client's Handshake probe re-sends leaves in a datagram of its own, so a
+        confirmed peer that drops a datagram's undecryptable Handshake packet still reads it.
+Proof:  QuichePatchHandshakeTests.aHandshakeProbeCarriesTheRequestTheConfirmedServerNeverGot
+Kind:   unknown
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Send the 1-RTT data that `handshake-probe-carries-app-data` queues on a client's Handshake PTO in both
+  layouts: coalesced behind the Handshake probe, then again in a datagram of its own.
+
+  **Why two.** The peer of an unconfirmed client is in one of two states, and the client cannot tell which:
+   - It has not received the Finished (an amplification-limited server). The 1-RTT copy is of no use to it; the
+     Handshake probe is the datagram that matters, and the 1-RTT copy beside it costs nothing. Sent alone, the
+     probe is one datagram of a network that may drop every datagram of a given shape (quic-interop-runner
+     `handshakeloss`, our client against rama, run 48706083112: every Handshake-only probe was dropped, the
+     request's copy alone arrived, the client idled out).
+   - It has confirmed its handshake and dropped its Handshake keys. It cannot decrypt the Handshake packet, and
+     RFC 9000 §12.2 lets a receiver drop the rest of a datagram once one packet in it fails to process: stock
+     quiche logs "dropped invalid packet" and discards the whole datagram, request included (`handshakeloss`,
+     our client against the quiche server, run 43612995827). Only the copy in a datagram of its own reaches it.
+  RFC 9002 §6.2.4 has the probe coalesce other spaces' in-flight data, Handshake first and 1-RTT last (RFC 9000
+  §12.2), and allows two datagrams per PTO. `close-before-confirmation-also-in-one-rtt` sends its 1-RTT
+  CONNECTION_CLOSE copy alone for the second state's reason. Reproduced by
+  `QuichePatchHandshakeTests.aHandshakeProbeCarriesTheRequestTheConfirmedServerNeverGot` and
+  `aHandshakeProbeCoalescedWithTheRequestReachesAServerThatNeverGotTheFinished`.
+
+  The edit: `send_on_path` notes that a datagram's Handshake packet is the unconfirmed client's probe for queued
+  Application Data (the stock loop already ends the datagram after a probe of its own space), lets the 1-RTT
+  packet coalesce behind it, and queues the oldest unacknowledged 1-RTT data again once the datagram is built, so
+  the next `send` call writes it alone. A datagram that is not that probe is built as before.
+
+  **Idempotent and loud** (the `for-caller-clock` discipline).
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -4207,8 +4207,24 @@ impl<F: BufFactory> Connection<F> {
+             return Err(Error::Done);
+         }
+ 
++        // socket-probe-app-data-both-layouts: an unconfirmed client's Handshake probe leaves the 1-RTT data queued beside it in
++        // two layouts, coalesced behind the probe and then alone; see the patch's comment.
++        let mut socket_probe_app_data = false;
++
+         // Generate coalesced packets.
+         while left > 0 {
++            let socket_handshake_probe = !self.is_server &&
++                !self.handshake_confirmed &&
++                self.paths
++                    .get(send_pid)?
++                    .recovery
++                    .loss_probes(packet::Epoch::Handshake) >
++                    0 &&
++                self.paths
++                    .get(send_pid)?
++                    .recovery
++                    .has_lost_frames(packet::Epoch::Application);
++
+             let (ty, written) = match self.send_single(
+                 &mut out[done..done + left],
+                 send_pid,
+@@ -4232,6 +4248,10 @@ impl<F: BufFactory> Connection<F> {
+                 break;
+             }
+ 
++            if ty == Type::Handshake && socket_handshake_probe {
++                socket_probe_app_data = true;
++            }
++
+             match ty {
+                 Type::Initial => has_initial = true,
+ 
+@@ -4265,6 +4285,13 @@ impl<F: BufFactory> Connection<F> {
+             }
+         }
+ 
++        if socket_probe_app_data && !self.handshake_confirmed {
++            self.paths
++                .get_mut(send_pid)?
++                .recovery
++                .socket_requeue_oldest_unacked_data(packet::Epoch::Application);
++        }
++
+         if done == 0 {
+             self.last_tx_data = self.tx_data;
+ 

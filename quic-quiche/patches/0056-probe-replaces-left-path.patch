@@ -1,0 +1,78 @@
+Patch:  probe-replaces-left-path (was the Kotlin function patchQuicheProbeReplacesLeftPath in
+        quic-quiche/build.gradle.kts)
+For:    A client probe of a 4-tuple quiche holds a path the client left at forgets that path and
+        probes a new one, so a socket the OS hands a port the connection had before can be migrated
+        to.
+Proof:  CoreMoveBackVirtualTests
+Kind:   unknown
+Order:  Applied after patchQuicheProbePathWithFfi, whose function it edits.
+
+Details (the Kotlin function's KDoc, as it was):
+
+  A client probe of a 4-tuple quiche still holds a path for, one nothing uses any more (no destination id, not
+  active) or one validated before that is not the active path, forgets that path first and probes a new one there.
+
+  Quiche keeps every path a client left, its destination id retired, until it evicts one to make room. A socket the OS
+  hands a port an earlier socket of the connection had names such a path, and `probe_path` answered `InvalidState`
+  for it, as its id is gone, every time: the client could neither probe nor migrate there, and every datagram it wrote
+  was for a path no socket of its own held. Probing it again would not do either: a path validated before reports no
+  new `Validated` event. Forgetting it as `make_room_for_new_path` evicts one, without its `Closed` event, which would
+  name the 4-tuple the new path takes, makes the probe a new path's, validated afresh. What it still owed the peer is
+  resent from the active path first (`requeue-path-ffi`).
+
+  A left path is not always one nothing uses: a peer that challenges the path a client left (ngtcp2 does, after every
+  move) makes quiche answer on it, and refill it a spare id (`probing_required`). That path is validated and not
+  active, so a probe of it is no new path's: it goes out unpadded and reports no `Validated`, and the move times out
+  (interop run 47872271451, move 5 of 5 on the port move 2 had used). Such a path's id is retired, then it is forgotten.
+
+  Reproduced by `CoreMoveBackVirtualTests`. Applied after `probe-path-with-ffi`, whose function it edits.
+  Marker-guarded and loud: a re-run returns, a moved anchor throws.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -7146,6 +7146,16 @@ impl<F: BufFactory> Connection<F> {
+     pub fn socket_probe_path_with(
+         &mut self, local: SocketAddr, peer: SocketAddr, initial_rtt: Duration,
+     ) -> Result<u64> {
++        // socket-probe-replaces-left-path: a path the client left at this 4-tuple is forgotten, and a new one probed.
++        if self.paths.socket_left_at(&(local, peer)) {
++            self.socket_requeue_path(local, peer)?;
++            // The id a peer's late challenge gave the left path goes back to the peer, not into a path nothing holds.
++            match self.socket_retire_path_dcid(local, peer) {
++                Ok(()) | Err(Error::Done) => {},
++                Err(e) => return Err(e),
++            }
++            self.paths.socket_forget(&(local, peer));
++        }
+         let seq = self.probe_path(local, peer)?;
+         let pid = self
+             .paths
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -869,6 +869,23 @@ impl PathMap {
+         Ok(Some(path))
+     }
+ 
++    // socket-probe-replaces-left-path: whether `addrs` names a path the client left: nothing uses it (no destination id, not
++    // active), or it validated before and is not the active one (a peer's late challenge on a left path
++    // gave it a spare id again, so it is not unused, yet it can no longer be validated afresh).
++    pub(crate) fn socket_left_at(&self, addrs: &(SocketAddr, SocketAddr)) -> bool {
++        self.path_id_from_addrs(addrs).is_some_and(|pid| {
++            let path = &self.paths[pid];
++            path.unused() || (path.validated() && !path.socket_designated_active())
++        })
++    }
++
++    // socket-probe-replaces-left-path: forgets the path of `addrs`, as `make_room_for_new_path` evicts one, with no event.
++    pub(crate) fn socket_forget(&mut self, addrs: &(SocketAddr, SocketAddr)) {
++        if let Some(pid) = self.addrs_to_paths.remove(addrs) {
++            self.paths.remove(pid);
++        }
++    }
++
+     /// Records the provided `Path` and returns its assigned identifier.
+     ///
+     /// On success, this method takes care of creating a notification to the

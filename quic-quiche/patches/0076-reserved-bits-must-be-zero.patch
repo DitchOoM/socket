@@ -1,0 +1,51 @@
+Patch:  reserved-bits-must-be-zero (was the Kotlin function patchQuicheReservedBitsMustBeZero in
+        quic-quiche/build.gradle.kts)
+For:    RFC 9000 conformance the h3spec rows pin (§7.4 malformed or invalid transport parameters
+        closed with TRANSPORT_PARAMETER_ERROR and told to the peer, §12.4 a cut-short frame is
+        FRAME_ENCODING_ERROR, §17.2/§17.3.1 reserved bits).rs and transport_params.rs text the
+        patches above leave alone. Each is idempotent and fails loudly on drift.
+Proof:  unknown (no test named in the old comments)
+Kind:   unknown
+Order:  Applied last: they edit lib.
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Patch quiche so a packet whose reserved bits are not zero closes the connection with PROTOCOL_VIOLATION (RFC 9000 §17.2,
+  §17.3.1: "after removing both packet and header protection").
+
+  **The defect.** quiche never looks at the reserved bits (0x0c in a long header, 0x18 in a short one) of a packet it has
+  unprotected, so a peer that sets them is answered as if it had not.
+
+  **The fix.** `recv_single` keeps the first byte `decrypt_hdr` has written back (header protection removed) and, once
+  `decrypt_pkt` has authenticated the packet, closes with `InvalidPacket` (PROTOCOL_VIOLATION on the wire) if a reserved bit
+  is set. The check follows the AEAD, so a forged or corrupted packet is still dropped silently as before, never a way to
+  close a connection. Cost: one byte load, one mask and a never-taken branch a packet (see docs/perf-log.md for the A/B).
+
+  Regression guard, outliving this patch: the two reserved-bits h3spec transport rows. Idempotent and loud in both directions.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -3414,6 +3414,8 @@ impl<F: BufFactory> Connection<F> {
+         packet::decrypt_hdr(&mut b, &mut hdr, aead).map_err(|e| {
+             drop_pkt_on_err(e, self.recv_count, self.is_server, &self.trace_id)
+         })?;
++        // socket-reserved-bits-must-be-zero: the first byte with header protection removed.
++        let first_byte = b.buf()[0];
+ 
+         let pn = packet::decode_pkt_num(
+             self.pkt_num_spaces[epoch].largest_rx_pkt_num,
+@@ -3484,6 +3486,12 @@ impl<F: BufFactory> Connection<F> {
+         .map_err(|e| {
+             drop_pkt_on_err(e, self.recv_count, self.is_server, &self.trace_id)
+         })?;
++        // socket-reserved-bits-must-be-zero: reserved bits are zero in an authenticated packet (RFC 9000 sections 17.2, 17.3.1).
++        let reserved_bits = if hdr.ty == Type::Short { 0x18 } else { 0x0c };
++
++        if first_byte & reserved_bits != 0 {
++            return Err(Error::InvalidPacket);
++        }
+ 
+         if self.pkt_num_spaces[epoch].recv_pkt_num.contains(pn) {
+             trace!("{} ignored duplicate packet {}", self.trace_id, pn);

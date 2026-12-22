@@ -1,0 +1,30 @@
+Patch:  transport-params-fit-their-buffer (was the Kotlin function
+        patchQuicheTransportParamsFitTheirBuffer in quic-quiche/build.gradle.kts)
+For:    A server's transport parameters are encoded into a buffer that holds every parameter a
+        server can send, so a server that sends the retry and datagram parameters beside long ones
+        still accepts a connection.
+Proof:  unknown (no test named in the old comments)
+Kind:   fix of quiche (the old build also failed when upstream fixed the same spot)
+
+Details (the Kotlin function's KDoc, as it was):
+
+  `Handshake::set_quic_transport_params` encodes the local transport parameters into a 128-byte array and fails with
+  `BufferTooShort` when they do not fit, which makes `quiche_accept` answer NULL. A server answering a Retry sends the
+  original and retry source connection ids, its own id, a stateless reset token and every limit; with datagrams and a 30 s
+  idle timeout that is more than 128 bytes, so no connection that redeemed a Retry token could be accepted. The array
+  is 512 bytes, above the most the encoder can write.
+
+---
+diff --git a/quiche/src/tls/mod.rs b/quiche/src/tls/mod.rs
+--- a/quiche/src/tls/mod.rs
++++ b/quiche/src/tls/mod.rs
+@@ -490,7 +490,8 @@ impl Handshake {
+     pub fn set_quic_transport_params(
+         &mut self, params: &crate::TransportParams, is_server: bool,
+     ) -> Result<()> {
+-        let mut raw_params = [0; 128];
++        // socket-transport-params-fit-their-buffer: every parameter at its widest is about 250 bytes.
++        let mut raw_params = [0; 512];
+ 
+         let raw_params =
+             crate::TransportParams::encode(params, is_server, &mut raw_params)?;

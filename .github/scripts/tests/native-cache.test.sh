@@ -28,7 +28,7 @@ export JAVA_HOME="$jdk" GATE_NATIVE_CACHE_DIR="$tmp/cache"
 mkco() { # <dir>: the files quiche-native-inputs.sh reads, from the real tree
   mkdir -p "$1"
   (cd "$repo" && git ls-files .github/scripts/quiche-native-inputs.sh gradle/libs.versions.toml quic-quiche/build.gradle.kts settings.gradle.kts rust-toolchain.toml native-toolchains.properties gradle/native-toolchains.gradle.kts \
-      quic-quiche/cargo quic-quiche/src/jni quic-quiche/src/nativeInterop quic-quiche/src/qnetMain quic-quiche/libs/quiche/include quic-quiche-sim/src/jni \
+      quic-quiche/cargo quic-quiche/src/jni quic-quiche/src/nativeInterop quic-quiche/src/qnetMain quic-quiche/libs/quiche/include quic-quiche-sim/src/jni quic-quiche/patches \
     | tar -cf - -T -) | tar -xf - -C "$1"
 }
 key() { "$script" key "$1" 2>/dev/null; }
@@ -52,6 +52,7 @@ moves "Cargo.lock" quic-quiche/cargo/Cargo.lock '1s/$/ /'
 moves "the quiche pin" gradle/libs.versions.toml '/^quiche[[:space:]]*=/s/"\([^"]*\)"/"\1.1"/'
 moves "the quiche sha pin" gradle/libs.versions.toml '/^quicheSha256[[:space:]]*=/s/"\(.\)/"0\1/'
 moves "a native-inputs region" quic-quiche/build.gradle.kts '/\/\/ region quiche-native-inputs/{n;s/$/ /;}'
+moves "a quiche patch" "quic-quiche/patches/$(grep -v '^#' "$a/quic-quiche/patches/series" | head -1 | cut -d' ' -f1)" '$s/$/ /'
 moves "the boringssl plugin version" settings.gradle.kts '/boringsslPluginVersion/s/$/ /'
 moves "the quiche header" quic-quiche/libs/quiche/include/quiche.h '1s/$/ /'
 

@@ -1,0 +1,149 @@
+Patch:  fin-is-sent-until-acknowledged (was the Kotlin function
+        patchQuicheFinIsSentUntilAcknowledged in quic-quiche/build.gradle.kts)
+For:    Keep a stream's FIN queued until a frame carries it and owed until the peer acknowledges it,
+        so a FIN written behind a retransmission is still sent and a send side is not complete
+        before its FIN is delivered.
+Proof:  QuichePatchStreamTests.aFinWrittenWhileAnEarlierRangeAwaitsRetransmissionIsStillSent;
+        QuichePatchStreamTests.aFinLostBehindAcknowledgedDataIsSentAgain
+Kind:   unknown
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Keep a stream's FIN owed until the peer acknowledges it: queued for sending until a frame carries it,
+  queued again when that frame is lost, and the send side complete only once it is acknowledged.
+
+  quiche tracks a send side's data and leaves its FIN implicit, which loses the FIN two ways when it goes
+  out on its own (written after the data was sent):
+
+   - **Never sent.** `send` drops a stream from its flushable queue once `Stream::is_flushable` is false,
+     and that counts only data. A FIN written while the stream is queued for a retransmission of an
+     earlier range does not queue it again; the retransmission goes out without the FIN (it ends
+     mid-stream), the stream leaves the queue, and the FIN is never sent.
+   - **Counted as delivered.** `SendBuf::is_complete` is `acked == 0..fin_off`, and acknowledging a
+     zero-length FIN frame adds nothing to `acked`, so the send side reads complete as soon as its data
+     is acknowledged. quiche then collects the stream, and its unsent or lost FIN with it, and
+     `quiche_conn_stream_data_unacknowledged` (`stream-data-unacknowledged-ffi`) tells a
+     graceful close there is nothing left to wait for.
+
+  Either way the peer reads the whole stream and never its end. Reproduced by
+  `QuichePatchStreamTests.aFinWrittenWhileAnEarlierRangeAwaitsRetransmissionIsStillSent` and
+  `QuichePatchStreamTests.aFinLostBehindAcknowledgedDataIsSentAgain`.
+
+  The edits: `SendBuf` gains `socket_fin_sent` (set when `emit` puts the FIN on a frame, cleared when the
+  ACK handler's loss arm sees a frame carrying it lost) and `socket_fin_acked` (set when the ACK handler
+  sees a frame carrying it acknowledged); `reset` sets both, since a send side reset, stopped or shut down
+  owes no FIN. `Stream::is_flushable` is also true while the FIN is owed with no data before it, and
+  `is_complete` requires the acknowledgement. Marker-guarded and loud: a re-run returns, a moved anchor
+  throws.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -3626,7 +3626,7 @@ impl<F: BufFactory> Connection<F> {
+                         stream_id,
+                         offset,
+                         length,
+-                        ..
++                        fin,
+                     } => {
+                         // Emit qlog before checking if the stream still exists.
+                         // The client does need to ACK frames that were received
+@@ -3657,6 +3657,10 @@ impl<F: BufFactory> Connection<F> {
+                         };
+ 
+                         let dropped = stream.send.ack_and_drop(offset, length);
++                        // socket-fin-sent-until-acknowledged
++                        if fin {
++                            stream.send.socket_ack_fin();
++                        }
+                         let priority_key = Arc::clone(&stream.priority_key);
+ 
+                         // Only collect the stream if it is complete and not
+@@ -4282,6 +4286,10 @@ impl<F: BufFactory> Connection<F> {
+ 
+                         let retransmitted =
+                             stream.send.retransmit(offset, length);
++                        // socket-fin-sent-until-acknowledged
++                        if fin {
++                            stream.send.socket_fin_lost();
++                        }
+ 
+                         // If the stream is now flushable push it to the
+                         // flushable queue, but only if it wasn't already
+diff --git a/quiche/src/stream/mod.rs b/quiche/src/stream/mod.rs
+--- a/quiche/src/stream/mod.rs
++++ b/quiche/src/stream/mod.rs
+@@ -876,7 +876,9 @@ impl<F: BufFactory> Stream<F> {
+ 
+         !self.send.is_empty() &&
+             off_front < self.send.off_back() &&
+-            off_front < self.send.max_off()
++            off_front < self.send.max_off() ||
++            // socket-fin-sent-until-acknowledged
++            self.send.socket_fin_owed()
+     }
+ 
+     /// Returns true if the stream is complete.
+diff --git a/quiche/src/stream/send_buf.rs b/quiche/src/stream/send_buf.rs
+--- a/quiche/src/stream/send_buf.rs
++++ b/quiche/src/stream/send_buf.rs
+@@ -130,9 +130,30 @@ where
+ 
+     /// The error code received via STOP_SENDING.
+     error: Option<u64>,
++
++    // socket-fin-sent-until-acknowledged: a frame carrying the FIN was sent and not since declared lost.
++    socket_fin_sent: bool,
++
++    // socket-fin-sent-until-acknowledged: the peer acknowledged a frame carrying the FIN.
++    socket_fin_acked: bool,
+ }
+ 
+ impl<F: BufFactory> SendBuf<F> {
++    // socket-fin-sent-until-acknowledged: the peer acknowledged a frame that carried the FIN.
++    pub fn socket_ack_fin(&mut self) {
++        self.socket_fin_acked = true;
++    }
++
++    // socket-fin-sent-until-acknowledged: a frame that carried the FIN was declared lost.
++    pub fn socket_fin_lost(&mut self) {
++        self.socket_fin_sent = false;
++    }
++
++    // socket-fin-sent-until-acknowledged: the FIN is written, no data is waiting to go before it, and no frame carries it.
++    pub fn socket_fin_owed(&self) -> bool {
++        !self.socket_fin_sent && self.fin_off.is_some() && self.fin_off == Some(self.off_front())
++    }
++
+     // socket-stream-data-unacknowledged: whether the peer still owes an acknowledgement for data, or the FIN, this endpoint
+     // wrote. A send side the peer stopped, or this endpoint shut down, owes nothing.
+     pub fn socket_unacknowledged(&self) -> bool {
+@@ -308,6 +329,9 @@ impl<F: BufFactory> SendBuf<F> {
+         // themselves, and lets us avoid queueing empty buffers just so we can
+         // propagate the final size.
+         let fin = self.fin_off == Some(next_off);
++        if fin {
++            self.socket_fin_sent = true;
++        }
+ 
+         // Record the largest offset that has been sent so we can accurately
+         // report final_size
+@@ -452,6 +476,8 @@ impl<F: BufFactory> SendBuf<F> {
+         let unsent_len = self.off_back().saturating_sub(unsent_off);
+ 
+         self.fin_off = Some(unsent_off);
++        self.socket_fin_sent = true;
++        self.socket_fin_acked = true;
+ 
+         // Drop all buffered data.
+         self.data.clear();
+@@ -544,7 +570,7 @@ impl<F: BufFactory> SendBuf<F> {
+     /// has already acked all stream data up to that point.
+     pub fn is_complete(&self) -> bool {
+         if let Some(fin_off) = self.fin_off {
+-            if self.acked == (0..fin_off) {
++            if self.acked == (0..fin_off) && self.socket_fin_acked {
+                 return true;
+             }
+         }

@@ -1,0 +1,82 @@
+Patch:  resumed-stream-limits-from-the-handshake (was the Kotlin function
+        patchQuicheResumedStreamLimitsFromTheHandshake in quic-quiche/build.gradle.kts)
+For:    A resumed client takes the peer's stream limits from the handshake, not the larger of them
+        and the ticket's, unless its early data was accepted (RFC 9000 §7.4.1).
+Proof:  unknown (no test named in the old comments)
+Kind:   unknown
+
+Details (the Kotlin function's KDoc, as it was):
+
+  quiche applies the transport parameters a session ticket remembers when a client offers the ticket, then the server's
+  handshake parameters through `update_peer_max_streams_bidi/uni`, which keep the larger value: a client that resumed
+  with a ticket from a server that granted more streams opened more than the server it reached grants. RFC 9000 §7.4.1:
+  the remembered values serve 0-RTT only, the client uses the new ones when the server rejects 0-RTT, and a server that
+  accepts it must not reduce them, so with 0-RTT accepted the larger value is the new one. The other parameters quiche
+  applies from a ticket are assigned from the handshake's already: `initial_max_data`, the stream data limits (new
+  streams read `peer_transport_params`), `active_connection_id_limit` and `max_datagram_frame_size`.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -8531,6 +8531,24 @@ impl<F: BufFactory> Connection<F> {
+     }
+ 
+     fn encode_transport_params(&mut self) -> Result<()> {
++        if self.is_server {
++            // socket-resumed-stream-limits-from-the-handshake: the limits a client's 0-RTT relies on, in the early-data context.
++            let p = &self.local_transport_params;
++            let mut context = b"quiche".to_vec();
++            for v in [
++                p.initial_max_data,
++                p.initial_max_stream_data_bidi_local,
++                p.initial_max_stream_data_bidi_remote,
++                p.initial_max_stream_data_uni,
++                p.initial_max_streams_bidi,
++                p.initial_max_streams_uni,
++                p.active_conn_id_limit,
++                p.max_datagram_frame_size.map_or(0, |d| d + 1),
++            ] {
++                context.extend_from_slice(&v.to_be_bytes());
++            }
++            self.handshake.set_quic_early_data_context(&context)?;
++        }
+         self.handshake.set_quic_transport_params(
+             &self.local_transport_params,
+             self.is_server,
+@@ -8583,7 +8601,12 @@ impl<F: BufFactory> Connection<F> {
+             }
+         }
+ 
++        // socket-resumed-stream-limits-from-the-handshake: the handshake's stream limits replace a ticket's unless 0-RTT was accepted.
++        let socket_limits = (peer_params.initial_max_streams_bidi, peer_params.initial_max_streams_uni);
+         self.process_peer_transport_params(peer_params)?;
++        if self.handshake.early_data_reason() != SOCKET_EARLY_DATA_ACCEPTED {
++            self.streams.socket_set_peer_max_streams(socket_limits.0, socket_limits.1);
++        }
+ 
+         self.parsed_peer_transport_params = true;
+ 
+@@ -10380,3 +10403,6 @@ pub(crate) fn pin_monotonic_time_nanos(_nanos: u64) -> i32 {
+     0
+ }
+ // ---- end socket-caller-clock ----
++
++// socket-resumed-stream-limits-from-the-handshake: BoringSSL's `ssl_early_data_accepted`.
++const SOCKET_EARLY_DATA_ACCEPTED: u32 = 2;
+diff --git a/quiche/src/stream/mod.rs b/quiche/src/stream/mod.rs
+--- a/quiche/src/stream/mod.rs
++++ b/quiche/src/stream/mod.rs
+@@ -562,6 +562,12 @@ impl<F: BufFactory> StreamMap<F> {
+     }
+ 
+     /// Updates the peer's maximum unidirectional stream count limit.
++    // socket-resumed-stream-limits-from-the-handshake: the peer's stream limits as its handshake parameters state them.
++    pub fn socket_set_peer_max_streams(&mut self, bidi: u64, uni: u64) {
++        self.peer_max_streams_bidi = bidi;
++        self.peer_max_streams_uni = uni;
++    }
++
+     pub fn update_peer_max_streams_uni(&mut self, v: u64) {
+         self.peer_max_streams_uni = cmp::max(self.peer_max_streams_uni, v);
+     }

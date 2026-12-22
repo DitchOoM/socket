@@ -1,0 +1,1159 @@
+Patch:  for-caller-clock (was the Kotlin function patchQuicheForCallerClock in
+        quic-quiche/build.gradle.kts)
+For:    Make quiche's internal clock caller-drivable (RFC §6.1 caller-clock, P7). Simulation-only;
+        production keeps the real clock (nothing sets the thread-local).
+Proof:  unknown (no test named in the old comments)
+Kind:   our need: caller-driven clock for simulation
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Patch quiche's SOURCE so its internal clock is **caller-drivable** for deterministic simulation
+  (RFC_UNIFIED_NETWORK_TEST_HARNESS.md §6.1, phase P7). This retires the long-standing "quiche FFI is not
+  caller-clocked" cap: with it, a Tier-A QUIC sim can pin libquiche's loss/PTO/RTT/pacing/congestion clock
+  to virtual time and go bit-exact instead of "trace-prefix-exact ±1 datagram".
+
+  quiche reads the monotonic clock at **over a hundred `Instant::now()` sites across ~20 files** (leaf modules —
+  `minmax`, `delivery_rate`, the congestion controllers — read it directly, so a per-`Connection` field
+  can't reach them) plus **one** `pkt_space.largest_rx_pkt_time.elapsed()` (which is `Instant::now() -
+  self` under the hood). A per-field clock is therefore intractable; the tractable shape is a uniform
+  mechanical substitution to a crate-internal `crate::now()` that returns a **thread-local virtual
+  instant when the calling thread has set one, else the real `Instant::now()`**. quiche is single-threaded
+  per connection in our usage and the Kotlin driver pushes the virtual time in the same synchronous frame
+  as each connection call ([CallerClockQuicheApi]), so the thread-local is sound and **zero cost / zero
+  behaviour change in production** (nothing ever sets it → `now()` is a plain `Instant::now()`).
+
+  Four edits, all inside the git clone (like the two `build.rs` patches — a maintained source patch, not a
+  fork or a binary swap):
+   1. rewrite every `Instant::now()` (and the one `.elapsed()`) across the `quiche/src` Rust tree → `crate::now()`;
+   2. append the `crate::now()` machinery (thread-local + fixed anchor + set/clear) to `lib.rs`;
+   3. append the C FFI entries `quiche_set_virtual_time_nanos` / `quiche_clear_virtual_time` to `ffi.rs`;
+   4. declare those two in `quiche/include/quiche.h` so the K/N cinterop generates bindings for them.
+
+  **Idempotent and crash-safe.** Guarded by a `socket-caller-clock` marker in `lib.rs` that is written
+  **last**, so the marker is present only when all four edits succeeded; a partial run re-does the
+  (idempotent) rewrite and the individually-guarded appends. **Fails loudly on drift:** after the rewrite
+  it asserts no `Instant::now()`/`.elapsed()` remains (a quiche bump that adds a clock site, or changes the
+  `.elapsed()` expression, throws here instead of silently leaving a real-time read un-clocked).
+
+  That many sites across recovery internals is a wider blast radius than the two `build.rs` patches — it will
+  conflict more often on bumps, which is exactly why upstreaming a pluggable clock to Cloudflare is the
+  real long-term plan (RFC §6.1); this patch is what we carry until that lands.
+
+---
+diff --git a/quiche/include/quiche.h b/quiche/include/quiche.h
+--- a/quiche/include/quiche.h
++++ b/quiche/include/quiche.h
+@@ -1290,6 +1290,16 @@ void quiche_h3_conn_stats(const quiche_h3_conn *conn, quiche_h3_stats *out);
+ // Frees the HTTP/3 connection object.
+ void quiche_h3_conn_free(quiche_h3_conn *conn);
+ 
++// socket-caller-clock (RFC §6.1): pin/release this thread's virtual monotonic clock for
++// deterministic simulation. Simulation-only; unset in production.
++void quiche_set_virtual_time_nanos(uint64_t nanos);
++void quiche_clear_virtual_time(void);
++
++// socket-monotonic-pin: pin this thread's clock to a CLOCK_MONOTONIC reading in nanoseconds;
++// returns 1 when pinned, 0 where the platform's Instant is not that clock (nothing pinned).
++// Released by quiche_clear_virtual_time.
++int quiche_pin_monotonic_time_nanos(uint64_t nanos);
++
+ #if defined(__cplusplus)
+ }  // extern C
+ #endif
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -2456,3 +2456,24 @@ mod tests {
+         ) -> *mut c_char;
+     }
+ }
++
++
++// socket-caller-clock (RFC_UNIFIED_NETWORK_TEST_HARNESS.md §6.1): drive the per-thread virtual
++// clock read by crate::now(). Simulation-only; production never calls these.
++#[no_mangle]
++pub extern "C" fn quiche_set_virtual_time_nanos(nanos: u64) {
++    crate::set_virtual_time_nanos(nanos);
++}
++
++#[no_mangle]
++pub extern "C" fn quiche_clear_virtual_time() {
++    crate::clear_virtual_time();
++}
++
++// socket-monotonic-pin: production. Pins this thread's clock to `nanos` of the platform monotonic
++// clock, the instant a run-to-completion loop read once for its pass; 1 when pinned, 0 where an
++// Instant is not a monotonic timespec (Apple, Windows) and nothing was pinned.
++#[no_mangle]
++pub extern "C" fn quiche_pin_monotonic_time_nanos(nanos: u64) -> i32 {
++    crate::pin_monotonic_time_nanos(nanos)
++}
+diff --git a/quiche/src/flowcontrol.rs b/quiche/src/flowcontrol.rs
+--- a/quiche/src/flowcontrol.rs
++++ b/quiche/src/flowcontrol.rs
+@@ -186,7 +186,7 @@ mod tests {
+         let max_data_next = fc.max_data_next();
+         assert_eq!(fc.max_data_next(), consumed + 20);
+ 
+-        fc.update_max_data(Instant::now());
++        fc.update_max_data(crate::now());
+         assert_eq!(fc.max_data(), max_data_next);
+     }
+ 
+@@ -203,11 +203,11 @@ mod tests {
+         let max_data_next = fc.max_data_next();
+         assert_eq!(max_data_next, consumed + w);
+ 
+-        fc.update_max_data(Instant::now());
++        fc.update_max_data(crate::now());
+         assert_eq!(fc.max_data(), max_data_next);
+ 
+         // Window size should be doubled.
+-        fc.autotune_window(Instant::now(), Duration::from_millis(100));
++        fc.autotune_window(crate::now(), Duration::from_millis(100));
+ 
+         let w = w * 2;
+         let consumed_inc = 15;
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -2350,9 +2350,9 @@ impl<F: BufFactory> Connection<F> {
+ 
+         self.qlog.level = level;
+ 
+-        // Best effort to get Instant::now() and SystemTime::now() as closely
++        // Best effort to get crate::now() and SystemTime::now() as closely
+         // together as possible.
+-        let now = Instant::now();
++        let now = crate::now();
+         let now_wall_clock = std::time::SystemTime::now();
+         let common_fields = CommonFields {
+             reference_time: ReferenceTime::new_monotonic(Some(now_wall_clock)),
+@@ -2972,7 +2972,7 @@ impl<F: BufFactory> Connection<F> {
+     fn recv_single(
+         &mut self, buf: &mut [u8], info: &RecvInfo, recv_pid: Option<usize>,
+     ) -> Result<usize> {
+-        let now = Instant::now();
++        let now = crate::now();
+ 
+         if buf.is_empty() {
+             return Err(Error::Done);
+@@ -3987,7 +3987,7 @@ impl<F: BufFactory> Connection<F> {
+             return Err(Error::Done);
+         }
+ 
+-        let now = Instant::now();
++        let now = crate::now();
+ 
+         if self.local_error.is_none() {
+             self.do_handshake(now)?;
+@@ -4572,7 +4572,7 @@ impl<F: BufFactory> Connection<F> {
+             path.active()
+         {
+             #[cfg(not(feature = "fuzzing"))]
+-            let ack_delay = pkt_space.largest_rx_pkt_time.elapsed();
++            let ack_delay = crate::now().saturating_duration_since(pkt_space.largest_rx_pkt_time);
+ 
+             #[cfg(not(feature = "fuzzing"))]
+             let ack_delay = ack_delay.as_micros() as u64 /
+@@ -5900,7 +5900,7 @@ impl<F: BufFactory> Connection<F> {
+                 },
+             );
+ 
+-            let now = Instant::now();
++            let now = crate::now();
+             q.add_event_data_with_instant(ev_data, now).ok();
+         });
+ 
+@@ -6183,7 +6183,7 @@ impl<F: BufFactory> Connection<F> {
+                 },
+             );
+ 
+-            let now = Instant::now();
++            let now = crate::now();
+             q.add_event_data_with_instant(ev_data, now).ok();
+         });
+ 
+@@ -6342,7 +6342,7 @@ impl<F: BufFactory> Connection<F> {
+                         },
+                     );
+ 
+-                    q.add_event_data_with_instant(ev_data, Instant::now()).ok();
++                    q.add_event_data_with_instant(ev_data, crate::now()).ok();
+                 });
+ 
+                 // Update send capacity.
+@@ -7105,7 +7105,7 @@ impl<F: BufFactory> Connection<F> {
+     /// [`on_timeout()`]: struct.Connection.html#method.on_timeout
+     pub fn timeout(&self) -> Option<Duration> {
+         self.timeout_instant().map(|timeout| {
+-            let now = Instant::now();
++            let now = crate::now();
+ 
+             if timeout <= now {
+                 Duration::ZERO
+@@ -7119,7 +7119,7 @@ impl<F: BufFactory> Connection<F> {
+     ///
+     /// If no timeout has occurred it does nothing.
+     pub fn on_timeout(&mut self) {
+-        let now = Instant::now();
++        let now = crate::now();
+ 
+         if let Some(draining_timer) = self.draining_timer {
+             if draining_timer <= now {
+@@ -7334,7 +7334,7 @@ impl<F: BufFactory> Connection<F> {
+         };
+ 
+         // Change the active path.
+-        self.set_active_path(pid, Instant::now())?;
++        self.set_active_path(pid, crate::now())?;
+ 
+         Ok(dcid_seq)
+     }
+@@ -9610,3 +9610,59 @@ mod recovery;
+ mod stream;
+ mod tls;
+ mod transport_params;
++
++
++// ---- socket-caller-clock (RFC_UNIFIED_NETWORK_TEST_HARNESS.md §6.1) ----
++// Every internal `Instant::now()` was rewritten to `crate::now()`. In production nothing sets the
++// thread-local, so `now()` is a straight `Instant::now()` (one thread-local read; no behaviour
++// change). A deterministic-simulation harness pins the clock per-thread via the FFI in ffi.rs.
++thread_local! {
++    static SOCKET_VIRTUAL_NOW: std::cell::Cell<Option<std::time::Instant>> =
++        std::cell::Cell::new(None);
++}
++
++// A fixed per-process monotonic anchor. Injected virtual nanos are measured relative to it; quiche
++// only ever subtracts two `Instant`s, so the absolute anchor is irrelevant as long as it is stable.
++fn socket_clock_anchor() -> std::time::Instant {
++    static ANCHOR: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
++    *ANCHOR.get_or_init(socket_real_now)
++}
++
++// The one real clock read in the crate; the rewrite left this spelling untouched (appended after it ran).
++fn socket_real_now() -> std::time::Instant {
++    std::time::Instant::now()
++}
++
++/// The clock every rewritten call site reads: the calling thread's pinned virtual instant when set,
++/// else the real monotonic clock (production).
++pub(crate) fn now() -> std::time::Instant {
++    SOCKET_VIRTUAL_NOW.with(|c| c.get()).unwrap_or_else(socket_real_now)
++}
++
++/// Pin the calling thread's clock to `nanos` from the anchor (driven by the C FFI).
++pub(crate) fn set_virtual_time_nanos(nanos: u64) {
++    let t = socket_clock_anchor() + std::time::Duration::from_nanos(nanos);
++    SOCKET_VIRTUAL_NOW.with(|c| c.set(Some(t)));
++}
++
++/// Release the calling thread's pin, restoring the real clock.
++pub(crate) fn clear_virtual_time() {
++    SOCKET_VIRTUAL_NOW.with(|c| c.set(None));
++}
++
++/// Pin the calling thread's clock to `nanos` of CLOCK_MONOTONIC: an Instant here IS that timespec, as
++/// ffi.rs's std_time_to_c relies on too. 1 when pinned.
++#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
++pub(crate) fn pin_monotonic_time_nanos(nanos: u64) -> i32 {
++    const MONOTONIC_ZERO: std::time::Instant = unsafe { std::mem::transmute(std::time::UNIX_EPOCH) };
++    let t = MONOTONIC_ZERO + std::time::Duration::from_nanos(nanos);
++    SOCKET_VIRTUAL_NOW.with(|c| c.set(Some(t)));
++    1
++}
++
++/// Apple and Windows: an Instant is not a monotonic timespec, so nothing is pinned. 0.
++#[cfg(any(target_os = "macos", target_os = "ios", target_os = "windows"))]
++pub(crate) fn pin_monotonic_time_nanos(_nanos: u64) -> i32 {
++    0
++}
++// ---- end socket-caller-clock ----
+diff --git a/quiche/src/minmax.rs b/quiche/src/minmax.rs
+--- a/quiche/src/minmax.rs
++++ b/quiche/src/minmax.rs
+@@ -79,7 +79,7 @@ impl<T: PartialOrd + Copy> Minmax<T> {
+     pub fn new(val: T) -> Self {
+         Minmax {
+             estimate: [MinmaxSample {
+-                time: Instant::now(),
++                time: crate::now(),
+                 value: val,
+             }; 3],
+         }
+@@ -185,7 +185,7 @@ mod tests {
+     #[test]
+     fn reset_filter_rtt() {
+         let mut f = Minmax::new(Duration::ZERO);
+-        let now = Instant::now();
++        let now = crate::now();
+         let rtt = Duration::from_millis(50);
+ 
+         let rtt_min = f.reset(now, rtt);
+@@ -204,7 +204,7 @@ mod tests {
+     #[test]
+     fn reset_filter_bandwidth() {
+         let mut f = Minmax::new(0);
+-        let now = Instant::now();
++        let now = crate::now();
+         let bw = 2000;
+ 
+         let bw_min = f.reset(now, bw);
+@@ -226,7 +226,7 @@ mod tests {
+         let rtt_25 = Duration::from_millis(25);
+         let rtt_24 = Duration::from_millis(24);
+         let win = Duration::from_millis(500);
+-        let mut time = Instant::now();
++        let mut time = crate::now();
+ 
+         let mut rtt_min = f.reset(time, rtt_25);
+         assert_eq!(rtt_min, rtt_25);
+@@ -250,7 +250,7 @@ mod tests {
+         let bw_200 = 200;
+         let bw_500 = 500;
+         let win = Duration::from_millis(500);
+-        let mut time = Instant::now();
++        let mut time = crate::now();
+ 
+         let mut bw_min = f.reset(time, bw_500);
+         assert_eq!(bw_min, bw_500);
+@@ -274,7 +274,7 @@ mod tests {
+         let rtt_25 = Duration::from_millis(25);
+         let rtt_24 = Duration::from_millis(24);
+         let win = Duration::from_millis(500);
+-        let mut time = Instant::now();
++        let mut time = crate::now();
+ 
+         let mut rtt_max = f.reset(time, rtt_24);
+         assert_eq!(rtt_max, rtt_24);
+@@ -298,7 +298,7 @@ mod tests {
+         let bw_200 = 200;
+         let bw_500 = 500;
+         let win = Duration::from_millis(500);
+-        let mut time = Instant::now();
++        let mut time = crate::now();
+ 
+         let mut bw_max = f.reset(time, bw_200);
+         assert_eq!(bw_max, bw_200);
+@@ -324,7 +324,7 @@ mod tests {
+         let rtt_23 = Duration::from_millis(23);
+         let rtt_22 = Duration::from_millis(22);
+         let win = Duration::from_secs(1);
+-        let mut time = Instant::now();
++        let mut time = crate::now();
+ 
+         let mut rtt_min = f.reset(time, rtt_23);
+         assert_eq!(rtt_min, rtt_23);
+@@ -356,7 +356,7 @@ mod tests {
+         let bw_300 = 300;
+         let bw_200 = 200;
+         let win = Duration::from_secs(1);
+-        let mut time = Instant::now();
++        let mut time = crate::now();
+ 
+         let mut bw_min = f.reset(time, bw_300);
+         assert_eq!(bw_min, bw_300);
+@@ -388,7 +388,7 @@ mod tests {
+         let rtt_23 = Duration::from_millis(23);
+         let rtt_26 = Duration::from_millis(26);
+         let win = Duration::from_secs(1);
+-        let mut time = Instant::now();
++        let mut time = crate::now();
+ 
+         let mut rtt_max = f.reset(time, rtt_25);
+         assert_eq!(rtt_max, rtt_25);
+@@ -420,7 +420,7 @@ mod tests {
+         let bw_300 = 300;
+         let bw_600 = 600;
+         let win = Duration::from_secs(1);
+-        let mut time = Instant::now();
++        let mut time = crate::now();
+ 
+         let mut bw_max = f.reset(time, bw_500);
+         assert_eq!(bw_max, bw_500);
+diff --git a/quiche/src/packet.rs b/quiche/src/packet.rs
+--- a/quiche/src/packet.rs
++++ b/quiche/src/packet.rs
+@@ -888,7 +888,7 @@ impl PktNumSpace {
+     pub fn new() -> PktNumSpace {
+         PktNumSpace {
+             largest_rx_pkt_num: 0,
+-            largest_rx_pkt_time: Instant::now(),
++            largest_rx_pkt_time: crate::now(),
+             largest_rx_non_probing_pkt_num: 0,
+             largest_tx_pkt_num: None,
+             recv_pkt_need_ack: ranges::RangeSet::new(crate::MAX_ACK_RANGES),
+@@ -2201,7 +2201,7 @@ mod tests {
+ 
+     #[test]
+     fn track_largest_packet_sent() {
+-        let now = Instant::now();
++        let now = crate::now();
+         let mut pkt_space = PktNumSpace::new();
+ 
+         assert!(pkt_space.largest_tx_pkt_num.is_none());
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -1203,7 +1203,7 @@ mod tests {
+         path_mgr.get_mut(pid).unwrap().add_challenge_sent(
+             data,
+             MIN_CLIENT_INITIAL_LEN - 1,
+-            Instant::now(),
++            crate::now(),
+         );
+ 
+         assert!(!path_mgr.get_mut(pid).unwrap().validation_requested());
+@@ -1233,7 +1233,7 @@ mod tests {
+         path_mgr.get_mut(pid).unwrap().add_challenge_sent(
+             data,
+             MIN_CLIENT_INITIAL_LEN,
+-            Instant::now(),
++            crate::now(),
+         );
+ 
+         path_mgr.on_response_received(data).unwrap();
+@@ -1285,7 +1285,7 @@ mod tests {
+         client_path_mgr
+             .get_mut(client_pid)
+             .unwrap()
+-            .add_challenge_sent(data, MIN_CLIENT_INITIAL_LEN, Instant::now());
++            .add_challenge_sent(data, MIN_CLIENT_INITIAL_LEN, crate::now());
+ 
+         // Second probe.
+         let data_2 = rand::rand_u64().to_be_bytes();
+@@ -1293,7 +1293,7 @@ mod tests {
+         client_path_mgr
+             .get_mut(client_pid)
+             .unwrap()
+-            .add_challenge_sent(data_2, MIN_CLIENT_INITIAL_LEN, Instant::now());
++            .add_challenge_sent(data_2, MIN_CLIENT_INITIAL_LEN, crate::now());
+         assert_eq!(
+             client_path_mgr
+                 .get(client_pid)
+@@ -1369,7 +1369,7 @@ mod tests {
+         client_path_mgr
+             .get_mut(client_pid)
+             .unwrap()
+-            .add_challenge_sent(data, MIN_CLIENT_INITIAL_LEN, Instant::now());
++            .add_challenge_sent(data, MIN_CLIENT_INITIAL_LEN, crate::now());
+ 
+         // Second probe.
+         let data_2 = rand::rand_u64().to_be_bytes();
+@@ -1377,7 +1377,7 @@ mod tests {
+         client_path_mgr
+             .get_mut(client_pid)
+             .unwrap()
+-            .add_challenge_sent(data_2, MIN_CLIENT_INITIAL_LEN, Instant::now());
++            .add_challenge_sent(data_2, MIN_CLIENT_INITIAL_LEN, crate::now());
+         assert_eq!(
+             client_path_mgr
+                 .get(client_pid)
+@@ -1393,7 +1393,7 @@ mod tests {
+         client_path_mgr
+             .get_mut(client_pid)
+             .unwrap()
+-            .add_challenge_sent(data_3, MIN_CLIENT_INITIAL_LEN, Instant::now());
++            .add_challenge_sent(data_3, MIN_CLIENT_INITIAL_LEN, crate::now());
+         assert_eq!(
+             client_path_mgr
+                 .get(client_pid)
+@@ -1409,7 +1409,7 @@ mod tests {
+         client_path_mgr
+             .get_mut(client_pid)
+             .unwrap()
+-            .add_challenge_sent(data_4, MIN_CLIENT_INITIAL_LEN, Instant::now());
++            .add_challenge_sent(data_4, MIN_CLIENT_INITIAL_LEN, crate::now());
+         assert_eq!(
+             client_path_mgr
+                 .get(client_pid)
+diff --git a/quiche/src/recovery/bytes_in_flight.rs b/quiche/src/recovery/bytes_in_flight.rs
+--- a/quiche/src/recovery/bytes_in_flight.rs
++++ b/quiche/src/recovery/bytes_in_flight.rs
+@@ -109,7 +109,7 @@ mod tests {
+ 
+     #[test]
+     fn bytes_in_flight_basic() {
+-        let start = Instant::now();
++        let start = crate::now();
+ 
+         let mut bytes_in_flight: BytesInFlight = Default::default();
+         assert_eq!(bytes_in_flight.get(), 0);
+@@ -157,7 +157,7 @@ mod tests {
+ 
+     #[test]
+     fn bytes_in_flight_saturating_sub() {
+-        let start = Instant::now();
++        let start = crate::now();
+ 
+         let mut bytes_in_flight: BytesInFlight = Default::default();
+         bytes_in_flight.add(10, start);
+diff --git a/quiche/src/recovery/congestion/delivery_rate.rs b/quiche/src/recovery/congestion/delivery_rate.rs
+--- a/quiche/src/recovery/congestion/delivery_rate.rs
++++ b/quiche/src/recovery/congestion/delivery_rate.rs
+@@ -60,7 +60,7 @@ pub struct Rate {
+ 
+ impl Default for Rate {
+     fn default() -> Self {
+-        let now = Instant::now();
++        let now = crate::now();
+ 
+         Rate {
+             delivered: 0,
+@@ -262,7 +262,7 @@ mod tests {
+     fn sample_is_app_limited() {
+         let config = Config::new(0xbabababa).unwrap();
+         let mut r = LegacyRecovery::new(&config);
+-        let mut now = Instant::now();
++        let mut now = crate::now();
+         let mss = r.max_datagram_size();
+ 
+         // `Rate` is not app-limited before any activity.
+@@ -302,7 +302,7 @@ mod tests {
+         // Confirm that a rate sample is not generated when app-limited.
+         let config = Config::new(0xbabababa).unwrap();
+         let mut r = LegacyRecovery::new(&config);
+-        let mut now = Instant::now();
++        let mut now = crate::now();
+         let mss = r.max_datagram_size();
+ 
+         // `Rate` is not app-limited before any activity.
+@@ -376,7 +376,7 @@ mod tests {
+         let config = Config::new(0xbabababa).unwrap();
+         let mut r = LegacyRecovery::new(&config);
+ 
+-        let now = Instant::now();
++        let now = crate::now();
+         let mss = r.max_datagram_size();
+ 
+         // Send 2 packets.
+@@ -426,7 +426,7 @@ mod tests {
+         let config = Config::new(0xbabababa).unwrap();
+         let mut r = LegacyRecovery::new(&config);
+ 
+-        let now = Instant::now();
++        let now = crate::now();
+         let mss = r.max_datagram_size();
+ 
+         // Not App Limited prior to any activity
+diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/congestion/recovery.rs
+--- a/quiche/src/recovery/congestion/recovery.rs
++++ b/quiche/src/recovery/congestion/recovery.rs
+@@ -1172,7 +1172,7 @@ mod tests {
+             has_handshake_keys: true,
+             peer_verified_address: true,
+         };
+-        let now = Instant::now();
++        let now = crate::now();
+ 
+         let _ = r.pto_time_and_space(handshake_status, now);
+     }
+diff --git a/quiche/src/recovery/congestion/test_sender.rs b/quiche/src/recovery/congestion/test_sender.rs
+--- a/quiche/src/recovery/congestion/test_sender.rs
++++ b/quiche/src/recovery/congestion/test_sender.rs
+@@ -58,7 +58,7 @@ impl TestSender {
+             next_pkt: 0,
+             next_ack: 0,
+             bytes_in_flight: 0,
+-            time: Instant::now(),
++            time: crate::now(),
+             rtt_stats: RttStats::new(
+                 DEFAULT_INITIAL_RTT,
+                 Duration::from_micros(0),
+diff --git a/quiche/src/recovery/gcongestion/bbr/bandwidth_sampler.rs b/quiche/src/recovery/gcongestion/bbr/bandwidth_sampler.rs
+--- a/quiche/src/recovery/gcongestion/bbr/bandwidth_sampler.rs
++++ b/quiche/src/recovery/gcongestion/bbr/bandwidth_sampler.rs
+@@ -495,8 +495,8 @@ impl BandwidthSampler {
+             total_bytes_lost: 0,
+             total_bytes_neutered: 0,
+             total_bytes_sent_at_last_acked_packet: 0,
+-            last_acked_packet_sent_time: Instant::now(),
+-            last_acked_packet_ack_time: Instant::now(),
++            last_acked_packet_sent_time: crate::now(),
++            last_acked_packet_ack_time: crate::now(),
+             is_app_limited: true,
+             connection_state_map: ConnectionStateMap::default(),
+             max_ack_height_tracker: MaxAckHeightTracker::new(
+@@ -902,7 +902,7 @@ mod bandwidth_sampler_tests {
+                 sampler_app_limited_at_start: sampler.is_app_limited(),
+                 sampler,
+                 bytes_in_flight: 0,
+-                clock: Instant::now(),
++                clock: crate::now(),
+                 max_bandwidth: Bandwidth::zero(),
+                 est_bandwidth_upper_bound: Bandwidth::infinite(),
+                 round_trip_count: 0,
+@@ -1752,7 +1752,7 @@ mod max_ack_height_tracker_tests {
+                 MaxAckHeightTracker::new(10, overestimate_avoidance);
+             tracker.ack_aggregation_bandwidth_threshold = 1.8;
+             tracker.start_new_aggregation_epoch_after_full_round = true;
+-            let start = Instant::now();
++            let start = crate::now();
+             TestTracker {
+                 tracker,
+                 start,
+diff --git a/quiche/src/recovery/gcongestion/bbr2/mode.rs b/quiche/src/recovery/gcongestion/bbr2/mode.rs
+--- a/quiche/src/recovery/gcongestion/bbr2/mode.rs
++++ b/quiche/src/recovery/gcongestion/bbr2/mode.rs
+@@ -95,7 +95,7 @@ pub(super) struct Cycle {
+ 
+ impl Default for Cycle {
+     fn default() -> Self {
+-        let now = Instant::now();
++        let now = crate::now();
+ 
+         Cycle {
+             start_time: now,
+diff --git a/quiche/src/recovery/gcongestion/bbr2/network_model.rs b/quiche/src/recovery/gcongestion/bbr2/network_model.rs
+--- a/quiche/src/recovery/gcongestion/bbr2/network_model.rs
++++ b/quiche/src/recovery/gcongestion/bbr2/network_model.rs
+@@ -214,7 +214,7 @@ impl BBRv2NetworkModel {
+             },
+             min_rtt_filter: MinRttFilter {
+                 min_rtt: initial_rtt,
+-                min_rtt_timestamp: Instant::now(),
++                min_rtt_timestamp: crate::now(),
+             },
+             max_bandwidth_filter: MaxBandwidthFilter {
+                 max_bandwidth: [Bandwidth::zero(), Bandwidth::zero()],
+@@ -891,7 +891,7 @@ mod tests {
+     fn rtt_jump_detector_is_disabled_by_default() {
+         let params = &DEFAULT_PARAMS;
+         let mut model = BBRv2NetworkModel::new(params, RTT);
+-        let base = Instant::now();
++        let base = crate::now();
+ 
+         for pkt in 1..5 {
+             ack_with_rtt(&mut model, params, pkt, base, ms(pkt * 10), RTT);
+@@ -912,7 +912,7 @@ mod tests {
+     fn global_min_detector_can_be_enabled() {
+         let params = &rtt_jump_params(BbrRttJumpDetector::GlobalMin);
+         let mut model = BBRv2NetworkModel::new(params, RTT);
+-        let base = Instant::now();
++        let base = crate::now();
+ 
+         for pkt in 1..5 {
+             ack_with_rtt(&mut model, params, pkt, base, ms(pkt * 10), RTT);
+@@ -932,7 +932,7 @@ mod tests {
+     fn hmm_detector_can_be_enabled() {
+         let params = &rtt_jump_params(BbrRttJumpDetector::Hmm);
+         let mut model = BBRv2NetworkModel::new(params, RTT);
+-        let base = Instant::now();
++        let base = crate::now();
+ 
+         for pkt in 1..9u64 {
+             ack_with_rtt(&mut model, params, pkt, base, ms(pkt * 10), RTT);
+@@ -954,7 +954,7 @@ mod tests {
+     fn global_min_detector_sustained_step_becomes_persistent() {
+         let params = &rtt_jump_params(BbrRttJumpDetector::GlobalMin);
+         let mut model = BBRv2NetworkModel::new(params, RTT);
+-        let base = Instant::now();
++        let base = crate::now();
+ 
+         for pkt in 1..5 {
+             ack_with_rtt(&mut model, params, pkt, base, ms(pkt * 10), RTT);
+@@ -977,7 +977,7 @@ mod tests {
+     #[test]
+     fn global_min_detector_uses_strict_3x_threshold() {
+         let params = &rtt_jump_params(BbrRttJumpDetector::GlobalMin);
+-        let base = Instant::now();
++        let base = crate::now();
+ 
+         let mut at_edge = BBRv2NetworkModel::new(params, RTT);
+         ack_with_rtt(&mut at_edge, params, 1, base, ms(10), RTT);
+@@ -996,7 +996,7 @@ mod tests {
+     fn global_min_detector_tracks_downward_baseline() {
+         let params = &rtt_jump_params(BbrRttJumpDetector::GlobalMin);
+         let mut model = BBRv2NetworkModel::new(params, RTT);
+-        let base = Instant::now();
++        let base = crate::now();
+ 
+         ack_with_rtt(&mut model, params, 1, base, ms(100), ms(100));
+         ack_with_rtt(&mut model, params, 2, base, ms(200), ms(299));
+@@ -1014,7 +1014,7 @@ mod tests {
+     fn global_min_detector_ignores_startup_rtt_jump_until_full_bandwidth() {
+         let params = &rtt_jump_params(BbrRttJumpDetector::GlobalMin);
+         let mut model = BBRv2NetworkModel::new(params, RTT);
+-        let base = Instant::now();
++        let base = crate::now();
+ 
+         ack_with_rtt(&mut model, params, 1, base, ms(10), RTT);
+         ack_with_rtt(&mut model, params, 2, base, ms(20), RTT_JUMP);
+@@ -1037,7 +1037,7 @@ mod tests {
+     fn hmm_detector_ignores_startup_rtt_jump_until_full_bandwidth() {
+         let params = &rtt_jump_params(BbrRttJumpDetector::Hmm);
+         let mut model = BBRv2NetworkModel::new(params, RTT);
+-        let base = Instant::now();
++        let base = crate::now();
+ 
+         for pkt in 1..9u64 {
+             ack_with_rtt(&mut model, params, pkt, base, ms(pkt * 10), RTT);
+diff --git a/quiche/src/recovery/gcongestion/bbr2/probe_rtt.rs b/quiche/src/recovery/gcongestion/bbr2/probe_rtt.rs
+--- a/quiche/src/recovery/gcongestion/bbr2/probe_rtt.rs
++++ b/quiche/src/recovery/gcongestion/bbr2/probe_rtt.rs
+@@ -168,7 +168,7 @@ mod tests {
+ 
+         let model = BBRv2NetworkModel::new(params, Duration::from_millis(333));
+         let mut probe_rtt = ProbeRTT::new(model, Cycle::default());
+-        probe_rtt.enter(Instant::now(), None, params);
++        probe_rtt.enter(crate::now(), None, params);
+         assert_eq!(probe_rtt.model.pacing_gain(), 0.8);
+         assert_eq!(probe_rtt.model.cwnd_gain(), 0.5);
+     }
+diff --git a/quiche/src/recovery/gcongestion/bbr2/rtt_jump_detector/global_min_tests.rs b/quiche/src/recovery/gcongestion/bbr2/rtt_jump_detector/global_min_tests.rs
+--- a/quiche/src/recovery/gcongestion/bbr2/rtt_jump_detector/global_min_tests.rs
++++ b/quiche/src/recovery/gcongestion/bbr2/rtt_jump_detector/global_min_tests.rs
+@@ -63,7 +63,7 @@ fn global_min_detector() -> RttJumpDetector {
+ 
+ #[test]
+ fn global_min_detector_uses_strict_3x_threshold() {
+-    let base = Instant::now();
++    let base = crate::now();
+ 
+     let mut at_edge = global_min_detector();
+     sample(&mut at_edge, base, ms(10), RTT);
+@@ -78,7 +78,7 @@ fn global_min_detector_uses_strict_3x_threshold() {
+ 
+ #[test]
+ fn global_min_detector_clears_active_at_or_below_threshold() {
+-    let base = Instant::now();
++    let base = crate::now();
+ 
+     let mut at_edge = global_min_detector();
+     sample(&mut at_edge, base, ms(10), RTT);
+@@ -98,7 +98,7 @@ fn global_min_detector_clears_active_at_or_below_threshold() {
+ #[test]
+ fn global_min_detector_sustained_step_becomes_persistent() {
+     let mut detector = global_min_detector();
+-    let base = Instant::now();
++    let base = crate::now();
+ 
+     sample(&mut detector, base, ms(10), RTT);
+     sample(&mut detector, base, ms(20), RTT_JUMP);
+@@ -117,7 +117,7 @@ fn global_min_detector_sustained_step_becomes_persistent() {
+ #[test]
+ fn global_min_detector_clears_persistent_at_or_below_threshold() {
+     let mut detector = global_min_detector();
+-    let base = Instant::now();
++    let base = crate::now();
+ 
+     sample(&mut detector, base, ms(10), RTT);
+     sample(&mut detector, base, ms(20), RTT_JUMP);
+@@ -134,7 +134,7 @@ fn global_min_detector_clears_persistent_at_or_below_threshold() {
+ #[test]
+ fn global_min_detector_tracks_downward_baseline() {
+     let mut detector = global_min_detector();
+-    let base = Instant::now();
++    let base = crate::now();
+ 
+     sample(&mut detector, base, ms(100), ms(100));
+     sample(&mut detector, base, ms(200), ms(299));
+@@ -150,7 +150,7 @@ fn global_min_detector_tracks_downward_baseline() {
+ #[test]
+ fn global_min_detector_repeated_elevation_waits_for_dwell() {
+     let mut detector = global_min_detector();
+-    let base = Instant::now();
++    let base = crate::now();
+ 
+     sample(&mut detector, base, ms(10), RTT);
+     sample(&mut detector, base, ms(20), RTT_JUMP);
+@@ -165,7 +165,7 @@ fn global_min_detector_repeated_elevation_waits_for_dwell() {
+ #[test]
+ fn global_min_detector_ignores_jumps_before_full_bandwidth() {
+     let mut detector = global_min_detector();
+-    let base = Instant::now();
++    let base = crate::now();
+ 
+     sample_with_full_bandwidth(&mut detector, base, ms(10), RTT, false);
+     sample_with_full_bandwidth(&mut detector, base, ms(20), RTT_JUMP, false);
+@@ -191,7 +191,7 @@ fn global_min_detector_ignores_jumps_before_full_bandwidth() {
+ #[test]
+ fn global_min_detector_uses_baseline_scaled_dwell() {
+     let mut detector = global_min_detector();
+-    let base = Instant::now();
++    let base = crate::now();
+ 
+     sample(&mut detector, base, ms(10), HIGH_RTT);
+     sample(&mut detector, base, ms(20), HIGH_RTT_JUMP);
+@@ -208,7 +208,7 @@ fn global_min_detector_uses_baseline_scaled_dwell() {
+ #[test]
+ fn global_min_detector_handles_low_rtt_dwell() {
+     let mut detector = global_min_detector();
+-    let base = Instant::now();
++    let base = crate::now();
+     let jump = LOW_RTT.mul_f32(GLOBAL_MIN_JUMP_THRESHOLD) + ms(1);
+ 
+     sample(&mut detector, base, ms(10), LOW_RTT);
+diff --git a/quiche/src/recovery/gcongestion/bbr2/rtt_jump_detector/hmm_tests.rs b/quiche/src/recovery/gcongestion/bbr2/rtt_jump_detector/hmm_tests.rs
+--- a/quiche/src/recovery/gcongestion/bbr2/rtt_jump_detector/hmm_tests.rs
++++ b/quiche/src/recovery/gcongestion/bbr2/rtt_jump_detector/hmm_tests.rs
+@@ -103,7 +103,7 @@ fn detector_with_hmm(
+ #[test]
+ fn hmm_no_jump_on_stable_rtt() {
+     let mut detector = hmm_detector();
+-    let base = Instant::now();
++    let base = crate::now();
+ 
+     for pkt in 1..21u64 {
+         sample(&mut detector, base, ms(pkt * 10), RTT);
+@@ -118,7 +118,7 @@ fn hmm_no_jump_on_stable_rtt() {
+ #[test]
+ fn hmm_warmup_suppresses_cold_start_spike() {
+     let mut detector = hmm_detector();
+-    let base = Instant::now();
++    let base = crate::now();
+ 
+     // Models early self-queueing before the detector has enough normal
+     // samples to estimate the connection's operating elevation.
+@@ -133,7 +133,7 @@ fn hmm_warmup_suppresses_cold_start_spike() {
+ #[test]
+ fn hmm_single_spike_does_not_commit() {
+     let mut detector = hmm_detector();
+-    let base = Instant::now();
++    let base = crate::now();
+ 
+     hmm_build_baseline(&mut detector, 12, base, RTT);
+ 
+@@ -150,7 +150,7 @@ fn hmm_single_spike_does_not_commit() {
+ #[test]
+ fn hmm_sustained_step_becomes_persistent() {
+     let mut detector = hmm_detector();
+-    let base = Instant::now();
++    let base = crate::now();
+ 
+     hmm_build_baseline(&mut detector, 12, base, RTT);
+ 
+@@ -167,7 +167,7 @@ fn hmm_sustained_step_becomes_persistent() {
+ 
+ #[test]
+ fn hmm_persistent_requires_confirming_samples() {
+-    let base = Instant::now();
++    let base = crate::now();
+     let hmm = prewarmed_hmm_with_pending(
+         HmmEpisode::Active,
+         RTT,
+@@ -190,7 +190,7 @@ fn hmm_persistent_requires_confirming_samples() {
+ 
+ #[test]
+ fn hmm_persistent_requires_rtt_scaled_dwell() {
+-    let base = Instant::now();
++    let base = crate::now();
+     let hmm = prewarmed_hmm_with_pending(
+         HmmEpisode::Active,
+         HIGH_RTT,
+@@ -212,7 +212,7 @@ fn hmm_persistent_requires_rtt_scaled_dwell() {
+ 
+ #[test]
+ fn hmm_transient_high_rtt_waits_for_rtt_scaled_dwell() {
+-    let base = Instant::now();
++    let base = crate::now();
+     let mut early = prewarmed_hmm_with_pending(
+         HmmEpisode::Idle,
+         HIGH_RTT,
+@@ -242,7 +242,7 @@ fn hmm_transient_high_rtt_waits_for_rtt_scaled_dwell() {
+ 
+ #[test]
+ fn hmm_clear_high_rtt_waits_for_rtt_scaled_dwell() {
+-    let base = Instant::now();
++    let base = crate::now();
+     let mut detector = prewarmed_hmm_with_pending(
+         HmmEpisode::Persistent,
+         HIGH_RTT,
+@@ -262,7 +262,7 @@ fn hmm_clear_high_rtt_waits_for_rtt_scaled_dwell() {
+ 
+ #[test]
+ fn hmm_clear_rebases_dispersion_to_new_normal() {
+-    let base = Instant::now();
++    let base = crate::now();
+     let mut detector = prewarmed_hmm_with_pending(
+         HmmEpisode::Persistent,
+         RTT,
+@@ -292,7 +292,7 @@ fn hmm_low_rtt_still_respects_min_dwell() {
+ 
+ #[test]
+ fn hmm_reentering_persistent_same_episode_does_not_recount() {
+-    let base = Instant::now();
++    let base = crate::now();
+     let hmm = prewarmed_hmm_with_pending(
+         HmmEpisode::Active,
+         RTT,
+@@ -313,7 +313,7 @@ fn hmm_reentering_persistent_same_episode_does_not_recount() {
+ #[test]
+ fn hmm_clear_allows_later_jump_to_recount() {
+     let mut detector = hmm_detector();
+-    let base = Instant::now();
++    let base = crate::now();
+ 
+     hmm_build_baseline(&mut detector, 12, base, RTT);
+ 
+@@ -343,7 +343,7 @@ fn hmm_clear_allows_later_jump_to_recount() {
+ #[test]
+ fn hmm_sustained_plateau_does_not_clear() {
+     let mut detector = hmm_detector();
+-    let base = Instant::now();
++    let base = crate::now();
+ 
+     hmm_build_baseline(&mut detector, 12, base, RTT);
+ 
+@@ -367,7 +367,7 @@ fn hmm_sustained_plateau_does_not_clear() {
+ 
+ #[test]
+ fn hmm_self_calibration_absorbs_jump_within_link_noise() {
+-    let base = Instant::now();
++    let base = crate::now();
+ 
+     let mut quiet = hmm_detector();
+     hmm_build_baseline(&mut quiet, 8, base, RTT);
+@@ -396,7 +396,7 @@ fn hmm_self_calibration_absorbs_jump_within_link_noise() {
+ fn hmm_detection_is_scale_invariant() {
+     fn fires_for_base(base_rtt: Duration) -> bool {
+         let mut detector = hmm_detector();
+-        let base = Instant::now();
++        let base = crate::now();
+         hmm_build_baseline(&mut detector, 8, base, base_rtt);
+         let mut fired = false;
+         for pkt in 9..31u64 {
+@@ -413,7 +413,7 @@ fn hmm_detection_is_scale_invariant() {
+ #[test]
+ fn hmm_startup_grace_suppresses_commits() {
+     let mut detector = hmm_detector();
+-    let base = Instant::now();
++    let base = crate::now();
+ 
+     for pkt in 1..9u64 {
+         sample_with_full_bandwidth(&mut detector, base, ms(pkt * 10), RTT, false);
+@@ -449,7 +449,7 @@ fn hmm_startup_grace_suppresses_commits() {
+ #[test]
+ fn hmm_startup_resets_pending_transition_before_detection_resumes() {
+     let mut detector = hmm_detector();
+-    let base = Instant::now();
++    let base = crate::now();
+ 
+     for pkt in 1..9u64 {
+         sample_with_full_bandwidth(&mut detector, base, ms(pkt * 10), RTT, false);
+diff --git a/quiche/src/recovery/gcongestion/bbr2/rtt_jump_detector/mod.rs b/quiche/src/recovery/gcongestion/bbr2/rtt_jump_detector/mod.rs
+--- a/quiche/src/recovery/gcongestion/bbr2/rtt_jump_detector/mod.rs
++++ b/quiche/src/recovery/gcongestion/bbr2/rtt_jump_detector/mod.rs
+@@ -169,7 +169,7 @@ mod tests {
+     #[test]
+     fn disabled_detector_does_not_store_active_behavior() {
+         let mut detector = RttJumpDetector::new(BbrRttJumpDetector::Disabled);
+-        let base = Instant::now();
++        let base = crate::now();
+ 
+         for pkt in 1..20 {
+             sample(&mut detector, base, ms(pkt * 100), RTT_JUMP);
+diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/gcongestion/recovery.rs
+--- a/quiche/src/recovery/gcongestion/recovery.rs
++++ b/quiche/src/recovery/gcongestion/recovery.rs
+@@ -1380,7 +1380,7 @@ mod tests {
+             has_handshake_keys: true,
+             peer_verified_address: true,
+         };
+-        let now = Instant::now();
++        let now = crate::now();
+ 
+         let _ = r.pto_time_and_space(handshake_status, now);
+     }
+diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
+--- a/quiche/src/recovery/mod.rs
++++ b/quiche/src/recovery/mod.rs
+@@ -115,7 +115,7 @@ impl std::fmt::Debug for LossDetectionTimer {
+     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+         match self.time {
+             Some(v) => {
+-                let now = Instant::now();
++                let now = crate::now();
+                 if v > now {
+                     let d = v.duration_since(now);
+                     write!(f, "{d:?}")
+@@ -962,7 +962,7 @@ mod tests {
+ 
+         let mut r = Recovery::new(&cfg);
+ 
+-        let mut now = Instant::now();
++        let mut now = crate::now();
+ 
+         assert_eq!(r.sent_packets_len(packet::Epoch::Application), 0);
+ 
+@@ -1248,7 +1248,7 @@ mod tests {
+ 
+         let mut r = Recovery::new(&cfg);
+ 
+-        let mut now = Instant::now();
++        let mut now = crate::now();
+ 
+         assert_eq!(r.sent_packets_len(packet::Epoch::Application), 0);
+ 
+@@ -1444,7 +1444,7 @@ mod tests {
+ 
+         let mut r = Recovery::new(&cfg);
+ 
+-        let mut now = Instant::now();
++        let mut now = crate::now();
+ 
+         assert_eq!(r.sent_packets_len(packet::Epoch::Application), 0);
+ 
+@@ -1562,7 +1562,7 @@ mod tests {
+         let mut cfg = Config::new(crate::PROTOCOL_VERSION).unwrap();
+         assert_eq!(cfg.set_cc_algorithm_name(cc_algorithm_name), Ok(()));
+ 
+-        let mut now = Instant::now();
++        let mut now = crate::now();
+         let mut r = Recovery::new(&cfg);
+         assert_eq!(r.rtt(), DEFAULT_INITIAL_RTT);
+ 
+@@ -1737,7 +1737,7 @@ mod tests {
+         cfg.enable_relaxed_loss_threshold = true;
+         assert_eq!(cfg.set_cc_algorithm_name(cc_algorithm_name), Ok(()));
+ 
+-        let mut now = Instant::now();
++        let mut now = crate::now();
+         let mut r = Recovery::new(&cfg);
+         assert_eq!(r.rtt(), DEFAULT_INITIAL_RTT);
+ 
+@@ -1940,7 +1940,7 @@ mod tests {
+ 
+         let mut r = Recovery::new(&cfg);
+ 
+-        let mut now = Instant::now();
++        let mut now = crate::now();
+ 
+         assert_eq!(r.sent_packets_len(packet::Epoch::Application), 0);
+ 
+@@ -2308,7 +2308,7 @@ mod tests {
+ 
+         let mut r = Recovery::new(&cfg);
+ 
+-        let mut now = Instant::now();
++        let mut now = crate::now();
+ 
+         assert_eq!(r.sent_packets_len(packet::Epoch::Application), 0);
+ 
+@@ -2385,7 +2385,7 @@ mod tests {
+ 
+         let epoch = packet::Epoch::Application;
+         let mut r = Recovery::new(&cfg);
+-        let mut now = Instant::now();
++        let mut now = crate::now();
+         assert_eq!(r.sent_packets_len(epoch), 0);
+ 
+         // Send 4 packets
+@@ -2470,7 +2470,7 @@ mod tests {
+         let mut r = Recovery::new(&cfg);
+         assert_eq!(r.cwnd(), 12000);
+ 
+-        let mut now = Instant::now();
++        let mut now = crate::now();
+ 
+         assert_eq!(r.sent_packets_len(packet::Epoch::Application), 0);
+ 
+@@ -2640,7 +2640,7 @@ mod tests {
+         let mut r = Recovery::new(&cfg);
+         assert_eq!(r.cwnd(), 12000);
+ 
+-        let now = Instant::now();
++        let now = crate::now();
+ 
+         let mut total_bytes_sent = 0;
+         for pn in 0..10 {
+@@ -2701,7 +2701,7 @@ mod tests {
+ 
+         let mut r = Recovery::new(&cfg);
+ 
+-        let mut now = Instant::now();
++        let mut now = crate::now();
+ 
+         assert_eq!(r.sent_packets_len(packet::Epoch::Application), 0);
+ 
+@@ -2846,7 +2846,7 @@ mod tests {
+         let mut cfg = Config::new(crate::PROTOCOL_VERSION).unwrap();
+         assert_eq!(cfg.set_cc_algorithm_name(cc_algorithm_name), Ok(()));
+         let mut r = Recovery::new(&cfg);
+-        let now = Instant::now();
++        let now = crate::now();
+ 
+         // Scenario: Handshake not completed
+         let handshake_status = HandshakeStatus {
+@@ -2947,7 +2947,7 @@ mod tests {
+         assert_eq!(cfg.set_cc_algorithm_name(cc_algorithm_name), Ok(()));
+ 
+         let mut r = Recovery::new(&cfg);
+-        let mut now = Instant::now();
++        let mut now = crate::now();
+ 
+         // Send a packet with a STREAM frame.
+         let frames = smallvec![frame::Frame::Stream {
+diff --git a/quiche/src/stream/mod.rs b/quiche/src/stream/mod.rs
+--- a/quiche/src/stream/mod.rs
++++ b/quiche/src/stream/mod.rs
+@@ -1349,7 +1349,7 @@ mod tests {
+ 
+         assert!(stream.recv.almost_full());
+ 
+-        stream.recv.update_max_data(std::time::Instant::now());
++        stream.recv.update_max_data(crate::now());
+         assert_eq!(stream.recv.max_data_next(), 25);
+         assert!(!stream.recv.almost_full());
+ 
+diff --git a/quiche/src/test_utils.rs b/quiche/src/test_utils.rs
+--- a/quiche/src/test_utils.rs
++++ b/quiche/src/test_utils.rs
+@@ -416,7 +416,7 @@ impl<F: BufFactory> Pipe<F> {
+             crypto_open: open_prev.unwrap(),
+             pn_on_update: self.client.next_pkt_num,
+             update_acked: true,
+-            timer: Instant::now(),
++            timer: crate::now(),
+         });
+ 
+         self.client.key_phase = !self.client.key_phase;
+diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
+--- a/quiche/src/tests.rs
++++ b/quiche/src/tests.rs
+@@ -8512,7 +8512,7 @@ fn handshake_packet_type_corruption(
+     let active_pid = pipe.client.paths.get_active_path_id().expect("no active");
+     let (ty, len) = pipe
+         .client
+-        .send_single(&mut buf, active_pid, false, Instant::now())
++        .send_single(&mut buf, active_pid, false, crate::now())
+         .unwrap();
+     assert_eq!(ty, Type::Initial);
+ 
+@@ -8521,7 +8521,7 @@ fn handshake_packet_type_corruption(
+     // Client sends Handshake packet.
+     let (ty, len) = pipe
+         .client
+-        .send_single(&mut buf, active_pid, false, Instant::now())
++        .send_single(&mut buf, active_pid, false, crate::now())
+         .unwrap();
+     assert_eq!(ty, Type::Handshake);
+ 
+@@ -10905,7 +10905,7 @@ fn losing_probing_packets(
+         .recovery
+         .loss_detection_timer()
+         .unwrap();
+-    let timer = probe_instant.duration_since(Instant::now());
++    let timer = probe_instant.duration_since(crate::now());
+     std::thread::sleep(timer + Duration::from_millis(1));
+ 
+     pipe.client.on_timeout();
+@@ -10974,7 +10974,7 @@ fn failed_path_validation(
+             .recovery
+             .loss_detection_timer()
+             .unwrap();
+-        let timer = probe_instant.duration_since(Instant::now());
++        let timer = probe_instant.duration_since(crate::now());
+         std::thread::sleep(timer + Duration::from_millis(1));
+ 
+         pipe.client.on_timeout();
+@@ -11824,7 +11824,7 @@ fn resilience_against_migration_attack(
+         .recovery
+         .loss_detection_timer()
+         .unwrap();
+-    let timer = probe_instant.duration_since(Instant::now());
++    let timer = probe_instant.duration_since(crate::now());
+     std::thread::sleep(timer + Duration::from_millis(1));
+ 
+     pipe.server.on_timeout();

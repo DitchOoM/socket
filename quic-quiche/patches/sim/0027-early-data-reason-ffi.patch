@@ -1,0 +1,38 @@
+Patch:  early-data-reason-ffi (was the Kotlin function patchQuicheEarlyDataReasonFfi in
+        quic-quiche/build.gradle.kts)
+For:    Export `Connection::early_data_reason` through the C FFI, the one 0-RTT fact the C API
+        lacks: whether the server accepted early data.
+Proof:  VendoredQuicheHeaderSyncTest (names this patch)
+Kind:   our need: adds a C export that quiche's C API lacks
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Append `quiche_conn_early_data_reason` to quiche's `ffi.rs`: BoringSSL's `ssl_early_data_reason_t`
+  for the connection, which quiche's Rust API returns from `Connection::early_data_reason` and its C
+  API never exports. Without it a client cannot tell a resumption whose 0-RTT the server accepted from
+  one whose 0-RTT it declined — `quiche_conn_is_resumed` is true for both.
+
+  The declaration lives in the committed vendored `libs/quiche/include/quiche.h`, which is the header
+  the cinterop and the JNI shim compile against.
+
+  Marker-guarded and loud in both directions: a re-run returns, a moved anchor throws, and an upstream
+  that exports the symbol itself throws, telling you to delete this patch.
+
+Simulation variant: this file is the same change as ../0027-early-data-reason-ffi.patch with the context of the simulation tree, where sim/0005-for-sim-entropy.patch (and sim/0079 for the later one)
+has already added text at the same place. The two files make the same edit.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -2554,3 +2554,10 @@ pub extern "C" fn quiche_clear_thread_random_state() {
+ pub extern "C" fn socket_quiche_sim_build() -> u32 {
+     1
+ }
++
++
++// socket-early-data-reason: why 0-RTT was or was not accepted (BoringSSL ssl_early_data_reason_t).
++#[no_mangle]
++pub extern "C" fn quiche_conn_early_data_reason(conn: &Connection) -> u32 {
++    conn.early_data_reason()
++}
