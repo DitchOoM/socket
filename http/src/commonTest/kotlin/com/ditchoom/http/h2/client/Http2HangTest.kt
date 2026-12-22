@@ -14,6 +14,8 @@ import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.io.write
+import com.ditchoom.sansio.FieldName
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -33,6 +35,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -66,8 +69,147 @@ class Http2HangTest {
         return Rig(owner, link, peer, connection)
     }
 
-    private fun post(path: String = "/upload"): RequestHead =
-        RequestHead(Method.Post, RequestTarget(path), HttpVersion.Http2, FieldList(BufferFactory.managed()))
+    private fun post(
+        path: String = "/upload",
+        vararg fields: Pair<String, String>,
+    ): RequestHead {
+        val list = FieldList(BufferFactory.managed())
+        for ((n, v) in fields) list.add(FieldName(n), v)
+        return RequestHead(Method.Post, RequestTarget(path), HttpVersion.Http2, list)
+    }
+
+    /** A stream with a write waiting: the peer's window is zero, so the piece lent is taken by the lane and held there. */
+    private suspend fun TestScope.waiting(
+        rig: Rig,
+        request: RequestHead = post(),
+    ): Pair<Http2Exchange, kotlinx.coroutines.Deferred<Outcome<Unit>>> {
+        val exchange = rig.connection.open(request).fold({ it }, { fail("open failed: $it") })
+        rig.peer.frames()
+        val writing = async { exchange.body.write { writeText("held back") } }
+        runCurrent()
+        assertFalse(writing.isCompleted, "the window is zero: the write waits")
+        return exchange to writing
+    }
+
+    private suspend fun TestScope.theWriteAnswers(
+        rig: Rig,
+        writing: kotlinx.coroutines.Deferred<Outcome<Unit>>,
+        what: String,
+    ): Failure {
+        rig.peer.frames()
+        runCurrent()
+        assertTrue(writing.isCompleted, "$what: the write answers, the piece it lent was given back")
+        assertEquals(0L, testScheduler.currentTime, "$what: no time was spent")
+        return writing.await().failure()
+    }
+
+    @Test
+    fun aResetFromThePeerWithEveryCodeEndsAWaitingWriteWithThatReset() =
+        runTest {
+            for (code in 0..13) {
+                val rig = connected(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to 0L)
+                val (_, writing) = waiting(rig)
+                rig.peer.rst(1, code)
+                val end = assertIs<End.PeerReset>(theWriteAnswers(rig, writing, "RST_STREAM($code)"))
+                assertEquals(H2Code.decode(code.toLong()), end.code)
+            }
+        }
+
+    @Test
+    fun aResetWithNoErrorAfterAWholeResponseEndsAWaitingWrite() =
+        runTest {
+            val rig = connected(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to 0L)
+            val (_, writing) = waiting(rig)
+            rig.peer.head(1, 200)
+            rig.peer.data(1, "done", end = true)
+            rig.peer.rst(1, 0)
+            assertEquals(H2Code.NoError, assertIs<End.PeerReset>(theWriteAnswers(rig, writing, "answered whole, then NO_ERROR")).code)
+        }
+
+    @Test
+    fun aGoAwayBelowTheStreamEndsAWaitingWrite() =
+        runTest {
+            val rig = connected(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to 0L)
+            val (_, writing) = waiting(rig)
+            rig.peer.goAway(0, 0)
+            assertEquals(H2Code.RefusedStream, assertIs<End.PeerReset>(theWriteAnswers(rig, writing, "GOAWAY")).code)
+        }
+
+    @Test
+    fun aLinkThatEndedEndsAWaitingWrite() =
+        runTest {
+            val rig = connected(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to 0L)
+            val (_, writing) = waiting(rig)
+            rig.peer.finish()
+            theWriteAnswers(rig, writing, "the link ended")
+        }
+
+    @Test
+    fun aCloseEndsAWaitingWrite() =
+        runTest {
+            val rig = connected(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to 0L)
+            val (_, writing) = waiting(rig)
+            rig.connection.close(Shutdown.Immediate).let { }
+            theWriteAnswers(rig, writing, "close")
+        }
+
+    @Test
+    fun aResetOfOurOwnEndsAWaitingWrite() =
+        runTest {
+            val rig = connected(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to 0L)
+            val (exchange, writing) = waiting(rig)
+            exchange.reset(H2StreamCode(H2Code.Cancel))
+            assertEquals(H2Code.Cancel, assertIs<End.WeReset>(theWriteAnswers(rig, writing, "our reset")).code)
+        }
+
+    @Test
+    fun aWriteThatCancelledItsScopeLeavesNothingWaiting() =
+        runTest {
+            val rig = connected(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to 0L)
+            val (_, writing) = waiting(rig)
+            writing.cancel()
+            runCurrent()
+            assertTrue(writing.isCompleted)
+            // The reset the cancel asked is written, and the connection goes on: nothing of the stream is left waiting.
+            assertEquals(Http2Peer.CANCEL.toLong(), rig.peer.frames().single { it.type == Http2Peer.RST_STREAM }.code)
+        }
+
+    @Test
+    fun contentLongerThanItsContentLengthEndsTheWriteWithOurResetAndTheNextOneToo() =
+        runTest {
+            val rig = connected()
+            val exchange = rig.connection.open(post("/upload", "content-length" to "3")).fold({ it }, { fail("open failed: $it") })
+            rig.peer.frames()
+            val writing = async { exchange.body.write { writeText("far too long") } }
+            val end = assertIs<End.WeReset>(theWriteAnswers(rig, writing, "content too long"))
+            assertEquals(H2Code.InternalError, end.code)
+            assertEquals(H2Code.InternalError, assertIs<End.WeReset>(exchange.body.write { writeText("again") }.failure()).code)
+            assertEquals(Http2Peer.INTERNAL_ERROR.toLong(), rig.peer.frames().single { it.type == Http2Peer.RST_STREAM }.code)
+        }
+
+    @Test
+    fun aStreamThatWasResetOrAnsweredEarlyIsOverSoTheLaneDropsItFromItsList() =
+        runTest {
+            val rig = connected()
+            val lanes = ArrayList<StreamLane>()
+            repeat(40) { i ->
+                val id = 2 * i + 1
+                val exchange = rig.connection.open(post()).fold({ it }, { fail("open failed: $it") })
+                lanes.add((exchange as CallHandle).lane)
+                rig.peer.frames()
+                if (i % 2 == 0) {
+                    rig.peer.rst(id, 8)
+                } else {
+                    rig.peer.head(id, 200)
+                    rig.peer.data(id, "x", end = true)
+                    rig.peer.rst(id, 0)
+                }
+                rig.peer.frames()
+                runCurrent()
+            }
+            // The lane keeps a stream in its list until the stream is over on both halves: all of these left the connection.
+            assertTrue(lanes.all { it.isOver() }, "every stream that left the table is over, so the lane drops it")
+        }
 
     @Test
     fun aResetWithNoErrorAfterAWholeResponseEndsTheUploadWithTheResetNotAHang() =

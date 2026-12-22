@@ -64,6 +64,16 @@ public fun interface MessageContent {
     /** Offer what is ready to [out]: pieces in order, then `finish` once. Offer nothing when nothing is ready. */
     public fun writeTo(out: ContentOutlet)
 
+    /**
+     * The stream this content was written to left the connection before [writeTo] finished it: the peer reset it after answering whole,
+     * the connection ended, this side reset it, or a piece passed the declared length. Told on the machine's lane, at most once, and
+     * never after the content's own `finish` was taken. Everything the content lent to the connection and the connection did not take is
+     * its writer's again (closed), and the writer's next write fails with [end]. Shared by the family's own modules ([InternalHttpApi]);
+     * a content that lends nothing needs nothing here.
+     */
+    @InternalHttpApi
+    public fun gone(end: End) {}
+
     public companion object {
         /** No content: the head's own fields say so (no Transfer-Encoding, no Content-Length above zero), or the response has none (HEAD, 204, 304). */
         public val None: MessageContent = MessageContent { }

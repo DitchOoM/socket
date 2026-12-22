@@ -100,5 +100,8 @@ internal fun H2Client.offerPiece(piece: ByteSegments): Put {
 internal fun H2Client.offerFinish(trailers: Fields): Put {
     val slot = writing
     if (slot === NoSlot) throw NoExchangeOutlet()
-    return link.offerFinish(out, slot, trailers)
+    val put = link.offerFinish(out, slot, trailers)
+    // The content ended in order: it lends nothing any more, so the stream has no source left to tell.
+    if (put == Put.Taken) slot.content = MessageContent.None
+    return put
 }
