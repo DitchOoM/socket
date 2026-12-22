@@ -17,7 +17,8 @@ import kotlin.test.assertEquals
  * memory that never returns).
  */
 class ViewOfSharesTest {
-    private fun pool() = BufferPool(ThreadingMode.MultiThreaded, maxPoolSize = 8, defaultBufferSize = 64.bytes, factory = BufferFactory.Default)
+    private fun pool() =
+        BufferPool(ThreadingMode.MultiThreaded, maxPoolSize = 8, defaultBufferSize = 64.bytes, factory = BufferFactory.Default)
 
     @Test
     fun aViewOfAPooledBufferDoesNotPinItsRun() {
@@ -36,7 +37,13 @@ class ViewOfSharesTest {
     fun aFieldValueReadFromAListOverPooledMemoryDoesNotPinItsRun() {
         val pool = pool()
         val list = FieldList(pool)
-        list.addBinary(FieldName("x-field"), BufferFactory.Default.allocate(5.bytes).also { it.writeText("value"); it.resetForRead() })
+        list.addBinary(
+            FieldName("x-field"),
+            BufferFactory.Default.allocate(5.bytes).also {
+                it.writeText("value")
+                it.resetForRead()
+            },
+        )
         assertEquals("value", list.value(0).readText(5))
         list.release()
         val stats = pool.stats()

@@ -125,7 +125,7 @@ class DataIntegrityTests {
                         try {
                             val buffer = client.readBuffer(10.seconds)
                             val chunk = buffer.readByteArray(buffer.remaining())
-                    buffer.freeNativeMemory()
+                            buffer.freeNativeMemory()
                             receivedBytes.addAll(chunk.toList())
                         } catch (e: TransportException) {
                             // Connection closed or other error
