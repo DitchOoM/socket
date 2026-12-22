@@ -74,6 +74,7 @@ class RedirectAllocationTest {
     private companion object {
         const val WARM_UP = 20_000
         const val CALLS = 1_000
-        const val EXPECTED_EXTRA_BYTES_PER_CALL = 0L
+        /** The follower's own suspend frame (JVM, 48 B); an answer that is no redirect allocates nothing else. */
+        const val EXPECTED_EXTRA_BYTES_PER_CALL = 48L
     }
 }
