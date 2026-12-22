@@ -897,6 +897,7 @@ final class com.ditchoom.http/NotProcessed : com.ditchoom.http/HttpUnavailable {
 final class com.ditchoom.http/RecordedContent : com.ditchoom.http/MessageContent { // com.ditchoom.http/RecordedContent|null[0]
     constructor <init>(com.ditchoom.sansio/Session, com.ditchoom.http/MessageContent) // com.ditchoom.http/RecordedContent.<init>|<init>(com.ditchoom.sansio.Session;com.ditchoom.http.MessageContent){}[0]
 
+    final fun gone(com.ditchoom.outcome/End) // com.ditchoom.http/RecordedContent.gone|gone(com.ditchoom.outcome.End){}[0]
     final fun placed(com.ditchoom.sansio/Seq) // com.ditchoom.http/RecordedContent.placed|placed(com.ditchoom.sansio.Seq){}[0]
     final fun writeTo(com.ditchoom.http/ContentOutlet) // com.ditchoom.http/RecordedContent.writeTo|writeTo(com.ditchoom.http.ContentOutlet){}[0]
 }
