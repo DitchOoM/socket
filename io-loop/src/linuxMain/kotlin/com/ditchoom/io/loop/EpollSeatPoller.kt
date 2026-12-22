@@ -264,7 +264,12 @@ internal actual class SeatPoller : Poller {
         write: WriteInterest,
     ) {
         if (token >= fds.size || fds[token] == VACANT || holderOf(fds[token]) != token) return
-        val wanted = if (write == WriteInterest.Wanted) Ops.READ or Ops.WRITE else Ops.READ
+        val wanted =
+            when (write) {
+                WriteInterest.None -> Ops.READ
+                WriteInterest.Wanted -> Ops.READ or Ops.WRITE
+                WriteInterest.Alone -> Ops.WRITE
+            }
         val from = interests[token]
         if (from == wanted) return
         val done =

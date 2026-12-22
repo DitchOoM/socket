@@ -219,10 +219,10 @@ internal class StreamLane(
 
     suspend fun response(told: InterimHeads): Outcome<Http2Response> {
         interim.store(told)
-        val wait = core.options.readPolicy
+        // The option is read twice and held in no local: a local would be kept in this suspension's state (8 bytes a spilled duration).
         val got =
-            if (wait is Deadline.Within) {
-                core.clock.within(wait.duration, { HeadResult.Failed(DeadlinePassed(0)) }) { head.await() }
+            if (core.options.readPolicy is Deadline.Within) {
+                core.clock.within(core.options.readPolicy as Deadline.Within, { HeadResult.Failed(DeadlinePassed(0)) }) { head.await() }
             } else {
                 head.await()
             }

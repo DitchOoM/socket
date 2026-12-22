@@ -36,6 +36,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.seconds
@@ -80,8 +81,26 @@ internal class Outflow(
     private var held = TunnelPipe.NONE
     private var finished = false
 
+    /** The clock's reading when the writer last lent a piece; meaningful while [isLentOut]. */
+    val pendingSince = AtomicLong(0)
+
+    /** Whether the writer waits for the connection to let go of what it lent: the server is not taking it. */
+    val isLentOut: Boolean get() = pipe.isLentOut()
+
+    /** Lane only: whether the whole content, its end too, was taken by the connection. */
+    val isFinished: Boolean get() = finished
+
+    /** Lane only: whether the connection had no room for a piece the writer lent: the peer is not taking it. */
+    val isHeld: Boolean get() = held != TunnelPipe.NONE
+
     init {
-        pipe.wakeWith(LaneWake { on.load().contentReady() })
+        pipe.wakeWith(
+            LaneWake {
+                // The writer gave a piece: from now it waits for the connection, not for the writer.
+                pendingSince.store(clock.now().raw.coerceAtLeast(1L))
+                on.load().contentReady()
+            },
+        )
         pipe.endWith(this)
     }
 

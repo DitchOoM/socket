@@ -41,6 +41,7 @@ runs:
         echo "NDK $have at $dir"
     # An explicit save, never actions/cache's implicit post-job one, which also runs on a ci/** push (the rule in quiche-native-caches.test.sh).
     - if: steps.pin.outputs.present != 'true' && steps.restore.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/')
+      continue-on-error: true # a save never decides the job
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ steps.pin.outputs.sdk }}/ndk/${{ steps.pin.outputs.version }}

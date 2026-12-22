@@ -116,6 +116,9 @@ internal class BoundedIo(
     /** Datagrams the socket holds that the server has not read. */
     val unread: Int get() = waiting.size
 
+    /** While set, each read that takes something says that the io holds more, which no poller reports. */
+    var holdsBacklog = false
+
     /** While set, a read fails with it, after what it took. */
     var failsWith: ReceiveBatchResult.Failed? = null
 
@@ -132,7 +135,11 @@ internal class BoundedIo(
             into.received(buffer, arrival.bytes.size, arrival.from, ArrivedOn.Unreported)
             got++
         }
-        return failsWith ?: if (got > 0) ReceiveBatchResult.Got else ReceiveBatchResult.Nothing
+        return failsWith ?: when {
+            got == 0 -> ReceiveBatchResult.Nothing
+            holdsBacklog -> ReceiveBatchResult.GotWithBacklog
+            else -> ReceiveBatchResult.Got
+        }
     }
 
     override fun probe(): SocketProbe = SocketProbe.Open

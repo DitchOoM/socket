@@ -18,6 +18,7 @@ import com.ditchoom.http.RedirectRequest
 import com.ditchoom.http.Redirects
 import com.ditchoom.http.Refused
 import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.Silent
 import com.ditchoom.http.Status
 import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpResult
@@ -110,6 +111,9 @@ public class Exchange internal constructor(
     private var redirects: Redirects = settings.redirects
     private var tracking: CallProgress = CallProgress.Off
 
+    /** How long the call may see no progress, in nanoseconds; 0 for no limit. */
+    private var silence = settings.silence.nanos()
+
     // ── the attempts, on the caller ──────────────────────────────────────────────────────────────────────────────
 
     /** The connection lent to this call. */
@@ -184,6 +188,7 @@ public class Exchange internal constructor(
         draft.begin(route, journey.site.authority)
         versions = settings.versions
         redirects = settings.redirects
+        silence = settings.silence.nanos()
         tracking = CallProgress.Off
         last = HopEnd.NotMade
         acted = false
@@ -196,10 +201,12 @@ public class Exchange internal constructor(
         versions: Versions,
         redirects: Redirects,
         tracking: CallProgress,
+        silence: Silence = settings.silence,
     ) {
         this.versions = versions
         this.redirects = redirects
         this.tracking = tracking
+        this.silence = silence.nanos()
     }
 
     /** The request's content is written while the call runs, through [flow], typed [contentType]. */
@@ -517,6 +524,8 @@ public class Exchange internal constructor(
     override fun repeat(why: Failure): Repeat =
         when (why) {
             is NotProcessed -> Repeat.Always
+            // Went silent after the request left: the server may be acting on it still; asking again is the application's word.
+            is Silent -> Repeat.Never
             is Unavailable -> Repeat.WhenSafe
             is End.ByUs -> Repeat.Never
             is End.ByPeer, is End.Broke -> Repeat.WhenSafe
@@ -681,6 +690,8 @@ public class Exchange internal constructor(
     private fun retryFresh(): Boolean {
         if (retried) return false
         val r = reception
+        // The server may have acted on a request that went silent: only the application says whether to ask again.
+        if (r.isSilent) return false
         when {
             certainlyNotActedOn(r) -> Unit
             asksForAnotherConnection(r) -> Unit
@@ -753,6 +764,7 @@ public class Exchange internal constructor(
         val on = lease.on
         if (on !is Carrier) return false
         if (!reception.isReusable) carry(freshReception(), draft.content)
+        reception.silenceNs = silence
         val turn = reception.begin(id.raw, lease.token)
         if (on.place(reception, turn, lease.token)) return true
         reception.notPlaced()

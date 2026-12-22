@@ -14,6 +14,7 @@ interface Poller {
     /** Stops watching the socket reported as [token]; the token may be given to another socket afterwards. */
     fun remove(token: Int)
 
+    /** From here on [token]'s socket is reported as [write] says, until the next call or until it is added again. */
     fun interest(
         token: Int,
         write: WriteInterest,

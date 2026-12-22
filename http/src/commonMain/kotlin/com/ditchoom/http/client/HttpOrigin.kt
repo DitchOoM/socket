@@ -198,7 +198,8 @@ internal class HttpCore(
     /** The settings of the client: the app's, and where its connections run unless it chose, the network's say (a test's steps its own). */
     val settings: HttpSettings = chosen.pumpedOn(dials)
     val scope = CoroutineScope(SupervisorJob() + settings.dispatcher)
-    val state = PoolState(owner, pause)
+    val state = PoolState(owner, pause, SilenceWatch(dials.clock, scope))
+
     val sites = Sites(Makings(dials, settings, state, scope))
     val stages: List<HopStage> = settings.stages
     val userAgent = settings.userAgent.said()
