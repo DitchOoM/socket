@@ -53,6 +53,12 @@ public final class com/ditchoom/http/client/CodecHttp {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/client/ConnectorOf {
+	public synthetic fun <init> (ILkotlin/jvm/functions/Function1;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getMake ()Lkotlin/jvm/functions/Function1;
+	public final fun getVersion-oZG0mM8 ()I
+}
+
 public final class com/ditchoom/http/client/ContentBoundOutOfRange : java/lang/IllegalArgumentException {
 	public fun <init> (J)V
 	public final fun getBytes ()J
@@ -136,6 +142,13 @@ public final class com/ditchoom/http/client/Http {
 	public static synthetic fun shutdown$default (Lcom/ditchoom/http/client/Http;Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun step (Lcom/ditchoom/sansio/call/Step;)Lcom/ditchoom/http/client/Http;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/client/Http3SettingsKt {
+	public static final fun withHttp3 (Lcom/ditchoom/http/client/HttpSettings;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/QuicOptions;)Lcom/ditchoom/http/client/HttpSettings;
+	public static synthetic fun withHttp3$default (Lcom/ditchoom/http/client/HttpSettings;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/QuicOptions;ILjava/lang/Object;)Lcom/ditchoom/http/client/HttpSettings;
+	public static final fun withHttp3Only (Lcom/ditchoom/http/client/HttpSettings;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/QuicOptions;)Lcom/ditchoom/http/client/HttpSettings;
+	public static synthetic fun withHttp3Only$default (Lcom/ditchoom/http/client/HttpSettings;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/QuicOptions;ILjava/lang/Object;)Lcom/ditchoom/http/client/HttpSettings;
 }
 
 public final class com/ditchoom/http/client/HttpAlpnKt {
@@ -249,6 +262,7 @@ public final class com/ditchoom/http/client/HttpSettings {
 	public final fun getVersions ()Lcom/ditchoom/http/Versions;
 	public fun toString ()Ljava/lang/String;
 	public final fun withConnector (Lcom/ditchoom/http/ClientConnector;)Lcom/ditchoom/http/client/HttpSettings;
+	public final fun withConnector (Lcom/ditchoom/http/client/ConnectorOf;)Lcom/ditchoom/http/client/HttpSettings;
 	public final fun withDispatcher (Lkotlinx/coroutines/CoroutineDispatcher;)Lcom/ditchoom/http/client/HttpSettings;
 	public final fun withEvidence (Lcom/ditchoom/outcome/EvidenceLimits;)Lcom/ditchoom/http/client/HttpSettings;
 	public final fun withH1 (Lcom/ditchoom/http/h1/H1Settings;)Lcom/ditchoom/http/client/HttpSettings;
