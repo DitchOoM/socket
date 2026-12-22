@@ -2,7 +2,9 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
@@ -16,6 +18,9 @@ import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.testkit.net.bindTcp
+import com.ditchoom.testkit.net.connectTcp
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readCopyOrNull
 import kotlinx.coroutines.CompletableDeferred
@@ -24,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -147,6 +153,44 @@ class LastWriteDeliveryTests {
             assertEquals(messages.total, withTimeout(30.seconds) { got.await() }, "bytes the server read before the client's end")
         }
     }
+
+    /** The same two shapes on the test network: it must behave as the real engines do (see the class's tests above). */
+    private fun fakeServerWritesAndReturns(messages: Messages) =
+        runTest {
+            val net = FakeNetwork(this)
+            net.host("last.test") {
+                launch {
+                    val _ = net.bindTcp(BindTo.anyAddress(Port(9101)), net.config()) { serve { sendAll(messages) } }
+                }
+            }
+            val read = net.connectTcp(Dial("last.test", 9101), net.config()) { readToTheEnd(messages) }.orReturn { fail("no connection: $it") }
+            assertEquals(messages.total, read, "bytes the client read before the server's end")
+        }
+
+    private fun fakeClientWritesAndLeaves(messages: Messages) =
+        runTest {
+            val net = FakeNetwork(this)
+            val got = CompletableDeferred<Long>()
+            net.host("last.test") {
+                launch {
+                    val _ = net.bindTcp(BindTo.anyAddress(Port(9101)), net.config()) { serve { got.complete(readToTheEnd(messages)) } }
+                }
+            }
+            val _ = net.connectTcp(Dial("last.test", 9101), net.config()) { sendAll(messages) }.orReturn { fail("no connection: $it") }
+            assertEquals(messages.total, got.await(), "bytes the server read before the client's end")
+        }
+
+    @Test fun fakeServerSmall() = fakeServerWritesAndReturns(small)
+
+    @Test fun fakeServerMegabyte() = fakeServerWritesAndReturns(megabyte)
+
+    @Test fun fakeServerBurst() = fakeServerWritesAndReturns(burst)
+
+    @Test fun fakeClientSmall() = fakeClientWritesAndLeaves(small)
+
+    @Test fun fakeClientMegabyte() = fakeClientWritesAndLeaves(megabyte)
+
+    @Test fun fakeClientBurst() = fakeClientWritesAndLeaves(burst)
 
     @Test fun serverSmallPlain() = serverWritesAndReturns(false, small)
 
