@@ -57,6 +57,30 @@ check "the run's own branch wins over a newer run of another ($(get linux-link))
 check "an expired artifact is no hit" "$([ "$(get linux-abi)" = none ] && echo 0 || echo 1)"
 check "the run's head repository decides, not the artifact list" "$([ "$(get linux-native)" = none ] && echo 0 || echo 1)"
 check "the summary names the run and says COLD for a lane without one" "$(grep -q 'actions/runs/6' "$tmp/summary" && grep -q 'linux-abi | \*\*COLD' "$tmp/summary" && echo 0 || echo 1)"
+# The nearest sources win: a repository with an old commit on the run's own branch, the parent branch's commit after a merge, and this commit.
+g() { git -C "$tmp/repo" -c user.name=t -c user.email=t@example.invalid "$@"; }
+mkdir -p "$tmp/repo/src" "$tmp/repo/.github" "$tmp/near"
+g init -q; echo 1 >"$tmp/repo/src/a"; g add src/a; g commit -qm old; old="$(g rev-parse HEAD)"
+echo 2 >"$tmp/repo/src/a"; echo 2 >"$tmp/repo/src/b"; g add src; g commit -qm merged; merged="$(g rev-parse HEAD)"
+echo 3 >"$tmp/repo/src/c"; echo x >"$tmp/repo/.github/w"; g add src .github; g commit -qm now
+near="$(python3 -I - "$py" "$tmp/repo" "$old" "$merged" <<'PY'
+import importlib.util, os, sys
+py, repo, old, merged = sys.argv[1:]
+os.environ["BUILD_STORE_ROOT"] = repo
+spec = importlib.util.spec_from_file_location("bs", py); bs = importlib.util.module_from_spec(spec); spec.loader.exec_module(bs)
+gone = "f" * 40
+def art(i, branch, sha, created): return dict(name="n", expired=False, digest="d", created_at=created, size_in_bytes=1, workflow_run=dict(id=i, head_branch=branch, head_sha=sha, head_repository_id=7))
+arts = []
+run = lambda i, b, s: dict(repository={"id": 7}, head_repository={"id": 7}, path=bs.WORKFLOW, event="push", head_branch=b, head_sha=s, actor={"login": "me"})
+bs.api = lambda path: {"artifacts": arts}
+def pick(*a):
+    arts[:] = a
+    return bs.find("n", "o/r", 7, "mine", {x["workflow_run"]["id"]: run(x["workflow_run"]["id"], x["workflow_run"]["head_branch"], x["workflow_run"]["head_sha"]) for x in a})["run"]
+print(pick(art(1, "mine", old, "2026-02"), art(2, "parent", merged, "2026-01"), art(3, "other", gone, "2026-09")),
+      pick(art(1, "other", merged, "2026-02"), art(2, "mine", merged, "2026-01")), pick(art(3, "other", gone, "2026-09")), bs.distance(merged), bs.distance(old))
+PY
+)"
+check "the run with the nearest sources wins over this branch's older one, then this branch, and an unknown commit still counts ($near)" "$([ "$near" = "2 2 3 1 3" ] && echo 0 || echo 1)"
 down="$(PATH="$tmp:$PATH" FAKE_GH=down GITHUB_REPOSITORY=o/r python3 -I "$py" lookup 2>"$tmp/err")"
 rc=$?
 check "GitHub not answering: exit 0, no lane, and a warning" "$([ $rc = 0 ] && [ "$(jq -r '."linux-checks-jvm" // "none"' <<<"$down")" = none ] && grep -q '::warning' "$tmp/err" && echo 0 || echo 1)"
