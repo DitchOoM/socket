@@ -51,6 +51,8 @@ dependencies {
     // buffer-codec's own lookup of @UseCodec (parameter, then interface, then type), so that the generated clients
     // find a codec exactly as buffer-codec does. Only the processor's classes are needed, not its buffer-codec dependencies.
     implementation("com.ditchoom:buffer-codec-processor:${bufferProcessorVersion.get()}") { isTransitive = false }
+    // What that processor's own classes load (its model of a codec); at the catalog's buffer version.
+    implementation("com.ditchoom:buffer-codec-schema:${libs.versions.buffer.get()}")
     testImplementation(kotlin("test"))
     testImplementation("dev.zacsweers.kctfork:ksp:${providers.gradleProperty("kctforkVersion").get()}")
     // The annotations the tests' sources use (@ProtocolMessage, @UseCodec, @Packed) and the codec interfaces.
