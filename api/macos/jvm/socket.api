@@ -30,6 +30,8 @@ public final class com/ditchoom/transport/Accepted : com/ditchoom/sansio/Fact, c
 
 public final class com/ditchoom/transport/AttemptHint : kotlin/coroutines/AbstractCoroutineContextElement {
 	public static final field Key Lcom/ditchoom/transport/AttemptHint$Key;
+	public fun <init> (Lkotlinx/coroutines/CompletableDeferred;)V
+	public final fun getHurry ()Lkotlinx/coroutines/CompletableDeferred;
 	public final fun portUnreachable ()V
 }
 

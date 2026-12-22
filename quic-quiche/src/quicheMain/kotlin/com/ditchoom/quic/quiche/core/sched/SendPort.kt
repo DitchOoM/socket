@@ -223,7 +223,9 @@ internal class SendPort(
     private fun heard(fault: SendFault.Datagram) {
         when (fault.refusal) {
             is SendRefusal.PortUnreachable -> hurry.portUnreachable()
-            else -> Unit
+            is SendRefusal.TooLarge, is SendRefusal.NetworkUnreachable, is SendRefusal.HostUnreachable,
+            is SendRefusal.NoBufferSpace, is SendRefusal.PermissionDenied, is SendRefusal.Unnamed,
+            -> Unit
         }
     }
 

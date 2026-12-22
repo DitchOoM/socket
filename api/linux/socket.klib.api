@@ -3227,6 +3227,11 @@ final class com.ditchoom.transport/Accepted : com.ditchoom.sansio/Fact, com.ditc
 }
 
 final class com.ditchoom.transport/AttemptHint : kotlin.coroutines/AbstractCoroutineContextElement { // com.ditchoom.transport/AttemptHint|null[0]
+    constructor <init>(kotlinx.coroutines/CompletableDeferred<kotlin/Unit>) // com.ditchoom.transport/AttemptHint.<init>|<init>(kotlinx.coroutines.CompletableDeferred<kotlin.Unit>){}[0]
+
+    final val hurry // com.ditchoom.transport/AttemptHint.hurry|{}hurry[0]
+        final fun <get-hurry>(): kotlinx.coroutines/CompletableDeferred<kotlin/Unit> // com.ditchoom.transport/AttemptHint.hurry.<get-hurry>|<get-hurry>(){}[0]
+
     final fun portUnreachable() // com.ditchoom.transport/AttemptHint.portUnreachable|portUnreachable(){}[0]
 
     final object Key : kotlin.coroutines/CoroutineContext.Key<com.ditchoom.transport/AttemptHint> // com.ditchoom.transport/AttemptHint.Key|null[0]

@@ -184,7 +184,7 @@ private suspend fun lostOrCancelled(
  * connect to one closed port ends in a timeout and not in a refusal.
  */
 @InternalSocketApi
-class AttemptHint internal constructor(
+class AttemptHint(
     private val hurried: CompletableDeferred<Unit>,
 ) : AbstractCoroutineContextElement(Key) {
     /** The network answered this attempt's datagrams with port unreachable. Any thread, any number of times. */
@@ -193,9 +193,18 @@ class AttemptHint internal constructor(
     }
 
     /** Completes once [portUnreachable] was called. */
-    internal val hurry: CompletableDeferred<Unit> get() = hurried
+    val hurry: CompletableDeferred<Unit> get() = hurried
 
     companion object Key : CoroutineContext.Key<AttemptHint>
+}
+
+/** Why the pacer stopped waiting on an attempt: it ended with [Done.outcome], or the network hinted its address is closed. */
+private sealed interface Paused<out T> {
+    class Done<T>(
+        val outcome: Outcome<T>,
+    ) : Paused<T>
+
+    data object Hinted : Paused<Nothing>
 }
 
 private sealed interface Outcome<out T> {
@@ -283,12 +292,12 @@ private suspend fun <C, T> decided(
                 // The delay ends at the attempt's failure, or at the network's hint that its address is closed.
                 val early =
                     withTimeoutOrNull(attemptDelay) {
-                        select<Outcome<T>?> {
-                            outcomes[index].onAwait { it }
-                            hint.hurry.onAwait { null }
+                        select<Paused<T>> {
+                            outcomes[index].onAwait { Paused.Done(it) }
+                            hint.hurry.onAwait { Paused.Hinted }
                         }
                     }
-                if (early is Outcome.Connected) break
+                if (early is Paused.Done && early.outcome is Outcome.Connected) break
             }
         }
 
