@@ -37,6 +37,7 @@ import com.ditchoom.trace.FlightSide
 import com.ditchoom.trace.TraceDirection
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 
 /**
@@ -45,11 +46,22 @@ import kotlin.time.Duration.Companion.nanoseconds
  */
 internal class FlightSize(
     val records: Int,
-    val ops: Int = OP_RECORDS,
+    val ops: Int = opRecordsNow(),
 )
 
-/** A connection's operation stages by default: about 25 echoes' worth of reads and writes. */
-private const val OP_RECORDS = 256
+/**
+ * A connection's operation stages by default: 64, about six echoes' worth of reads and writes, enough to see what a connection did last
+ * before it ended in somebody's app. 256 (about 25 echoes) where the flight recorder's evidence is kept (our tests and CI). Chosen when
+ * the connection's trail is made and never grown; a recording says how many stages it holds (see [ConnFlight]).
+ */
+private const val OP_RECORDS = 64
+private const val OP_RECORDS_KEPT = 256
+
+private fun opRecordsNow(): Int =
+    when (FlightEvidence.current()) {
+        is Evidence.Off -> OP_RECORDS
+        is Evidence.Keeping -> OP_RECORDS_KEPT
+    }
 
 /**
  * A connection's flight recorder. Every datagram in and out, and every network change the connection is told of
@@ -281,6 +293,17 @@ internal class ConnFlight(
     ): Long {
         opRecords.clear()
         opsRead = ops.trail.read(opsFrom, opRecords)
+        // A trail that overwrote its oldest stages says so, so a short trail is not read as a quiet connection.
+        val stages = ops.trail.written()
+        if (opsFrom == 0L && stages > ops.trail.capacity) {
+            emit.emit(
+                TraceEvent.Drop(
+                    at = Duration.ZERO,
+                    type = OP_TRAIL_TYPE,
+                    message = "the operation trail holds the last ${ops.trail.capacity} of $stages stages; earlier ones were overwritten",
+                ),
+            )
+        }
         var op = 0
         val oldest = ring.dropped
         val total = until
@@ -350,3 +373,6 @@ internal fun ConnEnd.inError(): Boolean =
         is ConnEnd.NoUsablePath, is ConnEnd.EarlyDataRejected,
         -> true
     }
+
+/** The type of the note a recording carries when its operation trail overwrote stages. */
+internal const val OP_TRAIL_TYPE = "op-trail"
