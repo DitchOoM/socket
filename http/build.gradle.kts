@@ -263,6 +263,14 @@ afterEvaluate {
 }
 tasks.named("check") { dependsOn(jvmAllocationC1Test) }
 
+// The follower's gate (RedirectAllocationTest) pins what C2 leaves: the JIT compiles in the background, and on a machine busy with other
+// tasks the code under test is still in its C1 form, or between forms, when the window is read (measured: 104,000 and 128,000 B for the
+// 48,000 B it holds once compiled, after a short warm-up; 48,000 B every time with -Xbatch, which makes a compile finish before its
+// requester goes on). -Xbatch is also what AllocationWindows names as free of the compile request's own allocation.
+afterEvaluate {
+    tasks.named<Test>("jvmAllocationTest") { jvmArgs("-Xbatch") }
+}
+
 ktlint {
     verbose.set(true)
     outputToConsole.set(true)

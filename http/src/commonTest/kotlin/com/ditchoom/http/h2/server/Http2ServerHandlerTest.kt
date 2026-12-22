@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.transport.InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.http.h2.server
 
 import com.ditchoom.http.HttpVersion
@@ -58,7 +60,7 @@ class Http2ServerHandlerTest {
     @Test
     fun aHandlerThatThrewFreesItsPlace() {
         val net = VirtualTransport(VirtualClock())
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
         var calls = 0
         owner.serving(net, onePlace) {
             calls++
@@ -77,7 +79,7 @@ class Http2ServerHandlerTest {
     @Test
     fun aHandlerThatWasCancelledFreesItsPlace() {
         val net = VirtualTransport(VirtualClock())
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
         var calls = 0
         owner.serving(net, onePlace) {
             calls++
@@ -96,7 +98,7 @@ class Http2ServerHandlerTest {
     @Test
     fun aHandlerThatAnsweredFreesItsPlaceWhenItReturns() {
         val net = VirtualTransport(VirtualClock())
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
         var calls = 0
         owner.serving(net, onePlace) {
             calls++
@@ -115,7 +117,7 @@ class Http2ServerHandlerTest {
     fun aConnectionWithNoExchangeSaysGoodbyeAfterItsIdleWait() =
         runTest {
             val net = VirtualTransport(VirtualClock())
-            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
             val options =
                 Http2ServerOptions.Default
                     .withIdleWait(Deadline.Within(30.seconds))
@@ -153,7 +155,7 @@ class Http2ServerHandlerTest {
     @Test
     fun aHandlerThatReadsTheContentOfAnExpectingRequestSends100Continue() {
         val net = VirtualTransport(VirtualClock())
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
         owner.serving(net, Http2ServerOptions.Default) {
             request.body.readEach { }
             respond(ok)
@@ -171,7 +173,7 @@ class Http2ServerHandlerTest {
     @Test
     fun aHandlerThatAnswersWithoutReadingNeverSends100Continue() {
         val net = VirtualTransport(VirtualClock())
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
         // The handler is still deciding when the request's head has been flushed: an invitation sent now would be sent for nothing.
         val decided = kotlinx.coroutines.CompletableDeferred<Unit>()
         owner.serving(net, Http2ServerOptions.Default) {
@@ -192,7 +194,7 @@ class Http2ServerHandlerTest {
     @Test
     fun aReadAfterTheFinalHeadSendsNo100Continue() {
         val net = VirtualTransport(VirtualClock())
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
         val flushed = kotlinx.coroutines.CompletableDeferred<Unit>()
         owner.serving(net, Http2ServerOptions.Default) {
             respond(ok) {
@@ -224,7 +226,7 @@ class Http2ServerHandlerTest {
     @Test
     fun aStreamedAnswerOfAnExpectingRequestSendsNo100ContinueWhenItsContentIsRead() {
         val net = VirtualTransport(VirtualClock())
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
         owner.serving(net, Http2ServerOptions.Default) {
             val begun = answerStreaming(ok) as StreamedAnswer.Begun
             val streamReads =
@@ -255,7 +257,7 @@ class Http2ServerHandlerTest {
     fun aFirstReadAndAFinalAnswerInOneFlushNeverPutThe100AfterTheFinalHead() {
         for (readFirst in listOf(true, false)) {
             val net = VirtualTransport(VirtualClock())
-            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
             owner.serving(net, Http2ServerOptions.Default) {
                 coroutineScope {
                     if (readFirst) launch { request.body.readEach { } }
@@ -280,7 +282,7 @@ class Http2ServerHandlerTest {
     @Test
     fun aRequestWithoutExpectGetsNo100ContinueWhenRead() {
         val net = VirtualTransport(VirtualClock())
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
         owner.serving(net, Http2ServerOptions.Default) {
             request.body.readEach { }
             respond(ok)
@@ -295,7 +297,7 @@ class Http2ServerHandlerTest {
     @Test
     fun anUnknownExpectationIsAnswered417AndTheHandlerNeverRuns() {
         val net = VirtualTransport(VirtualClock())
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
         var calls = 0
         owner.serving(net, Http2ServerOptions.Default) {
             calls++
@@ -312,7 +314,7 @@ class Http2ServerHandlerTest {
     @Test
     fun aHandlerCannotSend100ContinueItself() {
         val net = VirtualTransport(VirtualClock())
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
         var refused: com.ditchoom.outcome.Failure? = null
         owner.serving(net, Http2ServerOptions.Default) {
             interim(ResponseHead(Status.Continue, HttpVersion.Http2, Fields.Empty)).fold({ }, { refused = it })

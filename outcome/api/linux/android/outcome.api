@@ -196,10 +196,12 @@ public final class com/ditchoom/outcome/Evidence {
 	public static final field Companion Lcom/ditchoom/outcome/Evidence$Companion;
 	public final fun copy ()Lcom/ditchoom/outcome/Evidence;
 	public final fun decodeToString ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun get (I)B
 	public final fun getOriginalSize ()J
 	public final fun getSize ()I
 	public final fun getTruncated ()Z
+	public fun hashCode ()I
 	public final fun release ()V
 	public fun toString ()Ljava/lang/String;
 	public final fun writeTo (Lcom/ditchoom/outcome/EvidenceSink;)V

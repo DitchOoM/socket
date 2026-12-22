@@ -23,6 +23,9 @@ dir :top top
 dir :lonely lonely
 dir :kit-testkit kit-testkit
 dir :user user
+dir :udp-natives udp-natives
+dir :notests notests
+dir :quic-quiche quic-quiche
 dir :benchmark-jvm benchmarks/jvm
 edge :mid :base main
 edge :top :mid main
@@ -41,6 +44,7 @@ task :base jsBrowserTest
 task :base linuxX64Test
 task :base connectedDebugAndroidTest
 task :base lincheckTest
+task :base replayKeptRecording
 task :base iosX64Test
 task :mid jvmTest
 task :mid macosArm64Test
@@ -49,13 +53,15 @@ task :top jvmAllocationTest
 task :lonely jvmTest
 task :kit-testkit jvmTest
 task :user jvmTest
+task :udp-natives jvmTest
+task :quic-quiche jvmTest
 task :benchmark-jvm test
 G
 run() { # <files...> -- <options...>
   local files=() opts=() seen=0 x
   for x in "$@"; do if [ "$x" = -- ]; then seen=1; elif [ "$seen" -eq 0 ]; then files+=("$x"); else opts+=("$x"); fi; done
   printf '%s\n' "${files[@]}" >"$tmp/files"
-  OUT="$("$script" --graph "$tmp/graph" --files "$tmp/files" ${opts[@]+"${opts[@]}"} HEAD 2>"$tmp/err")"; ERR="$(cat "$tmp/err")"
+  OUT="$("$script" --graph "$tmp/graph" --files "$tmp/files" ${opts[@]+"${opts[@]}"} HEAD 2>"$tmp/err")"; RC=$?; ERR="$(cat "$tmp/err")"
 }
 has() { printf ' %s ' "$OUT" | grep -q " $1 "; }
 lacks() { ! has "$1"; }
@@ -68,6 +74,7 @@ check "ktlintCheck and checkKotlinAbi of each selected module come with it" "$(h
 check "a module that only tests with a changed module is selected: :top via its test edge" "$(has :top:jvmTest && echo 0 || echo 1)"
 check "the root module's tasks are :jvmTest, not an unqualified name" "$(has :jvmTest && echo 0 || echo 1)"
 check "device, browser, other-OS and simulator tasks are left out" "$(lacks :base:jsBrowserTest && lacks :base:linuxX64Test && lacks :base:connectedDebugAndroidTest && lacks :base:iosSimulatorArm64Test && lacks :base:iosX64Test && echo 0 || echo 1)"
+check "replayKeptRecording needs a file by hand: left out" "$(lacks :base:replayKeptRecording && has :base:ktlintCheck && echo 0 || echo 1)"
 check "lincheckTest is left out unless asked" "$(lacks :base:lincheckTest && echo 0 || echo 1)"
 check "benchmarks are not selected, and the reason is on stderr" "$(lacks :benchmark-jvm:test && printf '%s' "$ERR" | grep -q 'not selected' && echo 0 || echo 1)"
 check "the test kit built on the changed module is selected, but not what merely tests with it" "$(has :kit-testkit:jvmTest && lacks :user:jvmTest && echo 0 || echo 1)"
@@ -107,6 +114,34 @@ run base/src/commonMain/A.kt -- --linux
 check "--linux prints only the linuxX64 tests of the affected modules" "$(has :base:linuxX64Test && lacks :base:jvmTest && lacks :base:ktlintCheck && echo 0 || echo 1)"
 run base/src/commonMain/A.kt --
 check "the default list leaves linuxX64 tasks out" "$(lacks :base:linuxX64Test && echo 0 || echo 1)"
+
+# A C or header change, or an edit to the Android native build, must compile for bionic: the fast gate adds the qnet build for arm64.
+run udp-natives/src/qnet/qnet.c --
+check "a C file under udp-natives adds the Android qnet build" "$(has :udp-natives:buildAndroidQnetArm64v8a && has :udp-natives:jvmTest && echo 0 || echo 1)"
+run udp-natives/src/qnet/qnet.h --
+check "a header under udp-natives adds it too" "$(has :udp-natives:buildAndroidQnetArm64v8a && echo 0 || echo 1)"
+run udp-natives/build.gradle.kts --
+check "the udp-natives build script (where the Android build lives) adds it" "$(has :udp-natives:buildAndroidQnetArm64v8a && echo 0 || echo 1)"
+run udp-natives/src/commonMain/A.kt --
+check "a Kotlin-only change in udp-natives does not add the native build" "$(lacks :udp-natives:buildAndroidQnetArm64v8a && has :udp-natives:jvmTest && echo 0 || echo 1)"
+run base/src/commonMain/A.kt --
+check "a change elsewhere does not add it" "$(lacks :udp-natives:buildAndroidQnetArm64v8a && echo 0 || echo 1)"
+run udp-natives/src/qnet/qnet.c -- --no-lint
+check "--no-lint keeps it: it is a compile, not a lint" "$(has :udp-natives:buildAndroidQnetArm64v8a && echo 0 || echo 1)"
+run udp-natives/src/qnet/qnet.c -- --linux
+check "--linux (the second gate) does not get it" "$(lacks :udp-natives:buildAndroidQnetArm64v8a && echo 0 || echo 1)"
+
+# "Nothing affected" is only right for a diff of documents, workflows and scripts. An empty diff (wrong base, head == base) or changes that
+# select no task are an error, never a pass: a gate that names nothing proves nothing.
+: >"$tmp/files"
+OUT="$("$script" --graph "$tmp/graph" --files "$tmp/files" HEAD 2>"$tmp/err")"; RC=$?; ERR="$(cat "$tmp/err")"
+check "an empty diff is an error that names the likely wrong base" "$([ "$RC" -ne 0 ] && printf '%s' "$ERR" | grep -qi 'empty diff' && echo 0 || echo 1)"
+run docs/a.md --
+check "a documents-only diff selecting nothing is still fine (exit 0)" "$([ "$RC" -eq 0 ] && [ -z "$OUT" ] && echo 0 || echo 1)"
+run benchmarks/jvm/src/A.kt --
+check "a diff only in not-gated benchmarks says so and exits 0" "$([ "$RC" -eq 0 ] && printf '%s' "$ERR" | grep -q 'not selected' && echo 0 || echo 1)"
+run notests/src/commonMain/A.kt --
+check "a diff in a module with no test task in the graph is an error, not a pass" "$([ "$RC" -ne 0 ] && printf '%s' "$ERR" | grep -q 'selects no task' && echo 0 || echo 1)"
 
 # The real diff path: two commits in a throwaway repo.
 unset GIT_DIR

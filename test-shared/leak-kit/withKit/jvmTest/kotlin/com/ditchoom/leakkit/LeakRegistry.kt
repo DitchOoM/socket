@@ -136,7 +136,18 @@ internal fun kindOfCaller(): String {
     }
 }
 
-/** Every tracked factory the process's tests made, with the test each was made in. */
+/** What settling one scope found: [checked] factories, [stillOut] runs they hold, and a finding for each that held anything at the end. */
+class Settled internal constructor(
+    val checked: Int,
+    val stillOut: Int,
+    val findings: List<LeakFinding>,
+)
+
+/**
+ * The tracked factories of the tests that are not settled yet, with the test each was made in. A factory remembers buffers it made,
+ * each with the stack that took it, also ones given back: so [settle] hands a scope's factories out of the registry for good, and
+ * what the registry keeps is bounded by the running test and the classes around it, not by the tests the process has run.
+ */
 object LeakRegistry {
     private val all = AtomicReference<List<LeakEntry>>(emptyList())
     private val counts = AtomicReference<Map<String, Int>>(emptyMap())
@@ -163,18 +174,31 @@ object LeakRegistry {
         return entry
     }
 
+    /** How many factories the registry holds now, of every scope not settled. */
+    val kept: Int get() = all.load().size
+
     fun entriesOf(scope: String): List<LeakEntry> = all.load().filter { it.scope == scope }
 
+    /** Takes the entries of [scope] out of the registry. */
+    private fun take(scope: String): List<LeakEntry> {
+        while (true) {
+            val seen = all.load()
+            val (taken, kept) = seen.partition { it.scope == scope }
+            if (taken.isEmpty() || all.compareAndSet(seen, kept)) return taken
+        }
+    }
+
     /**
-     * The test or class [scope] is over: waits, to [within] in real time and woken by each give-back (never a sleep), for what its
-     * entries still hold, and answers one finding per entry that held anything when it ended.
+     * The test or class [scope] is over: forgets its entries and waits, to [within] in real time and woken by each give-back (never
+     * a sleep), for what they still hold. Answers one finding per entry that held anything when the scope ended.
      */
     suspend fun settle(
         scope: String,
         within: Duration,
-    ): List<LeakFinding> {
+    ): Settled {
         val findings = ArrayList<LeakFinding>()
-        for (entry in entriesOf(scope)) {
+        val ended = take(scope)
+        for (entry in ended) {
             val atEnd = entry.factory.outstanding().runs
             if (atEnd.isEmpty()) continue
             val age = entry.age
@@ -188,6 +212,16 @@ object LeakRegistry {
             }
             if (loop.isNotEmpty() && after.any { isLoop(it) }) findings += LeakFinding(entry, LeakFinding.Kind.LoopHeld, after, waited, age)
         }
-        return findings
+        // With what the test's own leftovers opened while it was settled: counted, and forgotten too.
+        val all = ended + take(scope)
+        return Settled(
+            all.size,
+            all.sumOf {
+                it.factory
+                    .outstanding()
+                    .runs.size
+            },
+            findings,
+        )
     }
 }
