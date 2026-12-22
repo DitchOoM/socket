@@ -142,7 +142,7 @@ internal class Http3WebTransportRig : WebTransportContractRig {
                     tls = tls,
                     at = BindTo.at(loopback, LocalPort.Ephemeral),
                     quicOptions = options,
-                    webTransport = WebTransportUse.Off,
+                    options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.Off),
                     onWebTransport = { fail("a plain HTTP/3 server serves no WebTransport") },
                     onRequest = { respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)) },
                 ) {

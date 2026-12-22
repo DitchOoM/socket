@@ -114,7 +114,41 @@ def next_region(text, i):
     return best
 
 
+OPTION_ARG = re.compile(r"^([ \t]*)(qpackCapacity|replaySafety|webTransport) = (.+),[ \t]*$", re.M)
+OPTION_CALL = re.compile(r"(?<![\w.])(bindHttp3|serveHttp3)\(")
+WITH = {"qpackCapacity": "withQpackCapacity", "replaySafety": "withReplaySafety", "webTransport": "withWebTransport"}
+
+
+def convert_options(text):
+    """`qpackCapacity = c, replaySafety = r, webTransport = w` of bindHttp3 / serveHttp3 become one `options = Http3ServerOptions.Default.with..`.
+    A call of a test harness (it names `port =` or `tlsConfig =`) keeps its own parameters."""
+    out, i, used = "", 0, False
+    while True:
+        m = OPTION_CALL.search(text, i)
+        if not m:
+            return out + text[i:], used
+        end = balanced(text, m.end() - 1, "(", ")")
+        if end < 0:
+            return out + text[i:], used
+        call = text[m.start():end]
+        found = list(OPTION_ARG.finditer(call))
+        if found and not re.search(r"\b(port|tlsConfig) = ", call):
+            chain = "".join(f".{WITH[f.group(2)]}({f.group(3)})" for f in found)
+            first = found[0]
+            new = call[:first.start()] + f"{first.group(1)}options = Http3ServerOptions.Default{chain},"
+            tail = call[first.end():]
+            for f in found[1:]:
+                tail = tail.replace(f.group(0) + "\n", "", 1)
+            call = new + tail
+            used = True
+        out += text[i:m.start()] + call
+        i = end
+
+
 def convert(text, path=""):
+    text, used_options = convert_options(text)
+    if used_options and "import com.ditchoom.http.h3.server.Http3ServerOptions\n" not in text and "package com.ditchoom.http.h3.server\n" not in text:
+        text = re.sub(r"^(import [^\n]*\n)", "import com.ditchoom.http.h3.server.Http3ServerOptions\n\\1", text, count=1, flags=re.M)
     out, i = "", 0
     while True:
         region = next_region(text, i)
