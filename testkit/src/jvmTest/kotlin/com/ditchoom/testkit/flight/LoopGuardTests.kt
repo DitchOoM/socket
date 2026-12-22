@@ -7,6 +7,7 @@ import com.ditchoom.io.LateLoops
 import com.ditchoom.io.LoopGauge
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
@@ -16,6 +17,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.ZERO
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Blocking work on a loop's thread fails the test, with the loop's name and the stack where it waited, instead of hanging
@@ -388,7 +390,7 @@ class LoopGuardTests {
             }
         thread.start()
         try {
-            val failure = assertFailsWith<LoopBlockingError> { runBlocking { guardLoops { awaitCancellation() } } }
+            val failure = assertFailsWith<LoopBlockingError> { runBlocking { withTimeout(BOUND) { guardLoops { awaitCancellation() } } } }
             assertEquals(BlockingCall.Park, failure.found.single { it.loop == name }.call)
         } finally {
             thread.interrupt()
@@ -397,6 +399,9 @@ class LoopGuardTests {
             ticket.stopped()
         }
     }
+
+    /** A block the guard does not see ends the test at this bound, as a failure, and never hangs it. */
+    private val BOUND = 30.seconds
 
     private fun blockedBy(
         what: String,
@@ -408,7 +413,7 @@ class LoopGuardTests {
         val (thread, ticket) = loopThread(name, block)
         thread.start()
         try {
-            val failure = assertFailsWith<LoopBlockingError> { runBlocking { guardLoops { awaitCancellation() } } }
+            val failure = assertFailsWith<LoopBlockingError> { runBlocking { withTimeout(BOUND) { guardLoops { awaitCancellation() } } } }
             val seen = failure.found.single { it.loop == name }
             if (expected != null) assertEquals(expected, seen.call, "what $what was seen as")
             assertTrue(failure.message!!.contains(name), "the failure names the loop")
