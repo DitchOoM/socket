@@ -229,6 +229,7 @@ public class CoreDefaultsCheck {
             findings.addAll(jdk17Findings(Path.of(root)));
             findings.addAll(causeFindings(Path.of(root), writeCauseBaseline));
             findings.addAll(sourceSetFindings(Path.of(root), true));
+            findings.addAll(virtualOwnerFindings(Path.of(root)));
         } else {
             for (Path file : files) {
                 String piece = pieceOf(file);
@@ -3491,6 +3492,88 @@ public class CoreDefaultsCheck {
         return failures;
     }
 
+    // ─── Rule V: a virtual link is not ended by a real thread ─────────────────────────────────────────────────────
+    //
+    // V: in a test source that opens a virtual link (VirtualTransport, VirtualPair, FakeNetwork), an owner or scope built from
+    // `TransportConfig.Default` is refused: its endWork is a real dispatcher, so a graceful end drives the simulated machine from a
+    // second thread, now and then (three reds in Http2RedirectTest). The two right ways: `ownerOnTheTest()` (its scheduler and clocks),
+    // or `TransportConfig.Default.withEndWork(Dispatchers.Unconfined)` (or `testConfig()`). A text rule: it sees a `ConnectionScope(` call
+    // whose arguments name `TransportConfig.Default` and neither `withEndWork` nor `testConfig`, in a file that names a virtual link. A
+    // config built in one place and handed to the owner in another is not seen.
+
+    static final Pattern VIRTUAL_LINK = Pattern.compile("\\b(VirtualTransport|VirtualPair|FakeNetwork)\\b");
+    static final Pattern OWNER_CALL = Pattern.compile("\\b(ConnectionScope|TransportScope)\\s*\\(");
+
+    static List<Finding> ruleVirtualOwner(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (!path.endsWith(".kt") || kindOfSet(setOf(path)) != Kind.TEST) return out;
+        String code = strip(source);
+        if (!VIRTUAL_LINK.matcher(code).find()) return out;
+        Matcher m = OWNER_CALL.matcher(code);
+        while (m.find()) {
+            int depth = 1;
+            int i = m.end();
+            while (i < code.length() && depth > 0) {
+                char c = code.charAt(i++);
+                if (c == '(') depth++;
+                else if (c == ')') depth--;
+            }
+            String args = code.substring(m.end(), i);
+            if (args.contains("TransportConfig.Default") && !args.contains("withEndWork") && !args.contains("testConfig")) {
+                int line = (int) code.substring(0, m.start()).chars().filter(ch -> ch == '\n').count();
+                out.add(new Finding(path, line + 1, "V", "an owner built from TransportConfig.Default beside a virtual link ends on a real thread: use ownerOnTheTest(), or TransportConfig.Default.withEndWork(Dispatchers.Unconfined): "
+                    + source.split("\n", -1)[line].strip()));
+            }
+        }
+        return out;
+    }
+
+    static List<Finding> virtualOwnerFindings(Path root) throws IOException {
+        List<Finding> out = new ArrayList<>();
+        List<Path> tops = new ArrayList<>(List.of(root.resolve("src")));
+        try (Stream<Path> modules = Files.list(root)) {
+            for (Path module : modules.filter(Files::isDirectory).sorted().toList()) tops.add(module.resolve("src"));
+        }
+        for (Path top : tops) {
+            if (!Files.isDirectory(top)) continue;
+            try (Stream<Path> walk = Files.walk(top)) {
+                for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
+                    String path = root.relativize(file).toString().replace('\\', '/');
+                    if (!path.contains("/build/") && path.endsWith(".kt")) out.addAll(ruleVirtualOwner(path, Files.readString(file)));
+                }
+            }
+        }
+        return out;
+    }
+
+    static int selfTestVirtualOwner() {
+        int failures = 0;
+        String old = "val net = VirtualTransport(VirtualClock())\nval owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)\n";
+        String path = "http/src/commonTest/kotlin/com/ditchoom/http/Http2RedirectTest.kt";
+        List<Finding> found = ruleVirtualOwner(path, old);
+        if (found.size() != 1 || !found.get(0).text().contains("ownerOnTheTest()") || !found.get(0).text().contains("withEndWork(Dispatchers.Unconfined)")) {
+            System.err.println("SELFTEST: rule V missed the old Http2RedirectTest owner, or its message names no right way: " + found);
+            failures++;
+        }
+        for (String clean : List.of(
+            "val net = VirtualTransport(VirtualClock())\nval owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))\n",
+            "val net = VirtualPair(x)\nval owner = ConnectionScope(\n    CoroutineScope(SupervisorJob()),\n    testConfig(),\n)\n",
+            "val net = FakeNetwork()\nval owner = ownerOnTheTest()\n",
+            "val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)\n",
+            "// VirtualTransport\nval owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)\n")) {
+            if (!ruleVirtualOwner(path, clean).isEmpty()) {
+                System.err.println("SELFTEST: rule V flagged a right owner: " + clean);
+                failures++;
+            }
+        }
+        if (!ruleVirtualOwner("http/src/commonMain/kotlin/A.kt", old).isEmpty()) {
+            System.err.println("SELFTEST: rule V read production code");
+            failures++;
+        }
+        if (failures == 0) System.out.println("  rule V: planted 1/1, clean 5/5");
+        return failures;
+    }
+
     // ─── Which source folders are production ──────────────────────────────────────────────────────────────────────
     //
     // One place decides it: kindOfSet(name). A folder named `*Main` (or `main`) is production, one that holds `Test` (or is `test`) is
@@ -3899,6 +3982,7 @@ public class CoreDefaultsCheck {
         failures += selfTestJdk17();
         failures += selfTestCause();
         failures += selfTestSourceSets();
+        failures += selfTestVirtualOwner();
         if (failures > 0) System.exit(1);
         int legacyCaught = perRule.values().stream().mapToInt(c -> c[1]).sum();
         System.out.println("CoreDefaultsCheck selftest: legacy rules, " + legacyCaught + " planted violations caught, clean code passes");
