@@ -258,7 +258,7 @@ private open class NodeHandle(
     val syncs = SyncRecord()
 
     suspend fun syncNow(durability: Durability): Outcome<Unit> =
-        syncs.check().fold({ syncs.settle(syncDescriptor(durability)) }, { Outcome.failed(it) })
+        syncs.soFar().fold({ syncs.settle(syncDescriptor(durability)) }, { Outcome.failed(it) })
 
     private suspend fun syncDescriptor(durability: Durability): Outcome<Unit> =
         use {
@@ -311,7 +311,7 @@ private class NodeWriteScope(
         from: ReadBuffer,
     ): Outcome<ByteCount> =
         use {
-            syncs.check().fold({ }, { return@use Outcome.failed(it) })
+            syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
             val total = from.remaining()
             var done = 0
             while (done < total) {
@@ -331,7 +331,7 @@ private class NodeWriteScope(
 
     override suspend fun truncate(to: ByteCount): Outcome<Unit> =
         use {
-            syncs.check().fold({ }, { return@use Outcome.failed(it) })
+            syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
             call(path) { cb -> fs.ftruncate(fd, to.inWholeBytes.toDouble(), cb) }.fold({ Outcome.Ok }, { Outcome.failed(it) })
         }
 
@@ -354,7 +354,7 @@ private class NodeAppendScope(
     ): Outcome<FilePosition> =
         inOrder {
             use {
-                syncs.check().fold({ }, { return@use Outcome.failed(it) })
+                syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
                 var done = 0L
                 while (true) {
                     val views = js("[]")

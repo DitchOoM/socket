@@ -15,9 +15,9 @@ import com.ditchoom.file.Durability
 import com.ditchoom.file.FileFailure
 import com.ditchoom.file.FileFeature
 import com.ditchoom.file.FileKind
+import com.ditchoom.file.FileLock
 import com.ditchoom.file.FilePath
 import com.ditchoom.file.FilePosition
-import com.ditchoom.file.FileLock
 import com.ditchoom.file.FileSystem
 import com.ditchoom.file.LockAnswer
 import com.ditchoom.file.Missing
@@ -49,6 +49,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /** A file system under test, and a directory in it that the test owns and may fill. */
 class FileRig(
@@ -500,6 +501,8 @@ abstract class FileContract {
             assertFalse(rig.fs.metadata(path).fold({ true }, { false }))
         }
 
+    private fun <T> Outcome<T>.ok(): T = fold({ it }, { fail("expected an answer, got $it") })
+
     /** [value] in memory of its own kind: a native buffer or an array. */
     private fun text(
         value: String,
@@ -528,12 +531,12 @@ abstract class FileContract {
                 )
             rig.fs
                 .append(path) {
-                    assertEquals(4L, append(parts, Durability.Ordered).fold({ it.fromStart }, { error("$it") }))
+                    assertEquals(4L, append(parts, Durability.Ordered).ok().fromStart)
                     assertEquals(listOf(0, 0, 0, 0, 0), parts.map { it.remaining() }, "every position moved past what was stored")
-                    assertEquals(15L, append(emptyList<ReadBuffer>()).fold({ it.fromStart }, { error("$it") }))
-                    assertEquals(15L, append(listOf(text("!"))).fold({ it.fromStart }, { error("$it") }))
+                    assertEquals(15L, append(emptyList<ReadBuffer>()).ok().fromStart)
+                    assertEquals(15L, append(listOf(text("!"))).ok().fromStart)
                     Outcome.Ok
-                }.fold({ }, { error("$it") })
+                }.ok()
             assertEquals("headonetwothree!", rig.contentOf("log"))
             parts.forEach { it.freeIfNeeded() }
         }
@@ -547,7 +550,8 @@ abstract class FileContract {
             val parts = List(2_500) { text("$it,", if (it % 3 == 0) BufferFactory.managed() else BufferFactory.Default) }
             rig.fs
                 .append(path) { append(parts) }
-                .fold({ assertEquals(0L, it.fromStart) }, { error("$it") })
+                .ok()
+                .let { assertEquals(0L, it.fromStart) }
             assertEquals(List(2_500) { "$it," }.joinToString(""), rig.contentOf("many"))
             parts.forEach { it.freeIfNeeded() }
         }
@@ -568,11 +572,11 @@ abstract class FileContract {
                                     val half = record.length / 2
                                     val parts = listOf(text(record.substring(0, half)), text(record.substring(half)))
                                     val answer = if (n % 2 == 0) append(parts) else append(text(record))
-                                    record to answer.fold({ it.fromStart.toInt() }, { error("$it") })
+                                    record to answer.ok().fromStart.toInt()
                                 }
                             }.awaitAll(),
                         )
-                    }.fold({ it }, { error("$it") })
+                    }.ok()
             val content = rig.contentOf("shared")
             for ((record, at) in landed) assertEquals(record, content.substring(at, at + record.length))
             assertEquals(landed.sumOf { it.first.length }, content.length)
@@ -585,16 +589,16 @@ abstract class FileContract {
             val rig = rig()
             val path = rig.path("cut")
             val record = "LEN:payload#sum"
-            rig.fs.append(path) { append(listOf(text("LEN:"), text("payload"), text("#sum"))) }.fold({ }, { error("$it") })
+            rig.fs.append(path) { append(listOf(text("LEN:"), text("payload"), text("#sum"))) }.ok()
             for (cut in record.length downTo 0) {
-                rig.fs.write(path) { truncate(cut.bytes) }.fold({ }, { error("$it") })
+                rig.fs.write(path) { truncate(cut.bytes) }.ok()
                 val at = rig.fs.append(path, Create.Existing) { append(listOf(text("ne"), text("xt")), Durability.Ordered) }
-                assertEquals(cut.toLong(), at.fold({ it.fromStart }, { error("$it") }))
+                assertEquals(cut.toLong(), at.ok().fromStart)
                 assertEquals(record.substring(0, cut) + "next", rig.contentOf("cut"))
                 rig.fs
                     .write(path) {
                         truncate(0.bytes).fold({ write(FilePosition.Start, text(record)) }, { Outcome.failed(it) })
-                    }.fold({ }, { error("$it") })
+                    }.ok()
             }
         }
 
@@ -607,20 +611,24 @@ abstract class FileContract {
             for (durability in Durability.entries) {
                 val answer = rig.fs.syncDirectory(rig.dir, durability)
                 if (durability == Durability.None || directorySync == DirectorySyncSupport.Supported) {
-                    answer.fold({ }, { error("syncDirectory $durability: $it") })
+                    answer.ok()
                 } else {
                     assertEquals(FileFeature.DirectorySync, answer.failure<FileFailure.Unsupported>().what)
                 }
             }
-            assertEquals(FileKind.File, rig.fs.syncDirectory(file, Durability.Ordered).failure<FileFailure.WrongKind>().found)
+            assertEquals(
+                FileKind.File,
+                rig.fs
+                    .syncDirectory(file, Durability.Ordered)
+                    .failure<FileFailure.WrongKind>()
+                    .found,
+            )
             rig.fs.syncDirectory(rig.path("missing"), Durability.Ordered).failure<FileFailure.NotFound>()
         }
 
-    private suspend fun FileRig.held(path: FilePath): FileLock =
-        assertIs<LockAnswer.Held>(fs.lock(path).fold({ it }, { error("lock failed: $it") })).lock
+    private suspend fun FileRig.held(path: FilePath): FileLock = assertIs<LockAnswer.Held>(fs.lock(path).ok()).lock
 
-    private suspend fun FileRig.refused(path: FilePath) =
-        assertSame(LockAnswer.HeldByAnother, fs.lock(path).fold({ it }, { error("lock failed: $it") }))
+    private suspend fun FileRig.refused(path: FilePath) = assertSame(LockAnswer.HeldByAnother, fs.lock(path).ok())
 
     @Test
     @JupiterTest
@@ -628,8 +636,8 @@ abstract class FileContract {
         runTest {
             val rig = rig()
             val store = rig.path("store")
-            rig.fs.createDirectories(store).fold({ }, { error("$it") })
-            val again = FilePath.of("${rig.dir.text}/./store/").fold({ it }, { error("$it") })
+            rig.fs.createDirectories(store).ok()
+            val again = FilePath.of("${rig.dir.text}/./store/").ok()
             val lock = rig.held(store)
             assertEquals(store.text, lock.path.text)
             rig.refused(store)
@@ -651,7 +659,7 @@ abstract class FileContract {
             val lock = rig.held(file)
             val outer = rig.held(rig.dir)
             assertEquals("abc", rig.contentOf("data"))
-            rig.fs.append(file) { append(text("d"), Durability.Flushed) }.fold({ }, { error("$it") })
+            rig.fs.append(file) { append(text("d"), Durability.Flushed) }.ok()
             rig.refused(file)
             rig.refused(rig.dir)
             lock.release()
@@ -667,7 +675,7 @@ abstract class FileContract {
             val rig = rig()
             rig.fs.lock(rig.path("missing")).failure<FileFailure.NotFound>()
             val names = ArrayList<String>()
-            rig.fs.listEach(rig.dir) { p, _ -> names += p.name }.fold({ }, { error("$it") })
+            rig.fs.listEach(rig.dir) { p, _ -> names += p.name }.ok()
             assertEquals(emptyList(), names)
         }
 }

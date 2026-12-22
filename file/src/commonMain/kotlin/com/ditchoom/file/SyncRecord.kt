@@ -21,7 +21,7 @@ internal class SyncRecord {
     private val state = AtomicReference<State>(State.Sound)
 
     /** [Outcome.Ok], or the failure of the sync that failed. */
-    fun check(): Outcome<Unit> =
+    fun soFar(): Outcome<Unit> =
         when (val now = state.load()) {
             State.Sound -> Outcome.Ok
             is State.Broken -> Outcome.failed(now.why)
@@ -32,6 +32,6 @@ internal class SyncRecord {
         answer.fold({ Outcome.Ok }, { why ->
             if (why === FileFailure.Closed) return@fold Outcome.failed(why)
             state.compareAndSet(State.Sound, State.Broken(FileFailure.SyncFailed(why)))
-            check()
+            soFar()
         })
 }

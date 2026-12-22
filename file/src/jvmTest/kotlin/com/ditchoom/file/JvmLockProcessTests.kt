@@ -31,7 +31,14 @@ object LockChild {
 class JvmLockProcessTests {
     private val fs = FileSystem.System
 
-    private fun dir(): Path = Files.createTempDirectory("lock-process").also { d -> Runtime.getRuntime().addShutdownHook(Thread { d.toFile().deleteRecursively() }) }
+    private fun dir(): Path =
+        Files.createTempDirectory("lock-process").also { d ->
+            Runtime.getRuntime().addShutdownHook(
+                Thread {
+                    d.toFile().deleteRecursively()
+                },
+            )
+        }
 
     private fun path(p: Path): FilePath = FilePath.of(p.toString()).fold({ it }, { error("$it") })
 
@@ -43,7 +50,11 @@ class JvmLockProcessTests {
             ProcessBuilder(java, "-cp", System.getProperty("java.class.path"), LockChild::class.java.name, dir.toString())
                 .redirectError(ProcessBuilder.Redirect.INHERIT)
                 .start()
-        val said = process.inputStream.bufferedReader().lineSequence().firstOrNull { it.startsWith("CHILD ") }
+        val said =
+            process.inputStream
+                .bufferedReader()
+                .lineSequence()
+                .firstOrNull { it.startsWith("CHILD ") }
         return process to (said ?: error("the child ended with ${process.waitFor()}"))
     }
 

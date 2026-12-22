@@ -5,15 +5,21 @@ package com.ditchoom.file
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.withNativeAddress
 import com.ditchoom.file.native.ditchoom_file_writev
+import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CArrayPointer
+import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.Pinned
+import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.pin
 import kotlinx.cinterop.toCPointer
 import platform.posix.EINTR
 import platform.posix.iovec
@@ -36,7 +42,7 @@ internal fun gatherAll(
         while (true) {
             while (first < from.size && !from[first].hasRemaining()) first++
             if (first == from.size) break
-            val wrote = gatherOnce(fd, from, first, vectors, count = 0, size = 0L, pinned = 0)
+            val wrote = gatherOnce(fd, from, first, vectors)
             if (wrote < 0) {
                 if (wrote == -EINTR.toLong()) continue
                 return@memScoped Gathered(done.bytes, (-wrote).toInt())
@@ -55,41 +61,57 @@ internal fun gatherAll(
     }
 
 /**
- * One `writev` of the buffers from [next] on, as many as fit one call. The memory of every one must stay where it is until the call returns:
- * native memory does, and an array is pinned by the call of this function that holds it, which then goes on with the rest inside.
- * Answers what `writev` stored, or the negative `errno`.
+ * One `writev` of the buffers of [from] from the one at [first] on, as many as fit one call. The memory of every one stays where it is until
+ * the call returns: native memory does by itself, an array is pinned. A buffer that is neither (a view over several) ends the
+ * gather before it, and goes out alone through the copy [withNativeAddress] makes of it. Answers what was stored, or the
+ * negative `errno`.
  */
 private fun gatherOnce(
     fd: Int,
     from: List<ReadBuffer>,
-    next: Int,
+    first: Int,
     vectors: CArrayPointer<iovec>,
-    count: Int,
-    size: Long,
-    pinned: Int,
 ): Long {
-    var index = next
-    var used = count
-    var bytes = size
-    while (index < from.size && used < MOST_VECTORS && (used == 0 || bytes + from[index].remaining() <= MOST_BYTES)) {
-        val buffer = from[index++]
-        if (!buffer.hasRemaining()) continue
-        if (buffer.nativeMemoryAccess == null) {
-            if (pinned == MOST_PINNED) break
-            return buffer.withNativeAddress { address, length ->
-                vectors[used].iov_base = address.toCPointer()
-                vectors[used].iov_len = length.convert()
-                gatherOnce(fd, from, index, vectors, used + 1, bytes + length, pinned + 1)
+    val pins = ArrayList<Pinned<*>>()
+    var used = 0
+    var bytes = 0L
+
+    fun add(
+        address: COpaquePointer,
+        length: Int,
+    ) {
+        vectors[used].iov_base = address
+        vectors[used].iov_len = length.convert()
+        used++
+        bytes += length
+    }
+    try {
+        for (i in first until from.size) {
+            val buffer = from[i]
+            val length = buffer.remaining()
+            if (length == 0) continue
+            if (used == MOST_VECTORS || (used > 0 && bytes + length > MOST_BYTES)) break
+            val native = buffer.nativeMemoryAccess
+            val managed = buffer.managedMemoryAccess
+            when {
+                native != null -> add((native.nativeAddress + buffer.position()).toCPointer<ByteVar>()!!, length)
+                managed != null -> {
+                    val pin = managed.backingArray.pin()
+                    pins += pin
+                    add(pin.addressOf(managed.arrayOffset + buffer.position()), length)
+                }
+                used > 0 -> break
+                else ->
+                    return buffer.withNativeAddress { address, _ ->
+                        add(address.toCPointer<ByteVar>()!!, length)
+                        ditchoom_file_writev(fd, vectors, used)
+                    }
             }
         }
-        buffer.withNativeAddress { address, length ->
-            vectors[used].iov_base = address.toCPointer()
-            vectors[used].iov_len = length.convert()
-            bytes += length
-        }
-        used++
+        return ditchoom_file_writev(fd, vectors, used)
+    } finally {
+        for (pin in pins) pin.unpin()
     }
-    return ditchoom_file_writev(fd, vectors, used)
 }
 
 /** `IOV_MAX` on Linux and Apple. */
@@ -97,6 +119,3 @@ private const val MOST_VECTORS = 1024
 
 /** Apple refuses a gather of more than `INT_MAX` bytes. */
 private const val MOST_BYTES = 1L shl 30
-
-/** Each pinned array is a stack frame. */
-private const val MOST_PINNED = 64

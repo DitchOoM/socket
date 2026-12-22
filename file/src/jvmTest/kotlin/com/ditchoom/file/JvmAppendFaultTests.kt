@@ -2,7 +2,6 @@ package com.ditchoom.file
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
-import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import java.io.File

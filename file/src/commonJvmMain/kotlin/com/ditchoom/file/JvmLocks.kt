@@ -142,7 +142,8 @@ internal class JvmLocks(
     }
 
     /** What [file] is, whatever name it was reached by: device and inode, or the resolved path on Windows, which gives no such key. */
-    private fun identity(file: Path): Any = Files.readAttributes(file, BasicFileAttributes::class.java).fileKey() ?: file.toRealPath().toString()
+    private fun identity(file: Path): Any =
+        Files.readAttributes(file, BasicFileAttributes::class.java).fileKey() ?: file.toRealPath().toString()
 
     /** `ENOLCK`, `ENOTSUP` and `EOPNOTSUPP`, as `strerror` words them: the JDK gives no number. */
     private fun IOException.saysNoLocks(): Boolean {

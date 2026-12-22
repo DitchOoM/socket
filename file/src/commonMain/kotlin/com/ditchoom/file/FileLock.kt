@@ -12,6 +12,7 @@ import kotlin.concurrent.atomics.AtomicReference
 @ExperimentalIoApi
 sealed interface LockAnswer {
     /** The lock is this caller's until it releases [lock] or the process ends. */
+    @Value
     class Held(
         val lock: FileLock,
     ) : LockAnswer {

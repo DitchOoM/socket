@@ -1,0 +1,219 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
+package com.ditchoom.file
+
+import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.outcome.Outcome
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.runTest
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+
+private val environment: dynamic get() = js("process.env")
+
+private fun path(text: String): FilePath = FilePath.of(text).fold({ it }, { error("$it") })
+
+private suspend fun ask(dir: String): LockAnswer = FileSystem.System.lock(path(dir)).fold({ it }, { error("$it") })
+
+private fun freshDir(): String = js("require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'file-durable-'))") as String
+
+/** The other process of [NodeDurabilityTests]: this test run again, asked for this one test, with the lock's directory in its environment. */
+class NodeLockChild {
+    @Test
+    fun holdsTheLockUntilItIsKilled() =
+        runTest {
+            // Run with every other test it is nobody's child, and has nothing to do.
+            val dir = environment.FILE_LOCK_CHILD_DIR
+            if (dir == undefined) return@runTest
+            val first = ask(dir as String)
+            val second = ask(dir)
+            // Descriptor 3 is the parent's: a test reporter rewrites what goes to stdout. Without its parent the child ends by itself.
+            val process: dynamic = js("process")
+            process.stdin.on("end") { process.exit() }
+            process.stdin.resume()
+            fs.writeSync(3, "$first / $second\n")
+            awaitCancellation()
+        }
+}
+
+/** What only real processes and Node's own `fs`, made to misbehave for one call, can show. */
+class NodeDurabilityTests {
+    private class Child(
+        val process: dynamic,
+        val said: String,
+    ) {
+        suspend fun kill() =
+            suspendCoroutine { cont ->
+                process.once("exit") { cont.resume(Unit) }
+                process.kill("SIGKILL")
+            }
+    }
+
+    private suspend fun child(dir: String): Child =
+        suspendCoroutine { cont ->
+            val options: dynamic = js("({stdio: ['pipe', 'ignore', 'inherit', 'pipe']})")
+            options.env = js("Object.assign({}, process.env)")
+            options.env.FILE_LOCK_CHILD_DIR = dir
+            // The test runner empties process.argv, so the child's is written out: mocha, this compiled test file, one test of it.
+            val arguments =
+                js("[require.resolve('mocha/bin/mocha.js'), __filename, '--timeout', '0', '--grep', 'holdsTheLockUntilItIsKilled']")
+            val process = nodeModule("child_process").spawn(js("process.execPath"), arguments, options)
+            var text = ""
+            process.stdio[3].setEncoding("utf8")
+            process.stdio[3].on("data") { chunk: dynamic ->
+                text += chunk as String
+                if (text.endsWith("\n")) cont.resume(Child(process, text.trimEnd()))
+            }
+        }
+
+    @Test
+    fun aLockLastsAsLongAsItsProcessAndEndsWithItsDeath() =
+        runTest {
+            val dir = freshDir()
+            val first = child(dir)
+            try {
+                assertEquals("LockAnswer.Held(FileLock(path=$dir)) / LockAnswer.HeldByAnother", first.said)
+                assertSame(LockAnswer.HeldByAnother, ask(dir))
+            } finally {
+                first.kill()
+            }
+            val mine = assertIs<LockAnswer.Held>(ask(dir)).lock
+            val refused = child(dir)
+            refused.kill()
+            assertEquals("LockAnswer.HeldByAnother / LockAnswer.HeldByAnother", refused.said)
+            mine.release()
+            assertIs<LockAnswer.Held>(ask(dir)).lock.release()
+        }
+
+    /** Holds the first call of `fs`'s [name] that [picks] its first arguments, before it runs, until the answer is completed. */
+    private suspend fun <T> holding(
+        name: String,
+        picks: (dynamic) -> Boolean,
+        block: suspend (arrived: CompletableDeferred<Unit>, go: CompletableDeferred<Unit>) -> T,
+    ): T {
+        val arrived = CompletableDeferred<Unit>()
+        val go = CompletableDeferred<Unit>()
+        val real = fs[name]
+        var taken = 0
+        fs[name] = { a: dynamic, b: dynamic, cb: dynamic ->
+            if (taken == 0 && picks(b)) {
+                taken++
+                arrived.complete(Unit)
+                go.invokeOnCompletion { real.call(fs, a, b, cb) }
+            } else {
+                real.call(fs, a, b, cb)
+            }
+        }
+        try {
+            return block(arrived, go)
+        } finally {
+            fs[name] = real
+        }
+    }
+
+    @Test
+    fun oneWhoFoundTheOwnerDeadLongAgoDoesNotBecomeASecondOwner() =
+        runTest {
+            // The numbered sockets are the Linux way; a Mac has a lock of its own.
+            if (platformName() != "linux") return@runTest
+            val dir = freshDir()
+            assertIs<LockAnswer.Held>(ask(dir)).lock.release()
+            holding("link", { (it as String).endsWith("/2") }) { arrived, go ->
+                // It saw number 1 dead and is about to become number 2.
+                val late = async { ask(dir) }
+                arrived.await()
+                // Meanwhile somebody is number 2 and leaves, and the next, number 3, clears 1 and 2 away.
+                assertIs<LockAnswer.Held>(ask(dir)).lock.release()
+                val owner = assertIs<LockAnswer.Held>(ask(dir)).lock
+                assertEquals(listOf("3"), (fs.readdirSync("$dir/.lock.node") as Array<String>).filter { it.toIntOrNull() != null })
+                go.complete(Unit)
+                assertSame(LockAnswer.HeldByAnother, late.await(), "it must see number 3 and give up number 2")
+                assertSame(LockAnswer.HeldByAnother, ask(dir))
+                owner.release()
+            }
+            assertIs<LockAnswer.Held>(ask(dir)).lock.release()
+        }
+
+    @Test
+    fun whatADeadProcessLeftHalfwayIsNoOwner() =
+        runTest {
+            if (platformName() != "linux") return@runTest
+            val dir = freshDir()
+            // It died after it made the directory, after its socket got a first name, after files of any other kind.
+            fs.mkdirSync("$dir/.lock.node")
+            fs.writeFileSync("$dir/.lock.node/.new-1-0", "")
+            fs.writeFileSync("$dir/.lock.node/7", "")
+            fs.writeFileSync("$dir/.lock.node/notes", "")
+            val lock = assertIs<LockAnswer.Held>(ask(dir)).lock
+            assertEquals(listOf("8", "notes"), (fs.readdirSync("$dir/.lock.node") as Array<String>).sorted())
+            lock.release()
+        }
+
+    @Test
+    fun aVolumeThatIsNotLocalOnLinuxIsRefused() =
+        runTest {
+            if (platformName() != "linux") return@runTest
+            val real = fs.statfs
+            fs.statfs = { at: dynamic, cb: dynamic -> real.call(fs, at) { why: dynamic, said: dynamic -> cb(why, js("({type: 0x6969})")) } }
+            try {
+                assertEquals(LockProblem.Volume, assertIs<LockAnswer.Unsupported>(ask(freshDir())).why)
+            } finally {
+                fs.statfs = real
+            }
+        }
+
+    @Test
+    fun afterAFailedSyncNoCallSucceedsThoughTheNextSyncWould() =
+        runTest {
+            val file = path("${freshDir()}/log")
+            val real = fs.fdatasync
+            var calls = 0
+            fs.fdatasync = { fd: dynamic, cb: dynamic ->
+                if (calls++ == 0) cb(js("Object.assign(new Error('EIO'), {code: 'EIO', errno: -5})")) else real.call(fs, fd, cb)
+            }
+            try {
+                FileSystem.System
+                    .append(file) {
+                        assertIs<FileFailure.SyncFailed>(append("a".toReadBuffer(), Durability.Ordered).fold({ error("synced") }, { it }))
+                        assertIs<FileFailure.SyncFailed>(sync(Durability.Ordered).fold({ error("synced") }, { it }))
+                        assertIs<FileFailure.SyncFailed>(append(listOf("b".toReadBuffer())).fold({ error("appended") }, { it }))
+                        Outcome.Ok
+                    }.fold({ }, { error("$it") })
+            } finally {
+                fs.fdatasync = real
+            }
+            assertEquals(1, calls, "the system is not asked again")
+        }
+
+    @Test
+    fun aGatherTheSystemCutsShortIsFinishedFromTheExactByte() =
+        runTest {
+            val real = fs.writev
+            for (step in 1..9) {
+                val file = path("${freshDir()}/log")
+                var calls = 0
+                // One buffer of at most `step` bytes a call.
+                fs.writev = { fd: dynamic, views: dynamic, cb: dynamic ->
+                    calls++
+                    val some: dynamic = js("[]")
+                    some.push(views[0].subarray(0, step))
+                    real.call(fs, fd, some, cb)
+                }
+                try {
+                    FileSystem.System
+                        .append(file) { append(listOf("ab".toReadBuffer(), "cdefg".toReadBuffer(), "hi".toReadBuffer())) }
+                        .fold({ assertEquals(0L, it.fromStart) }, { error("$it") })
+                } finally {
+                    fs.writev = real
+                }
+                assertEquals("abcdefghi", fs.readFileSync(file.text, "utf8") as String)
+                assertEquals(listOf(2, 5, 2).sumOf { (it + step - 1) / step }, calls)
+            }
+        }
+}

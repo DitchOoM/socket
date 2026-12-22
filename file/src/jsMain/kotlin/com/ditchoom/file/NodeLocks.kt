@@ -193,7 +193,9 @@ private class OwnerSockets(
         }
     }
 
-    private fun numbersIn(names: dynamic): List<Int> = List(names.length as Int) { (names[it] as String).toIntOrNull() ?: 0 }.filter { it > 0 }
+    private fun numbersIn(names: dynamic): List<Int> =
+        List(names.length as Int) { (names[it] as String).toIntOrNull() ?: 0 }
+            .filter { it > 0 }
 
     private fun highest(numbers: List<Int>): Int = numbers.maxOrNull() ?: 0
 

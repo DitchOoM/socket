@@ -314,7 +314,7 @@ internal open class JvmHandle(
     protected val inOrder: FileLane = lane.oneAtATime()
 
     protected fun syncNow(durability: Durability): Outcome<Unit> =
-        syncs.check().fold({
+        syncs.soFar().fold({
             val answer =
                 openOr {
                     when (durability) {
@@ -494,7 +494,7 @@ private class JvmWriteScope(
             var done = 0L
             try {
                 if (openOrClosed()) return@run Outcome.failed(FileFailure.Closed)
-                syncs.check().fold({ }, { return@run Outcome.failed(it) })
+                syncs.soFar().fold({ }, { return@run Outcome.failed(it) })
                 while (bytes.hasRemaining()) done += channel.write(bytes, at.fromStart + done)
                 Outcome.ok(done.bytes)
             } catch (e: Exception) {
@@ -508,7 +508,7 @@ private class JvmWriteScope(
     override suspend fun truncate(to: ByteCount): Outcome<Unit> =
         lane.run {
             openOr {
-                syncs.check().fold({ }, { return@openOr Outcome.failed(it) })
+                syncs.soFar().fold({ }, { return@openOr Outcome.failed(it) })
                 val size = channel.size()
                 if (to.inWholeBytes < size) {
                     channel.truncate(to.inWholeBytes)
@@ -572,7 +572,7 @@ internal class JvmAppendScope(
         var done = 0L
         try {
             if (!channel.isOpen) return Outcome.failed(FileFailure.Closed)
-            syncs.check().fold({ }, { return Outcome.failed(it) })
+            syncs.soFar().fold({ }, { return Outcome.failed(it) })
             while (done < total) done += write()
             // An append channel's position is the end after the write; the bytes landed just before it.
             val landed = FilePosition.endOf(channel.position().bytes).backBy(done.bytes)

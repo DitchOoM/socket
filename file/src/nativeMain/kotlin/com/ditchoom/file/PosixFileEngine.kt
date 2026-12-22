@@ -331,7 +331,7 @@ private open class PosixHandle(
 
     protected fun syncNow(durability: Durability): Outcome<Unit> =
         use { fd ->
-            syncs.check().fold({ }, { return@use Outcome.failed(it) })
+            syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
             if (durability == Durability.None) return@use Outcome.Ok
             val failed = untilUninterrupted { syncDescriptor(fd, durability) }
             syncs.settle(if (failed != 0) Outcome.failed(failureOf(failed, path)) else Outcome.Ok)
@@ -400,7 +400,7 @@ private class PosixWriteScope(
     ): Outcome<ByteCount> =
         lane.run {
             use { fd ->
-                syncs.check().fold({ }, { return@use Outcome.failed(it) })
+                syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
                 val total = from.remaining()
                 var done = 0
                 var failed = 0
@@ -424,7 +424,7 @@ private class PosixWriteScope(
     override suspend fun truncate(to: ByteCount): Outcome<Unit> =
         lane.run {
             use { fd ->
-                syncs.check().fold({ }, { return@use Outcome.failed(it) })
+                syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
                 if (ftruncate(fd, to.inWholeBytes) != 0) Outcome.failed(failureOf(errno, path)) else Outcome.Ok
             }
         }
@@ -444,7 +444,7 @@ private class PosixAppendScope(
     ): Outcome<FilePosition> =
         inOrder.run {
             use { fd ->
-                syncs.check().fold({ }, { return@use Outcome.failed(it) })
+                syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
                 val total = from.remaining()
                 var done = 0
                 var failed = 0
@@ -473,7 +473,7 @@ private class PosixAppendScope(
     ): Outcome<FilePosition> =
         inOrder.run {
             use { fd ->
-                syncs.check().fold({ }, { return@use Outcome.failed(it) })
+                syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
                 val written = gatherAll(fd, from)
                 if (written.failed != 0) return@use Outcome.failed(failureOf(written.failed, path, written.bytes))
                 landed(fd, written.bytes, durability)

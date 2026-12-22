@@ -1,0 +1,270 @@
+@file:OptIn(ExperimentalForeignApi::class, kotlin.experimental.ExperimentalNativeApi::class)
+
+package com.ditchoom.file
+
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.io.OsCode
+import com.ditchoom.outcome.Outcome
+import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.CFunction
+import kotlinx.cinterop.COpaquePointer
+import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.CPointerVar
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.cstr
+import kotlinx.cinterop.get
+import kotlinx.cinterop.invoke
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.plus
+import kotlinx.cinterop.pointed
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.set
+import kotlinx.cinterop.toCPointer
+import kotlinx.cinterop.toKString
+import kotlinx.cinterop.value
+import kotlinx.coroutines.runBlocking
+import platform.posix.EFBIG
+import platform.posix.FD_CLOEXEC
+import platform.posix.F_SETFD
+import platform.posix.O_WRONLY
+import platform.posix.RLIMIT_FSIZE
+import platform.posix.SIGKILL
+import platform.posix.SIGXFSZ
+import platform.posix.SIG_IGN
+import platform.posix.close
+import platform.posix.dlsym
+import platform.posix.dup
+import platform.posix.dup2
+import platform.posix.fcntl
+import platform.posix.getenv
+import platform.posix.getrlimit
+import platform.posix.kill
+import platform.posix.open
+import platform.posix.pipe
+import platform.posix.read
+import platform.posix.rlimit
+import platform.posix.setenv
+import platform.posix.setrlimit
+import platform.posix.signal
+import platform.posix.unsetenv
+import platform.posix.waitpid
+import platform.posix.write
+import kotlin.native.OsFamily
+import kotlin.native.Platform
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+
+private typealias Strings = CPointer<CPointerVar<ByteVar>>
+
+private typealias Spawn = CFunction<(CPointer<IntVar>?, CPointer<ByteVar>?, COpaquePointer?, COpaquePointer?, Strings?, Strings?) -> Int>
+
+/** `posix_spawn` and the environment, looked up by name: `platform.posix` carries neither for every Apple target. */
+private val spawn: CPointer<Spawn> by lazy { symbol("posix_spawn")!!.reinterpret() }
+
+/** `RTLD_DEFAULT`: 0 on Linux, -2 on Apple. */
+private fun symbol(name: String): COpaquePointer? =
+    dlsym(if (Platform.osFamily == OsFamily.LINUX) null else (-2L).toCPointer<ByteVar>(), name)
+
+private fun environment(): Strings {
+    val apple = symbol("_NSGetEnviron")
+    val at = if (apple != null) apple.reinterpret<CFunction<() -> COpaquePointer?>>()() else symbol("environ")
+    return at!!.reinterpret<CPointerVar<CPointerVar<ByteVar>>>().pointed.value!!
+}
+
+private const val CHILD_DIR = "FILE_LOCK_CHILD_DIR"
+private const val CHILD_SAYS = "FILE_LOCK_CHILD_SAYS"
+private const val CHILD_STAYS = "FILE_LOCK_CHILD_STAYS"
+
+/** The other process of [PosixDurabilityTests]: this program again, asked for this one test, with the lock's directory in its environment. */
+class LockChild {
+    @Test
+    fun holdsTheLockUntilItIsKilled() =
+        runBlocking {
+            // Run with every other test it is nobody's child, and has nothing to do.
+            val dir = getenv(CHILD_DIR)?.toKString() ?: return@runBlocking
+            val says = getenv(CHILD_SAYS)!!.toKString().toInt()
+            val stays = getenv(CHILD_STAYS)!!.toKString().toInt()
+            val fs = FileSystem.System
+            val path = FilePath.of(dir).fold({ it }, { error("$it") })
+            val first = fs.lock(path).fold({ it }, { error("$it") })
+            val second = fs.lock(path).fold({ it }, { error("$it") })
+            // What would end a POSIX lock: the lock file opened and closed by somebody else in the process.
+            fs.read(FilePath.of("$dir/.lock").fold({ it }, { error("$it") })) { Outcome.Ok }.fold({ }, { error("$it") })
+            val line = "$first / $second".encodeToByteArray()
+            memScoped {
+                val bytes = allocArray<ByteVar>(line.size)
+                for (i in line.indices) bytes[i] = line[i]
+                write(says, bytes, line.size.convert())
+                close(says)
+                // The parent never writes: this returns only when the parent is gone without having killed this process.
+                read(stays, bytes, 1u.convert())
+                Unit
+            }
+        }
+}
+
+/** What only the real system can show: a killed owner, a descriptor whose sync fails, a write the system cuts short. */
+class PosixDurabilityTests {
+    private val fs = FileSystem.System
+
+    private fun path(text: String): FilePath = FilePath.of(text).fold({ it }, { error("$it") })
+
+    private suspend fun ask(dir: String): LockAnswer = fs.lock(path(dir)).fold({ it }, { error("$it") })
+
+    /** Starts the child on [dir] and answers its process id and what it said, once it has said it. */
+    private fun child(dir: String): Pair<Int, String> =
+        memScoped {
+            val ends = allocArray<IntVar>(2)
+            check(pipe(ends) == 0)
+            // The parent's end is its own alone, so that its death is the end of the child's read.
+            val leash = allocArray<IntVar>(2)
+            check(pipe(leash) == 0)
+            fcntl(leash[1], F_SETFD, FD_CLOEXEC)
+            setenv(CHILD_STAYS, leash[0].toString(), 1)
+            setenv(CHILD_DIR, dir, 1)
+            setenv(CHILD_SAYS, ends[1].toString(), 1)
+            val program = Platform.programName ?: error("this program has no name")
+            val arguments = allocArray<CPointerVar<ByteVar>>(3)
+            arguments[0] = program.cstr.ptr
+            arguments[1] = "--ktest_filter=*LockChild*".cstr.ptr
+            arguments[2] = null
+            val pid = alloc<IntVar>()
+            val rc = spawn(pid.ptr, program.cstr.ptr, null, null, arguments, environment())
+            unsetenv(CHILD_DIR)
+            unsetenv(CHILD_SAYS)
+            unsetenv(CHILD_STAYS)
+            close(ends[1])
+            close(leash[0])
+            check(rc == 0) { "posix_spawn: $rc" }
+            val room = allocArray<ByteVar>(1024)
+            var got = 0
+            while (true) {
+                val n = read(ends[0], room + got, (1023 - got).convert()).toInt()
+                if (n <= 0) break
+                got += n
+            }
+            close(ends[0])
+            room[got] = 0
+            pid.value to room.toKString()
+        }
+
+    private fun killed(pid: Int) =
+        memScoped {
+            val status = alloc<IntVar>()
+            assertEquals(0, kill(pid, SIGKILL))
+            assertEquals(pid, waitpid(pid, status.ptr, 0))
+        }
+
+    @Test
+    fun aLockLastsAsLongAsItsProcessAndEndsWithItsDeath() =
+        runBlocking {
+            val dir = newTempDir()
+            val (pid, said) = child(dir)
+            try {
+                assertEquals("LockAnswer.Held(FileLock(path=$dir)) / LockAnswer.HeldByAnother", said)
+                assertSame(LockAnswer.HeldByAnother, ask(dir))
+            } finally {
+                killed(pid)
+            }
+            val mine = assertIs<LockAnswer.Held>(ask(dir)).lock
+            val (other, refused) = child(dir)
+            killed(other)
+            assertEquals("LockAnswer.HeldByAnother / LockAnswer.HeldByAnother", refused)
+            mine.release()
+        }
+
+    @Test
+    fun aLockFileDeletedByItsHolderMakesRoomForAFreshOne() =
+        runBlocking {
+            val dir = newTempDir()
+            val first = assertIs<LockAnswer.Held>(ask(dir)).lock
+            fs.delete(path("$dir/.lock")).fold({ }, { error("$it") })
+            first.release()
+            val next = assertIs<LockAnswer.Held>(ask(dir)).lock
+            assertSame(LockAnswer.HeldByAnother, ask(dir))
+            next.release()
+        }
+
+    /** The descriptor the next `open` of this process gets: the lowest free one. */
+    private fun nextDescriptor(): Int = dup(0).also { close(it) }
+
+    @Test
+    fun afterAFailedSyncNoCallSucceedsThoughTheNextSyncWould() =
+        runBlocking {
+            val file = "${newTempDir()}/log"
+            val fd = nextDescriptor()
+            fs
+                .append(path(file)) {
+                    append("a".toReadBuffer(), Durability.Ordered).fold({ }, { error("$it") })
+                    // For one sync the descriptor is a pipe, which no system syncs; then it is the file again.
+                    val real = dup(fd)
+                    memScoped {
+                        val ends = allocArray<IntVar>(2)
+                        check(pipe(ends) == 0)
+                        dup2(ends[1], fd)
+                        close(ends[0])
+                        close(ends[1])
+                    }
+                    val why = sync(Durability.Ordered).fold({ error("a pipe was synced") }, { it })
+                    dup2(real, fd)
+                    close(real)
+                    assertIs<FileFailure.SyncFailed>(why)
+                    assertEquals(0, syncDescriptor(fd, Durability.Ordered), "the system would sync it now")
+                    assertSame(why, sync(Durability.Ordered).fold({ error("synced") }, { it }))
+                    assertSame(why, append("b".toReadBuffer()).fold({ error("appended") }, { it }))
+                    assertSame(why, append(listOf("c".toReadBuffer())).fold({ error("appended") }, { it }))
+                    Outcome.Ok
+                }.fold({ }, { error("$it") })
+            assertEquals(1.bytes, fs.metadata(path(file)).fold({ it.size }, { error("$it") }))
+        }
+
+    @Test
+    fun aGatherTheSystemCutsShortGoesOnFromTheExactByteAndSaysWhatItStored() =
+        runBlocking {
+            memScoped {
+                val before = alloc<rlimit>()
+                check(getrlimit(RLIMIT_FSIZE.convert(), before.ptr) == 0)
+                val oldHandler = signal(SIGXFSZ, SIG_IGN)
+                val file = "${newTempDir()}/log"
+                val buffers = listOf("abc".toReadBuffer(), "defgh".toReadBuffer(), "ij".toReadBuffer())
+                val small = alloc<rlimit>()
+                small.rlim_cur = 5u.convert()
+                small.rlim_max = before.rlim_max
+                val why =
+                    try {
+                        check(setrlimit(RLIMIT_FSIZE.convert(), small.ptr) == 0)
+                        fs.append(path(file)) { append(buffers) }.fold({ error("appended past the limit") }, { it })
+                    } finally {
+                        setrlimit(RLIMIT_FSIZE.convert(), before.ptr)
+                        signal(SIGXFSZ, oldHandler)
+                    }
+                // The first call stored 5 bytes and no more; the second, for the rest, was refused.
+                assertEquals(OsCode(EFBIG), assertIs<FileFailure.Os>(why).code)
+                assertEquals(listOf(0, 3, 2), buffers.map { it.remaining() })
+                assertEquals(5.bytes, fs.metadata(path(file)).fold({ it.size }, { error("$it") }))
+                val rest = fs.append(path(file)) { append(buffers) }.fold({ it.fromStart }, { error("$it") })
+                assertEquals(5L, rest)
+                assertEquals(10.bytes, fs.metadata(path(file)).fold({ it.size }, { error("$it") }))
+            }
+        }
+
+    @Test
+    fun aDeviceWithoutRoomIsNoSpace() =
+        runBlocking {
+            // Linux has a device whose every write is ENOSPC.
+            val fd = open("/dev/full", O_WRONLY)
+            if (fd < 0) return@runBlocking
+            close(fd)
+            val buffers = listOf("abc".toReadBuffer(), "def".toReadBuffer())
+            val why = fs.append(path("/dev/full"), Create.Existing) { append(buffers) }.fold({ error("appended") }, { it })
+            assertEquals(0.bytes, assertIs<FileFailure.NoSpace>(why).written)
+        }
+}
