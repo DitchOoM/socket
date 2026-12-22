@@ -45,11 +45,10 @@ dependencies {
     implementation(project(":quic-quiche"))
     implementation(libs.buffer)
     implementation(libs.kotlinx.coroutines.core)
-    // The host's libraries, so a run really connects.
-    runtimeOnly(project(":tcp-natives:$host"))
-    runtimeOnly(project(":udp-natives:$host"))
-    runtimeOnly(project(":quic-quiche-natives:$host"))
 }
+
+// The host's libraries, so a run really connects. Their jars are staged by name: a host project is not a variant a consumer resolves.
+val hostNatives = listOf(":tcp-natives:$host", ":udp-natives:$host", ":quic-quiche-natives:$host")
 
 val stageProbe =
     tasks.register("stageProbe") {
@@ -59,12 +58,19 @@ val stageProbe =
         val classes = tasks.compileJava.map { it.destinationDirectory }
         val out = layout.buildDirectory.dir("probe")
         dependsOn(tasks.compileJava)
+        dependsOn(hostNatives.map { "$it:jar" })
         doLast {
             val target = out.get().asFile
             target.deleteRecursively()
             copy {
                 from(jars.get().filter { it.name.endsWith(".jar") })
                 into(target.resolve("jars"))
+            }
+            hostNatives.forEach { path ->
+                copy {
+                    from(project(path).tasks.named("jar"))
+                    into(target.resolve("jars"))
+                }
             }
             copy {
                 from(classes)

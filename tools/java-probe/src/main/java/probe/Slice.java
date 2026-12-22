@@ -1,7 +1,230 @@
 package probe;
 
+import com.ditchoom.address.Dial;
+import com.ditchoom.outcome.End;
+import com.ditchoom.outcome.Failure;
+import com.ditchoom.tcp.ClientTls;
+import com.ditchoom.tcp.TlsConfig;
+import com.ditchoom.transport.NoCommonProtocol;
+import com.ditchoom.transport.ScopeEnded;
+import com.ditchoom.transport.Unreachable;
+import com.ditchoom.transport.Untrusted;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLServerSocket;
+
+/**
+ * The thin Java slice: TCP connect with and without TLS, send, receive to the end, handle each failure, cancel, close; then one HTTP
+ * request. A plain Java 17 program over the published API, with only {@link Suspend}, {@link Reflect} and {@link Net} written by hand.
+ */
 public final class Slice {
-    public static void main(String[] args) {
-        System.out.println("probe");
+    static int checks = 0;
+
+    static void check(boolean ok, String what) {
+        checks++;
+        System.out.println((ok ? "ok    " : "FAIL  ") + what);
+        if (!ok) failed.set(true);
+    }
+
+    static final java.util.concurrent.atomic.AtomicBoolean failed = new java.util.concurrent.atomic.AtomicBoolean();
+
+    public static void main(String[] args) throws Throwable {
+        System.out.println("java " + Runtime.version() + " module=" + Slice.class.getModule());
+        String keystore = args.length > 0 ? args[0] : System.getProperty("probe.keystore");
+        try (Net net = new Net();
+                ServerSocket plain = new ServerSocket(0);
+                SSLServerSocket secure = tlsServer(keystore)) {
+            serve(plain, "plain");
+            serve(secure, "tls");
+            plaintextRoundTrip(net, plain.getLocalPort());
+            tlsRoundTrips(net, secure.getLocalPort());
+            failures(net, plain.getLocalPort());
+            cancelAndClose(net, plain.getLocalPort());
+            Http.oneRequest(net, plain.getLocalPort());
+            Quic.connectToNobody(net);
+        }
+        System.out.println(checks + " checks, " + (failed.get() ? "FAILED" : "all ok"));
+        System.exit(failed.get() ? 1 : 0);
+    }
+
+    // 1. plaintext: connect, send, receive to the end (the server echoes, then closes after "bye")
+    static void plaintextRoundTrip(Net net, int port) throws Exception {
+        try (Net.Connection c = net.connectBlocking(Dial.Companion.invoke("127.0.0.1", port), ClientTls.Plaintext.INSTANCE)) {
+            StringBuilder got = new StringBuilder();
+            c.sendBlocking("hello\nbye\n");
+            End end = c.receiveToEndBlocking(got::append);
+            check(got.toString().equals("hello\nbye\n"), "plaintext echo: " + got.toString().replace("\n", "\\n"));
+            check(end instanceof End.ByPeer, "ended by the peer: " + end);
+        }
+        // the future form
+        Net.Connection c = net.connect("127.0.0.1", port, false).get(10, TimeUnit.SECONDS);
+        StringBuilder got = new StringBuilder();
+        CompletableFuture<End> ended = c.send("again\nbye\n").thenCompose(v -> c.receiveToEnd(got::append));
+        End end = ended.get(10, TimeUnit.SECONDS);
+        check(got.toString().equals("again\nbye\n"), "future form echo: " + got.toString().replace("\n", "\\n") + " end=" + end);
+        c.close();
+    }
+
+    // 2. TLS: insecure config trusts the self-signed server; the default config must say Untrusted
+    static void tlsRoundTrips(Net net, int port) throws Exception {
+        try (Net.Connection c = net.connectBlocking(Dial.Companion.invoke("localhost", port), TlsConfig.Companion.getInsecure())) {
+            StringBuilder got = new StringBuilder();
+            c.sendBlocking("secret\nbye\n");
+            End end = c.receiveToEndBlocking(got::append);
+            check(got.toString().equals("secret\nbye\n"), "tls echo (insecure config): " + got.toString().replace("\n", "\\n") + " end=" + end);
+            check(c.raw().getTls() instanceof com.ditchoom.transport.tls.Tls.Negotiated, "tls is Negotiated: " + c.raw().getTls());
+        }
+        try {
+            net.connectBlocking(Dial.Companion.invoke("localhost", port), TlsConfig.Companion.getDefault()).close();
+            check(false, "default trust must reject a self-signed server");
+        } catch (Net.NetFailure failure) {
+            check(failure.failure instanceof Untrusted, "default trust says Untrusted: " + failure.failure);
+        }
+    }
+
+    // 3. each failure of the connect, told apart the way a Java 17 caller can: instanceof on the sealed Failure
+    static void failures(Net net, int port) throws Exception {
+        int closedPort;
+        try (ServerSocket s = new ServerSocket(0)) {
+            closedPort = s.getLocalPort();
+        }
+        try {
+            net.connectBlocking(Dial.Companion.invoke("127.0.0.1", closedPort), ClientTls.Plaintext.INSTANCE);
+            check(false, "refused");
+        } catch (Net.NetFailure failure) {
+            check(failure.failure instanceof Unreachable, "refused is Unreachable: " + describe(failure.failure));
+            if (failure.failure instanceof Unreachable u) {
+                // the transport reason, a sealed TransportFailure with the three facts
+                com.ditchoom.transport.TransportFailure why = u.getWhy();
+                check(why.getRetry() != null && why.getState() != null && why.getCause() != null, "facts: " + why.getState() + " / " + why.getCause() + " / " + why.getRetry());
+            }
+        }
+        try {
+            net.connectBlocking(Dial.Companion.invoke("no-such-host.invalid", 80), ClientTls.Plaintext.INSTANCE);
+            check(false, "no such name");
+        } catch (Net.NetFailure failure) {
+            check(failure.failure instanceof Unreachable, "unknown name is Unreachable: " + describe(failure.failure));
+        }
+        try {
+            Dial.Companion.invoke("127.0.0.1", 0);
+            check(false, "port 0 is refused at once");
+        } catch (com.ditchoom.address.InvalidDial invalid) {
+            check(true, "port 0 throws InvalidDial: " + invalid);
+        }
+        Net ended = new Net();
+        ended.close();
+        try {
+            ended.connectBlocking(Dial.Companion.invoke("127.0.0.1", port), ClientTls.Plaintext.INSTANCE);
+            check(false, "ended owner");
+        } catch (Net.NetFailure failure) {
+            check(failure.failure instanceof ScopeEnded, "ended owner says ScopeEnded: " + describe(failure.failure));
+        }
+        check(NoCommonProtocol.class != null, "NoCommonProtocol is nameable");
+    }
+
+    // 4. cancel a receive that is waiting; abort; close
+    static void cancelAndClose(Net net, int port) throws Exception {
+        try (Net.Connection c = net.connectBlocking(Dial.Companion.invoke("127.0.0.1", port), ClientTls.Plaintext.INSTANCE)) {
+            kotlinx.coroutines.Job job = kotlinx.coroutines.JobKt.Job(null);
+            CompletableFuture<End> waiting = c.receiveToEnd(piece -> {}, job);
+            Thread.sleep(200);
+            check(!waiting.isDone(), "a receive with nothing to read waits");
+            Suspend.cancelAndJoin(job);
+            check(waiting.isDone(), "the receive is over once cancelAndJoin returns: cancelled=" + waiting.isCancelled());
+            // the connection is still usable after the cancel? read again
+            StringBuilder got = new StringBuilder();
+            c.sendBlocking("after cancel\nbye\n");
+            End end = c.receiveToEndBlocking(got::append);
+            check(got.toString().equals("after cancel\nbye\n"), "reads again after a cancelled read: " + got.toString().replace("\n", "\\n") + " end=" + end);
+        }
+        Net.Connection c = net.connectBlocking(Dial.Companion.invoke("127.0.0.1", port), ClientTls.Plaintext.INSTANCE);
+        c.abort();
+        c.abort();
+        check(true, "abort twice is harmless");
+        c.close();
+        check(true, "close after abort returns");
+    }
+
+    static String describe(Failure f) {
+        return f.getClass().getSimpleName() + " " + f;
+    }
+
+    // ---- echo servers: line echo, closing the connection after a line that says "bye"
+    static void serve(ServerSocket server, String name) {
+        Thread t =
+                new Thread(
+                        () -> {
+                            while (!server.isClosed()) {
+                                try {
+                                    Socket s = server.accept();
+                                    { Thread h = new Thread(() -> echo(s)); h.setDaemon(true); h.start(); }
+                                } catch (IOException e) {
+                                    return;
+                                }
+                            }
+                        },
+                        name + "-accept");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    static void echo(Socket s) {
+        try (s) {
+            InputStream in = s.getInputStream();
+            OutputStream out = s.getOutputStream();
+            StringBuilder line = new StringBuilder();
+            int b;
+            while ((b = in.read()) >= 0) {
+                line.append((char) b);
+                if (b == '\n') {
+                    String text = line.toString();
+                    line.setLength(0);
+                    if (text.startsWith("GET ")) {
+                        // an HTTP request head: read to the blank line, answer once, close
+                        while (!(text = readLine(in)).equals("\r\n") && !text.isEmpty()) {}
+                        byte[] body = "hi from the probe".getBytes();
+                        out.write(("HTTP/1.1 200 OK\r\ncontent-length: " + body.length + "\r\nconnection: close\r\n\r\n").getBytes());
+                        out.write(body);
+                        out.flush();
+                        return;
+                    }
+                    out.write(text.getBytes());
+                    out.flush();
+                    if (text.startsWith("bye")) return;
+                }
+            }
+        } catch (IOException ignored) {
+        }
+    }
+
+    static String readLine(InputStream in) throws IOException {
+        StringBuilder sb = new StringBuilder();
+        int b;
+        while ((b = in.read()) >= 0) {
+            sb.append((char) b);
+            if (b == '\n') break;
+        }
+        return sb.toString();
+    }
+
+    static SSLServerSocket tlsServer(String keystore) throws Exception {
+        if (keystore == null) throw new IllegalStateException("-Dprobe.keystore=<pkcs12 file> (password 'probe') or an argument");
+        java.security.KeyStore ks = java.security.KeyStore.getInstance("PKCS12");
+        try (var in = java.nio.file.Files.newInputStream(java.nio.file.Path.of(keystore))) {
+            ks.load(in, "probess".toCharArray());
+        }
+        javax.net.ssl.KeyManagerFactory kmf = javax.net.ssl.KeyManagerFactory.getInstance(javax.net.ssl.KeyManagerFactory.getDefaultAlgorithm());
+        kmf.init(ks, "probess".toCharArray());
+        SSLContext ctx = SSLContext.getInstance("TLS");
+        ctx.init(kmf.getKeyManagers(), null, null);
+        return (SSLServerSocket) ctx.getServerSocketFactory().createServerSocket(0);
     }
 }
