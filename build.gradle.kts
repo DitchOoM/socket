@@ -3360,6 +3360,37 @@ gradle.projectsEvaluated {
     }
 }
 
+// ─── checkResourceClashes ───────────────────────────────────────────────────────────────────────
+//
+// No resource path (a notice, a service-less file, a native library) is shipped by two published jars: Android refuses an app that
+// uses two such libraries ("2 files found with path ...", run 50996946971) and a jvm app silently takes one of the two. Reads the
+// jvm jars (what the aars carry as Java resources comes from the same source sets); the aars themselves are read from the merged
+// maven-local by `java scripts/ResourceClashCheck.java --repo <dir>` in the Android consumer job. Rules and the paths that may
+// repeat: scripts/ResourceClashCheck.java (self-test: .github/scripts/tests/resource-clash.test.sh).
+val checkResourceClashes =
+    tasks.register<Exec>("checkResourceClashes") {
+        group = "verification"
+        description = "Fails when two published jvm jars ship the same resource path"
+        outputs.upToDateWhen { false }
+        workingDir = layout.projectDirectory.asFile
+    }
+gradle.projectsEvaluated {
+    val jarTasks =
+        allprojects
+            .filter { it.plugins.hasPlugin("maven-publish") }
+            .mapNotNull { p -> (p.tasks.findByName("jvmJar") ?: p.tasks.findByName("jar")) as? Jar }
+    checkResourceClashes.configure {
+        dependsOn(jarTasks.map { "${it.project.path}:${it.name}" })
+        val jars =
+            jarTasks.map {
+                it.archiveFile
+                    .get()
+                    .asFile.path
+            }
+        commandLine(listOf("java", "scripts/ResourceClashCheck.java") + jars)
+    }
+}
+
 // compileEverything: every Kotlin source set of every project this host can compile, tests, benchmarks, samples and probes
 // included, and nothing else (no test runs, no linking, no packaging). The normal gates compile only the source sets their own
 // tasks need, so a rename can leave a benchmark, a hand-driven probe or an instrumented test on the old names unseen; this is the
