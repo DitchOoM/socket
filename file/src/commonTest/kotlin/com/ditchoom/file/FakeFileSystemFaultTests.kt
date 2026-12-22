@@ -148,11 +148,38 @@ class FakeFileSystemFaultTests {
             repeat(2) { assertIs<FileFailure.AccessDenied>(fs.read(path("/a")) { Outcome.Ok }.fold({ error("opened") }, { it })) }
             fs.read(path("/a")) { Outcome.Ok }.fold({ }, { error("the third call is not scripted: $it") })
             fake.failNext(FileCall.Sync, FileFailure.Os(OsCode(5)))
+            val why = fs.write(path("/a")) { sync(Durability.Flushed) }.fold({ error("synced") }, { it })
+            assertEquals(OsCode(5), assertIs<FileFailure.Os>(assertIs<FileFailure.SyncFailed>(why).why).code)
+        }
+
+    @Test
+    fun afterAFailedSyncAFileTakesNothingMoreAndANewOpenDoes() =
+        runTest {
+            val fake = FakeFileSystem()
+            val fs = fake.system
+            fake.failNext(FileCall.Sync, FileFailure.Os(OsCode(5)))
             fs
-                .write(path("/a")) {
-                    assertEquals(OsCode(5), assertIs<FileFailure.Os>(sync(Durability.Flushed).fold({ error("synced") }, { it })).code)
-                    sync(Durability.Flushed)
+                .append(path("/log")) {
+                    assertIs<FileFailure.SyncFailed>(append("a".toReadBuffer(), Durability.Ordered).fold({ error("synced") }, { it }))
+                    assertIs<FileFailure.SyncFailed>(append(listOf("b".toReadBuffer())).fold({ error("appended") }, { it }))
+                    assertIs<FileFailure.SyncFailed>(sync(Durability.Flushed).fold({ error("synced") }, { it }))
+                    Outcome.Ok
                 }.fold({ }, { error("$it") })
+            assertEquals("a", fake.text("/log"))
+            fs.append(path("/log")) { append("c".toReadBuffer(), Durability.Ordered) }.fold({ }, { error("$it") })
+        }
+
+    @Test
+    fun aGatherThatDoesNotFitSaysHowMuchOfTheWholeCallWasStored() =
+        runTest {
+            val fake = FakeFileSystem()
+            fake.capacity = Extent.Bytes(5.bytes)
+            val why =
+                fake.system
+                    .append(path("/log")) { append(listOf("abc".toReadBuffer(), "def".toReadBuffer(), "ghi".toReadBuffer())) }
+                    .fold({ error("appended") }, { it })
+            assertEquals(5.bytes, assertIs<FileFailure.NoSpace>(why).written)
+            assertEquals("abcde", fake.text("/log"))
         }
 
     @Test

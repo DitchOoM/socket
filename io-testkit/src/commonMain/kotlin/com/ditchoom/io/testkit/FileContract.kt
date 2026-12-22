@@ -7,15 +7,19 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.file.Create
 import com.ditchoom.file.Durability
 import com.ditchoom.file.FileFailure
+import com.ditchoom.file.FileFeature
 import com.ditchoom.file.FileKind
 import com.ditchoom.file.FilePath
 import com.ditchoom.file.FilePosition
+import com.ditchoom.file.FileLock
 import com.ditchoom.file.FileSystem
+import com.ditchoom.file.LockAnswer
 import com.ditchoom.file.Missing
 import com.ditchoom.file.ReadScope
 import com.ditchoom.file.WriteScope
@@ -35,6 +39,8 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -50,6 +56,15 @@ class FileRig(
     val dir: FilePath,
 )
 
+/** What a [FileContract] expects of [FileSystem.syncDirectory]. */
+enum class DirectorySyncSupport {
+    /** It syncs. */
+    Supported,
+
+    /** It answers [FileFailure.Unsupported]. */
+    Refused,
+}
+
 /**
  * What every [FileSystem] does, whichever engine it is: the in-memory fake, a platform's own. Each engine subclasses it
  * once, saying how to make a fresh file system and an empty directory in it ([rig]), and inherits one test per rule: the
@@ -59,6 +74,9 @@ class FileRig(
 abstract class FileContract {
     /** A fresh file system, and an empty directory in it; called once per test. */
     protected abstract suspend fun rig(): FileRig
+
+    /** Whether this engine's platform has a call that syncs a directory; Windows has none. */
+    protected open val directorySync: DirectorySyncSupport get() = DirectorySyncSupport.Supported
 
     private fun FileRig.path(name: String): FilePath = dir.resolve(name).fold({ it }, { error("not a path: $name: $it") })
 
@@ -480,5 +498,176 @@ abstract class FileContract {
                     .let { if (it is Failure) null else it },
             )
             assertFalse(rig.fs.metadata(path).fold({ true }, { false }))
+        }
+
+    /** [value] in memory of its own kind: a native buffer or an array. */
+    private fun text(
+        value: String,
+        memory: BufferFactory,
+    ): ReadBuffer {
+        val bytes = value.encodeToByteArray()
+        val buffer = memory.allocate(maxOf(bytes.size, 1).bytes)
+        for (byte in bytes) buffer.writeByte(byte)
+        buffer.resetForRead()
+        return buffer
+    }
+
+    @Test
+    @JupiterTest
+    fun aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded() =
+        runTest {
+            val rig = rig()
+            val path = rig.seed("log", "head")
+            val parts =
+                listOf(
+                    text("one", BufferFactory.Default),
+                    text("", BufferFactory.Default),
+                    text("two", BufferFactory.managed()),
+                    text("", BufferFactory.managed()),
+                    text("three", BufferFactory.Default),
+                )
+            rig.fs
+                .append(path) {
+                    assertEquals(4L, append(parts, Durability.Ordered).fold({ it.fromStart }, { error("$it") }))
+                    assertEquals(listOf(0, 0, 0, 0, 0), parts.map { it.remaining() }, "every position moved past what was stored")
+                    assertEquals(15L, append(emptyList<ReadBuffer>()).fold({ it.fromStart }, { error("$it") }))
+                    assertEquals(15L, append(listOf(text("!"))).fold({ it.fromStart }, { error("$it") }))
+                    Outcome.Ok
+                }.fold({ }, { error("$it") })
+            assertEquals("headonetwothree!", rig.contentOf("log"))
+            parts.forEach { it.freeIfNeeded() }
+        }
+
+    @Test
+    @JupiterTest
+    fun aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole() =
+        runTest {
+            val rig = rig()
+            val path = rig.path("many")
+            val parts = List(2_500) { text("$it,", if (it % 3 == 0) BufferFactory.managed() else BufferFactory.Default) }
+            rig.fs
+                .append(path) { append(parts) }
+                .fold({ assertEquals(0L, it.fromStart) }, { error("$it") })
+            assertEquals(List(2_500) { "$it," }.joinToString(""), rig.contentOf("many"))
+            parts.forEach { it.freeIfNeeded() }
+        }
+
+    @Test
+    @JupiterTest
+    fun appendsFromManyCoroutinesEachLandWholeWhereTheySay() =
+        runTest {
+            val rig = rig()
+            val path = rig.path("shared")
+            val landed =
+                rig.fs
+                    .append(path) {
+                        Outcome.ok(
+                            List(64) { n ->
+                                async {
+                                    val record = "<$n:" + "x".repeat(n * 7) + ">"
+                                    val half = record.length / 2
+                                    val parts = listOf(text(record.substring(0, half)), text(record.substring(half)))
+                                    val answer = if (n % 2 == 0) append(parts) else append(text(record))
+                                    record to answer.fold({ it.fromStart.toInt() }, { error("$it") })
+                                }
+                            }.awaitAll(),
+                        )
+                    }.fold({ it }, { error("$it") })
+            val content = rig.contentOf("shared")
+            for ((record, at) in landed) assertEquals(record, content.substring(at, at + record.length))
+            assertEquals(landed.sumOf { it.first.length }, content.length)
+        }
+
+    @Test
+    @JupiterTest
+    fun aFileCutAtAnyByteOfARecordIsAppendedToFromTheCut() =
+        runTest {
+            val rig = rig()
+            val path = rig.path("cut")
+            val record = "LEN:payload#sum"
+            rig.fs.append(path) { append(listOf(text("LEN:"), text("payload"), text("#sum"))) }.fold({ }, { error("$it") })
+            for (cut in record.length downTo 0) {
+                rig.fs.write(path) { truncate(cut.bytes) }.fold({ }, { error("$it") })
+                val at = rig.fs.append(path, Create.Existing) { append(listOf(text("ne"), text("xt")), Durability.Ordered) }
+                assertEquals(cut.toLong(), at.fold({ it.fromStart }, { error("$it") }))
+                assertEquals(record.substring(0, cut) + "next", rig.contentOf("cut"))
+                rig.fs
+                    .write(path) {
+                        truncate(0.bytes).fold({ write(FilePosition.Start, text(record)) }, { Outcome.failed(it) })
+                    }.fold({ }, { error("$it") })
+            }
+        }
+
+    @Test
+    @JupiterTest
+    fun aDirectoryIsSyncedAtEveryDurabilityAndNothingElseIs() =
+        runTest {
+            val rig = rig()
+            val file = rig.seed("f", "x")
+            for (durability in Durability.entries) {
+                val answer = rig.fs.syncDirectory(rig.dir, durability)
+                if (durability == Durability.None || directorySync == DirectorySyncSupport.Supported) {
+                    answer.fold({ }, { error("syncDirectory $durability: $it") })
+                } else {
+                    assertEquals(FileFeature.DirectorySync, answer.failure<FileFailure.Unsupported>().what)
+                }
+            }
+            assertEquals(FileKind.File, rig.fs.syncDirectory(file, Durability.Ordered).failure<FileFailure.WrongKind>().found)
+            rig.fs.syncDirectory(rig.path("missing"), Durability.Ordered).failure<FileFailure.NotFound>()
+        }
+
+    private suspend fun FileRig.held(path: FilePath): FileLock =
+        assertIs<LockAnswer.Held>(fs.lock(path).fold({ it }, { error("lock failed: $it") })).lock
+
+    private suspend fun FileRig.refused(path: FilePath) =
+        assertSame(LockAnswer.HeldByAnother, fs.lock(path).fold({ it }, { error("lock failed: $it") }))
+
+    @Test
+    @JupiterTest
+    fun aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy() =
+        runTest {
+            val rig = rig()
+            val store = rig.path("store")
+            rig.fs.createDirectories(store).fold({ }, { error("$it") })
+            val again = FilePath.of("${rig.dir.text}/./store/").fold({ it }, { error("$it") })
+            val lock = rig.held(store)
+            assertEquals(store.text, lock.path.text)
+            rig.refused(store)
+            rig.refused(again)
+            lock.release()
+            val next = rig.held(again)
+            lock.release()
+            rig.refused(store)
+            next.release()
+            rig.held(store).release()
+        }
+
+    @Test
+    @JupiterTest
+    fun aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable() =
+        runTest {
+            val rig = rig()
+            val file = rig.seed("data", "abc")
+            val lock = rig.held(file)
+            val outer = rig.held(rig.dir)
+            assertEquals("abc", rig.contentOf("data"))
+            rig.fs.append(file) { append(text("d"), Durability.Flushed) }.fold({ }, { error("$it") })
+            rig.refused(file)
+            rig.refused(rig.dir)
+            lock.release()
+            rig.held(file).release()
+            rig.refused(rig.dir)
+            outer.release()
+        }
+
+    @Test
+    @JupiterTest
+    fun aLockOfWhatIsNotThereIsNotFoundAndMakesNothing() =
+        runTest {
+            val rig = rig()
+            rig.fs.lock(rig.path("missing")).failure<FileFailure.NotFound>()
+            val names = ArrayList<String>()
+            rig.fs.listEach(rig.dir) { p, _ -> names += p.name }.fold({ }, { error("$it") })
+            assertEquals(emptyList(), names)
         }
 }
