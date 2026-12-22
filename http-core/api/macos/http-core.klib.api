@@ -261,6 +261,36 @@ abstract interface <#A: in com.ditchoom.http/ReceivedHead> com.ditchoom.http/Res
     abstract fun piece(com.ditchoom.buffer.pool/ByteSegments) // com.ditchoom.http/ResponseEvents.piece|piece(com.ditchoom.buffer.pool.ByteSegments){}[0]
 }
 
+abstract interface com.ditchoom.http.server/HttpServer { // com.ditchoom.http.server/HttpServer|null[0]
+    abstract val port // com.ditchoom.http.server/HttpServer.port|{}port[0]
+        abstract fun <get-port>(): com.ditchoom.address/Port // com.ditchoom.http.server/HttpServer.port.<get-port>|<get-port>(){}[0]
+
+    abstract suspend fun stopAccepting() // com.ditchoom.http.server/HttpServer.stopAccepting|stopAccepting(){}[0]
+}
+
+abstract interface com.ditchoom.http.server/ServerExchange { // com.ditchoom.http.server/ServerExchange|null[0]
+    abstract val request // com.ditchoom.http.server/ServerExchange.request|{}request[0]
+        abstract fun <get-request>(): com.ditchoom.http.server/ServerRequest // com.ditchoom.http.server/ServerExchange.request.<get-request>|<get-request>(){}[0]
+
+    abstract suspend fun interim(com.ditchoom.http/ResponseHead): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.http.server/ServerExchange.interim|interim(com.ditchoom.http.ResponseHead){}[0]
+    abstract suspend fun respond(com.ditchoom.http/ResponseHead): com.ditchoom.http/Responded // com.ditchoom.http.server/ServerExchange.respond|respond(com.ditchoom.http.ResponseHead){}[0]
+    abstract suspend fun respond(com.ditchoom.http/ResponseHead, com.ditchoom.buffer/ReadBuffer): com.ditchoom.http/Responded // com.ditchoom.http.server/ServerExchange.respond|respond(com.ditchoom.http.ResponseHead;com.ditchoom.buffer.ReadBuffer){}[0]
+    abstract suspend fun respond(com.ditchoom.http/ResponseHead, kotlin.coroutines/SuspendFunction1<com.ditchoom.http.server/ServerResponseBody, kotlin/Unit>): com.ditchoom.http/Responded // com.ditchoom.http.server/ServerExchange.respond|respond(com.ditchoom.http.ResponseHead;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.server.ServerResponseBody,kotlin.Unit>){}[0]
+}
+
+abstract interface com.ditchoom.http.server/ServerRequest { // com.ditchoom.http.server/ServerRequest|null[0]
+    abstract val body // com.ditchoom.http.server/ServerRequest.body|{}body[0]
+        abstract fun <get-body>(): com.ditchoom.io/ReceiveStream // com.ditchoom.http.server/ServerRequest.body.<get-body>|<get-body>(){}[0]
+    abstract val head // com.ditchoom.http.server/ServerRequest.head|{}head[0]
+        abstract fun <get-head>(): com.ditchoom.http/RequestHead // com.ditchoom.http.server/ServerRequest.head.<get-head>|<get-head>(){}[0]
+
+    abstract fun trailers(): com.ditchoom.http/Trailers // com.ditchoom.http.server/ServerRequest.trailers|trailers(){}[0]
+}
+
+abstract interface com.ditchoom.http.server/ServerResponseBody : com.ditchoom.io/SendStream { // com.ditchoom.http.server/ServerResponseBody|null[0]
+    abstract suspend fun closeWrite(com.ditchoom.sansio/Fields): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.http.server/ServerResponseBody.closeWrite|closeWrite(com.ditchoom.sansio.Fields){}[0]
+}
+
 abstract interface com.ditchoom.http/CodingStep { // com.ditchoom.http/CodingStep|null[0]
     abstract fun step(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer/WriteBuffer, com.ditchoom.sansio/Mark): com.ditchoom.http/Owed // com.ditchoom.http/CodingStep.step|step(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.WriteBuffer;com.ditchoom.sansio.Mark){}[0]
 }
@@ -1436,6 +1466,17 @@ final class <#A: out kotlin/Any?> com.ditchoom.http.api/WithHead { // com.ditcho
     final fun toString(): kotlin/String // com.ditchoom.http.api/WithHead.toString|toString(){}[0]
 }
 
+final class com.ditchoom.http.server/ServedConnection { // com.ditchoom.http.server/ServedConnection|null[0]
+    constructor <init>(com.ditchoom.outcome/Failure, kotlin/Int) // com.ditchoom.http.server/ServedConnection.<init>|<init>(com.ditchoom.outcome.Failure;kotlin.Int){}[0]
+
+    final val cut // com.ditchoom.http.server/ServedConnection.cut|{}cut[0]
+        final fun <get-cut>(): kotlin/Int // com.ditchoom.http.server/ServedConnection.cut.<get-cut>|<get-cut>(){}[0]
+    final val end // com.ditchoom.http.server/ServedConnection.end|{}end[0]
+        final fun <get-end>(): com.ditchoom.outcome/Failure // com.ditchoom.http.server/ServedConnection.end.<get-end>|<get-end>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http.server/ServedConnection.toString|toString(){}[0]
+}
+
 final class com.ditchoom.http/ContentTooLarge : com.ditchoom.http/HttpRejected { // com.ditchoom.http/ContentTooLarge|null[0]
     constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.http/ContentTooLarge.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
 
@@ -1653,6 +1694,8 @@ final class com.ditchoom.http/ResponseHead { // com.ditchoom.http/ResponseHead|n
     final val version // com.ditchoom.http/ResponseHead.version|{}version[0]
         final fun <get-version>(): com.ditchoom.http/HttpVersion // com.ditchoom.http/ResponseHead.version.<get-version>|<get-version>(){}[0]
 
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/ResponseHead.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http/ResponseHead.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http/ResponseHead.toString|toString(){}[0]
     final fun withFields(com.ditchoom.sansio/Fields): com.ditchoom.http/ResponseHead // com.ditchoom.http/ResponseHead.withFields|withFields(com.ditchoom.sansio.Fields){}[0]
     final fun withStatus(com.ditchoom.http/Status): com.ditchoom.http/ResponseHead // com.ditchoom.http/ResponseHead.withStatus|withStatus(com.ditchoom.http.Status){}[0]
@@ -1685,6 +1728,8 @@ final class com.ditchoom.http/Undecodable : com.ditchoom.http/HttpRejected, com.
     final val evidence // com.ditchoom.http/Undecodable.evidence|{}evidence[0]
         final fun <get-evidence>(): com.ditchoom.outcome/Evidence // com.ditchoom.http/Undecodable.evidence.<get-evidence>|<get-evidence>(){}[0]
 
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/Undecodable.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http/Undecodable.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http/Undecodable.toString|toString(){}[0]
 }
 
@@ -2566,6 +2611,7 @@ final fun com.ditchoom.http/isRegNameOctet(kotlin/Int): kotlin/Boolean // com.di
 final fun com.ditchoom.http/isTargetOctet(kotlin/Int): kotlin/Boolean // com.ditchoom.http/isTargetOctet|isTargetOctet(kotlin.Int){}[0]
 final fun com.ditchoom.http/latin1Of(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/String // com.ditchoom.http/latin1Of|latin1Of(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
 final fun com.ditchoom.http/quotedStringEnd(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Int // com.ditchoom.http/quotedStringEnd|quotedStringEnd(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+final fun com.ditchoom.http/stopsRequestContent(kotlin/Int): kotlin/Boolean // com.ditchoom.http/stopsRequestContent|stopsRequestContent(kotlin.Int){}[0]
 final fun com.ditchoom.http/unquote(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/String // com.ditchoom.http/unquote|unquote(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
 final fun com.ditchoom.http/viewOf(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http/viewOf|viewOf(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
 final inline fun (com.ditchoom.http/HttpWatch).com.ditchoom.http/tell(com.ditchoom.sansio/Layer<*>, com.ditchoom.sansio/Level, crossinline kotlin/Function2<com.ditchoom.sansio/Disclosure, com.ditchoom.sansio/Where.Link, com.ditchoom.sansio/Fact>) // com.ditchoom.http/tell|tell@com.ditchoom.http.HttpWatch(com.ditchoom.sansio.Layer<*>;com.ditchoom.sansio.Level;kotlin.Function2<com.ditchoom.sansio.Disclosure,com.ditchoom.sansio.Where.Link,com.ditchoom.sansio.Fact>){}[0]

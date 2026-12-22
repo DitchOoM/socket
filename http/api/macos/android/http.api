@@ -29,9 +29,25 @@ public final class com/ditchoom/http/client/ContentBoundOutOfRange : java/lang/I
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract class com/ditchoom/http/client/DeclaredStatus {
+}
+
+public final class com/ditchoom/http/client/DeclaredStatus$Decoded : com/ditchoom/http/client/DeclaredStatus {
+	public fun <init> (Lcom/ditchoom/http/client/BodyDecoder;)V
+	public final fun getDecoder ()Lcom/ditchoom/http/client/BodyDecoder;
+}
+
+public final class com/ditchoom/http/client/DeclaredStatus$Fixed : com/ditchoom/http/client/DeclaredStatus {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun getCase ()Ljava/lang/Object;
+}
+
 public final class com/ditchoom/http/client/Exchange : com/ditchoom/sansio/call/Attempt, com/ditchoom/sansio/call/CallInfo {
 	public final fun body (Lcom/ditchoom/http/client/BodyEncoder;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun finish (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getAnsweredStatus ()I
+	public final fun getDeclaredStatuses ()Ljava/util/Map;
+	public final fun getDeclaredValue ()Ljava/lang/Object;
 	public fun getId-0aSlFZM ()J
 	public fun getReplay-WpOZcYg ()I
 	public final fun getResultCap ()I
@@ -58,6 +74,9 @@ public final class com/ditchoom/http/client/Exchange : com/ditchoom/sansio/call/
 	public fun run (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun segment (J)V
 	public final fun segment (Ljava/lang/CharSequence;)V
+	public final fun setAnsweredStatus (I)V
+	public final fun setDeclaredStatuses (Ljava/util/Map;)V
+	public final fun setDeclaredValue (Ljava/lang/Object;)V
 	public final fun setResultCap (I)V
 	public final fun settle (Lkotlin/coroutines/CoroutineContext;)Z
 	public final fun start (Lcom/ditchoom/http/client/BodyDecoder;)Z
@@ -107,7 +126,9 @@ public final class com/ditchoom/http/client/HttpKt {
 }
 
 public final class com/ditchoom/http/client/HttpResultsKt {
-	public static final fun httpResultOf-hzEg9gc (Ljava/lang/Object;Lcom/ditchoom/http/ResponseHead;ZLjava/util/Map;)Ljava/lang/Object;
+	public static final fun answered-dHs8mbo (Lcom/ditchoom/sansio/call/CallInfo;Ljava/lang/Object;I)Lcom/ditchoom/sansio/call/CallResult;
+	public static final fun httpResultOf-nlHql28 (Ljava/lang/Object;Lcom/ditchoom/http/ResponseHead;ZLjava/util/Map;Ljava/lang/Object;)Ljava/lang/Object;
+	public static final fun plainSuccessOf-hjJ88XU (Ljava/lang/Object;I)Ljava/lang/Object;
 	public static final fun unansweredResultOf-hjJ88XU (Ljava/lang/Object;Z)Ljava/lang/Object;
 }
 

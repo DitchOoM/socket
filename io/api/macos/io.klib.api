@@ -2840,6 +2840,7 @@ final fun com.ditchoom.io/ScopedSends(kotlin.coroutines/SuspendFunction2<com.dit
 final fun com.ditchoom.io/ScopedSends(kotlin/Function0<com.ditchoom.buffer/BufferFactory>, kotlin.coroutines/SuspendFunction2<com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration, com.ditchoom.outcome/Outcome<kotlin/Unit>>): com.ditchoom.io/ChunkedSends // com.ditchoom.io/ScopedSends|ScopedSends(kotlin.Function0<com.ditchoom.buffer.BufferFactory>;kotlin.coroutines.SuspendFunction2<com.ditchoom.buffer.ReadBuffer,kotlin.time.Duration,com.ditchoom.outcome.Outcome<kotlin.Unit>>){}[0]
 final fun com.ditchoom.io/descriptorErrnoOf(kotlin/Int): com.ditchoom.io/DescriptorErrno // com.ditchoom.io/descriptorErrnoOf|descriptorErrnoOf(kotlin.Int){}[0]
 final fun com.ditchoom.io/descriptorExhaustion(com.ditchoom.io/DescriptorTable): com.ditchoom.io/DescriptorExhaustion // com.ditchoom.io/descriptorExhaustion|descriptorExhaustion(com.ditchoom.io.DescriptorTable){}[0]
+final fun com.ditchoom.io/keptMemory(): com.ditchoom.buffer/BufferFactory // com.ditchoom.io/keptMemory|keptMemory(){}[0]
 final fun com.ditchoom.io/leaseSlotCount(): kotlin/Int // com.ditchoom.io/leaseSlotCount|leaseSlotCount(){}[0]
 final fun com.ditchoom.io/observedStall(kotlin.time/Duration): com.ditchoom.io/LocalStall.Observed // com.ditchoom.io/observedStall|observedStall(kotlin.time.Duration){}[0]
 final fun com.ditchoom.io/openLeaseCount(): kotlin/Int // com.ditchoom.io/openLeaseCount|openLeaseCount(){}[0]
