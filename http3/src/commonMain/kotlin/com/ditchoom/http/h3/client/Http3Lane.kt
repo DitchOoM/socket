@@ -154,19 +154,25 @@ internal class Http3Lane(
         private val bound: BodyBound,
     ) {
         private var told = false
-        private var stage = Stage.Opening
 
         suspend fun run() {
-            var stream: H3Stream? = null
+            val sent = if (content === MessageContent.None) SendEnd.Finish else SendEnd.More
+            val stream =
+                try {
+                    connection.openRequestStream(request.method, parts.scheme, parts.authority, parts.path, WithoutHost.of(request.fields), sent)
+                } catch (e: CancellationException) {
+                    tell(End.WeReset(RawCode(Http3ErrorCode.REQUEST_CANCELLED)))
+                    throw e
+                } catch (t: Throwable) {
+                    // Nothing of the request left: a stream that could not be opened.
+                    tell(t.asLaneEnd(Stage.Opening))
+                    return
+                }
             try {
-                val sent = if (content === MessageContent.None) SendEnd.Finish else SendEnd.More
-                val opened = connection.openRequestStream(request.method, parts.scheme, parts.authority, parts.path, WithoutHost.of(request.fields), sent)
-                stream = opened
-                stage = Stage.Sent
-                coroutineScope { exchange(opened, sent) }
+                coroutineScope { exchange(stream, sent) }
             } catch (e: CancellationException) {
-                if (stream != null) withContext(NonCancellable) { stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled) }
-                stream?.leaveFlight()
+                withContext(NonCancellable) { stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled) }
+                stream.leaveFlight()
                 when (e) {
                     is GoAwayRefused -> tell(refusedEnd)
                     // The upload said why it failed when it cancelled the answer.
@@ -177,8 +183,8 @@ internal class Http3Lane(
                     }
                 }
             } catch (t: Throwable) {
-                stream?.leaveFlight()
-                tell(t.asLaneEnd(stage))
+                stream.leaveFlight()
+                tell(t.asLaneEnd(Stage.Sent))
             }
         }
 
@@ -240,25 +246,26 @@ internal class Http3Lane(
                     val seen = wakes.value
                     outlet.clear()
                     content.writeTo(outlet)
-                    val staged = outlet.piece
-                    when {
-                        staged != null -> {
+                    when (val staged = outlet.staged) {
+                        is Staged.Piece -> {
+                            // The piece is the connection's from here: closed once written, or by the clear below.
+                            outlet.staged = Staged.Nothing
                             try {
-                                staged.forEachRun { run ->
+                                staged.segments.forEachRun { run ->
                                     offered += run.remaining()
                                     if (bound.fitAfter(offered) == BodyFit.Exceeds) throw bound.mismatch(offered)
                                 }
-                                staged.forEachRun { run -> Http3StreamWriter.writeBody(stream, run, piece, SendEnd.More) }
+                                staged.segments.forEachRun { run -> Http3StreamWriter.writeBody(stream, run, piece, SendEnd.More) }
                             } finally {
-                                staged.close()
+                                staged.segments.close()
                             }
                         }
-                        outlet.finished -> {
+                        is Staged.End -> {
                             if (bound.fitAtEnd(offered) != BodyFit.Fits) throw bound.mismatch(offered)
-                            if (outlet.trailers.size == 0) stream.finish() else connection.writeTrailers(stream, outlet.trailers)
+                            if (staged.trailers.size == 0) stream.finish() else connection.writeTrailers(stream, staged.trailers)
                             return
                         }
-                        else -> wakes.first { it != seen }
+                        Staged.Nothing -> wakes.first { it != seen }
                     }
                 }
             } catch (e: CancellationException) {
@@ -285,30 +292,43 @@ internal class Http3Lane(
 
     // Takes the content's offers, one piece or the end at a time; a second offer is [Put.Full] and is made again next time.
     private class Outlet : ContentOutlet {
-        var piece: ByteSegments? = null
-        var finished = false
-        var trailers: Fields = Fields.Empty
+        var staged: Staged = Staged.Nothing
 
         fun clear() {
-            piece?.close()
-            piece = null
+            val now = staged
+            if (now is Staged.Piece) now.segments.close()
+            staged = Staged.Nothing
         }
 
         override fun piece(piece: ByteSegments): Put {
-            if (this.piece != null || finished) return Put.Full
-            this.piece = piece
+            if (staged !== Staged.Nothing) return Put.Full
+            staged = Staged.Piece(piece)
             return Put.Taken
         }
 
         override fun finish(trailers: Fields): Put {
-            if (piece != null || finished) return Put.Full
-            finished = true
-            this.trailers = trailers
+            if (staged !== Staged.Nothing) return Put.Full
+            staged = Staged.End(trailers)
             return Put.Taken
         }
     }
 
+    private sealed interface Staged {
+        object Nothing : Staged
+
+        class Piece(
+            val segments: ByteSegments,
+        ) : Staged
+
+        class End(
+            val trailers: Fields,
+        ) : Staged
+    }
+
     private enum class Stage { Opening, Sent, Answered }
+
+    /** The request has no Host field and no absolute-form target, so `:authority` has no source (RFC 9114 §4.3.1). */
+    private class NoAuthority : IllegalArgumentException("an HTTP/3 request needs a Host field or an absolute-form target")
 
     private class UploadFailed : CancellationException("the request's content failed")
 
@@ -371,7 +391,7 @@ internal class Http3Lane(
                     val v = fields.value(i)
                     return RequestParts(default, Authority(v.readText(v.remaining())), request.target)
                 }
-                throw IllegalArgumentException("an HTTP/3 request needs a Host field or an absolute-form target: :authority comes from one")
+                throw NoAuthority()
             }
         }
     }
