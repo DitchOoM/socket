@@ -308,17 +308,16 @@ internal class Demux(
         }
     }
 
-    /**
-     * The unfinished handshakes the address [from] holds: an IPv4 address, an IPv6 /64. Established connections are not
-     * counted. Read only while busy, once per Initial that would start a connection.
-     */
-
     /** Handshakes begun and not finished, as the bound counts them: for tests and facts. */
     fun handshakesInProgress(): Long = admission.handshakesInProgress()
 
     /** Unfinished handshakes [from]'s address holds. */
     fun holdsFrom(from: PathKey): Int = holds(from)
 
+    /**
+     * The unfinished handshakes the address [from] holds: an IPv4 address, an IPv6 /64. Established connections are not
+     * counted. Read only while busy, once per Initial that would start a connection.
+     */
     private fun holds(from: PathKey): Int {
         var count = 0
         for (i in peers.indices) {
