@@ -214,7 +214,12 @@ class ResendTest {
         rows { peer ->
             val old = warm(peer)
             val gone = CompletableDeferred<Unit>()
-            val call = async { peer.rig.http.get(peer.url, Bodies.Discard).also { gone.complete(Unit) } }
+            val call =
+                async {
+                    peer.rig.http
+                        .get(peer.url, Bodies.Discard)
+                        .also { gone.complete(Unit) }
+                }
             runCurrent()
             call.cancel()
             runCurrent()

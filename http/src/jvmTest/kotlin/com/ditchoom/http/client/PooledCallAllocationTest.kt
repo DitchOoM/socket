@@ -48,7 +48,13 @@ class PooledCallAllocationTest {
     private val response = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nhi".toReadBuffer()
     private val net = VirtualTransport(VirtualClock())
     private val http =
-        httpForTest(net, com.ditchoom.http.Origin.Http("example.test"), BufferFactory.managed(), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
+        httpForTest(
+            net,
+            com.ditchoom.http.Origin
+                .Http("example.test"),
+            BufferFactory.managed(),
+            HttpSettings.Default.withDispatcher(Dispatchers.Unconfined),
+        )
 
     @AfterTest
     fun close() = runBlocking { http.endNow() }

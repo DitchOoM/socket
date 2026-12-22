@@ -44,7 +44,8 @@ internal class Origin(
         httpOn(
             owner,
             net,
-            com.ditchoom.http.Origin.Http("example.test"),
+            com.ditchoom.http.Origin
+                .Http("example.test"),
             BufferFactory.managed(),
             settings(
                 HttpSettings.Default

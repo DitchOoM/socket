@@ -50,7 +50,9 @@ class HttpClientCallTest {
     private val url = "https://a.test/x"
     private val plain = "http://plain.test/x"
 
-    private fun ok(text: String) = com.ditchoom.http.client.Origin.ok(text)
+    private fun ok(text: String) =
+        com.ditchoom.http.client.Origin
+            .ok(text)
 
     // ── before anything is sent ──────────────────────────────────────────────────────────────────────────────────
 
@@ -91,7 +93,13 @@ class HttpClientCallTest {
     fun aRedirectToAnotherOriginIsFollowedThereWithoutTheCredentials() =
         runTest {
             val rig = ClientRig()
-            val request = HttpRequest.of(Method.Get, url).withField(FieldNames.Authorization, "Bearer t").withField(FieldNames.Accept, "text/plain")
+            val request =
+                HttpRequest
+                    .of(
+                        Method.Get,
+                        url,
+                    ).withField(FieldNames.Authorization, "Bearer t")
+                    .withField(FieldNames.Accept, "text/plain")
             var hops = 0
             val call =
                 async {
@@ -220,9 +228,14 @@ class HttpClientCallTest {
             assertIs<HttpResult.ClientError.NotFound>(origins.await())
             assertEquals(
                 listOf(
-                    "GET http://plain.test/x", "301", "GET https://b.test/new", "200",
-                    "GET https://b.test/lent", "204",
-                    "GET https://b.test/at", "404",
+                    "GET http://plain.test/x",
+                    "301",
+                    "GET https://b.test/new",
+                    "200",
+                    "GET https://b.test/lent",
+                    "204",
+                    "GET https://b.test/at",
+                    "404",
                 ),
                 seen,
             )

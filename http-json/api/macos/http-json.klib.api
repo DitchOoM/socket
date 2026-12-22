@@ -6,6 +6,34 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:http-json>
+sealed interface com.ditchoom.http.json/JsonOf { // com.ditchoom.http.json/JsonOf|null[0]
+    final class Known : com.ditchoom.http.json/JsonOf { // com.ditchoom.http.json/JsonOf.Known|null[0]
+        constructor <init>(com.ditchoom.http.client/BodyDecoder<kotlin/Any>, com.ditchoom.http.client/BodyEncoder<kotlin/Any>) // com.ditchoom.http.json/JsonOf.Known.<init>|<init>(com.ditchoom.http.client.BodyDecoder<kotlin.Any>;com.ditchoom.http.client.BodyEncoder<kotlin.Any>){}[0]
+
+        final val decoder // com.ditchoom.http.json/JsonOf.Known.decoder|{}decoder[0]
+            final fun <get-decoder>(): com.ditchoom.http.client/BodyDecoder<kotlin/Any> // com.ditchoom.http.json/JsonOf.Known.decoder.<get-decoder>|<get-decoder>(){}[0]
+        final val encoder // com.ditchoom.http.json/JsonOf.Known.encoder|{}encoder[0]
+            final fun <get-encoder>(): com.ditchoom.http.client/BodyEncoder<kotlin/Any> // com.ditchoom.http.json/JsonOf.Known.encoder.<get-encoder>|<get-encoder>(){}[0]
+    }
+
+    final class Unknown : com.ditchoom.http.json/JsonOf { // com.ditchoom.http.json/JsonOf.Unknown|null[0]
+        constructor <init>(com.ditchoom.http/NoCodecFor) // com.ditchoom.http.json/JsonOf.Unknown.<init>|<init>(com.ditchoom.http.NoCodecFor){}[0]
+
+        final val why // com.ditchoom.http.json/JsonOf.Unknown.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.http/NoCodecFor // com.ditchoom.http.json/JsonOf.Unknown.why.<get-why>|<get-why>(){}[0]
+    }
+}
+
+final class com.ditchoom.http.json/JsonCodec { // com.ditchoom.http.json/JsonCodec|null[0]
+    constructor <init>(kotlinx.serialization.json/Json) // com.ditchoom.http.json/JsonCodec.<init>|<init>(kotlinx.serialization.json.Json){}[0]
+
+    final val json // com.ditchoom.http.json/JsonCodec.json|{}json[0]
+        final fun <get-json>(): kotlinx.serialization.json/Json // com.ditchoom.http.json/JsonCodec.json.<get-json>|<get-json>(){}[0]
+
+    final fun of(kotlin.reflect/KType): com.ditchoom.http.json/JsonOf // com.ditchoom.http.json/JsonCodec.of|of(kotlin.reflect.KType){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.http.json/JsonCodec.toString|toString(){}[0]
+}
+
 final object com.ditchoom.http.json/JsonBody { // com.ditchoom.http.json/JsonBody|null[0]
     final const val CONTENT_TYPE // com.ditchoom.http.json/JsonBody.CONTENT_TYPE|{}CONTENT_TYPE[0]
         final fun <get-CONTENT_TYPE>(): kotlin/String // com.ditchoom.http.json/JsonBody.CONTENT_TYPE.<get-CONTENT_TYPE>|<get-CONTENT_TYPE>(){}[0]
@@ -13,3 +41,13 @@ final object com.ditchoom.http.json/JsonBody { // com.ditchoom.http.json/JsonBod
     final fun <#A1: kotlin/Any> decoder(kotlinx.serialization.json/Json, kotlinx.serialization/DeserializationStrategy<#A1>): com.ditchoom.http.client/BodyDecoder<#A1> // com.ditchoom.http.json/JsonBody.decoder|decoder(kotlinx.serialization.json.Json;kotlinx.serialization.DeserializationStrategy<0:0>){0§<kotlin.Any>}[0]
     final fun <#A1: kotlin/Any?> encoder(kotlinx.serialization.json/Json, kotlinx.serialization/SerializationStrategy<#A1>): com.ditchoom.http.client/BodyEncoder<#A1> // com.ditchoom.http.json/JsonBody.encoder|encoder(kotlinx.serialization.json.Json;kotlinx.serialization.SerializationStrategy<0:0>){0§<kotlin.Any?>}[0]
 }
+
+final suspend fun <#A: kotlin/Any> (com.ditchoom.http.client/CodecHttp<com.ditchoom.http.json/JsonCodec>).com.ditchoom.http.json/call(com.ditchoom.http.client/HttpRequest, kotlin.reflect/KType): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.json/call|call@com.ditchoom.http.client.CodecHttp<com.ditchoom.http.json.JsonCodec>(com.ditchoom.http.client.HttpRequest;kotlin.reflect.KType){0§<kotlin.Any>}[0]
+final suspend fun <#A: kotlin/Any> (com.ditchoom.http.client/CodecHttp<com.ditchoom.http.json/JsonCodec>).com.ditchoom.http.json/call(com.ditchoom.http.client/HttpRequest, kotlin/Any, kotlin.reflect/KType, kotlin.reflect/KType): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.json/call|call@com.ditchoom.http.client.CodecHttp<com.ditchoom.http.json.JsonCodec>(com.ditchoom.http.client.HttpRequest;kotlin.Any;kotlin.reflect.KType;kotlin.reflect.KType){0§<kotlin.Any>}[0]
+final suspend inline fun <#A: reified kotlin/Any, #B: reified kotlin/Any> (com.ditchoom.http.client/CodecHttp<com.ditchoom.http.json/JsonCodec>).com.ditchoom.http.json/post(com.ditchoom.http/Url, #A): com.ditchoom.http.api/HttpResult<#B> // com.ditchoom.http.json/post|post@com.ditchoom.http.client.CodecHttp<com.ditchoom.http.json.JsonCodec>(com.ditchoom.http.Url;0:0){0§<kotlin.Any>;1§<kotlin.Any>}[0]
+final suspend inline fun <#A: reified kotlin/Any, #B: reified kotlin/Any> (com.ditchoom.http.client/CodecHttp<com.ditchoom.http.json/JsonCodec>).com.ditchoom.http.json/post(kotlin/String, #A): com.ditchoom.http.api/HttpResult<#B> // com.ditchoom.http.json/post|post@com.ditchoom.http.client.CodecHttp<com.ditchoom.http.json.JsonCodec>(kotlin.String;0:0){0§<kotlin.Any>;1§<kotlin.Any>}[0]
+final suspend inline fun <#A: reified kotlin/Any, #B: reified kotlin/Any> (com.ditchoom.http.client/CodecHttp<com.ditchoom.http.json/JsonCodec>).com.ditchoom.http.json/put(com.ditchoom.http/Url, #A): com.ditchoom.http.api/HttpResult<#B> // com.ditchoom.http.json/put|put@com.ditchoom.http.client.CodecHttp<com.ditchoom.http.json.JsonCodec>(com.ditchoom.http.Url;0:0){0§<kotlin.Any>;1§<kotlin.Any>}[0]
+final suspend inline fun <#A: reified kotlin/Any, #B: reified kotlin/Any> (com.ditchoom.http.client/CodecHttp<com.ditchoom.http.json/JsonCodec>).com.ditchoom.http.json/put(kotlin/String, #A): com.ditchoom.http.api/HttpResult<#B> // com.ditchoom.http.json/put|put@com.ditchoom.http.client.CodecHttp<com.ditchoom.http.json.JsonCodec>(kotlin.String;0:0){0§<kotlin.Any>;1§<kotlin.Any>}[0]
+final suspend inline fun <#A: reified kotlin/Any> (com.ditchoom.http.client/CodecHttp<com.ditchoom.http.json/JsonCodec>).com.ditchoom.http.json/get(com.ditchoom.http/Url): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.json/get|get@com.ditchoom.http.client.CodecHttp<com.ditchoom.http.json.JsonCodec>(com.ditchoom.http.Url){0§<kotlin.Any>}[0]
+final suspend inline fun <#A: reified kotlin/Any> (com.ditchoom.http.client/CodecHttp<com.ditchoom.http.json/JsonCodec>).com.ditchoom.http.json/get(kotlin/String): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.json/get|get@com.ditchoom.http.client.CodecHttp<com.ditchoom.http.json.JsonCodec>(kotlin.String){0§<kotlin.Any>}[0]
+final suspend inline fun <#A: reified kotlin/Any> (com.ditchoom.http.client/CodecHttp<com.ditchoom.http.json/JsonCodec>).com.ditchoom.http.json/send(com.ditchoom.http.client/HttpRequest): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.json/send|send@com.ditchoom.http.client.CodecHttp<com.ditchoom.http.json.JsonCodec>(com.ditchoom.http.client.HttpRequest){0§<kotlin.Any>}[0]

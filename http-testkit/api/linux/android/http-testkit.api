@@ -104,6 +104,11 @@ public final class com/ditchoom/http/testkit/HttpField {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/testkit/HttpOnFakeNetworkKt {
+	public static final fun httpClient (Lcom/ditchoom/testkit/net/FakeNetwork;Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/http/client/HttpSettings;)Lcom/ditchoom/http/client/HttpClient;
+	public static synthetic fun httpClient$default (Lcom/ditchoom/testkit/net/FakeNetwork;Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/http/client/HttpSettings;ILjava/lang/Object;)Lcom/ditchoom/http/client/HttpClient;
+}
+
 public final class com/ditchoom/http/testkit/HttpPeer : com/ditchoom/testkit/app/AppPeer {
 	public static final field Companion Lcom/ditchoom/http/testkit/HttpPeer$Companion;
 	public fun claim (Ljava/util/List;Ljava/util/List;)Ljava/util/List;
@@ -128,6 +133,8 @@ public final class com/ditchoom/http/testkit/HttpPeer$Companion {
 
 public final class com/ditchoom/http/testkit/HttpRecordingKt {
 	public static final fun getHttpSettings (Lcom/ditchoom/testkit/app/AppRun;)Lcom/ditchoom/http/client/HttpSettings;
+	public static final fun httpClient (Lcom/ditchoom/testkit/app/AppRun;Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/http/client/HttpSettings;)Lcom/ditchoom/http/client/HttpClient;
+	public static synthetic fun httpClient$default (Lcom/ditchoom/testkit/app/AppRun;Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/http/client/HttpSettings;ILjava/lang/Object;)Lcom/ditchoom/http/client/HttpClient;
 }
 
 public final class com/ditchoom/http/testkit/NotAnHttpConnection : java/lang/IllegalArgumentException {
@@ -386,6 +393,19 @@ public final class com/ditchoom/http/testkit/client/HttpClientContract {
 
 public abstract interface class com/ditchoom/http/testkit/client/HttpClientRig : com/ditchoom/http/testkit/client/EarlyAnswerRig {
 	public abstract fun call (Lcom/ditchoom/http/testkit/client/CallScript;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getInterims ()Lcom/ditchoom/http/testkit/client/InterimsHeard;
+}
+
+public final class com/ditchoom/http/testkit/client/HttpClientRig$DefaultImpls {
+	public static fun getInterims (Lcom/ditchoom/http/testkit/client/HttpClientRig;)Lcom/ditchoom/http/testkit/client/InterimsHeard;
+}
+
+public final class com/ditchoom/http/testkit/client/InterimsHeard : java/lang/Enum {
+	public static final field EachOne Lcom/ditchoom/http/testkit/client/InterimsHeard;
+	public static final field None Lcom/ditchoom/http/testkit/client/InterimsHeard;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/testkit/client/InterimsHeard;
+	public static fun values ()[Lcom/ditchoom/http/testkit/client/InterimsHeard;
 }
 
 public abstract interface class com/ditchoom/http/testkit/client/PeerSaw {

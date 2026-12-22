@@ -140,6 +140,13 @@ public final class com/ditchoom/tcp/ConnectionEnd$WeClosed : com/ditchoom/tcp/Co
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/tcp/DialledAhead {
+	public final fun drop (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getTls ()Lcom/ditchoom/transport/tls/Tls;
+	public final fun getTransport ()Lcom/ditchoom/sansio/Transport;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/tcp/FeedPort : com/ditchoom/tcp/ReplyNow {
 	public abstract fun giveBack (Lcom/ditchoom/buffer/PlatformBuffer;)V
 	public abstract fun onLoopThread ()Z
@@ -678,6 +685,7 @@ public final class com/ditchoom/tcp/SocketNetwork$DefaultImpls {
 }
 
 public final class com/ditchoom/tcp/SocketTransportKt {
+	public static final fun dialAhead (Lcom/ditchoom/tcp/TcpConnection$Companion;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/tcp/ClientTls;Lcom/ditchoom/tcp/TcpOptions;Lcom/ditchoom/tcp/Reach;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun transport (Lcom/ditchoom/tcp/TcpConnection$Companion;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/tcp/ClientTls;Lcom/ditchoom/tcp/TcpOptions;)Lcom/ditchoom/sansio/Transport;
 	public static final fun transport (Lcom/ditchoom/tcp/TcpConnection$Companion;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/tcp/ClientTls;Lcom/ditchoom/tcp/TcpOptions;Lcom/ditchoom/tcp/Reach;)Lcom/ditchoom/sansio/Transport;
 	public static synthetic fun transport$default (Lcom/ditchoom/tcp/TcpConnection$Companion;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/tcp/ClientTls;Lcom/ditchoom/tcp/TcpOptions;ILjava/lang/Object;)Lcom/ditchoom/sansio/Transport;

@@ -45,7 +45,8 @@ abstract class LateLane {
     private val http =
         httpForTest(
             VirtualTransport(VirtualClock()),
-            com.ditchoom.http.Origin.Http("example.test"),
+            com.ditchoom.http.Origin
+                .Http("example.test"),
             BufferFactory.managed(),
             HttpSettings.Default.withDispatcher(Never),
             Pool.NoPause,
@@ -57,8 +58,7 @@ abstract class LateLane {
     private val ended = AtomicInteger(0)
     private val resumed = AtomicInteger(0)
 
-    private fun begin(reception: Reception): Begun =
-        Begun(reception, reception.begin(0L, ex.lease, handler, NoPieceHandler))
+    private fun begin(reception: Reception): Begun = Begun(reception, reception.begin(0L, ex.lease, handler, NoPieceHandler))
 
     /** The attempt a late event is for. */
     protected abstract fun late(first: Begun): Begun

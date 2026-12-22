@@ -67,7 +67,13 @@ class StreamAllocationTest {
 
     private val net = VirtualTransport(VirtualClock())
     private val http =
-        httpForTest(net, com.ditchoom.http.Origin.Http("example.test"), BufferFactory.managed(), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
+        httpForTest(
+            net,
+            com.ditchoom.http.Origin
+                .Http("example.test"),
+            BufferFactory.managed(),
+            HttpSettings.Default.withDispatcher(Dispatchers.Unconfined),
+        )
 
     @AfterTest
     fun close() = runBlocking { http.endNow() }

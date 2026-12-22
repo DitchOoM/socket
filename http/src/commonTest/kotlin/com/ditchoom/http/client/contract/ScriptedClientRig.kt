@@ -198,7 +198,16 @@ internal class ScriptedClientRig(
         test.runCurrent()
         val held = waits && version != HttpVersion.Http2
         val server = Server(rig.link(origin, if (held) headBytes(total) + script.pieces.first().length else Int.MAX_VALUE))
-        server.hello(if (waits) script.pieces.first().length.toLong() else 1L shl 16)
+        server.hello(
+            if (waits) {
+                script.pieces
+                    .first()
+                    .length
+                    .toLong()
+            } else {
+                1L shl 16
+            },
+        )
         test.runCurrent()
         server.look()
         val first = script.answer.length / 2

@@ -118,7 +118,13 @@ internal class Site(
         ) : Http3Seat
     }
 
-    private val seats: List<SharedSeat> = (listOf(picked, http2) + if (http3 is Http3Seat.Is) listOf(http3.seat) else emptyList()).distinct()
+    private val seats: List<SharedSeat> =
+        (
+            listOf(
+                picked,
+                http2,
+            ) + if (http3 is Http3Seat.Is) listOf(http3.seat) else emptyList()
+        ).distinct()
 
     // ── taking a connection ──────────────────────────────────────────────────────────────────────────────────────
 

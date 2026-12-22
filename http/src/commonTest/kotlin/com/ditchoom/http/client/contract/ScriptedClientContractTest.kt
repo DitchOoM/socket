@@ -36,10 +36,16 @@ abstract class ScriptedClientContract(
     fun aResponseCutPartWayKeepsItsHeadAndIsNotWhole() = row { aResponseCutPartWayKeepsItsHeadAndIsNotWhole() }
 
     @Test
-    fun anErrorAnswerWhileAWriteWaitsIsTheAppsAtOnceAndNoMoreContentIsSent() = row { earlyAnswer.anErrorAnswerWhileAWriteWaitsIsTheAppsAtOnceAndNoMoreContentIsSent() }
+    fun anErrorAnswerWhileAWriteWaitsIsTheAppsAtOnceAndNoMoreContentIsSent() =
+        row {
+            earlyAnswer.anErrorAnswerWhileAWriteWaitsIsTheAppsAtOnceAndNoMoreContentIsSent()
+        }
 
     @Test
-    fun anErrorAnswerInTheSameTurnAsTheLastPieceStopsBeforeItIsFramed() = row { earlyAnswer.anErrorAnswerInTheSameTurnAsTheLastPieceStopsBeforeItIsFramed() }
+    fun anErrorAnswerInTheSameTurnAsTheLastPieceStopsBeforeItIsFramed() =
+        row {
+            earlyAnswer.anErrorAnswerInTheSameTurnAsTheLastPieceStopsBeforeItIsFramed()
+        }
 
     @Test
     fun anErrorAnswerAfterTheLastPieceChangesNothing() = row { earlyAnswer.anErrorAnswerAfterTheLastPieceChangesNothing() }
@@ -51,19 +57,27 @@ abstract class ScriptedClientContract(
     fun aRedirectWhileAWriteWaitsKeepsSendingToo() = row { earlyAnswer.aRedirectWhileAWriteWaitsKeepsSendingToo() }
 
     @Test
-    fun theAnswerIsReadWholeBeforeTheStreamOrConnectionIsEnded() = row { earlyAnswer.theAnswerIsReadWholeBeforeTheStreamOrConnectionIsEnded() }
+    fun theAnswerIsReadWholeBeforeTheStreamOrConnectionIsEnded() =
+        row { earlyAnswer.theAnswerIsReadWholeBeforeTheStreamOrConnectionIsEnded() }
 
     @Test
-    fun aServerStopAfterACompleteErrorAnswerIsASuccessOfTheCall() = row { earlyAnswer.aServerStopAfterACompleteErrorAnswerIsASuccessOfTheCall() }
+    fun aServerStopAfterACompleteErrorAnswerIsASuccessOfTheCall() =
+        row {
+            earlyAnswer.aServerStopAfterACompleteErrorAnswerIsASuccessOfTheCall()
+        }
 
     @Test
-    fun aServerStopAfterACompleteSuccessAnswerIsASuccessOfTheCall() = row { earlyAnswer.aServerStopAfterACompleteSuccessAnswerIsASuccessOfTheCall() }
+    fun aServerStopAfterACompleteSuccessAnswerIsASuccessOfTheCall() =
+        row {
+            earlyAnswer.aServerStopAfterACompleteSuccessAnswerIsASuccessOfTheCall()
+        }
 
     @Test
     fun theContentSenderIsToldTheStopAndIsNeverCancelled() = row { earlyAnswer.theContentSenderIsToldTheStopAndIsNeverCancelled() }
 
     @Test
-    fun aServerStopOnASuccessAnswerIsToldToTheSenderAsTheirEnd() = row { earlyAnswer.aServerStopOnASuccessAnswerIsToldToTheSenderAsTheirEnd() }
+    fun aServerStopOnASuccessAnswerIsToldToTheSenderAsTheirEnd() =
+        row { earlyAnswer.aServerStopOnASuccessAnswerIsToldToTheSenderAsTheirEnd() }
 }
 
 class Http11ClientContractTest : ScriptedClientContract(HttpVersion.Http11)

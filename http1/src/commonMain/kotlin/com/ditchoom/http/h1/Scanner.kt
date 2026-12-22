@@ -2,15 +2,15 @@ package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.http.FieldLengths
-import com.ditchoom.http.copyField
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.FieldLengths
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.HttpLimit
 import com.ditchoom.http.Method
 import com.ditchoom.http.NamedFields
 import com.ditchoom.http.Syntax
+import com.ditchoom.http.copyField
 import com.ditchoom.http.formOf
 import com.ditchoom.http.isTargetOctet
 import com.ditchoom.http.latin1Of

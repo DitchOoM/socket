@@ -67,7 +67,8 @@ class PumpedDeliveryTest {
                 TransportConfig.Default.leaked(),
                 options = TcpOptions.Default.withNoDelay(),
             ),
-            com.ditchoom.http.Origin.Http("127.0.0.1", origin.localPort),
+            com.ditchoom.http.Origin
+                .Http("127.0.0.1", origin.localPort),
             BufferFactory.Default,
             HttpSettings.Default.withDispatcher(pumps),
         )

@@ -8,10 +8,9 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.http.FieldLengths
-import com.ditchoom.http.copyField
 import com.ditchoom.http.BodyBound
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.FieldLengths
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.FieldRules
 import com.ditchoom.http.FieldVerdict
@@ -26,6 +25,7 @@ import com.ditchoom.http.PseudoRules
 import com.ditchoom.http.PseudoSeen
 import com.ditchoom.http.PseudoVerdict
 import com.ditchoom.http.Syntax
+import com.ditchoom.http.copyField
 import com.ditchoom.http.latin1Of
 import com.ditchoom.http.valueBytes
 import com.ditchoom.http.viewOf

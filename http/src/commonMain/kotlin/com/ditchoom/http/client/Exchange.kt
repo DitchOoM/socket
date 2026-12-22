@@ -10,8 +10,8 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
-import com.ditchoom.http.Method
 import com.ditchoom.http.Later
+import com.ditchoom.http.Method
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RedirectChain
@@ -441,13 +441,20 @@ public class Exchange internal constructor(
 
     /** Whether the last attempt has a final head: whole, or cut after it. */
     private fun isAnswered(): Boolean =
-        placedAttempt && refusal === NotRefused && reception.status != 0 &&
+        placedAttempt &&
+            refusal === NotRefused &&
+            reception.status != 0 &&
             (reception.outcome == Reception.O_ANSWERED || reception.outcome == Reception.O_ENDED)
 
     /** Whether a server may have acted on the call: its request went out, or an earlier hop's did. */
     private fun mayHaveActed(): Boolean =
         trail !== Trail.None ||
-            (placedAttempt && refusal === NotRefused && reception.outcome != Reception.O_NOT_PROCESSED && reception.outcome != Reception.O_NONE)
+            (
+                placedAttempt &&
+                    refusal === NotRefused &&
+                    reception.outcome != Reception.O_NOT_PROCESSED &&
+                    reception.outcome != Reception.O_NONE
+            )
 
     /** The 2xx whose content was cut: its head, copied to outlive the call, and how far it came. */
     internal fun incomplete(): HttpResult<Nothing> =
@@ -685,8 +692,7 @@ public class Exchange internal constructor(
     // ── the chain above one hop ──────────────────────────────────────────────────────────────────────────────────
 
     /** Whether the last attempt's answer is a redirect this call may follow. */
-    private fun leadsOn(): Boolean =
-        redirects !== Redirects.Off && trail === Trail.None && isAnswered() && leadsOn(reception.status)
+    private fun leadsOn(): Boolean = redirects !== Redirects.Off && trail === Trail.None && isAnswered() && leadsOn(reception.status)
 
     /** The first answer was a redirect: the follower goes on from it. */
     private suspend fun redirected(): CallResult<Any> {
@@ -823,7 +829,9 @@ public class Exchange internal constructor(
         if (!endedByConnection(r.end)) return false
         return when (core.resend) {
             Resend.ReplaySafe -> replay == ReplaySafety.Safe
-            Resend.SafeMethods -> hasContent == 0 && (head.method == Method.Get || head.method == Method.Head || head.method == Method.Options)
+            Resend.SafeMethods ->
+                hasContent == 0 &&
+                    (head.method == Method.Get || head.method == Method.Head || head.method == Method.Options)
         }
     }
 

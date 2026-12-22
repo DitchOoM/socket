@@ -5,3 +5,29 @@ public final class com/ditchoom/http/json/JsonBody {
 	public final fun encoder (Lkotlinx/serialization/json/Json;Lkotlinx/serialization/SerializationStrategy;)Lcom/ditchoom/http/client/BodyEncoder;
 }
 
+public final class com/ditchoom/http/json/JsonCodec {
+	public fun <init> (Lkotlinx/serialization/json/Json;)V
+	public final fun getJson ()Lkotlinx/serialization/json/Json;
+	public final fun of (Lkotlin/reflect/KType;)Lcom/ditchoom/http/json/JsonOf;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/json/JsonCodecKt {
+	public static final fun call (Lcom/ditchoom/http/client/CodecHttp;Lcom/ditchoom/http/client/HttpRequest;Ljava/lang/Object;Lkotlin/reflect/KType;Lkotlin/reflect/KType;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun call (Lcom/ditchoom/http/client/CodecHttp;Lcom/ditchoom/http/client/HttpRequest;Lkotlin/reflect/KType;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/http/json/JsonOf {
+}
+
+public final class com/ditchoom/http/json/JsonOf$Known : com/ditchoom/http/json/JsonOf {
+	public fun <init> (Lcom/ditchoom/http/client/BodyDecoder;Lcom/ditchoom/http/client/BodyEncoder;)V
+	public final fun getDecoder ()Lcom/ditchoom/http/client/BodyDecoder;
+	public final fun getEncoder ()Lcom/ditchoom/http/client/BodyEncoder;
+}
+
+public final class com/ditchoom/http/json/JsonOf$Unknown : com/ditchoom/http/json/JsonOf {
+	public fun <init> (Lcom/ditchoom/http/NoCodecFor;)V
+	public final fun getWhy ()Lcom/ditchoom/http/NoCodecFor;
+}
+

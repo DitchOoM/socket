@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.client
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.http.BadUrl
 import com.ditchoom.http.ExperimentalHttpApi
@@ -23,6 +24,8 @@ import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.TransferProgress
+import com.ditchoom.sansio.Transport
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.Reach
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
@@ -106,6 +109,15 @@ public fun ConnectionScope.httpClientOn(
     reach: Reach,
 ): HttpClient = httpClientOver(SocketDials(config, settings.tls, reach), settings)
 
+/** As [httpClient], each connection on a transport [to] makes, given where and with what TLS: what a test kit's run of an app gives it. HTTP/1.1. */
+@ExperimentalHttpApi
+@InternalHttpApi
+@InternalSocketApi
+public fun ConnectionScope.httpClientThrough(
+    settings: HttpSettings,
+    to: (Dial, ClientTls) -> Transport,
+): HttpClient = httpClientOver(GivenDials(config, settings.tls, to), settings)
+
 internal fun ConnectionScope.httpClientOver(
     dials: Dials,
     settings: HttpSettings,
@@ -168,7 +180,13 @@ internal class LentResponse(
     suspend fun <T> finished(value: T): HttpResult<T> {
         val seen = content.seen
         val result =
-            if (seen is PieceInbox.Peer.Over && seen.end != End.PeerFinished) exchange.incomplete() else HttpResult.Success(value, lent.status)
+            if (seen is PieceInbox.Peer.Over &&
+                seen.end != End.PeerFinished
+            ) {
+                exchange.incomplete()
+            } else {
+                HttpResult.Success(value, lent.status)
+            }
         exchange.lentOver(content)
         writing.end()
         return result

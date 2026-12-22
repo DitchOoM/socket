@@ -62,6 +62,17 @@ final enum class com.ditchoom.http.testkit.client/ContentEnd : kotlin/Enum<com.d
     final fun values(): kotlin/Array<com.ditchoom.http.testkit.client/ContentEnd> // com.ditchoom.http.testkit.client/ContentEnd.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.http.testkit.client/InterimsHeard : kotlin/Enum<com.ditchoom.http.testkit.client/InterimsHeard> { // com.ditchoom.http.testkit.client/InterimsHeard|null[0]
+    enum entry EachOne // com.ditchoom.http.testkit.client/InterimsHeard.EachOne|null[0]
+    enum entry None // com.ditchoom.http.testkit.client/InterimsHeard.None|null[0]
+
+    final val entries // com.ditchoom.http.testkit.client/InterimsHeard.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.http.testkit.client/InterimsHeard> // com.ditchoom.http.testkit.client/InterimsHeard.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.http.testkit.client/InterimsHeard // com.ditchoom.http.testkit.client/InterimsHeard.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.http.testkit.client/InterimsHeard> // com.ditchoom.http.testkit.client/InterimsHeard.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.http.testkit.client/ResponseEnd : kotlin/Enum<com.ditchoom.http.testkit.client/ResponseEnd> { // com.ditchoom.http.testkit.client/ResponseEnd|null[0]
     enum entry CutMidBody // com.ditchoom.http.testkit.client/ResponseEnd.CutMidBody|null[0]
     enum entry Whole // com.ditchoom.http.testkit.client/ResponseEnd.Whole|null[0]
@@ -120,6 +131,9 @@ abstract interface com.ditchoom.http.testkit.client/EarlyAnswerRig { // com.ditc
 }
 
 abstract interface com.ditchoom.http.testkit.client/HttpClientRig : com.ditchoom.http.testkit.client/EarlyAnswerRig { // com.ditchoom.http.testkit.client/HttpClientRig|null[0]
+    open val interims // com.ditchoom.http.testkit.client/HttpClientRig.interims|{}interims[0]
+        open fun <get-interims>(): com.ditchoom.http.testkit.client/InterimsHeard // com.ditchoom.http.testkit.client/HttpClientRig.interims.<get-interims>|<get-interims>(){}[0]
+
     abstract suspend fun call(com.ditchoom.http.testkit.client/CallScript): com.ditchoom.http.testkit.client/CallRun // com.ditchoom.http.testkit.client/HttpClientRig.call|call(com.ditchoom.http.testkit.client.CallScript){}[0]
 }
 
@@ -679,3 +693,6 @@ final object com.ditchoom.http.testkit.rules/MessageRules { // com.ditchoom.http
 
 final val com.ditchoom.http.testkit/httpSettings // com.ditchoom.http.testkit/httpSettings|@com.ditchoom.testkit.app.AppRun{}httpSettings[0]
     final fun (com.ditchoom.testkit.app/AppRun).<get-httpSettings>(): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.testkit/httpSettings.<get-httpSettings>|<get-httpSettings>@com.ditchoom.testkit.app.AppRun(){}[0]
+
+final fun (com.ditchoom.testkit.app/AppRun).com.ditchoom.http.testkit/httpClient(com.ditchoom.transport/ConnectionScope, com.ditchoom.http.client/HttpSettings = ...): com.ditchoom.http.client/HttpClient // com.ditchoom.http.testkit/httpClient|httpClient@com.ditchoom.testkit.app.AppRun(com.ditchoom.transport.ConnectionScope;com.ditchoom.http.client.HttpSettings){}[0]
+final fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.http.testkit/httpClient(com.ditchoom.transport/ConnectionScope, com.ditchoom.http.client/HttpSettings = ...): com.ditchoom.http.client/HttpClient // com.ditchoom.http.testkit/httpClient|httpClient@com.ditchoom.testkit.net.FakeNetwork(com.ditchoom.transport.ConnectionScope;com.ditchoom.http.client.HttpSettings){}[0]

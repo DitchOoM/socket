@@ -89,7 +89,8 @@ class ReplayUploadThroughHttpTest {
         val http =
             httpForTest(
                 conversation.transport,
-                com.ditchoom.http.Origin.Http("example.test"),
+                com.ditchoom.http.Origin
+                    .Http("example.test"),
                 memory,
                 HttpSettings.Default.withDispatcher(Dispatchers.Unconfined).withReplay(conversation.recorder, sent),
                 Pool.NoPause,

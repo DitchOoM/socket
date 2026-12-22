@@ -34,7 +34,8 @@ abstract class LentConnection {
     private val http =
         httpForTest(
             VirtualTransport(VirtualClock()),
-            com.ditchoom.http.Origin.Http("example.test"),
+            com.ditchoom.http.Origin
+                .Http("example.test"),
             BufferFactory.managed(),
             HttpSettings.Default
                 .withDispatcher(

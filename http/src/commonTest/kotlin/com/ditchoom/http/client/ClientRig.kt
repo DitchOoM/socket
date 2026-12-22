@@ -9,7 +9,6 @@ import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.h2.client.Frame
 import com.ditchoom.http.h2.client.Http2Peer
 import com.ditchoom.outcome.Failure
-import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Watch
