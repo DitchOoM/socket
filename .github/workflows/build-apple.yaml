@@ -723,15 +723,28 @@ jobs:
       # runner did not change, so this removes the overlap, not the memory pressure.
       # `--continue` because with one worker a failing module would otherwise stop every module
       # queued behind it, and the shard would report less than it does today.
+      # The daemon's heap is stated, not left to a quarter of the host: run 51015802646's tvOS shard crashed the daemon
+      # (SIGBUS in G1 marking, hs_err_pid15613.log in apple-capture-kn-2) with a 1,792 MB heap 99% full on a 7 GB host with no
+      # swap, while the Kotlin/Native compiler and linker ran in the same process. 2,560 MB leaves the host room for LLVM's native
+      # memory. Only this job: gradle.properties stays as it is for everybody else. The sampler's last line says what the daemon's
+      # heap peaked at and how low the host's free memory went, so the next setting is chosen by numbers.
       - name: Run ${{ matrix.shard.name }}
         env:
           SOCKET_REQUIRE_ALL_TESTS: ${{ matrix.shard.requireAllTests }}
-        run: >-
-          .github/scripts/gradle-retry.sh
-          ${{ matrix.shard.tasks }}
-          -Psocket.skipNativeMetadata=true
-          ${{ matrix.shard.testArgs }}
-          --continue --no-configuration-cache ${{ inputs.gradle-args }}
+        run: |
+          .github/scripts/daemon-memory-line.sh sample "$RUNNER_TEMP/daemon-memory.txt" &
+          sampler=$!
+          set +e
+          .github/scripts/gradle-retry.sh \
+            ${{ matrix.shard.tasks }} \
+            -Psocket.skipNativeMetadata=true \
+            ${{ matrix.shard.testArgs }} \
+            "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g" \
+            --continue --no-configuration-cache ${{ inputs.gradle-args }}
+          code=$?
+          kill "$sampler" 2>/dev/null
+          .github/scripts/daemon-memory-line.sh report "$RUNNER_TEMP/daemon-memory.txt"
+          exit "$code"
 
       # The simulator shards are the reason this exists: `wrapTestBody` early-returns there, and on
       # Kotlin/Native an early return is reported as a PASS, so the iOS/tvOS/watchOS lanes were
