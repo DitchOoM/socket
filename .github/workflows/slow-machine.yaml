@@ -1,0 +1,115 @@
+name: Nightly slow-machine run
+
+# Runs the JVM suites twice on one runner: as they are, then again on two cores at a lower priority. A test whose verdict changes
+# between the two depends on how fast the machine is: a limit of the library (a handshake, a read deadline, a stall) ran out
+# because the machine was slow, or only stayed within it because the machine was fast. No rule reads this from a test's source,
+# because the limit lives in the library and not in the test.
+#
+# Not on every push: it doubles the JVM test time. Nightly, against `main`, plus on demand for any ref.
+#
+# The lane is red when a verdict changed, with the table in the run summary: test, ordinary and slow verdict with seconds, the limit it hit
+# (.github/scripts/slow-machine-diff.py). It does not rerun anything: a changed verdict is the finding.
+
+on:
+  schedule:
+    # 04:23 UTC: off the top of the hour, clear of nightly-deep-checks and the flake sweep.
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Ref to run (branch, tag or SHA)"
+        required: true
+        default: "main"
+      cores:
+        description: "Cores the slow run may use"
+        required: true
+        default: "0,1"
+
+permissions:
+  contents: read
+  actions: read # the natives artifact of the newest build-linux run
+
+concurrency:
+  group: slow-machine
+  cancel-in-progress: true
+
+jobs:
+  slow-machine:
+    name: "JVM suites, ordinary and on two cores"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      ORG_GRADLE_PROJECT_version: "0.0.0-slowmachine"
+      # The same budget build-linux.yaml gives its test lanes: a verdict change here is the machine's speed alone, not a different scale.
+      QUIC_TEST_TIME_SCALE: "3"
+      SOCKET_REQUIRE_ALL_TESTS: "1"
+      ORG_GRADLE_PROJECT_quicCrashDiag: "1"
+      RUST_BACKTRACE: "1"
+      SUITES: ":tcp:jvmTest :io:jvmTest :udp:jvmTest :http1:jvmTest :http2:jvmTest :http:jvmTest :http3:jvmTest :webtransport:jvmTest :quic-quiche:jvmTest"
+    steps:
+      - name: Check out the ref under test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref || 'main' }}
+          persist-credentials: false
+
+      - name: Find a quiche natives artifact to borrow
+        id: natives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          RID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=quiche-linux-natives-full&per_page=100" \
+                  --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | reverse | .[0].workflow_run.id // empty')
+          if [ -z "$RID" ]; then
+            echo "::error::No unexpired quiche-linux-natives-full artifact exists. Run build-linux once, then retry."
+            exit 1
+          fi
+          echo "run-id=$RID" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/linux-quiche-env
+        with:
+          natives-run-id: ${{ steps.natives.outputs.run-id }}
+          github-token: ${{ github.token }}
+
+      # Compiled once, unmeasured, so neither run's seconds include javac or a native build.
+      - name: Compile the suites
+        run: ./gradlew $(for t in $SUITES; do echo "${t%jvmTest}compileTestKotlinJvm"; done) --no-scan --console=plain
+
+      - name: Ordinary run
+        run: |
+          set -uo pipefail
+          # --rerun-tasks would also rebuild; cleanJvmTest makes only the test tasks run again.
+          ./gradlew $(for t in $SUITES; do echo "${t%jvmTest}cleanJvmTest"; done) $SUITES --continue --no-scan --console=plain \
+            > /tmp/ordinary.log 2>&1 || echo "ordinary run had failing tests (rc=$?), compared below"
+          mkdir -p /tmp/ordinary
+          find . -path '*/build/test-results/jvmTest/*.xml' -exec cp --parents {} /tmp/ordinary/ \;
+
+      # --no-daemon: a daemon the ordinary run left would keep every core; the new process tree inherits the affinity.
+      - name: Slow run (${{ inputs.cores || '0,1' }}, lowest priority)
+        run: |
+          set -uo pipefail
+          taskset -c "${{ inputs.cores || '0,1' }}" nice -n 10 \
+            ./gradlew $(for t in $SUITES; do echo "${t%jvmTest}cleanJvmTest"; done) $SUITES --continue --no-daemon --no-scan --console=plain \
+            > /tmp/slow.log 2>&1 || echo "slow run had failing tests (rc=$?), compared below"
+          mkdir -p /tmp/slow
+          find . -path '*/build/test-results/jvmTest/*.xml' -exec cp --parents {} /tmp/slow/ \;
+
+      - name: Verdict changes
+        run: |
+          set -uo pipefail
+          python3 .github/scripts/slow-machine-diff.py --ordinary /tmp/ordinary --slow /tmp/slow --json-out /tmp/slow-machine.json | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
+
+      - name: Upload both runs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: slow-machine-${{ github.run_id }}
+          path: |
+            /tmp/ordinary
+            /tmp/slow
+            /tmp/ordinary.log
+            /tmp/slow.log
+            /tmp/slow-machine.json
+          if-no-files-found: warn
