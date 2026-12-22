@@ -23,6 +23,7 @@ import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
