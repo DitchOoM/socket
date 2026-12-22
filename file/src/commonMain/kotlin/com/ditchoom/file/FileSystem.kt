@@ -230,7 +230,10 @@ suspend inline fun <R> FileSystem.write(
     if (opened is Failure) return Outcome.failed(opened)
     val scope = opened as WriteScope
     try {
-        return closing(scope, scope.block())
+        val made = scope.block().fold({ it }, { return Outcome.failed(it) })
+        val closed = closedScope(scope)
+        if (closed is Failure) return Outcome.failed(closed)
+        return Outcome.ok(made)
     } finally {
         withContext(NonCancellable) { scope.close().fold({ }, { }) }
     }
@@ -248,7 +251,10 @@ suspend inline fun <R> FileSystem.append(
     if (opened is Failure) return Outcome.failed(opened)
     val scope = opened as AppendScope
     try {
-        return closing(scope, scope.block())
+        val made = scope.block().fold({ it }, { return Outcome.failed(it) })
+        val closed = closedScope(scope)
+        if (closed is Failure) return Outcome.failed(closed)
+        return Outcome.ok(made)
     } finally {
         withContext(NonCancellable) { scope.close().fold({ }, { }) }
     }
@@ -338,7 +344,8 @@ private fun nameBeside(
     path: FilePath,
     taken: Int,
 ): Any {
-    val name = path.name + REPLACING_SUFFIX + if (taken == 0) "" else "-$taken"
+    val suffix = REPLACING_SUFFIX + if (taken == 0) "" else "-$taken"
+    val name = path.name.startWithin(LONGEST_NAME - suffix.length) + suffix
     val parent = path.parent
     return (if (parent == null) FilePath.of(name) else parent.resolve(name)).fold({ it }, { it })
 }
@@ -367,28 +374,13 @@ internal suspend fun FileSystem.syncedName(
 
 /** Closes [scope]: [Unit], or the [Failure] the system told, which can be the first word of bytes it could not store. */
 @PublishedApi
-internal suspend fun closedScope(scope: WriteScope): Any = closing(scope, Outcome.Ok).fold({ Unit }, { it })
+internal suspend fun closedScope(scope: WriteScope): Any = closed { scope.close() }
 
-/** What a block over [scope] that answered [answer] comes to once the file is closed: a failure to close is told where the block had none. */
+/** As the [closedScope] of a [WriteScope]. */
 @PublishedApi
-internal suspend fun <R> closing(
-    scope: WriteScope,
-    answer: Outcome<R>,
-): Outcome<R> = answer.after { scope.close() }
+internal suspend fun closedScope(scope: AppendScope): Any = closed { scope.close() }
 
-/** As the [closing] of a [WriteScope]. */
-@PublishedApi
-internal suspend fun <R> closing(
-    scope: AppendScope,
-    answer: Outcome<R>,
-): Outcome<R> = answer.after { scope.close() }
-
-/** This answer, or the failure of [close] when this is none. */
-private suspend fun <R> Outcome<R>.after(close: suspend () -> Outcome<Unit>): Outcome<R> {
-    val answer = this
-    val closed = withContext(NonCancellable) { close() }
-    return closed.fold({ answer }, { why -> answer.fold({ Outcome.failed(why) }, { answer }) })
-}
+private suspend fun closed(close: suspend () -> Outcome<Unit>): Any = withContext(NonCancellable) { close().fold({ Unit }, { it }) }
 
 /** The rename of a replace, whose caller must know whether it happened: the name it frees may be another replace's the moment after. */
 @PublishedApi
@@ -396,6 +388,28 @@ internal suspend fun FileSystem.movedFile(
     from: FilePath,
     to: FilePath,
 ): Any = withContext(NonCancellable) { engine.move(from, to).fold({ Unit }, { it }) }
+
+/** As much of this name, from its start, as [bytes] of UTF-8 hold. */
+private fun String.startWithin(bytes: Int): String {
+    var end = 0
+    var used = 0
+    while (end < length) {
+        val isPair = this[end].isHighSurrogate()
+        used +=
+            when {
+                isPair -> 4
+                this[end].code < 0x80 -> 1
+                this[end].code < 0x800 -> 2
+                else -> 3
+            }
+        if (used > bytes) break
+        end += if (isPair) 2 else 1
+    }
+    return substring(0, end)
+}
+
+/** The bytes a name may have on every common file system. */
+private const val LONGEST_NAME = 255
 
 /** The suffix of the file a [replace] writes beside its target. */
 @PublishedApi

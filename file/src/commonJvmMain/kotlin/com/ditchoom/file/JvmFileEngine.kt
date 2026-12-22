@@ -12,10 +12,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.unwrapFully
-import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -28,20 +26,15 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
-import java.nio.channels.AsynchronousCloseException
-import java.nio.channels.ClosedChannelException
 import java.nio.channels.FileChannel
 import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.DirectoryNotEmptyException
-import java.nio.file.FileAlreadyExistsException
+import java.nio.file.DirectoryStream
 import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.NoSuchFileException
-import java.nio.file.NotDirectoryException
 import java.nio.file.Path
 import java.nio.file.Paths
-import java.nio.file.ReadOnlyFileSystemException
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.BasicFileAttributes
@@ -147,7 +140,8 @@ internal class JvmFileEngine(
                         a.isDirectory -> FileKind.Directory
                         else -> FileKind.Other
                     }
-                Outcome.ok(FileMetadata(a.size().bytes, kind, Instant.fromEpochMilliseconds(a.lastModifiedTime().toMillis())))
+                val modified = a.lastModifiedTime().toInstant()
+                Outcome.ok(FileMetadata(a.size().bytes, kind, Instant.fromEpochSeconds(modified.epochSecond, modified.nano)))
             }
         }
 
@@ -183,7 +177,7 @@ internal class JvmFileEngine(
             } catch (_: AtomicMoveNotSupportedException) {
                 Outcome.failed(FileFailure.CrossDevice(from, to))
             } catch (e: Exception) {
-                Outcome.failed(e.toFailure(from))
+                Outcome.failed(e.toFailure(from).ofMoveTo(to))
             }
         }
 
@@ -192,32 +186,81 @@ internal class JvmFileEngine(
         block: (FilePath, FileKind) -> Unit,
     ): Outcome<Unit> =
         lane.run {
-            guard(dir) {
-                val base = path(dir)
-                if (Files.exists(base) && !Files.isDirectory(base)) return@guard Outcome.failed(FileFailure.WrongKind(dir, FileKind.File))
-                Files.newDirectoryStream(base).use { entries ->
-                    for (entry in entries) {
-                        val a =
-                            try {
-                                Files.readAttributes(entry, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
-                            } catch (_: NoSuchFileException) {
-                                // Deleted since the directory named it: it is not there any more, so it is left out.
-                                continue
-                            }
-                        val kind =
-                            when {
-                                a.isRegularFile -> FileKind.File
-                                a.isDirectory -> FileKind.Directory
-                                else -> FileKind.Other
-                            }
-                        // Joined with the contract's separator, whatever the platform's own is (Windows lists `\`).
-                        val child = FilePath.of(if (dir.text.endsWith("/")) dir.text + entry.fileName else dir.text + "/" + entry.fileName)
-                        child.fold({ block(it, kind) }, { return@guard Outcome.failed(it) })
-                    }
-                }
-                Outcome.Ok
+            guard(dir) { listing(dir) }.fold({ listing -> listing.use { each(it, dir, block) } }, { Outcome.failed(it) })
+        }
+
+    private fun each(
+        listing: DirectoryStream<Path>,
+        dir: FilePath,
+        block: (FilePath, FileKind) -> Unit,
+    ): Outcome<Unit> {
+        val entries = listing.iterator()
+        while (true) {
+            when (val next = nextOf(entries, dir)) {
+                Listed.End -> return Outcome.Ok
+                Listed.Gone -> continue
+                // Outside of every catch here: what the caller's own block throws is the caller's.
+                is Listed.Entry -> block(next.path, next.kind)
+                is Listed.Failed -> return Outcome.failed(next.why)
             }
         }
+    }
+
+    /** One step of a listing. */
+    private sealed interface Listed {
+        object End : Listed
+
+        /** Deleted since the directory named it: it is not there any more, so it is left out. */
+        object Gone : Listed
+
+        class Entry(
+            val path: FilePath,
+            val kind: FileKind,
+        ) : Listed
+
+        class Failed(
+            val why: Failure,
+        ) : Listed
+    }
+
+    private fun listing(dir: FilePath): Outcome<DirectoryStream<Path>> {
+        val base = path(dir)
+        if (Files.exists(base) && !Files.isDirectory(base)) return Outcome.failed(FileFailure.WrongKind(dir, FileKind.File))
+        return Outcome.ok(Files.newDirectoryStream(base))
+    }
+
+    private fun nextOf(
+        entries: Iterator<Path>,
+        dir: FilePath,
+    ): Listed =
+        try {
+            entryOf(entries, dir)
+        } catch (e: Exception) {
+            Listed.Failed(e.toFailure(dir))
+        }
+
+    private fun entryOf(
+        entries: Iterator<Path>,
+        dir: FilePath,
+    ): Listed {
+        if (!entries.hasNext()) return Listed.End
+        val entry = entries.next()
+        val a =
+            try {
+                Files.readAttributes(entry, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+            } catch (_: NoSuchFileException) {
+                return Listed.Gone
+            }
+        val kind =
+            when {
+                a.isRegularFile -> FileKind.File
+                a.isDirectory -> FileKind.Directory
+                else -> FileKind.Other
+            }
+        // Joined with the contract's separator, whatever the platform's own is (Windows lists `\`).
+        val child = FilePath.of(if (dir.text.endsWith("/")) dir.text + entry.fileName else dir.text + "/" + entry.fileName)
+        return child.fold({ Listed.Entry(it, kind) }, { Listed.Failed(it) })
+    }
 
     override suspend fun syncDirectory(
         dir: FilePath,
@@ -247,58 +290,6 @@ internal class JvmFileEngine(
 
     override suspend fun lock(path: FilePath): Outcome<LockAnswer> = locks.lock(path)
 }
-
-/** Runs [body], answering what it answers, or the typed failure of the exception it threw. */
-internal inline fun <T> guard(
-    at: FilePath,
-    body: () -> Outcome<T>,
-): Outcome<T> =
-    try {
-        body()
-    } catch (e: Exception) {
-        Outcome.failed(e.toFailure(at))
-    }
-
-/** The typed failure of a JDK file exception. See [JvmFileEngine] for where the reason texts come from. */
-internal fun Exception.toFailure(at: FilePath): Failure =
-    when (this) {
-        is NoSuchFileException -> FileFailure.NotFound(at)
-        is FileAlreadyExistsException -> FileFailure.AlreadyExists(at)
-        is java.nio.file.AccessDeniedException -> FileFailure.AccessDenied(at)
-        is DirectoryNotEmptyException -> FileFailure.NotEmpty(at)
-        is NotDirectoryException -> FileFailure.WrongKind(at, FileKind.File)
-        is ReadOnlyFileSystemException -> FileFailure.ReadOnlyVolume
-        is ClosedChannelException, is AsynchronousCloseException -> FileFailure.Closed
-        is FileSystemException -> reasonFailure(at, reason.orEmpty(), ByteCount.ZERO)
-        is IOException -> reasonFailure(at, message.orEmpty(), ByteCount.ZERO)
-        is SecurityException -> FileFailure.AccessDenied(at)
-        else -> FileFailure.PlatformSaid(this::class.simpleName.orEmpty())
-    }
-
-private fun reasonFailure(
-    at: FilePath,
-    reason: String,
-    written: ByteCount,
-): Failure =
-    when {
-        reason.contains("No space left", ignoreCase = true) ||
-            reason.contains("Disk quota", ignoreCase = true) ||
-            reason.contains("not enough space", ignoreCase = true) -> FileFailure.NoSpace(written)
-        reason.contains(
-            "Too many open files",
-            ignoreCase = true,
-        ) -> FileFailure.OutOfDescriptors(descriptorExhaustion(DescriptorTable.Process))
-        reason.contains(
-            "File table overflow",
-            ignoreCase = true,
-        ) -> FileFailure.OutOfDescriptors(descriptorExhaustion(DescriptorTable.System))
-        reason.contains("Is a directory", ignoreCase = true) -> FileFailure.WrongKind(at, FileKind.Directory)
-        reason.contains("Not a directory", ignoreCase = true) -> FileFailure.WrongKind(at, FileKind.File)
-        reason.contains("Read-only file system", ignoreCase = true) -> FileFailure.ReadOnlyVolume
-        reason.contains("cross-device", ignoreCase = true) -> FileFailure.CrossDevice(at, at)
-        reason.contains("Permission denied", ignoreCase = true) -> FileFailure.AccessDenied(at)
-        else -> FileFailure.PlatformSaid(reason)
-    }
 
 /**
  * What `FileChannel.force` reaches at [path] when it does not throw. On a Mac the JDK falls back to a plain `fsync` where the volume
@@ -347,13 +338,15 @@ internal open class JvmHandle(
     suspend fun close(): Outcome<Unit> {
         if (!closed.compareAndSet(false, true)) return Outcome.Ok
         closing()
-        // Closing never waits for the lane: it is one non-blocking call, and a read in flight answers Closed.
-        return try {
-            channel.close()
-            Outcome.Ok
-        } catch (e: IOException) {
-            // The descriptor is released either way.
-            Outcome.failed(e.toFailure(path))
+        // On the lane's threads, since a network volume or shared storage takes what was written now. A read in flight answers Closed.
+        return lane.always {
+            try {
+                channel.close()
+                Outcome.Ok
+            } catch (e: IOException) {
+                // The descriptor is released either way.
+                Outcome.failed(e.toFailure(path))
+            }
         }
     }
 

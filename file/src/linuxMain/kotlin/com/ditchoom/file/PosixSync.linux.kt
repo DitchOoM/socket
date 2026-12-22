@@ -15,6 +15,7 @@ import platform.posix.fdatasync
 import platform.posix.flock
 import platform.posix.fsync
 import platform.posix.stat
+import kotlin.time.Instant
 
 /** Both calls wait for the drive, so whichever was asked for, the bytes are [Durability.Flushed]. */
 internal actual fun syncDescriptor(
@@ -61,4 +62,4 @@ internal actual fun lockDescriptor(fd: Int): Int =
 /** `F_OFD_SETLK` from `asm-generic/fcntl.h`. */
 private const val F_OFD_SETLK = 37
 
-internal actual fun modifiedSeconds(st: stat): Long = st.st_mtim.tv_sec
+internal actual fun modified(st: stat): Instant = Instant.fromEpochSeconds(st.st_mtim.tv_sec, st.st_mtim.tv_nsec)

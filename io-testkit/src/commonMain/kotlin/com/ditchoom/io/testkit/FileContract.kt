@@ -358,6 +358,61 @@ abstract class FileContract {
 
     @Test
     @JupiterTest
+    fun aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay() =
+        runTest {
+            val rig = rig()
+            val file = rig.seed("file", "x")
+            val dir = rig.path("dir")
+            val full = rig.path("full")
+            for (each in listOf(dir, full)) rig.fs.createDirectories(each).ok()
+            rig.seed("full/child", "x")
+            val onDirectory = rig.fs.move(file, dir).failure<FileFailure.WrongKind>()
+            assertEquals(dir.text to FileKind.Directory, onDirectory.path.text to onDirectory.found)
+            assertEquals(
+                full.text,
+                rig.fs
+                    .move(dir, full)
+                    .failure<FileFailure.NotEmpty>()
+                    .path.text,
+            )
+            val onFile = rig.fs.move(dir, file).failure<FileFailure.WrongKind>()
+            assertEquals(file.text to FileKind.File, onFile.path.text to onFile.found)
+        }
+
+    /** What a caller's own code throws. */
+    private class OwnFailure : RuntimeException()
+
+    @Test
+    @JupiterTest
+    fun whatTheBlockOfAListingThrowsReachesItsCaller() =
+        runTest {
+            val rig = rig()
+            rig.seed("one", "1")
+            val own = OwnFailure()
+            val answer =
+                try {
+                    rig.fs.listEach(rig.dir) { _, _ -> throw own }
+                } catch (e: OwnFailure) {
+                    e
+                }
+            assertSame<Any?>(own, answer)
+        }
+
+    @Test
+    @JupiterTest
+    fun aFileWithTheLongestNameThereIsCanBeReplaced() =
+        runTest {
+            val rig = rig()
+            // 255 bytes, of one and of three each.
+            for (name in listOf("n".repeat(255), "\u20AC".repeat(85))) {
+                val path = rig.seed(name, "old")
+                rig.fs.replace(path, Durability.None) { write(FilePosition.Start, text("new")) }.ok()
+                assertEquals("new", rig.contentOf(name))
+            }
+        }
+
+    @Test
+    @JupiterTest
     fun createDirectoriesMakesEveryMissingOneAndRepeatsHarmlessly() =
         runTest {
             val rig = rig()

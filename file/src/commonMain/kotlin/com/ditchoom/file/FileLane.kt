@@ -91,6 +91,12 @@ internal class FileLane private constructor(
     }
 
     /**
+     * Runs [op] on the lane's threads whatever else is there, for a cancelled caller too: a close, which must happen, and which can wait for a
+     * network volume or a device's shared storage to take what was written.
+     */
+    suspend fun <T> always(op: () -> Outcome<T>): Outcome<T> = withContext(NonCancellable + dispatcher) { op() }
+
+    /**
      * As [run], for an [op] that makes something its caller has to let go of (an open file, a lock, a buffer). A caller cancelled while [op]
      * runs is resumed with its cancellation and never sees what was made, so that goes to [giveBack] here.
      */

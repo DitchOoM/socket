@@ -2,6 +2,8 @@
 
 package com.ditchoom.file
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.OsCode
@@ -16,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.time.Instant
 
 private val environment: dynamic get() = js("process.env")
 
@@ -221,11 +224,10 @@ class NodeDurabilityTests {
     fun aCloseThatFailsIsTheAnswerOfABlockThatHadNone() =
         runTest {
             val file = path("${freshDir()}/f")
-            val real = fs.closeSync
+            val real = fs.close
             var fails = false
-            fs.closeSync = { fd: dynamic ->
-                real.call(fs, fd)
-                if (fails) js("(function () { throw Object.assign(new Error('EIO'), {code: 'EIO', errno: -5}) })()")
+            fs.close = { fd: dynamic, cb: dynamic ->
+                real.call(fs, fd) { cb(if (fails) js("Object.assign(new Error('EIO'), {code: 'EIO', errno: -5})") else null) }
             }
             try {
                 val why =
@@ -236,7 +238,7 @@ class NodeDurabilityTests {
                         }.fold({ error("closed") }, { it })
                 assertEquals(OsCode(5), assertIs<FileFailure.Os>(why).code)
             } finally {
-                fs.closeSync = real
+                fs.close = real
             }
         }
 
@@ -344,5 +346,73 @@ class NodeDurabilityTests {
                 fs.fsync = real
             }
             assertEquals(1, calls, "the system is not asked again")
+        }
+
+    private fun failure(name: String): dynamic {
+        val why: dynamic = js("new Error('scripted')")
+        why.code = name
+        why.errno = if (name == "EINTR") -4 else -2
+        return why
+    }
+
+    @Test
+    fun aReadThatASignalInterruptedIsMadeAgain() =
+        runTest {
+            val file = "${freshDir()}/f"
+            fs.writeFileSync(file, "abc")
+            val real = fs.read
+            var calls = 0
+            fs.read = { fd: dynamic, view: dynamic, from: dynamic, count: dynamic, at: dynamic, cb: dynamic ->
+                if (calls++ == 0) cb(failure("EINTR")) else real.call(fs, fd, view, from, count, at, cb)
+            }
+            try {
+                val into = BufferFactory.Default.allocate(3.bytes)
+                FileSystem.System
+                    .read(path(file)) { read(FilePosition.Start, into) }
+                    .fold({ assertEquals(3, it.count) }, { error("$it") })
+            } finally {
+                fs.read = real
+            }
+        }
+
+    /** On a volume without kinds Node looks at each entry, and fails its whole call for one that was deleted meanwhile. */
+    @Test
+    fun aListingNodeGivesUpForOneDeletedEntryIsMadeWithoutIt() =
+        runTest {
+            val dir = freshDir()
+            fs.writeFileSync("$dir/a", "")
+            fs.mkdirSync("$dir/b")
+            val real = fs.readdir
+            fs.readdir = { at: dynamic, options: dynamic, cb: dynamic ->
+                if (cb == undefined) {
+                    real.call(fs, at) { why: dynamic, names: dynamic ->
+                        names.push("deleted")
+                        options(why, names)
+                    }
+                } else {
+                    cb(failure("ENOENT"))
+                }
+            }
+            val seen = HashMap<String, FileKind>()
+            try {
+                FileSystem.System.listEach(path(dir)) { entry, kind -> seen[entry.name] = kind }.fold({ }, { error("$it") })
+            } finally {
+                fs.readdir = real
+            }
+            assertEquals(mapOf("a" to FileKind.File, "b" to FileKind.Directory), seen)
+            assertIs<FileFailure.NotFound>(FileSystem.System.listEach(path("$dir/none")) { _, _ -> }.fold({ error("listed") }, { it }))
+        }
+
+    @Test
+    fun theTimeOfAChangeIsNotCutToMilliseconds() =
+        runTest {
+            val file = "${freshDir()}/f"
+            fs.writeFileSync(file, "")
+            fs.utimesSync(file, 1_700_000_000.123456, 1_700_000_000.123456)
+            val nanos = js("String(require('fs').statSync(file, {bigint: true}).mtimeNs)") as String
+            assertEquals(
+                Instant.fromEpochSeconds(0, nanos.toLong()),
+                FileSystem.System.metadata(path(file)).fold({ it.modified }, { error("$it") }),
+            )
         }
 }

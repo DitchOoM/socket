@@ -102,11 +102,13 @@ public abstract class com/ditchoom/io/testkit/FileContract {
 	public final fun aDirectoryIsNotOpenedAsAFileNorAFileAsADirectory ()V
 	public final fun aDirectoryIsSyncedAtEveryDurabilityAndNothingElseIs ()V
 	public final fun aFileCutAtAnyByteOfARecordIsAppendedToFromTheCut ()V
+	public final fun aFileWithTheLongestNameThereIsCanBeReplaced ()V
 	public final fun aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded ()V
 	public final fun aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole ()V
 	public final fun aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy ()V
 	public final fun aLockOfWhatIsNotThereIsNotFoundAndMakesNothing ()V
 	public final fun aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable ()V
+	public final fun aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay ()V
 	public final fun aReadAtTheEndIsTheEndAndOneInsideIsTheBytes ()V
 	public final fun aScopeKeptPastItsBlockAnswersClosed ()V
 	public final fun aSyncReachesAtLeastTheDurabilityAskedFor ()V
@@ -135,6 +137,7 @@ public abstract class com/ditchoom/io/testkit/FileContract {
 	public final fun twoAppendersOfOneFileEachSayWhereTheirOwnBytesLanded ()V
 	public final fun whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes ()V
 	public final fun whatIsWrittenIsReadBack ()V
+	public final fun whatTheBlockOfAListingThrowsReachesItsCaller ()V
 }
 
 public final class com/ditchoom/io/testkit/FileRig {

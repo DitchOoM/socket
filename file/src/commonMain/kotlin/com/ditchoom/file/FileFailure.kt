@@ -204,6 +204,15 @@ sealed interface FileFailure {
     }
 }
 
+/** This failure of a move to [to]: what was in the way was there, and not at the path that was to be moved. */
+internal fun Failure.ofMoveTo(to: FilePath): Failure =
+    when (this) {
+        is FileFailure.WrongKind -> FileFailure.WrongKind(to, found)
+        is FileFailure.NotEmpty -> FileFailure.NotEmpty(to)
+        is FileFailure.AlreadyExists -> FileFailure.AlreadyExists(to)
+        else -> this
+    }
+
 /** The failure of an append of whose bytes [stored] landed, from [at] on, before [why]. */
 internal fun appendFailure(
     at: FilePosition,

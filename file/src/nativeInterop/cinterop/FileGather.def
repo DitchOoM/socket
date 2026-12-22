@@ -1,6 +1,8 @@
 package = com.ditchoom.file.native
 ---
 #include <errno.h>
+#include <signal.h>
+#include <stddef.h>
 #include <sys/uio.h>
 #ifdef __linux__
 #include <unistd.h>
@@ -10,6 +12,15 @@ package = com.ditchoom.file.native
 static inline long long ditchoom_file_writev(int fd, const void *vectors, int count) {
     ssize_t stored = writev(fd, (const struct iovec *)vectors, count);
     return stored < 0 ? -(long long)errno : (long long)stored;
+}
+
+// A write past the process's file size limit (ulimit -f) fails with EFBIG and, unless somebody handles it, kills the process with SIGXFSZ first.
+// Ignored where nobody does, as the JVM and Node do it: the write's own answer says it.
+static inline void ditchoom_file_no_size_signal(void) {
+    struct sigaction now;
+    if (sigaction(SIGXFSZ, NULL, &now) != 0 || (now.sa_flags & SA_SIGINFO) != 0 || now.sa_handler != SIG_DFL) return;
+    now.sa_handler = SIG_IGN;
+    sigaction(SIGXFSZ, &now, NULL);
 }
 
 #ifdef __linux__

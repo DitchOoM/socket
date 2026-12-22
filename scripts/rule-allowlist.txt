@@ -5,7 +5,7 @@ file/src/commonMain/kotlin/com/ditchoom/file/FileLink.kt|Z:nullable|2|burn-down:
 file/src/commonMain/kotlin/com/ditchoom/file/FilePath.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 file/src/commonMain/kotlin/com/ditchoom/file/FilePosition.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 file/src/commonMain/kotlin/com/ditchoom/file/FileLock.kt|N|1|(b) giving a lock up closes one local descriptor (Node: one listening socket): no peer to wait for, it ends when the OS call returns
-file/src/commonMain/kotlin/com/ditchoom/file/FileLane.kt|N|1|(b) closing the local file, lock or buffer a cancelled caller never saw: no peer to wait for, it ends when the OS call returns
+file/src/commonMain/kotlin/com/ditchoom/file/FileLane.kt|N|2|(b) closing the local file, lock or buffer a cancelled caller never saw: no peer to wait for, it ends when the OS call returns
 file/src/commonMain/kotlin/com/ditchoom/file/FileSystem.kt|N|7|(b) FileScope.close() on the engine, the open and the rename of a replace: a local file call has no peer to wait for; each engine call completes or fails when the OS call returns
 file/src/commonMain/kotlin/com/ditchoom/file/Files.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 http-json/src/jvmTest/kotlin/com/ditchoom/http/json/HeldBytesBoundTest.kt|RT|1|real integration or CPU proof: few real markers (2) and 1.3 s: second look
@@ -872,7 +872,7 @@ file/src/commonJvmMain/kotlin/com/ditchoom/file/JvmFileEngine.kt|Z:lock|2|the bo
 file/src/jsMain/kotlin/com/ditchoom/file/NodeFileEngine.kt|X|1|reviewed: the fold answers the directory entries and nothing suspends after it (the loop calls a plain block); not inlined into another module
 http-tunnel/src/commonMain/kotlin/com/ditchoom/http/tunnel/Http2Tunnels.kt|X|2|reviewed by hand, not proven: orReturn answers a plain class, not inlined into another module; rewrite as a step that answers Any if a forced native test ever fails
 http/src/commonMain/kotlin/com/ditchoom/http/h2/client/Http2Connection.kt|X|1|reviewed by hand, not proven: orReturn is outside the try, no loop, the answer is a plain StreamLane; not inlined into another module; rewrite as a step that answers Any if a forced native test ever fails
-file/src/commonMain/kotlin/com/ditchoom/file/FileSystem.kt|X|1|reviewed: the folded answer is the user block's own (a plain lambda, not a suspend call)
+file/src/commonMain/kotlin/com/ditchoom/file/FileSystem.kt|X|3|reviewed: the folded answer is the user block's own (a plain lambda, not a suspend call)
 file/src/nativeMain/kotlin/com/ditchoom/file/PosixFileEngine.kt|X|1|reviewed: the folded answer is FilePath.of, not a suspend call
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FakeFileSystem.kt|X|1|reviewed: the folded answer is FilePath.resolve, not a suspend call
 # Added when the rules' scope grew to the folders a build file adds to a production set (appleNativeImpl, posixNativeImpl, qnetNativeImpl, seatShared, ...): old debt, listed so it can only shrink.

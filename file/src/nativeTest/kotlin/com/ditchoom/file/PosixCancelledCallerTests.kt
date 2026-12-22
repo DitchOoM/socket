@@ -4,8 +4,6 @@ import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
@@ -17,7 +15,9 @@ import platform.posix.dup
 import platform.posix.open
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 /** A caller cancelled while its call runs, on the real system: the call ends first, then the caller is resumed with its cancellation. */
 class PosixCancelledCallerTests {
@@ -32,7 +32,8 @@ class PosixCancelledCallerTests {
     private suspend fun CoroutineScope.cancelledWhile(call: suspend () -> Unit) {
         val caller = launch(start = CoroutineStart.UNDISPATCHED) { call() }
         threads.runOne()
-        caller.cancelAndJoin()
+        caller.cancel()
+        threads.finish(caller)
     }
 
     @Test
@@ -67,7 +68,7 @@ class PosixCancelledCallerTests {
                 }
             threads.runOne()
             replacing.cancel()
-            finish(replacing)
+            threads.finish(replacing)
             assertEquals(emptyList(), names(dir))
         }
 
@@ -80,27 +81,36 @@ class PosixCancelledCallerTests {
                 launch(start = CoroutineStart.UNDISPATCHED) {
                     fs.replace(path("$dir/f"), Durability.None) { Outcome.Ok }.fold({ }, { })
                 }
-            threads.runOne()
-            // The open's answer, then the rename.
-            while (threads.waiting == 0) yield()
-            threads.runOne()
+            // The open and the close, each once its caller has asked, then the rename.
+            repeat(3) {
+                while (threads.waiting == 0) yield()
+                threads.runOne()
+            }
             // Before the caller hears of the rename.
             close(open("$dir/f.replacing", O_WRONLY or O_CREAT or O_EXCL, 420).also { check(it >= 0) })
             replacing.cancel()
-            finish(replacing)
+            threads.finish(replacing)
             assertEquals(listOf("f", "f.replacing"), names(dir))
         }
-
-    private suspend fun finish(job: Job) {
-        while (!job.isCompleted) {
-            threads.runAll()
-            yield()
-        }
-    }
 
     private suspend fun names(dir: String): List<String> {
         val names = ArrayList<String>()
         FileSystem.System.listEach(path(dir)) { entry, _ -> names += entry.name }.fold({ }, { error("$it") })
         return names.sorted()
     }
+
+    /** A close can wait for a network volume to take what was written, so it is no work for the caller's thread. */
+    @Test
+    fun theCloseThatEndsABlockRunsOnTheLane() =
+        runTest {
+            val file = path("${newTempDir()}/f")
+            val before = nextDescriptor()
+            val caller = launch(start = CoroutineStart.UNDISPATCHED) { fs.write(file) { Outcome.Ok }.fold({ }, { error("$it") }) }
+            threads.runOne()
+            while (threads.waiting == 0 && !caller.isCompleted) yield()
+            assertTrue(nextDescriptor() > before, "it is closed already")
+            assertFalse(caller.isCompleted)
+            threads.finish(caller)
+            assertEquals(before, nextDescriptor())
+        }
 }

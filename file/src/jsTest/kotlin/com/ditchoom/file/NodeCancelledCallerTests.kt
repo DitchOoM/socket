@@ -1,12 +1,17 @@
 package com.ditchoom.file
 
+import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.Outcome
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 
 /** Node's calls cannot be taken back, so a cancelled caller sees their answer and lets go of what they made. */
@@ -37,5 +42,37 @@ class NodeCancelledCallerTests {
             }.cancelAndJoin()
             assertEquals(before, nextDescriptor())
             assertIs<LockAnswer.Held>(system.lock(path(dir)).fold({ it }, { error("$it") })).lock.release()
+        }
+
+    /** libuv cannot take a call back, so its descriptor must not be closed under it: the next open would get the number, and the bytes. */
+    @Test
+    fun aCancelledWriteLandsInItsOwnFileThoughAnotherIsOpenedMeanwhile() =
+        runTest {
+            val dir = freshDir()
+            val real = fs.write
+            val asked = CompletableDeferred<Unit>()
+            val go = CompletableDeferred<Unit>()
+            fs.write = { fd: dynamic, view: dynamic, from: dynamic, count: dynamic, at: dynamic, cb: dynamic ->
+                asked.complete(Unit)
+                go.invokeOnCompletion { real.call(fs, fd, view, from, count, at, cb) }
+            }
+            try {
+                val writing =
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        system.write(path("$dir/a")) { write(FilePosition.Start, "MEANT-FOR-A".toReadBuffer()) }.fold({ }, { })
+                    }
+                asked.await()
+                writing.cancel()
+                // Time for a caller that does not wait to leave its block, and for its close.
+                repeat(3) { suspendCoroutine { cont -> fs.stat(dir) { _: dynamic, _: dynamic -> cont.resume(Unit) } } }
+                val other = fs.openSync("$dir/b", "w+") as Int
+                assertFalse(writing.isCompleted, "its buffer is still being read")
+                go.complete(Unit)
+                writing.join()
+                fs.closeSync(other)
+            } finally {
+                fs.write = real
+            }
+            assertEquals("MEANT-FOR-A" to "", fs.readFileSync("$dir/a", "utf8") as String to fs.readFileSync("$dir/b", "utf8") as String)
         }
 }

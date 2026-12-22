@@ -16,6 +16,7 @@ import platform.posix.fcntl
 import platform.posix.flock
 import platform.posix.fsync
 import platform.posix.stat
+import kotlin.time.Instant
 
 /**
  * `fsync` does not flush the drive's cache on Apple, so the two levels are the two `fcntl`s that do (`sys/fcntl.h`). A volume that
@@ -58,4 +59,4 @@ internal actual fun lockDescriptor(fd: Int): Int = flock(fd, LOCK_EX or LOCK_NB)
 /** `F_BARRIERFSYNC` from `sys/fcntl.h`: writes before it reach the drive before any written after it. */
 private const val F_BARRIERFSYNC = 85
 
-internal actual fun modifiedSeconds(st: stat): Long = st.st_mtimespec.tv_sec
+internal actual fun modified(st: stat): Instant = Instant.fromEpochSeconds(st.st_mtimespec.tv_sec, st.st_mtimespec.tv_nsec)

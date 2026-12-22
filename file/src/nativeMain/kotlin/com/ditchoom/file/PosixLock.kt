@@ -31,7 +31,10 @@ import platform.posix.stat
  * Takes the lock of [path] on its lock file: a lock that belongs to the open file, not to the process, so a second try in this process
  * meets it like any other and closing another descriptor of the file does not end it ([lockDescriptor]).
  */
-internal fun posixLock(path: FilePath): Outcome<LockAnswer> {
+internal fun posixLock(
+    path: FilePath,
+    lane: FileLane,
+): Outcome<LockAnswer> {
     val resolved = realpath(path.text, null) ?: return Outcome.failed(failureOf(errno, path))
     val real = resolved.toKString()
     free(resolved)
@@ -45,7 +48,7 @@ internal fun posixLock(path: FilePath): Outcome<LockAnswer> {
         }
         val failed = untilUninterrupted { lockDescriptor(fd) }
         if (failed == 0 && isStill(fd, file)) {
-            return Outcome.ok(LockAnswer.Held(FileLock(path) { close(fd) }))
+            return Outcome.ok(LockAnswer.Held(FileLock(path) { lane.always { Outcome.ok(close(fd)) }.fold({ }, { }) }))
         }
         close(fd)
         // Locked, but somebody deleted the file meanwhile: this lock is on a file no one else will find, so make a new one.

@@ -112,7 +112,7 @@ internal class JvmLocks(
             return Attempt.FileWentAway
         }
         slots[key] = Slot.Held(lock)
-        return Attempt.Done(Outcome.ok(LockAnswer.Held(FileLock(path) { drop(key, channel) })))
+        return Attempt.Done(Outcome.ok(LockAnswer.Held(FileLock(path) { lane.always { Outcome.ok(drop(key, channel)) }.fold({ }, { }) })))
     }
 
     /** Closes [channel], which ends its lock, and then forgets it: in between, a caller here is told that the lock is held. */

@@ -78,7 +78,7 @@ private suspend fun lockOnOpen(
         val open = ask { cb -> fs.fstat(fd, exact, cb) }
         val named = ask { cb -> fs.stat(file.text, exact, cb) }
         if (open is Said.Value && named is Said.Value && open.value.ino == named.value.ino && open.value.dev == named.value.dev) {
-            return Outcome.ok(LockAnswer.Held(FileLock(path) { fs.closeSync(fd) }))
+            return Outcome.ok(LockAnswer.Held(FileLock(path) { closed(fd, path).fold({ }, { }) }))
         }
         // Somebody deleted the file while it was locked: this lock is on a file no one else will find, so make a new one.
         fs.closeSync(fd)

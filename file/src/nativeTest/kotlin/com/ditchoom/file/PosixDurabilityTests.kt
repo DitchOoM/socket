@@ -33,6 +33,8 @@ import kotlinx.cinterop.value
 import kotlinx.coroutines.runBlocking
 import platform.posix.EBADF
 import platform.posix.EFBIG
+import platform.posix.EINTR
+import platform.posix.EIO
 import platform.posix.FD_CLOEXEC
 import platform.posix.F_SETFD
 import platform.posix.O_APPEND
@@ -41,11 +43,13 @@ import platform.posix.O_WRONLY
 import platform.posix.SEEK_END
 import platform.posix.SIGKILL
 import platform.posix.SIGXFSZ
+import platform.posix.SIG_DFL
 import platform.posix.SIG_IGN
 import platform.posix.close
 import platform.posix.dlsym
 import platform.posix.dup
 import platform.posix.dup2
+import platform.posix.errno
 import platform.posix.fcntl
 import platform.posix.getenv
 import platform.posix.kill
@@ -53,10 +57,13 @@ import platform.posix.lseek
 import platform.posix.open
 import platform.posix.pipe
 import platform.posix.read
+import platform.posix.set_posix_errno
 import platform.posix.setenv
 import platform.posix.signal
+import platform.posix.timeval
 import platform.posix.unlink
 import platform.posix.unsetenv
+import platform.posix.utimes
 import platform.posix.waitpid
 import platform.posix.write
 import kotlin.native.OsFamily
@@ -65,6 +72,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.time.Instant
 
 private typealias Strings = CPointer<CPointerVar<ByteVar>>
 
@@ -389,6 +397,64 @@ class PosixDurabilityTests {
                     assertSame(why, truncate(0.bytes).fold({ error("cut") }, { it }))
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
+        }
+
+    /** `ulimit -f`: by default the system kills a process that writes past it. This test's red is the end of the whole test program. */
+    @Test
+    fun aWriteThatMeetsTheProcessFileSizeLimitIsAFailureAndNotTheEndOfTheProcess() =
+        runBlocking {
+            memScoped {
+                val before = allocArray<ULongVar>(2)
+                check(limitCall("getrlimit")(FILE_SIZE_LIMIT, before) == 0)
+                val small = allocArray<ULongVar>(2)
+                small[0] = 4u
+                small[1] = before[1]
+                val oldHandler = signal(SIGXFSZ, SIG_DFL)
+                val own = FileSystem(PosixFileEngine(newPosixLane()))
+                val why =
+                    try {
+                        check(limitCall("setrlimit")(FILE_SIZE_LIMIT, small) == 0)
+                        own
+                            .write(
+                                path("${newTempDir()}/f"),
+                            ) { write(FilePosition.Start, "0123456789".toReadBuffer()) }
+                            .fold({ error("written") }, { it })
+                    } finally {
+                        limitCall("setrlimit")(FILE_SIZE_LIMIT, before)
+                        signal(SIGXFSZ, oldHandler)
+                    }
+                assertEquals(OsCode(EFBIG), assertIs<FileFailure.Os>(why).code)
+            }
+        }
+
+    @Test
+    fun aCallThatASignalInterruptedIsMadeAgainAndNoOther() {
+        var calls = 0
+        val answer =
+            uninterrupted {
+                set_posix_errno(if (calls++ < 2) EINTR else EIO)
+                -1
+            }
+        assertEquals(listOf(-1, 3, EIO), listOf(answer, calls, errno))
+    }
+
+    @Test
+    fun theTimeOfAChangeIsNotCutToSeconds() =
+        runBlocking {
+            val file = "${newTempDir()}/f"
+            close(open(file, O_WRONLY or O_CREAT, 420))
+            memScoped {
+                val times = allocArray<timeval>(2)
+                for (i in 0..1) {
+                    times[i].tv_sec = 1_700_000_000
+                    times[i].tv_usec = 123_456
+                }
+                check(utimes(file, times) == 0)
+            }
+            assertEquals(
+                Instant.fromEpochSeconds(1_700_000_000, 123_456_000),
+                fs.metadata(path(file)).fold({ it.modified }, { error("$it") }),
+            )
         }
 
     private companion object {

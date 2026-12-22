@@ -51,6 +51,12 @@ internal suspend fun call(
         }
     }
 
+/** Closes [fd], the open file at [path], on libuv's threads: a network volume takes what was written now, and the event loop does not wait for it. */
+internal suspend fun closed(
+    fd: Int,
+    path: FilePath,
+): Outcome<Unit> = call(path) { cb -> fs.close(fd, cb) }.fold({ Outcome.Ok }, { Outcome.failed(it) })
+
 internal fun errorName(err: dynamic): String = js("(err.code == null ? '' : String(err.code))") as String
 
 private fun errorNumber(err: dynamic): Int = js("(err.errno == null ? 0 : Math.abs(err.errno))") as Int
@@ -104,11 +110,11 @@ internal class NodeFileEngine(
         val fd = call(path) { cb -> fs.open(path.text, mode, 420, cb) }.fold({ it as Int }, { return Outcome.failed(it) })
         val stats =
             call(path) { cb -> fs.fstat(fd, cb) }.fold({ it }, { why ->
-                fs.closeSync(fd)
+                closed(fd, path).fold({ }, { })
                 return Outcome.failed(why)
             })
         if (kindOf(stats) == FileKind.Directory) {
-            fs.closeSync(fd)
+            closed(fd, path).fold({ }, { })
             return Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
         }
         return Outcome.ok(fd)
@@ -145,22 +151,18 @@ internal class NodeFileEngine(
         val fd = openFd(path, mode or (fs.constants.O_APPEND as Int) or flags(create)).fold({ it }, { return Outcome.failed(it) })
         val size =
             sizeOf(path, fd).fold({ it }, { why ->
-                fs.closeSync(fd)
+                closed(fd, path).fold({ }, { })
                 return Outcome.failed(why)
             })
         return Outcome.ok(NodeAppendScope(path, fd, size, memory))
     }
 
     override suspend fun metadata(path: FilePath): Outcome<FileMetadata> =
-        call(path) { cb -> fs.stat(path.text, cb) }.fold(
+        call(path) { cb -> fs.stat(path.text, js("({bigint: true})"), cb) }.fold(
             { s ->
-                Outcome.ok(
-                    FileMetadata(
-                        (s.size as Number).toLong().bytes,
-                        kindOf(s),
-                        Instant.fromEpochMilliseconds((s.mtimeMs as Number).toLong()),
-                    ),
-                )
+                val nanos = js("String(s.mtimeNs)").unsafeCast<String>().toLong()
+                val modified = Instant.fromEpochSeconds(nanos.floorDiv(NANOS), nanos.mod(NANOS))
+                Outcome.ok(FileMetadata(js("String(s.size)").unsafeCast<String>().toLong().bytes, kindOf(s), modified))
             },
             { Outcome.failed(it) },
         )
@@ -192,7 +194,7 @@ internal class NodeFileEngine(
         to: FilePath,
     ): Outcome<Unit> =
         call(from) { cb -> fs.rename(from.text, to.text, cb) }.fold({ Outcome.Ok }, {
-            Outcome.failed(if (it is FileFailure.CrossDevice) FileFailure.CrossDevice(from, to) else it)
+            Outcome.failed(if (it is FileFailure.CrossDevice) FileFailure.CrossDevice(from, to) else it.ofMoveTo(to))
         })
 
     override suspend fun listEach(
@@ -200,7 +202,11 @@ internal class NodeFileEngine(
         block: (FilePath, FileKind) -> Unit,
     ): Outcome<Unit> {
         val options: dynamic = js("({withFileTypes: true})")
-        val entries = call(dir) { cb -> fs.readdir(dir.text, options, cb) }.fold({ it }, { return Outcome.failed(it) })
+        val entries =
+            call(dir) { cb -> fs.readdir(dir.text, options, cb) }.fold({ it }, {
+                // Where a volume names no kinds Node looks at each entry itself, and one deleted meanwhile fails its whole call.
+                return if (it is FileFailure.NotFound) listOneByOne(dir, block) else Outcome.failed(it)
+            })
         val count = entries.length as Int
         for (i in 0 until count) {
             val entry = entries[i]
@@ -217,6 +223,31 @@ internal class NodeFileEngine(
         return Outcome.Ok
     }
 
+    private suspend fun listOneByOne(
+        dir: FilePath,
+        block: (FilePath, FileKind) -> Unit,
+    ): Outcome<Unit> {
+        val names = call(dir) { cb -> fs.readdir(dir.text, cb) }.fold({ it }, { return Outcome.failed(it) })
+        for (i in 0 until (names.length as Int)) {
+            val name = names[i] as String
+            val child =
+                FilePath
+                    .of(
+                        if (dir.text.endsWith("/")) dir.text + name else dir.text + "/" + name,
+                    ).fold({ it }, { return Outcome.failed(it) })
+            val looked = lookedAt(child)
+            if (looked is FileKind) {
+                block(child, looked)
+            } else if (looked !is FileFailure.NotFound) {
+                return Outcome.failed(looked as Failure)
+            }
+        }
+        return Outcome.Ok
+    }
+
+    /** The [FileKind] of what is at [path], or the Failure. */
+    private suspend fun lookedAt(path: FilePath): Any = call(path) { cb -> fs.lstat(path.text, cb) }.fold({ kindOf(it) }, { it })
+
     override suspend fun syncDirectory(
         dir: FilePath,
         durability: Durability,
@@ -231,7 +262,7 @@ internal class NodeFileEngine(
             call(
                 dir,
             ) { cb -> fs.fsync(fd, cb) }.fold({ Outcome.ok(volumeKeeps(dir)) }, { Outcome.failed(FileFailure.SyncFailed(it)) })
-        fs.closeSync(fd)
+        closed(fd, dir).fold({ }, { })
         return synced
     }
 
@@ -273,16 +304,10 @@ private open class NodeHandle(
         }
     }
 
-    private fun release(): Outcome<Unit> =
-        try {
-            fs.closeSync(fd)
-            Outcome.Ok
-        } catch (e: Throwable) {
-            Outcome.failed(nodeFailure(e.asDynamic(), path, ByteCount.ZERO))
-        }
+    private suspend fun release(): Outcome<Unit> = closed(fd, path)
 
     /** What the system said to the close, when no call was under way: with one, the descriptor goes when the last of them returns. */
-    fun closeHandle(): Outcome<Unit> {
+    suspend fun closeHandle(): Outcome<Unit> {
         if (closing) return Outcome.Ok
         closing = true
         return if (inFlight == 0) release() else Outcome.Ok
@@ -345,7 +370,7 @@ private open class NodeReadScope(
             val room = into.remaining()
             val view = (into as ReadBuffer).asUint8Array(into.position(), room)
             val position = at.fromStart.toDouble()
-            call(path) { cb -> fs.read(fd, view, 0, room, position, cb) }.fold({ got ->
+            readUninterrupted { cb -> fs.read(fd, view, 0, room, position, cb) }.fold({ got ->
                 val n = got as Int
                 if (n == 0) {
                     Outcome.ok(ReadAt.End)
@@ -356,8 +381,21 @@ private open class NodeReadScope(
             }, { Outcome.failed(it) })
         }
 
+    /** libuv makes every call again that a signal interrupted, but a read. */
+    private suspend fun readUninterrupted(start: (cb: dynamic) -> Unit): Outcome<dynamic> {
+        while (true) {
+            val answer = call(path, start = start)
+            if (!answer.fold({ false }, { it is FileFailure.Os && it.code == INTERRUPTED })) return answer
+        }
+    }
+
     override suspend fun close(): Outcome<Unit> = closeHandle()
 }
+
+/** `EINTR`, the same number on every Unix. */
+private val INTERRUPTED = OsCode(4)
+
+private const val NANOS = 1_000_000_000L
 
 private class NodeWriteScope(
     path: FilePath,

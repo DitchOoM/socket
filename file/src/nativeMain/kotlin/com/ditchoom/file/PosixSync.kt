@@ -3,6 +3,7 @@ package com.ditchoom.file
 import com.ditchoom.outcome.Outcome
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.posix.stat
+import kotlin.time.Instant
 
 /** Makes what [fd], open at [path], holds [durability] durable; the level it reached, or why the system refused. */
 internal expect fun syncDescriptor(
@@ -24,6 +25,6 @@ internal expect fun syncDirectoryDescriptor(
  */
 internal expect fun lockDescriptor(fd: Int): Int
 
-/** When the file [st] describes was last modified, in whole seconds. */
+/** When the file [st] describes was last modified. */
 @OptIn(ExperimentalForeignApi::class)
-internal expect fun modifiedSeconds(st: stat): Long
+internal expect fun modified(st: stat): Instant
