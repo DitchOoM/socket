@@ -60,6 +60,7 @@ internal class JdkDatagramLink(
     private val connected: Boolean,
     private val factory: BufferFactory,
     private val maxCachedPeers: Int,
+    private val fragmentation: Fragmentation = Fragmentation.Allowed,
 ) : DatagramLink,
     StatesEarlyRefusal {
     // Windows reports a connected socket's ICMP port-unreachable only on a read; Linux, macOS and Android raise it on the next send.
@@ -130,7 +131,7 @@ internal class JdkDatagramLink(
                     // An address of a family this socket cannot reach (an IPv6 target of an IPv4 socket): that peer is refused, the others go on.
                     unaddressable
                 } catch (e: IOException) {
-                    when (val refusal = refusalOf(e, limitBytes())) {
+                    when (val refusal = refusalOf(e, refusedLimit(records.length(n)))) {
                         DatagramRefusal.WouldBlock -> return blocked(records, n, SendWait.SocketFull, RecordOutcome.WouldBlock)
                         DatagramRefusal.NoBuffers -> return blocked(records, n, SendWait.QueueFull, RecordOutcome.NoBuffers)
                         is DatagramRefusal.PerPeer -> RecordOutcome.Refused(refusal)
@@ -317,7 +318,12 @@ internal class JdkDatagramLink(
         return key
     }
 
-    private fun limitBytes(): Int = mtu.fold(known = { it.inWholeBytes.toInt() }, unknown = { 0 })
+    /** The system's "message too long" of a datagram of [attempted] bytes: the limit it may name, read now, and the link's limit stepped down to it. */
+    private fun refusedLimit(attempted: Int): Int {
+        val now = limitOf(channel)
+        mtu = mtu.steppedDownTo(now)
+        return refusedLimitBytes(fragmentation, attempted, now)
+    }
 
     private fun sendViewOf(memory: PlatformBuffer): ByteBuffer? = viewOf(sendViews, memory)
 

@@ -232,7 +232,7 @@ internal class QnetDatagramLink(
                 stepSendDown(QN_IO_ONE)
                 continue
             }
-            when (val refusal = refusalOfQnet(code, limitBytes())) {
+            when (val refusal = refusalOfQnet(code, refusedLimit(records.length(at)))) {
                 DatagramRefusal.WouldBlock -> {
                     sendWait = SendWait.SocketFull
                     records.settle(at, RecordOutcome.WouldBlock)
@@ -483,7 +483,12 @@ internal class QnetDatagramLink(
 
     val isClosed: Boolean get() = handoff.closed
 
-    private fun limitBytes(): Int = mtu.fold(known = { it.inWholeBytes.toInt() }, unknown = { 0 })
+    /** The kernel's "message too long" of a datagram of [attempted] bytes: the limit it may name, read now, and the link's limit stepped down to it. */
+    private fun refusedLimit(attempted: Int): Int {
+        val now = limitOf(socket.local)
+        mtu = mtu.steppedDownTo(now)
+        return refusedLimitBytes(spec.fragmentation, attempted, now)
+    }
 
     private companion object {
         const val MIN_RECORDS = 16
