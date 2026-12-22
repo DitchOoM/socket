@@ -31,13 +31,13 @@ import kotlin.time.Duration.Companion.seconds
 /** A refused datagram is that datagram's, however many are refused in a row: a server's socket goes on and the next client is served. */
 class RefusedAnswersTests {
     @Test
-    fun aServerOnTheNativeStackServesOnAfterRefusedAnswers() = servesOn(testNetStack) { anUnknownVersion() }
+    fun aServerOnThisHostsStackServesOnAfterRefusedAnswers() = servesOn(testNetStack) { anUnknownVersion() }
 
     @Test
     fun aServerOnTheJdkStackServesOnAfterRefusedAnswers() = servesOn(jdkStackOfThisRuntime()) { anUnknownVersion() }
 
     @Test
-    fun aServerOnTheNativeStackServesOnAfterRefusedHandshakes() = servesOn(testNetStack) { aFirstDatagram() }
+    fun aServerOnThisHostsStackServesOnAfterRefusedHandshakes() = servesOn(testNetStack) { aFirstDatagram() }
 
     @Test
     fun aServerOnTheJdkStackServesOnAfterRefusedHandshakes() = servesOn(jdkStackOfThisRuntime()) { aFirstDatagram() }
