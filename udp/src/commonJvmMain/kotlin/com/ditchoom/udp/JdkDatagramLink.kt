@@ -130,7 +130,7 @@ internal class JdkDatagramLink(
                     // An address of a family this socket cannot reach (an IPv6 target of an IPv4 socket): that peer is refused, the others go on.
                     unaddressable
                 } catch (e: IOException) {
-                    when (val refusal = refusalOf(e, limitBytes())) {
+                    when (val refusal = sendRefusalOf(e)) {
                         DatagramRefusal.WouldBlock -> return blocked(records, n, SendWait.SocketFull, RecordOutcome.WouldBlock)
                         DatagramRefusal.NoBuffers -> return blocked(records, n, SendWait.QueueFull, RecordOutcome.NoBuffers)
                         is DatagramRefusal.PerPeer -> RecordOutcome.Refused(refusal)
@@ -141,6 +141,12 @@ internal class JdkDatagramLink(
             records.settle(n, outcome)
         }
         return took(records.count)
+    }
+
+    /** What the system's refusal of one record is about: on a link of any peer, that record alone ([forRecordOfAnyPeer]). */
+    private fun sendRefusalOf(e: IOException): DatagramRefusal {
+        val refusal = refusalOf(e, limitBytes())
+        return if (connected) refusal else refusal.forRecordOfAnyPeer()
     }
 
     /** Record [n] stays, and so do the ones after it: the link waits [why], and the call took the [n] before it. */

@@ -28,6 +28,9 @@ internal class JdkDatagramEngineTests : SocketLinkContract() {
     // The JDK's channel reads no TOS: every mark is the platform's "cannot say".
     override fun reportedMark(sent: Ecn): Ecn = Ecn.Unknown
 
+    // Nor does it name the address a datagram leaves from: the system chooses.
+    override val namesItsSource = false
+
     override fun assertWaits(link: DatagramLink) {
         assertIs<LinkWaits.Channel>(link.waits)
     }

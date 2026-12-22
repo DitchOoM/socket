@@ -110,12 +110,13 @@ internal class LinkRig(
         return result
     }
 
-    /** Queues [payload] for [to]. */
+    /** Queues [payload] for [to], to leave from the address [from] when it names one. */
     fun queue(
         to: PeerKey,
         payload: ByteArray,
+        from: PeerKey = PeerKey.Unknown,
     ) {
-        val buffer = outbox.buffer(PeerKey.Unknown)
+        val buffer = outbox.buffer(from)
         for (b in payload) buffer.writeByte(b)
         assertEquals(Put.Taken, outbox.cut(to))
     }

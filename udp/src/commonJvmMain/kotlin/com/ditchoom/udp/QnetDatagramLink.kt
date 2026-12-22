@@ -232,7 +232,7 @@ internal class QnetDatagramLink(
                 stepSendDown(QN_IO_ONE)
                 continue
             }
-            when (val refusal = refusalOfQnet(code, limitBytes())) {
+            when (val refusal = refusalOfSend(code)) {
                 DatagramRefusal.WouldBlock -> {
                     sendWait = SendWait.SocketFull
                     records.settle(at, RecordOutcome.WouldBlock)
@@ -253,6 +253,12 @@ internal class QnetDatagramLink(
             }
         }
         return took(count)
+    }
+
+    /** What the kernel's refusal of one record is about: on a link of any peer, that record alone ([forRecordOfAnyPeer]). */
+    private fun refusalOfSend(code: Int): DatagramRefusal {
+        val refusal = refusalOfQnet(code, limitBytes())
+        return if (connected) refusal else refusal.forRecordOfAnyPeer()
     }
 
     // An unconnected record is addressable when its key names an address this socket can reach: an IPv6 key is out of reach of a socket

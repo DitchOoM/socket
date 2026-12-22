@@ -63,6 +63,9 @@ internal abstract class SocketLinkContract {
 
     protected open val batching: UdpBatching = UdpBatching.OneDatagramPerCall
 
+    /** Whether a wildcard socket of this engine sends from the address a record names. */
+    protected open val namesItsSource: Boolean = true
+
     private val rigs = ArrayList<LinkRig>()
 
     protected fun spec(
@@ -203,6 +206,66 @@ internal abstract class SocketLinkContract {
             assertTrue(refused.reason is DatagramRefusal.PerPeer, "${refused.reason}")
             assertSame(RecordOutcome.Sent, outcomes[1])
             assertEquals(listOf<Byte>(2), b.receive(1)[0].second)
+        }
+
+    /** A refused record is that record's, and the link goes on. Port 0 is an address no system sends to. */
+    @Test
+    fun aTargetTheSystemRefusesCostsItsOwnRecordAndEveryOtherPeerIsServed() =
+        tidy {
+            val a = rig(PeerKey.v4(0, 0L))
+            val b = rig()
+            val nowhere = loopback4(port = 0)
+            for (target in listOf(nowhere, b.local, nowhere, nowhere, b.local)) a.queue(target, bytesOf(a.outbox.count))
+            val outcomes = a.flush()
+            for (refused in listOf(0, 2, 3)) {
+                val outcome = assertIs<RecordOutcome.Refused>(outcomes[refused], "record $refused of $outcomes")
+                assertIs<DatagramRefusal.NoRoute>(outcome.reason)
+            }
+            assertEquals(listOf<Any>(RecordOutcome.Sent, RecordOutcome.Sent), listOf(outcomes[1], outcomes[4]))
+            assertEquals(listOf(listOf<Byte>(1), listOf<Byte>(4)), b.receive(2).map { it.second })
+        }
+
+    @Test
+    fun aMachineIsToldWhichPeerTheSystemRefusedAndKeepsItsLink() {
+        val b = rig()
+        val opened = openOn(engine, spec(PeerKey.v4(0, 0L)))
+        val nowhere = loopback4(port = 0)
+        val machine = SendsOnceTo(listOf(nowhere, b.local))
+        val host = DatagramHost(machine, linkTestFactory)
+        try {
+            assertSame(LinkAdded.Added, host.add(opened.local, opened.link))
+            host.turn(Nanos(0))
+            assertEquals(listOf<PeerKey>(nowhere), machine.refused)
+            assertEquals(0, machine.linksLost, "the link was closed for one peer")
+            assertEquals(1, b.receive(1).size)
+            assertEquals(1, host.linkCount)
+        } finally {
+            host.close(Nanos(1))
+            closeAll()
+        }
+    }
+
+    /**
+     * A wildcard link answers each peer from the address it was spoken to on. When that address is not this host's any more, the datagram
+     * from it is refused, and the link goes on. An engine that names no source ([namesItsSource]) sends both.
+     */
+    @Test
+    fun aDatagramFromAnAddressThisHostDoesNotHaveIsRefusedAloneAndTheLinkGoesOn() =
+        tidy {
+            val server = rig(PeerKey.v4(0, 0L))
+            val b = rig()
+            // 192.0.2.9 is a documentation address (RFC 5737): no interface of this machine holds it.
+            server.queue(b.local, bytesOf(1), from = PeerKey.v4(0, 0xC0000209L))
+            server.queue(b.local, bytesOf(2), from = loopback4())
+            val outcomes = server.flush()
+            if (namesItsSource) {
+                assertIs<RecordOutcome.Refused>(outcomes[0])
+                assertEquals(listOf<Byte>(2), b.receive(1)[0].second)
+            } else {
+                assertSame(RecordOutcome.Sent, outcomes[0])
+                assertEquals(listOf(listOf<Byte>(1), listOf<Byte>(2)), b.receive(2).map { it.second })
+            }
+            assertSame(RecordOutcome.Sent, outcomes[1])
         }
 
     @Test
