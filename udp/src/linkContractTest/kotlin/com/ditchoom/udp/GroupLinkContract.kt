@@ -300,7 +300,8 @@ internal abstract class GroupLinkContract {
             loud.say(14, v4(1, port), on(via))
             marker.queue(loopback4(port), bytesOf(MARKER))
             marker.flush()
-            val heard = generateSequence { hearer.hear().value.takeIf { it != MARKER } }.toList()
+            // A Wi-Fi access point sends a group's datagram back to its sender, which then hears it twice: once from this host, once from there.
+            val heard = generateSequence { hearer.hear().value.takeIf { it != MARKER } }.toList().distinct()
             assertSame(GroupChange.Done, hearer.opened.groups.leave(v4(1), via))
             val expected =
                 when (loopbackOf) {
