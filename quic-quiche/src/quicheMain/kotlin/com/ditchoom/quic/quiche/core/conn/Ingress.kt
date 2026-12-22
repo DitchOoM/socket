@@ -150,15 +150,8 @@ internal class Ingress(
         return if (read >= 0 || read == QUICHE_ERR_DONE) Fed.Taken else Fed.Refused
     }
 
-    /** Inside: a datagram of [length] bytes [from] an address the connection does not follow is dropped, and recorded. */
-    fun refused(
-        length: Int,
-        from: PathKey,
-        flight: ConnFlight,
-    ) {
-        counts.datagramDropped(DropReason.TooManyPeerAddresses)
-        flight.dropped(clock.now(), DropWhy.TooManyPeerAddresses, length, from.family, from.port, from.hi, from.lo)
-    }
+    /** Inside: quiche dropped a datagram from an address it has no path for, having room for no other. */
+    fun noRoom() = counts.datagramDropped(DropReason.TooManyPeerAddresses)
 
     /** Loop thread, when [reach] says so: copies the datagram that came [from] on socket [on] into work for the thread inside. */
     fun copy(

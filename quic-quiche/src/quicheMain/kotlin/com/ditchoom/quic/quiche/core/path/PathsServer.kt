@@ -7,7 +7,6 @@ import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.PathKey
-import com.ditchoom.quic.quiche.QuichePathEventType
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.ReplySource
 import com.ditchoom.quic.quiche.SendTarget
@@ -15,15 +14,13 @@ import com.ditchoom.quic.quiche.core.life.PeerAddress
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.life.RetiredId
 import com.ditchoom.quic.quiche.core.life.SpareId
+import com.ditchoom.quic.quiche.core.udp.SockAddr
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.decodePathKey
 import com.ditchoom.quic.quiche.encodeToNative
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-
-/** Whether quiche is validating a peer address the server has seen. */
-internal enum class PeerCheck { Validating, Done }
 
 /**
  * One address a server's peer sent from: as the socket reported it ([from]), as quiche reads it ([key]), the receive
@@ -35,9 +32,11 @@ internal class PeerAddr(
     val key: PathKey,
     val recvInfo: QuicheRecvInfo,
     to: Outgoing.To,
+    private val at: SockAddr,
     val sockAddr: Made,
+    standing: PathStanding,
 ) {
-    val info = RecvFrom.Info(recvInfo)
+    val info = RecvFrom(recvInfo)
 
     /** Where replies to this address go: by the socket its latest datagram arrived on, the most specific one it has. */
     var to: Outgoing.To = to
@@ -55,22 +54,50 @@ internal class PeerAddr(
         return true
     }
 
-    var check = PeerCheck.Done
+    /** What quiche held of the path when [stands] last asked. */
+    var standing = standing
         private set
 
-    fun checking(now: PeerCheck) {
-        check = now
+    /** Asks quiche again what it holds of the path to this address, from the server's own at [local]. */
+    fun stands(
+        q: QuicheConnRef,
+        local: SockAddr,
+    ): PathStanding {
+        val state = q.api.connPathState(q.handle, local.address, local.length, at.address, at.length)
+        standing = PathStanding.entries[state]
+        return standing
     }
 }
 
 /** What a datagram's source address is told to quiche with. */
-internal sealed interface RecvFrom {
-    class Info(
-        val recvInfo: QuicheRecvInfo,
-    ) : RecvFrom
+internal class RecvFrom(
+    val recvInfo: QuicheRecvInfo,
+)
 
-    /** The peer sent from more addresses than a connection follows: the datagram is dropped. */
-    data object TooManyAddresses : RecvFrom
+/** The address of the last datagram that came from none quiche has a path for. */
+internal sealed interface Stranger {
+    data object None : Stranger
+
+    class Of(
+        val peer: PeerAddr,
+    ) : Stranger
+}
+
+/** Whether quiche's paths may stand otherwise than when they were last asked. */
+internal enum class Standings {
+    Known,
+
+    /** The peer's address changed, or one is under validation. */
+    MayDiffer,
+}
+
+/** What became of the datagram quiche has just read. */
+internal enum class Followed {
+    /** Its address is one quiche has a path for, or needs none. */
+    Yes,
+
+    /** Quiche had no room for another path. */
+    NoRoom,
 }
 
 /** How many new ids the loop should route and hand this connection; any thread reads it, the thread inside sets it. */
@@ -102,7 +129,8 @@ internal class IdsRetired {
 
 /**
  * A server connection's paths: quiche follows a peer that moves (RFC 9000 §9), and this tells it where each datagram
- * came from and sends each reply where quiche addresses it, always from the server's own address. While quiche
+ * came from and sends each reply where quiche addresses it, always from the server's own address. It keeps one address for each
+ * path quiche holds, and what it knows of one is what quiche says of its path ([PathStanding]). While quiche
  * validates a new peer address its datagrams are at most 1200 bytes. Each peer address's replies leave by the socket its
  * first datagram arrived on: the [arrival] one for the first. The loop routes the ids the peer may move with
  * ([IdsWanted]) before this connection hands them to quiche ([issue]). Inside the connection only.
@@ -126,18 +154,28 @@ internal class ServerPaths(
     /** The sorting of each socket the lone peer address has arrived on: its first, and the last other one. */
     private var fixedBefore = fixed
     private val peers = ArrayList<PeerAddr>(1)
+
+    /** The address of the handshake: it answers for itself until the client is on another. */
+    private val opened =
+        PeerAddr(peerKey, q.api.decodePathKey(first.peer.address), first.recvInfo, firstTo, first.peer, Made.ByEdge, PathStanding.Validated)
     private var events: EventMemory = EventMemory.None
     private val retiredIds = RetiredReader(factory)
 
-    /** The index of the peer address the last datagram came from. */
-    private var latest = 0
+    /** Kept while its datagrams go on without a path, so that they share one receive info. */
+    private var stranger: Stranger = Stranger.None
+
+    /** The address the last datagram came from, and the one quiche last wrote to. */
+    private var latest = opened
+    private var replying = opened
+
+    private var standings = Standings.Known
 
     /** The datagrams the peer sent here in all, and how many it had when the ids it retired were last looked for. */
     private var arrived = 0L
     private var lookedAt = 0L
 
     init {
-        peers.add(PeerAddr(peerKey, q.api.decodePathKey(first.peer.address), first.recvInfo, firstTo, Made.ByEdge))
+        peers.add(opened)
     }
 
     val sendInfo get() = first.sendInfo
@@ -147,32 +185,94 @@ internal class ServerPaths(
     fun stats(): QuicStatsRead = first.stats()
 
     /**
-     * What quiche is told about a datagram that came from [from] on the socket [on] names: a peer address not seen before
-     * is followed, its replies leaving by that socket.
+     * What quiche is told about a datagram that came from [from] on the socket [on] names, whose replies leave by that socket.
+     * [fed] follows, once quiche has read the datagram.
      */
     fun recvInfo(
         from: PathKey,
         on: SocketTicket,
     ): RecvFrom {
         arrived++
-        for (i in peers.indices) {
-            val peer = peers[i]
-            if (peer.from == from) {
-                latest = i
-                if (peer.arrivedOn(on) && peers.size == 1) refix(peer.to)
-                return peer.info
+        for (i in peers.indices) if (peers[i].from == from) return from(peers[i], on)
+        return from(strange(from, on), on)
+    }
+
+    private fun from(
+        peer: PeerAddr,
+        on: SocketTicket,
+    ): RecvFrom {
+        if (peer !== latest) standings = Standings.MayDiffer
+        latest = peer
+        if (peer.arrivedOn(on) && peer === opened && peers.size == 1) refix(peer.to)
+        return peer.info
+    }
+
+    /** The stranger at [from]: the one already here, or a new one in its place. */
+    private fun strange(
+        from: PathKey,
+        on: SocketTicket,
+    ): PeerAddr {
+        when (val was = stranger) {
+            is Stranger.Of -> if (was.peer.from == from) return was.peer
+            is Stranger.None -> Unit
+        }
+        val made = from.encodeToNative(factory)
+        val at = SockAddr(made.address, made.length)
+        val recvInfo = q.api.recvInfoNew(at.address, at.length, first.local.address, first.local.length)
+        val target = Outgoing.To(SendTarget.ServerReply(to = from, from = ReplySource.Recorded(localKey)), on)
+        val peer = PeerAddr(from, q.api.decodePathKey(at.address), recvInfo, target, at, Made.Here(made), PathStanding.NoPath)
+        estrange(peer)
+        return peer
+    }
+
+    /** Quiche read the datagram [recvInfo] was asked for: a stranger it now has a path for is one of the peer's addresses. */
+    fun fed(): Followed {
+        val peer = latest
+        if (peer.standing != PathStanding.NoPath && peer.standing != PathStanding.NoRoom) return Followed.Yes
+        return when (peer.stands(q, first.local)) {
+            PathStanding.NoPath -> Followed.Yes
+            PathStanding.NoRoom -> Followed.NoRoom
+            PathStanding.Failed, PathStanding.Validating, PathStanding.Validated -> {
+                follow(peer)
+                Followed.Yes
             }
         }
-        if (peers.size == MAX_PEERS && !evictOne()) return RecvFrom.TooManyAddresses
-        val sockAddr = from.encodeToNative(factory)
-        val recvInfo = q.api.recvInfoNew(sockAddr.address, sockAddr.length, first.local.address, first.local.length)
-        val target = Outgoing.To(SendTarget.ServerReply(to = from, from = ReplySource.Recorded(localKey)), on)
-        val peer = PeerAddr(from, q.api.decodePathKey(sockAddr.address), recvInfo, target, Made.Here(sockAddr))
-        peer.checking(PeerCheck.Validating)
+    }
+
+    /** Quiche made a path for the stranger [peer], and may have let one go for it. */
+    private fun follow(peer: PeerAddr) {
+        stranger = Stranger.None
+        ask()
         peers.add(peer)
-        latest = peers.size - 1
+        standings = Standings.MayDiffer
         wanted.want(q.api.connScidsLeft(q.handle).toInt())
-        return peer.info
+    }
+
+    /**
+     * Asks quiche how each path stands. An address without one is none of the peer's: the latest is the stranger again, another goes.
+     * On a server quiche lets a path go only to make room for a new one (`make_room_for_new_path`), whose datagram [fed] follows at once;
+     * this holds for one let go at any other time too.
+     */
+    private fun ask() {
+        for (i in peers.indices.reversed()) {
+            val peer = peers[i]
+            when (peer.stands(q, first.local)) {
+                PathStanding.NoPath, PathStanding.NoRoom -> {
+                    peers.removeAt(i)
+                    if (peer === latest) estrange(peer) else free(peer.recvInfo, peer.sockAddr)
+                }
+                PathStanding.Failed, PathStanding.Validating, PathStanding.Validated -> Unit
+            }
+        }
+    }
+
+    /** [peer] is the stranger now, in the place of the one there was. */
+    private fun estrange(peer: PeerAddr) {
+        when (val was = stranger) {
+            is Stranger.Of -> free(was.peer.recvInfo, was.peer.sockAddr)
+            is Stranger.None -> Unit
+        }
+        stranger = Stranger.Of(peer)
     }
 
     /** The lone peer address's replies leave by [to] now. */
@@ -184,11 +284,15 @@ internal class ServerPaths(
 
     fun window(full: Window): Window = if (validating()) full.whileValidating() else full
 
-    fun sorting(): Sorting = if (peers.size == 1) fixed else Sorting.ByAddress
+    fun sorting(): Sorting = if (peers.size == 1 && peers[0] === opened) fixed else Sorting.ByAddress
 
     /** Where a datagram quiche wrote to the address at [to] goes. */
     fun outgoing(to: Long): Outgoing {
-        for (i in peers.indices) if (q.addressIs(to, peers[i].key)) return peers[i].to
+        for (i in peers.indices) {
+            if (!q.addressIs(to, peers[i].key)) continue
+            replying = peers[i]
+            return replying.to
+        }
         return Outgoing.Dropped
     }
 
@@ -202,7 +306,7 @@ internal class ServerPaths(
 
     /**
      * Reads the ids the peer retired, for the loop to stop routing, once datagrams arrived since the last look (a
-     * RETIRE_CONNECTION_ID comes in one), and quiche's path events while a peer address is validated.
+     * RETIRE_CONNECTION_ID comes in one), and how quiche's paths stand while that may have changed.
      */
     fun step() {
         val gone = if (arrived == lookedAt) emptyList() else retiredIds.read(q).also { lookedAt = arrived }
@@ -211,28 +315,30 @@ internal class ServerPaths(
             // What the peer let go quiche may issue again: the loop routes new ids before they are handed over.
             wanted.want(q.api.connScidsLeft(q.handle).toInt())
         }
-        if (!validating()) return
-        val scratch =
-            when (val taken = scratch()) {
-                is EventsTaken.Taken -> taken.scratch
-                is EventsTaken.NotNative -> return
-            }
-        while (true) {
-            val type =
-                when (val news = scratch.next(q)) {
-                    is EventNext.Event -> news.type
-                    is EventNext.Drained -> return
-                }
-            val settles =
-                type == QuichePathEventType.Validated || type == QuichePathEventType.FailedValidation || type == QuichePathEventType.Closed
-            if (!settles) continue
-            for (i in peers.indices) if (q.addressIs(scratch.peer, peers[i].key)) peers[i].checking(PeerCheck.Done)
+        when (standings) {
+            Standings.MayDiffer -> settle()
+            Standings.Known -> Unit
+        }
+    }
+
+    private fun settle() {
+        ask()
+        // A path that failed is validated afresh once the peer goes on sending from it.
+        standings = if (validating() || latest.standing == PathStanding.Failed) Standings.MayDiffer else Standings.Known
+        // The events say no more than the paths do; read, they do not pile up.
+        when (val taken = scratch()) {
+            is EventsTaken.Taken -> while (taken.scratch.next(q) is EventNext.Event) Unit
+            is EventsTaken.NotNative -> Unit
         }
     }
 
     /** Hands [each] every peer address's receive info and who made its sockaddr, and frees the paths' own memory. */
     fun made(each: (QuicheRecvInfo, Made) -> Unit) {
         for (peer in peers) each(peer.recvInfo, peer.sockAddr)
+        when (val left = stranger) {
+            is Stranger.Of -> each(left.peer.recvInfo, left.peer.sockAddr)
+            is Stranger.None -> Unit
+        }
         when (val held = events) {
             is EventMemory.Held -> held.scratch.free()
             is EventMemory.None -> Unit
@@ -241,23 +347,16 @@ internal class ServerPaths(
         retiredIds.free()
     }
 
-    /** Frees the oldest address that is neither the latest nor being validated; false when there is none. */
-    private fun evictOne(): Boolean {
-        for (i in peers.indices) {
-            if (i == latest || peers[i].check == PeerCheck.Validating) continue
-            free(peers[i].recvInfo, peers[i].sockAddr)
-            peers.removeAt(i)
-            if (i < latest) latest--
-            return true
+    /** Whether the address quiche last wrote to is validated (RFC 9000 §8.1, §9.3). */
+    fun address(): PeerAddress =
+        when (replying.standing) {
+            PathStanding.Validated -> PeerAddress.Validated
+            PathStanding.NoPath, PathStanding.NoRoom, PathStanding.Failed, PathStanding.Validating -> PeerAddress.Unvalidated
         }
-        return false
-    }
-
-    /** Whether the peer's address is validated: not while a new address of its is (RFC 9000 §8.1, §9.3). */
-    fun address(): PeerAddress = if (validating()) PeerAddress.Unvalidated else PeerAddress.Validated
 
     private fun validating(): Boolean {
-        for (i in peers.indices) if (peers[i].check == PeerCheck.Validating) return true
+        if (peers.size == 1) return false
+        for (i in peers.indices) if (peers[i].standing == PathStanding.Validating) return true
         return false
     }
 
@@ -272,9 +371,4 @@ internal class ServerPaths(
                     }
                 }
         }
-
-    private companion object {
-        /** Peer addresses one connection holds at once; the oldest that is settled makes room for a new one. */
-        const val MAX_PEERS = 8
-    }
 }

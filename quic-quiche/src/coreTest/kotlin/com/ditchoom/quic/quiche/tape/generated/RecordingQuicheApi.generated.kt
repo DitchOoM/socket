@@ -1536,6 +1536,24 @@ internal class RecordingQuicheApi(
         }
     }
 
+    override fun connPathState(conn: QuicheConn, localAddr: Long, localLen: Int, peerAddr: Long, peerLen: Int): Int {
+        tape.open(TapeOp.connPathState)
+        tape.arg(conn.handle)
+        tape.arg(localAddr)
+        tape.arg(localLen.toLong())
+        tape.arg(peerAddr)
+        tape.arg(peerLen.toLong())
+        var threw = true
+        try {
+            val r = inner.connPathState(conn, localAddr, localLen, peerAddr, peerLen)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
     override fun connRetirePathDcid(conn: QuicheConn, localAddr: Long, localLen: Int, peerAddr: Long, peerLen: Int): Int {
         tape.open(TapeOp.connRetirePathDcid)
         tape.arg(conn.handle)

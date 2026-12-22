@@ -11,6 +11,7 @@ import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.life.PeerAddress
 import com.ditchoom.quic.quiche.core.life.RetiredId
 import com.ditchoom.quic.quiche.core.life.SpareId
+import com.ditchoom.quic.quiche.core.path.Followed
 import com.ditchoom.quic.quiche.core.path.OldPath
 import com.ditchoom.quic.quiche.core.path.Outgoing
 import com.ditchoom.quic.quiche.core.path.PathRead
@@ -39,8 +40,7 @@ internal fun Paths.recvFrom(
     }
 
 /**
- * Hands quiche the datagram of [length] bytes at the start of [bytes] that came [from] on [on] at [now], unless no path
- * takes it.
+ * Hands quiche the datagram of [length] bytes at the start of [bytes] that came [from] on [on] at [now].
  */
 internal fun ConnParts.feed(
     bytes: NativeBytes,
@@ -48,17 +48,26 @@ internal fun ConnParts.feed(
     from: PathKey,
     now: Nanos,
     on: SocketTicket,
-) = when (val info = slots.paths.recvFrom(from, now, on)) {
-    is RecvFrom.Info -> {
-        slots.ack.received()
-        life.heard()
-        when (ingress.direct(bytes, length, info.recvInfo, flight)) {
-            Fed.Taken -> Unit
-            Fed.Refused -> quicheCloses()
-        }
+) {
+    val info = slots.paths.recvFrom(from, now, on)
+    slots.ack.received()
+    life.heard()
+    when (ingress.direct(bytes, length, info.recvInfo, flight)) {
+        Fed.Taken -> Unit
+        Fed.Refused -> quicheCloses()
     }
-    is RecvFrom.TooManyAddresses -> ingress.refused(length, from, flight)
+    when (slots.paths.fed()) {
+        Followed.Yes -> Unit
+        Followed.NoRoom -> ingress.noRoom()
+    }
 }
+
+/** Quiche read the datagram [recvFrom] was asked for. */
+private fun Paths.fed(): Followed =
+    when (this) {
+        is Paths.Client -> Followed.Yes
+        is Paths.Server -> paths.fed()
+    }
 
 /**
  * Where a CONNECTION_CLOSE quiche wrote for a path no socket of ours holds goes instead: a client's socket reaches the

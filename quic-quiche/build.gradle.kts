@@ -767,6 +767,8 @@ fun downloadQuicheSource(
     // Which path a server sends on, and when a path its peer left ends its validation. Applied after the path patches.
     // Idempotent, fails loudly on drift. See the KDoc.
     patchQuichePathChoice(sourceDir)
+    // Export quiche_conn_path_state: a server keeps an address for each path quiche follows. See the KDoc.
+    patchQuichePathStateFfi(sourceDir)
 
     // The Rust crates of every build come from ONE committed lock, `cargo/Cargo.lock`: quiche ships none, so cargo would resolve
     // the newest compatible crate versions of the day, and a new (or hijacked) crate release would reach our binaries unseen.
@@ -5150,6 +5152,83 @@ fun patchQuicheValidatedPathSurvivesProbeLoss(sourceDir: File) {
         """.trimMargin(),
     )
     logger.lifecycle("Patched quiche source: a validated path survives lost probes; no usable path closes with NO_VIABLE_PATH")
+}
+
+/**
+ * Export `quiche_conn_path_state`: what quiche holds of the path at a local/peer address, for a server that keeps an address for each
+ * path quiche follows and no more. `is_path_validated` tells neither a failed validation from one under way, nor a full path table.
+ *
+ * Tested by `ServerPathsSprayedAddressesTests` and `ChangedAddressVirtualTests`. Marker-guarded and loud.
+ */
+fun patchQuichePathStateFfi(sourceDir: File) {
+    val marker = "socket-path-state"
+    val src = sourceDir.resolve("quiche/src")
+    val ffiRs = src.resolve("ffi.rs")
+    val libRs = src.resolve("lib.rs")
+    val pathRs = src.resolve("path.rs")
+    if (!ffiRs.exists() || !libRs.exists() || !pathRs.exists()) return
+    if (ffiRs.readText().contains(marker)) return
+    val anchor = "    pub fn send_ack_eliciting(&mut self) -> Result<()> {\n"
+    val pathAnchor = "    fn make_room_for_new_path(&mut self) -> Result<Option<Path>> {\n"
+    val lib = libRs.readText()
+    val path = pathRs.readText()
+    if (lib.split(anchor).size != 2 || path.split(pathAnchor).size != 2) {
+        throw GradleException(
+            "$marker: an anchor is not found exactly once in lib.rs or path.rs: a quiche bump moved it. Re-fit " +
+                "patchQuichePathStateFfi and re-verify with ServerPathsSprayedAddressesTests.",
+        )
+    }
+    libRs.writeText(
+        lib.replace(
+            anchor,
+            """
+            |    /// $marker: what is held of the path at `local`/`peer`, as quiche.h numbers it.
+            |    pub fn socket_path_state(&self, local: SocketAddr, peer: SocketAddr) -> i32 {
+            |        self.paths.socket_path_state(&(local, peer))
+            |    }
+            |
+            |
+            """.trimMargin() + anchor,
+        ),
+    )
+    pathRs.writeText(
+        path.replace(
+            pathAnchor,
+            """
+            |    // $marker
+            |    pub fn socket_path_state(&self, addrs: &(SocketAddr, SocketAddr)) -> i32 {
+            |        let Some(pid) = self.path_id_from_addrs(addrs) else {
+            |            let room = self.paths.len() < self.max_concurrent_paths ||
+            |                self.paths.iter().any(|(_, p)| p.unused());
+            |            return if room { 0 } else { 1 };
+            |        };
+            |        match self.paths[pid].state {
+            |            PathState::Failed => 2,
+            |            PathState::Validated => 4,
+            |            _ => 3,
+            |        }
+            |    }
+            |
+            |
+            """.trimMargin() + pathAnchor,
+        ),
+    )
+    ffiRs.appendText(
+        "\n" +
+            """
+            |// $marker: what is held of the path at local/peer.
+            |#[no_mangle]
+            |pub extern "C" fn quiche_conn_path_state(
+            |    conn: &Connection, local: &sockaddr, local_len: socklen_t,
+            |    peer: &sockaddr, peer_len: socklen_t,
+            |) -> c_int {
+            |    let local = std_addr_from_c(local, local_len);
+            |    let peer = std_addr_from_c(peer, peer_len);
+            |    conn.socket_path_state(local, peer) as c_int
+            |}
+            """.trimMargin() + "\n",
+    )
+    logger.lifecycle("Patched quiche source: quiche_conn_path_state FFI export")
 }
 
 /**

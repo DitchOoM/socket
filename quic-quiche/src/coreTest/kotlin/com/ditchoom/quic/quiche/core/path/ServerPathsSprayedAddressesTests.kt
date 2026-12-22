@@ -4,9 +4,11 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
+import com.ditchoom.quic.quiche.QuichePathEventType
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.ReplySource
 import com.ditchoom.quic.quiche.SendTarget
+import com.ditchoom.quic.quiche.core.life.PeerAddress
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.observe.testDriverActions
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
@@ -18,9 +20,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 /**
- * The source addresses a peer sends from are followed up to a bound per connection: a peer spraying addresses at one
- * connection holds at most [MOST] receive infos, the datagrams of addresses past the bound are refused, and an address
- * whose validation is in flight is never evicted to make room.
+ * A server connection keeps an address for each path quiche holds and no more: one whose datagram quiche made no path for takes no
+ * place, and shares one receive info with the next. An address is let go when quiche lets its path go, never before.
  */
 class ServerPathsSprayedAddressesTests {
     /** The receive infos made and freed through it; a connection handle with nothing behind it has no ids left to ask for. */
@@ -31,7 +32,12 @@ class ServerPathsSprayedAddressesTests {
             private set
         val freed = ArrayList<QuicheRecvInfo>()
 
-        fun live(): Int = made - freed.size
+        /** Those made and not freed; one freed that is not among them is counted in [freedTwice]. */
+        private val open = HashSet<QuicheRecvInfo>()
+        var freedTwice = 0
+            private set
+
+        fun live(): Int = open.size
 
         override fun recvInfoNew(
             fromAddr: Long,
@@ -40,15 +46,37 @@ class ServerPathsSprayedAddressesTests {
             toAddrLen: Int,
         ): QuicheRecvInfo {
             made++
-            return real.recvInfoNew(fromAddr, fromAddrLen, toAddr, toAddrLen)
+            return real.recvInfoNew(fromAddr, fromAddrLen, toAddr, toAddrLen).also { open += it }
         }
 
         override fun recvInfoFree(info: QuicheRecvInfo) {
             freed += info
-            real.recvInfoFree(info)
+            if (open.remove(info)) real.recvInfoFree(info) else freedTwice++
         }
 
         override fun connScidsLeft(conn: QuicheConn): Long = 0L
+
+        /** What quiche holds, by the peer's port; [none] for the rest. */
+        val held = HashMap<Int, PathStanding>()
+        var none = PathStanding.NoPath
+
+        override fun connPathState(
+            conn: QuicheConn,
+            localAddr: Long,
+            localLen: Int,
+            peerAddr: Long,
+            peerLen: Int,
+        ): Int = (held[real.sockAddrPort(peerAddr)] ?: none).ordinal
+
+        override fun connPathEventNext(
+            conn: QuicheConn,
+            localOut: Long,
+            localLenOut: Long,
+            peerOut: Long,
+            peerLenOut: Long,
+        ): QuichePathEventType? = null
+
+        override fun connRetiredScids(conn: QuicheConn): Int = 0
     }
 
     private val factory = leakedMemory()
@@ -95,32 +123,117 @@ class ServerPathsSprayedAddressesTests {
             peer.free()
             local.free()
         }
+        assertEquals(0, api.freedTwice, "receive infos freed twice")
+        assertEquals(0, api.live(), "receive infos left once the paths were freed")
+    }
+
+    /** A datagram from [port] arrives and quiche reads it. */
+    private fun ServerPaths.datagram(port: Int): Followed {
+        recvInfo(key(port), SocketTicket.FIRST)
+        return fed()
     }
 
     @Test
-    fun addressesSprayedAtOneConnectionAreBoundedAndTheRestRefused() =
+    fun anAddressWithoutAPathTakesNoPlace() =
         withPaths { paths, api ->
-            val answers = (1..SPRAYED).map { paths.recvInfo(key(FIRST_PORT + it), SocketTicket.FIRST) }
-            val followed = answers.count { it is RecvFrom.Info }
-            val refused = answers.count { it === RecvFrom.TooManyAddresses }
+            api.held[FIRST_PORT] = PathStanding.Validated
+            repeat(SPRAYED) { assertEquals(Followed.Yes, paths.datagram(FIRST_PORT + 1 + it)) }
+            assertEquals(2, api.live(), "live receive infos: the connection's and the last stranger's")
+            paths.step()
+            assertEquals(PeerAddress.Validated, paths.address())
+            assertIs<Sorting.Fixed>(paths.sorting(), "the connection has one address")
 
-            assertEquals(MOST, followed, "the connection followed $MOST of the sprayed addresses: the bound, the first one's room reused")
-            assertEquals(SPRAYED - followed, refused, "every address past the bound was refused")
-            assertEquals(MOST, api.live(), "no more than $MOST receive infos are live")
-            assertEquals(1, api.freed.size, "one was freed to make room: the first, whose validation had settled")
+            api.held[MOVED] = PathStanding.Validating
+            assertEquals(Followed.Yes, paths.datagram(MOVED))
+            assertIs<Sorting.ByAddress>(paths.sorting(), "the address the peer moved to is followed")
+            assertEquals(2, api.live(), "live receive infos: one for each path")
         }
 
     @Test
-    fun anAddressWhoseValidationIsInFlightOutlivesTheBoundAndKeepsItsInfo() =
+    fun anAddressIsLetGoWithItsPathAndNeverBefore() =
         withPaths { paths, api ->
-            val sprayed = (1..SPRAYED).map { key(FIRST_PORT + it) }
-            val kept = sprayed.map { paths.recvInfo(it, SocketTicket.FIRST) }
-            val firstAfter = kept.filterIsInstance<RecvFrom.Info>().first()
+            api.held[FIRST_PORT] = PathStanding.Validated
+            val moved = (1 until PLACES).map { FIRST_PORT + it }
+            for (port in moved) {
+                api.held[port] = PathStanding.Validating
+                paths.datagram(port)
+            }
+            api.none = PathStanding.NoRoom
+            assertEquals(Followed.NoRoom, paths.datagram(MOVED), "quiche has no room")
+            assertEquals(PLACES + 1, api.live(), "live receive infos: one for each path and the stranger's")
 
-            // A datagram from an address still being validated is answered with the info it had, never a rebuilt one.
-            assertEquals(firstAfter.recvInfo, assertIs<RecvFrom.Info>(paths.recvInfo(sprayed.first(), SocketTicket.FIRST)).recvInfo)
-            assertEquals(MOST, api.live(), "the repeat made no receive info")
+            api.held -= moved.first()
+            api.held[MOVED] = PathStanding.Validating
+            assertEquals(Followed.Yes, paths.datagram(MOVED))
+            assertEquals(PLACES, api.live(), "live receive infos: one for each path")
+            assertEquals(1, api.freed.size, "one path went, and its receive info with it")
         }
+
+    /** [port]'s path goes between two datagrams, with no other made for it, and the peer is heard from there again. */
+    private fun pathGoesAndComesBack(
+        port: Int,
+        heardLast: Int,
+    ) = withPaths { paths, api ->
+        api.held[FIRST_PORT] = PathStanding.Validated
+        api.held[MOVED] = PathStanding.Validating
+        paths.datagram(MOVED)
+        paths.datagram(FIRST_PORT)
+        paths.datagram(heardLast)
+        api.held -= port
+        paths.step()
+
+        api.held[port] = PathStanding.Validating
+        assertEquals(Followed.Yes, paths.datagram(port))
+        paths.step()
+        assertEquals(2, api.live(), "live receive infos: one for each path")
+        api.held -= port
+        paths.step()
+    }
+
+    @Test
+    fun anAddressWhosePathWentAndCameBackIsHeldOnce() {
+        for (port in listOf(FIRST_PORT, MOVED)) {
+            for (heardLast in listOf(FIRST_PORT, MOVED)) {
+                pathGoesAndComesBack(port, heardLast)
+            }
+        }
+    }
+
+    @Test
+    fun aRepeatedDatagramFromAnAddressReusesItsReceiveInfo() =
+        withPaths { paths, api ->
+            val first = paths.recvInfo(key(MOVED), SocketTicket.FIRST).recvInfo
+            paths.fed()
+            assertEquals(first, paths.recvInfo(key(MOVED), SocketTicket.FIRST).recvInfo, "without a path")
+            api.held[MOVED] = PathStanding.Validating
+            paths.fed()
+            assertEquals(first, paths.recvInfo(key(MOVED), SocketTicket.FIRST).recvInfo, "with one")
+            assertEquals(2, api.made, "receive infos made")
+        }
+
+    @Test
+    fun theAddressReadsAsThePathLastWrittenToStands() =
+        withPaths { paths, api ->
+            api.held[FIRST_PORT] = PathStanding.Validated
+            api.held[MOVED] = PathStanding.Validating
+            paths.datagram(MOVED)
+            for (standing in listOf(PathStanding.Validating, PathStanding.Failed, PathStanding.Validated)) {
+                api.held[MOVED] = standing
+                paths.step()
+                paths.writtenTo(FIRST_PORT)
+                assertEquals(PeerAddress.Validated, paths.address(), "written to the first address, the other $standing")
+                paths.writtenTo(MOVED)
+                val expected = if (standing == PathStanding.Validated) PeerAddress.Validated else PeerAddress.Unvalidated
+                assertEquals(expected, paths.address(), "written to one that stands $standing")
+            }
+        }
+
+    /** Quiche wrote a datagram to [port]. */
+    private fun ServerPaths.writtenTo(port: Int) {
+        val to = key(port).encodeToNative(factory)
+        assertIs<Outgoing.To>(outgoing(to.address))
+        to.free()
+    }
 
     @Test
     fun theFirstPathsRepliesLeaveByTheSocketItsInitialArrivedOn() {
@@ -133,7 +246,8 @@ class ServerPathsSprayedAddressesTests {
     private companion object {
         const val FIRST_PORT = 50_000
         const val SPRAYED = 100
-        const val MOST = 8
+        const val PLACES = 8
+        const val MOVED = 60_000
         const val LOOPBACK = 0x7F000001L
     }
 }
