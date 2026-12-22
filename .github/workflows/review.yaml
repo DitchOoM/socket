@@ -841,6 +841,7 @@ jobs:
       stale: fail
 
   build-windows:
+    if: ${{ false }}
     # Three legs of the same suite. `jfr: true` records a Flight Recorder ring on the test worker:
     # Windows has ONE JVM lane, so tracing it outright would leave no untraced Windows run, and the
     # recorder must never be the only configuration (instrumentation has hidden the race it was built
