@@ -355,6 +355,7 @@ class HttpResultTest {
                             is HttpResult.Unreadable -> "unreadable"
                             is HttpResult.NotSent -> "not sent"
                             is HttpResult.NoResponse -> "no response"
+                            is HttpResult.Incomplete -> "incomplete"
                         }
                     return@run "left"
                 }
@@ -378,6 +379,7 @@ class HttpResultTest {
                     is HttpResult.Unreadable -> "unreadable"
                     is HttpResult.NotSent -> "not sent"
                     is HttpResult.NoResponse -> "no response"
+                    is HttpResult.Incomplete -> "incomplete"
                 }
             }
         assertEquals(listOf("success v", "refused no room", "server"), names)

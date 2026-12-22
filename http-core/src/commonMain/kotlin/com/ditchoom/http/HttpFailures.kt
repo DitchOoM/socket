@@ -115,6 +115,36 @@ public class Undecodable(
     override fun toString(): String = "Failure/Rejected/Http/Undecodable(cause=${cause::class.simpleName}, content=$evidence)"
 }
 
+/**
+ * The text a caller gave for a URL is no `http` or `https` URL, for [problem]: nothing was sent. The text is not kept: it may hold a
+ * credential or a token in its query, and a failure is logged.
+ */
+@ExperimentalHttpApi
+public class BadUrl(
+    public val problem: UrlProblem,
+) : HttpRejected {
+    override fun equals(other: Any?): Boolean = other is BadUrl && other.problem == problem
+
+    override fun hashCode(): Int = problem.hashCode()
+
+    override fun toString(): String = "Failure/Rejected/Http/BadUrl(problem=$problem)"
+}
+
+/**
+ * The codec the client was given has no way to read or write the type named [type]: found before the request was built, so nothing
+ * was sent. A body codec answers it when its serializer for the type cannot be made (`kotlinx-serialization`: no serializer).
+ */
+@ExperimentalHttpApi
+public class NoCodecFor(
+    public val type: String,
+) : HttpRejected {
+    override fun equals(other: Any?): Boolean = other is NoCodecFor && other.type == type
+
+    override fun hashCode(): Int = type.hashCode()
+
+    override fun toString(): String = "Failure/Rejected/Http/NoCodecFor(type=$type)"
+}
+
 /** The connection's version cannot carry the request (a trailer to an HTTP/1.0 peer, CONNECT-UDP over HTTP/1.1). */
 @ExperimentalHttpApi
 public class Unsupported(
