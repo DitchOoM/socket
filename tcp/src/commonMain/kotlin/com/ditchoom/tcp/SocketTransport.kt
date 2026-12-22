@@ -42,6 +42,7 @@ import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.dialEnd
 import com.ditchoom.transport.linkEnd
+import com.ditchoom.transport.tls.Tls
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.time.Duration
@@ -111,13 +112,7 @@ private class SocketTransport(
         // This dial's own place at the config's memory when somebody observes Buffers: told right after the link's end.
         val memory = if (turn is SocketLinkTurn) turn.seated(config.bufferFactory) else config.bufferFactory
         val dialConfig = if (memory === config.bufferFactory) tcp else tcp.withBufferFactory(memory)
-        val chain = config.interceptorChain
-        val dialed =
-            if (chain === Interceptors.None) {
-                dialSocket(dialConfig)
-            } else {
-                DialOpen { dialSocket(dialConfig) }.through(chain, OpenCall(OpenKind.Dial, OpenTarget.Dialing(to), ReplaySafety.Safe))
-            }
+        val dialed = dialThrough(to, dialConfig, reach)
         val socket = dialed.getOrElse { return it }
         val counts =
             if (turn is SocketLinkTurn) {
@@ -138,21 +133,6 @@ private class SocketTransport(
         }
     }
 
-    /** One dial of this transport's peer: a socket opened, or why not. A cancellation is thrown. */
-    private suspend fun dialSocket(dialConfig: TcpConfig): Outcome<TcpConnection> {
-        val socket = dialConfig.allocateClient(reach)
-        try {
-            socket.open(to)
-        } catch (e: CancellationException) {
-            socket.close()
-            throw e
-        } catch (e: Throwable) {
-            socket.close()
-            return Outcome.failed(dialEnd(e, Dialed.Target(to)))
-        }
-        return Outcome.ok(socket)
-    }
-
     override fun link(session: Driven): LinkTurn = SocketLinkTurn.of(this, config.watch, config.clocks, "tcp", session)
 
     override fun watch(): Watch = config.watch
@@ -163,6 +143,98 @@ private class SocketTransport(
     ) = config.redialHints.idle(clock, until, redial, config.watch)
 
     override fun toString(): String = "SocketTransport($to)"
+}
+
+/** One dial of [to] through the config's interceptors: a socket opened, or why not. A cancellation is thrown. */
+private suspend fun dialThrough(
+    to: Dial,
+    config: TcpConfig,
+    reach: Reach,
+): Outcome<TcpConnection> {
+    val chain = config.transport.interceptorChain
+    return if (chain === Interceptors.None) {
+        dialSocket(to, config, reach)
+    } else {
+        DialOpen { dialSocket(to, config, reach) }.through(chain, OpenCall(OpenKind.Dial, OpenTarget.Dialing(to), ReplaySafety.Safe))
+    }
+}
+
+private suspend fun dialSocket(
+    to: Dial,
+    config: TcpConfig,
+    reach: Reach,
+): Outcome<TcpConnection> {
+    val socket = config.allocateClient(reach)
+    try {
+        socket.open(to)
+    } catch (e: CancellationException) {
+        socket.close()
+        throw e
+    } catch (e: Throwable) {
+        socket.close()
+        return Outcome.failed(dialEnd(e, Dialed.Target(to)))
+    }
+    return Outcome.ok(socket)
+}
+
+/** What [dialAhead] made: the open connection's [tls] (what ALPN agreed), and the [transport] whose first run pumps a session over it. */
+@ExperimentalSansIoApi
+@InternalSocketApi
+class DialledAhead internal constructor(
+    val tls: Tls,
+    val transport: Transport,
+    private val socket: TcpConnection,
+) {
+    /** Closes the connection when no session is to run on it. */
+    suspend fun drop() = socket.close()
+
+    override fun toString(): String = "DialledAhead($tls)"
+}
+
+/**
+ * Dials [to] now, before there is a session: for a client whose protocol is what the server picks (ALPN), so the machine is chosen after the
+ * handshake and before the first byte. The transport it answers runs one session, on this connection.
+ */
+@ExperimentalSansIoApi
+@InternalSocketApi
+suspend fun TcpConnection.Companion.dialAhead(
+    to: Dial,
+    config: TransportConfig,
+    tls: ClientTls,
+    options: TcpOptions,
+    reach: Reach,
+): Outcome<DialledAhead> {
+    val tcp = TcpConfig.client(disclosedThrough(reach, config), tls, options)
+    val socket = dialThrough(to, tcp, reach).getOrElse { return Outcome.failed(it) }
+    return Outcome.ok(DialledAhead(socket.tls, AheadTransport(socket, tcp.transport, to), socket))
+}
+
+/** The one link of a connection dialled before its session: the same pump and the same facts as [SocketTransport]'s. */
+private class AheadTransport(
+    private val socket: TcpConnection,
+    private val config: TransportConfig,
+    private val to: Dial,
+) : Transport {
+    private val once = socket.transport(config)
+
+    override val clock: Clock get() = config.clocks.monotonic
+
+    override val memory: BufferFactory get() = config.bufferFactory
+
+    override suspend fun run(session: Driven): Failure {
+        val turn = session.turn
+        if (turn !is SocketLinkTurn) return once.run(session)
+        turn.negotiated(socket.tls)
+        return onOnePumpThread {
+            drive(ByteStreamLink(socket, turn), session, clock, config.sessionLimits(), config.io.readBufferSize, memory)
+        }
+    }
+
+    override fun link(session: Driven): LinkTurn = SocketLinkTurn.of(this, config.watch, config.clocks, "tcp", session)
+
+    override fun watch(): Watch = config.watch
+
+    override fun toString(): String = "AheadTransport($to)"
 }
 
 /** The session bounds a socket's pump keeps: the defaults, holding at most [TransportConfig.heldBytes] read. */
