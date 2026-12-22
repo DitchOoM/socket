@@ -3,6 +3,7 @@
 package com.ditchoom.http.h2.client
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.Method
@@ -49,7 +50,7 @@ class Http2RedirectTest {
 
     private suspend fun TestScope.connected(): Rig {
         val memory = BufferFactory.managed()
-        val net = VirtualTransport(VirtualClock(), LinkInfo.ByteStream, 64L * 1024 * 1024, memory)
+        val net = VirtualTransport(VirtualClock(), LinkInfo.ByteStream, 64 * 1024 * 1024, memory)
         val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
         val connecting = async { owner.connectHttp2(net, origin, Http2Options.Default.withDispatcher(Dispatchers.Unconfined)) }
         runCurrent()
@@ -70,7 +71,7 @@ class Http2RedirectTest {
 
     private fun content(text: String) =
         RedirectContent.Again(
-            BufferFactory.managed().allocate(text.length).also {
+            BufferFactory.managed().allocate(text.length.bytes).also {
                 for (c in text) it.writeByte(c.code.toByte())
                 it.resetForRead()
             },
@@ -108,7 +109,7 @@ class Http2RedirectTest {
             rig.peer.head(3, 200, end = true)
             runCurrent()
             val frames = rig.peer.frames()
-            val data = frames.filter { it.type == Http2Peer.DATA }
+            val data = frames.filter { it.type == Http2Peer.DATA && it.payload.isNotEmpty() }
             assertEquals(listOf(1, 3), data.map { it.stream }, "the content went on each stream")
             assertEquals(listOf("payload", "payload"), data.map { it.text() })
             call.await().fold({ it }, { fail("$it") }).close()
