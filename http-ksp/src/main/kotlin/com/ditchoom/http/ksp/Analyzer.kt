@@ -130,9 +130,9 @@ internal class Analyzer(
         if (body != null && (token == "GET" || token == "HEAD")) error("a $token request has no body", fn)
         checkHoles(template, parameters, fn)
         val returns = returnOf(fn) ?: return null
-        if (token == "HEAD" && returns.codec !is Codec.Discard) error("a HEAD response has no content: return Outcome<Unit>", fn)
+        if (token == "HEAD" && returns.codec !is Codec.Discard) error("a HEAD response has no content: return Outcome<Unit>, HttpResult<Unit> or HttpResultOr<Unit, E>", fn)
         if (stream != null && token == "HEAD") error("a HEAD response has no content to stream", stream)
-        if (stream != null && returns.codec !is Codec.Discard) {
+        if (stream != null && (returns.codec !is Codec.Discard || returns.shape !is ReturnShape.Plain)) {
             error(
                 "${fn.simpleName.asString()} streams its content to ${stream.name?.asString()}: it returns Outcome<Unit>",
                 fn,
@@ -323,20 +323,78 @@ internal class Analyzer(
             )
             return null
         }
-        val value =
-            resultValue(declared) ?: run {
-                error(
-                    "${fn.simpleName.asString()} returns $declared: a generated method returns Outcome<$declared>, a value or why not",
-                    fn,
-                )
-                return null
+        val shape: ReturnShape
+        val value: KSType
+        when (q) {
+            "com.ditchoom.http.api.HttpResult" -> {
+                shape = ReturnShape.Result
+                value = declared.arguments.firstOrNull()?.type?.resolve() ?: return null
             }
+            "com.ditchoom.http.api.HttpResultOr" -> {
+                value = declared.arguments.firstOrNull()?.type?.resolve() ?: return null
+                val error = declared.arguments.getOrNull(1)?.type?.resolve() ?: return null
+                shape = ReturnShape.ResultOr(declaredCases(error, fn) ?: return null)
+            }
+            else -> {
+                shape = ReturnShape.Plain
+                value =
+                    resultValue(declared) ?: run {
+                        error(
+                            "${fn.simpleName.asString()} returns $declared: a generated method returns Outcome<$declared>, HttpResult<T> or HttpResultOr<T, E>",
+                            fn,
+                        )
+                        return null
+                    }
+            }
+        }
         if (value.isMarkedNullable) {
             error("${fn.simpleName.asString()} returns a nullable type: a call answers a value or a typed failure, never null", fn)
             return null
         }
         val codec = codec(value, fn, encoding = false) ?: return null
-        return ReturnModel(value, codec)
+        return ReturnModel(value, codec, shape)
+    }
+
+    /**
+     * The cases of the declared error type [type]: a sealed type whose every case is an object with a `@StatusCode`. Reported
+     * at the method when the type does not say a status for each case.
+     */
+    private fun declaredCases(
+        type: KSType,
+        at: KSFunctionDeclaration,
+    ): List<DeclaredCase>? {
+        val declaration = type.declaration as? KSClassDeclaration
+        if (declaration == null || Modifier.SEALED !in declaration.modifiers) {
+            error("${type.declaration.simpleName.asString()} is the error type of ${at.simpleName.asString()}: it must be a sealed type whose cases carry @StatusCode", at)
+            return null
+        }
+        val cases = mutableListOf<DeclaredCase>()
+        var ok = true
+        for (case in declaration.getSealedSubclasses()) {
+            val code =
+                case.annotations
+                    .firstOrNull { it.qualified() == "com.ditchoom.http.api.StatusCode" }
+                    ?.arguments
+                    ?.firstOrNull { it.name?.asString() == "code" }
+                    ?.value as? Int
+            val name = case.simpleName.asString()
+            when {
+                code == null -> {
+                    error("$name has no @StatusCode: every case of ${declaration.simpleName.asString()} stands for one status (error type of ${at.simpleName.asString()})", at)
+                    ok = false
+                }
+                case.classKind != ClassKind.OBJECT -> {
+                    error("$name is a class: a declared error is an object for now (its content is not read)", at)
+                    ok = false
+                }
+                else -> cases.add(DeclaredCase(case, code))
+            }
+        }
+        if (cases.isEmpty() && ok) {
+            error("${declaration.simpleName.asString()} has no cases: nothing it could declare", at)
+            return null
+        }
+        return if (ok) cases else null
     }
 
     /** `T` of `Outcome<T>`, or of an alias of it; null for any other type. */

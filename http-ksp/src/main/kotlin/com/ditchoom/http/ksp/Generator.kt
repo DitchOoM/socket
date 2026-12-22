@@ -224,7 +224,19 @@ internal object Generator {
         if (stream != null) {
             f.addStatement("return call.readEach(%N)", stream.name!!.asString())
         } else {
-            f.addStatement("return call.read(%L)", codec(m.returns.codec, false))
+            val decoder = codec(m.returns.codec, false)
+            when (val shape = m.returns.shape) {
+                ReturnShape.Plain -> f.addStatement("return call.read(%L)", decoder)
+                ReturnShape.Result -> f.addStatement("return call.readResult(%L)", decoder)
+                is ReturnShape.ResultOr -> {
+                    f.beginControlFlow("return call.readResultOr(%L) { status ->", decoder)
+                    f.beginControlFlow("when (status.code)")
+                    for (case in shape.cases) f.addStatement("%L -> %T", case.code, case.declaration.toClassName())
+                    f.addStatement("else -> null")
+                    f.endControlFlow()
+                    f.endControlFlow()
+                }
+            }
         }
         return f.build()
     }

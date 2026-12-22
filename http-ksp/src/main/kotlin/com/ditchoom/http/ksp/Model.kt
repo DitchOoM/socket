@@ -73,10 +73,31 @@ internal class BodyModel(
     val codec: Codec,
 )
 
-/** What the method returns: the value type of its `Outcome`, decoded by [codec]. */
+/** What the method returns: the value type of its `Outcome` or result, decoded by [codec]. */
 internal class ReturnModel(
     val type: KSType,
     val codec: Codec,
+    val shape: ReturnShape = ReturnShape.Plain,
+)
+
+/** The wrapper the method returns its value in. */
+internal sealed interface ReturnShape {
+    /** `Outcome<T>`. */
+    object Plain : ReturnShape
+
+    /** `HttpResult<T>`. */
+    object Result : ReturnShape
+
+    /** `HttpResultOr<T, E>`: [cases] are the declared statuses of `E`, each an object. */
+    class ResultOr(
+        val cases: List<DeclaredCase>,
+    ) : ReturnShape
+}
+
+/** One case of a declared error type: the object that stands for [code]. */
+internal class DeclaredCase(
+    val declaration: KSClassDeclaration,
+    val code: Int,
 )
 
 /** A codec chosen when the API is processed, never at run time. */

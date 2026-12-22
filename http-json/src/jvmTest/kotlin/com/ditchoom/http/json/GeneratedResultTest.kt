@@ -1,0 +1,161 @@
+package com.ditchoom.http.json
+
+import com.ditchoom.address.Dial
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
+import com.ditchoom.http.Origin
+import com.ditchoom.http.RetryHint
+import com.ditchoom.http.Status
+import com.ditchoom.http.api.HttpAnswered
+import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.api.HttpResultOr
+import com.ditchoom.http.client.http
+import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.transport
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.TransportConfig
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.util.concurrent.Executors
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * The generated client's results against a real HTTP/1.1 server over a real TCP socket: one answer per case. The same
+ * cases on the fake network under virtual time are the next step.
+ */
+class GeneratedResultTest {
+    private val pool = Executors.newFixedThreadPool(2)
+    private val server =
+        HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
+            executor = pool
+            createContext("/") { ex -> answer(ex) }
+            start()
+        }
+    private val http =
+        ConnectionScope(CoroutineScope(SupervisorJob())).http(
+            TcpConnection.transport(Dial("127.0.0.1", server.address.port), TransportConfig.Default),
+            Origin.Http("127.0.0.1", server.address.port),
+            BufferFactory.managed(),
+        )
+    private val api = ResultApi(http, Json)
+
+    private fun answer(ex: HttpExchange) {
+        ex.requestBody.readBytes()
+        val id = ex.requestURI.rawPath.substringAfterLast('/')
+        if (id == "16") return ex.close() // the server hangs up: no answer
+        val (status, text) =
+            when (id) {
+                "7" -> 200 to """{"id":7,"name":"seven"}"""
+                "8" -> 201 to """{"id":8,"name":"eight"}"""
+                "9" -> 404 to """{"error":"no item"}"""
+                "10" -> 409 to "taken"
+                "11" -> 429 to "slow down"
+                "12" -> 503 to "later"
+                "14" -> 200 to """{"id":"not a number","name":"bad"}"""
+                "15" -> 499 to "closed"
+                "17" -> 418 to "teapot"
+                "ping" -> 204 to ""
+                else -> 500 to "oops"
+            }
+        if (id == "11") ex.responseHeaders.add("retry-after", "5")
+        val bytes = text.encodeToByteArray()
+        ex.responseHeaders.add("content-type", "application/json")
+        ex.sendResponseHeaders(status, if (bytes.isEmpty()) -1 else bytes.size.toLong())
+        if (bytes.isNotEmpty()) ex.responseBody.use { it.write(bytes) } else ex.close()
+    }
+
+    @AfterTest
+    fun stop() {
+        runBlocking { http.shutdown(Shutdown.Immediate) }
+        server.stop(0)
+        pool.shutdownNow()
+    }
+
+    @Test
+    fun aSuccessHasItsValueAndItsExactStatus() =
+        runBlocking {
+            val ok = api.item(7)
+            assertIs<HttpResult.Success<Item>>(ok)
+            assertEquals("seven", ok.value.name)
+            assertEquals(Status.Ok, ok.status)
+            val created = api.item(8)
+            assertIs<HttpResult.Success<Item>>(created)
+            assertEquals(Status.Created, created.status)
+            val none = api.ping()
+            assertIs<HttpResult.Success<Unit>>(none)
+            assertEquals(Status.NoContent, none.status)
+        }
+
+    @Test
+    fun anUndeclaredStatusIsItsCase() =
+        runBlocking {
+            assertIs<HttpResult.ClientError.NotFound>(api.item(9))
+            assertIs<HttpResult.ClientError.Conflict>(api.item(10))
+            assertIs<HttpResult.ServerError.ServiceUnavailable>(api.item(12))
+            val other = api.item(17)
+            assertIs<HttpResult.ClientError.Other>(other)
+            assertEquals(Status(418), other.status)
+            val failed = api.item(99)
+            assertIs<HttpResult.ServerError.InternalServerError>(failed)
+        }
+
+    @Test
+    fun theRetryTimeComesFromTheResponse() =
+        runBlocking {
+            val limited = api.item(11)
+            assertIs<HttpResult.ClientError.TooManyRequests>(limited)
+            val hint = limited.retryAfter
+            assertIs<RetryHint.After>(hint)
+            assertEquals(5.seconds, hint.delay)
+            assertEquals(RetryHint.Unstated, (api.item(12) as HttpResult.ServerError.ServiceUnavailable).retryAfter)
+        }
+
+    @Test
+    fun aDeclaredStatusIsRefusedWithItsCaseAndTheOthersStayTheirOwn() =
+        runBlocking {
+            val noItem = api.itemOr(9)
+            assertIs<HttpResultOr.Refused<ItemRefused>>(noItem)
+            assertEquals(ItemRefused.NoItem, noItem.error)
+            assertEquals(Status.NotFound, noItem.status)
+            assertEquals(ItemRefused.Taken, (api.itemOr(10) as HttpResultOr.Refused<ItemRefused>).error)
+            assertEquals(ItemRefused.Gone, (api.itemOr(15) as HttpResultOr.Refused<ItemRefused>).error)
+            assertIs<HttpResult.ServerError.ServiceUnavailable>(api.itemOr(12))
+            assertIs<HttpResult.ClientError.TooManyRequests>(api.itemOr(11))
+            assertIs<HttpResult.Success<Item>>(api.itemOr(7))
+        }
+
+    @Test
+    fun contentThatDoesNotDecodeIsUnreadableWithACopyAndNoContentInText() =
+        runBlocking {
+            val bad = api.item(14)
+            assertIs<HttpResult.Unreadable>(bad)
+            assertEquals(Status.Ok, bad.status)
+            assertTrue(bad.bytes.size > 0)
+            assertEquals("""{"id":"not a number","name":"bad"}""", bad.bytes.decodeToString())
+            assertFalse(bad.toString().contains("not a number"), bad.toString())
+        }
+
+    @Test
+    fun aServerThatHangsUpIsNoResponseAndAClosedClientIsNotSent() =
+        runBlocking {
+            val hungUp = api.item(16)
+            assertIs<HttpResult.NoResponse>(hungUp)
+            http.shutdown(Shutdown.Immediate)
+            val closed = api.item(7)
+            assertIs<HttpResult.NotSent>(closed)
+            assertFalse(closed is HttpAnswered)
+        }
+}

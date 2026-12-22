@@ -1,6 +1,5 @@
 package com.ditchoom.http.client
 
-import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Later
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Refused
