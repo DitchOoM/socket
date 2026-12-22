@@ -2,7 +2,7 @@ name: "Build & Test (Linux)"
 
 # FAN-OUT SHAPE (was one ~28-31 minute serial `build` job plus a 6-7 minute fuzz tail):
 #
-#   natives ──┬── checks-tests   (the big JVM/JS/Android/K-N suite + the netns + Docker-harness lanes)
+#   natives ──┬── checks-tests   (matrix: JVM | JS / Wasm | Android unit tests + static checks; each with its own Docker harness)
 #             ├── quiche-jvm     (matrix: FFM | JDK 21 / JNI | JDK 21 / FFM | JDK 17 / JNI)
 #             ├── jvm-jdk21      (every other module's jvmTest on a JDK 21 launcher; checks-tests runs them on 25)
 #             ├── link ──┬── integration-linux-x64
@@ -1062,7 +1062,7 @@ jobs:
   # oracle) and the netns route-resolution lanes that read this job's freshly-linked
   # network-monitor .kexe CANNOT be moved out — see the harness note at the top of this file.
   checks-tests:
-    name: "Linux / JVM / JS / Android"
+    name: "Linux / ${{ matrix.shard.name }}"
     # No `needs: natives`: the job starts with the run, restores its toolchain and compiles what reads none of the natives,
     # and waits for them (linux-quiche-natives) only where the build reaches a task that does. Measured on run 51030633430: the
     # natives took 8.6 min after the version job, and every job below that needed them started 10.7 minutes into the run.
@@ -1079,6 +1079,49 @@ jobs:
       RUST_BACKTRACE: "1"
       # This job already runs the rootless netns lane (unshare -rn), so :udp:jvmTest's small-MTU test must find namespaces: a refusal fails it.
       UDP_NETNS_EXPECTED: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        # What one Gradle call of 166 tasks ran on 4 cores until 2026-12-22 (30 to 47 minutes), as three jobs side by side. Each brings up its own
+        # Docker harness: :tcp's JVM, Node and Android unit tests all use it. `tasks` together are the old list, task for task, less the
+        # ktlintCheck tasks: the `lint` job runs those for every module. checks-shards.test.sh holds the list.
+        shard:
+          - name: "JVM"
+            slug: "jvm"
+            compile: "jvmTestClasses :http-ksp:testClasses"
+            tasks: >-
+              :jvmTest :tcp:jvmTest :tcp:jvmAllocationC1Test :tcp:jvmAllocationNarrowCacheTest :network-monitor:jvmTest :network-monitor:netnsJvmProbeClasspath
+              :quic-quiche:jvmProcessResources :trace:jvmTest :transport-network:jvmTest :testkit:jvmTest :testsuite:jvmTest :testsuite:mainThreadSafetyTest
+              :webtransport:jvmTest :webtransport-testkit:jvmTest :tcp-testkit:jvmTest :http1-testkit:jvmTest :http-testkit:jvmTest :io:jvmTest
+              :io:jvmAllocationC1Test :io-loop:jvmTest :udp:jvmTest :udp-natives:jvmTest :udp-natives:verifyRuntimeGraph :outcome:jvmTest
+              :outcome:jvmAllocationC1Test :outcome:verifyRuntimeGraph :outcome:pinReturnValueChecker :sans-io:jvmTest :sans-io:verifyNoCoroutines
+              :sans-io-testkit:jvmTest :sans-io-call:jvmTest :sans-io-call:jvmAllocationC1Test :http-core:jvmTest :http1:jvmTest :http:jvmTest :http-json:jvmTest
+              :http-json:jvmAllocationC1Test :http-ksp:test :http2:jvmTest :http2:jvmAllocationC1Test
+          - name: "JS / Wasm"
+            slug: "js"
+            compile: "jsTestClasses wasmJsTestClasses compileTestDevelopmentExecutableKotlinJs compileTestDevelopmentExecutableKotlinWasmJs"
+            tasks: >-
+              :jsTest :tcp:jsTest :js-check-esm:runCheck :js-check-cjs:runCheck :java-probe:runProbe :wasmJsNodeTest :tcp:wasmJsNodeTest :network-monitor:jsNodeTest
+              :network-monitor:wasmJsNodeTest :quic-quiche:jsNodeTest :quic-quiche:wasmJsNodeTest :trace:jsNodeTest :trace:wasmJsNodeTest
+              :transport-network:jsNodeTest :transport-network:wasmJsNodeTest :testkit:jsNodeTest :testkit:wasmJsNodeTest :http3:jsNodeTest :http3:wasmJsNodeTest
+              :webtransport:jsNodeTest :webtransport:wasmJsNodeTest :http-testkit:jsNodeTest :http-testkit:wasmJsNodeTest :http-tunnel:jsNodeTest
+              :http-tunnel:wasmJsNodeTest :io:jsNodeTest :io:wasmJsNodeTest :udp:jsNodeTest :udp:wasmJsNodeTest :outcome:jsNodeTest :outcome:wasmJsNodeTest
+              :sans-io:jsNodeTest :sans-io:wasmJsNodeTest :sans-io-testkit:jsNodeTest :sans-io-testkit:wasmJsNodeTest :sans-io-call:jsNodeTest
+              :sans-io-call:wasmJsNodeTest :http-core:jsNodeTest :http-core:wasmJsNodeTest :http1:jsNodeTest :http1:wasmJsNodeTest :http:jsNodeTest
+              :http:wasmJsNodeTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http2:jsNodeTest :http2:wasmJsNodeTest :address:wasmJsNodeTest
+              :file:wasmJsNodeTest :io-testkit:wasmJsNodeTest :http2-testkit:wasmJsNodeTest :quic:wasmJsNodeTest :tcp-testkit:wasmJsNodeTest :address:jsNodeTest
+              :file:jsNodeTest :http2-testkit:jsNodeTest :io-testkit:jsNodeTest :quic:jsNodeTest :tcp-testkit:jsNodeTest
+          - name: "Android / static checks"
+            slug: "android"
+            compile: "compileDebugUnitTestSources jvmMainClasses :benchmark-android:compileReleaseAndroidTestKotlin :benchmark-android-app:compileReleaseKotlin"
+            tasks: >-
+              :testDebugUnitTest :tcp:testDebugUnitTest :network-monitor:testDebugUnitTest :quic-quiche:testDebugUnitTest :trace:testDebugUnitTest
+              :transport-network:testDebugUnitTest :testkit:testDebugUnitTest :testsuite:testDebugUnitTest :http3:testDebugUnitTest :webtransport:testDebugUnitTest
+              :io:testDebugUnitTest :io-loop:testDebugUnitTest :udp:testDebugUnitTest :udp-natives:testDebugUnitTest :outcome:testDebugUnitTest
+              :sans-io:testDebugUnitTest :sans-io-testkit:testDebugUnitTest :sans-io-call:testDebugUnitTest :http-core:testDebugUnitTest :http1:testDebugUnitTest
+              :http:testDebugUnitTest :http-json:testDebugUnitTest :http2:testDebugUnitTest :address:testDebugUnitTest :file:testDebugUnitTest
+              :http-testkit:testDebugUnitTest :http-tunnel:testDebugUnitTest :http2-testkit:testDebugUnitTest :io-testkit:testDebugUnitTest :quic:testDebugUnitTest
+              :tcp-testkit:testDebugUnitTest :docs-samples:checkDocSamples
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1100,13 +1143,13 @@ jobs:
         with:
           mode: restore
           os: linux
-          lane: linux-checks
+          lane: linux-checks-${{ matrix.shard.slug }}
 
       - name: Take compile outputs of an earlier run
         uses: ./.github/actions/build-store
         with:
           mode: restore
-          lane: linux-checks
+          lane: linux-checks-${{ matrix.shard.slug }}
           github-token: ${{ github.token }}
 
       # Everything the build can do without the prebuilt quiche libraries, while the `natives` job builds them: the checks below and the
@@ -1116,14 +1159,14 @@ jobs:
       - name: Compile what needs no quiche natives, while they build
         continue-on-error: true
         run: >-
-          .github/scripts/gradle-retry.sh checkSplitPackages checkJarModules checkResourceClashes testClasses
-          :benchmark-android:compileReleaseAndroidTestKotlin :benchmark-android-app:compileReleaseKotlin
+          .github/scripts/gradle-retry.sh ${{ matrix.shard.compile }}
           --init-script scripts/ci-before-natives.init.gradle
           --no-configuration-cache ${{ inputs.gradle-args }}
 
       # The seven defaults on the run-to-completion core's production sources. The self-test plants one
       # violation of each kind first, so a checker that stopped catching one fails here.
       - name: Seven defaults in the QUIC core
+        if: ${{ matrix.shard.slug == 'android' }}
         id: pre_seven
         continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: |
@@ -1134,6 +1177,7 @@ jobs:
       # No Kotlin package is declared by the sources of two modules: one jar owns a package, so the module path can merge them.
       # The layering plugin's task (build-logic/conventions); it is also part of `check`.
       - name: No package split across modules
+        if: ${{ matrix.shard.slug == 'android' }}
         id: pre_split
         continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: ./gradlew checkSplitPackages --no-scan
@@ -1141,6 +1185,7 @@ jobs:
       # The same rule on the built jars, plus what a JPMS consumer needs: every published jvm jar has a unique Automatic-Module-Name,
       # no package is in two jars, and a multi-release tier adds no package of its own (scripts/JarModulesCheck.java).
       - name: Every jar is a module-path citizen
+        if: ${{ matrix.shard.slug == 'android' }}
         id: pre_jars
         continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: ./gradlew checkJarModules --no-scan
@@ -1148,6 +1193,7 @@ jobs:
       # No resource path (a notice, a native library) is in two published jars: Android refuses an app that uses two such
       # libraries, a jvm app silently takes one. The aars are read from the merged maven-local in the Android consumer job.
       - name: No resource path in two jars
+        if: ${{ matrix.shard.slug == 'android' }}
         id: pre_resources
         continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: ./gradlew checkResourceClashes --no-scan
@@ -1160,6 +1206,7 @@ jobs:
           mode: start
 
       - name: Setup Chrome
+        if: ${{ matrix.shard.slug == 'js' }}
         uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2
 
       # accept-android-sdk-licenses is DISABLED here on purpose. The action's
@@ -1207,6 +1254,7 @@ jobs:
       # the JVM and throws NoSuchMethodError on an older Android, so every java.*/javax.* reference in its
       # compiled classes must exist in android-28's android.jar. The self-test plants a Path.of reference.
       - name: Core uses only APIs present on Android API 28
+        if: ${{ matrix.shard.slug == 'android' }}
         id: pre_android28
         continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: |
@@ -1310,8 +1358,7 @@ jobs:
         id: compile_checks
         timeout-minutes: 45
         run: >-
-          .github/scripts/gradle-retry.sh testClasses
-          :benchmark-android:compileReleaseAndroidTestKotlin :benchmark-android-app:compileReleaseKotlin
+          .github/scripts/gradle-retry.sh ${{ matrix.shard.compile }}
           --no-configuration-cache ${{ inputs.gradle-args }}
 
       - name: Hand compile outputs on to later runs
@@ -1319,7 +1366,7 @@ jobs:
         uses: ./.github/actions/build-store
         with:
           mode: save
-          lane: linux-checks
+          lane: linux-checks-${{ matrix.shard.slug }}
 
       # The single Linux writer of the PR-scoped build cache, and only when its exact key missed.
       - name: Save the PR's Gradle build cache
@@ -1328,7 +1375,7 @@ jobs:
         with:
           mode: save
           os: linux
-          lane: linux-checks
+          lane: linux-checks-${{ matrix.shard.slug }}
           restored-exact: ${{ steps.pr_bc.outputs.exact-hit }}
 
       # Native test binaries (:tcp:linuxX64Test and every other KotlinNativeTest) run through
@@ -1345,10 +1392,8 @@ jobs:
         continue-on-error: true
         shell: bash
         run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
-      # Ubuntu 24.04's AppArmor refuses unprivileged user namespaces, which :udp:jvmTest's small-MTU test (UDP_NETNS_EXPECTED=1)
-      # and the rootless netns lanes need. The netns script lifts it only after the tests, so lift it before them too.
-      - name: Allow unprivileged user namespaces (the small-MTU netns test)
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      # SmallMtuNetnsTests runs in :udp:jvmTest and in :udp:testDebugUnitTest, and UDP_NETNS_EXPECTED=1 makes a refusal fail it.
+      - uses: ./.github/actions/allow-user-namespaces
       - name: Run checks and tests
         id: checks
         # 55: the watchdog below fires at 42 minutes into the step at the latest (15 minutes of silence before that) and
@@ -1460,38 +1505,7 @@ jobs:
           #
           # Through gradle-retry.sh: a transient repository answer (Central 429/5xx/403) re-runs the
           # build instead of failing it; anything else fails on the first attempt.
-          .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest :tcp:jvmAllocationC1Test :tcp:jvmAllocationNarrowCacheTest :jsTest :tcp:jsTest :js-check-esm:runCheck :js-check-cjs:runCheck :java-probe:runProbe :wasmJsNodeTest :tcp:wasmJsNodeTest :testDebugUnitTest :tcp:testDebugUnitTest :ktlintCheck :tcp:ktlintCheck \
-            :network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:ktlintCheck \
-            :network-monitor:netnsJvmProbeClasspath \
-            :quic-quiche:testDebugUnitTest :quic-quiche:jsNodeTest :quic-quiche:wasmJsNodeTest \
-            :quic-quiche:jvmProcessResources :quic-quiche:ktlintCheck \
-            :trace:jvmTest :trace:testDebugUnitTest :trace:jsNodeTest :trace:wasmJsNodeTest :trace:ktlintCheck :transport-network:jvmTest :transport-network:testDebugUnitTest :transport-network:jsNodeTest :transport-network:wasmJsNodeTest :transport-network:ktlintCheck \
-            :testkit:jvmTest :testkit:testDebugUnitTest :testkit:jsNodeTest :testkit:wasmJsNodeTest :testkit:ktlintCheck \
-            :testsuite:jvmTest :testsuite:mainThreadSafetyTest :testsuite:testDebugUnitTest :testsuite:ktlintCheck \
-            :http3:jsNodeTest :http3:wasmJsNodeTest \
-            :http3:testDebugUnitTest :http3:ktlintCheck \
-            :webtransport:jvmTest :webtransport:testDebugUnitTest :webtransport:jsNodeTest :webtransport:wasmJsNodeTest :webtransport:ktlintCheck \
-            :webtransport-testkit:jvmTest :webtransport-testkit:ktlintCheck \
-            :tcp-testkit:jvmTest :tcp-testkit:ktlintCheck :http1-testkit:jvmTest :http1-testkit:ktlintCheck :http-testkit:jvmTest :http-testkit:jsNodeTest :http-testkit:wasmJsNodeTest :http-testkit:ktlintCheck :http-tunnel:jsNodeTest :http-tunnel:wasmJsNodeTest :http-tunnel:ktlintCheck :http-tunnel-testkit:ktlintCheck \
-            :io:jvmTest :io:jvmAllocationC1Test :io:testDebugUnitTest :io:jsNodeTest :io:wasmJsNodeTest :io:ktlintCheck \
-            :io-loop:jvmTest :io-loop:testDebugUnitTest :io-loop:ktlintCheck \
-            :udp:jvmTest :udp:testDebugUnitTest :udp:jsNodeTest :udp:wasmJsNodeTest :udp:ktlintCheck \
-            :udp-natives:jvmTest :udp-natives:testDebugUnitTest :udp-natives:ktlintCheck :udp-natives:verifyRuntimeGraph \
-            :outcome:jvmTest :outcome:jvmAllocationC1Test :outcome:testDebugUnitTest :outcome:jsNodeTest :outcome:wasmJsNodeTest :outcome:ktlintCheck :outcome:verifyRuntimeGraph :outcome:pinReturnValueChecker \
-            :sans-io:jvmTest :sans-io:testDebugUnitTest :sans-io:jsNodeTest :sans-io:wasmJsNodeTest :sans-io:ktlintCheck :sans-io:verifyNoCoroutines \
-            :sans-io-testkit:jvmTest :sans-io-testkit:testDebugUnitTest :sans-io-testkit:jsNodeTest :sans-io-testkit:wasmJsNodeTest :sans-io-testkit:ktlintCheck \
-            :sans-io-call:jvmTest :sans-io-call:jvmAllocationC1Test :sans-io-call:testDebugUnitTest :sans-io-call:jsNodeTest :sans-io-call:wasmJsNodeTest :sans-io-call:ktlintCheck \
-            :http-core:jvmTest :http-core:testDebugUnitTest :http-core:jsNodeTest :http-core:wasmJsNodeTest :http-core:ktlintCheck \
-            :http1:jvmTest :http1:testDebugUnitTest :http1:jsNodeTest :http1:wasmJsNodeTest :http1:ktlintCheck \
-            :http:jvmTest :http:testDebugUnitTest :http:jsNodeTest :http:wasmJsNodeTest :http:ktlintCheck \
-            :http-json:jvmTest :http-json:jvmAllocationC1Test :http-json:testDebugUnitTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http-json:ktlintCheck \
-            :http-ksp:test :http-ksp:ktlintCheck \
-            :http2:jvmTest :http2:jvmAllocationC1Test :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :http2:ktlintCheck \
-            :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:ktlintCheck \
-            :address:wasmJsNodeTest :file:wasmJsNodeTest :io-testkit:wasmJsNodeTest :http2-testkit:wasmJsNodeTest :quic:wasmJsNodeTest \
-            :tcp-testkit:wasmJsNodeTest \
-            :address:jsNodeTest :file:jsNodeTest :http2-testkit:jsNodeTest :io-testkit:jsNodeTest :quic:jsNodeTest :tcp-testkit:jsNodeTest :address:testDebugUnitTest :file:testDebugUnitTest :http-testkit:testDebugUnitTest :http-tunnel:testDebugUnitTest :http2-testkit:testDebugUnitTest :io-testkit:testDebugUnitTest :quic:testDebugUnitTest :tcp-testkit:testDebugUnitTest \
-            :docs-samples:checkDocSamples :docs-samples:ktlintCheck \
+          .github/scripts/gradle-retry.sh ${{ matrix.shard.tasks }} \
             -PquicEchoAllArches=true -PjfrEvidence \
             --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
           RC=${PIPESTATUS[0]}
@@ -1509,7 +1523,7 @@ jobs:
       # nodejs.org, pinned by version and SHA-256 (.github/scripts/fetch-node.sh; `npm install node@...` installs no binary under npm 11).
       # The recent one is moved by hand: take the newest non-alpha version of https://nodejs.org/dist/index.json and its linux-x64 .tar.gz line of SHASUMS256.txt.
       - name: JS check programs on Node 20.16 and a recent Node
-        if: always() && hashFiles('js-check/esm/build/compileSync/js/main/productionExecutable/kotlin/socket-js-check-esm.mjs') != ''
+        if: ${{ matrix.shard.slug == 'js' && always() && hashFiles('js-check/esm/build/compileSync/js/main/productionExecutable/kotlin/socket-js-check-esm.mjs') != '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1535,7 +1549,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: hang-threaddump-linux
+          name: hang-threaddump-linux-${{ matrix.shard.slug }}
           path: /tmp/hang-threaddump.txt
           if-no-files-found: ignore
 
@@ -1559,7 +1573,7 @@ jobs:
         uses: ./.github/actions/jvm-flight-recorder
         with:
           mode: collect
-          artifact-name: jfr-ring-linux-checks-tests
+          artifact-name: jfr-ring-linux-checks-tests-${{ matrix.shard.slug }}
 
       - name: Native crash evidence (on failure)
         if: ${{ failure() || cancelled() }}
@@ -1567,7 +1581,7 @@ jobs:
         uses: ./.github/actions/linux-native-crash
         with:
           mode: collect
-          artifact-name: native-crash-linux-checks-tests
+          artifact-name: native-crash-linux-checks-tests-${{ matrix.shard.slug }}
 
       # Inventory whatever this lane skipped. Reports only — the gate is SOCKET_REQUIRE_ALL_TESTS=1,
       # which goes on once a lane's inventory reads clean.
@@ -1580,7 +1594,7 @@ jobs:
       # de_DE locale. Only these classes run, in the classes the step above compiled. SOCKET_EXPECT_TRANSLATED_LOCALE=1 makes
       # the tests fail when the JDK's words are still English, so a runner that lost the catalog is red, not a silent English pass.
       - name: OS error phrase tables under a translated locale (de_DE)
-        if: ${{ !cancelled() && steps.checks.outcome != 'skipped' }}
+        if: ${{ matrix.shard.slug == 'jvm' && !cancelled() && steps.checks.outcome != 'skipped' }}
         run: |
           set -euo pipefail
           sudo apt-get install -y --no-install-recommends language-pack-de-base
@@ -1601,7 +1615,7 @@ jobs:
       # to: master has since changed only a tls bound), pinned by sha256, so the lane no longer builds Haskell from
       # source (about 10 minutes cold). The Dockerfile stays the local-development and fallback path.
       - name: HTTP/3 conformance (h3spec vs withHttp3Server)
-        if: ${{ !cancelled() && steps.checks.outcome != 'skipped' && inputs.run-h3spec }}
+        if: ${{ matrix.shard.slug == 'jvm' && !cancelled() && steps.checks.outcome != 'skipped' && inputs.run-h3spec }}
         env:
           H3SPEC_VERSION: v0.1.15
           H3SPEC_SHA256: c3c5f497153f4ba81f82023791ba7f9a4bc46d4141211e614196f141c5996830
@@ -1616,7 +1630,7 @@ jobs:
       # A failed run keeps one trace file per connection the server accepted (server-NNNN.trace, in the order h3spec opened
       # them): every datagram in and out with its time, and the close error. That, not a second run, decides a failed case.
       - name: Upload the h3spec server's connection traces
-        if: ${{ failure() && inputs.run-h3spec }}
+        if: ${{ matrix.shard.slug == 'jvm' && failure() && inputs.run-h3spec }}
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -1630,7 +1644,7 @@ jobs:
       # each passes, except the two RFC 7540 priority-tree cases the ledger records as Deviates (RFC 9113 section 5.3).
       # The earlier :http2:jvmTest skips it (no H2SPEC_BIN), and the env var is not a task input, so the test task is cleaned.
       - name: HTTP/2 conformance (h2spec vs H2Server)
-        if: ${{ !cancelled() && steps.checks.outcome != 'skipped' }}
+        if: ${{ matrix.shard.slug == 'jvm' && !cancelled() && steps.checks.outcome != 'skipped' }}
         env:
           H2SPEC_VERSION: v2.6.0
           H2SPEC_SHA256: 157ee0de702e01ad40e752dbf074b366027e550c8e7504f9450da2809e279318
@@ -1647,7 +1661,7 @@ jobs:
             --no-configuration-cache --no-scan
 
       - name: Upload the fresh h2spec capture (fixture stale)
-        if: failure()
+        if: ${{ matrix.shard.slug == 'jvm' && failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: h2spec-fixtures-fresh
@@ -1667,7 +1681,7 @@ jobs:
       # (The JVM half of this audit now lives in the `quiche-jvm` job, which is where
       # quic-quiche/build/test-results/jvmTest is produced.)
       - name: Audit QUIC harness coverage on Node (JS)
-        if: always()
+        if: ${{ matrix.shard.slug == 'js' && always() }}
         continue-on-error: true
         run: |
           REPORT_ROOT=quic-quiche/build/test-results/jsNodeTest
@@ -1727,7 +1741,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Node (JS) QUIC audit artifact
-        if: always()
+        if: ${{ matrix.shard.slug == 'js' && always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quic-audit-js
@@ -1751,7 +1765,7 @@ jobs:
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: test-reports-linux
+          name: test-reports-linux-${{ matrix.shard.slug }}
           # Report globs are module-agnostic on purpose: a hand-kept module list silently drops
           # the one module that failed (this artifact missed :http3's XML this way when
           # its jvmTest flaked on the 2026-07-02 release run).
@@ -1778,7 +1792,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: leakkit-linux-checks-tests
+          name: leakkit-linux-checks-tests-${{ matrix.shard.slug }}
           path: |
             **/build/jvm-logs/leakkit/
           retention-days: 30
@@ -1791,15 +1805,15 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/perf-evidence
         with:
-          lane: linux
+          lane: linux-${{ matrix.shard.slug }}
 
       # Last step, after the artifact uploads, so the summary can link what they stored.
       - name: Test summary
         if: ${{ !cancelled() }}
         uses: ./.github/actions/test-summary
         with:
-          title: "Linux / JVM / JS / Android"
-          artifact: test-reports-linux
+          title: "Linux / ${{ matrix.shard.name }}"
+          artifact: test-reports-linux-${{ matrix.shard.slug }}
           status: ${{ job.status }}
           skip-inventory: "false"
 
@@ -2021,7 +2035,7 @@ jobs:
         with:
           mode: restore
           os: linux
-          lane: linux-checks
+          lane: linux-checks-jvm
 
       - name: Take compile outputs of an earlier run
         uses: ./.github/actions/build-store
@@ -3095,7 +3109,7 @@ jobs:
         uses: ./.github/actions/build-store
         with:
           mode: restore
-          lane: linux-checks
+          lane: linux-checks-jvm
           github-token: ${{ github.token }}
 
       - name: Runner facts (start)
@@ -3224,7 +3238,7 @@ jobs:
         uses: ./.github/actions/build-store
         with:
           mode: restore
-          lane: linux-checks
+          lane: linux-checks-jvm
           github-token: ${{ github.token }}
 
       # The runner's cores, memory, load and VM type at both ends of the test step, beside the JVM logs

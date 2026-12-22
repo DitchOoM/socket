@@ -36,7 +36,7 @@ if path == "repos/o/r":
 elif "/actions/artifacts?name=" in path:
     name = re.search(r"name=([^&]+)", path)[1]
     a = {
-        "store-gradle-linux-checks": [art(name, 2, "2026-03"), art(name, 3, "2026-04"), art(name, 4, "2026-05"), art(name, 5, "2026-06"), art(name, 7, "2026-07"), art(name, 1, "2026-01")],
+        "store-gradle-linux-checks-jvm": [art(name, 2, "2026-03"), art(name, 3, "2026-04"), art(name, 4, "2026-05"), art(name, 5, "2026-06"), art(name, 7, "2026-07"), art(name, 1, "2026-01")],
         "store-gradle-linux-link": [art(name, 1, "2026-09"), art(name, 6, "2026-01")],
         "store-gradle-linux-abi": [art(name, 1, "2026-09", expired=True)],
         # The list claims this repository, the run itself says it is a fork's: the run decides.
@@ -52,14 +52,14 @@ GH
 chmod +x "$tmp/gh"
 out="$(PATH="$tmp:$PATH" GITHUB_REPOSITORY=o/r STORE_BRANCH=mine GITHUB_STEP_SUMMARY="$tmp/summary" python3 -I "$py" lookup 2>"$tmp/err")"
 get() { jq -r --arg k "$1" '.[$k] // "none"' <<<"$out"; }
-check "a fork, dependabot, another workflow and pull_request_target are passed over for an older trusted run ($(get linux-checks))" "$([ "$(get linux-checks)" = 1 ] && echo 0 || echo 1)"
+check "a fork, dependabot, another workflow and pull_request_target are passed over for an older trusted run ($(get linux-checks-jvm))" "$([ "$(get linux-checks-jvm)" = 1 ] && echo 0 || echo 1)"
 check "the run's own branch wins over a newer run of another ($(get linux-link))" "$([ "$(get linux-link)" = 6 ] && echo 0 || echo 1)"
 check "an expired artifact is no hit" "$([ "$(get linux-abi)" = none ] && echo 0 || echo 1)"
 check "the run's head repository decides, not the artifact list" "$([ "$(get linux-native)" = none ] && echo 0 || echo 1)"
 check "the summary names the run and says COLD for a lane without one" "$(grep -q 'actions/runs/6' "$tmp/summary" && grep -q 'linux-abi | \*\*COLD' "$tmp/summary" && echo 0 || echo 1)"
 down="$(PATH="$tmp:$PATH" FAKE_GH=down GITHUB_REPOSITORY=o/r python3 -I "$py" lookup 2>"$tmp/err")"
 rc=$?
-check "GitHub not answering: exit 0, no lane, and a warning" "$([ $rc = 0 ] && [ "$(jq -r '."linux-checks" // "none"' <<<"$down")" = none ] && grep -q '::warning' "$tmp/err" && echo 0 || echo 1)"
+check "GitHub not answering: exit 0, no lane, and a warning" "$([ $rc = 0 ] && [ "$(jq -r '."linux-checks-jvm" // "none"' <<<"$down")" = none ] && grep -q '::warning' "$tmp/err" && echo 0 || echo 1)"
 
 # 2. Nothing that is published reads or fills the store, and every saving lane is listed and saves only after its compile succeeded.
 res="$(python3 -I - "$root" "$py" <<'PY'
@@ -89,7 +89,8 @@ for f in ("build-linux.yaml", "build-apple.yaml", "review.yaml"):
         c = re.search(r"steps\.(\w+)\.outcome == 'success'", s)
         if not c or f"id: {c[1]}\n" not in t:
             bad.append(f"{f}: {lane} is saved without its compile step's success")
-        if "slug" in lane: saved |= {"linux-slow-http3", "linux-slow-http-tunnel"}
+        if "shard.slug" in lane: saved |= {"linux-checks-jvm", "linux-checks-js", "linux-checks-android"}
+        elif "slug" in lane: saved |= {"linux-slow-http3", "linux-slow-http-tunnel"}
         elif "storeLane" in lane: saved |= set(re.findall(r'storeLane: "([^"]+)"', t))
         else: saved.add(lane)
 if saved != set(bs.LANES):

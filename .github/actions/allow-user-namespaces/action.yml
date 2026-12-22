@@ -1,0 +1,9 @@
+name: "Allow unprivileged user namespaces"
+description: >-
+  Ubuntu 24.04's AppArmor refuses unprivileged user namespaces, which the rootless netns tests and Chrome's sandbox need. A runner
+  without the setting (another kernel) is left as it is: the tests that expect namespaces fail there by name (UDP_NETNS_EXPECTED).
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || echo "no apparmor_restrict_unprivileged_userns on this kernel"
