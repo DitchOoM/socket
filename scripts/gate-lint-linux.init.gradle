@@ -4,6 +4,8 @@
 // (build-linux, 40 minutes in). `ktlintLinuxMingwCheck` runs the build's own ktlint (the `ktlint` configuration the
 // plugin resolves, so the version is the one the build pins, with the same android style and the repository's
 // .editorconfig) over those sources. Registered on the root project; run it as `./gradlew ktlintLinuxMingwCheck`.
+import org.gradle.api.attributes.Bundling
+
 gradle.rootProject { root ->
     root.pluginManager.withPlugin('org.jlleitschuh.gradle.ktlint') {
         root.tasks.register('ktlintLinuxMingwCheck', JavaExec) {
@@ -14,7 +16,13 @@ gradle.rootProject { root ->
                 exclude '**/build/**', '**/generated/**', 'ios-probe/**', 'scripts/footprint/**', 'benchmarks/**', 'tools/**'
             }
             inputs.files(files).withPropertyName('linuxMingwSources')
-            classpath = root.configurations.getByName('ktlint')
+            // The plugin's `ktlint` configuration names the CLI and the version the build pins; the CLI runs from its single
+            // shadowed jar (the plugin's own worker resolves the unbundled jars plus clikt).
+            def pinned = root.configurations.getByName('ktlint').allDependencies.find { it.name == 'ktlint-cli' }
+            def cli = root.configurations.detachedConfiguration(
+                root.dependencies.create("com.pinterest.ktlint:ktlint-cli:${pinned.version}"))
+            cli.attributes.attribute(Bundling.BUNDLING_ATTRIBUTE, root.objects.named(Bundling, Bundling.SHADOWED))
+            classpath = cli
             mainClass = 'com.pinterest.ktlint.Main'
             doFirst {
                 def list = files.files.collect { it.absolutePath }.sort()
