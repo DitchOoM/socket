@@ -28,6 +28,7 @@ object AllocationRecorder {
     )
 
     private val opened = ConcurrentHashMap<Long, Instant>()
+    private val counted = java.util.concurrent.atomic.AtomicLong()
     private val windows = ConcurrentLinkedQueue<Window>()
 
     @JvmStatic
@@ -36,9 +37,13 @@ object AllocationRecorder {
     }
 
     @JvmStatic
-    fun windowCloses(thread: Long) {
+    fun windowCloses(
+        thread: Long,
+        bytes: Long,
+    ) {
         val from = opened.remove(thread) ?: return
         windows += Window(thread, from, Instant.now())
+        counted.addAndGet(bytes)
     }
 
     private const val BUDGET_NANOS = 3_000_000_000L
@@ -52,6 +57,7 @@ object AllocationRecorder {
         val file = Files.createTempFile("alloc-explain", ".jfr")
         try {
             windows.clear()
+            counted.set(0)
             opened.clear()
             var repeats = 0
             Recording().use { recording ->
@@ -92,10 +98,12 @@ object AllocationRecorder {
                     sites.merge("$cls  at $site", weightOf(event), Long::plus)
                 }
             }
+            val total = sites.values.sum().coerceAtLeast(1)
+            val perWindow = counted.get() / inWindows.size
             return buildString {
                 appendLine(
                     "ALLOCATION EXPLAINED (the verdict above is the first measurement's; this repeats the test $repeats times under an " +
-                        "allocation recording and keeps ${inWindows.size} measured windows):",
+                        "allocation recording and keeps ${inWindows.size} measured windows of $perWindow B each on average):",
                 )
                 if (sites.isEmpty()) {
                     appendLine("  no allocation sample fell inside a window: the body allocates too little to be sampled")
@@ -103,7 +111,10 @@ object AllocationRecorder {
                 sites.entries
                     .sortedByDescending { it.value }
                     .take(TOP)
-                    .forEach { (what, weight) -> appendLine("  ~${weight / inWindows.size} B per window  $what") }
+                    .forEach { (what, weight) ->
+                        // Samples are weighted by buffer size, so only their SHARE is trusted; the bytes are the windows' own count.
+                        appendLine("  ${100 * weight / total}% (~${perWindow * weight / total} B per window)  $what")
+                    }
             }
         } catch (e: Throwable) {
             return "ALLOCATION EXPLAINED: the recorder failed (${e.javaClass.simpleName}: ${e.message}); the verdict above stands"

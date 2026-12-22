@@ -31,7 +31,7 @@ object AllocationWindows {
         if (recording) AllocationRecorder.windowOpens(id)
         block()
         val after = allocatedBytes(id)
-        if (recording) AllocationRecorder.windowCloses(id)
+        if (recording) AllocationRecorder.windowCloses(id, after - before)
         return after - before
     }
 
@@ -45,7 +45,7 @@ object AllocationWindows {
         if (recording) AllocationRecorder.windowOpens(threadId)
         block()
         val after = allocatedBytes(threadId)
-        if (recording) AllocationRecorder.windowCloses(threadId)
+        if (recording) AllocationRecorder.windowCloses(threadId, after - before)
         return after - before
     }
 
