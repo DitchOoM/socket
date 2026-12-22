@@ -144,10 +144,10 @@ fun reproduceText(
             appendLine("seed or schedule: none printed; this run is not seeded from the command line")
         }
         if (replays.isNotEmpty()) {
-            appendLine("replay files kept (the replay test suites read them; there is no standalone replay command yet):")
+            appendLine("replay files kept (play one in a test with `replayTest(recordingFile(path), <the protocol>)`; there is no standalone replay command yet):")
             replays.forEach { appendLine("  $it") }
         } else {
-            appendLine("replay: none kept for this run")
+            appendLine("replay: none kept. A test on virtual time or a testkit FakeNetwork has no real clock in it: the command above IS its replay. A test that needed real time or a real network has none")
         }
         appendLine("earlier runs of this module: build/core-flight-runs/")
     }
