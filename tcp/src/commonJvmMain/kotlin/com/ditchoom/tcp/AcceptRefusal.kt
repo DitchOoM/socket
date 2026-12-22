@@ -36,7 +36,7 @@ internal fun acceptRefusal(e: IOException): AcceptRefusal {
 /**
  * The words of a shortage in strerror's text and in Windows's own English text for WSAEMFILE (10024) and WSAENOBUFS (10055). The
  * JDK's Windows accept words the error from the system's table in the user's language, so a Windows host in another language
- * says none of these and its accept refusal is Unnamed: told to the observer, and paused like a shortage.
+ * says none of these and its refusal is Unnamed: told with its text and waited out, as any refusal is.
  */
 private val SHORTAGE_WORDS =
     listOf(
