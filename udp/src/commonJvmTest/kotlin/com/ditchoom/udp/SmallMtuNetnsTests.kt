@@ -25,14 +25,20 @@ import kotlin.test.fail
  * The too-large refusal against a real, small MTU: inside `unshare --user --map-root-user --net` a process owns a network
  * namespace of its own and may set its loopback's MTU, with no sudo and nothing changed outside. The probe ([SmallMtuProbe]) runs in
  * a child JVM in that namespace; it fails with what differed. Hosts without unprivileged namespaces (a restricted container, macOS)
- * print `SKIPPED-VACUOUS` and pass nothing they did not check.
+ * print `SKIPPED-VACUOUS`, unless the lane sets `UDP_NETNS_EXPECTED=1`, which turns that into a failure.
  */
 internal class SmallMtuNetnsTests {
+    /** A lane that expects namespaces sets UDP_NETNS_EXPECTED=1: there a refusal fails the test; elsewhere it is a reported skip. */
+    private fun skipOrFail(why: String) {
+        if (System.getenv("UDP_NETNS_EXPECTED") == "1") fail("UDP_NETNS_EXPECTED=1 but: $why")
+        println("SKIPPED-VACUOUS: $why")
+    }
+
     @Test
     fun aDontFragmentLinkIsRefusedWithTheRealLimitAndItsMaxPayloadStepsDown() {
         val os = System.getProperty("os.name").lowercase()
         if (!os.contains("linux")) {
-            println("SKIPPED-VACUOUS: $os has no unprivileged network namespaces")
+            skipOrFail("$os has no unprivileged network namespaces")
             return
         }
         val java = File(System.getProperty("java.home"), "bin/java").path
@@ -55,7 +61,7 @@ internal class SmallMtuNetnsTests {
             fail("the probe did not end in 120 s:\n$output")
         }
         if (process.exitValue() != 0 && output.contains("unshare:")) {
-            println("SKIPPED-VACUOUS: this host refuses unprivileged network namespaces: ${output.take(300)}")
+            skipOrFail("this host refuses unprivileged network namespaces: ${output.take(300)}")
             return
         }
         assertEquals(0, process.exitValue(), "the probe failed:\n$output")
