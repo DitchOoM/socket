@@ -47,6 +47,7 @@ internal sealed interface IdleHome {
 internal class IdleReadBank(
     slotBits: Int = SLOT_BITS,
     private val cells: IdleCells = AtomicIdleCells(slotsOf(slotBits)),
+    private val timer: BankTimer = BankTimer.Off,
 ) {
     /** The slot count is a power of two by construction: two to the [slotBits], within the bits an index has. */
     private val slotCount = slotsOf(slotBits)
@@ -71,17 +72,65 @@ internal class IdleReadBank(
         return Idle.Empty
     }
 
-    /** Parks [unused] in a free slot; false when every slot is taken. */
+    /**
+     * Parks [unused] in a free slot; false when every slot is taken. Inside the bank's loop, which is also where the sweep runs: the
+     * first park after a sweep arms the next one ([BankTimer]).
+     */
     fun park(unused: ReadAnswer.Data): Boolean {
         val first = turn.fetchAndAdd(1)
         for (i in 0 until slotCount) {
             val at = (first + i) and (slotCount - 1)
             if (cells.compareAndSet(at, Idle.Empty, unused)) {
                 latest.store(at)
+                armSweep()
                 return true
             }
         }
         return false
+    }
+
+    /** The loop's thread only. */
+    private var sweeping = Sweep.Rest
+
+    /** What each slot held at the previous sweep; made by the first park of a bank that has a timer. The loop's thread only. */
+    private var seen: Array<Idle> = NOTHING_SEEN
+
+    private fun armSweep() {
+        val on = timer
+        if (sweeping == Sweep.Armed || on !is BankTimer.On) return
+        if (seen === NOTHING_SEEN) seen = Array(slotCount) { Idle.Empty }
+        sweeping = Sweep.Armed
+        on.armAfter(IDLE_PERIOD_NANOS)
+    }
+
+    /**
+     * The timer fired, on the loop: a buffer that sat in the same slot for a whole period is freed, the others are marked for the next
+     * one (the rule of the TCP pool's idle trim, [IDLE_PERIOD_NANOS], applied in two steps so a buffer used just before a sweep is not
+     * freed by it). A bank still holding buffers arms the next sweep; an empty one rests until the next park.
+     */
+    fun sweep() {
+        sweeping = Sweep.Rest
+        var holding = false
+        for (at in 0 until slotCount) {
+            val kept = cells.load(at)
+            if (kept !is ReadAnswer.Data) {
+                seen[at] = Idle.Empty
+            } else if (seen[at] === kept && cells.compareAndSet(at, kept, Idle.Empty)) {
+                // The same buffer as a whole period ago: a claimer that took it meanwhile made the swap fail, and nothing is freed twice.
+                seen[at] = Idle.Empty
+                kept.buffer.freeNativeMemory()
+            } else {
+                seen[at] = kept
+                holding = true
+            }
+        }
+        if (holding) armSweep()
+    }
+
+    /** The loop is closing: every buffer kept is freed and no further sweep is armed. */
+    fun close() {
+        drain()
+        sweeping = Sweep.Armed
     }
 
     /** How many buffers the bank keeps now: at most the slot count. Read by a test that accounts for them by name. */
@@ -100,6 +149,14 @@ internal class IdleReadBank(
     }
 
     companion object {
+        /**
+         * How long a buffer may rest before the bank frees it: the TCP pool's `IDLE_BEFORE_TRIM_NANOS` (five seconds, the lane's idle
+         * trim), the same period and the same two-step rule, so a phone's idle connection gives both back together.
+         */
+        const val IDLE_PERIOD_NANOS = 5_000_000_000L
+
+        private val NOTHING_SEEN = emptyArray<Idle>()
+
         /** The bank keeps 2 to the [SLOT_BITS] buffers. */
         const val SLOT_BITS = 8
         const val SLOTS = 1 shl SLOT_BITS
@@ -111,6 +168,19 @@ internal class IdleReadBank(
         val process = IdleReadBank()
     }
 }
+
+/** The loop's timer for a bank. A bank without one ([Off]: a test of the claim and park alone) is never swept. */
+internal sealed interface BankTimer {
+    data object Off : BankTimer
+
+    /** Asks that [IdleReadBank.sweep] runs on the loop [period] from now. */
+    abstract class On : BankTimer {
+        abstract fun armAfter(period: Long)
+    }
+}
+
+/** Whether the bank's next sweep is asked for. */
+private enum class Sweep { Rest, Armed }
 
 /** The bank's slots: each holds [Idle.Empty] or a kept answer. A seam so a test can pause a thread between a load and its swap. */
 internal interface IdleCells {
