@@ -31,6 +31,22 @@ interface ByteLink {
     )
 
     /**
+     * Whether [read] with a [ReadRoom] can wait for bytes holding no buffer, taking one from the room only once they are there. A link
+     * that cannot (io_uring and NIO2 post the buffer with the read, Network.framework and Node deliver into one handed over first) leaves
+     * this `false`: its [read] takes the room's buffer up front, so a waiting read there holds one pooled chunk, the least that is safe.
+     */
+    val readsWithoutBuffer: Boolean get() = false
+
+    /**
+     * [read] with the buffer taken from [room] when the link needs it: at once by default, or, for a link whose
+     * [readsWithoutBuffer] is `true`, only once bytes are there to copy.
+     */
+    suspend fun read(
+        room: ReadRoom,
+        to: LinkReads,
+    ) = read(room.take(), to)
+
+    /**
      * Writes every remaining byte of [segments], in order, then tells [to] once: written, or how the link ended. The segments
      * are the caller's only until [to] is told: the lane frees the views and runs behind them at that point, so a link that tells
      * [to] while the system still reads the memory (an early completion) copies it first.
@@ -69,4 +85,24 @@ interface LinkWrites {
     fun written()
 
     fun ended(end: End)
+}
+
+/** Where a [ByteLink.read] gets its buffer, so a link that can wait without one asks for it only when it has bytes. */
+@InternalIoApi
+interface ReadRoom {
+    /** The buffer to read into, from its position up to its limit. Once per read. */
+    fun take(): WriteBuffer
+
+    /** The link is about to wait for bytes holding no buffer: what the pump keeps for the read goes back. Never suspends. */
+    fun waiting()
+}
+
+/** A [ReadRoom] whose buffer is already there: a link reads into it as it always did. */
+@InternalIoApi
+class ReadRoomOf(
+    private val buffer: WriteBuffer,
+) : ReadRoom {
+    override fun take(): WriteBuffer = buffer
+
+    override fun waiting() = Unit
 }

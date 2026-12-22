@@ -133,8 +133,6 @@ class DriverLaneAllocationTest {
                 pool,
                 memory,
                 bounds,
-                BufferFactory.Default.allocate(bounds.stagingBytes.bytes),
-                BufferFactory.Default.allocate(bounds.stagingBytes.bytes),
                 LaneWake { signal.post(DriverLane.WAKE) },
             )
         session.driven.opened(LinkInfo.ByteStream, LaneWake { signal.post(DriverLane.WAKE) }, Nanos(0))

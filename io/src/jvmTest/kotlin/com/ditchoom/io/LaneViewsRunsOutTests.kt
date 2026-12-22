@@ -72,9 +72,7 @@ class LaneViewsRunsOutTests {
         val memory = FactoryChunkMemory(runs)
         val bounds = DriveBounds(chunkBytes = 1024, chunks = 4, maxMessageBytes = 4096, stagingBytes = 1024, maxQueuedSendBytes = 4096)
         val chunks = ReceiveChunkPool(bounds.chunkBytes, bounds.chunks, memory) { }
-        val a = runs.allocate(bounds.stagingBytes.bytes)
-        val b = runs.allocate(bounds.stagingBytes.bytes)
-        val lane = DriverLane(Wants(2000), NoSendLink, chunks, memory, bounds, a, b, LaneWake { })
+        val lane = DriverLane(Wants(2000), NoSendLink, chunks, memory, bounds, LaneWake { })
         lane.start(Nanos(0))
         assertEquals(DriverLane.Grant.Go, lane.grantRead(Nanos(1)))
         lane.readInto.writeText("abc")
@@ -95,8 +93,6 @@ class LaneViewsRunsOutTests {
         lane.reads.bytes(0)
         lane.release()
         chunks.close()
-        a.freeNativeMemory()
-        b.freeNativeMemory()
         assertEquals(0L, runs.out(), "the views of a one-off chunk left its run out")
     }
 }

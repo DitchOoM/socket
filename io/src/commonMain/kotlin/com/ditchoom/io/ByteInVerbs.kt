@@ -35,10 +35,23 @@ suspend inline fun <R> ByteIn.read(
     policy: Deadline = readPolicy,
     atLeast: Int = 1,
     block: Lent.() -> R,
+): Outcome<R> = readOrWait(policy, atLeast, onWait = {}, block)
+
+/**
+ * [read], telling [onWait] (once, and only if the bytes are not there yet) just before it waits for them. How a pump gives back what it
+ * would hold across the wait, then takes it again in [block].
+ */
+@InternalIoApi
+suspend inline fun <R> ByteIn.readOrWait(
+    policy: Deadline,
+    atLeast: Int,
+    onWait: () -> Unit,
+    block: Lent.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val reads = scopedReads
     var taken = reads.takeNow(atLeast)
+    if (reads.isNotNow(taken)) onWait()
     while (reads.isNotNow(taken)) {
         // The wait is a tail call in the link, so the continuation this read already has serves it; the landing is here.
         val answer =

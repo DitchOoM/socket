@@ -4,6 +4,8 @@ import com.ditchoom.outcome.Failure
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicLongArray
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.fetchAndIncrement
 import kotlin.concurrent.atomics.minusAssign
 
@@ -16,19 +18,49 @@ import kotlin.concurrent.atomics.minusAssign
  * The inbox holds the numbers of submitted places, oldest first. It cannot overflow: an entry exists only for a place
  * that is [QUEUED], and there are at most [size] places.
  */
+@OptIn(ExperimentalAtomicApi::class)
 internal class InFlightTable(
     private val max: Int,
     private val pause: Interleave,
 ) {
     val size: Int = 1 shl (Int.SIZE_BITS - (max - 1).countLeadingZeroBits())
     private val mask: Long = (size - 1).toLong()
-    private val words = AtomicLongArray(size) { i -> word((i - size).toLong() and SEQ_MASK, FREE) }
-    private val ops = Array<Op>(size) { Vacant }
+
+    /** The places' words, ops and the inbox: made by the first reservation, so a session that never sends holds none of it. */
+    private class Slots(
+        size: Int,
+    ) {
+        val words = AtomicLongArray(size) { i -> ((i - size).toLong() and SEQ_MASK) shl STATE_BITS or FREE.toLong() }
+        val ops = Array<Op>(size) { Vacant }
+        val inbox = AtomicLongArray(size)
+    }
+
+    private sealed interface Made {
+        object Not : Made
+
+        class Yes(
+            val slots: Slots,
+        ) : Made
+    }
+
+    private val held = AtomicReference<Made>(Made.Not)
+
+    private fun slots(): Slots {
+        when (val now = held.load()) {
+            is Made.Yes -> return now.slots
+            Made.Not -> Unit
+        }
+        held.compareAndSet(Made.Not, Made.Yes(Slots(size)))
+        return (held.load() as Made.Yes).slots
+    }
+
+    private val words: AtomicLongArray get() = slots().words
+    private val ops: Array<Op> get() = slots().ops
+    private val inbox: AtomicLongArray get() = slots().inbox
     private val taken = AtomicInt(0)
     private val ticket = AtomicLong(0)
     private val sealed = AtomicInt(OPEN)
 
-    private val inbox = AtomicLongArray(size)
     private val inboxTail = AtomicLong(0)
     private var inboxHead = 0L
 
@@ -141,6 +173,7 @@ internal class InFlightTable(
 
     /** Runs every queued op, oldest first. Lane only. */
     fun drain(now: Nanos) {
+        if (held.load() == Made.Not) return
         while (true) {
             val e = (inboxHead and mask).toInt()
             val entry = inbox.loadAt(e)
@@ -192,6 +225,7 @@ internal class InFlightTable(
     fun sweep(end: Failure) {
         sealed.store(SEALED)
         pause.at(Interleave.SWEEP_SEALED)
+        if (held.load() == Made.Not) return
         for (i in 0 until size) {
             while (true) {
                 val w = words.loadAt(i)

@@ -91,11 +91,9 @@ class LinkedWriteRunsOutTests {
         val memory = FactoryChunkMemory(other)
         val bounds = DriveBounds(chunkBytes = 1024, chunks = 4, maxMessageBytes = 4096, stagingBytes = 1024, maxQueuedSendBytes = 1 shl 20)
         val chunks = ReceiveChunkPool(bounds.chunkBytes, bounds.chunks, memory) { }
-        val a = other.allocate(bounds.stagingBytes.bytes)
-        val b = other.allocate(bounds.stagingBytes.bytes)
-        val lane = DriverLane(machine, NoSendLink, chunks, memory, bounds, a, b, LaneWake { })
+        val lane = DriverLane(machine, NoSendLink, chunks, memory, bounds, LaneWake { })
         lane.start(Nanos(0))
-        return Rig(lane, chunks, listOf(a, b))
+        return Rig(lane, chunks, emptyList())
     }
 
     /** The bytes of the write granted, as the link reads them. */

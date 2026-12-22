@@ -4,7 +4,6 @@ package com.ditchoom.io
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.chunk.FactoryChunkMemory
 import com.ditchoom.io.chunk.ReceiveChunkPool
@@ -78,10 +77,8 @@ private class Driver(
     private val memory = FactoryChunkMemory(factory)
     private val starved = StarveLatch(signal)
     private val pool = ReceiveChunkPool(bounds.chunkBytes, bounds.chunks, memory, starved::recycled)
-    private val stagingA = factory.allocate(bounds.stagingBytes.bytes)
-    private val stagingB = factory.allocate(bounds.stagingBytes.bytes)
     private val wake = LaneWake { signal.post(DriverLane.WAKE) }
-    private val lane = DriverLane(session, link, pool, memory, bounds, stagingA, stagingB, wake)
+    private val lane = DriverLane(session, link, pool, memory, bounds, wake)
 
     /** The time the running timer posts [DriverLane.TIMER] at, or [DriverLane.NEVER]. */
     private var armedAt = DriverLane.NEVER
@@ -129,8 +126,6 @@ private class Driver(
                     writer.cancelAndJoin()
                     lane.release()
                     pool.close()
-                    stagingA.freeNativeMemory()
-                    stagingB.freeNativeMemory()
                 }
             }
         }
@@ -144,7 +139,7 @@ private class Driver(
             val go = SignalWait(readGo)
             while (true) {
                 go.await()
-                link.read(lane.readInto, lane.reads)
+                link.read(lane.room, lane.reads)
                 signal.post(DriverLane.READ)
             }
         }

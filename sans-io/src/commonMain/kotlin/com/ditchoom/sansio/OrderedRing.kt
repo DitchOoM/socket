@@ -2,6 +2,7 @@ package com.ditchoom.sansio
 
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicLongArray
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
@@ -127,6 +128,7 @@ public class CapacityOutOfRange(
  */
 @ExperimentalSansIoApi
 @MustUseReturnValues
+@OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 public class OrderedRing internal constructor(
     capacity: Int,
     private val wake: LaneWake,
@@ -142,10 +144,46 @@ public class OrderedRing internal constructor(
     private val mask: Long
 
     /** Per slot: `seq shl 3 or state`. */
-    private val words: AtomicLongArray
+    private val words: AtomicLongArray get() = slots().words
 
-    private val payloads: LongArray
-    private val reservedAt: LongArray
+    private val payloads: LongArray get() = slots().payloads
+    private val reservedAt: LongArray get() = slots().reservedAt
+
+    /** The slots' memory: made by the first use, so a ring nobody reserved in holds none of it. */
+    private class Slots(
+        val words: AtomicLongArray,
+        val payloads: LongArray,
+        val reservedAt: LongArray,
+    )
+
+    private val size: Int
+    private val first: Long
+
+    private sealed interface Made {
+        object Not : Made
+
+        class Yes(
+            val slots: Slots,
+        ) : Made
+    }
+
+    private val held = AtomicReference<Made>(Made.Not)
+
+    private fun slots(): Slots {
+        when (val now = held.load()) {
+            is Made.Yes -> return now.slots
+            Made.Not -> Unit
+        }
+        val start = first
+        val made =
+            Slots(
+                AtomicLongArray(size) { i -> word((start - size + ((i - start) and mask)) and SEQ_MASK, NEVER) },
+                LongArray(size),
+                LongArray(size),
+            )
+        held.compareAndSet(Made.Not, Made.Yes(made))
+        return (held.load() as Made.Yes).slots
+    }
 
     /** The oldest unretired number as settlers see it; written only by the lane. */
     private val head: AtomicLong
@@ -160,12 +198,10 @@ public class OrderedRing internal constructor(
 
     init {
         if (capacity !in 1..MAX_CAPACITY) throw CapacityOutOfRange(capacity)
-        val size = 1 shl (Int.SIZE_BITS - (capacity - 1).countLeadingZeroBits())
+        size = 1 shl (Int.SIZE_BITS - (capacity - 1).countLeadingZeroBits())
         mask = (size - 1).toLong()
         val start = first and SEQ_MASK
-        words = AtomicLongArray(size) { i -> word((start - size + ((i - start) and mask)) and SEQ_MASK, NEVER) }
-        payloads = LongArray(size)
-        reservedAt = LongArray(size)
+        this.first = start
         head = AtomicLong(start)
         retired = start
         published = start

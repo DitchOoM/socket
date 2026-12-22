@@ -133,8 +133,6 @@ internal class DriverLane(
     private val pool: ReceiveChunkPool,
     private val memory: ChunkMemory,
     private val bounds: DriveBounds,
-    stagingA: PlatformBuffer,
-    stagingB: PlatformBuffer,
     /** Wakes the lane: what a release of a slice kept with a credit calls. Any thread. */
     private val wake: LaneWake,
 ) {
@@ -162,9 +160,20 @@ internal class DriverLane(
     private var viewsLoose = false
     private lateinit var rxView: PlatformBuffer
     private lateinit var rxReadView: PlatformBuffer
-    private val laneViews = arrayOfNulls<PlatformBuffer>(pool.capacity)
-    private val readViews = arrayOfNulls<PlatformBuffer>(pool.capacity)
-    private val viewOwners = arrayOfNulls<ReceiveChunk>(pool.capacity)
+
+    // Sized to the chunks that exist (a few), grown by [roomForView] as the pool creates more: a pool of a hundred chunks costs nothing idle.
+    private var laneViews = arrayOfNulls<PlatformBuffer>(minOf(pool.capacity, FIRST_VIEWS))
+    private var readViews = arrayOfNulls<PlatformBuffer>(minOf(pool.capacity, FIRST_VIEWS))
+    private var viewOwners = arrayOfNulls<ReceiveChunk>(minOf(pool.capacity, FIRST_VIEWS))
+
+    private fun roomForView(i: Int) {
+        if (i < laneViews.size) return
+        val size = minOf(pool.capacity, maxOf(i + 1, laneViews.size * 2))
+        laneViews = laneViews.copyOf(size)
+        readViews = readViews.copyOf(size)
+        viewOwners = viewOwners.copyOf(size)
+    }
+
     private var head = 0
     private var tail = 0
     private var fresh = 0
@@ -182,12 +191,42 @@ internal class DriverLane(
     /** Where the read now granted writes. Valid while a read is granted. */
     val readInto: WriteBuffer get() = rxReadView
 
+    /** Whether the link takes its buffer only once bytes are there: a waiting read then holds no chunk. */
+    private val lazyReads = link.readsWithoutBuffer
+
+    /**
+     * The room a granted read takes its buffer from. Runs on the reading coroutine while the lane holds no chunk (its bytes all
+     * consumed) and does not touch one: a read in flight is the only user of the chunk it takes.
+     */
+    val room: ReadRoom =
+        object : ReadRoom {
+            override fun take(): WriteBuffer {
+                if (rx == null) adopt(acquire() ?: throw ReadGrantedWithNoChunk())
+                rxReadView.setLimit(rxReadView.capacity)
+                rxReadView.position(tail)
+                return rxReadView
+            }
+
+            override fun waiting() {
+                if (rx != null || !pool.allHome) return
+                // Every chunk is home: its memory goes back to the factory, and the views of it with it.
+                for (i in laneViews.indices) {
+                    laneViews[i]?.freeNativeMemory()
+                    laneViews[i] = null
+                    readViews[i]?.freeNativeMemory()
+                    readViews[i] = null
+                    viewOwners[i] = null
+                }
+                pool.trim()
+            }
+        }
+
     /** Reports of the read in flight; posted to the lane as [READ]. */
     val reads: ReadResult = ReadResult()
 
     // ── outbound ───────────────────────────────────────────────────────────────────────────────────────────────────
-    private var fill: Staging = Staging(stagingA)
-    private var spare: Staging = Staging(stagingB)
+    private var fill: Staging = Staging(memory, bounds.stagingBytes)
+    private var spare: Staging = Staging(memory, bounds.stagingBytes)
     private var flight: Staging = spare
     private var batch = ArrayList<ReadBuffer>()
     private var inFlight = ArrayList<ReadBuffer>()
@@ -261,8 +300,8 @@ internal class DriverLane(
             ): Put {
                 if (ours != Ours.Open) throw WroteAfterFinished()
                 val size = body.size.inWholeBytes
-                val buffer = fill.buffer
-                if (size <= buffer.remaining()) {
+                if (size <= fill.room()) {
+                    val buffer = fill.buffer
                     body.forEachRun { buffer.write(it) }
                     body.close()
                 } else {
@@ -293,6 +332,7 @@ internal class DriverLane(
     fun start(now: Nanos) {
         driven?.passBegan()
         hostTurn(now)
+        letGoOfEmptyChunk()
     }
 
     /** One turn for the events in [bits] (see [READ] and its siblings). */
@@ -305,6 +345,17 @@ internal class DriverLane(
         if (bits and WRITTEN != 0) writeDone(now)
         if (phase != LanePhase.Open) return
         hostTurn(now)
+        letGoOfEmptyChunk()
+    }
+
+    /** A lazy link's chunk goes back once every byte of it is consumed, so the next wait holds none; its memory stays with the pool. */
+    private fun letGoOfEmptyChunk() {
+        val current = rx ?: return
+        if (!lazyReads || reading != Io.Idle || tail != head || phase != LanePhase.Open) return
+        current.release()
+        rx = null
+        head = 0
+        tail = 0
     }
 
     /**
@@ -322,6 +373,11 @@ internal class DriverLane(
             }
         val current = rx
         if (current == null) {
+            if (lazyReads) {
+                if (!pool.canLend()) return Grant.Starved
+                reading = Io.Busy
+                return Grant.Go
+            }
             adopt(acquire() ?: return Grant.Starved)
         } else if (tail == rxView.capacity || head + atLeast > rxView.capacity) {
             val unread = tail - head
@@ -403,6 +459,7 @@ internal class DriverLane(
         const val TIMER = 8
         const val RECYCLED = 16
         const val NEVER = Long.MAX_VALUE
+        private const val FIRST_VIEWS = 4
     }
 
     // ── the host's turn, as MachineHarness runs it ─────────────────────────────────────────────────────────────────
@@ -468,11 +525,11 @@ internal class DriverLane(
     }
 
     private fun flushOnce(now: Nanos) {
-        val start = fill.buffer.position()
+        val start = fill.position()
         val follows = reofferedAt
         reofferedAt = NO_REOFFER
         val next = machine.onFlush(outlet, now)
-        if (fill.buffer.position() < start) throw WrotePastRoom(fill.buffer.position(), start)
+        if (fill.position() < start) throw WrotePastRoom(fill.position(), start)
         if (holding == Holding.Held) holding = Holding.Released
         next.fold(
             { wakeAt = NEVER },
@@ -559,6 +616,16 @@ internal class DriverLane(
             bothFinished(now)
         } else {
             inFlight.clear()
+            // The staging just written is empty now. With nothing waiting to go out, one is kept (it is reused by the next
+            // message with no allocation) and the other given back; the second is taken again only when a flush overlaps a write.
+            if (!fill.pending() && batch.isEmpty()) {
+                if (!fill.isHeld) {
+                    val kept = spare
+                    spare = fill
+                    fill = kept
+                }
+                spare.free()
+            }
             freeAll(flightViews)
             linkedInFlight = 0
             flightHandles.closeAll()
@@ -613,6 +680,7 @@ internal class DriverLane(
     ) {
         freeLooseViews()
         val i = chunk.index
+        if (pooled) roomForView(i)
         if (pooled && viewOwners[i] === chunk) {
             rxView = laneViews[i]!!
             rxReadView = readViews[i]!!
@@ -646,23 +714,59 @@ internal class DriverLane(
         views.clear()
     }
 
+    /** What a staging buffer holds: nothing until something is written, then the memory taken from the factory. */
+    private sealed interface StagingMemory {
+        data object Nothing : StagingMemory
+
+        class Taken(
+            val buffer: PlatformBuffer,
+        ) : StagingMemory
+    }
+
     /** A staging buffer and the segments of it already cut into a batch. */
     private class Staging(
-        val buffer: PlatformBuffer,
+        private val memory: ChunkMemory,
+        private val size: Int,
     ) {
+        private var held: StagingMemory = StagingMemory.Nothing
         private val views = ArrayList<PlatformBuffer>()
         private var used = 0
 
         /** Where the bytes not yet cut into a batch start. */
         private var cutAt = 0
 
-        fun pending(): Boolean = buffer.position() > cutAt
+        /** The memory, taken from the factory when first written to and given back by [free]. */
+        val buffer: PlatformBuffer
+            get() =
+                when (val now = held) {
+                    is StagingMemory.Taken -> now.buffer
+                    StagingMemory.Nothing -> memory.allocate(size).also { held = StagingMemory.Taken(it) }
+                }
+
+        val isHeld: Boolean get() = held is StagingMemory.Taken
+
+        /** Where the next byte is written; nothing is taken for asking. */
+        fun position(): Int =
+            when (val now = held) {
+                is StagingMemory.Taken -> now.buffer.position()
+                StagingMemory.Nothing -> 0
+            }
+
+        fun pending(): Boolean = position() > cutAt
+
+        /** How many bytes fit: all of it while nothing is taken yet, so asking takes nothing. */
+        fun room(): Int =
+            when (val now = held) {
+                is StagingMemory.Taken -> now.buffer.remaining()
+                StagingMemory.Nothing -> size
+            }
 
         /** Adds the bytes written since the last cut to [batch] as one segment. */
         fun cutInto(batch: MutableList<ReadBuffer>) {
-            val end = buffer.position()
+            val end = position()
             if (end == cutAt) return
-            if (used == views.size) views.add(wholeView(buffer))
+            val whole = buffer
+            if (used == views.size) views.add(wholeView(whole))
             val view = views[used++]
             view.setLimit(end)
             view.position(cutAt)
@@ -670,18 +774,30 @@ internal class DriverLane(
             cutAt = end
         }
 
-        /** Gives back the share of the buffer's run each view holds. */
+        /** Gives back the share of the buffer's run each view holds, and the memory with them. */
         fun free() {
-            for (view in views) view.freeNativeMemory()
+            // An index loop: this runs when the lane goes idle, and an iterator is an allocation each time.
+            for (i in views.indices) views[i].freeNativeMemory()
             views.clear()
             used = 0
+            cutAt = 0
+            when (val now = held) {
+                is StagingMemory.Taken -> memory.free(now.buffer)
+                StagingMemory.Nothing -> Unit
+            }
+            held = StagingMemory.Nothing
         }
 
         fun reset() {
             used = 0
             cutAt = 0
-            buffer.position(0)
-            buffer.setLimit(buffer.capacity)
+            when (val now = held) {
+                is StagingMemory.Taken -> {
+                    now.buffer.position(0)
+                    now.buffer.setLimit(now.buffer.capacity)
+                }
+                StagingMemory.Nothing -> Unit
+            }
         }
     }
 
@@ -770,3 +886,6 @@ private class Handles {
         count = 0
     }
 }
+
+/** A read was granted for a lazy link with no chunk to lend: the lane checks the pool first, so this is its own bug. */
+internal class ReadGrantedWithNoChunk : IllegalStateException()
