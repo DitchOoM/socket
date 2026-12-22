@@ -5,9 +5,9 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.FieldList

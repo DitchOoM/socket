@@ -177,6 +177,7 @@ internal class StreamLane(
             if (freed.compareAndSet(seen, seen or part)) return true
         }
     }
+
     private val trailers = AtomicReference<Trailers>(Trailers.NotReached)
     private val pendingTrailers = AtomicReference<Fields>(Fields.Empty)
     private val trailersTaken = CompletableDeferred<Outcome<Unit>>()

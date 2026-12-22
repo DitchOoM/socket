@@ -23,17 +23,15 @@ import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -217,9 +215,12 @@ class Http2ServerHangTest {
             peer.frames()
             assertTrue(!answered.isCompleted, "the window is zero: the write waits")
             val report = owner.shutdown(Shutdown.Immediate)
+            peer.frames()
             val state = "report=$report serving=${serving.isCompleted} left=${core.leftItsOwner()} answered=${answered.isCompleted} returned=${returned.isCompleted} lanes=${core.lanes.size}"
-            assertTrue(returned.isCompleted, state)
-            assertTrue(answered.isCompleted, "the write answered (a cancelled write answers nothing): $state")
+            withContext(Dispatchers.Default) { withTimeout(20.seconds) { serving.join() } }
+            val after = "report=$report serving=${serving.isCompleted} left=${core.leftItsOwner()} answered=${answered.isCompleted} returned=${returned.isCompleted} lanes=${core.lanes.size}; before: $state"
+            assertTrue(returned.isCompleted, after)
+            assertTrue(answered.isCompleted, "the write answered (a cancelled write answers nothing): $after")
         }
 
     // A graceful end whose asker was cancelled while it waited for the link: the connection must still leave its owner when the link ends.
