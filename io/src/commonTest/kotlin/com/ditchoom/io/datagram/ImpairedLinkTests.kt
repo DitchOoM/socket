@@ -7,6 +7,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.testkit.datagram.Fate
 import com.ditchoom.io.testkit.datagram.ImpairedLink
 import com.ditchoom.io.testkit.datagram.Impairment
+import com.ditchoom.io.testkit.datagram.TooLargeOnTheWay
 import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
 import com.ditchoom.io.testkit.datagram.run
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -30,6 +31,7 @@ class ImpairedLinkTests {
         private val local: PeerKey,
         private val peer: PeerKey,
         private val count: Int,
+        private val size: Int = 1,
     ) : Recording() {
         private var sent = 0
 
@@ -48,6 +50,7 @@ class ImpairedLinkTests {
             while (sent < count) {
                 val buffer = out.buffer(local)
                 buffer.writeByte(sent.toByte())
+                for (pad in 1 until size) buffer.writeByte(0)
                 if (out.cut(peer) == com.ditchoom.sansio.Put.Full) break
                 sent++
             }
@@ -105,5 +108,35 @@ class ImpairedLinkTests {
     fun aLostDatagramNeverArrives() {
         val got = run(Impairment { index, _, _, _ -> if (index == 2) Fate.Lost else Fate.After(0) })
         assertEquals(listOf(0, 1, 3), got.map { it.first })
+    }
+
+    private fun shrunkWhileHeld(onTheWay: TooLargeOnTheWay): Pair<List<Pair<Int, Long>>, List<Refusal>> {
+        val net = VirtualDatagramNet(memory, latencyNanos = 10 * MS)
+        net.tooLargeOnTheWay = onTheWay
+        val sender = Sender(a, b, count = 1, size = 100)
+        val receiver = Receiver()
+        val senderLink = net.link(a)
+        val impaired = ImpairedLink(net, senderLink, memory, Impairment { _, _, _, _ -> Fate.After(5 * MS) })
+        val hostA = DatagramHost(sender, memory).also { it.add(a, impaired) }
+        val hostB = DatagramHost(receiver, memory).also { it.add(b, net.link(b)) }
+        // The route gets smaller than the held datagram while it is held.
+        net.run(listOf(hostA, hostB), impaired = listOf(impaired), beforeTurn = { if (impaired.sent == 1) senderLink.lowerMtu(50) }) { false }
+        return receiver.got to sender.refusals
+    }
+
+    @Test
+    fun aHeldDatagramThatNoLongerFitsIsABlackHoleByDefault() {
+        val (got, refusals) = shrunkWhileHeld(TooLargeOnTheWay.BlackHole)
+        assertEquals(emptyList(), got)
+        assertEquals(emptyList(), refusals)
+    }
+
+    @Test
+    fun aHeldDatagramThatNoLongerFitsCanBeToldToItsSender() {
+        val (got, refusals) = shrunkWhileHeld(TooLargeOnTheWay.Refuse)
+        assertEquals(emptyList(), got)
+        assertEquals(1, refusals.size)
+        assertEquals(b, refusals.single().peer)
+        assertEquals(50L, ((refusals.single().why) as DatagramRefusal.TooLarge.Over).limit.inWholeBytes)
     }
 }

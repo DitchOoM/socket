@@ -36,7 +36,13 @@ import com.ditchoom.sansio.Nanos
  * a host does not either).
  *
  * What it does to a datagram, and nothing more: [dropRule] loses it, a datagram over the link's [VirtualDatagramLink.mtu] is refused
- * as too large, one to an end no link holds is refused as [DatagramRefusal.NoRoute.Host]. Time moves only by [advanceTo].
+ * as too large when it is sent, one to an end no link holds is refused as [DatagramRefusal.NoRoute.Host]. Time moves only by [advanceTo].
+ *
+ * What it models of a route that gets smaller: the limit is checked when the sender's link takes the datagram (the local send
+ * refusal, as `EMSGSIZE`) and when a datagram that [ImpairedLink] was holding is let go (a router on the way: [tooLargeOnTheWay]
+ * says whether that is a black hole or an ICMP "too big" message). A datagram already handed on to a receiver's ring is NOT
+ * touched by a later [VirtualDatagramLink.lowerMtu] or [VirtualDatagramLink.changeRoute]: it has crossed the router. A route change
+ * affects what is sent after it only.
  */
 class VirtualDatagramNet(
     private val factory: BufferFactory,
@@ -58,6 +64,9 @@ class VirtualDatagramNet(
         private set
 
     var dropRule: DropRule = DropRule { _, _, _ -> false }
+
+    /** What a datagram held on the way meets when the route got smaller than it is: [TooLargeOnTheWay.BlackHole] (default) or a refusal. */
+    var tooLargeOnTheWay: TooLargeOnTheWay = TooLargeOnTheWay.BlackHole
 
     /** Datagrams the network took from a sender, lost ones included. */
     var takenCount: Int = 0
@@ -142,6 +151,15 @@ class VirtualDatagramNet(
         }
         return RecordOutcome.Sent
     }
+}
+
+/** What the network does with a datagram that is larger than the route's limit by the time it gets to the router. */
+enum class TooLargeOnTheWay {
+    /** It vanishes and nobody is told (a router that sends no ICMP, or a filtered one). The sender finds out by its own timer. */
+    BlackHole,
+
+    /** It vanishes and the sender's link reads a refusal for that peer ([DatagramRefusal.TooLarge.Over] with the route's limit): an ICMP "too big". */
+    Refuse,
 }
 
 /** One socket of a [VirtualDatagramNet]. */

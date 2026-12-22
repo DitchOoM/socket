@@ -63,6 +63,10 @@ fun interface Impairment {
  * another order than sending, and duplicates. Each datagram the host sends is held until its [Fate] says, then handed to the
  * virtual link at that time on the net's clock, so the virtual net's own loss rule, latency and route changes still apply.
  *
+ * What it models of a route that gets smaller: a held datagram is checked against the inner link's limit when it is let go, and one that
+ * is now too large is lost, either silently or with a refusal read by the sender's link, as [VirtualDatagramNet.tooLargeOnTheWay] says.
+ * Datagrams already inside the net are left alone.
+ *
  * The driver calls [release] before it turns the hosts and asks [nextRelease] for the next wake ([run] does both).
  */
 class ImpairedLink(
@@ -143,6 +147,13 @@ class ImpairedLink(
         if (due.isEmpty()) return
         held.removeAll(due.toSet())
         for (h in due) {
+            if (h.bytes.size > inner.mtu) {
+                when (net.tooLargeOnTheWay) {
+                    TooLargeOnTheWay.BlackHole -> Unit
+                    TooLargeOnTheWay.Refuse -> inner.refusePeer(h.to, DatagramRefusal.TooLarge.Over(inner.mtu.bytes))
+                }
+                continue
+            }
             val view = factory.wrap(h.bytes)
             outbox.put(h.to, h.from, view)
             val took =
