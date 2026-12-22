@@ -9,7 +9,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import java.lang.management.ManagementFactory
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -22,15 +22,13 @@ import kotlin.test.assertEquals
  */
 @OptIn(ExperimentalSansIoApi::class)
 class TransportPoolAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     private fun minBytesPerRound(round: () -> Unit): List<Long> {
         repeat(WARM_UP) { round() }
         val id = Thread.currentThread().id
         return List(ROUNDS) {
-            val before = threads.getThreadAllocatedBytes(id)
+            val before = AllocationWindows.allocatedBytes(id)
             round()
-            threads.getThreadAllocatedBytes(id) - before
+            AllocationWindows.allocatedBytes(id) - before
         }
     }
 

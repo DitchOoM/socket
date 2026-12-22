@@ -153,7 +153,15 @@ internal class NwConnectionRelease(
         }
         // A write that returned owes its bytes to the peer: a cancel before they are out drops them, so the deadline is the only way out besides a failure.
         if (!goodbye.owedBound.isInfinite()) {
-            armed(AppleDeadlineTimer.arm(goodbye.owedBound.inWholeNanoseconds) { cancel() })
+            // On the connection's own clock, like the drain's limit below, so a test that holds the clock decides when it passes.
+            val clock = goodbye.clock
+            val until = clock.now().after(goodbye.owedBound)
+            val sleeping =
+                timers.launch {
+                    clock.sleepUntil(until)
+                    cancel()
+                }
+            armed(DisposableHandle { sleeping.cancel() })
         }
         owed.invokeOnCompletion { sayGoodbye(owing) }
     }

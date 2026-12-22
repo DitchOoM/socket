@@ -19,8 +19,8 @@ import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import java.lang.management.ManagementFactory
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -95,10 +95,10 @@ class PlacementAllocationTests {
                         // The least of a few rounds: a class loaded or a method compiled once lands in one round, not all.
                         perEcho =
                             List(ROUNDS) {
-                                val before = threads.getThreadAllocatedBytes(loop)
+                                val before = AllocationWindows.allocatedBytes(loop)
                                 val readableBefore = server.loop.counts.readableWakes
                                 repeat(ECHOES / ROUNDS) { echo() }
-                                val bytes = threads.getThreadAllocatedBytes(loop) - before
+                                val bytes = AllocationWindows.allocatedBytes(loop) - before
                                 // The JDK selector boxes one descriptor per ready socket, in its own call, whatever places the handler.
                                 val boxed = BOXED_DESCRIPTOR_BYTES * (server.loop.counts.readableWakes - readableBefore)
                                 (bytes - loopGateOfThisStack(0L, boxed)).toDouble() / (ECHOES / ROUNDS)
@@ -149,10 +149,10 @@ class PlacementAllocationTests {
                         val loop = serverLoop()
                         perStream =
                             List(ROUNDS) {
-                                val before = threads.getThreadAllocatedBytes(loop)
+                                val before = AllocationWindows.allocatedBytes(loop)
                                 val readableBefore = server.loop.counts.readableWakes
                                 repeat(STREAMS / ROUNDS) { oneStream() }
-                                val bytes = threads.getThreadAllocatedBytes(loop) - before
+                                val bytes = AllocationWindows.allocatedBytes(loop) - before
                                 val boxed = BOXED_DESCRIPTOR_BYTES * (server.loop.counts.readableWakes - readableBefore)
                                 (bytes - loopGateOfThisStack(0L, boxed)).toDouble() / (STREAMS / ROUNDS)
                             }.min()
@@ -163,8 +163,6 @@ class PlacementAllocationTests {
         }
         return perStream
     }
-
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
     private fun serverLoop(): Long =
         Thread

@@ -19,6 +19,7 @@ import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CoroutineScope
@@ -45,7 +46,6 @@ import kotlin.test.assertTrue
  */
 @OptIn(com.ditchoom.io.ExperimentalIoApi::class)
 class GeneratedGetAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private val net = VirtualTransport(VirtualClock())
     private val http =
         ConnectionScope(
@@ -127,9 +127,9 @@ class GeneratedGetAllocationTest {
         repeat(WARM_UP * PER_ROUND) { once(call, response) }
         val id = Thread.currentThread().id
         return LongArray(ROUNDS) {
-            val start = threads.getThreadAllocatedBytes(id)
+            val start = AllocationWindows.allocatedBytes(id)
             repeat(PER_ROUND) { once(call, response) }
-            (threads.getThreadAllocatedBytes(id) - start) / PER_ROUND
+            (AllocationWindows.allocatedBytes(id) - start) / PER_ROUND
         }
     }
 
