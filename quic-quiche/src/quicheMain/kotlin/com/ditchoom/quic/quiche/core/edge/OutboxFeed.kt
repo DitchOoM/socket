@@ -44,7 +44,7 @@ internal class OutboxFeed(
      * what is left to arm when that wait's bound passes after bytes moved. One field written per drain; no timer is touched.
      */
     private var tookAt = 0L
-    private var progressed = false
+    private var progress = Progress.None
     private var leftToArm = 0L
     private var leftFor: OutboxSender = OutboxSender.Free
 
@@ -124,8 +124,8 @@ internal class OutboxFeed(
         letLeaseGo()
         if (now !== armedFor || now !is OutboxSender.Waiting) return
         // The peer let bytes through since this wait parked: it has what is left of its bound from the last of them, which the next run arms.
-        val left = if (progressed) now.bound.inWholeNanoseconds - (host.nowRaw() - tookAt) else 0L
-        progressed = false
+        val left = if (progress === Progress.Made) now.bound.inWholeNanoseconds - (host.nowRaw() - tookAt) else 0L
+        progress = Progress.None
         if (left > 0) {
             leftToArm = left
             leftFor = now
@@ -192,7 +192,7 @@ internal class OutboxFeed(
                     outbox.handed(code)
                     if (outbox.gate.now().let { it is OutboxSender.Waiting && it.bound.isFinite() }) {
                         tookAt = host.nowRaw()
-                        progressed = true
+                        progress = Progress.Made
                     }
                     if (last == WriteEnd.Finish && code == waiting) return finTaken(table)
                     if (code < waiting) return blocked(table)
@@ -233,3 +233,6 @@ internal class OutboxFeed(
         return Retry.Settled
     }
 }
+
+/** Whether quiche took bytes of a queue while a bounded wait was parked on it, since the wait's bound last passed. */
+private enum class Progress { None, Made }

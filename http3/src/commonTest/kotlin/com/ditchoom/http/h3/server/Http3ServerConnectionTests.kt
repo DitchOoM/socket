@@ -318,7 +318,7 @@ class Http3ServerConnectionTests {
             lateinit var scope: FakeQuicConnection
             coroutineScope {
                 scope = FakeQuicConnection(serverOutgoing(), incoming)
-                serverOver(this, scope, config, qpackCapacity, onRequest).serve()
+                serverOver(this, scope, config, qpackCapacity, onRequest = onRequest).serve()
             }
             assertions(scope)
         }
@@ -329,8 +329,10 @@ class Http3ServerConnectionTests {
         connection: FakeQuicConnection,
         config: TransportConfig,
         qpackCapacity: Long,
+        waits: Http3ServerOptions = Http3ServerOptions.Default,
         onRequest: suspend Http3ServerExchange.() -> Responded,
-    ): Http3ServerConnection = Http3ServerConnection(scope, QuicLink(connection, config), config, qpackCapacity.bytes, onRequest)
+    ): Http3ServerConnection =
+        Http3ServerConnection(scope, QuicLink(connection, config), config, qpackCapacity.bytes, onRequest, waits = waits)
 
     private suspend fun FakeQuicConnection.awaitCloseCode(): Long = withTimeout(5.seconds) { closeErrorCode.await() }
 
@@ -1097,6 +1099,60 @@ class Http3ServerConnectionTests {
                         "aborted=${scope.closeErrorCode.isCompleted}",
                 )
                 assertFalse(scope.closeErrorCode.isCompleted, "one stalled uni stream must not become a connection error")
+            } finally {
+                serverJob.cancelAndJoin()
+            }
+        }
+
+    /**
+     * The gap a request body may have is the server's own `contentWait`, not the transport's read policy (which has no limit by
+     * default): a client that sent its head and then nothing ends the handler's body read once the wait has passed, and not before.
+     */
+    @Test
+    fun aRequestBodyThatStallsEndsAtTheServersContentWait(): TestResult =
+        recordedTest {
+            val stalled = StalledStream(prefix = frameBytes(requestHeadersFrame())) // the head, then silence
+            val ended = CompletableDeferred<Boolean>()
+            val serverJob =
+                launch {
+                    coroutineScope {
+                        val scope =
+                            FakeQuicConnection(
+                                serverOutgoing(),
+                                listOf(clientControl(frameBytes(clientSettings())), peerStream(0, stalled)).asFlow(),
+                            )
+                        serverOver(
+                            this,
+                            scope,
+                            TransportConfig.Default.leaked(),
+                            qpackCapacity = 0,
+                            onRequest = {
+                                val ok =
+                                    try {
+                                        request.body.retainAll(64.MiB).fold({
+                                            it.use { held -> held.contiguous() }
+                                            true
+                                        }, { false })
+                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                        throw e
+                                    } catch (_: Throwable) {
+                                        // swallowed-cause-ok: a failed body read is the answer under test
+                                        false
+                                    }
+                                ended.complete(!ok)
+                                respond(h3Head(Status.Ok))
+                            },
+                            waits = Http3ServerOptions.Default.withContentWait(5.seconds),
+                        ).serve()
+                    }
+                }
+            try {
+                testScheduler.advanceTimeBy(4.seconds)
+                testScheduler.runCurrent()
+                assertFalse(ended.isCompleted, "inside the 5 s content wait the body read is still waiting")
+                testScheduler.advanceTimeBy(2.seconds)
+                testScheduler.runCurrent()
+                assertTrue(ended.isCompleted && ended.await(), "the body read ends with a failure once the content wait has passed")
             } finally {
                 serverJob.cancelAndJoin()
             }

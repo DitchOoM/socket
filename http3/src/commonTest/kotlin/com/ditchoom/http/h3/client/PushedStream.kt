@@ -25,6 +25,10 @@ internal class PushedStream :
     private val inbound = Channel<Outcome<ReadBuffer>>(Channel.UNLIMITED)
     val written = mutableListOf<Int>()
     var resetCode: Long? = null
+
+    /** The code of the client's STOP_SENDING, or null if it never stopped reading. */
+    var stopCode: Long? = null
+        private set
     var finished = false
         private set
 
@@ -72,6 +76,10 @@ internal class PushedStream :
             finished = true
             sendingOver.complete(Unit)
         }
+    }
+
+    override fun stopped(code: Long) {
+        stopCode = code
     }
 
     override fun finished() {
