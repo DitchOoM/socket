@@ -100,7 +100,10 @@ public value class Want private constructor(
          */
         public val More: Want = Want(0)
 
-        /** Offer me nothing until my next [Machine.onFlush] has run. Only for waits that library code ends. */
+        /**
+         * Offer me nothing until my next [Machine.onFlush] has run. Only for waits that library code ends. A hold that flush did not
+         * relieve (the outlet is full) is offered again after the next event or the machine's own deadline, not in a loop.
+         */
         public val Hold: Want = Want(TAG_HOLD shl TAG_SHIFT)
 
         /**

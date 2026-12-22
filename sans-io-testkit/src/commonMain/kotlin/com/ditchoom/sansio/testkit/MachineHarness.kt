@@ -42,6 +42,10 @@ import com.ditchoom.sansio.testkit.conformance.WorkMeter
  * - A [feed] is one turn: the bytes are appended, offered as the last [Want] allows, then [Machine.onFlush] runs.
  *   `Want.More` waits for new bytes; `Want.atLeast(n)` for `n` unread; `Want.Hold` for the next `onFlush`;
  *   `Want.stop(code)` ends input (later bytes are discarded and counted). A mark is offered once, at its position.
+ * - `Want.Hold`: after the flush that follows it the held bytes are offered again. A hold that this flush could not relieve (nothing was
+ *   read, nothing was written, and the outlet is closed, [room] is zero or output is not yet taken) is not offered again in a loop, as the
+ *   real lane does not: it waits for the next event ([feed], [room], [flush], a due [advance]) or the machine's own deadline, and reading
+ *   stays held. With room available and no progress it is still [ContractRule.Spin].
  * - `Next.Reoffer`: what is unread is offered again at once, as though it had just arrived, and `onFlush` runs again
  *   whether or not anything was offered. Answering `Next.Reoffer` to that flush when the re-offer read no byte and was
  *   handed no mark is [ContractRule.Spin].
