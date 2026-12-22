@@ -115,14 +115,30 @@ interface DatagramOutlet {
         mark: Ecn = Ecn.NotEct,
     ): Put
 
-    /** The most payload a datagram to [to] from [from] carries now: the link's [DatagramLink.maxPayload], held to the slot size. */
+    /**
+     * The most payload a datagram to [to] from [from] carries now: the link's [DatagramLink.maxPayload], held to the slot size.
+     * **The answer can drop between two flushes**, and a datagram already cut to the larger size is then refused (told through
+     * [DatagramMachine.onPeerRefused] as a too-large refusal) and not sent: a machine reads this at every flush it sizes a datagram
+     * by, and re-segments what a refusal named, never repeating the size that was refused.
+     */
     fun maxPayload(
         to: PeerKey,
         from: PeerKey,
     ): PayloadLimit
 
-    /** The route epoch of the link behind [from]: when it changes, what [maxPayload] learned starts again. */
+    /**
+     * The route epoch of the link behind [from]: when it changes, what [maxPayload] learned starts again. It moves when the link's
+     * own route does ([DatagramLink.pathEpoch]) and when the machine says so with [routeChanged].
+     */
     fun pathEpoch(from: PeerKey): PathEpoch
+
+    /**
+     * Says that the machine moved the route under the peers of the end [from] itself, as a layer that selects one does (an ICE
+     * nomination, a relay taking over): the next [pathEpoch] reading is a new epoch, so every layer above that learned a limit or
+     * a round trip over the old route starts again. The link cannot know this; a link whose own route changed needs no call.
+     * Nothing happens when [from] is not one of the host's local ends.
+     */
+    fun routeChanged(from: PeerKey)
 }
 
 /** When a [DatagramMachine] wants its next call after a flush: only on news, or at a time. */

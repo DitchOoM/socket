@@ -91,6 +91,9 @@ class DatagramHost(
     ) {
         var lost = false
         var truncatedSeen = 0L
+
+        // Route changes the machine reported itself ([DatagramOutlet.routeChanged]), added to the link's own epoch.
+        var routeMoves = 0
     }
 
     private val hosted = ArrayList<Hosted>()
@@ -531,7 +534,14 @@ class DatagramHost(
             return entry.outbox.maxPayload(to, from)
         }
 
-        override fun pathEpoch(from: PeerKey): PathEpoch = route(from)?.link?.pathEpoch ?: PathEpoch.First
+        override fun pathEpoch(from: PeerKey): PathEpoch {
+            val entry = route(from) ?: return PathEpoch.First
+            return entry.link.pathEpoch.advancedBy(entry.routeMoves)
+        }
+
+        override fun routeChanged(from: PeerKey) {
+            route(from)?.let { it.routeMoves++ }
+        }
 
         fun free() = none.freeNativeMemory()
     }

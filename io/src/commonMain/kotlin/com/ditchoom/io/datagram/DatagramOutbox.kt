@@ -173,7 +173,13 @@ class DatagramOutbox(
         }, unknown = { PayloadLimit.of(slotBytes) })
     }
 
-    override fun pathEpoch(from: PeerKey): PathEpoch = link.pathEpoch
+    private var routeMoves = 0
+
+    override fun pathEpoch(from: PeerKey): PathEpoch = link.pathEpoch.advancedBy(routeMoves)
+
+    override fun routeChanged(from: PeerKey) {
+        routeMoves++
+    }
 
     /** Frees the block. The outbox is not used afterwards. */
     fun free() = memory.freeNativeMemory()
