@@ -86,7 +86,13 @@ public class HttpOrigin internal constructor(
     /** This client with [interceptor] outside every interceptor it has: `http.intercept(a).intercept(b)` runs `b` first. */
     public fun intercept(interceptor: Interceptor): HttpOrigin = HttpOrigin(caller.within(interceptor), origin)
 
-    /** This client with [step] editing every request's fields after the method's own, with no coroutine and no allocation. */
+    /**
+     * This client with [step] adding to every request's fields after the method's own, with no coroutine and no allocation. It is asked once
+     * for each attempt: an interceptor that runs its attempt again ([intercept]) sends what [step] says then, a refreshed token for example.
+     *
+     * A field that cannot be sent (a value with a line end, a field the connection writes itself, such as `Content-Length`) is not thrown: the
+     * call is `NotSent` with [com.ditchoom.http.FieldNotAllowed].
+     */
     public fun step(step: Step<FieldsWriter>): HttpOrigin = HttpOrigin(caller.after(step), origin)
 
     /** Begins a call of [route]: a pooled exchange the generated method fills, then [Exchange.receive]s. */
@@ -313,8 +319,10 @@ public class FieldReserved(
 private val reserved =
     arrayOf(FieldNames.Host, FieldNames.ContentLength, FieldNames.TransferEncoding, FieldNames.Connection, FieldNames.KeepAlive)
 
+internal fun isReserved(name: FieldName): Boolean = reserved.any { it.text.equals(name.text, ignoreCase = true) }
+
 internal fun checkNotReserved(name: FieldName) {
-    for (r in reserved) if (r.text.equals(name.text, ignoreCase = true)) throw FieldReserved(name)
+    if (isReserved(name)) throw FieldReserved(name)
 }
 
 /** Whether [name] is `Idempotency-Key`, which makes a call replay-safe. */
