@@ -158,6 +158,10 @@ def main():
         base = git("merge-base", a.base, head).strip()
         changed = [l for l in git("diff", "--name-only", "--no-renames", base, head).splitlines() if l]
         lincheck_mentioned = set()
+    if not changed:
+        sys.stderr.write("gate-tasks: empty diff between %s and %s: wrong base, or nothing committed? Naming no task would prove nothing.\n"
+                         % (a.base, a.head))
+        return 3
     dirs, edges, tasks = parse(load_graph(head, a.graph))
     if not dirs:
         sys.stderr.write("gate-tasks: the module graph is empty; run the full gate\n")
@@ -257,7 +261,14 @@ def main():
     if not a.linux:
         out.extend(t for t in native_tasks if t not in out)
     if not out:
-        sys.stderr.write("gate-tasks: no Gradle task is affected by this diff (documentation, scripts or workflows only)\n")
+        if not changed_modules and not everything:
+            sys.stderr.write("gate-tasks: no Gradle task is affected by this diff (documentation, scripts or workflows only)\n")
+        elif skipped and not (affected - set(skipped)):
+            pass  # the benchmarks and samples line above says why; the final gate covers them
+        else:
+            sys.stderr.write("gate-tasks: this diff selects no task although it changes code or build files (%s); the module graph "
+                             "or the base is wrong. Run the full gate.\n" % (everything or ", ".join(sorted(changed_modules))))
+            return 3
     print(" ".join(out))
     return 0
 

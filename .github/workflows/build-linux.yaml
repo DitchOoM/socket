@@ -1218,7 +1218,7 @@ jobs:
         id: compile_checks
         timeout-minutes: 45
         run: >-
-          .github/scripts/gradle-retry.sh testClasses linuxX64TestBinaries
+          .github/scripts/gradle-retry.sh testClasses
           :benchmark-android:compileReleaseAndroidTestKotlin :benchmark-android-app:compileReleaseKotlin
           --no-configuration-cache ${{ inputs.gradle-args }}
 
@@ -1357,34 +1357,34 @@ jobs:
           #
           # Through gradle-retry.sh: a transient repository answer (Central 429/5xx/403) re-runs the
           # build instead of failing it; anything else fails on the first attempt.
-          .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest :tcp:jvmAllocationC1Test :tcp:jvmAllocationNarrowCacheTest :jsTest :tcp:jsTest :js-check-esm:runCheck :js-check-cjs:runCheck :wasmJsNodeTest :tcp:wasmJsNodeTest :linuxX64Test :tcp:linuxX64Test :testDebugUnitTest :tcp:testDebugUnitTest :ktlintCheck :tcp:ktlintCheck \
-            :network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:linuxX64Test :network-monitor:ktlintCheck \
+          .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest :tcp:jvmAllocationC1Test :tcp:jvmAllocationNarrowCacheTest :jsTest :tcp:jsTest :js-check-esm:runCheck :js-check-cjs:runCheck :wasmJsNodeTest :tcp:wasmJsNodeTest :testDebugUnitTest :tcp:testDebugUnitTest :ktlintCheck :tcp:ktlintCheck \
+            :network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:ktlintCheck \
             :network-monitor:netnsJvmProbeClasspath \
             :quic-quiche:testDebugUnitTest :quic-quiche:jsNodeTest :quic-quiche:wasmJsNodeTest \
             :quic-quiche:jvmProcessResources :quic-quiche:ktlintCheck \
-            :trace:jvmTest :trace:testDebugUnitTest :trace:jsNodeTest :trace:wasmJsNodeTest :trace:linuxX64Test :trace:ktlintCheck :transport-network:jvmTest :transport-network:testDebugUnitTest :transport-network:jsNodeTest :transport-network:wasmJsNodeTest :transport-network:linuxX64Test :transport-network:ktlintCheck \
-            :testkit:jvmTest :testkit:testDebugUnitTest :testkit:jsNodeTest :testkit:wasmJsNodeTest :testkit:linuxX64Test :testkit:ktlintCheck \
-            :testsuite:jvmTest :testsuite:mainThreadSafetyTest :testsuite:testDebugUnitTest :testsuite:linuxX64Test :testsuite:ktlintCheck \
-            :http3:jvmTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:linuxX64Test \
+            :trace:jvmTest :trace:testDebugUnitTest :trace:jsNodeTest :trace:wasmJsNodeTest :trace:ktlintCheck :transport-network:jvmTest :transport-network:testDebugUnitTest :transport-network:jsNodeTest :transport-network:wasmJsNodeTest :transport-network:ktlintCheck \
+            :testkit:jvmTest :testkit:testDebugUnitTest :testkit:jsNodeTest :testkit:wasmJsNodeTest :testkit:ktlintCheck \
+            :testsuite:jvmTest :testsuite:mainThreadSafetyTest :testsuite:testDebugUnitTest :testsuite:ktlintCheck \
+            :http3:jvmTest :http3:jsNodeTest :http3:wasmJsNodeTest \
             :http3:testDebugUnitTest :http3:ktlintCheck \
-            :webtransport:jvmTest :webtransport:testDebugUnitTest :webtransport:jsNodeTest :webtransport:wasmJsNodeTest :webtransport:linuxX64Test :webtransport:ktlintCheck \
+            :webtransport:jvmTest :webtransport:testDebugUnitTest :webtransport:jsNodeTest :webtransport:wasmJsNodeTest :webtransport:ktlintCheck \
             :webtransport-testkit:jvmTest :webtransport-testkit:ktlintCheck \
-            :tcp-testkit:jvmTest :tcp-testkit:ktlintCheck :http1-testkit:jvmTest :http1-testkit:ktlintCheck :http-testkit:jvmTest :http-testkit:jsNodeTest :http-testkit:linuxX64Test :http-testkit:ktlintCheck :http-tunnel:jvmTest :http-tunnel:jsNodeTest :http-tunnel:linuxX64Test :http-tunnel:ktlintCheck :http-tunnel-testkit:ktlintCheck \
-            :io:jvmTest :io:jvmAllocationC1Test :io:testDebugUnitTest :io:jsNodeTest :io:wasmJsNodeTest :io:linuxX64Test :io:ktlintCheck \
-            :io-loop:jvmTest :io-loop:testDebugUnitTest :io-loop:linuxX64Test :io-loop:ktlintCheck \
-            :udp:jvmTest :udp:testDebugUnitTest :udp:jsNodeTest :udp:wasmJsNodeTest :udp:linuxX64Test :udp:ktlintCheck \
+            :tcp-testkit:jvmTest :tcp-testkit:ktlintCheck :http1-testkit:jvmTest :http1-testkit:ktlintCheck :http-testkit:jvmTest :http-testkit:jsNodeTest :http-testkit:ktlintCheck :http-tunnel:jvmTest :http-tunnel:jsNodeTest :http-tunnel:ktlintCheck :http-tunnel-testkit:ktlintCheck \
+            :io:jvmTest :io:jvmAllocationC1Test :io:testDebugUnitTest :io:jsNodeTest :io:wasmJsNodeTest :io:ktlintCheck \
+            :io-loop:jvmTest :io-loop:testDebugUnitTest :io-loop:ktlintCheck \
+            :udp:jvmTest :udp:testDebugUnitTest :udp:jsNodeTest :udp:wasmJsNodeTest :udp:ktlintCheck \
             :udp-natives:jvmTest :udp-natives:testDebugUnitTest :udp-natives:ktlintCheck :udp-natives:verifyRuntimeGraph \
-            :outcome:jvmTest :outcome:jvmAllocationC1Test :outcome:testDebugUnitTest :outcome:jsNodeTest :outcome:wasmJsNodeTest :outcome:linuxX64Test :outcome:ktlintCheck :outcome:verifyRuntimeGraph :outcome:pinReturnValueChecker \
-            :sans-io:jvmTest :sans-io:testDebugUnitTest :sans-io:jsNodeTest :sans-io:wasmJsNodeTest :sans-io:linuxX64Test :sans-io:ktlintCheck :sans-io:verifyNoCoroutines \
-            :sans-io-testkit:jvmTest :sans-io-testkit:testDebugUnitTest :sans-io-testkit:jsNodeTest :sans-io-testkit:wasmJsNodeTest :sans-io-testkit:linuxX64Test :sans-io-testkit:ktlintCheck \
-            :sans-io-call:jvmTest :sans-io-call:jvmAllocationC1Test :sans-io-call:testDebugUnitTest :sans-io-call:jsNodeTest :sans-io-call:wasmJsNodeTest :sans-io-call:linuxX64Test :sans-io-call:ktlintCheck \
-            :http-core:jvmTest :http-core:testDebugUnitTest :http-core:jsNodeTest :http-core:wasmJsNodeTest :http-core:linuxX64Test :http-core:ktlintCheck \
-            :http1:jvmTest :http1:testDebugUnitTest :http1:jsNodeTest :http1:wasmJsNodeTest :http1:linuxX64Test :http1:ktlintCheck \
-            :http:jvmTest :http:testDebugUnitTest :http:jsNodeTest :http:wasmJsNodeTest :http:linuxX64Test :http:ktlintCheck \
-            :http-json:jvmTest :http-json:jvmAllocationC1Test :http-json:testDebugUnitTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http-json:linuxX64Test :http-json:ktlintCheck \
+            :outcome:jvmTest :outcome:jvmAllocationC1Test :outcome:testDebugUnitTest :outcome:jsNodeTest :outcome:wasmJsNodeTest :outcome:ktlintCheck :outcome:verifyRuntimeGraph :outcome:pinReturnValueChecker \
+            :sans-io:jvmTest :sans-io:testDebugUnitTest :sans-io:jsNodeTest :sans-io:wasmJsNodeTest :sans-io:ktlintCheck :sans-io:verifyNoCoroutines \
+            :sans-io-testkit:jvmTest :sans-io-testkit:testDebugUnitTest :sans-io-testkit:jsNodeTest :sans-io-testkit:wasmJsNodeTest :sans-io-testkit:ktlintCheck \
+            :sans-io-call:jvmTest :sans-io-call:jvmAllocationC1Test :sans-io-call:testDebugUnitTest :sans-io-call:jsNodeTest :sans-io-call:wasmJsNodeTest :sans-io-call:ktlintCheck \
+            :http-core:jvmTest :http-core:testDebugUnitTest :http-core:jsNodeTest :http-core:wasmJsNodeTest :http-core:ktlintCheck \
+            :http1:jvmTest :http1:testDebugUnitTest :http1:jsNodeTest :http1:wasmJsNodeTest :http1:ktlintCheck \
+            :http:jvmTest :http:testDebugUnitTest :http:jsNodeTest :http:wasmJsNodeTest :http:ktlintCheck \
+            :http-json:jvmTest :http-json:jvmAllocationC1Test :http-json:testDebugUnitTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http-json:ktlintCheck \
             :http-ksp:test :http-ksp:ktlintCheck \
-            :http2:jvmTest :http2:jvmAllocationC1Test :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :http2:linuxX64Test :http2:ktlintCheck \
-            :http3:jvmTest :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:linuxX64Test :http3:ktlintCheck \
+            :http2:jvmTest :http2:jvmAllocationC1Test :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :http2:ktlintCheck \
+            :http3:jvmTest :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:ktlintCheck \
             :address:wasmJsNodeTest :file:wasmJsNodeTest :io-testkit:wasmJsNodeTest :http2-testkit:wasmJsNodeTest :quic:wasmJsNodeTest \
             :tcp-testkit:wasmJsNodeTest \
             :docs-samples:checkDocSamples :docs-samples:ktlintCheck \
@@ -1478,36 +1478,6 @@ jobs:
             :io:jvmTest --tests '*DescriptorErrnoByTableTests' \
             -x :tcp:jvmAllocationTest -x :tcp-natives:jvmAllocationTest -x :io:jvmAllocationTest \
             -PlinuxTargets=false --continue --no-configuration-cache ${{ inputs.gradle-args }}
-
-      # Exercise the REAL Linux route-resolution paths against controlled network namespaces — the
-      # integration paths unit tests cannot reach (netlink always answers on a normal host, so the
-      # fallback tier never runs and the route table is whatever the host has). Two implementations run
-      # in each namespace: the native LinuxNetworkMonitor (netlink RTM_GETROUTE, the /proc/net/{route,
-      # ipv6_route} fallbacks, the getifaddrs scan, /sys link-kind classification) via the .kexe, and the
-      # desktop-JVM :network-monitor resolvers (commonJvmMain JvmNetworkId + jvm21 FFM NetlinkNetworkMonitor)
-      # via NetnsJvmProbe. Rootless via `unshare -rnm`; :network-monitor:linuxX64Test above linked the
-      # .kexe and :network-monitor:netnsJvmProbeClasspath dumped the JVM classpath + JDK21 launcher the
-      # harness reads. The binary is :network-monitor's, not the root project's: issue #269 moved
-      # LinuxNetworkMonitor and listNetworkInterfaces() there together.
-      # (Both netns steps therefore MUST stay in this job — they read a build output of the gradle
-      # call above, and nothing uploads that .kexe.)
-      - name: NetworkMonitor route resolution — netns integration (Linux)
-        if: ${{ !cancelled() && steps.checks.outcome != 'skipped' && hashFiles('network-monitor/build/bin/linuxX64/debugTest/test.kexe') != '' }}
-        run: |
-          chmod +x test-harness/netns/run-netns-tests.sh
-          ./test-harness/netns/run-netns-tests.sh \
-            network-monitor/build/bin/linuxX64/debugTest/test.kexe
-
-      # The one NetworkKind branch the rootless route harness can't reach: Wi-Fi (classifyLinkKind keys it
-      # on a /sys phy80211 entry that dummy/tun devices never have). Load mac80211_hwsim to get a real
-      # wlan and assert it classifies as Wifi. Privileged (kernel module) + best-effort: skips (exit 0) if
-      # the module isn't available on the runner — the Wi-Fi branch is also covered by unit tests.
-      - name: Wi-Fi link-kind classification — mac80211_hwsim (Linux, best-effort)
-        if: ${{ !cancelled() && steps.checks.outcome != 'skipped' }}
-        run: |
-          chmod +x test-harness/netns/run-wifi-classify.sh
-          ./test-harness/netns/run-wifi-classify.sh \
-            network-monitor/build/bin/linuxX64/debugTest/test.kexe
 
       - name: Stop HTTP/3 QPACK interop server
         if: always()
@@ -1739,6 +1709,251 @@ jobs:
   # When the check fails, the job regenerates the dumps (updateKotlinAbi) and uploads them as the
   # `abi-dumps-linux` artifact, still failing. After an INTENTIONAL ABI change, download it and
   # commit its api/linux/ files: that is how the Linux dumps are produced, on the host that owns them.
+
+  linux-native-tests:
+    name: "Linux native tests (K/N)"
+    needs: natives
+    if: ${{ !inputs.natives-only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      ORG_GRADLE_PROJECT_quicCrashDiag: "1"
+      RUST_BACKTRACE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # JDK 25 runs Gradle and the jvmTest suites (the build's default launcher). jvm-jdk21 keeps the 21
+      # launcher covered and quiche-jvm's JDK 17 leg the JNI base.
+      - uses: ./.github/actions/linux-quiche-env
+
+      # This job is the single Linux writer of the PR-scoped build cache (.github/actions/pr-build-cache,
+      # pull_request runs only). Main's gradle-linux entry has build-cache-1 pruned out
+      # (gradle-cache-prune) and the PR changes task keys anyway, so without this every run compiled
+      # cold (968 tasks, 104 from cache).
+      - name: Restore the PR's Gradle build cache
+        id: pr_bc
+        uses: ./.github/actions/pr-build-cache
+        with:
+          mode: restore
+          os: linux
+          lane: linux-checks
+
+      # Harness-backed tests use the in-repo Docker stack (`docker compose up`
+      # is wired via Gradle's harnessUp/harnessDown tasks). The TLS server
+      # certs are generated by this script; we inject the harness root CA into
+      # both the OS trust store (BoringSSL/K-N read /etc/ssl/certs) and the JVM
+      # keystore (JSSE reads $JAVA_HOME/lib/security/cacerts) so tlsDefault()
+      # accepts the harness cert chain.
+      - name: Generate harness TLS certs
+        run: bash test-harness/tls/gen-certs.sh
+
+      - name: Trust harness CA (Linux)
+        run: |
+          sudo cp test-harness/tls/certs/ca.crt /usr/local/share/ca-certificates/harness-root.crt
+          sudo update-ca-certificates
+
+      # $JAVA_HOME (25) runs Gradle and the tests, and JSSE reads the trust store of the JVM it runs in.
+      - name: Trust harness CA in JVM keystore (Linux)
+        run: |
+          sudo keytool -delete -alias harness-root \
+              -keystore "$JAVA_HOME/lib/security/cacerts" \
+              -storepass changeit >/dev/null 2>&1 || true  # absent on a fresh runner; keytool says so on stdout
+          sudo keytool -importcert -trustcacerts \
+              -file test-harness/tls/certs/ca.crt \
+              -alias harness-root \
+              -keystore "$JAVA_HOME/lib/security/cacerts" \
+              -storepass changeit -noprompt
+
+      # NOTE: :jsTest above is the ROOT project's JS suite. :quic-quiche:jsNodeTest
+      # is a SEPARATE task (the quic module's common QUIC suite + JS gap
+      # tests, running on Node) that was never wired in — so Node QUIC went
+      # entirely unvalidated in CI (#74 Task 2). It needs no native quiche (the
+      # JS impls are documented placeholders that throw), so it just rides the
+      # Node already on this runner. wasmJsNodeTest is now wired alongside
+      # jsNodeTest (same Node runtime, no raw UDP needed — the JS/Wasm QUIC impls
+      # are documented placeholders): the wasmJs target shipped real common tests
+      # that had NEVER run in CI on any module. Validated green locally (root +
+      # quic + http3). Browser (jsBrowserTest/wasmJsBrowserTest)
+      # still stays out — it needs a headless Chrome the Linux runner lacks.
+      # :http3 is a pure-Kotlin HTTP/3 layer on :quic-quiche (its frames and QPACK are :http3). Its deterministic
+      # connection suite + the in-process loopback run on jvm, jsNode, and linuxX64
+      # (the live interop GET self-skips when the endpoint is unreachable). Wiring these
+      # here keeps the published http3 artifact gatekept by CI — otherwise the module
+      # would publish (root publishToMavenLocal includes it) but go entirely unvalidated,
+      # the same gap #74/#76 fixed for quic's JS suite.
+      # Start the third-party HTTP/3 + WebTransport server (aioquic + lsqpack, built from
+      # http3/docker-interop) so the foreign-stack interop tests bundled in :http3:jvmTest
+      # below — Http3DockerInteropTests (QPACK eviction) — actually RUN instead of self-skipping on
+      # an unreachable 127.0.0.1:4433. These are our
+      # ONLY checks against a foreign stack: the in-process loopback round-trips our client through our
+      # OWN server, so a bug symmetric across both halves would hide. `start` is detached and blocks
+      # until the server logs it is serving, so the tests have a provably-up peer. A build/start failure
+      # fails the job on purpose — the alternative (silently skipping) is exactly the gap this closes.
+      - name: Start HTTP/3 + WebTransport interop server (aioquic)
+        run: http3/docker-interop/run-server.sh start
+
+      # Start the ls-qpack (pylsqpack) DIFFERENTIAL oracle on 127.0.0.1:4434 so
+      # QpackDifferentialInteropTests (bundled in :http3:jvmTest below) RUNS
+      # instead of self-skipping. It cross-checks our hand-rolled QPACK encoder
+      # against an independent implementation — our only differential QPACK check
+      # (the in-process round-trip would hide a bug symmetric across our own
+      # encode+decode). `start` is detached and blocks until the oracle logs ready,
+      # so the test has a provably-up peer; a build/start failure fails the job on
+      # purpose, same as the aioquic server above (a silent skip is the gap this
+      # closes). Validated live previously vs pylsqpack 0.3.24 (1200 round-trips).
+      - name: Start QPACK differential oracle (ls-qpack)
+        run: http3/qpack-diff/run-qpack-diff.sh start
+
+      # HANG DIAGNOSTIC (temporary): a progress-watchdog wraps the gradle run. If gradle
+      # emits no new output for 7 min the build is deadlocked (the failure mode seen on
+      # PR #246: harness up, all tests start, then ~46 min of silence until the 60-min job
+      # cap — 5 JVM workers + a native test.kexe orphaned). The watchdog dumps every JVM
+      # test worker (jstack -l, with lock info) AND every native debugTest/test.kexe
+      # (gdb thread apply all bt), then kills the build so the step FAILS FAST with the
+      # exact deadlocked stacks in the log instead of an opaque timeout. The full dump is
+      # also uploaded as an artifact by the step below. The dump is a foldable log group and
+      # the step's last words name the hung test(s) — a ::error:: annotation and a step-summary
+      # section — because the kill makes Gradle sign off with "build daemon disappeared
+      # unexpectedly", which reads as runner OOM unless someone scrolls up (#492).
+      #
+      # -PquicEchoAllArches=true stays on this invocation: harnessUp dependsOn quicEchoJar, so the
+      # quic-echo container this job's harness serves is built INSIDE this gradle call with both
+      # linux arches staged, exactly as when the explicit `Build multi-arch quic-echo fat jar` step
+      # ran first in the monolith. That step now lives in `link`, which is where the uploaded
+      # quic-echo-docker-context comes from.
+      # What the kernel is willing to give io_uring on this runner, printed BEFORE the tests so a
+      # ring-setup failure (#561: `io_uring_setup` -> ENOMEM, twice, on unrelated PRs) can be read
+      # against the budget it ran under instead of a guess. The failure message itself now carries
+      # the same facts from inside the process (IoUringManager.diagnosticSnapshot), plus the ring
+      # ledger; this is the outside view, and it is here on green runs too so a drift in the runner
+      # image shows up as a diff between runs rather than as a mystery.
+      - name: io_uring environment (kernel, memlock, memory)
+        run: |
+          echo "kernel: $(uname -r)"
+          echo "ulimit -l (memlock, KiB): $(ulimit -l)   ulimit -n (fds): $(ulimit -n)"
+          echo "io_uring_disabled: $(cat /proc/sys/kernel/io_uring_disabled 2>/dev/null || echo 'absent (kernel < 6.6)')"
+          grep -E '^(MemTotal|MemAvailable|Mlocked|Committed_AS)' /proc/meminfo || true
+          echo "nproc: $(nproc)"
+
+      # Native test binaries run through .github/scripts/native-test-launcher.sh (root build.gradle.kts), which records each one's
+      # exit status, signal and cgroup oom_kill under build/test-results/native-exit/; the cores are routed and gdb is ready so a
+      # death by signal also leaves backtraces.
+      - uses: ./.github/actions/linux-native-crash
+        with:
+          mode: start
+
+      # What `checks-tests` linked and ran in its own step before: compile, link and run every Linux native test binary of the
+      # modules the Linux checks cover, in a job of its own, so the JVM, JS and Android tests of `checks-tests` start about the
+      # time this job's compile and link take earlier. The same tasks, so the same tests.
+      # A new module with Linux tests must not be forgotten: every linuxX64Test the build declares is run by this job or named, with a
+      # reason, in .github/linux-native-elsewhere.txt (quic-quiche runs as a binary against the harness; two kits have no tests).
+      - name: Every linuxX64Test the build knows is run here or listed as run elsewhere
+        run: |
+          .github/scripts/gradle-retry.sh linuxX64Test -m --no-configuration-cache --console=plain ${{ inputs.gradle-args }} | tee /tmp/linux-x64-test-tasks.txt
+          python3 -I .github/scripts/linux-native-coverage.py /tmp/linux-x64-test-tasks.txt .github/workflows/build-linux.yaml .github/linux-native-elsewhere.txt
+
+      - name: Compile, link and run the Linux native tests
+        id: checks
+        timeout-minutes: 60
+        env:
+          SOCKET_REQUIRE_ALL_TESTS: "1"
+        run: |
+          command -v gdb >/dev/null 2>&1 || sudo apt-get install -y gdb >/dev/null 2>&1 || true
+          .github/scripts/gradle-retry.sh linuxX64TestBinaries \
+            :linuxX64Test :tcp:linuxX64Test :network-monitor:linuxX64Test :trace:linuxX64Test :transport-network:linuxX64Test :testkit:linuxX64Test :testsuite:linuxX64Test :http3:linuxX64Test :webtransport:linuxX64Test :http-testkit:linuxX64Test :http-tunnel:linuxX64Test :io:linuxX64Test :io-loop:linuxX64Test :udp:linuxX64Test :outcome:linuxX64Test :sans-io:linuxX64Test :sans-io-testkit:linuxX64Test :sans-io-call:linuxX64Test :http-core:linuxX64Test :http1:linuxX64Test :http:linuxX64Test :http-json:linuxX64Test :http2:linuxX64Test :network-monitor:netnsJvmProbeClasspath :address:linuxX64Test :file:linuxX64Test :quic:linuxX64Test :io-testkit:linuxX64Test :io-loop-testkit:linuxX64Test :tcp-testkit:linuxX64Test :webtransport-testkit:linuxX64Test :http2-testkit:linuxX64Test :benchmark-native:linuxX64Test \
+            --continue --no-configuration-cache ${{ inputs.gradle-args }}
+
+      # Exercise the REAL Linux route-resolution paths against controlled network namespaces — the
+      # integration paths unit tests cannot reach (netlink always answers on a normal host, so the
+      # fallback tier never runs and the route table is whatever the host has). Two implementations run
+      # in each namespace: the native LinuxNetworkMonitor (netlink RTM_GETROUTE, the /proc/net/{route,
+      # ipv6_route} fallbacks, the getifaddrs scan, /sys link-kind classification) via the .kexe, and the
+      # desktop-JVM :network-monitor resolvers (commonJvmMain JvmNetworkId + jvm21 FFM NetlinkNetworkMonitor)
+      # via NetnsJvmProbe. Rootless via `unshare -rnm`; :network-monitor:linuxX64Test above linked the
+      # .kexe and :network-monitor:netnsJvmProbeClasspath dumped the JVM classpath + JDK21 launcher the
+      # harness reads. The binary is :network-monitor's, not the root project's: issue #269 moved
+      # LinuxNetworkMonitor and listNetworkInterfaces() there together.
+      # (Both netns steps therefore MUST stay in this job — they read a build output of the gradle
+      # call above, and nothing uploads that .kexe.)
+      - name: NetworkMonitor route resolution — netns integration (Linux)
+        if: ${{ !cancelled() && steps.checks.outcome != 'skipped' && hashFiles('network-monitor/build/bin/linuxX64/debugTest/test.kexe') != '' }}
+        run: |
+          chmod +x test-harness/netns/run-netns-tests.sh
+          ./test-harness/netns/run-netns-tests.sh \
+            network-monitor/build/bin/linuxX64/debugTest/test.kexe
+
+      # The one NetworkKind branch the rootless route harness can't reach: Wi-Fi (classifyLinkKind keys it
+      # on a /sys phy80211 entry that dummy/tun devices never have). Load mac80211_hwsim to get a real
+      # wlan and assert it classifies as Wifi. Privileged (kernel module) + best-effort: skips (exit 0) if
+      # the module isn't available on the runner — the Wi-Fi branch is also covered by unit tests.
+      - name: Wi-Fi link-kind classification — mac80211_hwsim (Linux, best-effort)
+        if: ${{ !cancelled() && steps.checks.outcome != 'skipped' }}
+        run: |
+          chmod +x test-harness/netns/run-wifi-classify.sh
+          ./test-harness/netns/run-wifi-classify.sh \
+            network-monitor/build/bin/linuxX64/debugTest/test.kexe
+
+      - name: Stop HTTP/3 QPACK interop server
+        if: always()
+        run: http3/docker-interop/run-server.sh stop
+
+      - name: Stop QPACK differential oracle
+        if: always()
+        run: http3/qpack-diff/run-qpack-diff.sh stop
+
+      - name: Evidence gap check (a failed test must leave a bundle)
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/evidence-gap
+
+      - name: Native crash evidence (on failure)
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true
+        uses: ./.github/actions/linux-native-crash
+        with:
+          mode: collect
+          artifact-name: native-crash-linux-native-tests
+
+      # Inventory whatever this lane skipped. Reports only — the gate is SOCKET_REQUIRE_ALL_TESTS=1,
+      # which goes on once a lane's inventory reads clean.
+      - uses: ./.github/actions/skip-inventory
+        if: ${{ !cancelled() }}
+
+      # Test reports on failure — surfaces the full assertion message + stack
+      # trace that gradle's brief CI log otherwise truncates to
+      # `AssertionError at Assert.java:89`. Indispensable for diagnosing the
+      # next harness flake without having to push a re-run with debug prints.
+      # Also collect JVM fatal-error logs from a native crash (SIGABRT/SIGSEGV in quiche/JNI/FFM):
+      # the test process writes hs_err_pid*/replay_pid* to its cwd, which the JUnit XML never
+      # captures — without these a native abort is an invisible "exit 134". This is what lets us
+      # diagnose the intermittent :quic-quiche:jvmTest SIGABRT instead of guessing. The core dumps +
+      # gdb backtraces + the symbol-bearing JNI shim let us reconstruct the crash fully offline.
+      # (The :quic-quiche:jvmTest half of that story now uploads from the `quiche-jvm` job,
+      # under test-reports-linux-quiche-jvm-<leg>; this artifact keeps its exact name.)
+      - name: Upload test reports (on failure)
+        if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
+        continue-on-error: true # an upload hiccup must not mask the failure it was capturing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: test-reports-linux-native
+          # Report globs are module-agnostic on purpose: a hand-kept module list silently drops
+          # the one module that failed (this artifact missed :http3's XML this way when
+          # its jvmTest flaked on the 2026-07-02 release run).
+          path: |
+            **/build/reports/tests/
+            **/build/reports/pool-out/
+            **/build/test-results/
+            **/build/core-flight/
+            **/build/jvm-logs/
+            **/hs_err_pid*.log
+            **/replay_pid*.log
+            /tmp/cores/core.*
+            /tmp/cores/bt/*.txt
+            quic-quiche/libs/quiche/linux-x64/lib/libquiche_jni.so
+            udp-natives/libs/qnet/linux-x64/lib/libditchoom_qnet.so
+          retention-days: 7
+          if-no-files-found: ignore
+
   abi-linux:
     name: "ABI (binary compatibility, Linux)"
     needs: natives
