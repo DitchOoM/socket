@@ -62,16 +62,11 @@ class LentSlicesTest {
         ) = Unit
     }
 
-    private val staging = ArrayList<com.ditchoom.buffer.PlatformBuffer>()
-
     private fun lane(machine: Machine): Pair<DriverLane, ReceiveChunkPool> {
         val memory = FactoryChunkMemory(runs)
         val bounds = DriveBounds(chunkBytes = 1024, chunks = 4, maxMessageBytes = 4096, stagingBytes = 1024, maxQueuedSendBytes = 4096)
         val chunks = ReceiveChunkPool(bounds.chunkBytes, bounds.chunks, memory) { }
-        val a = runs.allocate(bounds.stagingBytes.bytes)
-        val b = runs.allocate(bounds.stagingBytes.bytes)
-        staging += listOf(a, b)
-        return DriverLane(machine, NoSendLink, chunks, memory, bounds, a, b, LaneWake { }) to chunks
+        return DriverLane(machine, NoSendLink, chunks, memory, bounds, LaneWake { }) to chunks
     }
 
     private fun DriverLane.deliver(
@@ -96,7 +91,6 @@ class LentSlicesTest {
         lane.reads.bytes(0)
         lane.release()
         chunks.close()
-        staging.forEach { it.freeNativeMemory() }
     }
 
     @Test
@@ -108,7 +102,6 @@ class LentSlicesTest {
         lane.reads.bytes(0)
         lane.release()
         chunks.close()
-        staging.forEach { it.freeNativeMemory() }
         assertEquals(0L, runs.out(), "a slice of the lent bytes held its chunk's run out of the pool")
     }
 }
