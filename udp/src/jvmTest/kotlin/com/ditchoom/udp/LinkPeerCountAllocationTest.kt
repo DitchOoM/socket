@@ -99,8 +99,44 @@ class LinkPeerCountAllocationTest {
         for ((peers, round) in bytes) assertEquals(0L, round, "bytes of a whole round at $peers peers: $bytes")
     }
 
+    /** One peer that keeps sending, as a client's server does: the JDK answers one address object for it, and the link makes nothing of its own. */
+    @Test
+    fun theJdkEngineAllocatesNothingPerDatagramOfOneSteadyPeer() {
+        val hearer = LinkRig(openOn(JdkDatagramEngine(), specOf(loopback4())), slots = batch)
+        val speaker = LinkRig(openOn(JdkDatagramEngine(), specOf(loopback4())), slots = batch)
+        try {
+            val rounds = List(ROUNDS) { steadyRound(hearer, speaker) }
+            assertEquals(0L, rounds.drop(1).min(), "bytes per round of $batch datagrams: $rounds")
+        } finally {
+            hearer.close()
+            speaker.close()
+        }
+    }
+
+    private fun steadyRound(
+        hearer: LinkRig,
+        speaker: LinkRig,
+    ): Long {
+        repeat(batch) { speaker.queue(hearer.local, bytesOf(it)) }
+        speaker.flush()
+        var bytes = 0L
+        var heard = 0
+        while (heard < batch) {
+            var result: ReceiveResult? = null
+            bytes += AllocationWindows.bytesOf { result = hearer.link.receive(hearer.inbox) }
+            when (val r = result) {
+                is ReceiveResult.Got -> heard += r.count
+                is ReceiveResult.Backlog -> heard += r.count
+                ReceiveResult.Empty -> hearer.awaitReadable()
+                else -> error("receive: $r")
+            }
+        }
+        return bytes
+    }
+
     private companion object {
         const val BASE_PORT = 30_000
+        const val ROUNDS = 20
         val PEER_COUNTS = intArrayOf(100, 1_000, 10_000).toList()
     }
 }

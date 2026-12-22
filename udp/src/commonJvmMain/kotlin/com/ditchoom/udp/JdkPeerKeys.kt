@@ -3,7 +3,6 @@ package com.ditchoom.udp
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
-import com.ditchoom.io.datagram.ReceiveRecords
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -27,21 +26,44 @@ internal fun InetSocketAddress.toPeerKey(): PeerKey {
 /** The interface index of an IPv6 address that has one, else 0. */
 private fun scopeOf(ip: InetAddress): Int = if (ip is Inet6Address) ip.scopeId else 0
 
-/** [ReceiveRecords.from] for the JDK's sender [address]: its bits, and no key. */
+/**
+ * The bits of the sender a channel named last. The JDK answers the same address object for as long as the same peer sends, and gives its
+ * bytes out only as a new array: they are read once per object, not once per datagram.
+ */
 @OptIn(InternalIoApi::class)
-internal fun ReceiveRecords.from(
-    index: Int,
-    address: InetSocketAddress,
-) {
-    val ip = address.address
+internal class LastSender {
+    private var named = InetSocketAddress(0)
 
-    // java.net.InetAddress hands its bytes out only as a ByteArray.
-    @Suppress("NoByteArrayInProd")
-    val bytes = ip.address
-    if (ip is Inet4Address) {
-        from(index, PeerFamily.V4, address.port, 0L, bigEndian(bytes, 0, 4), 0)
-    } else {
-        from(index, PeerFamily.V6, address.port, bigEndian(bytes, 0, 8), bigEndian(bytes, 8, 8), scopeOf(ip))
+    var family: PeerFamily = PeerFamily.Unknown
+        private set
+    var port = 0
+        private set
+    var hi = 0L
+        private set
+    var lo = 0L
+        private set
+    var scope = 0
+        private set
+
+    fun become(address: InetSocketAddress) {
+        if (address === named) return
+        named = address
+        port = address.port
+        val ip = address.address
+
+        // java.net.InetAddress hands its bytes out only as a ByteArray.
+        @Suppress("NoByteArrayInProd")
+        val bytes = ip.address
+        if (ip is Inet4Address) {
+            family = PeerFamily.V4
+            hi = 0L
+            lo = bigEndian(bytes, 0, 4)
+        } else {
+            family = PeerFamily.V6
+            hi = bigEndian(bytes, 0, 8)
+            lo = bigEndian(bytes, 8, 8)
+        }
+        scope = scopeOf(ip)
     }
 }
 

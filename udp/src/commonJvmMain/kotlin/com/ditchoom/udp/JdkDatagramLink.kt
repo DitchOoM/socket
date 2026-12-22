@@ -54,8 +54,8 @@ import java.nio.channels.UnsupportedAddressTypeException
  * queue, not a full socket) is a [RecordOutcome.NoBuffers] and [SendWait.QueueFull]: the socket takes writes at once, so the host
  * asks again on its own timer.
  *
- * Per datagram this makes the JDK's own sender address and nothing else; the address is handed on as bits, so what a datagram costs does not
- * depend on how many peers a link hears.
+ * A datagram of the peer the last one came from makes nothing. One of another peer makes the JDK's own sender address and the copy of its
+ * bytes the JDK gives out; the address is handed on as bits, so what a datagram costs does not depend on how many peers a link hears.
  */
 @InternalDatagramLoopApi
 @OptIn(InternalIoApi::class)
@@ -127,6 +127,7 @@ internal class JdkDatagramLink(
     // Taken from the factory, so given back to it: when a larger one replaces it, and by whichever party is last out of a closed link.
     private var tail: Tail = Tail.None
     private val results = PassResults()
+    private val sender = LastSender()
     private val handoff = LastOutHandoff()
     private val targets = HashMap<PeerKey, InetSocketAddress>()
 
@@ -274,7 +275,8 @@ internal class JdkDatagramLink(
                 view.put(target)
             }
             into.fill(got, offset, length)
-            into.from(got, from)
+            sender.become(from)
+            into.from(got, sender.family, sender.port, sender.hi, sender.lo, sender.scope)
             got++
         }
         if (got + cut + strangers == 0) return ReceiveResult.Empty
