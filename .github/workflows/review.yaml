@@ -279,7 +279,7 @@ jobs:
           fi
       # A red smoke keeps its reports, flight recordings and any JVM crash file, as every test lane does.
       - name: Keep the smoke's evidence
-        if: failure()
+        if: ${{ failure() || cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: consumer-smoke-linux-evidence
