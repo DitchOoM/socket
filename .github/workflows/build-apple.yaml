@@ -1415,12 +1415,11 @@ jobs:
   # the optimized macosArm64 test binary (a debug K/N binary is about 100 times slower, so its numbers are not the
   # policy's source) and what they print is uploaded. continue-on-error: it never blocks the run.
   measure-macos-arm64:
-    name: "Measurement tables (macOS ARM64, non-gating)"
+    name: "Allocation gates and measurement tables (macOS ARM64)"
     if: ${{ !inputs.natives-only }}
     runs-on: macos-26
     # Plus 20 for the wait for `natives`.
     timeout-minutes: 50
-    continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1438,6 +1437,9 @@ jobs:
       # above says why: the Kotlin/Native compiler runs in the daemon and LLVM needs native memory beside the heap). The same here, for
       # both steps: one release link at a time is also all this job needs, the binary of the module it measures.
       - name: Measurement tests on the optimized macosArm64 test binary
+        # The tables gate nothing: this step is soft. The allocation gates after it are not, and neither is the job (it was, as a whole, so a Mac
+        # gate that failed turned nothing red).
+        continue-on-error: true
         run: |
           set -o pipefail
           mkdir -p build/measure
@@ -1472,7 +1474,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: ./.github/actions/test-summary
         with:
-          title: "Measurement tables (macOS ARM64, non-gating)"
+          title: "Allocation gates and measurement tables (macOS ARM64)"
           artifact: measure-tables-macos-arm64
           status: ${{ job.status }}
           skip-inventory: "false"

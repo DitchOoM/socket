@@ -62,6 +62,8 @@ if "declared-linux.txt" not in s or "declared-macos.txt" not in s: bad.append("t
 m = code(open(r + "/.github/workflows/build-apple.yaml").read())
 if "allocation-gates-declared-macos" not in m or "allocation.gates.out=/tmp/allocation-gates/declared-macos.txt" not in m: bad.append("no Mac job lists its gates")
 if "test-summary" not in job(m, "measure-macos-arm64"): bad.append("the Mac's native gates leave no summary")
+mm = re.split(r"\n(?=      - )", job(m, "measure-macos-arm64"))
+if "continue-on-error" in mm[0] or any("macosArm64AllocationGateTest" in s and "continue-on-error" in s for s in mm): bad.append("a Mac gate that fails turns nothing red")
 # A check of its own does not stand behind another one that can fail: these were skipped without a word when the step before them was red.
 for f, n in (("build-apple.yaml", "Allocation gates on the optimized macosArm64 test binary"), ("build-apple.yaml", "Run root JVM TCP tests (owned loops)"),
              ("build-linux.yaml", "Run ARM64 tests (udp)"), ("build-linux.yaml", "Run ARM64 tests (quic)"), ("review.yaml", "Every AAR asks apps for the same compileSdk"),
