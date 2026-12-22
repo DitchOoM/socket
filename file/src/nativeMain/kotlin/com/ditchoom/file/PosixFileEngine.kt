@@ -20,10 +20,12 @@ import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.plus
+import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.toCPointer
 import kotlinx.cinterop.toKString
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.limitedParallelism
 import platform.posix.DT_DIR
@@ -198,8 +200,6 @@ internal class PosixFileEngine(
         }
 }
 
-private val kotlinx.cinterop.CPointed.dummy: Unit get() = Unit
-
 private fun kindOf(mode: Int): FileKind =
     when (mode and S_IFMT.toInt()) {
         S_IFREG.toInt() -> FileKind.File
@@ -321,7 +321,7 @@ private open class PosixReadScope(
             use { fd ->
                 val room = into.remaining()
                 val got =
-                    into.withNativeAddress { address, _ ->
+                    (into as ReadBuffer).withNativeAddress { address, _ ->
                         val ptr = address.toCPointer<ByteVar>()!!
                         var n: Long
                         do {
