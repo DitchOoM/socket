@@ -47,3 +47,9 @@ kotlin {
         }
     }
 }
+
+// A probe nobody depends on: the aggregate tasks (`assemble`, `check`, `build`, `allTests`) of the whole build do not run it, so building
+// the repository costs nothing for it. Ask for it by name: `./gradlew :js-slice:jsProductionExecutableCompileSync`.
+listOf("assemble", "check", "allTests").forEach { lifecycle ->
+    tasks.matching { it.name == lifecycle }.configureEach { setDependsOn(emptyList<Any>()) }
+}
