@@ -15,6 +15,8 @@ import com.ditchoom.io.loop.edge.ReadinessSeat
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
+import com.ditchoom.tcp.AcceptPause
+import com.ditchoom.tcp.AcceptRefusal
 import com.ditchoom.tcp.JvmServerTls
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpConfig
@@ -24,6 +26,7 @@ import com.ditchoom.tcp.TcpFailure
 import com.ditchoom.tcp.TlsServerContexts
 import com.ditchoom.tcp.TlsTerminatingServer
 import com.ditchoom.tcp.WhileDialing
+import com.ditchoom.tcp.acceptRefusal
 import com.ditchoom.tcp.forAccepted
 import com.ditchoom.tcp.handOff
 import com.ditchoom.tcp.handshakenFlow
@@ -34,12 +37,14 @@ import com.ditchoom.tcp.internal.seat.SeatAcceptedTcpConnection
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.preparingAccepted
 import com.ditchoom.tcp.wrapJvmException
+import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.acceptEnd
 import com.ditchoom.transport.heldUntilReturned
 import com.ditchoom.transport.toInetSocketAddress
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +73,16 @@ class SelectorTcpListener(
     private val config: TcpConfig = TcpConfig.Default,
 ) : PlatformTcpListener,
     TlsTerminatingServer {
+    /** The wait after an accept the system refused for a shortage. */
+    private val acceptPause = AcceptPause(config.clocks)
+
+    private fun acceptFailedFact(e: java.io.IOException): AcceptFailed =
+        AcceptFailed(
+            NO_REMOTE_PORT,
+            acceptEnd(wrapJvmException(e, WhileDialing.Not(SocketOperation.Accept))),
+            Where.Server(port().number),
+        )
+
     private sealed interface Listener {
         data object Unbound : Listener
 
@@ -216,7 +231,19 @@ class SelectorTcpListener(
                     // A cancelled collector closes the listener; its key is dropped too, or the port stays open.
                     withContext(NonCancellable) { closeBound(bound) }
                     throw e
+                } catch (e: java.io.IOException) {
+                    // What the system refused this one accept for: told, and the listener goes on; anything else is the listening socket's own.
+                    when (acceptRefusal(e)) {
+                        is AcceptRefusal.Shortage -> {
+                            config.watch.tell { acceptFailedFact(e) }
+                            acceptPause.shortage()
+                        }
+                        is AcceptRefusal.Dropped -> config.watch.tell { acceptFailedFact(e) }
+                        is AcceptRefusal.ListenerFailed -> throw wrapJvmException(e, WhileDialing.Not(SocketOperation.Accept))
+                    }
+                    continue
                 }
+            acceptPause.recovered()
             when (connection) {
                 Accepted.NoneQueued -> continue
                 is Accepted.Connection -> deliver(connection.channel)
@@ -315,3 +342,6 @@ class SelectorTcpListener(
         }
     }
 }
+
+/** The peer's port of a connection that was dropped before accept could read its address. */
+private const val NO_REMOTE_PORT = 0
