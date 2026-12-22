@@ -4,8 +4,8 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
-import com.ditchoom.http.Refused
 import com.ditchoom.http.RedirectChain
+import com.ditchoom.http.Refused
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
