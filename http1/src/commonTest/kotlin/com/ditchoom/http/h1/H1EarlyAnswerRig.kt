@@ -5,6 +5,8 @@ package com.ditchoom.http.h1
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.readText
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.LaneStart
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.h1.testkit.requestHead
@@ -15,7 +17,11 @@ import com.ditchoom.http.testkit.client.AnsweredWhile
 import com.ditchoom.http.testkit.client.AppHeard
 import com.ditchoom.http.testkit.client.ConnectionAfter
 import com.ditchoom.http.testkit.client.ContentEnd
-import com.ditchoom.http.testkit.client.EarlyAnswerRig
+import com.ditchoom.http.testkit.client.CallRun
+import com.ditchoom.http.testkit.client.CallScript
+import com.ditchoom.http.testkit.client.HeardCall
+import com.ditchoom.http.testkit.client.HttpClientRig
+import com.ditchoom.http.testkit.client.ResponseEnd
 import com.ditchoom.http.testkit.client.EarlyAnswerRun
 import com.ditchoom.http.testkit.client.EarlyAnswerScript
 import com.ditchoom.http.testkit.client.GatedContent
@@ -53,7 +59,7 @@ private class Heard1 : ResponseEvents<ReceivedResponse> {
 }
 
 /** The HTTP/1.1 client machine on a scripted link: the link's room is the head and the first piece, until the row opens more. */
-class H1EarlyAnswerRig : EarlyAnswerRig {
+class H1EarlyAnswerRig : HttpClientRig {
     override val version: HttpVersion = HttpVersion.Http11
 
     private fun head(total: Int) = requestHead(Method.Post, "/up", "host" to "h", "content-length" to total.toString())
@@ -118,6 +124,56 @@ class H1EarlyAnswerRig : EarlyAnswerRig {
             writerSaw = WriterSaw.NotAsked,
             buffersOut = tracked.out + tracked.freedTwice,
         )
+    }
+
+    /** One call through the client's lane: the response is fed a turn at a time, as bytes the link read. */
+    override suspend fun call(script: CallScript): CallRun {
+        val tracked = TrackedPieces()
+        val upload = script.upload
+        val request =
+            if (upload.isEmpty()) {
+                requestHead(Method.Get, "/", "host" to "h")
+            } else {
+                requestHead(Method.Post, "/up", "host" to "h", "content-length" to upload.length.toString())
+            }
+        val content = if (upload.isEmpty()) MessageContent.None else GatedContent(listOf(upload), tracked, released = 1)
+        val events = HeardCall()
+        val client = H1Client(H1Settings.Default)
+        check(client.start(request, content, events) == LaneStart.Started)
+        val h = MachineHarness(client)
+        h.room(1 shl 16)
+        val out = StringBuilder()
+        fun take() {
+            val clean = h.writtenHex().replace(Regex("""\|[A-Za-z]+\|"""), "")
+            for (i in clean.indices step 2) out.append(clean.substring(i, i + 2).toInt(16).toChar())
+        }
+        take()
+        for (code in script.interim) {
+            h.feed(wire("HTTP/1.1 $code X\r\n\r\n"))
+            take()
+        }
+        val chunked = script.trailers.isNotEmpty()
+        val total = script.body.sumOf { it.length }
+        val head =
+            if (chunked) {
+                "HTTP/1.1 ${script.status} X\r\ntransfer-encoding: chunked\r\n\r\n"
+            } else {
+                "HTTP/1.1 ${script.status} X\r\ncontent-length: $total\r\n\r\n"
+            }
+        h.feed(wire(head))
+        for ((i, piece) in script.body.withIndex()) {
+            if (script.end == ResponseEnd.CutMidBody && i == script.body.lastIndex) {
+                h.feed(wire(if (chunked) "${piece.length.toString(16)}\r\n${piece.take(1)}" else piece.take(1)), Mark.Finished)
+                break
+            }
+            h.feed(wire(if (chunked) "${piece.length.toString(16)}\r\n$piece\r\n" else piece))
+        }
+        if (script.end == ResponseEnd.Whole && chunked) {
+            h.feed(wire("0\r\n" + script.trailers.joinToString("") { "${it.first}: ${it.second}\r\n" } + "\r\n"))
+        }
+        take()
+        h.assertNothingKept()
+        return events.toRun(peerGot = out.toString().substringAfter("\r\n\r\n", ""), buffersOut = tracked.out + tracked.freedTwice)
     }
 
     private fun seen(
