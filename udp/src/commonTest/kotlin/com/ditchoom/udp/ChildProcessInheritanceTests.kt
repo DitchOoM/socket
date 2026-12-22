@@ -1,0 +1,61 @@
+@file:OptIn(InternalSocketApi::class, InternalIoApi::class, ExperimentalDatagramApi::class, ExperimentalSansIoApi::class)
+
+package com.ditchoom.udp
+
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.testkit.skip.SkipGate
+import com.ditchoom.testkit.skip.SkipReason
+import com.ditchoom.testkit.skip.recordSkip
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertNotNull
+
+/**
+ * Edge case F4 (os-edge-case-catalogue 14) for UDP: a program the process starts holds every descriptor that is not close-on-exec, so a
+ * datagram socket we close keeps its port taken until that program ends. The port is bound exclusively, so a bind of the same port
+ * after our close answers what the program holds. The program is started after the socket exists, as an app that starts a helper does.
+ */
+class ChildProcessInheritanceTests {
+    private val config = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
+
+    private fun <T> okOf(outcome: Outcome<T>): T? = outcome.fold({ it }, { null })
+
+    @Test
+    fun aClosedChannelsPortIsFreeAgainWhileAProgramWeStartedLives() =
+        runTest {
+            val owner = ConnectionScope(CoroutineScope(Job()), config)
+            val first = assertNotNull(okOf(owner.bindUdp(BindTo.loopback(LocalPort.Ephemeral))))
+            val port = first.localAddress.port.number
+            val child = startIdleChild()
+            if (child == null) {
+                recordSkip(
+                    ChildProcessInheritanceTests::class,
+                    SkipReason.TransportUnavailable("this host starts no program"),
+                    gate = SkipGate.HostCannotProvideIt("starting a program"),
+                )
+                owner.shutdown()
+                return@runTest
+            }
+            try {
+                first.close()
+                val again = owner.bindUdp(BindTo.loopback(LocalPort.At(Port(port))))
+                assertNotNull(okOf(again), "port $port is still held after close: $again")
+            } finally {
+                child.stop()
+                owner.shutdown()
+            }
+        }
+}
