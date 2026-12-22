@@ -46,11 +46,14 @@ class PeerCertificateGenerationTests {
                 assertTrue(fields.isEcP256, "key is ${fields.keyDescription}")
                 assertEquals(14.days, fields.notAfter - fields.notBefore)
                 assertNull(checkServerCertificatePinConstraints(fields, Clock.System.now()), "constraints rejected ${der.toHexString()}")
-                // Backdated by the skew allowance, to the second.
-                val backdate = before - certificate.notBefore
+                // Backdated by the skew allowance, cut to the second. The mint read its clock somewhere between `before` and `after`, so the
+                // start lies between the two cut points: a clock read just after `before` in the same second cannot fall below the first.
+                val after = Clock.System.now()
+                val earliest = Instant.fromEpochSeconds((before - PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE).epochSeconds)
+                val latest = Instant.fromEpochSeconds((after - PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE).epochSeconds)
                 assertTrue(
-                    backdate >= PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE && backdate < PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE + 1.minutes,
-                    "backdate=$backdate",
+                    certificate.notBefore in earliest..latest,
+                    "notBefore=${certificate.notBefore}, to be in $earliest..$latest",
                 )
             }
         }
