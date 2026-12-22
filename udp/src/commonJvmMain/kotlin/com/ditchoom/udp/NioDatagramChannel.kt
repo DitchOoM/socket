@@ -31,6 +31,7 @@ import java.net.InetSocketAddress
 import java.net.PortUnreachableException
 import java.net.SocketOption
 import java.nio.channels.ClosedChannelException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import java.nio.channels.DatagramChannel as NioChannel
 
@@ -162,6 +163,9 @@ internal abstract class NioDatagramChannelCore(
     private val scratch = ScratchCell(bufferFactory, receiveBufferSize)
     private val lender = DatagramLender()
 
+    /** A receive swallowed an ICMP port unreachable that no send has told yet. */
+    private val peerGone = AtomicBoolean(false)
+
     /** The last source seen: a sender's next datagram names the same one, so its wrapper is made once. */
     private var lastPeer = InternedJvmSocketAddress(InetSocketAddress(0))
 
@@ -196,7 +200,9 @@ internal abstract class NioDatagramChannelCore(
                     } catch (_: PortUnreachableException) {
                         // An earlier send to the connected peer drew an ICMP port unreachable, which Windows reports once, on this
                         // read (Linux and Darwin report it on a send). It says nothing about what comes next: a peer that
-                        // restarted on the same port is still heard. The send side carries the news, so this read goes on.
+                        // restarted on the same port is still heard. The news is kept for the next send, which answers it as the
+                        // contract says (PathGone), as it does where the host reports on the send. This read goes on.
+                        peerGone.set(true)
                         continue
                     }
                 if (sender == null) {
@@ -251,6 +257,10 @@ internal abstract class NioDatagramChannelCore(
         write: (java.nio.ByteBuffer) -> Int,
     ): DatagramSend {
         if (closed) return DatagramSend.Dropped.Closed
+        // A read took the host's report of the absent peer (Windows): this send is the one that tells it, once.
+        if (peerGone.compareAndSet(true, false)) {
+            return jvmSendErrorOf(PortUnreachableException(), attempted = 0.bytes, limit = maxPayload).dropOrThrow()
+        }
         val length = payload.remaining()
         // Parity guard. NIO reports an oversized datagram as an IOException carrying no errno, only its strerror phrase, which
         // jvmSendErrorOf also recognizes: this keeps the JVM reporting the same drop for the same condition every other backend
