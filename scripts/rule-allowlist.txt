@@ -642,7 +642,10 @@ tcp/src/linuxMain/kotlin/com/ditchoom/tcp/SocketDescriptor.kt|Z:message-exceptio
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/SocketDescriptor.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/CloseDrainsOnTheRingTests.kt|RT|6|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/CloseLosesNothingTlsTests.kt|RT|3|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
-tcp/src/linuxTest/kotlin/com/ditchoom/tcp/CloseWriteAfterResetTests.kt|RT|1|real integration or CPU proof: a real Linux socket is reset by its peer; the kernel decides, not a clock we could inject
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/CloseWriteAfterResetTests.kt|RT|1|real integration proof: a real socket is reset by its peer; the kernel (Node's event loop) decides when it lands, not a clock we could inject
+tcp/src/appleTest/kotlin/com/ditchoom/tcp/CloseWriteAfterReset.apple.kt|RT|1|real integration proof: a real socket is reset by its peer; the kernel (Node's event loop) decides when it lands, not a clock we could inject
+tcp/src/jsTest/kotlin/com/ditchoom/tcp/CloseWriteAfterReset.js.kt|RT|1|real integration proof: a real socket is reset by its peer; the kernel (Node's event loop) decides when it lands, not a clock we could inject
+tcp/src/wasmJsTest/kotlin/com/ditchoom/tcp/CloseWriteAfterReset.wasmJs.kt|RT|1|real integration proof: a real socket is reset by its peer; the kernel (Node's event loop) decides when it lands, not a clock we could inject
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringCancelTests.kt|RT|6|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringManagerTests.kt|RT|20|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringOpNeverNamesARecycledDescriptorTests.kt|RT|5|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
