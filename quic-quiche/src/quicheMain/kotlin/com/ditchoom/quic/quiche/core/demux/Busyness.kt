@@ -11,13 +11,22 @@ import com.ditchoom.quic.quiche.core.observe.ServerCounts
 @LoopOnly
 internal class Busyness private constructor(
     bound: Int,
-    private val begins: Long,
+    private val begins: Begins,
     private val counts: ServerCounts,
 ) {
     sealed interface Level {
         data object Calm : Level
 
         data object Busy : Level
+    }
+
+    /** Where busy begins: at a load, or never (validation is not WhenBusy). */
+    private sealed interface Begins {
+        data object Never : Begins
+
+        class At(
+            val load: Long,
+        ) : Begins
     }
 
     private val ends = maxOf(1, bound / END_DIVISOR).toLong()
@@ -29,7 +38,11 @@ internal class Busyness private constructor(
     /** The level with [load] unfinished or held handshakes, telling a change. */
     fun read(load: Long): Level {
         when (level) {
-            is Level.Calm -> if (load >= begins) level = Level.Busy.also { counts.busyBegan(load) }
+            is Level.Calm ->
+                when (begins) {
+                    is Begins.Never -> Unit
+                    is Begins.At -> if (load >= begins.load) level = Level.Busy.also { counts.busyBegan(load) }
+                }
             is Level.Busy -> if (load < ends) level = Level.Calm.also { counts.busyEnded(load) }
         }
         return level
@@ -46,8 +59,8 @@ internal class Busyness private constructor(
             counts: ServerCounts,
         ): Busyness =
             when (validation) {
-                is AddressValidation.WhenBusy -> Busyness(bound, maxOf(1, bound / BEGIN_DIVISOR).toLong(), counts)
-                is AddressValidation.Off, is AddressValidation.Retry -> Busyness(bound, Long.MAX_VALUE, counts)
+                is AddressValidation.WhenBusy -> Busyness(bound, Begins.At(maxOf(1, bound / BEGIN_DIVISOR).toLong()), counts)
+                is AddressValidation.Off, is AddressValidation.Retry -> Busyness(bound, Begins.Never, counts)
             }
 
         /** Busy begins at this fraction of the bound: 1/4. */
