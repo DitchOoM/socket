@@ -67,7 +67,7 @@ internal class AppleServerTls private constructor(
         port: Int,
         backlog: Int,
         options: TcpOptions,
-        host: String?,
+        host: String,
         ipVersion: Int,
     ): nw_listener_t =
         nw_helper_create_tls_listener(

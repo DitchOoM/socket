@@ -26,7 +26,16 @@ internal actual fun listeningLocalAddresses(port: Int): List<String>? {
     val lsof = outputOf("lsof -nP -a -p ${getpid()} -iTCP:$port -sTCP:LISTEN -Fn 2>/dev/null").filter { it.startsWith("n") }
     if (lsof.isNotEmpty()) return lsof.map { it.removePrefix("n").substringBeforeLast(":") }
     val ss = outputOf("ss -Hltn 'sport = :$port' 2>/dev/null")
-    return ss.map { it.trim().split(Regex("\\s+")).getOrElse(3) { "" }.substringBeforeLast(":") }.filter { it.isNotEmpty() }.ifEmpty { null }
+    return ss
+        .map {
+            it
+                .trim()
+                .split(
+                    Regex("\\s+"),
+                ).getOrElse(3) { "" }
+                .substringBeforeLast(":")
+        }.filter { it.isNotEmpty() }
+        .ifEmpty { null }
 }
 
 /** This machine's address on its first network interface that is not loopback, as the system's own tools print it. */

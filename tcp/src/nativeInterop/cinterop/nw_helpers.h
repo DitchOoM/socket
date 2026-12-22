@@ -224,7 +224,7 @@ typedef void (^nw_helper_listener_state_handler_t)(
 // no_delay / keep_alive: the TCP options every accepted connection takes, as a dialled one does.
 nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog, bool no_delay, bool keep_alive, const char * _Nullable host, int32_t ip_version);
 
-// With a [host] (an address literal) the port is drawn from, or proven free on, that one address; without one:
+// With a [host] (an address literal; empty means none) the port is drawn from, or proven free on, that one address; without one:
 // a port for a dual-stack listener whose IPv4 half is free too: [port], or for 0 one drawn from the
 // IPv6 table. Probes with throwaway sockets it closes again. Returns the port, or -errno when its
 // IPv4 half (or, for 0, any IPv6 port) cannot be had. See NWTcpListener.portOwnedForIpv4.

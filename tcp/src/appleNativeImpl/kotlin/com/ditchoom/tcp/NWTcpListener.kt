@@ -76,9 +76,9 @@ internal class NWTcpListener(
     @Volatile
     private var listenerReady = false
 
-    /** The one address (and family) a listener is limited to, or none for every address of both families. */
+    /** The one address (and family) a listener is limited to; an empty [host] is every address of both families. */
     private class ListenOn(
-        val host: String?,
+        val host: String,
         val ipVersion: Int,
     )
 
@@ -86,7 +86,7 @@ internal class NWTcpListener(
         when (val wanted = at.address) {
             is BindAddress.AnyAddress ->
                 when (wanted.stack) {
-                    Stack.Dual -> ListenOn(null, 0)
+                    Stack.Dual -> ListenOn("", 0)
                     Stack.V4Only -> ListenOn("0.0.0.0", 4)
                     Stack.V6Only -> ListenOn("::", 6)
                 }

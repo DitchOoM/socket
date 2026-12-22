@@ -11,6 +11,7 @@ private fun outputOf(command: String): List<String> =
         val options = js("({encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']})")
         nodeModule("child_process").execSync(command, options).unsafeCast<String>().lines()
     } catch (_: Throwable) {
+        // swallowed-cause-ok: a missing tool means the platform cannot say; the caller then skips
         emptyList()
     }
 
@@ -21,8 +22,13 @@ internal actual fun listeningLocalAddresses(port: Int): List<String>? {
     if (lsof.isNotEmpty()) return lsof.map { it.removePrefix("n").substringBeforeLast(":") }
     val ss = outputOf("ss -Hltn 'sport = :$port'")
     return ss
-        .map { it.trim().split(Regex("\\s+")).getOrElse(3) { "" }.substringBeforeLast(":") }
-        .filter { it.isNotEmpty() }
+        .map {
+            it
+                .trim()
+                .split(Regex("\\s+"))
+                .getOrElse(3) { "" }
+                .substringBeforeLast(":")
+        }.filter { it.isNotEmpty() }
         .ifEmpty { null }
 }
 

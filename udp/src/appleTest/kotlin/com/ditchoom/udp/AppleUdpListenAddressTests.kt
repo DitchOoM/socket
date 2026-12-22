@@ -56,8 +56,14 @@ class AppleUdpListenAddressTests {
             assertEquals(listOf("[::1]"), read(BindTo.loopback(LocalPort.Ephemeral, IpFamily.V6)))
             assertEquals(listOf("127.0.0.1"), read(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)))
             val v4Any = read(BindTo.anyAddress(LocalPort.Ephemeral, Stack.V4Only))
-            assertTrue(v4Any.isNotEmpty() && v4Any.all { it == "*" || it == "0.0.0.0" }, "every IPv4 address asked, the system reports $v4Any")
+            assertTrue(
+                v4Any.isNotEmpty() && v4Any.all { it == "*" || it == "0.0.0.0" },
+                "every IPv4 address asked, the system reports $v4Any",
+            )
             val any = read(BindTo.anyAddress(LocalPort.Ephemeral, Stack.Dual))
-            assertTrue(any.isNotEmpty() && any.all { it == "*" || it == "[::]" || it == "0.0.0.0" }, "every address asked, the system reports $any")
+            assertTrue(
+                any.isNotEmpty() && any.all { it == "*" || it == "[::]" || it == "0.0.0.0" },
+                "every address asked, the system reports $any",
+            )
         }
 }

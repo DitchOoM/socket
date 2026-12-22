@@ -103,6 +103,7 @@ class ListenAddressContractTests {
             server.bind(BindTo.loopback(LocalPort.Ephemeral, IpFamily.V6))
             true
         } catch (_: Throwable) {
+            // swallowed-cause-ok: a bind that fails means this machine has no IPv6 loopback; the case is skipped
             false
         } finally {
             server.close()
@@ -133,12 +134,16 @@ class ListenAddressContractTests {
                 server.bind(loopbackAt(0))
                 val dialed =
                     runCatching {
+                        // swallowed-cause-ok: the refusal is the assertion, read below
                         TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).also {
                             it.open(Dial(lan, server.port().number))
                         }
                     }
                 dialed.getOrNull()?.close()
-                assertTrue(dialed.exceptionOrNull() is TransportException, "a connection to $lan reached a listener that asked for 127.0.0.1")
+                assertTrue(
+                    dialed.exceptionOrNull() is TransportException,
+                    "a connection to $lan reached a listener that asked for 127.0.0.1",
+                )
             } finally {
                 server.close()
             }

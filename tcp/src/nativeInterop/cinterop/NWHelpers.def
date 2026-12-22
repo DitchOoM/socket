@@ -571,7 +571,7 @@ int32_t nw_helper_send_tcp_gather(
 // 4 or 6 limits a wildcard to one family (0 for the address's own).
 static nw_listener_t _Nullable create_listener_on(nw_parameters_t _Nonnull params, int32_t port, const char * _Nullable host, int32_t ip_version)
 {
-    if (host == NULL) {
+    if (host == NULL || host[0] == '\0') {
         if (port < 0) return nw_listener_create(params);
         char port_str[8];
         snprintf(port_str, sizeof(port_str), "%d", port);
@@ -777,7 +777,7 @@ int32_t nw_helper_listen_port_probe(int32_t port, const char * _Nullable host, i
     int32_t candidate = port;
     *drawn = port;
     *step = 0;
-    if (host != NULL) return probe_one_address(port, host, drawn, step);
+    if (host != NULL && host[0] != '\0') return probe_one_address(port, host, drawn, step);
     if (candidate == 0) {
         // Draw from the IPv6 table, which a dual-stack listener lives in. The IPv4 allocator hands
         // out ports in sequence and does not see IPv6-only holders (a `::1` connection, a V6ONLY
