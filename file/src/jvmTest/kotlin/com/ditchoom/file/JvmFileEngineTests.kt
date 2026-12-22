@@ -77,7 +77,7 @@ class JvmFileEngineTests {
                 val started = CountDownLatch(1)
                 val release = CountDownLatch(1)
                 val first =
-                    async {
+                    async(kotlinx.coroutines.Dispatchers.Default) {
                         lane.run {
                             started.countDown()
                             release.await()
