@@ -128,7 +128,7 @@ public class Exchange internal constructor(
     /** Whether the current call put an attempt on a connection: before that, [reception] still holds an earlier call's end. */
     private var placedAttempt = false
 
-    /** The cap of the copy an `Unreadable` keeps, or [NO_CAP] when the call is not read as a result. */
+    /** The cap of the copy an `Unreadable` and the content of a failure keep, or [NO_CAP] when the call is not read as a result. */
     @PublishedApi internal var resultCap: Int = NO_CAP
 
     /** 1 while an interceptor runs the attempt. */
@@ -620,7 +620,9 @@ public class Exchange internal constructor(
             val view = r.contentView()
             val from = view.position()
             if (s.statusClass != StatusClass.Successful) {
-                val body = evidence(view, from)
+                // A call read as a result keeps the content of a failure up to its cap (an error body is often longer than the
+                // 1 KiB the client lends to a failure handler); any other call keeps the client's evidence limit.
+                val body = if (resultCap == NO_CAP) evidence(view, from) else ownedContent(view, from, resultCap)
                 return CallResult.failed(if (s.asksLater) Later(s, r.hint, body) else Refused(s, body))
             }
             return try {
