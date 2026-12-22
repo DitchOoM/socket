@@ -50,7 +50,10 @@ class StaleDeadlineTest {
                 if (stream.id == 1) {
                     check(server.respond(stream, responseHead(), Once("body")) == H2Answer.Taken)
                 } else {
-                    check(server.respond(stream, responseHead(fields = arrayOf("x-big" to big(40_000))), MessageContent.None) == H2Answer.Taken)
+                    check(
+                        server.respond(stream, responseHead(fields = arrayOf("x-big" to big(40_000))), MessageContent.None) ==
+                            H2Answer.Taken,
+                    )
                 }
                 Quiet(server, stream)
             }
@@ -64,7 +67,10 @@ class StaleDeadlineTest {
         // Room for part of the second head only: its block is half written, and stays so.
         h.room(3 * 1024)
         h.feed(buffer(get(3)))
-        assertTrue(parseFrames(h.writtenBytes()).none { it.flags and END_HEADERS != 0 && it.stream == 3 }, "the head of stream 3 is half written")
+        assertTrue(
+            parseFrames(h.writtenBytes()).none { it.flags and END_HEADERS != 0 && it.stream == 3 },
+            "the head of stream 3 is half written",
+        )
         // The first deadline passes (the one of stream 1's window) with the head still half written.
         h.advance((wait - 20.seconds + 1.seconds).inWholeNanoseconds)
         val next = h.flush()

@@ -46,7 +46,10 @@ class HalfWrittenHeadTest {
         assertTrue(goAway > 0, "$frames")
         val ended = frames.indexOfFirst { it.flags and END_HEADERS != 0 }
         assertTrue(ended in 0 until goAway, "END_HEADERS ($ended) comes before the GOAWAY ($goAway): $frames")
-        assertTrue(frames.take(goAway).all { it.type == CONTINUATION || it.type == HEADERS }, "only the block's own frames before it: $frames")
+        assertTrue(
+            frames.take(goAway).all { it.type == CONTINUATION || it.type == HEADERS },
+            "only the block's own frames before it: $frames",
+        )
         assertEquals(H2Code.ProtocolError.wire, frames[goAway].int(4))
     }
 

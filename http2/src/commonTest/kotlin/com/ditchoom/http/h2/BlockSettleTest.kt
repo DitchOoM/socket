@@ -41,7 +41,8 @@ class BlockSettleTest {
 
     // A GET whose block is in a HEADERS and a CONTINUATION: the block is held in the link's own buffer between the two (a single frame is decoded in place).
     private fun split(stream: Int): ByteArray =
-        frame(HEADERS, END_STREAM, stream, getBlock.copyOfRange(0, 3)) + frame(CONTINUATION, END_HEADERS, stream, getBlock.copyOfRange(3, getBlock.size))
+        frame(HEADERS, END_STREAM, stream, getBlock.copyOfRange(0, 3)) +
+            frame(CONTINUATION, END_HEADERS, stream, getBlock.copyOfRange(3, getBlock.size))
 
     @Test
     fun everyBlockOnAFactoryThatRoundsUpKeepsTheIdleBuffer() {
