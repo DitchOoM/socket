@@ -15,7 +15,6 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.FieldName
-import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.transport.ConnectionScope

@@ -14,8 +14,13 @@ import kotlin.test.assertTrue
  * at that moment, the reset waits for the next flush with room, and the stream keeps its place until it is written.
  */
 class ResetNeedsRoomTest {
-    private class Throws : MessageContent {
-        override fun writeTo(out: ContentOutlet): Unit = throw IllegalStateException("the content failed")
+    /** Offers nothing until [armed], then throws: so the head is written first, and the failure comes at a moment the test chooses. */
+    private class ThrowsWhenArmed : MessageContent {
+        var armed = false
+
+        override fun writeTo(out: ContentOutlet) {
+            if (armed) throw IllegalStateException("the content failed")
+        }
     }
 
     // One octet short of RST_STREAM's frame (9 octet header + 4 octet code).
@@ -23,18 +28,14 @@ class ResetNeedsRoomTest {
 
     @Test
     fun aClientResetThatFoundNoRoomIsWrittenByTheNextFlushWithRoom() {
-        val req = request(Method.Post, "/up", "host" to "h")
-        val probe = Rig()
-        probe.frames()
-        probe.open(req, MessageContent { })
-        val headBytes = probe.frames().single { it.type == HEADERS }.let { 9 + it.payload.size }
-
         val rig = Rig()
         rig.frames()
-        val (_, events) = rig.open(req, Throws())
-        rig.h.room(headBytes + shortOfAReset)
+        val content = ThrowsWhenArmed()
+        val (_, events) = rig.open(request(Method.Post, "/up", "host" to "h"), content)
+        assertTrue(rig.frames().any { it.type == HEADERS }, "the head went out")
+        content.armed = true
+        rig.h.room(shortOfAReset)
         val first = rig.frames()
-        assertTrue(first.any { it.type == HEADERS }, "the head went out: $first")
         assertEquals(-1L, rig.resetCode(first, 1), "no room for the reset yet: $first")
         assertIs<End.Threw>(events.end)
         rig.h.room(100)
@@ -44,19 +45,15 @@ class ResetNeedsRoomTest {
 
     @Test
     fun aServerResetThatFoundNoRoomIsWrittenByTheNextFlushWithRoom() {
-        val probe = ServerRig()
-        probe.frames()
-        probe.feed(get(1))
-        probe.server.respond(H2Stream(1), responseHead(), MessageContent { })
-        val headBytes = probe.frames().single { it.type == HEADERS }.let { 9 + it.payload.size }
-
         val rig = ServerRig()
         rig.frames()
         rig.feed(get(1))
-        assertEquals(H2Answer.Taken, rig.server.respond(H2Stream(1), responseHead(), Throws()))
-        rig.h.room(headBytes + shortOfAReset)
+        val content = ThrowsWhenArmed()
+        assertEquals(H2Answer.Taken, rig.server.respond(H2Stream(1), responseHead(), content))
+        assertTrue(rig.frames().any { it.type == HEADERS }, "the head went out")
+        content.armed = true
+        rig.h.room(shortOfAReset)
         val first = rig.frames()
-        assertTrue(first.any { it.type == HEADERS }, "the head went out: $first")
         assertEquals(-1L, rig.resetCode(first, 1), "no room for the reset yet: $first")
         rig.h.room(100)
         val second = rig.frames()
