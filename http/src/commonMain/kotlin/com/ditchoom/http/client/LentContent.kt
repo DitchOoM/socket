@@ -3,6 +3,7 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.FieldList
@@ -26,6 +27,7 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
+import kotlin.concurrent.atomics.AtomicLong
 
 /**
  * The content of one response lent to its caller's block: the connection's own pieces, in the memory they arrived in, given back as the
@@ -45,7 +47,20 @@ internal class LentContent(
     // Written on the lane before the end is published.
     private var trailing: Trailers = Trailers.None
 
-    fun deliver(piece: ByteSegments) = inbox.deliver(piece)
+    /** How many bytes of a declared length have not come yet; [UNDECLARED] when the response does not say its length. */
+    private val left = AtomicLong(UNDECLARED)
+
+    /** The lane, with the head: the content is [length] bytes. */
+    fun expects(length: ByteCount) = left.store(length.inWholeBytes)
+
+    fun deliver(piece: ByteSegments) {
+        val expected = left.load()
+        if (expected != UNDECLARED) left.store(expected - piece.size.inWholeBytes)
+        inbox.deliver(piece)
+    }
+
+    /** Whether so little is still to come that it is cheaper to read on than to open another connection: at most [LEFTOVER] declared bytes. */
+    fun isNearlyOver(): Boolean = left.load() in 0..LEFTOVER
 
     fun trailers(fields: Fields) {
         if (fields.size == 0) return
@@ -68,6 +83,13 @@ internal class LentContent(
 
     /** The block is over: what it left unread goes back to the connection now, and what still arrives as it comes. */
     fun leave() = inbox.leave()
+
+    private companion object {
+        const val UNDECLARED = -1L
+
+        /** The same bound as for a redirect's text: about what one more round trip brings. */
+        const val LEFTOVER = 16_384L
+    }
 }
 
 /** The head of a response, copied out of the connection's memory into the call's own: lent to the caller's block. */

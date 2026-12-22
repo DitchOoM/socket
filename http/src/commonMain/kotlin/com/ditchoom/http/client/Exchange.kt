@@ -53,6 +53,7 @@ import com.ditchoom.outcome.WireCode
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.TransferTotal
+import com.ditchoom.sansio.after
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallId
@@ -66,6 +67,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.MainCoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicInt
@@ -1076,8 +1078,29 @@ public class Exchange internal constructor(
     internal fun lentOver(content: LentContent) {
         content.leave()
         if (content.isOver) return recycle()
-        leave()
+        if (conn is Conn && outflow === Streaming.Not && content.isNearlyOver()) {
+            readOn(content)
+        } else {
+            leave()
+        }
         leaveTrail()
+    }
+
+    /**
+     * The little that is left of the content comes in by itself and is dropped, and the HTTP/1.1 connection is then used again; nobody waits.
+     * One whose server does not send it soon is closed. This exchange is the connection's until then, so it is not used again.
+     */
+    private fun readOn(content: LentContent) {
+        abandoned = 1
+        val r = reception
+        core.scope.launch {
+            core.dials.clock.sleepUntil(
+                core.dials.clock
+                    .now()
+                    .after(LEFTOVER_WITHIN),
+            )
+            if (!content.isOver) r.cut()
+        }
     }
 
     internal fun lent(
@@ -1135,6 +1158,9 @@ public class Exchange internal constructor(
         /** The answer is a redirect the call may follow. */
         const val S_REDIRECTED = 3
         val NO_RESULT: CallResult<Any> = CallResult.ok(Unit)
+
+        /** How long an HTTP/1.1 connection may take for the last few bytes of a content nobody reads. */
+        val LEFTOVER_WITHIN = 1.seconds
         val STREAMING: CallResult<Any> = CallResult.ok(Unit)
 
         /** A call that ended with no connection's say in it. */

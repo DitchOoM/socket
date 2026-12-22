@@ -28,7 +28,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.time.Duration
 
 /** What a client's connections are made with, the same for every origin. */
@@ -104,17 +106,25 @@ internal class Site(
             is Learns.ByHandshake -> picked
             Learns.ByAssumption -> SharedSeat(this, makings) { dialKnownHttp2() }
         }
-    private val http3 =
-        when (val found = makings.settings.connectors.of(HttpVersion.Http3)) {
-            is Connectors.Found.One -> Http3Seat.Is(SharedSeat(this, makings) { dialThrough(found.connector) })
-            Connectors.Found.None -> Http3Seat.None
-        }
+    private val http3: Http3Seat = http3Seat()
+
+    private fun http3Seat(): Http3Seat {
+        val found = makings.settings.connectors.of(HttpVersion.Http3)
+        // HTTP/3 has no cleartext form.
+        if (found !is Connectors.Found.One || origin !is Origin.Https) return Http3Seat.None
+        val seat = SharedSeat(this, makings) { dialThrough(found.connector) }
+        return Http3Seat.Is(seat, Http3Race(origin, seat, ::overTcp, picked::giveUp, sites.http3, makings))
+    }
+
+    /** A TCP connection to the origin, dialled when there is none. */
+    private suspend fun overTcp(): Came = if (learns === Learns.ByAssumption || knowsHttp11()) Came.Http11 else picked.dialled()
 
     private sealed interface Http3Seat {
         object None : Http3Seat
 
         class Is(
             val seat: SharedSeat,
+            val race: Http3Race,
         ) : Http3Seat
     }
 
@@ -135,15 +145,20 @@ internal class Site(
     ): Int {
         if (state.isClosed) return Pool.CLOSED
         when (into.versions) {
-            Versions.Auto, Versions.Http3First ->
-                if (into.versions === Versions.Auto || http3 === Http3Seat.None) {
-                    if (learns === Learns.ByAssumption || knowsHttp11()) return own.tryAcquire(into, fresh)
-                    return picked.tryTake(into)
-                }
-            is Versions.Only -> Unit
+            Versions.Auto -> return tryOverTcp(into, fresh)
+            Versions.Http3First -> {
+                if (http3 !is Http3Seat.Is) return tryOverTcp(into, fresh)
+                if (http3.seat.tryTake(into) == Pool.GOT) return Pool.GOT
+                return if (http3.race.isOff()) tryOverTcp(into, fresh) else Pool.WAIT
+            }
+            is Versions.Only -> return Pool.WAIT
         }
-        return Pool.WAIT
     }
+
+    private fun tryOverTcp(
+        into: Exchange,
+        fresh: Boolean,
+    ): Int = if (learns === Learns.ByAssumption || knowsHttp11()) own.tryAcquire(into, fresh) else picked.tryTake(into)
 
     /** As [tryAcquire], waiting for a dial, or for an HTTP/1.1 connection to come free, as long as [PoolLimits.wait] allows. */
     suspend fun acquire(
@@ -151,10 +166,10 @@ internal class Site(
         fresh: Boolean,
     ): Int {
         val versions = into.versions
-        if (versions === Versions.Http3First && http3 is Http3Seat.Is) {
-            val got = takeShared(http3.seat, into)
-            // Only a connection that was never made falls back: nothing of the request left.
-            if (got != Pool.REFUSED) return got
+        if (versions === Versions.Http3First && http3 is Http3Seat.Is && !http3.race.isOff()) {
+            val got = raced(http3, into)
+            // The race left the origin with a TCP connection: nothing of the request left yet.
+            if (got != Pool.OTHER) return got
         }
         return when (val lanes = lanesFor(versions)) {
             Lanes.Own -> own.acquire(into, fresh)
@@ -213,7 +228,7 @@ internal class Site(
             when (came) {
                 Came.Up -> if (seat.tryTake(into) == Pool.GOT) return Pool.GOT
                 Came.Http11 -> return if (mayUse11(into.versions)) Pool.OTHER else refused(into, Unsupported(HttpVersion.Http2))
-                Came.Closed -> {
+                Came.Closed, Came.NotYet -> {
                     state.refused.add(call)
                     return Pool.CLOSED
                 }
@@ -222,6 +237,36 @@ internal class Site(
         }
         // Dialled twice, and each connection was over before the call could go on it.
         return refused(into, NotProcessed(EndCode.None))
+    }
+
+    /** A place on the origin's HTTP/3 connection, or [Pool.OTHER] when TCP was up first. */
+    private suspend fun raced(
+        http3: Http3Seat.Is,
+        into: Exchange,
+    ): Int {
+        repeat(DIALS) {
+            if (state.isClosed) return Pool.CLOSED
+            if (http3.seat.tryTake(into) == Pool.GOT) return Pool.GOT
+            val call = into.id.raw
+            state.waiting.add(call)
+            val end =
+                try {
+                    http3.race.run()
+                } finally {
+                    state.waiting.remove(call)
+                }
+            when (end) {
+                RaceEnd.Http3 -> if (http3.seat.tryTake(into) == Pool.GOT) return Pool.GOT
+                RaceEnd.Tcp -> return Pool.OTHER
+                RaceEnd.Closed, RaceEnd.OneFailed -> {
+                    if (!state.isClosed) return Pool.OTHER
+                    state.refused.add(call)
+                    return Pool.CLOSED
+                }
+                is RaceEnd.Neither -> return refused(into, end.why)
+            }
+        }
+        return Pool.OTHER
     }
 
     private fun mayUse11(versions: Versions): Boolean = versions !is Versions.Only
@@ -328,6 +373,9 @@ internal sealed interface Came {
 
     object Http11 : Came
 
+    /** Still dialling when a race stopped waiting for it alone. */
+    object NotYet : Came
+
     object Closed : Came
 
     class Failed(
@@ -349,7 +397,36 @@ internal class SharedSeat(
 
         class Dialling : Now {
             val came = CompletableDeferred<Came>()
+
             val job = CompletableDeferred<Job>()
+
+            /** How many wait for it, or [GIVEN_UP] and below: one word, so that nobody joins a dial that is being given up. */
+            private val waiting = AtomicInt(0)
+
+            /** Waits for it with the others; false when it was given up. */
+            fun join(): Boolean {
+                while (true) {
+                    val n = waiting.load()
+                    if (n < 0) return false
+                    if (waiting.compareAndSet(n, n + 1)) return true
+                }
+            }
+
+            fun left() = waiting.decrementAndFetch().let { }
+
+            /** Ends it when at most one waits for it, the race that gives it up; one that others wait for too is theirs. */
+            fun giveUp() {
+                while (true) {
+                    val n = waiting.load()
+                    if (n !in 0..1) return
+                    if (waiting.compareAndSet(n, GIVEN_UP)) break
+                }
+                if (job.isCompleted) job.getCompleted().cancel()
+            }
+
+            private companion object {
+                const val GIVEN_UP = -2
+            }
         }
 
         class On(
@@ -375,20 +452,37 @@ internal class SharedSeat(
         return Pool.GOT
     }
 
-    /** Waits for the connection: the dial under way, or one begun here. */
+    /** Waits for the connection: the dial under way, or one begun here; one that was given up is waited out, and dialled again. */
     suspend fun dialled(): Came {
         while (true) {
             when (val at = now.load()) {
                 is Now.On -> return Came.Up
-                is Now.Dialling -> return at.came.await()
+                is Now.Dialling -> if (at.join()) return awaited(at) else at.job.await().join()
                 Now.Vacant -> {
                     val next = Now.Dialling()
                     if (now.compareAndSet(at, next)) {
                         begin(next)
-                        return next.came.await()
+                        if (next.join()) return awaited(next)
                     }
                 }
             }
+        }
+    }
+
+    private suspend fun awaited(dialling: Now.Dialling): Came {
+        try {
+            return dialling.came.await()
+        } finally {
+            dialling.left()
+        }
+    }
+
+    /** A race was won elsewhere: a dial only the race waited for ends, and a connection that never carried a call is closed. */
+    fun giveUp() {
+        when (val at = now.load()) {
+            Now.Vacant -> Unit
+            is Now.Dialling -> at.giveUp()
+            is Now.On -> at.connection.retireUnused()
         }
     }
 
@@ -484,6 +578,9 @@ internal class Sites(
     private val makings: Makings,
 ) {
     private val byOrigin = AtomicReference<Map<Origin, Site>>(emptyMap())
+
+    /** What was learned of HTTP/3 to each origin: it outlives the origin's site. */
+    val http3 = Http3Memory()
 
     /** Every site that has, or is making, a connection: what the client's end ends. A site found twice at once may be here twice. */
     private val alive = AtomicReference<List<Site>>(emptyList())

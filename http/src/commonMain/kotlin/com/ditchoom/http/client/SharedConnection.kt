@@ -98,6 +98,11 @@ internal class SharedConnection(
         }
     }
 
+    /** As [retire], for a connection that never carried a call. */
+    fun retireUnused() {
+        if (answered.load() == 0 && word.compareAndSet(0L, LEAVING)) sayGoodbye()
+    }
+
     // A peer that does not answer the goodbye of a connection with nothing on it does not keep the socket.
     private fun sayGoodbye() {
         scope.launch {
