@@ -28,7 +28,12 @@ class FullDescriptorTableTests {
 
             fun next(word: String): String {
                 while (true) {
-                    val line = lines.readLine() ?: error("the child ended before $word: $seen")
+                    val line =
+                        lines.readLine() ?: run {
+                            // The pipe is closed: the child is gone, and its exit code and everything it said (its stderr is merged in) is the evidence.
+                            val code = if (child.waitFor(10, TimeUnit.SECONDS)) child.exitValue().toString() else "still running"
+                            error("the child ended before $word (exit code $code, ${FullDescriptorTableChild.WATCHDOG_EXIT} = its watchdog): $seen")
+                        }
                     seen.appendLine(line)
                     if (line.startsWith(word)) return line
                     check(!line.startsWith("Exception")) { "the child failed: $seen" }
