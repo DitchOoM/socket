@@ -94,7 +94,7 @@ object AllocationRecorder {
                     val cls = event.getClass("objectClass")?.name ?: continue
                     val frames = event.stackTrace?.frames.orEmpty()
                     val frame =
-                        frames.firstOrNull { frame -> JDK_PACKAGES.none { frame.method.type.name.startsWith(it) } } ?: frames.firstOrNull()
+                        frames.firstOrNull { !inJdk(it.method.type.name) } ?: frames.firstOrNull()
                     val site = frame?.let { "${it.method.type.name}.${it.method.name}:${it.lineNumber}" } ?: "(no stack)"
                     sites.merge("$cls  at $site", weightOf(event), Long::plus)
                 }
@@ -124,6 +124,8 @@ object AllocationRecorder {
             Files.deleteIfExists(file)
         }
     }
+
+    private fun inJdk(typeName: String): Boolean = JDK_PACKAGES.any { typeName.startsWith(it) }
 
     private fun weightOf(event: RecordedEvent): Long =
         when {
