@@ -292,6 +292,13 @@ class DatagramHost(
                         is ReceiveResult.Got -> result.count
                         is ReceiveResult.Backlog -> result.count
                         ReceiveResult.Empty -> 0
+                        is ReceiveResult.PeerRefused -> {
+                            // A hint about one peer: told to the machine, never a reason to close this link or touch another peer.
+                            datagramsRefused++
+                            if (observing) entry.told.peerRefused(watch, passes, result.peer, result.why)
+                            machine.onPeerRefused(result.peer, entry.local, result.why, now)
+                            READ_AGAIN
+                        }
                         is ReceiveResult.Refused -> {
                             if (result.refusal !=
                                 DatagramRefusal.WouldBlock
@@ -301,6 +308,10 @@ class DatagramHost(
                             0
                         }
                     }
+                if (count == READ_AGAIN) {
+                    count = 0
+                    continue
+                }
                 deliver(entry, count, now)
                 if (count == 0) break
             }
@@ -548,6 +559,7 @@ class DatagramHost(
 
     private companion object {
         const val MAX_RECEIVE_PASSES = 16
+        const val READ_AGAIN = -1
         const val UNROUTED_CAPACITY = 16
         const val NO_WAKE = -1L
     }
