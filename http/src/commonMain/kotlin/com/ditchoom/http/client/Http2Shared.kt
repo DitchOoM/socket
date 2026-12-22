@@ -10,6 +10,7 @@ import com.ditchoom.http.ConnectionStanding
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldNotAllowed
+import com.ditchoom.http.FieldHiding
 import com.ditchoom.http.HttpCalls
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.HttpWatch
@@ -78,8 +79,9 @@ internal class Http2Shared(
     scheme: Scheme,
     replaying: Replaying,
     watch: HttpWatch,
+    private val hiding: FieldHiding,
 ) : ClientConnection {
-    private val protocol = Http2Session(settings, scheme, transport.memory, watch)
+    private val protocol = Http2Session(settings, scheme, transport.memory, watch, hiding)
     private val client = protocol.client
     private val session = Session(Watched(), replaying)
     private val now = AtomicReference<ConnectionStanding>(ConnectionStanding.Open)
@@ -280,7 +282,7 @@ internal class Http2Shared(
         private var stream = H2Stream(0)
         private var phase: Phase = Phase.Placing
         private var headHeard = false
-        private val outlet: Outward = if (content === MessageContent.None) Outward.Nothing else Outward.Content(UploadTap(session))
+        private val outlet: Outward = if (content === MessageContent.None) Outward.Nothing else Outward.Content(UploadTap(session, hiding))
 
         /** Takes a place for the call and gives it to the lane, or waits for one, or is refused by a connection that is over. */
         fun takePlace() {
@@ -318,7 +320,7 @@ internal class Http2Shared(
             events.notProcessed(why)
         }
 
-        override fun save(into: CallBuilder) = HttpCalls.describe(into, Http2Protocol.SEND, request, content !== MessageContent.None)
+        override fun save(into: CallBuilder) = HttpCalls.describe(into, Http2Protocol.SEND, request, content !== MessageContent.None, hiding)
 
         override fun run(now: Nanos) {
             if (phase == Phase.Over) return giveBackPlace()

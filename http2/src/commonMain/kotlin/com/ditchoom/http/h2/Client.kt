@@ -20,6 +20,7 @@ import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.FieldHiding
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.LaneStart
@@ -102,6 +103,8 @@ public class H2Client(
      * only the builder of a client (a test, a replay's [Http2Protocol]) can switch the facts on; the default tells nothing.
      */
     internal val watch: HttpWatch = HttpWatch.Off,
+    /** What a recording of this connection has in the place of secret fields: [FieldHiding.Off] unless it is recorded. */
+    hiding: FieldHiding = FieldHiding.Off,
 ) : Machine,
     Probe,
     ClientLane {
@@ -171,7 +174,7 @@ public class H2Client(
             override fun lastStreamId(): Int = 0
         }
 
-    internal val link = H2Link(H2Role.Client, settings, factory, watch, rules)
+    internal val link = H2Link(H2Role.Client, settings, factory, watch, rules, hiding = hiding)
     internal val heads = ClientHeads(link.encoder, scheme)
     internal val head = Head(link.decoder)
     internal val endCancelled = End.WeReset(H2Code.Cancel)

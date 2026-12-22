@@ -1,12 +1,15 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ClientConnector
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.FieldHiding
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Origin
 import com.ditchoom.http.Redirects
+import com.ditchoom.http.SecretFields
 import com.ditchoom.http.Versions
 import com.ditchoom.http.h1.H1Settings
 import com.ditchoom.http.h2.H2Settings
@@ -18,11 +21,11 @@ import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.sansio.Replayable
 import com.ditchoom.sansio.SentBytes
 import com.ditchoom.tcp.TlsConfig
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineDispatcher
 
 /** How long a connection may live: for ever, or retired once it is [Bounded.lifetime] old (DNS and load balancers move). */
 @ExperimentalHttpApi
@@ -178,7 +181,22 @@ internal sealed interface ReplayKept {
     class In(
         val recorder: Recorder<out Replayable>,
         val sent: SentBytes,
+        val secretFields: SecretFields,
     ) : ReplayKept
+
+    /** What a connection of HTTP/1.1 hides from its recording; made for each. */
+    fun hidingPlain(memory: BufferFactory): FieldHiding =
+        when (this) {
+            Off -> FieldHiding.Off
+            is In -> FieldHiding.Plain(secretFields, memory)
+        }
+
+    /** What a connection of HTTP/2 hides from its recording; made for each. */
+    fun hidingCompressed(memory: BufferFactory): FieldHiding =
+        when (this) {
+            Off -> FieldHiding.Off
+            is In -> FieldHiding.Compressed(secretFields, memory)
+        }
 }
 
 /** Whether the app chose where connections are pumped: nothing chosen lets a test's network give its own dispatcher; a chosen one is kept. */
@@ -297,8 +315,9 @@ public class HttpSettings private constructor(
     /**
      * These settings keeping every input of every connection (HTTP/1.1 or HTTP/2, whichever the connection speaks) in
      * [recorder], to replay them with `Http1Protocol` or `Http2Protocol` on the test kit: the bytes each connection is offered, the
-     * requests sent on it, the room it is given, the time of every turn and how each link ends. The bytes are REAL
-     * (passwords, tokens, bodies), copied into the transport's memory and counted exactly in [recorder]'s budget; given back with
+     * requests sent on it, the room it is given, the time of every turn and how each link ends. The values of [secretFields]
+     * (`Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, and the ones you add) are never in it: a placeholder of the same
+     * length is. Everything else is REAL (targets, other fields, bodies), copied into the transport's memory and counted exactly in [recorder]'s budget; given back with
      * [Recorder.release]. Nothing is written or sent anywhere by itself; the recording is yours to save or drop. Only this
      * protocol's input is kept, not the other layers' facts: those are `observe`'s, and one recorder may serve both. A recorder
      * that does not keep the start cannot replay, so it does not compile here. The content of a request is kept as the connection
@@ -317,7 +336,8 @@ public class HttpSettings private constructor(
     public fun withReplay(
         recorder: Recorder<out Replayable>,
         sent: SentBytes = SentBytes.Checksum,
-    ): HttpSettings = with(choices = choices.with(replay = ReplayKept.In(recorder, sent)))
+        secretFields: SecretFields = SecretFields.Default,
+    ): HttpSettings = with(choices = choices.with(replay = ReplayKept.In(recorder, sent, secretFields)))
 
     /** @throws ContentBoundOutOfRange when [bytes] is below 0 or above `Int.MAX_VALUE`. */
     public fun withMaxContentBytes(bytes: ByteCount): HttpSettings {

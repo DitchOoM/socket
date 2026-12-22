@@ -28,6 +28,10 @@ public class ChunkedDecoder(
     // behind it is searched from here, not from its start. Zero between lines.
     private var sizeScanned = 0
 
+    /** Where the trailer section starts in what the last step was offered, or -1 when that step read none of one. */
+    internal var trailersAt: Int = -1
+        private set
+
     /** The content bytes the last [STEP_DATA] handed up. */
     @PublishedApi internal var pending: Int = 0
 
@@ -61,6 +65,7 @@ public class ChunkedDecoder(
 
     @PublishedApi
     internal fun step(input: ReadBuffer): Int {
+        trailersAt = -1
         if (failCode >= 0) return STEP_FAILED
         while (true) {
             when (state) {
@@ -84,6 +89,7 @@ public class ChunkedDecoder(
                     state = SIZE
                 }
                 TRAILERS -> {
+                    trailersAt = input.position()
                     when (trailers.scan(input)) {
                         HeadScanner.MORE -> return STEP_MORE
                         HeadScanner.FAILED -> return fail(TRAILER_FAILED)

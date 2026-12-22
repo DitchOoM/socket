@@ -6,7 +6,6 @@ package com.ditchoom.http
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.pool.ByteSegments
-import com.ditchoom.buffer.readText
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallBuilder
@@ -32,19 +31,20 @@ import com.ditchoom.sansio.UploadStep
  */
 @ExperimentalHttpApi
 public object HttpCalls {
-    /** Writes [head] into [into] as a call of [kind]; [hasContent] says the call uploads content (its [MessageContent] is not [MessageContent.None]). */
+    /**
+     * Writes [head] into [into] as a call of [kind]; [hasContent] says the call uploads content (its [MessageContent] is not
+     * [MessageContent.None]). [hiding] is the connection's own: what stands for a secret field here is what its recording has on the wire.
+     */
     public fun describe(
         into: CallBuilder,
         kind: String,
         head: RequestHead,
         hasContent: Boolean = false,
+        hiding: FieldHiding = FieldHiding.Off,
     ) {
         into.kind(kind).text(head.method.token).text(head.target.text)
         into.number(head.fields.size.toLong()).number(if (hasContent) 1L else 0L).number(head.version.major * 10L + head.version.minor)
-        for (i in 0 until head.fields.size) {
-            val value = head.fields.value(i)
-            into.text(head.fields.name(i).text).text(value.readText(value.remaining()))
-        }
+        for (i in 0 until head.fields.size) hiding.describe(into, head.fields, i)
     }
 
     /** The request a [describe]d call asked, its fields copied into memory from [factory]. */
@@ -77,6 +77,7 @@ public class RecordedRequest(
 @ExperimentalHttpApi
 public class UploadTap(
     private val session: Session,
+    private val hiding: FieldHiding = FieldHiding.Off,
 ) : ContentOutlet {
     private var out: ContentOutlet = Unplaced
     private var seq = Seq(-1)
@@ -120,7 +121,7 @@ public class UploadTap(
     override fun finish(trailers: Fields): Put {
         val put = out.finish(trailers)
         if (put == Put.Taken) {
-            session.uploadEnded(seq, trailers)
+            hiding.shown(trailers) { session.uploadEnded(seq, it) }
             step++
         } else {
             session.uploadRefused(seq, step, -1)
@@ -140,8 +141,9 @@ public class UploadTap(
 public class RecordedContent(
     session: Session,
     private val content: MessageContent,
+    hiding: FieldHiding = FieldHiding.Off,
 ) : MessageContent {
-    private val tap = UploadTap(session)
+    private val tap = UploadTap(session, hiding)
     private var seq = Seq(-1)
 
     /** The call took place [seq]: its content is kept under it. Before the call runs. */
@@ -227,8 +229,9 @@ public class HttpCall<H : ReceivedHead>(
     private val content: MessageContent,
     private val reply: Reply<Any>,
     private val send: (RequestHead, MessageContent, ResponseEvents<H>) -> Any,
+    private val hiding: FieldHiding = FieldHiding.Off,
 ) : Op() {
-    override fun save(into: CallBuilder): Unit = HttpCalls.describe(into, kind, head, content !== MessageContent.None)
+    override fun save(into: CallBuilder): Unit = HttpCalls.describe(into, kind, head, content !== MessageContent.None, hiding)
 
     override fun run(now: Nanos) {
         val _ = send(head, content, AnsweredBy<H> { text -> val _ = reply.ok(text) })

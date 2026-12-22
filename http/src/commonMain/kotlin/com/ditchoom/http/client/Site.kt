@@ -334,7 +334,8 @@ internal class Site(
 
     private suspend fun overHttp2(transport: Transport): Seated {
         val settings = makings.settings
-        val made = Http2Shared(transport, settings.h2, origin.scheme, makings.replaying, makings.watchOf("h2"))
+        val hiding = settings.replay.hidingCompressed(transport.memory)
+        val made = Http2Shared(transport, settings.h2, origin.scheme, makings.replaying, makings.watchOf("h2"), hiding)
         try {
             return seated(made.open(makings.scope, settings.dispatcher).fold({ Outcome.ok(made) }, { Outcome.failed(it) }))
         } catch (e: CancellationException) {

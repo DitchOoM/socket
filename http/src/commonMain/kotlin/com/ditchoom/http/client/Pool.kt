@@ -112,7 +112,8 @@ internal class Conn(
     /** Whether it tells facts ([Http1]), and as which link. */
     val watch: HttpWatch = HttpWatch.Off,
 ) : Carrier {
-    private val protocol = Http1Session(settings.h1, memory, watch)
+    val hiding = settings.replay.hidingPlain(memory)
+    private val protocol = Http1Session(settings.h1, memory, watch, hiding)
     val machine: H1Client = protocol.client
 
     /** Made with its recorder, when it has one, so a call made before the link is up is kept too. */
