@@ -46,7 +46,7 @@ class H2SpecFixtureHolderTest {
 
     @Test
     fun theNoticeIsInTheJarWhereThePublishedFilesNameIt() {
-        val notice = assertNotNull(resource("META-INF/third-party/h2spec.md"), "META-INF/third-party/h2spec.md is not in the jar")
+        val notice = assertNotNull(resource("META-INF/third-party/http2-testkit/h2spec.md"), "META-INF/third-party/http2-testkit/h2spec.md is not in the jar")
         assertEquals(
             H2SpecFixtures.NOTICE,
             notice.decodeToString(),

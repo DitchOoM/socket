@@ -215,7 +215,7 @@ internal class H2SpecCapture(
                         "70ac2294010887f48b18e2d64f5cccd48421fad1",
                         "157ee0de702e01ad40e752dbf074b366027e550c8e7504f9450da2809e279318",
                     ),
-                    Licence("MIT", "META-INF/third-party/h2spec.md"),
+                    Licence("MIT", "META-INF/third-party/http2-testkit/h2spec.md"),
                     "h2-frames",
                     verdict,
                 )
