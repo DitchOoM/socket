@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.HeldTime
@@ -40,7 +42,7 @@ class HeldClockLossTests {
                 try {
                     val client = connectCore(server.port, loops = loops, api = held.api, wrapIo = { LosingIo(it, loss) })
                     val stream = client.connection.openStream()
-                    val payload = Random(3).nextBytes(200)
+                    val payload = Random(3).nextBytes(REQUEST_BYTES)
                     assertContentEquals(payload, echoOver(stream, payload))
                     held.hold()
                     loss.armed.set(true)
@@ -70,11 +72,17 @@ class HeldClockLossTests {
                 try {
                     val client = connectCore(server.port, loops = loops, api = held.api, wrapIo = { LosingIo(it, loss) })
                     val stream = client.connection.openStream()
-                    val payload = Random(5).nextBytes(200)
+                    val payload = Random(5).nextBytes(REQUEST_BYTES)
                     assertContentEquals(payload, echoOver(stream, payload))
                     held.hold()
                     val counts = client.loop.counts
+                    // The network loses the request and not whatever leaves first: what the client still owed (the last echo's ACK, on a
+                    // slow host) once was the datagram swallowed, and the request got through with no jump. Forced here by a byte nobody
+                    // waits for.
+                    val aside = client.connection.openStream()
                     loss.armed.set(true)
+                    aside.writeFullyFreeing(oneByte(), 30.seconds)
+                    loss.left.await()
                     val echoed =
                         withTimeout(30.seconds) {
                             held.rescuing(QUIET, { counts.datagramsIn + counts.datagramsOut }) { echoOver(stream, payload) }
@@ -87,10 +95,13 @@ class HeldClockLossTests {
             }
         }
 
-    /** Swallows the first datagram the client sends once [armed]: the batch is reported taken and never reaches the network. */
+    /** Swallows the first request the client sends once [armed]: its batch is reported taken and never reaches the network. */
     private class LoseNextSend {
         val armed = AtomicBoolean(false)
         val lost = CompletableDeferred<Unit>()
+
+        /** A batch was handed over since [armed], lost or not. */
+        val left = CompletableDeferred<Unit>()
     }
 
     private class LosingIo(
@@ -98,7 +109,9 @@ class HeldClockLossTests {
         private val loss: LoseNextSend,
     ) : DatagramBatchIo by real {
         override fun send(batch: SendBatch): SendBatchResult {
-            if (loss.armed.compareAndSet(true, false)) {
+            val request = (0 until batch.pending).any { batch.lengthOf(it) >= REQUEST_BYTES }
+            if (loss.armed.get()) loss.left.complete(Unit)
+            if (request && loss.armed.compareAndSet(true, false)) {
                 loss.lost.complete(Unit)
                 return SendBatchResult.AllTaken
             }
@@ -106,7 +119,15 @@ class HeldClockLossTests {
         }
     }
 
+    private fun oneByte() =
+        BufferPool.io
+            .allocate(1.bytes)
+            .apply { writeByte(1) }
+            .also { it.resetForRead() }
+
     private companion object {
+        /** A request's bytes; no datagram without them is as long. */
+        const val REQUEST_BYTES = 200
         val PAST_THE_PROBE_TIMEOUT = 60.milliseconds
         val QUIET = 200.milliseconds
     }
