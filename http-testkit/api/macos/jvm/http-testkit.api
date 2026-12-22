@@ -287,6 +287,7 @@ public final class com/ditchoom/http/testkit/client/GatedContent : com/ditchoom/
 	public fun <init> (Ljava/util/List;Lcom/ditchoom/http/testkit/client/TrackedPieces;I)V
 	public synthetic fun <init> (Ljava/util/List;Lcom/ditchoom/http/testkit/client/TrackedPieces;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getEnd ()Lcom/ditchoom/http/testkit/client/ContentEnd;
+	public fun gone (Lcom/ditchoom/outcome/End;)V
 	public final fun releaseAll ()V
 	public fun writeTo (Lcom/ditchoom/http/ContentOutlet;)V
 }
@@ -435,11 +436,15 @@ public final class com/ditchoom/http/testkit/server/HttpServerContract {
 	public final fun aFinalStatusIsNotAnInterimHead (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun aHandlerThatThrewEndsOnlyItsOwnExchange (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun aHeadOnlyAnswerEndsTheResponseWithItsHead (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun aHeadRequestRunsItsHandlerAndItsContentIsDropped (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun aHeadRequestsStreamedWritesAreTakenAndDropped (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun aRequestsContentReachesItsHandler (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun aSecondAnswerIsRefusedAndTheFirstOneStands (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun aStreamedAnswerIsEndedByTheReturnOfItsBlock (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun aWholeAnswerIsSentAndSaysHowManyBytesWentOut (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun anInterimHeadIsWrittenBeforeTheFinalAnswer (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun contentGivenToAStatusWithoutContentIsRefused (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun contentWrittenToAStatusWithoutContentFailsItsWrite (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun theRequestsHeadIsWhatTheClientSent (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun trailersEndTheResponseAfterItsBody (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
