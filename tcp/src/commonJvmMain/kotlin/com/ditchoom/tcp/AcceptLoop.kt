@@ -23,6 +23,10 @@ internal sealed interface Found<out C> {
  * system refused for a shortage is told, waits [pause] (a suspension, so the loop thread is free for the other connections) and goes
  * on; a dropped connection is told and goes on at once; any other failure is told and waits the same growing pause. Only a closed listener ends
  * the flow, quietly, and a cancelled collector closes the listener ([closeBound]) first.
+ *
+ * The connection whose accept was refused for a shortage is the system's to keep or drop. Linux leaves it queued, so the accept after
+ * the pause finds it. Darwin's `accept` takes it off the queue before it asks for the descriptor and closes it when there is none:
+ * the accept after the pause finds nothing queued and waits on the listener's seat for the next client.
  */
 internal class AcceptLoop(
     private val pause: AcceptPause,

@@ -2,13 +2,11 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.io.Deadline
 import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.after
-import com.ditchoom.tcp.nwhelpers.nw_helper_cancel
-import com.ditchoom.tcp.nwhelpers.nw_helper_force_cancel
-import com.ditchoom.tcp.nwhelpers.nw_helper_send_tcp_final
-import com.ditchoom.tcp.nwhelpers.nw_helper_tcp_receive
-import kotlinx.cinterop.ExperimentalForeignApi
+import com.ditchoom.transport.GoodbyeOutcome
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,18 +17,55 @@ import platform.Network.nw_connection_t
 import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.AtomicReference
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * What a graceful close of one connection does once everything written is out: [sendFinal] ends our direction (plain TCP only: under
- * TLS the final send puts nothing on the wire, see [NWSocketWrapper.shutdownWrite]), and what the peer still sends is read and
- * dropped for at most [limit] on [clock], the connection's own clock. [owedBound] bounds the writes still owed (infinite: unbounded).
+ * TLS the final send puts nothing on the wire, see [NWSocketWrapper.closeWrite]), and what the peer still sends is read and
+ * dropped for at most [limit] on [clock], the connection's own clock. [owedBound] bounds the writes still owed, which under
+ * TLS are owed until their records have left Network.framework.
+ *
+ * [told] hears once how a close under TLS went, after the connection was cancelled or reset for it; on plain TCP nobody is told.
  */
 internal class Goodbye(
     val sendFinal: Boolean,
     val limit: Duration,
     val clock: Clock,
-    val owedBound: Duration,
+    val owedBound: OwedBound,
+    val told: (GoodbyeOutcome) -> Unit = {},
 )
+
+/** How long a graceful close waits for the writes still owed. */
+internal sealed interface OwedBound {
+    /** The app's own write policy: [limit] after the close, whatever moved meanwhile. */
+    class Within(
+        val limit: Duration,
+    ) : OwedBound
+
+    /** No policy of the app's: [limit] after the last send the system answered. A peer that takes bytes is waited for, one that stands still is not. */
+    class WithoutProgress(
+        val limit: Duration,
+    ) : OwedBound
+}
+
+/** The bound a close under [policy] keeps for the writes it owes: a closed connection is never held for a peer that stopped reading. */
+internal fun owedBoundOf(policy: Deadline): OwedBound {
+    val limit = policy.toDuration()
+    return if (limit.isInfinite()) OwedBound.WithoutProgress(STALLED_CLOSE_LIMIT) else OwedBound.Within(limit)
+}
+
+/**
+ * How long a closed connection whose write policy has no end waits for a peer that takes nothing.
+ *
+ * Progress is an answered send, not a byte moved, because Network.framework says nothing between the two. A slow peer is waited for as
+ * long as some send is answered within this limit; one very large write that takes longer is cut although the peer reads. Such a write
+ * had not answered ok, and the close fails it.
+ *
+ * Until then a closed connection keeps its socket and what Network.framework holds of it: at most [EarlySendSink.MAX_EARLY_SENDS] sends
+ * of [EarlySendSink.MAX_EARLY_BYTES] each, and the one gather in flight, which is as large as the app's own writes in it. Writes queued
+ * behind that one are failed by the close and hold nothing here.
+ */
+internal val STALLED_CLOSE_LIMIT = 60.seconds
 
 /**
  * The end of one `nw_connection_t`, in one place: it is cancelled exactly once, whichever of a close, a drain, an abort, the
@@ -39,12 +74,15 @@ internal class Goodbye(
  * not read: our data and our close_notify. So a graceful close does not cancel when the sends are out; it ends our direction (the
  * FIN), reads and drops what the peer still sends until the peer's end, an error, an [abort] or the goodbye's limit, and then cancels.
  *
- * Holds the connection and the timer, nothing of the socket: a drain outlives the socket that began it.
+ * Holds the connection ([NwWire]) and the timer, nothing of the socket: a drain outlives the socket that began it.
  */
-@OptIn(ExperimentalForeignApi::class)
 internal class NwConnectionRelease(
-    private val connection: nw_connection_t,
+    private val wire: NwWire,
+    /** Where a close's limits are waited for: the library's background, or a test's own scope. */
+    private val timers: CoroutineScope = background,
 ) {
+    constructor(connection: nw_connection_t) : this(if (connection == null) NwWire.None else NwWire.Connection(connection))
+
     private sealed interface Ending {
         /** Nothing ended it yet. */
         data object Open : Ending
@@ -75,21 +113,31 @@ internal class NwConnectionRelease(
     /** The deadline or the limit now armed: disposed by whatever ends the connection. */
     private val timer = AtomicReference<DisposableHandle?>(null)
 
+    /** A send answered while a close waits, [at] on the connection's clock. */
+    private class Answer(
+        val at: Nanos,
+    )
+
+    /** The last one; the close's own start before the first. */
+    private val answers = AtomicReference(Answer(Nanos(0)))
+
     init {
         unreleased.addAndGet(1)
     }
 
-    /** Cancels the connection now, dropping what is unsent and unread. Does nothing once it has ended. */
-    fun cancel() {
+    /**
+     * Cancels the connection now, dropping what is unsent and unread. Does nothing once it has ended. A graceful close that still owed
+     * writes hears [cutBy].
+     */
+    fun cancel(cutBy: GoodbyeOutcome = GoodbyeOutcome.Cut) {
         while (true) {
             when (val current = ending.value) {
                 Ending.Open, Ending.Failed, is Ending.Owing, Ending.Draining ->
                     if (ending.compareAndSet(current, Ending.Ended)) {
                         left()
-                        connection?.let {
-                            nw_helper_cancel(it)
-                            nw_helper_force_cancel(it)
-                        }
+                        wire.cancel()
+                        wire.forceCancel()
+                        current.cut(cutBy)
                         return
                     }
                 Ending.GracefulCancel, Ending.Reset, Ending.Ended -> return
@@ -114,7 +162,7 @@ internal class NwConnectionRelease(
             when (val current = ending.value) {
                 Ending.Open -> if (ending.compareAndSet(current, Ending.Failed)) return
                 is Ending.Owing, Ending.Draining -> {
-                    cancel()
+                    cancel(GoodbyeOutcome.PeerGone)
                     return
                 }
                 Ending.Failed, Ending.GracefulCancel, Ending.Reset, Ending.Ended -> return
@@ -142,41 +190,76 @@ internal class NwConnectionRelease(
                 Ending.Open -> if (ending.compareAndSet(current, owing)) break
                 Ending.Failed -> {
                     cancel()
+                    owing.cut(GoodbyeOutcome.PeerGone)
                     return
                 }
-                is Ending.Owing, Ending.Draining, Ending.GracefulCancel, Ending.Reset, Ending.Ended -> return
+                is Ending.Owing, Ending.Draining, Ending.GracefulCancel, Ending.Reset, Ending.Ended -> {
+                    owing.cut(GoodbyeOutcome.Cut)
+                    return
+                }
             }
         }
-        if (owed == null || owed.isCompleted) {
+        if (goodbye.sendFinal && (owed == null || owed.isCompleted)) {
             sayGoodbye(owing)
             return
         }
         // A write that returned owes its bytes to the peer: a cancel before they are out drops them, so the deadline is the only way out besides a failure.
-        if (!goodbye.owedBound.isInfinite()) {
-            // On the connection's own clock, like the drain's limit below, so a test that holds the clock decides when it passes.
-            val clock = goodbye.clock
-            val until = clock.now().after(goodbye.owedBound)
-            val sleeping =
-                timers.launch {
-                    clock.sleepUntil(until)
-                    cancel()
-                }
-            armed(DisposableHandle { sleeping.cancel() })
-        }
-        owed.invokeOnCompletion { sayGoodbye(owing) }
+        // On the connection's own clock, like the drain's limit below, so a test that holds the clock decides when it passes.
+        val clock = goodbye.clock
+        val from = clock.now()
+        val before = answers.value
+        val waiting =
+            when (val bound = goodbye.owedBound) {
+                is OwedBound.Within ->
+                    timers.launch {
+                        clock.sleepUntil(from.after(bound.limit))
+                        cancel(GoodbyeOutcome.LimitReached)
+                    }
+                is OwedBound.WithoutProgress ->
+                    timers.launch {
+                        var seen = before
+                        var until = from.after(bound.limit)
+                        while (true) {
+                            clock.sleepUntil(until)
+                            val last = answers.value
+                            if (last === seen) break
+                            seen = last
+                            until = last.at.after(bound.limit)
+                        }
+                        cancel(GoodbyeOutcome.LimitReached)
+                    }
+            }
+        armed(DisposableHandle { waiting.cancel() })
+        val answered = { if (goodbye.sendFinal) sayGoodbye(owing) else recordsLeave(owing) }
+        if (owed == null) answered() else owed.invokeOnCompletion { answered() }
     }
 
-    /** The writes owed are out: ends our direction and starts the drain, unless an end came first. */
+    /**
+     * Every send under TLS is answered, which does not say that its records are out: Network.framework answers once it has encrypted
+     * the bytes, and a cancel drops the records it still holds. A send without bytes is answered only behind them. It is still a write
+     * owed, so its bound is the writes' own. The final send does not do: under TLS it is answered without waiting for the records.
+     */
+    private fun recordsLeave(owing: Ending.Owing) {
+        wire.sendNothing { answer ->
+            when (answer) {
+                NwAnswer.Taken ->
+                    if (ending.compareAndSet(owing, Ending.Ended)) {
+                        left()
+                        // Nothing ends our direction under TLS short of the cancel, which sends the close_notify and the FIN: no drain to run.
+                        wire.cancel()
+                        wire.forceCancel()
+                        owing.goodbye.told(GoodbyeOutcome.Sent)
+                    }
+                NwAnswer.Refused -> if (ending.value === owing) cancel(GoodbyeOutcome.PeerGone)
+            }
+        }
+    }
+
+    /** Plain TCP: the writes owed are out: ends our direction and starts the drain, unless an end came first. */
     private fun sayGoodbye(owing: Ending.Owing) {
         if (!ending.compareAndSet(owing, Ending.Draining)) return
         disposeTimer()
         val goodbye = owing.goodbye
-        val conn = connection
-        if (!goodbye.sendFinal || conn == null) {
-            // Under TLS nothing ends our direction short of the cancel (it carries the close_notify): there is no drain to run.
-            peerEnded()
-            return
-        }
         val clock = goodbye.clock
         // The limit counts from here, read before the FIN goes: whoever sees the FIN knows the deadline is fixed. Read in the launched
         // coroutine it would be read whenever a worker got to it, and a clock that moved in between would push the deadline out.
@@ -188,18 +271,24 @@ internal class NwConnectionRelease(
             }
         armed(DisposableHandle { sleeping.cancel() })
         // The FIN follows every send in flight; a send that fails means the connection is going, and the failure ends the drain.
-        nw_helper_send_tcp_final(conn) { domain, _, _ -> if (domain != 0) peerEnded() }
-        receiveAndDrop(conn)
+        wire.sendFinal { answer -> if (answer == NwAnswer.Refused) peerEnded() }
+        receiveAndDrop()
     }
 
     /** One receive whose bytes are dropped, then the next, while the drain runs: nothing is kept, so a connection holds no memory for it. */
-    private fun receiveAndDrop(conn: nw_connection_t) {
-        nw_helper_tcp_receive(conn, 1u, DROP_RECEIVE_BYTES) { _, isComplete, errorDomain, _, _ ->
+    private fun receiveAndDrop() {
+        wire.receiveAndDrop { more ->
             when {
-                errorDomain != 0 || isComplete?.boolValue == true -> peerEnded()
-                ending.value == Ending.Draining -> receiveAndDrop(conn)
+                more == NwDropped.End -> peerEnded()
+                ending.value == Ending.Draining -> receiveAndDrop()
             }
         }
+    }
+
+    /** The system answered a send this close waits for: the peer takes bytes. Any thread. */
+    fun progressed() {
+        val current = ending.value
+        if (current is Ending.Owing) answers.value = Answer(current.goodbye.clock.now())
     }
 
     /** Cancels the connection with a reset: `nw_connection_force_cancel` alone, which drops what is unsent and unread. Works on a drain and on a graceful cancel. */
@@ -209,12 +298,13 @@ internal class NwConnectionRelease(
                 Ending.Open, Ending.Failed, is Ending.Owing, Ending.Draining ->
                     if (ending.compareAndSet(current, Ending.Reset)) {
                         left()
-                        connection?.let(::nw_helper_force_cancel)
+                        wire.forceCancel()
+                        current.cut(GoodbyeOutcome.Aborted)
                         return
                     }
                 Ending.GracefulCancel ->
                     if (ending.compareAndSet(current, Ending.Reset)) {
-                        connection?.let(::nw_helper_force_cancel)
+                        wire.forceCancel()
                         return
                     }
                 Ending.Reset, Ending.Ended -> return
@@ -229,12 +319,18 @@ internal class NwConnectionRelease(
                 Ending.Open, Ending.Failed, is Ending.Owing, Ending.Draining ->
                     if (ending.compareAndSet(current, Ending.GracefulCancel)) {
                         left()
-                        connection?.let(::nw_helper_cancel)
+                        wire.cancel()
+                        current.cut(GoodbyeOutcome.Cut)
                         return
                     }
                 Ending.GracefulCancel, Ending.Reset, Ending.Ended -> return
             }
         }
+    }
+
+    /** A close that still owed writes ended with [outcome] instead of its goodbye. */
+    private fun Ending.cut(outcome: GoodbyeOutcome) {
+        if (this is Ending.Owing) goodbye.told(outcome)
     }
 
     /** The connection is no longer ours to hold: uncounts it and lets go of the timer. */
@@ -260,9 +356,6 @@ internal class NwConnectionRelease(
         /** Connections wrapped and not yet cancelled, for the leak test. */
         val unreleased = AtomicInt(0)
 
-        /** What one dropped receive may take. */
-        private const val DROP_RECEIVE_BYTES = 16u * 1024u
-
-        private val timers = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     }
 }

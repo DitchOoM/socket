@@ -90,18 +90,25 @@ internal open class EarlySendSink(
     /** What an earlier send failed with, if one did: the next read or write answers it. */
     fun failure(): Throwable? = failed.load()
 
-    private val idle = AtomicReference<CompletableDeferred<Unit>?>(null)
+    /** The close that waits for the sends in flight: [sent] once all are answered, [progress] at every answer. */
+    private class Closing(
+        val sent: CompletableDeferred<Unit>,
+        val progress: () -> Unit,
+    )
+
+    private val closing = AtomicReference<Closing?>(null)
 
     /**
      * Completes once the platform has answered every send started so far (at once when none is in flight): what a close
      * drains in the background before it cancels the connection, because a platform that cancels drops the sends it has not
      * yet written to the socket, and a write that returned owes its bytes to the peer. A connection that fails answers every
-     * send too. For the one caller that closes the link.
+     * send too. [progress] runs at every answer until then, on the platform's thread; it must not block. For the one caller that
+     * closes the link.
      */
-    fun whenSent(): CompletableDeferred<Unit> {
+    fun whenSent(progress: () -> Unit = {}): CompletableDeferred<Unit> {
         val sent = CompletableDeferred<Unit>()
         // Published before the count is read, and the count is moved before the waiter is read: one of the two sees the other.
-        idle.store(sent)
+        closing.store(Closing(sent, progress))
         if (outstanding.load() == 0) sent.complete(Unit)
         return sent
     }
@@ -158,7 +165,11 @@ internal open class EarlySendSink(
         held.addAndFetch(-sizes.loadAt((number and SLOT_MASK).toInt()))
         outstanding.decrementAndFetch()
         // Read again, not taken from the decrement: a send may have started since, and then its completion is the one that ends the wait.
-        if (outstanding.load() == 0) idle.load()?.complete(Unit)
+        val close = closing.load()
+        if (close != null) {
+            close.progress()
+            if (outstanding.load() == 0) close.sent.complete(Unit)
+        }
         if (cause != null && failed.compareAndSet(null, cause)) {
             // No gather's writers wait on an early send: the next write answers it, and queued ones now.
             writer.close(cause)

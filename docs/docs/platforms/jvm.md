@@ -14,6 +14,13 @@ The JVM and Android targets share code via a custom `commonJvmMain` source set:
 - **Transport**: `SocketChannel` (NIO), non-blocking, seated on shared selector loops (`internal/seat`)
 - **Buffer allocation**: Uses `BufferFactory.deterministic()` by default for I/O buffers, providing direct `ByteBuffer` with explicit cleanup. This is required because the TLS handler (`SSLEngine`) and NIO channels need native memory access via `nativeAddress`.
 
+### Accept failures
+
+An accept the system refuses for a shortage (no descriptor, no memory, no buffer space) is told to the observer (`AcceptFailed`), and the listener waits (10 ms, doubling to 1 s while refusals follow each other) and goes on accepting. What became of the connection whose accept was refused is the system's doing:
+
+- Linux and Android leave it in the listener's queue. It is accepted once the shortage has passed; its client waited.
+- macOS takes it off the queue and closes it. Its client sees a connection that opened and ended at once, and has to connect again; the listener serves the clients that come after.
+
 ## TLS
 
 TLS is implemented using Java's `SSLEngine`, which wraps the underlying NIO socket channels. `JvmTlsHandler` drives the TLS handshake and encrypt/decrypt pipeline.

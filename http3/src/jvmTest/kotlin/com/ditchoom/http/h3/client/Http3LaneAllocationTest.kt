@@ -147,7 +147,12 @@ class Http3LaneAllocationTest {
         println(
             "ALLOC GET over HTTP/3 (${if (c1) "C1" else "C2"}): $direct B straight on the connection (with the QUIC fake), $viaLane B through the lane; the lane's share $share B. The public client holds 216 B (HTTP/1.1) and 360 B (HTTP/2) for its call layer, not the transport",
         )
-        val ceiling = if (c1) LANE_SHARE_C1 else LANE_SHARE_C2
+        val ceiling =
+            when {
+                c1 -> LANE_SHARE_C1
+                Runtime.version().feature() == 17 -> LANE_SHARE_C2_JDK17
+                else -> LANE_SHARE_C2
+            }
         assertTrue(share <= ceiling, "the lane's share is $share B, over its $ceiling B")
     }
 
@@ -161,5 +166,9 @@ class Http3LaneAllocationTest {
         // C1 1902 B (2374 before). A per-request GOAWAY collector coroutine took 1112 B (C2) and 2471 B (C1) of this before it became one handler.
         const val LANE_SHARE_C2 = 700L
         const val LANE_SHARE_C1 = 1950L
+
+        // JDK 17 measures 712 B for the same exchange (same value at commit 590c8ca614, so not a rise): its compiler lays out the lane's objects
+        // differently, and 700 was never reachable there. Newer JDKs measure 656.
+        const val LANE_SHARE_C2_JDK17 = 712L
     }
 }

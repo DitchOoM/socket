@@ -63,6 +63,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -159,6 +160,7 @@ class Http3RaceOnFakeNetworkTest {
                         awaitCancellation()
                     },
                 bidi = streams,
+                dispatcher = StandardTestDispatcher(scheduler),
             )
         }
     }

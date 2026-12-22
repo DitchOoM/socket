@@ -177,7 +177,11 @@ class Http2ServerAllocationTest {
         const val ROUNDS = 8
         const val WARM_UP = 400
 
-        /** What one exchange allocates once warm: the stream's lane and pipe, the head copy, the handler's coroutine, the exchange handle. */
-        const val EXCHANGE_MAX_BYTES = 3_920L
+        /**
+         * What one exchange allocates once warm: the stream's lane and pipe, the head copy, the handler's coroutine, the exchange handle.
+         * 3,928 B: 8 B over the 3,920 before, for the pipe's one stored field (the end its direction had when the lane let go of a piece),
+         * so that a written piece is not reported as failed when a reset arrives before the writer runs again.
+         */
+        const val EXCHANGE_MAX_BYTES = 3_928L
     }
 }

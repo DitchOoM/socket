@@ -184,6 +184,23 @@ internal sealed interface ReadHold {
     /** The connection ended and nobody has it; it keeps bytes, which the next read is lent before what the end holds. */
     data object EndedKept : ReadHold
 
+    /**
+     * The connection ended and the kept bytes are being put to rest, by the one thread that moved the hold here: it alone has the buffer until it moves
+     * the hold on, to [EndedKept] or, when the stream let go meanwhile, to [Left].
+     */
+    sealed interface BeingRested : ReadHold {
+        /** Nobody asked meanwhile. */
+        data object Alone : BeingRested
+
+        /** A read came meanwhile: the thread that rests the bytes answers it. */
+        class For(
+            val waiting: Waiting,
+        ) : BeingRested
+
+        /** The stream let go meanwhile: the thread that rests the bytes frees them. */
+        data object LetGo : BeingRested
+    }
+
     /** A receiver took the stream: the loop moves what is kept to it and frees the buffer. */
     data object Passing : ReadHold
 
@@ -212,7 +229,7 @@ internal fun ReadHold.plainState(): PlainState =
     when (this) {
         is ReadHold.Spent, is ReadHold.Left -> PlainState.Done
         is ReadHold.Idle, is ReadHold.Waiting, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.SpentLent, is ReadHold.EndedLent,
-        is ReadHold.EndedKept, is ReadHold.Passing, is ReadHold.Leaving, is ReadHold.LeavingLent,
+        is ReadHold.EndedKept, is ReadHold.BeingRested, is ReadHold.Passing, is ReadHold.Leaving, is ReadHold.LeavingLent,
         -> PlainState.Open
     }
 
