@@ -20,12 +20,22 @@ of `series`, by `git apply`: a hunk that does not match exactly fails the patch 
 - `0001-boring-crate-pin.patch` pins `boring` to the version in `gradle/libs.versions.toml` (`quicheBoringCrate`); the build
   fails if the two disagree, so a bump of the catalog is an edit of that file too.
 
+## Upstream guards
+
+`upstream-guards` (tab-separated, its header explains the columns) is what the old Kotlin patches checked besides their anchors:
+text that must be ABSENT from the untouched quiche (upstream added what the patch adds), text that must be PRESENT exactly once
+(upstream moved or fixed the spot), and for every patch with such a check the tests to KEEP if the patch is deleted. The build and
+`tools/apply.sh` both run `tools/CheckGuards.java` (a JDK is the only need) once on the untouched tree before the series applies;
+a guard that fires names the patch and says: delete it, keep these tests. A patch that no longer applies prints the same advice.
+The list only checks, it changes no byte of the patched tree, so it is not part of the cache key.
+
 ## Tools (plain bash and git, no other dependency)
 
 - `tools/apply.sh <tree> [production|sim|diag] [--keep-going] [--before <file>]` applies the series to a quiche checkout, the
   way the build does. `--keep-going` applies everything it can and lists the patches that failed.
 - `tools/try-newer-quiche.sh <tag>` clones that tag and runs `apply.sh --keep-going` for the three libraries: the list of
   patches a newer quiche breaks.
+- `tools/CheckGuards.java check <untouched tree> upstream-guards` runs the guards alone.
 - `tools/save.sh <tree> <file>` writes an edit of a tree back into a patch file.
 - `tools/tree-digest.py <tree>` one SHA-256 over a patched tree (every path, executable bit and byte; not `.git`, `target/`
   or the stamp). Two trees with the same digest build the same libraries.

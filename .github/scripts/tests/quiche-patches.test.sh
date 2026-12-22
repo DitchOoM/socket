@@ -21,7 +21,8 @@ ok "every patch has Patch/For/Proof/Kind lines and a diff" "$bad"
 
 # apply.sh on a tiny tree with two patches
 mkdir -p "$work/t/patches/tools" "$work/t/tree"
-cp "$p/tools/apply.sh" "$work/t/patches/tools/"
+cp "$p/tools/apply.sh" "$p/tools/CheckGuards.java" "$work/t/patches/tools/"
+printf '# no guards\n' > "$work/t/patches/upstream-guards"
 cd "$work/t/tree" && git init -q . && printf 'one\ntwo\nthree\n' > f.txt && git add f.txt && git -c user.name=x -c user.email=x@x commit -qm base
 printf 'one\ntwo\nthree\nfour\n' > f.txt && git diff > "$work/t/patches/a.patch" && git checkout -q f.txt
 printf 'one\nTWO\nthree\n' > f.txt && git diff > "$work/t/patches/b.patch" && git checkout -q f.txt
@@ -32,4 +33,16 @@ if apply; then ok "applying the series twice fails" 1; else ok "applying the ser
 git checkout -q f.txt
 printf 'one\nchanged\nthree\n' > f.txt && git -c user.name=x -c user.email=x@x commit -qam moved
 if apply; then ok "a patch whose text moved fails (no fuzz)" 1; else ok "a patch whose text moved fails (no fuzz)" 0; fi
+
+# upstream guards: every row names a listed patch; CheckGuards fires on a planted ABSENT and a broken PRESENT text, not on a clean tree
+rowbad=0; for f in $(grep -v '^#' "$p/upstream-guards" | cut -f1 | sort -u); do printf '%s\n' "$listed" | grep -qx "$f" || { echo "guard row for an unlisted patch: $f"; rowbad=1; }; done
+ok "every upstream-guards row names a listed patch" "$rowbad"
+printf '# guards\nx.patch\tf.txt\tABSENT\tfour\tT1\nx.patch\tf.txt\tPRESENT\ttwo\\nthree\tT1\n' > "$work/guards"
+chk() { java "$p/tools/CheckGuards.java" check "$work/t/tree" "$work/guards" >"$work/chk.out" 2>&1; }
+git -C "$work/t/tree" reset -q --hard HEAD~1
+if chk; then ok "guards pass on a clean tree" 0; else ok "guards pass on a clean tree" 1; fi
+printf 'one\ntwo\nthree\nfour\n' > "$work/t/tree/f.txt"
+if chk; then ok "a planted ABSENT text fires" 1; else grep -q 'delete patches/x.patch.*KEEP the tests: T1' "$work/chk.out" && ok "a planted ABSENT text fires" 0 || ok "a planted ABSENT text fires" 1; fi
+printf 'one\ntwo\n' > "$work/t/tree/f.txt"
+if chk; then ok "a missing PRESENT text fires" 1; else ok "a missing PRESENT text fires" 0; fi
 exit "$fail"
