@@ -113,6 +113,9 @@ Flat: plain 100 connections at 128 B and 4 KiB.
 44-57%. A likely reason, not measured: spread over the pool, short steps get ahead of waiting pumps, which gives a low median and a long tail; a view queues them in turn. Also
 leaning up inside the range: p50 of a TLS bulk write at 100 connections (1.4 -> 1.6 us, 23.7 -> 24.6 us), and p99 of one TLS connection's 128 B and 4 KiB echo (+13%, +15%; higher in 6 of 8 rounds).
 
+**Client.** The 8 rounds ran with a virtual thread a connection; the committed client uses an executor's plain threads, as the test sources also run on JDK 17. Checked with it, 3
+rounds plain at 4 KiB: 1000 connections echo p99 -43%, CPU -38%, throughput +38%; mixed p99 -51%, its worked messages' median +17%; 100 connections mixed p99 -53%, median +16%.
+
 **Tests.** `AcceptedPumpTests` (common) forces a read step and a write step to be runnable together, each holding its thread until the other is inside: 2 inside at once before, 1 after.
 
 ## 2026-12-21 a11/tcp-bytelink: the copy between a TCP seat and the session pump: REJECTED as a step of its own; what costs is the accepted pump's thread hand-offs (a11/assemble 358d404f6)
