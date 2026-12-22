@@ -1382,6 +1382,7 @@ jobs:
             :http3:jvmTest :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:ktlintCheck \
             :address:wasmJsNodeTest :file:wasmJsNodeTest :io-testkit:wasmJsNodeTest :http2-testkit:wasmJsNodeTest :quic:wasmJsNodeTest \
             :tcp-testkit:wasmJsNodeTest \
+            :address:jsNodeTest :file:jsNodeTest :http2-testkit:jsNodeTest :io-testkit:jsNodeTest :quic:jsNodeTest :tcp-testkit:jsNodeTest :address:testDebugUnitTest :file:testDebugUnitTest :http-testkit:testDebugUnitTest :http-tunnel:testDebugUnitTest :http2-testkit:testDebugUnitTest :io-testkit:testDebugUnitTest :quic:testDebugUnitTest :tcp-testkit:testDebugUnitTest \
             :docs-samples:checkDocSamples :docs-samples:ktlintCheck \
             -PquicEchoAllArches=true -PjfrEvidence \
             --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
@@ -1874,6 +1875,14 @@ jobs:
       - name: Stop QPACK differential oracle
         if: always()
         run: http3/qpack-diff/run-qpack-diff.sh stop
+
+      # The C1 allocation gates of the modules no other lane ran (-XX:TieredStopAtLevel=1: a 0 B pass that only C2's escape analysis earns shows
+      # here as bytes). Alone: every server is stopped, the native tests are done, and one worker runs one gate at a time, so the counts
+      # are the gate's own. :quic-quiche's runs as a finalizer of its jvmTest in quiche-jvm; the others of the family run in checks-tests.
+      - name: JVM C1 allocation gates of the remaining modules (alone, one worker)
+        run: |
+          .github/scripts/gradle-retry.sh :address:jvmAllocationC1Test :file:jvmAllocationC1Test :http-tunnel:jvmAllocationC1Test :http3:jvmAllocationC1Test :http:jvmAllocationC1Test :io-loop:jvmAllocationC1Test :sans-io:jvmAllocationC1Test \
+            --max-workers=1 --continue --no-configuration-cache ${{ inputs.gradle-args }}
 
       - name: Evidence gap check (a failed test must leave a bundle)
         if: ${{ !cancelled() }}

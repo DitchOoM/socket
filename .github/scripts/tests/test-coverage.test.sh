@@ -45,9 +45,9 @@ runit --tasks linuxX64Test,jvmTest,jvmAllocationTest,jvmAllocationC1Test,jsNodeT
 check "Linux host: every declared test task is run or listed with a reason" "$([ "$RC" -eq 0 ] && echo 0 || echo 1)"
 runit --tasks macosArm64Test,iosSimulatorArm64Test,tvosSimulatorArm64Test,watchosSimulatorArm64Test --listing "$here/fixtures/test-tasks-apple.txt" --workflows "$wfdir" --elsewhere "$else"
 check "Mac: every declared test task is run or listed with a reason" "$([ "$RC" -eq 0 ] && echo 0 || echo 1)"
-grep -v ':file:wasmJsNodeTest' "$else" >"$tmp/else4"
-runit --tasks wasmJsNodeTest --listing "$here/fixtures/test-tasks-linux.txt" --workflows "$wfdir" --elsewhere "$tmp/else4"
-check "an entry removed from the list: a module nobody runs is named again" "$([ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q ':file:wasmJsNodeTest exists but' && echo 0 || echo 1)"
+grep -v ':js-slice:jsNodeTest' "$else" >"$tmp/else4"
+runit --tasks jsNodeTest --listing "$here/fixtures/test-tasks-linux.txt" --workflows "$wfdir" --elsewhere "$tmp/else4"
+check "an entry removed from the list: a module nobody runs is named again" "$([ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q ':js-slice:jsNodeTest exists but' && echo 0 || echo 1)"
 
 # Gradle semantics: bare = every module, -x removes within its own command only, jsTest runs jsNodeTest, comments and names do not run.
 cat >"$tmp/graph" <<'G'
@@ -84,6 +84,31 @@ check "an exclusion in one command does not remove a task another command runs" 
 printf '%s\n' '*:jvmTest  # every jvm test of these modules runs by hand' >"$tmp/wild"
 runit --tasks jvmTest --listing "$tmp/graph" --workflows "$tmp/wf2" --elsewhere "$tmp/wild"
 check "a wildcard entry covers every module for that task" "$([ "$RC" -eq 0 ] && echo 0 || echo 1)"
+
+# finalizedBy: naming :quic-quiche:jvmTest runs its five finalizers unless one is excluded in that command.
+cat >"$tmp/qg" <<'G'
+task :quic-quiche jvmTest
+task :quic-quiche jvmSimTest
+task :quic-quiche jvmDiagTest
+task :quic-quiche coreAllocationTest
+G
+cat >"$tmp/wf2/x.yaml" <<'Y'
+      - run: ./gradlew :quic-quiche:jvmTest
+Y
+runit --tasks jvmTest,jvmSimTest,jvmDiagTest,coreAllocationTest --listing "$tmp/qg" --workflows "$tmp/wf2" --elsewhere "$tmp/none" --report
+check "jvmTest of quic-quiche runs its finalizers (jvmSimTest, jvmDiagTest, coreAllocationTest)" "$(printf '%s' "$OUT" | grep -q ' 0 unrun' && echo 0 || echo 1)"
+cat >"$tmp/wf2/x.yaml" <<'Y'
+      - run: ./gradlew :quic-quiche:jvmTest -x :quic-quiche:jvmSimTest
+Y
+runit --tasks jvmTest,jvmSimTest,jvmDiagTest,coreAllocationTest --listing "$tmp/qg" --workflows "$tmp/wf2" --elsewhere "$tmp/none" --report
+check "an -x of one finalizer leaves that one unrun" "$(printf '%s' "$OUT" | grep -qx ':quic-quiche:jvmSimTest' && ! printf '%s' "$OUT" | grep -q 'jvmDiagTest' && echo 0 || echo 1)"
+# UNRUN debt must carry the date it was found.
+printf '%s\n' ':quic-quiche:jvmSimTest  # UNRUN: green, no job runs it' >"$tmp/dated"
+runit --tasks jvmSimTest --listing "$tmp/qg" --workflows "$tmp/wf2" --elsewhere "$tmp/dated"
+check "an UNRUN entry without a date fails" "$([ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q 'UNRUN without a date' && echo 0 || echo 1)"
+printf '%s\n' ':quic-quiche:jvmSimTest  # UNRUN: green on 2026-12-22, no job runs it' >"$tmp/dated"
+runit --tasks jvmSimTest --listing "$tmp/qg" --workflows "$tmp/wf2" --elsewhere "$tmp/dated"
+check "an UNRUN entry with a date passes" "$([ "$RC" -eq 0 ] && echo 0 || echo 1)"
 
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

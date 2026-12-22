@@ -46,6 +46,15 @@ def split(task):
 ALIASES = {"jsTest": ("jsNodeTest", "jsBrowserTest"), "wasmJsTest": ("wasmJsNodeTest", "wasmJsBrowserTest"), "allTests": None, "check": None}
 
 
+# A task that Gradle runs because another one ran: `finalizedBy` / `dependsOn` in the build. Naming the left side in a command without
+# `-x` on the right side runs the right side too. Keep in step with the build (the file and line are the source).
+IMPLIES = {
+    # build.gradle.kts: tasks.named<Test>("jvmTest") { finalizedBy("coreAllocationTest", "jvmAllocationC1Test", "timingSensitiveTest", "jvmSimTest", "jvmDiagTest") }
+    ":quic-quiche:jvmTest": (":quic-quiche:coreAllocationTest", ":quic-quiche:jvmAllocationC1Test", ":quic-quiche:timingSensitiveTest",
+                             ":quic-quiche:jvmSimTest", ":quic-quiche:jvmDiagTest"),
+}
+
+
 def logical_lines(path):
     """YAML lines with a trailing backslash joined to the next: one shell command per element."""
     acc = ""
@@ -66,6 +75,8 @@ def logical_lines(path):
 
 
 def run_set(workflow_dir, names, known):
+    implied = {k: v for k, v in IMPLIES.items() if split(k)[1] != "" and any(split(x)[1] in names for x in v)}
+    names = set(names) | {split(k)[1] for k in implied}
     words = sorted(set(names) | set(ALIASES), key=len, reverse=True)
     pat = re.compile(r"(?<![\w:./=${-])((?::[\w-]+)*:)?(" + "|".join(map(re.escape, words)) + r")(?![\w-])")
     run = set()
@@ -91,7 +102,11 @@ def run_set(workflow_dir, names, known):
                     else:
                         t = {prefix + n}
                     (excluded if is_x else hit).update(t)
-            run |= hit - excluded
+            hit -= excluded
+            for k, v in implied.items():
+                if k in hit:
+                    hit |= {x for x in v if x not in excluded}
+            run |= hit
     return run
 
 
@@ -145,6 +160,9 @@ def main():
             problems.append("%s is listed as run elsewhere but the build no longer declares it" % t)
     for t in sorted(explicit & ran):
         problems.append("%s is both run by a workflow and listed as run elsewhere" % t)
+    for t, w in sorted(els.items()):
+        if t in explicit and w.startswith("UNRUN") and not re.search(r"\b20\d\d-\d\d-\d\d\b", w):
+            problems.append("%s is UNRUN without a date: say when it was found" % t)
     for t in sorted(noreason):
         problems.append("%s is listed without a reason" % t)
     for p in problems:
