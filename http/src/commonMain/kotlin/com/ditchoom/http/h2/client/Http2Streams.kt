@@ -170,7 +170,13 @@ internal class StreamLane(
     // holds which of the three were taken (a word per copy was 32 B more on every exchange).
     private val freed = AtomicInt(0)
 
-    private fun firstToFree(part: Int): Boolean = freed.fetchAndUpdate { it or part } and part == 0
+    private fun firstToFree(part: Int): Boolean {
+        while (true) {
+            val seen = freed.load()
+            if (seen and part != 0) return false
+            if (freed.compareAndSet(seen, seen or part)) return true
+        }
+    }
     private val trailers = AtomicReference<Trailers>(Trailers.NotReached)
     private val pendingTrailers = AtomicReference<Fields>(Fields.Empty)
     private val trailersTaken = CompletableDeferred<Outcome<Unit>>()
