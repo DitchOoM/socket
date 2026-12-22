@@ -343,7 +343,8 @@ class ServerAbuseTest {
     @Test
     fun readingHeldAndNothingWrittenForTheStallWaitEndsTheConnection() {
         // A peer that sends and never reads: the outlet stays closed, so reading is held at the bound. That cannot last for good.
-        val rig = ServerRig(room = 0, watch = watched())
+        // Room for the preface only: the connection is open, then the outlet is closed.
+        val rig = ServerRig(room = 60, watch = watched())
         holdsUntilTheHostGivesUp { rig.feed(repeated(100) { ping() }) }
         val wait = H2AbuseLimits.Default.windowStallWait
         rig.h.flush() // a turn after the hold: the machine asks to be woken at the wait's end
