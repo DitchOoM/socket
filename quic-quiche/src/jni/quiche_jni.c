@@ -919,6 +919,17 @@ JNIEXPORT jlong JNICALL JNI_FN(nConnRequeuePath)(
         (const struct sockaddr *)(uintptr_t)peer_addr, (socklen_t)peer_len);
 }
 
+JNIEXPORT jint JNICALL JNI_FN(nConnPathState)(
+    JNIEnv *env, jclass cls,
+    jlong conn, jlong local_addr, jint local_len,
+    jlong peer_addr, jint peer_len) {
+    /* What quiche holds of the path at local/peer (patched-in export); see quiche.h for the values. */
+    return (jint)quiche_conn_path_state(
+        (const quiche_conn *)(uintptr_t)conn,
+        (const struct sockaddr *)(uintptr_t)local_addr, (socklen_t)local_len,
+        (const struct sockaddr *)(uintptr_t)peer_addr, (socklen_t)peer_len);
+}
+
 JNIEXPORT jint JNICALL JNI_FN(nConnRetirePathDcid)(
     JNIEnv *env, jclass cls,
     jlong conn, jlong local_addr, jint local_len,

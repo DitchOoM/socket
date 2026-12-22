@@ -918,6 +918,18 @@ internal class PlayingQuicheApi(
         return r
     }
 
+    override fun connPathState(conn: QuicheConn, localAddr: Long, localLen: Int, peerAddr: Long, peerLen: Int): Int {
+        val call = player.next(TapeOp.connPathState)
+        call.arg(conn.handle)
+        call.arg(localAddr)
+        call.arg(localLen.toLong())
+        call.arg(peerAddr)
+        call.arg(peerLen.toLong())
+        val r = call.answers.int()
+        call.done()
+        return r
+    }
+
     override fun connRetirePathDcid(conn: QuicheConn, localAddr: Long, localLen: Int, peerAddr: Long, peerLen: Int): Int {
         val call = player.next(TapeOp.connRetirePathDcid)
         call.arg(conn.handle)

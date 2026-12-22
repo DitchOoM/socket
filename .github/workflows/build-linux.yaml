@@ -2037,7 +2037,6 @@ jobs:
 
   linux-native-tests:
     name: "Linux native tests (K/N)"
-    needs: natives
     if: ${{ !inputs.natives-only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -2051,6 +2050,8 @@ jobs:
       # JDK 25 runs Gradle and the jvmTest suites (the build's default launcher). jvm-jdk21 keeps the 21
       # launcher covered and quiche-jvm's JDK 17 leg the JNI base.
       - uses: ./.github/actions/linux-quiche-env
+        with:
+          natives: later
 
       # This job is the single Linux writer of the PR-scoped build cache (.github/actions/pr-build-cache,
       # pull_request runs only). Main's gradle-linux entry has build-cache-1 pruned out
@@ -2080,6 +2081,21 @@ jobs:
       # both the OS trust store (BoringSSL/K-N read /etc/ssl/certs) and the JVM
       # keystore (JSSE reads $JAVA_HOME/lib/security/cacerts) so tlsDefault()
       # accepts the harness cert chain.
+      # While `natives` builds them (10 minutes when an input moved, half a minute when the store has them): everything that reads none.
+      # scripts/ci-before-natives.init.gradle switches the rest off for this call. A head start, not a verdict.
+      - name: Compile what needs no quiche natives, while they build
+        continue-on-error: true
+        run: >-
+          .github/scripts/gradle-retry.sh linuxX64TestBinaries
+          --init-script scripts/ci-before-natives.init.gradle --continue
+          --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Wait for the quiche natives of this run
+        uses: ./.github/actions/linux-quiche-natives
+        with:
+          await-natives-producer: "quiche natives (Linux/Android/Windows)"
+          github-token: ${{ github.token }}
+
       - name: Generate harness TLS certs
         run: bash test-harness/tls/gen-certs.sh
 
@@ -2541,7 +2557,6 @@ jobs:
   # harness TLS cert + CA-trust steps are repeated here rather than shared with checks-tests.
   quiche-jvm:
     name: "QUIC quiche JVM (${{ matrix.leg.name }})"
-    needs: natives
     if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/quiche-jvm ') }}
     runs-on: ubuntu-24.04
     # The steps before the tests have lids of 5 and 12 minutes, 10 more for the rest of the setup, the test step's lid is 28
@@ -2704,7 +2719,7 @@ jobs:
           konan: "false"
           test-launcher-jdk: ${{ matrix.leg.test-launcher-jdk }}
           # :quic-quiche:jvmTest is finalized by jvmSimTest and jvmDiagTest, which load this run's simulation and diagnostic natives.
-          simulation-natives: required
+          natives: later
 
       - name: Take compile outputs of an earlier run
         continue-on-error: true # the store never decides the job
@@ -2753,6 +2768,23 @@ jobs:
       - name: Resolve the build's plugins from the Gradle cache with the network closed
         timeout-minutes: 5
         run: .github/scripts/plugins-from-cache.sh ${{ matrix.leg.args }} -PlinuxTargets=false ${{ inputs.gradle-args }}
+
+      # While `natives` builds them (10 minutes when an input moved, half a minute when the store has them): everything that reads none.
+      # scripts/ci-before-natives.init.gradle switches the rest off for this call. A head start, not a verdict. --no-daemon as in the steps after
+      # it: a daemon left behind would hold its heap beside the tests and have another core-dump limit.
+      - name: Compile what needs no quiche natives, while they build
+        continue-on-error: true
+        run: >-
+          .github/scripts/gradle-retry.sh :quic-quiche:jvmTestClasses ${{ matrix.leg.args }} -PlinuxTargets=false
+          --init-script scripts/ci-before-natives.init.gradle --continue --no-daemon
+          --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Wait for the quiche natives of this run
+        uses: ./.github/actions/linux-quiche-natives
+        with:
+          await-natives-producer: "quiche natives (Linux/Android/Windows)"
+          github-token: ${{ github.token }}
+          simulation-natives: required
 
       # Everything the tests need that is not test execution: every JVM module's main and test classes
       # and the staged quiche natives. Its own limit keeps a slow runner's compile time out of the test
@@ -3634,15 +3666,17 @@ jobs:
   # the exact failure the artifact comments below describe.
   link:
     name: "Link native test binaries + quic-echo (Linux)"
-    needs: natives
     if: ${{ !inputs.natives-only }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # 30 for the link, 15 for the wait for `natives`.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/linux-quiche-env
+        with:
+          natives: later
 
       - name: Take compile outputs of an earlier run
         continue-on-error: true # the store never decides the job
@@ -3650,6 +3684,21 @@ jobs:
         with:
           mode: restore
           lane: linux-link
+          github-token: ${{ github.token }}
+
+      # While `natives` builds them (10 minutes when an input moved, half a minute when the store has them): everything that reads none.
+      # scripts/ci-before-natives.init.gradle switches the rest off for this call. A head start, not a verdict.
+      - name: Compile what needs no quiche natives, while they build
+        continue-on-error: true
+        run: >-
+          .github/scripts/gradle-retry.sh :quic-quiche:linkDebugTestLinuxX64
+          --init-script scripts/ci-before-natives.init.gradle --continue
+          --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Wait for the quiche natives of this run
+        uses: ./.github/actions/linux-quiche-natives
+        with:
+          await-natives-producer: "quiche natives (Linux/Android/Windows)"
           github-token: ${{ github.token }}
 
       # Build the quic-echo fat jar with BOTH linux-x64 AND linux-arm64 quiche
@@ -3700,14 +3749,10 @@ jobs:
       # The quiche link passes --allow-multiple-definition, so a second libcrypto.a would link without error.
       # LinuxOneBoringSslTests (in the quic test binary linked here) runs quiche's BoringSSL and
       # buffer-crypto's SHA-256/HKDF in one process and crashes or disagrees if two copies are present.
-      - name: Link native test binaries (x64 + arm64) for integration jobs
+      - name: Link the x64 test binary for the integration job
         id: store_compile
         run: >-
-          .github/scripts/gradle-retry.sh
-          :quic-quiche:linkDebugTestLinuxX64
-          linkDebugTestLinuxArm64
-          :quic-quiche:linkDebugTestLinuxArm64
-          :udp:linkDebugTestLinuxArm64
+          .github/scripts/gradle-retry.sh :quic-quiche:linkDebugTestLinuxX64
           --no-configuration-cache ${{ inputs.gradle-args }}
 
       - name: Hand compile outputs on to later runs
@@ -3717,6 +3762,87 @@ jobs:
         with:
           mode: save
           lane: linux-link
+
+      # Hand the x64 quic test .kexe to integration-linux-x64, which runs
+      # it against the Docker harness (the native cinterop run that used to live in the
+      # monolithic build job). Only this one module's binary moves — root/http3/webtransport
+      # linuxX64Test still run in `checks-tests`. testcerts/ rides along for the same reason as
+      # the arm64 artifact above: the generated fixtures only exist where Gradle test tasks ran.
+      # Both paths share the quic-quiche/ ancestor, so the artifact is rooted there: it holds
+      # build/bin/linuxX64/debugTest/test.kexe and testcerts/, and a consumer downloads it into quic-quiche/
+      # (quic-interop-native.yaml's artifactRoot) or at the repo root for cwd-relative paths.
+      - name: Upload x64 test binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: linux-x64-test-binary
+          path: |
+            quic-quiche/build/bin/linuxX64/debugTest/test.kexe
+            quic-quiche/testcerts/
+          retention-days: 1
+
+
+      # The certificates this quic-echo was built with. The arm64 binaries are linked in another job, which mints its own: the arm64 integration job
+      # takes these, or its pinned tests would not trust this server.
+      - name: Upload the test certificates of this quic-echo
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: quic-echo-testcerts
+          path: quic-quiche/testcerts/
+          retention-days: 1
+          if-no-files-found: error
+
+  # The arm64 half of `link`, beside it: every module's linuxArm64 test binary, cross-compiled here and run on arm64 hardware by
+  # linux-arm64-tests and integration-linux-arm64. The two halves took 20 to 23 minutes one after the other when nothing was cached.
+  link-arm64:
+    name: "Link native test binaries (Linux arm64)"
+    if: ${{ !inputs.natives-only }}
+    runs-on: ubuntu-24.04
+    # 30 for the link, 15 for the wait for `natives`.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/linux-quiche-env
+        with:
+          natives: later
+
+      - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: restore
+          lane: linux-link-arm64
+          github-token: ${{ github.token }}
+
+      # While `natives` builds them (10 minutes when an input moved, half a minute when the store has them): everything that reads none.
+      # scripts/ci-before-natives.init.gradle switches the rest off for this call. A head start, not a verdict.
+      - name: Compile what needs no quiche natives, while they build
+        continue-on-error: true
+        run: >-
+          .github/scripts/gradle-retry.sh linkDebugTestLinuxArm64
+          --init-script scripts/ci-before-natives.init.gradle --continue
+          --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Wait for the quiche natives of this run
+        uses: ./.github/actions/linux-quiche-natives
+        with:
+          await-natives-producer: "quiche natives (Linux/Android/Windows)"
+          github-token: ${{ github.token }}
+
+      - name: Link every module's arm64 test binary
+        id: store_compile
+        run: >-
+          .github/scripts/gradle-retry.sh linkDebugTestLinuxArm64 :quic-quiche:verifyGeneratedTestCerts
+          --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Hand compile outputs on to later runs
+        if: ${{ !cancelled() && steps.store_compile.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: save
+          lane: linux-link-arm64
 
       - name: Upload ARM64 test binaries
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -3747,30 +3873,13 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-      # Hand the x64 quic test .kexe to integration-linux-x64, which runs
-      # it against the Docker harness (the native cinterop run that used to live in the
-      # monolithic build job). Only this one module's binary moves — root/http3/webtransport
-      # linuxX64Test still run in `checks-tests`. testcerts/ rides along for the same reason as
-      # the arm64 artifact above: the generated fixtures only exist where Gradle test tasks ran.
-      # Both paths share the quic-quiche/ ancestor, so the artifact is rooted there: it holds
-      # build/bin/linuxX64/debugTest/test.kexe and testcerts/, and a consumer downloads it into quic-quiche/
-      # (quic-interop-native.yaml's artifactRoot) or at the repo root for cwd-relative paths.
-      - name: Upload x64 test binary
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: linux-x64-test-binary
-          path: |
-            quic-quiche/build/bin/linuxX64/debugTest/test.kexe
-            quic-quiche/testcerts/
-          retention-days: 1
-
   # Every module's linuxArm64 tests, as the raw test.kexe linked in `link` (Kotlin/Native cross-compiles them on the x64 runner), run on
   # real arm64 hardware. integration-linux-arm64 keeps the root, :udp and :quic-quiche binaries (they need the harness); this job runs the
   # rest. No Gradle here. The list below is pinned by .github/scripts/test-coverage.py against what the build declares
   # (`linkDebugTestLinuxArm64 -m` on an x64 host): a module added later must be in it or in .github/test-elsewhere.txt with a reason.
   linux-arm64-tests:
     name: "Linux ARM64 native tests (all modules)"
-    needs: link
+    needs: link-arm64
     if: ${{ !inputs.natives-only }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
@@ -4191,7 +4300,7 @@ jobs:
   # linux-arm64-test-binary + quic-echo-docker-context, both produced by `link`.
   integration-linux-arm64:
     name: "Integration Tests (Linux ARM64)"
-    needs: link
+    needs: [link, link-arm64]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
@@ -4231,6 +4340,12 @@ jobs:
         with:
           name: quic-echo-docker-context
           path: test-harness/quic-echo/
+
+      - name: Use the certificates this quic-echo was built with
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: quic-echo-testcerts
+          path: quic-quiche/testcerts/
 
       # Restore execute bits if any (docker build doesn't need them but
       # the testcerts dir gets recreated as a normal dir, which is fine).

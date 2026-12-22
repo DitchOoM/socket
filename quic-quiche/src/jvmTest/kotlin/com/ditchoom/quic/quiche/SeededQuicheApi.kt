@@ -143,6 +143,14 @@ internal class SeededQuicheApi(
         peerLen: Int,
     ): Int = seeded { delegate.connRequeuePath(conn, localAddr, localLen, peerAddr, peerLen) }
 
+    override fun connPathState(
+        conn: QuicheConn,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+    ): Int = seeded { delegate.connPathState(conn, localAddr, localLen, peerAddr, peerLen) }
+
     override fun connRetirePathDcid(
         conn: QuicheConn,
         localAddr: Long,

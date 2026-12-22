@@ -278,6 +278,8 @@ internal class CoreConnection(
         inside: Inside,
     ): Lease = deadlines.arm(wait, bound, inside)
 
+    override fun nowRaw(): Long = conn.nowInside()
+
     override fun letWaitGo(lease: Lease): Lease = deadlines.disarm(lease)
 
     override fun letWaitAbandon(lease: Lease): Lease = deadlines.abandon(lease)
