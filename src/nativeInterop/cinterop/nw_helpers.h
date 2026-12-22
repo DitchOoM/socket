@@ -155,12 +155,13 @@ typedef void (^nw_helper_listener_state_handler_t)(
     NSString * _Nullable error_desc,
     uint64_t nw_entry_ns);
 
-nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog);
+nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog, const char * _Nullable host);
 
-// A port for a dual-stack listener whose IPv4 half is free too: [port], or for 0 one drawn from the
+// With a [host] (an address literal) the port is drawn from, or proven free on, that one address. Without one:
+// a port for a dual-stack listener whose IPv4 half is free too: [port], or for 0 one drawn from the
 // IPv6 table. Probes with throwaway sockets it closes again. Returns the port, or -errno when its
 // IPv4 half (or, for 0, any IPv6 port) cannot be had. See NWServerWrapper.portOwnedForIpv4.
-int32_t nw_helper_listen_port_probe(int32_t port);
+int32_t nw_helper_listen_port_probe(int32_t port, const char * _Nullable host);
 
 void nw_helper_listener_set_new_connection_handler(
     nw_listener_t _Nonnull listener,

@@ -351,14 +351,22 @@ void nw_helper_send_tcp(
 // Server listener
 // ============================================================
 
-nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog)
+// [host] is an address literal, the listener's local endpoint together with the port. NULL is every address, the dual-stack wildcard.
+nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog, const char * _Nullable host)
 {
     nw_parameters_t params = nw_parameters_create_secure_tcp(
         NW_PARAMETERS_DISABLE_PROTOCOL,
         NW_PARAMETERS_DEFAULT_CONFIGURATION);
 
     nw_listener_t listener;
-    if (port < 0) {
+    if (host != NULL) {
+        char port_str[8];
+        snprintf(port_str, sizeof(port_str), "%d", port < 0 ? 0 : port);
+        nw_endpoint_t endpoint = nw_endpoint_create_host(host, port_str);
+        if (endpoint == NULL) return NULL;
+        nw_parameters_set_local_endpoint(params, endpoint);
+        listener = nw_listener_create(params);
+    } else if (port < 0) {
         listener = nw_listener_create(params);
     } else {
         char port_str[8];
@@ -422,8 +430,51 @@ int32_t nw_helper_listener_port(nw_listener_t _Nonnull listener)
     return (int32_t)nw_listener_get_port(listener);
 }
 
-int32_t nw_helper_listen_port_probe(int32_t port)
+// One family, one address: the port is drawn from, or proven free on, that address alone (SO_REUSEADDR as a listener's own bind sets it).
+static int32_t probe_one_address(int32_t port, const char * _Nonnull host)
 {
+    struct sockaddr_storage storage;
+    memset(&storage, 0, sizeof(storage));
+    int family;
+    socklen_t length;
+    struct sockaddr_in *v4 = (struct sockaddr_in *)&storage;
+    struct sockaddr_in6 *v6 = (struct sockaddr_in6 *)&storage;
+    if (inet_pton(AF_INET, host, &v4->sin_addr) == 1) {
+        family = AF_INET;
+        v4->sin_len = sizeof(*v4);
+        v4->sin_family = AF_INET;
+        v4->sin_port = htons((uint16_t)port);
+        length = sizeof(*v4);
+    } else if (inet_pton(AF_INET6, host, &v6->sin6_addr) == 1) {
+        family = AF_INET6;
+        v6->sin6_len = sizeof(*v6);
+        v6->sin6_family = AF_INET6;
+        v6->sin6_port = htons((uint16_t)port);
+        length = sizeof(*v6);
+    } else {
+        return -EINVAL;
+    }
+    int fd = socket(family, SOCK_STREAM, IPPROTO_TCP);
+    if (fd < 0) return -errno;
+    int one = 1;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    if (family == AF_INET6) setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &one, sizeof(one));
+    struct sockaddr_storage bound;
+    socklen_t boundLength = sizeof(bound);
+    if (bind(fd, (struct sockaddr *)&storage, length) != 0
+        || getsockname(fd, (struct sockaddr *)&bound, &boundLength) != 0) {
+        int error = errno;
+        close(fd);
+        return -error;
+    }
+    int32_t candidate = ntohs(family == AF_INET ? ((struct sockaddr_in *)&bound)->sin_port : ((struct sockaddr_in6 *)&bound)->sin6_port);
+    close(fd);
+    return candidate;
+}
+
+int32_t nw_helper_listen_port_probe(int32_t port, const char * _Nullable host)
+{
+    if (host != NULL) return probe_one_address(port, host);
     int32_t candidate = port;
     if (candidate == 0) {
         // Draw from the IPv6 table, which a dual-stack listener lives in. The IPv4 allocator hands

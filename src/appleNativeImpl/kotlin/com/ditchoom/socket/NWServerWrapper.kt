@@ -59,16 +59,18 @@ class NWServerWrapper(
         val channel = Channel<NWSocketWrapper>(Channel.UNLIMITED, onUndeliveredElement = { it.closeInternal() })
         acceptChannel = channel
         val ephemeral = port <= 0
+        val address = listenAddress(host)
         try {
             repeat(MAX_EPHEMERAL_LISTEN_ATTEMPTS) {
-                val probed = nw_helper_listen_port_probe(if (ephemeral) 0 else port)
-                trace.mark(if (probed > 0) "port probe: $probed free in both families" else "port probe: errno ${-probed}")
+                val probed = nw_helper_listen_port_probe(if (ephemeral) 0 else port, address)
+                trace.mark(if (probed > 0) "port probe: $probed free" else "port probe: errno ${-probed}")
                 if (probed <= 0) {
                     // The drawn port's IPv4 half is held: draw another. A named port is refused.
+                    if (address != null) throw addressUnavailable(address, port, -probed)
                     if (!ephemeral || -probed != EADDRINUSE) throw portUnavailable(port, -probed)
                     return@repeat
                 }
-                when (val start = listen(probed, backlog, channel)) {
+                when (val start = listen(probed, backlog, channel, address)) {
                     is ListenStart.Ready -> {
                         this.listener = start.listener
                         return channel.receiveAsFlow()
@@ -110,6 +112,22 @@ class NWServerWrapper(
         "Cannot listen on port $requestedPort: its IPv4 half is unavailable (${strerror(errno)?.toKString() ?: "errno $errno"})",
     )
 
+    /** The one address [host] stands for, or null for every address of both families, which is also what no host means. */
+    private fun listenAddress(host: String?): String? =
+        when (host) {
+            null, "0.0.0.0", "::" -> null
+            "localhost" -> "127.0.0.1"
+            else -> host
+        }
+
+    private fun addressUnavailable(
+        address: String,
+        requestedPort: Int,
+        errno: Int,
+    ) = SocketIOException(
+        "Cannot listen on $address port $requestedPort: ${strerror(errno)?.toKString() ?: "errno $errno"}",
+    )
+
     /** How one listener start ended. A failed listener has already been cancelled. */
     private sealed interface ListenStart {
         class Ready(
@@ -128,9 +146,10 @@ class NWServerWrapper(
         port: Int,
         backlog: Int,
         channel: Channel<NWSocketWrapper>,
+        address: String?,
     ): ListenStart {
         val nwListener =
-            nw_helper_create_listener(port, backlog)
+            nw_helper_create_listener(port, backlog, address)
                 ?: throw SocketIOException("Failed to configure server listener")
 
         // Set new connection handler — each accepted connection gets a state handler
