@@ -16,12 +16,9 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_listener_start
 import com.ditchoom.tcp.nwhelpers.nw_helper_remote_port
 import com.ditchoom.tcp.nwhelpers.nw_helper_set_state_handler
 import com.ditchoom.tcp.nwhelpers.nw_helper_start
-import com.ditchoom.transport.DrawRefusal
-import com.ditchoom.transport.EphemeralRange
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.ProbeStep
 import com.ditchoom.transport.TransportException
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
@@ -101,7 +98,7 @@ internal class NWTcpListener(
         val binding = WhileDialing.Binding(at.port)
         try {
             // Why the last draw was refused, for the fault that reports all of them refused.
-            var last: DrawRefusal = DrawRefusal.NotDrawn(PlatformDetail.None)
+            var last: IoFault = IoFault.PortUnavailable(Port(0), PlatformDetail.of("no port was drawn"))
             repeat(MAX_EPHEMERAL_LISTEN_ATTEMPTS) {
                 val (probed, drawn, step) =
                     memScoped {
@@ -114,7 +111,7 @@ internal class NWTcpListener(
                 if (probed <= 0) {
                     // The drawn port's IPv4 half is held: draw another. A named port is refused.
                     if (!ephemeral || -probed != EADDRINUSE) throw portUnavailable(binding, port, -probed)
-                    last = DrawRefusal.HeldAtProbe(Port(drawn), probeStepOf(step), PlatformDetail.of(strerror(-probed)?.toKString()))
+                    last = IoFault.PortUnavailable(Port(drawn), PlatformDetail.of("${probeStepOf(step)}: ${strerror(-probed)?.toKString()}"))
                     return@repeat
                 }
                 when (val start = listen(probed, queued, channel, binding)) {
@@ -126,7 +123,7 @@ internal class NWTcpListener(
                     // families agree on is right for an ephemeral request, so draw again.
                     is ListenStart.Failed -> {
                         if (!ephemeral || !start.addressInUse) throw start.error
-                        last = DrawRefusal.HeldAtListen(Port(probed), PlatformDetail.of(strerror(EADDRINUSE)?.toKString()))
+                        last = IoFault.PortUnavailable(Port(probed), PlatformDetail.of("listener start: ${strerror(EADDRINUSE)?.toKString()}"))
                     }
                 }
             }
@@ -166,15 +163,15 @@ internal class NWTcpListener(
         TransportException(IoFault.PortUnavailable(Port(requestedPort), PlatformDetail.of(strerror(errno)?.toKString())))
     }
 
-    private fun probeStepOf(step: Int): ProbeStep =
+    private fun probeStepOf(step: Int): String =
         when (step) {
-            1 -> ProbeStep.Ipv6Draw
-            2 -> ProbeStep.Ipv4Wildcard
-            else -> ProbeStep.Ipv4Loopback
+            1 -> "IPv6 draw"
+            2 -> "IPv4 wildcard bind"
+            else -> "IPv4 loopback bind"
         }
 
-    /** The range the system draws ephemeral ports from (`net.inet.ip.portrange`), or the system's own word for it when it cannot be read. */
-    private fun systemEphemeralRange(): EphemeralRange =
+    /** The range the system draws ephemeral ports from (`net.inet.ip.portrange`), or none when it cannot be read. */
+    private fun systemEphemeralRange(): PlatformDetail =
         memScoped {
             val first = alloc<IntVar>()
             val last = alloc<IntVar>()
@@ -183,7 +180,7 @@ internal class NWTcpListener(
             val readFirst = sysctlbyname("net.inet.ip.portrange.first", first.ptr, size.ptr, null, 0.convert()) == 0
             size.value = 4.convert()
             val readLast = sysctlbyname("net.inet.ip.portrange.last", last.ptr, size.ptr, null, 0.convert()) == 0
-            if (readFirst && readLast) EphemeralRange.Between(Port(first.value), Port(last.value)) else EphemeralRange.ChosenByTheSystem
+            if (readFirst && readLast) PlatformDetail.of(" from ${first.value} to ${last.value}".trim()) else PlatformDetail.None
         }
 
     /** How one listener start ended. A failed listener has already been cancelled. */

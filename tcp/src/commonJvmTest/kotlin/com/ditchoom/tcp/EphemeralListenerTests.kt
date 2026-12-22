@@ -5,8 +5,6 @@ import com.ditchoom.tcp.internal.nio.util.LoopbackReach
 import com.ditchoom.tcp.internal.nio.util.bindEphemeralServerChannel
 import com.ditchoom.tcp.internal.nio.util.loopbackReach
 import com.ditchoom.tcp.nio.SelectorTcpListener
-import com.ditchoom.transport.DrawRefusal
-import com.ditchoom.transport.EphemeralRange
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -97,8 +95,7 @@ class EphemeralListenerTests {
                     }
                 val fault = assertIs<IoFault.NoEphemeralPort>(thrown.failure)
                 assertEquals(candidates.size, fault.attempts)
-                assertEquals(EphemeralRange.ChosenByTheSystem, fault.drawnFrom)
-                val last = assertIs<DrawRefusal.Intercepted>(fault.last)
+                val last = assertIs<IoFault.PortUnavailable>(fault.last)
                 assertEquals(Port(candidates.last().socket().localPort), last.port)
             }
         }

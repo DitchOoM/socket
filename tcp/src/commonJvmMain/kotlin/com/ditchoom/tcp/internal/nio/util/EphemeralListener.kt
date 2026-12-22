@@ -1,8 +1,6 @@
 package com.ditchoom.tcp.internal.nio.util
 
 import com.ditchoom.address.Port
-import com.ditchoom.transport.DrawRefusal
-import com.ditchoom.transport.EphemeralRange
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TransportException
@@ -62,7 +60,7 @@ private suspend fun <C : NetworkChannel> drawReachable(
     prove: suspend (C) -> LoopbackReach,
 ): C {
     // Why the last candidate was refused, for the fault that reports all of them refused.
-    var last: DrawRefusal = DrawRefusal.NotDrawn(PlatformDetail.None)
+    var last: IoFault = IoFault.PortUnavailable(Port(0), PlatformDetail.of("no port was drawn"))
     repeat(MAX_EPHEMERAL_ATTEMPTS) {
         val candidate = bind()
         val reach =
@@ -77,12 +75,12 @@ private suspend fun <C : NetworkChannel> drawReachable(
         when (reach) {
             LoopbackReach.Reaches, LoopbackReach.Unverifiable -> return candidate
             LoopbackReach.Intercepted -> {
-                last = DrawRefusal.Intercepted(Port((candidate.localAddress as InetSocketAddress).port))
+                last = IoFault.PortUnavailable(Port((candidate.localAddress as InetSocketAddress).port), PlatformDetail.of("IPv4 loopback reached another socket"))
                 candidate.blockingClose()
             }
         }
     }
-    throw TransportException(IoFault.NoEphemeralPort(MAX_EPHEMERAL_ATTEMPTS, EphemeralRange.ChosenByTheSystem, last))
+    throw TransportException(IoFault.NoEphemeralPort(MAX_EPHEMERAL_ATTEMPTS, PlatformDetail.None, last))
 }
 
 /** [loopbackReach] for a blocking plain-NIO listener; an interrupt of the calling thread closes both channels and propagates. */

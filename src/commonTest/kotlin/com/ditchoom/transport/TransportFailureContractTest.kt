@@ -262,7 +262,7 @@ private fun allLeaves(): List<TransportFailure> {
             IoFault.CallRejected(SocketOperation.Connect, PlatformCode.Errno(22), DETAIL),
             IoFault.ConnectCancelled,
             IoFault.SendAllocationFailed(1.bytes),
-            IoFault.NoEphemeralPort(1, EphemeralRange.ChosenByTheSystem, DrawRefusal.NotDrawn(PlatformDetail.None)),
+            IoFault.NoEphemeralPort(1, PlatformDetail.None, IoFault.PortUnavailable(Port(1), PlatformDetail.None)),
             IoFault.BufferNotAddressable,
             IoFault.PortUnavailable(Port(1), DETAIL),
             IoFault.InvalidAddress("x"),
