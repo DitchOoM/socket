@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The big Linux job is three shards (JVM | JS / Wasm | Android / static checks). Together they run what its one Gradle call ran before the
+# The big Linux job is four shards (JVM | JVM / HTTP and conformance | JS / Wasm | Android / static checks). Together they run what its one Gradle call ran before the
 # split (2026-12-22, commit aaae68bd22), each task in exactly one shard. A task added later goes into a shard; one taken out of the list below
 # needs a reason here. Left out on purpose: the 31 ktlintCheck tasks, which the `lint` job runs for
 # every module in the same run, and the 7 allocation gates that were named here, which the `allocation-gates` job runs (allocation-gates.test.sh).
@@ -37,9 +37,9 @@ out="$(BEFORE="$before" python3 -I - "$wf" <<'PY'
 import collections, os, re, sys
 t = open(sys.argv[1]).read()
 job = re.search(r"\n  checks-tests:\n(.*?)(?=\n  [a-z0-9-]+:\n)", t, re.S)[1]
-shards = dict(re.findall(r'slug: "(\w+)"\n            compile: "[^"]*"\n            tasks: >-\n((?:              [^\n]*\n)+)', job))
+shards = dict(re.findall(r'slug: "([\w-]+)"\n            compile: "[^"]*"\n            tasks: >-\n((?:              [^\n]*\n)+)', job))
 bad = []
-if sorted(shards) != ["android", "js", "jvm"]:
+if sorted(shards) != ["android", "js", "jvm", "jvm-http"]:
     bad.append("shards: " + " ".join(shards))
 count = collections.Counter(x for v in shards.values() for x in v.split())
 bad += [f"{x} runs in no shard" for x in os.environ["BEFORE"].split() if not count[x]]
@@ -49,7 +49,7 @@ if "exclude:" in job or "mode ==" in job or "mode !=" in job:
 if job.count("gradle-retry.sh ${{ matrix.shard.tasks }}") != 1:
     bad.append("the shard's tasks are not run by the one test call")
 # Every step that only one shard runs still names a shard that exists.
-for s in set(re.findall(r"matrix\.shard\.slug == '(\w+)'", job)) - set(shards):
+for s in set(re.findall(r"matrix\.shard\.slug == '([\w-]+)'", job)) - set(shards):
     bad.append(f"a step waits for shard {s}, which does not exist")
 lint = re.search(r"\n  lint:\n(.*?)(?=\n  [a-z0-9-]+:\n)", t, re.S)[1]
 if not re.search(r"gradle-retry\.sh ktlintCheck ktlintKotlinScriptCheck ", lint):

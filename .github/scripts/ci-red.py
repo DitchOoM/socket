@@ -409,7 +409,7 @@ def windows_artifact(entry):
 
 
 LANES = [
-    Lane(r"Linux / (?P<leg>JVM|JS / Wasm|Android / static checks)$", "Linux rig (x64)", "build-linux.yaml", "checks-tests",
+    Lane(r"Linux / (?P<leg>JVM|JVM / HTTP and conformance|JS / Wasm|Android / static checks)$", "Linux rig (x64)", "build-linux.yaml", "checks-tests",
          ["test-reports-linux-{slug}"],
          ["leakkit-linux-checks-tests-{slug}", "jfr-ring-linux-checks-tests-{slug}", "jfr-evidence-linux-{slug}", "perf-evidence-linux-{slug}"]),
     # One job until 2026-12-22; kept for the runs from before.
