@@ -1,5 +1,7 @@
 package com.ditchoom.http.testkit
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.Origin
@@ -56,7 +58,7 @@ class HttpFakeServerTests {
                         else -> CannedAnswer.of(Status.NotFound)
                     }
                 }
-            val kept = http.get("$shop/items?page=2") { head.toHead(http.buffers) }
+            val kept = http.get("$shop/items?page=2") { head.toHead(BufferFactory.managed()) }
             val head = assertIs<HttpResult.Success<com.ditchoom.http.ResponseHead>>(kept).value
             assertEquals("application/json", head.fields.textOr(FieldNames.ContentType, ""))
             assertEquals("\"v2\"", head.fields.textOr(FieldNames.ETag, ""))

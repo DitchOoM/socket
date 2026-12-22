@@ -140,8 +140,8 @@ An interface whose calls are [generated](./generated-apis.md) finds it when you 
 
 Read a big answer as it arrives, in a block. The block runs for a 2xx only. It reads the connection's own memory, so nothing is copied, and a
 slow reader slows the server down instead of filling memory (see the [limits](#limits)). What the block returns is the call's value.
-The answer is the block's only while it runs: used later, every part of it throws `ResponseAfterBlock`. `head.toHead(http.buffers)` makes a copy
-to keep.
+The answer is the block's only while it runs: used later, every part of it throws `ResponseAfterBlock`. `head.toHead(BufferFactory.managed())`
+makes a copy to keep.
 
 ```kotlin
 import com.ditchoom.http.api.HttpResult
