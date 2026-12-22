@@ -3168,6 +3168,8 @@ public abstract interface class com/ditchoom/io/message/MessageReads {
 
 public abstract interface class com/ditchoom/io/message/MessageSends {
 	public abstract fun abandon ()V
+	public abstract fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
+	public abstract fun getOver ()Lcom/ditchoom/io/message/SendsOver;
 	public fun pieceNow (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/message/Boundary;)Ljava/lang/Object;
 	public abstract fun pieceWaiting-zkXUZaI (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/message/Boundary;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -3220,6 +3222,12 @@ public abstract interface class com/ditchoom/io/message/ResettableBidiStream : c
 public final class com/ditchoom/io/message/ResettableBidiStream$DefaultImpls {
 	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/io/message/ResettableBidiStream;)J
 	public static fun getMemory (Lcom/ditchoom/io/message/ResettableBidiStream;)Lcom/ditchoom/buffer/BufferFactory;
+}
+
+public final class com/ditchoom/io/message/SendsOver {
+	public fun <init> ()V
+	public final fun tell ()V
+	public final fun whenOver (Lkotlin/jvm/functions/Function0;)V
 }
 
 public final class com/ditchoom/io/pipe/LookWait {

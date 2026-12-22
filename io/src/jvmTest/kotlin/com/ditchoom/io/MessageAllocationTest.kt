@@ -56,6 +56,9 @@ class MessageAllocationTest {
     }
 
     private class Sink : MessageSends<Unit> {
+        override val memory: BufferFactory get() = BufferFactory.Default
+        override val over = com.ditchoom.io.message.SendsOver()
+
         override fun pieceNow(
             kind: Unit,
             bytes: ReadBuffer,
