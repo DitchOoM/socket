@@ -103,12 +103,7 @@ internal val systemCaCertificates: Array<String>? by lazy {
             return@lazy null
         }
 
-    val systemCerts =
-        pemContent
-            .split("-----END CERTIFICATE-----")
-            .map { it.trim() }
-            .filter { it.contains("-----BEGIN CERTIFICATE-----") }
-            .map { it.substringFrom("-----BEGIN CERTIFICATE-----") + "\n-----END CERTIFICATE-----" }
+    val systemCerts = pemCertificates(pemContent)
 
     // Combine with Node's built-in root certificates, deduplicate
     val nodeCerts =
@@ -123,7 +118,13 @@ internal val systemCaCertificates: Array<String>? by lazy {
     val extraCerts =
         try {
             val tls = nodeModule("tls")
-            if (tls.getCACertificates != null) (tls.getCACertificates("extra") as Array<String>).toSet() else emptySet()
+            if (tls.getCACertificates != null) {
+                (tls.getCACertificates("extra") as Array<String>).toSet()
+            } else {
+                // Node before 22.15 cannot list them: read the file NODE_EXTRA_CA_CERTS names, as Node does at start. Without this a
+                // user on Node 20 with a private CA is untrusted here, silently.
+                extraCaFromEnvironment()
+            }
         } catch (_: Throwable) {
             emptySet()
         }
@@ -133,6 +134,25 @@ internal val systemCaCertificates: Array<String>? by lazy {
     combined.addAll(systemCerts)
     combined.addAll(extraCerts)
     combined.toTypedArray()
+}
+
+/** The certificates of a PEM [content], each as its own PEM text. */
+private fun pemCertificates(content: String): List<String> =
+    content
+        .split("-----END CERTIFICATE-----")
+        .map { it.trim() }
+        .filter { it.contains("-----BEGIN CERTIFICATE-----") }
+        .map { it.substringFrom("-----BEGIN CERTIFICATE-----") + "\n-----END CERTIFICATE-----" }
+
+/** The certificates of the file `NODE_EXTRA_CA_CERTS` names; none when it is unset or unreadable (Node itself only warns then). */
+private fun extraCaFromEnvironment(): Set<String> {
+    val path = js("process.env.NODE_EXTRA_CA_CERTS") as? String ?: return emptySet()
+    if (path.isEmpty()) return emptySet()
+    return try {
+        pemCertificates(fsReadFileSync(path, "utf8")).toSet()
+    } catch (_: Throwable) {
+        emptySet()
+    }
 }
 
 /** Helper to extract from a marker within a string */
@@ -636,12 +656,13 @@ private fun nodeHandshake(
     val picked = socket.asDynamic().alpnProtocol as? String
     val negotiation = if (picked.isNullOrEmpty()) tls.noneAgreed() else tls.agreedOn(picked, ApplicationProtocol::octetString)
     val version =
-        when (val protocol = socket.asDynamic().getProtocol() as? String) {
+        // Concatenated, not cast: a missing protocol (null, undefined) reads "null" or "undefined" and reaches the same fault below.
+        when (val protocol = "" + socket.asDynamic().getProtocol()) {
             "TLSv1" -> TlsVersion.Tls10
             "TLSv1.1" -> TlsVersion.Tls11
             "TLSv1.2" -> TlsVersion.Tls12
             "TLSv1.3" -> TlsVersion.Tls13
-            else -> throw TransportException(TlsFault.NotATlsVersion(protocol.toString()))
+            else -> throw TransportException(TlsFault.NotATlsVersion(protocol))
         }
     val resumption =
         when {
