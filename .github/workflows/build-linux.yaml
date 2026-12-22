@@ -4053,3 +4053,41 @@ jobs:
           exit 1
       - name: ktlintCheck and ktlintKotlinScriptCheck
         run: .github/scripts/gradle-retry.sh ktlintCheck ktlintKotlinScriptCheck --continue --no-configuration-cache --no-scan ${{ inputs.gradle-args }}
+
+  # The consumer projects of .ci compile against the SOURCE tree here (a composite build: -PsourceTree), so a public signature
+  # that no longer compiles for a consumer (a Status that is no Int in Smoke.kt, run before alpha10's last job) is red in the first
+  # minutes, not at the end in validate-artifacts. Needs nothing before it. Compile only: the behavioural run stays on the artifacts.
+  consumers-early:
+    name: "Consumer projects compile against the source tree"
+    if: ${{ !inputs.natives-only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Set up JDK 25
+        uses: ./.github/actions/setup-jdk
+        with:
+          java-version: '25'
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          accept-android-sdk-licenses: false
+      - name: Accept Android SDK licenses (retry transient package prep)
+        run: |
+          attempts=3
+          for i in $(seq 1 "$attempts"); do
+            if printf 'y\n%.0s' $(seq 1 50) | sdkmanager --licenses; then
+              exit 0
+            fi
+            if [ "$i" -lt "$attempts" ]; then
+              sleep $((i * 15))
+            fi
+          done
+          echo "::error::Android SDK license acceptance failed after $attempts attempts"
+          exit 1
+      - name: Compile .ci/consumer-smoke (main and test) against the source tree
+        run: >-
+          .github/scripts/gradle-retry.sh -p .ci/consumer-smoke -PsourceTree=../.. compileKotlinJvm compileTestKotlinJvm
+          --no-configuration-cache --no-scan -Dorg.gradle.jvmargs=-Xmx6g -Pkotlin.daemon.jvmargs=-Xmx6g ${{ inputs.gradle-args }}
