@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import java.net.ServerSocket as JdkServerSocket
 
 /**
  * Plain TCP, every public step on the main-like thread: the server's allocate, bind and accept; the
@@ -45,6 +46,21 @@ abstract class TcpMainThreadSafetyScenarios(
                 assertOnMainLike("ServerSocket.close")
             }
         }
+
+    @Test
+    fun serverBindToANamedPort() {
+        val port = JdkServerSocket(0).use { it.localPort }
+        client.selected {
+            runOnMainLike {
+                val server = ServerSocket.allocate()
+                server.bind(port = port, host = "localhost")
+                assertOnMainLike("ServerSocket.bind to a named port")
+                assertEquals(port, server.port())
+                server.close()
+                assertOnMainLike("ServerSocket.close")
+            }
+        }
+    }
 }
 
 class TcpAsyncChannelMainThreadSafetyTest : TcpMainThreadSafetyScenarios(JvmClientImplementation.AsyncChannel)
