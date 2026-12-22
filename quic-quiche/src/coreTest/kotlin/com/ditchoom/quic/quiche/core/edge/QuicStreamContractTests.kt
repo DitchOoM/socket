@@ -1,7 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.testkit.contract.BidiPair
 import com.ditchoom.io.testkit.contract.BidiStreamContract
 import com.ditchoom.io.testkit.contract.BidiStreamsContract
+import com.ditchoom.io.testkit.contract.BufferKindsContract
 import com.ditchoom.io.testkit.contract.ContractFactory
 import com.ditchoom.io.testkit.contract.EarlyBidiStreamsContract
 import com.ditchoom.io.testkit.contract.EarlyUniStreamsContract
@@ -13,6 +15,7 @@ import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.TransportConfig
 import kotlin.test.AfterTest
 
 /**
@@ -88,3 +91,14 @@ class QuicheEarlyUniStreamsContractTests :
     @AfterTest
     fun close() = closeRigs()
 }
+
+/** A QUIC stream carries any buffer, on whatever memory its connection is given. */
+class QuicheBufferKindsContractTests :
+    BufferKindsContract({ memory ->
+        val rig = QuicStreamContractRig({ memory }, { TransportConfig.Default.withBufferFactory(memory) })
+        object : ContractFactory<BidiPair> {
+            override suspend fun create(): BidiPair = rig.bidiPair()
+
+            override suspend fun dispose() = rig.close()
+        }
+    })

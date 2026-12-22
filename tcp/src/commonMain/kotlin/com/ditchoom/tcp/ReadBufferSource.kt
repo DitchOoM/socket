@@ -41,13 +41,42 @@ class ReadBufferSource(
 
     private val life = AtomicReference(Life.Open)
 
-    private val pool: BufferPool =
-        BufferPool(
-            threadingMode = ThreadingMode.MultiThreaded,
-            // The pool's own floor (64 KiB) would round every smaller read chunk up to it.
-            defaultBufferSize = config.io.readBufferSize,
-            factory = config.bufferFactory,
-        )
+    private val memory: Memory =
+        when (val factory = config.bufferFactory) {
+            // A pool over a pool frees the inner one's buffers instead of giving them back, so an application's own pool is read from directly.
+            is BufferPool if factory !== BufferPool.io -> Memory.Applications(factory)
+            else ->
+                Memory.Own(
+                    BufferPool(
+                        threadingMode = ThreadingMode.MultiThreaded,
+                        // The pool's own floor (64 KiB) would round every smaller read chunk up to it.
+                        defaultBufferSize = config.io.readBufferSize,
+                        factory = factory,
+                    ),
+                )
+        }
+
+    private val pool: BufferPool get() = memory.pool
+
+    private sealed interface Memory {
+        val pool: BufferPool
+
+        /** Kept for this source, and trimmed as it ends. */
+        class Own(
+            override val pool: BufferPool,
+        ) : Memory
+
+        /** Never trimmed here: what it keeps is the application's to say. */
+        class Applications(
+            override val pool: BufferPool,
+        ) : Memory
+    }
+
+    private fun trim() =
+        when (val from = memory) {
+            is Memory.Own -> from.pool.trim()
+            is Memory.Applications -> Unit
+        }
 
     /**
      * Acquire a read buffer of at least [minSize] bytes, reused from the pool when one is available.
@@ -70,7 +99,7 @@ class ReadBufferSource(
     @InternalSocketApi
     fun giveBackRaw(buffer: PlatformBuffer) {
         pool.releaseRaw(buffer)
-        if (life.load() === Life.Closed) pool.trim()
+        if (life.load() === Life.Closed) trim()
     }
 
     /**
@@ -81,7 +110,7 @@ class ReadBufferSource(
     @InternalSocketApi
     fun giveBack(buffer: ReadBuffer) {
         buffer.freeIfNeeded()
-        if (life.load() === Life.Closed) pool.trim()
+        if (life.load() === Life.Closed) trim()
     }
 
     /**
@@ -92,7 +121,7 @@ class ReadBufferSource(
     @InternalSocketApi
     fun close() {
         life.store(Life.Closed)
-        pool.trim()
+        trim()
     }
 
     /** Buffers this source has had to allocate: what reusing them saved shows as a count that stops growing. */
