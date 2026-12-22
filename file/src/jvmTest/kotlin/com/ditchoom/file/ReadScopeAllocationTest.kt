@@ -14,7 +14,6 @@ import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
