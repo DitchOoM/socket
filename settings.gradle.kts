@@ -156,6 +156,11 @@ include(":benchmark-native")
 project(":benchmark-native").projectDir = file("benchmarks/native")
 include(":benchmark-file")
 project(":benchmark-file").projectDir = file("benchmarks/file")
+// The One Billion Row Challenge over :file; its solver is compiled from a checkout of DitchOoM/buffer (benchmarks/onebrc/build.gradle.kts).
+if (providers.gradleProperty("bufferCheckout").isPresent) {
+    include(":benchmark-onebrc")
+    project(":benchmark-onebrc").projectDir = file("benchmarks/onebrc")
+}
 include(":benchmark-android")
 project(":benchmark-android").projectDir = file("benchmarks/android-micro")
 include(":benchmark-android-app")
