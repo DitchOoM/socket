@@ -39,7 +39,7 @@ class TapeListener : TestExecutionListener {
         if (stats != null) {
             val lines =
                 tapes.joinToString("") {
-                    "$name calls=${it.calls} bytes=${it.size * 8} cut=${it.cut} overlapped=${it.overlapped} passed=${testExecutionResult.status != TestExecutionResult.Status.FAILED}\n"
+                    "$name calls=${it.calls} bytes=${it.size * 8} cut=${it.cut} overlapped=${it.overlapped} order=${TapeData(emptyMap(), it.snapshot()).order()} passed=${testExecutionResult.status != TestExecutionResult.Status.FAILED}\n"
                 }
             synchronized(this) { stats.appendText(lines) }
             lines.lineSequence().filter { it.isNotEmpty() }.forEach { System.err.println("TAPESTATS " + it) }

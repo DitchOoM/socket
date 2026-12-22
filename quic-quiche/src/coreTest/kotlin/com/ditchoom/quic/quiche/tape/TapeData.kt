@@ -68,6 +68,9 @@ internal class TapeData(
         return out
     }
 
+    /** The order of the calls as one number: which calls were made, one after the other, whatever they carried. Equal for two runs that did the same. */
+    fun order(): Long = records().fold(0L) { sum, record -> sum * ORDER_FACTOR + record.op + 1 }
+
     /** Why this tape cannot be replayed, or an empty string when it can. */
     fun refusal(): String =
         when {
@@ -102,6 +105,7 @@ internal class TapeData(
 
     companion object {
         const val MAGIC = "QTAPE1"
+        private const val ORDER_FACTOR = 1_000_003L
 
         fun decode(file: ByteArray): TapeData {
             var i = 0
