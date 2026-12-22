@@ -18,19 +18,22 @@ import kotlin.time.Duration.Companion.seconds
  * outside network decides the outcome. The shape (what the outcome is) is `ConnectShapeTests` in virtual time; this shows the
  * real selector loop ends a dial that nothing answers at its limit, as exactly `Unreachable(Timeout.Connect)`.
  *
- * Silent by construction, per kernel: macOS drops the SYN sent to a loopback port that is bound and never listens; Linux
- * answers that with a reset, so there a listener whose accept queue is full (queue of one, filled) drops it.
+ * Silent by construction, per kernel: macOS drops the SYN sent to a loopback port that is bound and never listens; Linux and Windows
+ * answer that with a reset, so there a listener whose accept queue is full (queue of one, filled) drops it.
  */
 class ConnectTimeoutRealTests {
     @Test
     fun aDialNothingAnswersEndsAtItsConnectTimeoutAsATimeout() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
-            val linux = System.getProperty("os.name").orEmpty().startsWith("Linux")
+            val os = System.getProperty("os.name").orEmpty()
+            // Linux answers a SYN to a bound port with a reset, and Windows does too (seen: a dial to a bound, unlistening port is refused at
+            // once), so on both a listener whose accept queue is full is the silent destination.
+            val fullQueue = os.startsWith("Linux") || os.startsWith("Windows")
             val fillers = ArrayList<java.net.Socket>()
             val silent: AutoCloseable
             val port: Int
-            if (linux) {
+            if (fullQueue) {
                 val full = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))
                 silent = full
                 port = full.localPort
