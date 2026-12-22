@@ -962,6 +962,12 @@ public final class com/ditchoom/io/UniStreams$DefaultImpls {
 	public static synthetic fun openUni$default (Lcom/ditchoom/io/UniStreams;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/io/WindowsErrnoTable {
+	public static final field INSTANCE Lcom/ditchoom/io/WindowsErrnoTable;
+	public final fun build (Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/io/JdkErrnoTable;
+	public final fun trimmed (Ljava/lang/String;)Ljava/lang/String;
+}
+
 public final class com/ditchoom/io/WriteFullyKt {
 	public static final fun writeFully (Lcom/ditchoom/io/ByteSink;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun writeFully-exY8QGI (Lcom/ditchoom/io/ByteSink;Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;

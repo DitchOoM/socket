@@ -50,7 +50,7 @@ private class AcceptedTransport(
 
     override suspend fun run(session: Driven): Failure {
         if (!runs.compareAndSet(0, 1)) return AcceptedOnce
-        return drive(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize)
+        return drive(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize, memory)
     }
 
     override fun watch(): Watch = config.watch

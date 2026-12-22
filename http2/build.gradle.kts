@@ -18,8 +18,8 @@ layer(LayerGroup.Protocols) {
 
 // :http2 (com.ditchoom:http2, package com.ditchoom.http.h2): the HTTP/2 wire (RFC 9113) and HPACK (RFC 7541), client
 // role. Frames, SETTINGS, connection and stream flow control, the stream states, GOAWAY, RST_STREAM and PING, over the
-// version-neutral exchange seam of http-core. Pure: no I/O and no kotlinx-coroutines (`verifyNoCoroutines`, part of
-// `check`). Everything public is @ExperimentalHttpApi until the family's 1.0 bar.
+// version-neutral exchange seam of http-core. Pure: no I/O, and no source names kotlinx-coroutines
+// (CoreDefaultsCheck rule `http-machine-coroutines`; the library is on the classpath through http-core's :io). Everything public is @ExperimentalHttpApi until the family's 1.0 bar.
 
 val appleTargets =
     org.jetbrains.kotlin.konan.target.HostManager.hostIsMac &&
@@ -135,68 +135,6 @@ kotlin {
         }
     }
 }
-
-// The promise of the pure HTTP modules: no kotlinx-coroutines (the check sans-io has). Every main compile classpath
-// must be free of it, and on every main runtime classpath it may appear only through com.ditchoom:buffer, which brings
-// it at runtime on Android (buffer-android) and JS/Wasm (kotlin-wrappers) as of 6.30.9; those paths are printed so the
-// exception stays visible. Test and benchmark classpaths may use it. A violation names the configuration and the path.
-val verifyNoCoroutines by tasks.registering {
-    description = "Fails when kotlinx-coroutines reaches a main classpath of http2 other than through buffer at runtime"
-    group = "verification"
-    val roots =
-        provider {
-            kotlin.targets
-                .flatMap { it.compilations }
-                .filter { c -> listOf("test", "benchmark").none { c.name.contains(it, ignoreCase = true) } }
-                .flatMap { c ->
-                    listOf(c.compileDependencyConfigurationName to true) +
-                        listOfNotNull(c.runtimeDependencyConfigurationName).map { it to false }
-                }.distinct()
-                .filter { (name, _) -> configurations.findByName(name)?.isCanBeResolved == true }
-                .map { (name, compile) ->
-                    Triple(
-                        name,
-                        compile,
-                        configurations
-                            .getByName(name)
-                            .incoming.resolutionResult.rootComponent,
-                    )
-                }
-        }
-    doLast {
-        val found = mutableListOf<String>()
-        val viaBuffer = sortedSetOf<String>()
-        val checked = mutableListOf<String>()
-        roots.get().forEach { (name, compile, root) ->
-            checked += name
-            val seen = HashSet<Pair<String, Boolean>>()
-            val pending = ArrayDeque(listOf(Triple(root.get(), false, name)))
-            while (pending.isNotEmpty()) {
-                val (c, throughBuffer, path) = pending.removeFirst()
-                val id = c.moduleVersion
-                val key = "${id?.group}:${id?.name}" to throughBuffer
-                if (!seen.add(key)) continue
-                val here = if (id == null) path else "$path -> ${id.group}:${id.name}:${id.version}"
-                if (id != null && id.group == "org.jetbrains.kotlinx" && id.name.startsWith("kotlinx-coroutines")) {
-                    if (compile || !throughBuffer) found += here else viaBuffer += "$name: $here"
-                }
-                val buffer = throughBuffer || (id != null && id.group == "com.ditchoom" && id.name.startsWith("buffer"))
-                c.dependencies
-                    .filterIsInstance<org.gradle.api.artifacts.result.ResolvedDependencyResult>()
-                    .forEach { pending.add(Triple(it.selected, buffer, here)) }
-            }
-        }
-        if (checked.isEmpty()) throw GradleException("verifyNoCoroutines resolved no main classpath; refusing to pass an empty check")
-        if (found.isNotEmpty()) {
-            throw GradleException(
-                "http2 must not bring kotlinx-coroutines (a pure HTTP module). Found:\n  " + found.joinToString("\n  "),
-            )
-        }
-        logger.lifecycle("verifyNoCoroutines: ${checked.size} main classpaths, no kotlinx-coroutines from http2")
-        viaBuffer.forEach { logger.lifecycle("  at runtime through buffer only: $it") }
-    }
-}
-tasks.named("check") { dependsOn(verifyNoCoroutines) }
 
 // `./gradlew :http2:jvmBenchmarkHpackBenchmark` runs the HPACK A/B in place; for -prof gc, a profiler or a pinned machine,
 // build `:http2:jvmBenchmarkBenchmarkJar` and run `java -jar http2/build/benchmarks/jvmBenchmark/jars/*-JMH.jar`.

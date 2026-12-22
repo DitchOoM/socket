@@ -12,6 +12,8 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Status
 import com.ditchoom.http.Url
+import com.ditchoom.http.h3.h3Head
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.datagram.DatagramReceipt
@@ -75,7 +77,7 @@ class Http3WebTransportFacadeTest {
             tls = tls,
             at = BindTo.Ephemeral,
             quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped),
-            webTransport = WebTransportUse.On(),
+            options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
             onWebTransport = { offer ->
                 if (accepting) {
                     offer.accept {
@@ -95,7 +97,7 @@ class Http3WebTransportFacadeTest {
                     offer.reject(Status.Forbidden)
                 }
             },
-            onRequest = { response.send(Status.NotFound) },
+            onRequest = { respond(h3Head(Status.NotFound)) },
         ) { block(port.number) }.getOrElse { fail("server not serving: $it") }
 
     @Test

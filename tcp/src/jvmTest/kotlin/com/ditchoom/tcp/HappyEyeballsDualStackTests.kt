@@ -173,22 +173,22 @@ class HappyEyeballsDualStackTests {
 
     @Test
     fun aRefusedIPv6FirstFamilyFallsBackToIPv4AtOnce() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (!tcpAvailable()) return@runTestNoTimeSkipping
+        runTestNoTimeSkipping(timeout = 60.seconds) body@{
+            if (!tcpAvailable()) return@body
             refusedFirst(v6, v4)
         }
 
     @Test
     fun aRefusedIPv4FirstFamilyFallsBackToIPv6AtOnce() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (!tcpAvailable()) return@runTestNoTimeSkipping
+        runTestNoTimeSkipping(timeout = 60.seconds) body@{
+            if (!tcpAvailable()) return@body
             refusedFirst(v4, v6)
         }
 
     @Test
     fun theRefusedFamilysPortCannotBeTakenByAnotherProcessWhileTheRaceRuns() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (!tcpAvailable()) return@runTestNoTimeSkipping
+        runTestNoTimeSkipping(timeout = 60.seconds) body@{
+            if (!tcpAvailable()) return@body
             for ((refused, serving) in listOf(v4 to v6, v6 to v4)) {
                 var ran = false
                 withServing(serving, refused) { port ->
@@ -206,11 +206,11 @@ class HappyEyeballsDualStackTests {
 
     @Test
     fun aFirstFamilyWhoseSynIsDroppedFallsBackAfterTheAttemptDelay() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (!tcpAvailable()) return@runTestNoTimeSkipping
+        runTestNoTimeSkipping(timeout = 60.seconds) body@{
+            if (!tcpAvailable()) return@body
             if (!System.getProperty("os.name").orEmpty().startsWith("Linux")) {
                 println("SKIPPED aFirstFamilyWhoseSynIsDropped...: only Linux drops the SYN of a full accept queue; macOS answers a reset")
-                return@runTestNoTimeSkipping
+                return@body
             }
             // A JDK listener on IPv6 that never accepts, queue of one; fill it so the next SYN is dropped. Its port number must
             // also be free on IPv4 for the serving side: when another process holds it there, pick another number.
@@ -224,7 +224,7 @@ class HappyEyeballsDualStackTests {
                         java.net.ServerSocket(0, 1, InetAddress.getByName(v6))
                     } catch (e: Throwable) {
                         println("SKIPPED aFirstFamilyWhoseSynIsDropped...: this host has no IPv6 loopback ($e)")
-                        return@runTestNoTimeSkipping
+                        return@body
                     }
                 val listener = PlatformTcpListener.allocate()
                 try {

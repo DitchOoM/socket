@@ -145,4 +145,28 @@ class Http1TransferProgressTest {
         assertEquals(6.bytes, call.progress.upload.sent)
         link.finish()
     }
+
+    // An error status stops the request content (RFC 9112 section 9.5): the upload's count stays where the content stopped, and it ends with the response.
+    @Test
+    fun anUploadStoppedByAnErrorAnswerCountsOnlyWhatWentOut() {
+        session.startOn(transport)
+        val link = transport.open()
+        val call =
+            Call(
+                requestHead(Method.Post, "/up", "host" to "example.test", "content-length" to "9"),
+                PiecesContent(
+                    memory,
+                    listOf("abc".encodeToByteArray(), "def".encodeToByteArray(), "ghi".encodeToByteArray()),
+                    cancelAfter = 1,
+                ),
+            )
+        val calls = ArrayList<String>()
+        watch(call.progress.upload, calls)
+        submit(call)
+        transport.advance(1_000)
+        assertEquals(3.bytes, call.progress.upload.sent, "the first piece is out: $calls")
+        link.feed("HTTP/1.1 413 Payload Too Large\r\ncontent-length: 0\r\n\r\n")
+        assertEquals(3.bytes, call.progress.upload.sent, "nothing more is counted once the answer stopped the content: $calls")
+        link.finish()
+    }
 }
