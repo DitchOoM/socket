@@ -347,6 +347,35 @@ sealed interface com.ditchoom.http.testkit/AnswerEnds { // com.ditchoom.http.tes
     }
 }
 
+sealed interface com.ditchoom.http.testkit/CannedAnswer { // com.ditchoom.http.testkit/CannedAnswer|null[0]
+    final class Response : com.ditchoom.http.testkit/CannedAnswer { // com.ditchoom.http.testkit/CannedAnswer.Response|null[0]
+        final fun after(kotlin.time/Duration): com.ditchoom.http.testkit/CannedAnswer.Response // com.ditchoom.http.testkit/CannedAnswer.Response.after|after(kotlin.time.Duration){}[0]
+        final fun cutAfterHead(): com.ditchoom.http.testkit/CannedAnswer.Response // com.ditchoom.http.testkit/CannedAnswer.Response.cutAfterHead|cutAfterHead(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit/CannedAnswer.Response.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit/CannedAnswer.Response.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.testkit/CannedAnswer.Response.toString|toString(){}[0]
+        final fun withField(com.ditchoom.sansio/FieldName, kotlin/String): com.ditchoom.http.testkit/CannedAnswer.Response // com.ditchoom.http.testkit/CannedAnswer.Response.withField|withField(com.ditchoom.sansio.FieldName;kotlin.String){}[0]
+    }
+
+    final object Companion { // com.ditchoom.http.testkit/CannedAnswer.Companion|null[0]
+        final fun of(com.ditchoom.http/Status): com.ditchoom.http.testkit/CannedAnswer.Response // com.ditchoom.http.testkit/CannedAnswer.Companion.of|of(com.ditchoom.http.Status){}[0]
+        final fun of(com.ditchoom.http/Status, com.ditchoom.buffer/ReadBuffer, kotlin/String): com.ditchoom.http.testkit/CannedAnswer.Response // com.ditchoom.http.testkit/CannedAnswer.Companion.of|of(com.ditchoom.http.Status;com.ditchoom.buffer.ReadBuffer;kotlin.String){}[0]
+        final fun text(kotlin/String, com.ditchoom.http/Status = ..., kotlin/String = ...): com.ditchoom.http.testkit/CannedAnswer.Response // com.ditchoom.http.testkit/CannedAnswer.Companion.text|text(kotlin.String;com.ditchoom.http.Status;kotlin.String){}[0]
+    }
+
+    final object HangsUp : com.ditchoom.http.testkit/CannedAnswer { // com.ditchoom.http.testkit/CannedAnswer.HangsUp|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit/CannedAnswer.HangsUp.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit/CannedAnswer.HangsUp.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.testkit/CannedAnswer.HangsUp.toString|toString(){}[0]
+    }
+
+    final object Silence : com.ditchoom.http.testkit/CannedAnswer { // com.ditchoom.http.testkit/CannedAnswer.Silence|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit/CannedAnswer.Silence.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit/CannedAnswer.Silence.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.testkit/CannedAnswer.Silence.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.http.testkit/HttpBody { // com.ditchoom.http.testkit/HttpBody|null[0]
     final class Held : com.ditchoom.http.testkit/HttpBody { // com.ditchoom.http.testkit/HttpBody.Held|null[0]
         constructor <init>(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.http.testkit/HttpBody.Held.<init>|<init>(com.ditchoom.buffer.ReadBuffer){}[0]
@@ -585,6 +614,11 @@ final class com.ditchoom.http.testkit/BodyPiece { // com.ditchoom.http.testkit/B
     final fun toString(): kotlin/String // com.ditchoom.http.testkit/BodyPiece.toString|toString(){}[0]
 }
 
+final class com.ditchoom.http.testkit/CannedServer { // com.ditchoom.http.testkit/CannedServer|null[0]
+    final val requests // com.ditchoom.http.testkit/CannedServer.requests|{}requests[0]
+        final fun <get-requests>(): kotlin.collections/List<com.ditchoom.http.testkit/RecordedHttpRequest> // com.ditchoom.http.testkit/CannedServer.requests.<get-requests>|<get-requests>(){}[0]
+}
+
 final class com.ditchoom.http.testkit/HttpExchange { // com.ditchoom.http.testkit/HttpExchange|null[0]
     constructor <init>(kotlin/Int, kotlin.time/Duration, kotlin.time/Duration, com.ditchoom.http.testkit/RecordedHttpRequest, com.ditchoom.http.testkit/RecordedHttpResponse) // com.ditchoom.http.testkit/HttpExchange.<init>|<init>(kotlin.Int;kotlin.time.Duration;kotlin.time.Duration;com.ditchoom.http.testkit.RecordedHttpRequest;com.ditchoom.http.testkit.RecordedHttpResponse){}[0]
 
@@ -713,4 +747,6 @@ final val com.ditchoom.http.testkit/httpSettings // com.ditchoom.http.testkit/ht
     final fun (com.ditchoom.testkit.app/AppRun).<get-httpSettings>(): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.testkit/httpSettings.<get-httpSettings>|<get-httpSettings>@com.ditchoom.testkit.app.AppRun(){}[0]
 
 final fun (com.ditchoom.testkit.app/AppRun).com.ditchoom.http.testkit/httpClient(com.ditchoom.transport/ConnectionScope, com.ditchoom.http.client/HttpSettings = ...): com.ditchoom.http.client/HttpClient // com.ditchoom.http.testkit/httpClient|httpClient@com.ditchoom.testkit.app.AppRun(com.ditchoom.transport.ConnectionScope;com.ditchoom.http.client.HttpSettings){}[0]
+final fun (com.ditchoom.testkit.app/AppRun).com.ditchoom.http.testkit/httpSettings(com.ditchoom.http/SecretFields): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.testkit/httpSettings|httpSettings@com.ditchoom.testkit.app.AppRun(com.ditchoom.http.SecretFields){}[0]
 final fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.http.testkit/httpClient(com.ditchoom.transport/ConnectionScope, com.ditchoom.http.client/HttpSettings = ...): com.ditchoom.http.client/HttpClient // com.ditchoom.http.testkit/httpClient|httpClient@com.ditchoom.testkit.net.FakeNetwork(com.ditchoom.transport.ConnectionScope;com.ditchoom.http.client.HttpSettings){}[0]
+final fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.http.testkit/serveHttp(com.ditchoom.http/Origin, kotlin/Function1<com.ditchoom.http.testkit/RecordedHttpRequest, com.ditchoom.http.testkit/CannedAnswer>): com.ditchoom.http.testkit/CannedServer // com.ditchoom.http.testkit/serveHttp|serveHttp@com.ditchoom.testkit.net.FakeNetwork(com.ditchoom.http.Origin;kotlin.Function1<com.ditchoom.http.testkit.RecordedHttpRequest,com.ditchoom.http.testkit.CannedAnswer>){}[0]

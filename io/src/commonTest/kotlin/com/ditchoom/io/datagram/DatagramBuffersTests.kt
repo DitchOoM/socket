@@ -81,11 +81,41 @@ class DatagramBuffersTests {
         payload.writeLong(0x0102030405060708L)
         payload.resetForRead()
         assertEquals(Put.Taken, out.put(b, a, payload, SendOptions.Plain.mark(SendMark.Ect0)))
-        assertEquals(0, payload.remaining())
+        assertEquals(8, payload.remaining(), "the payload is as it was")
+        assertEquals(Put.Taken, out.put(a, b, payload))
         assertEquals(0x0102030405060708L, out.memory.getLong(out.offset(0)))
+        assertEquals(0x0102030405060708L, out.memory.getLong(out.offset(1)))
         assertEquals(SendMark.Ect0, out.options(0).mark())
         assertSame(RecordOutcome.WouldBlock, out.outcome(0))
-        assertFailsWith<IllegalArgumentException> { out.consume(2) }
+        assertFailsWith<IllegalArgumentException> { out.consume(3) }
+    }
+
+    /** The interface's own body, which an outlet that wraps another one gets. */
+    @Test
+    fun aPayloadPutThroughAWrappedOutletIsAsItWasToo() {
+        val out = DatagramOutbox(link, memory, 2, 16)
+        val wrapped =
+            object : DatagramOutlet {
+                override fun buffer(from: PeerKey) = out.buffer(from)
+
+                override fun cut(
+                    to: PeerKey,
+                    with: SendOptions,
+                ) = out.cut(to, with)
+
+                override fun maxPayload(
+                    to: PeerKey,
+                    from: PeerKey,
+                ) = out.maxPayload(to, from)
+
+                override fun pathEpoch(from: PeerKey) = out.pathEpoch(from)
+            }
+        val payload = memory.allocate(8.bytes)
+        payload.writeLong(7)
+        payload.resetForRead()
+        repeat(2) { assertEquals(Put.Taken, wrapped.put(b, a, payload)) }
+        assertEquals(8, payload.remaining())
+        assertEquals(listOf(7L, 7L), (0 until 2).map { out.memory.getLong(out.offset(it)) })
     }
 
     @Test

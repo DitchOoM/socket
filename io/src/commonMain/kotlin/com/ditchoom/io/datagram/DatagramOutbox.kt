@@ -187,7 +187,9 @@ class DatagramOutbox private constructor(
         val start = ((head + pending) % capacity) * slotBytes
         memory.setLimit(memory.capacity)
         memory.position(start)
+        val before = payload.position()
         memory.write(payload)
+        payload.position(before)
         place(to, from, with, length)
         return Put.Taken
     }

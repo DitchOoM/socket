@@ -54,8 +54,9 @@ class GeneratedClientTest {
             createContext("/") { ex -> answer(ex) }
             start()
         }
+    private val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
     private val http =
-        ConnectionScope(CoroutineScope(SupervisorJob())).http(
+        owner.http(
             TcpConnection.transport(Dial("127.0.0.1", server.address.port), TransportConfig.Default),
             Origin.Http("127.0.0.1", server.address.port),
             BufferFactory.managed(),
@@ -110,7 +111,7 @@ class GeneratedClientTest {
 
     @AfterTest
     fun stop() {
-        runBlocking { http.shutdown(Shutdown.Immediate) }
+        runBlocking { owner.shutdown(Shutdown.Immediate) }
         server.stop(0)
         pool.shutdownNow()
     }

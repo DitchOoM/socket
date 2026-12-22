@@ -7,13 +7,16 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.testkit.LiveBuffers
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /** Hosts of one loop over one [HostMemory], and the seats a loop is told of. */
 class HostMemoryTests {
@@ -105,6 +108,61 @@ class HostMemoryTests {
         assertEquals(1, factory.made - afterOpening, "nothing but that block was allocated for datagrams")
         hosts.forEach { it.close(net.now) }
         memory.free()
+    }
+
+    /** Keeps the payload it was lent, which a machine must not. */
+    private class Keeps(
+        local: PeerKey,
+    ) : DatagramMachine by Talker(local, 0) {
+        lateinit var kept: ReadBuffer
+        var shown = 0
+
+        override fun onDatagram(
+            d: Arrived,
+            now: Nanos,
+        ) {
+            kept = d.payload
+            shown = d.payload.remaining()
+        }
+    }
+
+    @Test
+    fun aPayloadShowsItsOwnDatagramAndNothingOnceTheCallIsOver() {
+        val taken = LiveBuffers(BufferFactory.Default)
+        val memory = HostMemory(taken, DatagramSlots(4, 100))
+        val net = VirtualDatagramNet(taken)
+        val keeper = Keeps(key(0))
+        val talker = Talker(key(1), 1)
+        val first = DatagramHost(keeper, taken, memory = DatagramHost.LinkMemory.Shared(memory))
+        val second = DatagramHost(talker, taken, memory = DatagramHost.LinkMemory.Shared(memory))
+        assertSame(LinkAdded.Added, first.add(key(0), net.link(key(0))))
+        assertSame(LinkAdded.Added, second.add(key(1), net.link(key(1))))
+
+        fun say(
+            to: PeerKey,
+            byte: Byte,
+        ) {
+            val link = net.link(PeerKey.v4(5000 + byte, 0x0A000001L))
+            val outbox = DatagramOutbox(link, taken, 1, 100)
+            outbox.buffer(PeerKey.Unknown).writeByte(byte)
+            assertEquals(Put.Taken, outbox.cut(to))
+            link.send(outbox)
+            outbox.free()
+            link.close()
+        }
+        say(key(0), 7)
+        first.turn(net.now)
+        assertEquals(1, keeper.shown)
+        assertEquals(0, keeper.kept.remaining(), "the call is over")
+        say(key(1), 8)
+        second.turn(net.now)
+        assertEquals(listOf(8), talker.heard.map { it.second })
+        assertEquals(0, keeper.kept.remaining(), "another machine's datagram came to the same slot")
+        assertTrue(keeper.kept.limit() <= 100, "a payload covers its slot and not the block")
+        first.close(net.now)
+        second.close(net.now)
+        memory.free()
+        taken.assertNoneLive()
     }
 
     @Test

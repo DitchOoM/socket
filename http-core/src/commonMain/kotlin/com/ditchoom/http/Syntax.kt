@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
  * The octet classes of RFC 9110 §5.6: `tchar` for tokens, the field-value octets and the quoted-string octets. Each class
  * is a 256-bit table in four longs, so a test is a shift and a mask, with no allocation and no branch per class member.
  */
+@InternalHttpApi
 @ExperimentalHttpApi
 public object Syntax {
     // tchar = "!" / "#" / "$" / "%" / "&" / "'" / "*" / "+" / "-" / "." / "^" / "_" / "`" / "|" / "~" / DIGIT / ALPHA

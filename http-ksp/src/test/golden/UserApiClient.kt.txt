@@ -10,8 +10,8 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.BodyDecoder
 import com.ditchoom.http.client.BodyEncoder
-import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.HttpBindingApi
+import com.ditchoom.http.client.HttpOrigin
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.json.JsonBody
 import com.ditchoom.outcome.Outcome
@@ -31,10 +31,10 @@ import kotlinx.serialization.serializer
 /**
  * The generated client of [UserApi] on [http]: no reflection; codecs chosen when the API was processed.
  */
-public fun UserApi(http: Http, json: Json): UserApi = UserApiImpl(http, json)
+public fun UserApi(http: HttpOrigin, json: Json): UserApi = UserApiImpl(http, json)
 
 private class UserApiImpl(
-  private val http: Http,
+  private val http: HttpOrigin,
   json: Json,
 ) : UserApi {
   private val decoder0: BodyDecoder<User> = JsonBody.decoder(json, serializer<User>())

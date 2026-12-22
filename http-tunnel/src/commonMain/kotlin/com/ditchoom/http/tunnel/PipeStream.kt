@@ -49,10 +49,10 @@ internal open class PipeStream(
         pipe.closeWrite().fold({ }, { })
         ender.closed()
         val bound = goodbyeLimit(policy)
-        scope.launch {
-            if (!pipe.awaitReadsOver(bound)) ender.unanswered()
-            pipe.leave()
-        }
+        scope
+            .launch { if (!pipe.awaitReadsOver(bound)) ender.unanswered() }
+            // Whichever way the goodbye ends, and also when its scope was over before it began: the reader is gone, and the memory goes back.
+            .invokeOnCompletion { pipe.leave() }
     }
 
     override fun abort() {

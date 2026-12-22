@@ -2,16 +2,19 @@
 
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.BadUrl
-import com.ditchoom.http.ContentTooLarge
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.Method
 import com.ditchoom.http.NotFollowed
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RedirectChain
+import com.ditchoom.http.ResponseTooLarge
+import com.ditchoom.http.Status
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.UrlProblem
 import com.ditchoom.http.api.HttpResult
@@ -428,7 +431,13 @@ class HttpClientCallTest {
             val link = rig.link(PLAIN)
             link.feed("HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n6\r\nabcdef\r\n6\r\nghijkl\r\n")
             runCurrent()
-            assertIs<ContentTooLarge>(assertIs<HttpResult.NoResponse>(one.await()).why)
+            // The server said yes: the head is there, and so is the start of the content that was too much.
+            val big = assertIs<HttpResult.Unreadable>(one.await())
+            assertEquals(Status.Ok, big.status)
+            assertEquals("chunked", big.head.fields.valueText(0))
+            assertEquals(8.bytes, assertIs<ResponseTooLarge>(big.why).allowed)
+            assertTrue(big.content.decodeToString().startsWith("abcdef"), big.content.decodeToString())
+            assertTrue(big.content.truncated)
             assertTrue(link.isEnded)
             assertEquals(0, link.keptOutstanding)
 
@@ -439,7 +448,7 @@ class HttpClientCallTest {
             peer.data(1, 6)
             peer.data(1, 6)
             runCurrent()
-            assertIs<ContentTooLarge>(assertIs<HttpResult.NoResponse>(two.await()).why)
+            assertIs<ResponseTooLarge>(assertIs<HttpResult.Unreadable>(two.await()).why)
             assertEquals(1, peer.wrote(Http2Peer.RST_STREAM).size)
 
             // A "no" is still that answer, with the start of its content.
@@ -536,11 +545,29 @@ class HttpClientCallTest {
         }
 
     @Test
-    fun aResponseKeptPastItsBlockNeverShowsTheNextCalls() =
+    fun aResponseKeptPastItsBlockIsRefusedByEveryGetterAtOnceAndAfterTheNextCall() =
         runTest {
             val rig = ClientRig()
             val kept = ArrayList<HttpResponse>()
             val heads = ArrayList<ReceivedHead>()
+
+            fun allRefuse() {
+                val response = kept[0]
+                val head = heads[0]
+                val getters =
+                    listOf<Pair<String, () -> Any>>(
+                        "head" to { response.head },
+                        "body" to { response.body },
+                        "trailers" to { response.trailers() },
+                        "chain" to { response.chain },
+                        "download" to { response.download },
+                        "head.status" to { head.status },
+                        "head.version" to { head.version },
+                        "head.fields" to { head.fields },
+                        "head.toHead" to { head.toHead(BufferFactory.managed()) },
+                    )
+                for ((name, getter) in getters) assertFailsWith<ResponseAfterBlock>(name) { getter() }.let { }
+            }
             for (call in 1..2) {
                 val one =
                     async {
@@ -556,11 +583,8 @@ class HttpClientCallTest {
                 link.feed("HTTP/1.1 200 OK\r\ncontent-length: 2\r\nx-call: $call\r\n\r\nok")
                 runCurrent()
                 one.await().success()
+                allRefuse()
             }
-            assertEquals("1", heads[0].fields.valueText(1), "a head that was looked at in its block is a copy")
-            assertFailsWith<ResponseAfterBlock> { kept[0].chain }.let { }
-            assertFailsWith<ResponseAfterBlock> { kept[0].download }.let { }
-            assertFailsWith<ResponseAfterBlock> { kept[0].body.read { readByte() } }.let { }
             rig.cut()
         }
 

@@ -29,6 +29,18 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
+      label: 'HTTP',
+      items: [
+        'http/client',
+        'http/redirects',
+        'http/http3-first',
+        'http/slow-consumers',
+        'http/transfer-progress',
+        'http/tunnels',
+      ],
+    },
+    {
+      type: 'category',
       label: 'HTTP/3 & WebTransport',
       items: [
         'http3/intro',

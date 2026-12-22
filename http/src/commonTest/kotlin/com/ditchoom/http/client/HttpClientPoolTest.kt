@@ -284,7 +284,7 @@ class HttpClientPoolTest {
             val rig =
                 ClientRig {
                     it.withPool(
-                        PoolLimits.Default.withMaxConnections(assertIs<PoolConnections.Made.Ok>(PoolConnections.of(1)).connections),
+                        PoolLimits.Default.withMaxConnections(1),
                     )
                 }
             val sent2 = async { rig.http.post(url, HttpContent.of(Bodies.PlainText, "abc"), Bodies.Text) }

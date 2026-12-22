@@ -107,8 +107,8 @@ public final class com/ditchoom/http/h2/H2Answer$WrongStatus : com/ditchoom/http
 }
 
 public final class com/ditchoom/http/h2/H2Client : com/ditchoom/http/ClientLane, com/ditchoom/sansio/Machine, com/ditchoom/sansio/Probe {
-	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Settings;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Settings;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Settings;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;Lcom/ditchoom/http/FieldHiding;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Settings;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;Lcom/ditchoom/http/FieldHiding;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun cancel-RS0E2_c (I)V
 	public final fun close (Lcom/ditchoom/sansio/CloseAsker;)V
 	public static synthetic fun close$default (Lcom/ditchoom/http/h2/H2Client;Lcom/ditchoom/sansio/CloseAsker;ILjava/lang/Object;)V
@@ -841,14 +841,18 @@ public final class com/ditchoom/http/h2/Http2Protocol$Companion {
 }
 
 public final class com/ditchoom/http/h2/Http2Session : com/ditchoom/sansio/ProtocolSession {
-	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Settings;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Settings;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Settings;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;Lcom/ditchoom/http/FieldHiding;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Settings;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;Lcom/ditchoom/http/FieldHiding;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getClient ()Lcom/ditchoom/http/h2/H2Client;
+	public final fun getHiding ()Lcom/ditchoom/http/FieldHiding;
 	public fun getLimits ()Lcom/ditchoom/sansio/Limits;
 	public fun getReconnect ()Lcom/ditchoom/sansio/Reconnect;
 	public fun getStore ()Lcom/ditchoom/sansio/SessionStore;
+	public fun handled-nWT6wp8 (Lcom/ditchoom/sansio/Session;IJI)I
 	public fun machine (Lcom/ditchoom/sansio/Session;Lcom/ditchoom/sansio/LinkAttempt;)Lcom/ditchoom/sansio/Machine;
 	public fun replay (Lcom/ditchoom/sansio/CallParts;Lcom/ditchoom/sansio/Reply;)Lcom/ditchoom/sansio/Op;
+	public fun replayedIn (Lcom/ditchoom/sansio/Session;)V
+	public fun told (Lcom/ditchoom/sansio/CallParts;)V
 	public fun transport (Lcom/ditchoom/sansio/Transport;)Lcom/ditchoom/sansio/Transport;
 	public fun verdict (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/Failure;
 }

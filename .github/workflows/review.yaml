@@ -795,7 +795,7 @@ jobs:
       # compile needs no native, and the test step below then starts with its classes up to date.
       - name: Compile the JVM tests while the DLL is built
         timeout-minutes: 20
-        run: ./gradlew :compileTestKotlinJvm :tcp:compileTestKotlinJvm :quic-quiche:compileTestKotlinJvm --no-configuration-cache ${{ matrix.args }}
+        run: ./gradlew :compileTestKotlinJvm :tcp:compileTestKotlinJvm :udp:compileTestKotlinJvm :quic-quiche:compileTestKotlinJvm --no-configuration-cache ${{ matrix.args }}
       - uses: ./.github/actions/await-artifact
         with:
           name: quiche-windows-test-natives
@@ -877,7 +877,7 @@ jobs:
       - name: Run JVM tests
         # 50: the evidence starts 40 minutes in and takes at most 262 s (test-hang-evidence.sh).
         timeout-minutes: 50
-        run: ./gradlew :jvmTest :tcp:jvmTest :quic-quiche:jvmTest --continue --no-configuration-cache ${{ matrix.args }} ${{ matrix.jfr == 'true' && '-PjfrEvidence' || '-PoomEvidence' }} "-PtestJvmAgent=$env:NATIVE_ABORT_AGENT"
+        run: ./gradlew :jvmTest :tcp:jvmTest :udp:jvmTest :quic-quiche:jvmTest --continue --no-configuration-cache ${{ matrix.args }} ${{ matrix.jfr == 'true' && '-PjfrEvidence' || '-PoomEvidence' }} "-PtestJvmAgent=$env:NATIVE_ABORT_AGENT"
       - name: Hang evidence (if any)
         if: always()
         continue-on-error: true
@@ -1073,10 +1073,19 @@ jobs:
         with:
           pattern: junit-summary-*
           path: run-summary
+      # `needs` reads "success" for a job with continue-on-error that failed (Windows JVM Tests), so this run's own job list names
+      # the ones that failed or timed out. A listing that fails leaves the summary as it was.
+      - name: List this run's jobs
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --paginate \
+            --jq '[.jobs[]|{name,conclusion}]' | jq -s 'add' > run-jobs.json
       - name: Write the run summary
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           mkdir -p run-summary
-          python3 -I .github/scripts/run-summary.py --dir run-summary --needs "$NEEDS" \
+          python3 -I .github/scripts/run-summary.py --dir run-summary --needs "$NEEDS" --jobs run-jobs.json \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"

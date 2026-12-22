@@ -1047,6 +1047,8 @@ jobs:
       # The seven defaults on the run-to-completion core's production sources. The self-test plants one
       # violation of each kind first, so a checker that stopped catching one fails here.
       - name: Seven defaults in the QUIC core
+        id: pre_seven
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: |
           set -euo pipefail
           java scripts/CoreDefaultsCheck.java --selftest
@@ -1055,16 +1057,22 @@ jobs:
       # No Kotlin package is declared by the sources of two modules: one jar owns a package, so the module path can merge them.
       # The layering plugin's task (build-logic/conventions); it is also part of `check`.
       - name: No package split across modules
+        id: pre_split
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: ./gradlew checkSplitPackages --no-scan
 
       # The same rule on the built jars, plus what a JPMS consumer needs: every published jvm jar has a unique Automatic-Module-Name,
       # no package is in two jars, and a multi-release tier adds no package of its own (scripts/JarModulesCheck.java).
       - name: Every jar is a module-path citizen
+        id: pre_jars
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: ./gradlew checkJarModules --no-scan
 
       # No resource path (a notice, a native library) is in two published jars: Android refuses an app that uses two such
       # libraries, a jvm app silently takes one. The aars are read from the merged maven-local in the Android consumer job.
       - name: No resource path in two jars
+        id: pre_resources
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: ./gradlew checkResourceClashes --no-scan
 
       # Flight Recorder ring on every Gradle test worker of this job (JNI backend, JDK 25): dumped
@@ -1122,6 +1130,8 @@ jobs:
       # the JVM and throws NoSuchMethodError on an older Android, so every java.*/javax.* reference in its
       # compiled classes must exist in android-28's android.jar. The self-test plants a Path.of reference.
       - name: Core uses only APIs present on Android API 28
+        id: pre_android28
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: |
           set -euo pipefail
           printf 'y\n%.0s' $(seq 1 10) | sdkmanager "platforms;android-28"
@@ -1362,7 +1372,7 @@ jobs:
           #
           # Through gradle-retry.sh: a transient repository answer (Central 429/5xx/403) re-runs the
           # build instead of failing it; anything else fails on the first attempt.
-          .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest :tcp:jvmAllocationC1Test :tcp:jvmAllocationNarrowCacheTest :jsTest :tcp:jsTest :js-check-esm:runCheck :js-check-cjs:runCheck :wasmJsNodeTest :tcp:wasmJsNodeTest :testDebugUnitTest :tcp:testDebugUnitTest :ktlintCheck :tcp:ktlintCheck \
+          .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest :tcp:jvmAllocationC1Test :tcp:jvmAllocationNarrowCacheTest :jsTest :tcp:jsTest :js-check-esm:runCheck :js-check-cjs:runCheck :java-probe:runProbe :wasmJsNodeTest :tcp:wasmJsNodeTest :testDebugUnitTest :tcp:testDebugUnitTest :ktlintCheck :tcp:ktlintCheck \
             :network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:ktlintCheck \
             :network-monitor:netnsJvmProbeClasspath \
             :quic-quiche:testDebugUnitTest :quic-quiche:jsNodeTest :quic-quiche:wasmJsNodeTest \
@@ -1374,7 +1384,7 @@ jobs:
             :http3:testDebugUnitTest :http3:ktlintCheck \
             :webtransport:jvmTest :webtransport:testDebugUnitTest :webtransport:jsNodeTest :webtransport:wasmJsNodeTest :webtransport:ktlintCheck \
             :webtransport-testkit:jvmTest :webtransport-testkit:ktlintCheck \
-            :tcp-testkit:jvmTest :tcp-testkit:ktlintCheck :http1-testkit:jvmTest :http1-testkit:ktlintCheck :http-testkit:jvmTest :http-testkit:jsNodeTest :http-testkit:ktlintCheck :http-tunnel:jsNodeTest :http-tunnel:ktlintCheck :http-tunnel-testkit:ktlintCheck \
+            :tcp-testkit:jvmTest :tcp-testkit:ktlintCheck :http1-testkit:jvmTest :http1-testkit:ktlintCheck :http-testkit:jvmTest :http-testkit:jsNodeTest :http-testkit:wasmJsNodeTest :http-testkit:ktlintCheck :http-tunnel:jsNodeTest :http-tunnel:wasmJsNodeTest :http-tunnel:ktlintCheck :http-tunnel-testkit:ktlintCheck \
             :io:jvmTest :io:jvmAllocationC1Test :io:testDebugUnitTest :io:jsNodeTest :io:wasmJsNodeTest :io:ktlintCheck \
             :io-loop:jvmTest :io-loop:testDebugUnitTest :io-loop:ktlintCheck \
             :udp:jvmTest :udp:testDebugUnitTest :udp:jsNodeTest :udp:wasmJsNodeTest :udp:ktlintCheck \
@@ -1407,17 +1417,17 @@ jobs:
           exit "$RC"
 
       # The ES-module and CommonJS check programs the step above built, on the oldest Node the library's ES path supports (20.16: the first
-      # with process.getBuiltinModule in the 20 line) and on the newest. Each run takes seconds; the node package is a download of a few MB.
-      - name: JS check programs on Node 20.16 and the newest Node
+      # with process.getBuiltinModule in the 20 line) and on a recent one. Each run takes seconds; each Node is a download of about 30 MB from
+      # nodejs.org, pinned by version and SHA-256 (.github/scripts/fetch-node.sh; `npm install node@...` installs no binary under npm 11).
+      # The recent one is moved by hand: take the newest non-alpha version of https://nodejs.org/dist/index.json and its linux-x64 .tar.gz line of SHASUMS256.txt.
+      - name: JS check programs on Node 20.16 and a recent Node
         if: always() && hashFiles('js-check/esm/build/compileSync/js/main/productionExecutable/kotlin/socket-js-check-esm.mjs') != ''
         shell: bash
         run: |
           set -euo pipefail
-          for version in 20.16.0 latest; do
-            dir="$RUNNER_TEMP/node-$version"
-            mkdir -p "$dir"
-            npm install --prefix "$dir" --no-audit --no-fund "node@$version" >/dev/null
-            NODE_BIN="$(find "$dir/node_modules" -path '*node-bin-*/bin/node' -type f | head -1)"
+          for pin in 20.16.0:b3f874ea84e440d69ed02ca92429d0eccd17737fde86db69c1c153d16ec654f2 \
+                     26.15.1:1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd; do
+            NODE_BIN="$(.github/scripts/fetch-node.sh "${pin%%:*}" "${pin##*:}" "$RUNNER_TEMP/node-${pin%%:*}")"
             echo "== Node $("$NODE_BIN" --version)"
             for m in esm cjs; do
               out="js-check/$m/build/compileSync/js/main/productionExecutable/kotlin"
@@ -1444,6 +1454,16 @@ jobs:
       - name: Evidence gap check (a failed test must leave a bundle)
         if: ${{ !cancelled() }}
         uses: ./.github/actions/evidence-gap
+
+      - name: Checks that run before the tests ended red
+        if: ${{ !cancelled() && (steps.pre_seven.outcome == 'failure' || steps.pre_split.outcome == 'failure' || steps.pre_jars.outcome == 'failure' || steps.pre_resources.outcome == 'failure' || steps.pre_android28.outcome == 'failure') }}
+        run: |
+          [ "${{ steps.pre_seven.outcome }}" != failure ] || echo "::error::the check 'pre_seven' failed (its own step has the log); the tests ran regardless"
+          [ "${{ steps.pre_split.outcome }}" != failure ] || echo "::error::the check 'pre_split' failed (its own step has the log); the tests ran regardless"
+          [ "${{ steps.pre_jars.outcome }}" != failure ] || echo "::error::the check 'pre_jars' failed (its own step has the log); the tests ran regardless"
+          [ "${{ steps.pre_resources.outcome }}" != failure ] || echo "::error::the check 'pre_resources' failed (its own step has the log); the tests ran regardless"
+          [ "${{ steps.pre_android28.outcome }}" != failure ] || echo "::error::the check 'pre_android28' failed (its own step has the log); the tests ran regardless"
+          exit 1
 
       - name: Flight recorder ring (on failure)
         if: ${{ failure() || cancelled() }}
@@ -1483,7 +1503,7 @@ jobs:
             :tcp-natives:jvmTest --tests '*TcpNatTests' \
             :io:jvmTest --tests '*DescriptorErrnoByTableTests' \
             -x :tcp:jvmAllocationTest -x :tcp-natives:jvmAllocationTest -x :io:jvmAllocationTest \
-            -PlinuxTargets=false --continue --no-configuration-cache ${{ inputs.gradle-args }}
+            -PlinuxTargets=false -PtestResultsLabel=de_DE --continue --no-configuration-cache ${{ inputs.gradle-args }}
 
       # HTTP/3 error-path conformance: the external h3spec client (http3/h3spec) probes the PRODUCTION
       # withHttp3Server for the typed Http3Violation error codes the deterministic Http3ServerConnectionTests assert
@@ -1535,7 +1555,7 @@ jobs:
           tar -xzf "$dir/h2spec.tar.gz" -C "$dir" h2spec
           # H2SpecRealTest also holds http2-testkit's recorded fixtures to a fresh capture of the tool: a fixture the tool no longer
           # matches fails the step with "fixture stale", and the fresh capture is kept for the artifact below (no bot commits it).
-          H2SPEC_BIN="$dir/h2spec" H2SPEC_FRESH_DIR="$RUNNER_TEMP/h2spec-fresh" ./gradlew :http2:cleanJvmTest :http2:jvmTest --tests '*H2SpecRealTest' \
+          H2SPEC_BIN="$dir/h2spec" H2SPEC_FRESH_DIR="$RUNNER_TEMP/h2spec-fresh" ./gradlew :http2:jvmTest --rerun --tests '*H2SpecRealTest' -PtestResultsLabel=h2spec \
             --no-configuration-cache --no-scan
 
       - name: Upload the fresh h2spec capture (fixture stale)
@@ -2004,6 +2024,8 @@ jobs:
       # A new module with Linux tests must not be forgotten: every linuxX64Test the build declares is run by this job or named, with a
       # reason, in .github/test-elsewhere.txt (quic-quiche runs as a binary against the harness; two kits have no tests).
       - name: Every test task a Linux host declares is run by a workflow or listed with a reason
+        id: pre_coverage
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: |
           .github/scripts/gradle-retry.sh help --init-script scripts/gate-graph.init.gradle -Dgate.graph.out=/tmp/linux-test-tasks.txt --no-configuration-cache ${{ inputs.gradle-args }}
           python3 -I .github/scripts/test-coverage.py --tasks linuxX64Test,jvmTest,jvmAllocationTest,jvmAllocationC1Test,jsNodeTest,wasmJsNodeTest,testDebugUnitTest,coreAllocationTest,timingSensitiveTest,jvmSimTest,jvmDiagTest,mainThreadSafetyTest,retainedMemoryTest,pendingTest,replayKeptRecording,testReleaseUnitTest --listing /tmp/linux-test-tasks.txt --workflows .github/workflows --elsewhere .github/test-elsewhere.txt
@@ -2070,6 +2092,12 @@ jobs:
       - name: Evidence gap check (a failed test must leave a bundle)
         if: ${{ !cancelled() }}
         uses: ./.github/actions/evidence-gap
+
+      - name: A check that runs before the tests ended red
+        if: ${{ !cancelled() && (steps.pre_coverage.outcome == 'failure') }}
+        run: |
+          [ "${{ steps.pre_coverage.outcome }}" != failure ] || echo "::error::the check 'pre_coverage' failed (its own step has the log); the tests ran regardless"
+          exit 1
 
       - name: Native crash evidence (on failure)
         if: ${{ failure() || cancelled() }}
@@ -2446,7 +2474,7 @@ jobs:
           export LC_ALL=de_DE.UTF-8 LANG=de_DE.UTF-8 SOCKET_EXPECT_TRANSLATED_LOCALE=1 JAVA_TOOL_OPTIONS='-Duser.language=de -Duser.country=DE'
           .github/scripts/gradle-retry.sh :quic-quiche:jvmTest --tests '*HostErrnoTableTests' ${{ matrix.leg.args }} \
             -x :quic-quiche:coreAllocationTest -x :quic-quiche:jvmAllocationC1Test -x :quic-quiche:jvmSimTest -x :quic-quiche:jvmDiagTest -x :quic-quiche:timingSensitiveTest \
-            -PlinuxTargets=false --continue --no-configuration-cache ${{ inputs.gradle-args }}
+            -PlinuxTargets=false -PtestResultsLabel=de_DE --continue --no-configuration-cache ${{ inputs.gradle-args }}
 
       # The pre-release measurements (memory per idle connection and the like): the release workflows only, so a PR lane never
       # runs them. One leg is enough: they measure the library, not a backend pair. A red here fails this workflow, and the
@@ -2792,20 +2820,26 @@ jobs:
         continue-on-error: true
         shell: bash
         run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
-      # A shard still going at 35 of its 38 minutes is hung: print every test worker's threads into this log
-      # before the step lid kills them without a trace.
+      # A shard whose output has been silent for 15 minutes is hung: print every test worker's threads into this log
+      # before the step lid kills them without a trace. A shard that is slow and alive is left to the step's lid.
       - name: Run the Lincheck model checks
-        # 45: the hang evidence starts at 35 minutes and takes at most 262 s (test-hang-evidence.sh), then the step ends by itself.
+        # 45: the hang evidence is taken after 15 minutes without output (test-hang-evidence.sh, at most 262 s), a run that is alive ends at this limit.
         timeout-minutes: 45
         env:
           SOCKET_REQUIRE_ALL_TESTS: "1"
         run: |
-          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 2100 75)" &
+          # The evidence is taken when Gradle's output has been silent for 15 minutes, not at a clock from the step's start: a slow run
+          # that is alive is ended by the step's own limit only. 900 s is 1.8 times the slowest single model check seen (504 s on a 4-core
+          # runner, run 51046758225), so a check cannot go quiet that long and be healthy.
+          set -o pipefail
+          LOG="$RUNNER_TEMP/gradle-step.log"
+          : > "$LOG"
+          EVIDENCE_QUIET_FILE="$LOG" EVIDENCE_QUIET=900 .github/scripts/test-hang-evidence.sh 0 &
           HANG_DUMP=$!
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           .github/scripts/gradle-retry.sh :quic-quiche:lincheckTest ${{ matrix.shard.args }} \
             -PlinuxTargets=false \
-            --no-configuration-cache ${{ inputs.gradle-args }}
+            --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
       - name: Runner facts (end)
         if: always()
         continue-on-error: true
@@ -2883,20 +2917,26 @@ jobs:
         continue-on-error: true
         shell: bash
         run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
-      # A shard still going at 35 of its 38 minutes is hung: print every test worker's threads into this log
-      # before the step lid kills them without a trace.
+      # A shard whose output has been silent for 15 minutes is hung: print every test worker's threads into this log
+      # before the step lid kills them without a trace. A shard that is slow and alive is left to the step's lid.
       - name: Run the Lincheck model checks
-        # 45: the hang evidence starts at 35 minutes and takes at most 262 s (test-hang-evidence.sh), then the step ends by itself.
+        # 45: the hang evidence is taken after 15 minutes without output (test-hang-evidence.sh, at most 262 s), a run that is alive ends at this limit.
         timeout-minutes: 45
         env:
           SOCKET_REQUIRE_ALL_TESTS: "1"
         run: |
-          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 2100 75)" &
+          # The evidence is taken when Gradle's output has been silent for 15 minutes, not at a clock from the step's start: a slow run
+          # that is alive is ended by the step's own limit only. 900 s is 1.8 times the slowest single model check seen (504 s on a 4-core
+          # runner, run 51046758225), so a check cannot go quiet that long and be healthy.
+          set -o pipefail
+          LOG="$RUNNER_TEMP/gradle-step.log"
+          : > "$LOG"
+          EVIDENCE_QUIET_FILE="$LOG" EVIDENCE_QUIET=900 .github/scripts/test-hang-evidence.sh 0 &
           HANG_DUMP=$!
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           .github/scripts/gradle-retry.sh ${{ matrix.shard.tasks }} \
             -PlinuxTargets=false \
-            --no-configuration-cache ${{ inputs.gradle-args }}
+            --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
       - name: Runner facts (end)
         if: always()
         continue-on-error: true
@@ -3008,12 +3048,18 @@ jobs:
       # A run still going at 35 minutes (or 3 before the job's 45 run out) is hung; a healthy one takes about 10. Its
       # test workers' threads go into the log and build/jvm-logs, then the workers are stopped so the upload runs.
       - name: Run JVM tests on JDK 21
-        # 45: the hang evidence starts at 35 minutes and takes at most 262 s (test-hang-evidence.sh), then the step ends by itself.
+        # 45: the hang evidence is taken after 15 minutes without output (test-hang-evidence.sh, at most 262 s), a run that is alive ends at this limit.
         timeout-minutes: 45
         env:
           SOCKET_REQUIRE_ALL_TESTS: "1"
         run: |
-          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 2100 75)" &
+          # The evidence is taken when Gradle's output has been silent for 15 minutes, not at a clock from the step's start: a slow run
+          # that is alive is ended by the step's own limit only. 900 s is 1.8 times the slowest single model check seen (504 s on a 4-core
+          # runner, run 51046758225), so a check cannot go quiet that long and be healthy.
+          set -o pipefail
+          LOG="$RUNNER_TEMP/gradle-step.log"
+          : > "$LOG"
+          EVIDENCE_QUIET_FILE="$LOG" EVIDENCE_QUIET=900 .github/scripts/test-hang-evidence.sh 0 &
           HANG_DUMP=$!
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           .github/scripts/gradle-retry.sh \
@@ -3022,7 +3068,7 @@ jobs:
             :http3:jvmTest :webtransport:jvmTest :udp:jvmTest \
             -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64 \
             -PquicEchoAllArches=true -PlinuxTargets=false \
-            --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee /tmp/gradle-jdk21.log
+            --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee /tmp/gradle-jdk21.log "$LOG"
           exit "${PIPESTATUS[0]}"
 
       - name: Runner facts (end)

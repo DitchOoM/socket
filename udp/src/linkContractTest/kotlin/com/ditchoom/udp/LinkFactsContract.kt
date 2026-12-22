@@ -167,6 +167,19 @@ internal abstract class LinkFactsContract {
         }
     }
 
+    /** A dual-stack socket says that it varies the hop limit only where it does for both families it sends to. */
+    @Test
+    fun aDualStackLinkThatHonoursAHopLimitDoesSoForAnIpv4Peer() =
+        onIpv6(engine) {
+            val hearer = rig(LinkBind.Group(GroupStack.V4))
+            val speaker = rig(LinkBind.Wildcard(WildcardStack.Dual))
+            if (hearer.tells(LinkTells.HopLimit) && speaker.honours(LinkHonours.HopLimit)) {
+                speaker.say(loopback4(hearer.local.port), SendOptions.Plain.hopLimit(7))
+                hearer.await()
+                assertEquals(HopLimit.of(7), hearer.inbox.hopLimit(0))
+            }
+        }
+
     /** What the kernel makes of the code point is read back in qnet's own test, on each kernel; here the datagram goes, its mark untouched. */
     @Test
     fun aDatagramWithACodePointGoesAndKeepsItsMark() =

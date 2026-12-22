@@ -57,8 +57,21 @@ If a redirect was followed and the next server cannot be reached, the call is `N
 ## Where a redirect may lead
 
 **A server can send you to any address, private ones included:** `127.0.0.1`, `10.x.x.x`, or the address where a cloud machine reads its own
-credentials. The client has no rule of its own against that. If your program fetches URLs that strangers give it, it must decide itself which
-ones it follows. Turn the following off and check each URL, the first one too, against the servers you mean to talk to:
+credentials. By default the client allows all of them. If your program fetches URLs that strangers give it, say which addresses it may call, on
+the owner's configuration:
+
+```kotlin given="appScope: CoroutineScope"
+import com.ditchoom.http.client.httpClient
+
+val config = TransportConfig.Default.withDialCheck(DialCheck.PublicAddressesOnly)
+val http = ConnectionScope(appScope, config).httpClient()
+println(http)
+```
+
+The check sees each address just before it is dialled, for the first URL and for every redirect, so a name that points to a private address is
+refused too (`NotSent` or, after a redirect, `NoResponse`, with `Unreachable(NotAllowed)`).
+
+If you know the servers you mean to talk to, be stricter: turn the following off and check each URL, the first one too, against their names:
 
 ```kotlin
 import com.ditchoom.http.Method
@@ -91,8 +104,8 @@ suspend fun fetchTrusted(http: HttpClient, first: Url): String {
 }
 ```
 
-Use a list of servers you know, as here. A list of addresses to avoid is not enough: this check sees the name, not the address, and a
-stranger can point a name of theirs at a private address after you looked.
+This is a list of servers you know. A list of names to avoid would not do: a stranger can point a name of theirs at a private address after you
+looked. That is what the dial check above is for.
 
 ## What goes along
 

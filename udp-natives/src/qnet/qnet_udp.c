@@ -387,53 +387,76 @@ static inline int64_t qn_result(int32_t count, int32_t code, int64_t flags) {
 
 #if QN_KQUEUE
 /* Darwin takes no control message for the hop limit of an IPv4 datagram, nor for the interface of one to a group unless that interface has
- * a multicast route. Both are the socket's options there, set before the send. */
+ * a multicast route. Both are the socket's options there, set before the send and put back after it: what one datagram asks for is not
+ * the next one's. An IPv4 datagram of an IPv6 socket has neither: the hop limit such a socket can be given for it cannot be put back to
+ * the system's own (-1 sends 255), so a link on one says that it does not vary it. */
 struct qn_darwin_hops {
-    int option;
-    int own; /* the socket's own value, put back after the send; -1 = nothing to put back */
+    int option; /* the hop limit's, or 0 = nothing to put back */
+    int own;    /* the socket's own value */
+    int via;    /* whether the group interface was set */
 };
 
+static int qn_darwin_set_hops(int fd, int option, int hops) {
+    uint8_t octet = (uint8_t)hops;
+    if (option == IP_MULTICAST_TTL) return setsockopt(fd, IPPROTO_IP, option, &octet, sizeof octet);
+    return setsockopt(fd, IPPROTO_IP, option, &hops, sizeof hops);
+}
+
+static int qn_darwin_own_hops(int fd, int option, int *own) {
+    uint8_t octet = 0;
+    int one_octet = option == IP_MULTICAST_TTL;
+    socklen_t len = one_octet ? sizeof octet : sizeof *own;
+    if (getsockopt(fd, IPPROTO_IP, option, one_octet ? (void *)&octet : (void *)own, &len) < 0) return -1;
+    if (one_octet) *own = octet;
+    return 0;
+}
+
+/* Interface 0 is the system's choice: the unspecified address says so, an index of 0 is refused. */
+static int qn_darwin_leaves_by(int fd, int32_t via) {
+    struct in_addr any = {INADDR_ANY};
+    if (via == 0) return setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, &any, sizeof any);
+    struct ip_mreqn at;
+    memset(&at, 0, sizeof at);
+    at.imr_ifindex = via;
+    return setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, &at, sizeof at);
+}
+
+static void qn_darwin_after(int fd, const struct qn_darwin_hops *kept) {
+    if (kept->option == 0 && !kept->via) return;
+    int e = errno;
+    if (kept->option != 0) qn_darwin_set_hops(fd, kept->option, kept->own);
+    if (kept->via) qn_darwin_leaves_by(fd, 0);
+    errno = e;
+}
+
 static int qn_darwin_before(int fd, int family, const uint8_t *r, int32_t options, struct qn_darwin_hops *kept) {
-    kept->own = -1;
+    memset(kept, 0, sizeof *kept);
     if (family != AF_INET || !(options & QN_SEND_OPTIONS)) return 0;
     int32_t via, asks;
     memcpy(&via, r + QN_SEND_VIA, 4);
     memcpy(&asks, r + QN_SEND_ASKS, 4);
     int group = qn_to_v4_group(r);
-    if (group) {
-        struct ip_mreqn at; /* index 0: the system's choice again */
-        memset(&at, 0, sizeof at);
-        at.imr_ifindex = via;
-        if (setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, &at, sizeof at) < 0) {
+    if (group && via != 0) {
+        if (qn_darwin_leaves_by(fd, via) < 0) {
             /* An interface that is not there is EINVAL here, which is no fault of the socket: say what it is. */
             char name[IF_NAMESIZE];
-            if (via != 0 && if_indextoname((unsigned)via, name) == NULL) errno = ENXIO;
+            if (if_indextoname((unsigned)via, name) == NULL) errno = ENXIO;
             return -1;
         }
+        kept->via = 1;
     }
-    int hops = asks & QN_ASK_HOPS_MASK;
+    int hops = asks & QN_ASK_HOPS_MASK, own = 0;
     if (hops == 0) return 0;
-    kept->option = group ? IP_MULTICAST_TTL : IP_TTL;
-    int own = 0;
-    uint8_t own_octet = 0;
-    socklen_t len = group ? sizeof own_octet : sizeof own;
-    if (getsockopt(fd, IPPROTO_IP, kept->option, group ? (void *)&own_octet : (void *)&own, &len) < 0) return -1;
-    if (group) own = own_octet;
-    if (own == hops) return 0;
-    uint8_t octet = (uint8_t)hops;
-    if (setsockopt(fd, IPPROTO_IP, kept->option, group ? (void *)&octet : (void *)&hops, group ? sizeof octet : sizeof hops) < 0) return -1;
-    kept->own = own;
+    int option = group ? IP_MULTICAST_TTL : IP_TTL;
+    if (qn_darwin_own_hops(fd, option, &own) < 0 || (own != hops && qn_darwin_set_hops(fd, option, hops) < 0)) {
+        qn_darwin_after(fd, kept);
+        return -1;
+    }
+    if (own != hops) {
+        kept->option = option;
+        kept->own = own;
+    }
     return 0;
-}
-
-static void qn_darwin_after(int fd, const struct qn_darwin_hops *kept) {
-    if (kept->own < 0) return;
-    int e = errno;
-    uint8_t octet = (uint8_t)kept->own;
-    int one_octet = kept->option == IP_MULTICAST_TTL;
-    setsockopt(fd, IPPROTO_IP, kept->option, one_octet ? (const void *)&octet : (const void *)&kept->own,
-               one_octet ? sizeof octet : sizeof kept->own);
-    errno = e;
 }
 #endif
 

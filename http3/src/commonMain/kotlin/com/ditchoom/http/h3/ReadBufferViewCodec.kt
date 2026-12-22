@@ -7,7 +7,7 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.ViewCodec
 import com.ditchoom.buffer.codec.WireSize
-import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.http.viewOf
 
 /**
  * Opaque-payload codec for [Http3Frame]'s `@RemainingBytes` [ReadBuffer]
@@ -30,7 +30,7 @@ internal object ReadBufferViewCodec : ViewCodec<ReadBuffer> {
         // it, and no one frees a decoded frame's payload (it is valid until the buffer it came from is given back).
         val at = buffer.position()
         val size = buffer.remaining()
-        val view = buffer.unwrapFully().slice(at, size)
+        val view = viewOf(buffer, at, at + size)
         buffer.position(at + size)
         return view
     }

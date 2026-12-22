@@ -2,7 +2,7 @@ package com.ditchoom.tcp
 
 import java.io.IOException
 
-/** What an accept the JDK refused with an [IOException] means for the listener. */
+/** What an accept the JDK refused with an [IOException] means for the observer and for the listener's pause. */
 internal sealed interface AcceptRefusal {
     /** The system is short of a descriptor, memory or buffers: it passes, and the listener waits and goes on. */
     data object Shortage : AcceptRefusal
@@ -10,8 +10,11 @@ internal sealed interface AcceptRefusal {
     /** The one queued connection is gone (aborted, forbidden by a firewall rule): the listener goes on at once. */
     data object Dropped : AcceptRefusal
 
-    /** Anything else is a failure of the listening socket: the flow ends with it. */
-    data object ListenerFailed : AcceptRefusal
+    /**
+     * The JDK's words are none this code knows (the system's own, in the user's language, or a refusal it has no name for): told to
+     * the observer with its text, and the listener waits and goes on like a shortage. Only a closed listener ends.
+     */
+    data object Unnamed : AcceptRefusal
 }
 
 /**
@@ -26,14 +29,14 @@ internal fun acceptRefusal(e: IOException): AcceptRefusal {
             com.ditchoom.transport.TransportFailure.Resource.DescriptorsExhausted -> AcceptRefusal.Shortage
         SHORTAGE_WORDS.any { it in text } -> AcceptRefusal.Shortage
         DROPPED_WORDS.any { it in text } -> AcceptRefusal.Dropped
-        else -> AcceptRefusal.ListenerFailed
+        else -> AcceptRefusal.Unnamed
     }
 }
 
 /**
  * The words of a shortage in strerror's text and in Windows's own English text for WSAEMFILE (10024) and WSAENOBUFS (10055). The
  * JDK's Windows accept words the error from the system's table in the user's language, so a Windows host in another language
- * says none of these and its accept refusal ends the listener, as an unknown one does.
+ * says none of these and its refusal is Unnamed: told with its text and waited out, as any refusal is.
  */
 private val SHORTAGE_WORDS =
     listOf(

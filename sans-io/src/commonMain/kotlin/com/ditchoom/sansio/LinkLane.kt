@@ -4,6 +4,7 @@
 package com.ditchoom.sansio
 
 import com.ditchoom.buffer.InternalBufferApi
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
@@ -80,12 +81,58 @@ internal class KeepingLink(
         // The layer below offers what was left unread with what is new. Fewer bytes than were left means it dropped some.
         val fresh = remaining - leftover
         val kept = if (fresh >= 0) leftover else remaining
+        firstAt = bytes.position() + kept - unread.sumOf { it.fact.size }
         recordArrived(bytes, kept, maxOf(fresh, 0), mark, now)
         inlet.over = input
+        offerAgain(bytes, kept)
         val want = machine.onBytes(inlet, mark, now)
         leftover = input.bytes.remaining()
+        var behind = unread.sumOf { it.fact.size }
+        while (unread.isNotEmpty() && behind - unread[0].fact.size >= leftover) behind -= unread.removeAt(0).fact.size
         on.keep(Wanted(at, link, want))
         return want
+    }
+
+    /** The arrivals whose bytes the machine may still be reading, oldest first: a secret can begin in one and end in another. */
+    private val unread = ArrayList<Fresh>(1)
+
+    /** Where the first of [unread] starts, as an index of this offer. */
+    private var firstAt = 0
+
+    private class Fresh(
+        val fact: Arrived,
+        val chunk: PlatformBuffer,
+    )
+
+    /** Bytes of [of] from [from] until [to] that the machine withheld: the recording has [HIDDEN] there until it reveals them. */
+    private class Withheld(
+        val of: Fresh,
+        val from: Int,
+        var to: Int,
+    )
+
+    /** What the machine withheld, in the order it was read. */
+    private val withheld = ArrayList<Withheld>(0)
+
+    /** The first [kept] bytes of the offer are what the machine left unread: what was withheld of them is as it came, once more. */
+    private fun offerAgain(
+        bytes: ReadBuffer,
+        kept: Int,
+    ) {
+        if (withheld.isEmpty()) return
+        var at = firstAt
+        for (one in unread) {
+            val start = at
+            at += one.fact.size
+            val unreadFrom = maxOf(bytes.position() - start, 0)
+            for (i in withheld.indices.reversed()) {
+                val w = withheld[i]
+                if (w.of !== one || w.to <= unreadFrom || start >= bytes.position() + kept) continue
+                val from = maxOf(w.from, unreadFrom)
+                one.fact.changed { for (k in from until w.to) one.chunk[k] = bytes[start + k] }
+                if (from == w.from) withheld.removeAt(i) else w.to = from
+            }
+        }
     }
 
     private fun recordArrived(
@@ -100,11 +147,18 @@ internal class KeepingLink(
             return
         }
         if (!on.recorder.admits(size)) {
-            // The budget is spent: nothing is copied, and the recording says it was cut here.
+            // The budget is spent: nothing is copied, and the recording says it was cut here. What was withheld stays so.
+            unread.clear()
+            withheld.clear()
             on.recorder.refuse(on.clock.now())
             return
         }
-        on.keep(Arrived(at, link, now, mark, kept, on.copy(src, src.position() + kept, size), size))
+        val chunk = on.memory.allocate(size.bytes)
+        chunk.write(src, src.position() + kept, size)
+        chunk.resetForRead()
+        val fact = Arrived(at, link, now, mark, kept, byteSegmentsOfChunk(chunk), size)
+        on.keep(fact)
+        unread.add(Fresh(fact, chunk))
     }
 
     override fun flush(
@@ -151,6 +205,50 @@ internal class KeepingLink(
 
     private inner class KeepingInlet : Inlet {
         var over: Inlet = Unset
+
+        override fun readSecret(
+            from: Int,
+            to: Int,
+        ) {
+            over.readSecret(from, to)
+            var at = firstAt
+            for (one in unread) {
+                val first = maxOf(from, at)
+                val end = minOf(to, at + one.fact.size)
+                val start = at
+                if (first < end) one.fact.changed { for (i in first until end) one.chunk[i - start] = HIDDEN }
+                at += one.fact.size
+            }
+        }
+
+        override fun withhold(
+            from: Int,
+            to: Int,
+        ) {
+            over.withhold(from, to)
+            var at = firstAt
+            for (one in unread) {
+                val first = maxOf(from, at) - at
+                val end = minOf(to, at + one.fact.size) - at
+                at += one.fact.size
+                if (first >= end) continue
+                one.fact.changed { for (i in first until end) one.chunk[i] = HIDDEN }
+                withheld.add(Withheld(one, first, end))
+            }
+        }
+
+        override fun reveal(
+            shown: ReadBuffer,
+            from: Int,
+        ) {
+            over.reveal(shown, from)
+            var at = from
+            for (w in withheld) {
+                w.of.fact.changed { for (i in w.from until w.to) w.of.chunk[i] = shown[at + i - w.from] }
+                at += w.to - w.from
+            }
+            withheld.clear()
+        }
 
         override val bytes: ReadBuffer get() = over.bytes
 
@@ -208,6 +306,49 @@ internal class KeepingLink(
             hash = 0L
             count = 0L
             kept.clear()
+            secrets.clear()
+            insteadOf.clear()
+        }
+
+        /** Where the buffer holds secrets: from, until, from, until. */
+        private val secrets = ArrayList<Int>(0)
+
+        override fun wroteSecret(
+            from: Int,
+            to: Int,
+        ) {
+            secrets.add(from)
+            secrets.add(to)
+            for (i in from until to) insteadOf.add(HIDDEN)
+            over.wroteSecret(from, to)
+        }
+
+        override fun wroteAs(
+            from: Int,
+            to: Int,
+            shown: ReadBuffer,
+            at: Int,
+        ) {
+            secrets.add(from)
+            secrets.add(to)
+            for (i in from until to) insteadOf.add(shown[at + i - from])
+            over.wroteAs(from, to, shown, at)
+        }
+
+        /** What stands for the secrets, one after the other. */
+        private val insteadOf = ArrayList<Byte>(0)
+
+        /** What the recording has for the byte written at [at], which is [written]. */
+        private fun shownAt(
+            at: Int,
+            written: Byte,
+        ): Byte {
+            var before = 0
+            for (i in secrets.indices step 2) {
+                if (at >= secrets[i] && at < secrets[i + 1]) return insteadOf[before + at - secrets[i]]
+                before += secrets[i + 1] - secrets[i]
+            }
+            return written
         }
 
         override fun buffer(): WriteBuffer {
@@ -260,10 +401,11 @@ internal class KeepingLink(
             if (n <= 0) return
             // Only a buffer that can be read back is summed or kept; the length and the cuts are kept for any.
             if (buffer is ReadBuffer) {
-                for (i in mark until to) hash = mix(hash, buffer[i].toLong())
+                for (i in mark until to) hash = mix(hash, (if (secrets.size > 0) shownAt(i, buffer[i]) else buffer[i]).toLong())
                 if (keeps) {
                     val chunk = on.memory.allocate(n.bytes)
                     chunk.write(buffer, mark, n)
+                    if (secrets.size > 0) for (i in mark until to) chunk[i - mark] = shownAt(i, chunk[i - mark])
                     chunk.resetForRead()
                     kept.add(byteSegmentsOfChunk(chunk))
                 }
@@ -314,6 +456,9 @@ internal class KeepingLink(
     }
 
     private companion object {
+        /** What a recording has in the place of a byte that is a secret. */
+        const val HIDDEN = 'x'.code.toByte()
+
         /** FNV-1a over longs: order matters, and a byte changes it. */
         fun mix(
             hash: Long,

@@ -251,7 +251,10 @@ public class H2PipeStream internal constructor(
     override suspend fun close() {
         tunnel.body.closeWrite().fold({ }, { })
         val bound = goodbyeLimit(writePolicy)
-        scope.launch { tunnel.goodbye(bound).let { } }
+        scope
+            .launch { tunnel.goodbye(bound).let { } }
+            // Whichever way the goodbye ends, and also when its scope was over before it began: the tunnel is released, once more does nothing.
+            .invokeOnCompletion { tunnel.close() }
     }
 
     override fun abort() = tunnel.close()

@@ -11,6 +11,7 @@ linkerOpts = -framework Network -framework Foundation -framework Security
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <netdb.h>
 #include <errno.h>
 #include <string.h>
 #include <stdlib.h>
@@ -727,31 +728,9 @@ int32_t nw_helper_listener_port(nw_listener_t _Nonnull listener)
     return (int32_t)nw_listener_get_port(listener);
 }
 
-// One family, one address: the port is drawn from, or proven free on, that address alone (SO_REUSEADDR as a listener's own bind sets it).
-static int32_t probe_one_address(int32_t port, const char * _Nonnull host, int32_t * _Nonnull drawn, int32_t * _Nonnull step)
+// Binds a throwaway socket of [family] to [address] with SO_REUSEADDR, as a listener's own bind sets it, and closes it again: the port, or -errno.
+static int32_t probe_bind(int family, const struct sockaddr_storage * _Nonnull address, socklen_t length)
 {
-    struct sockaddr_storage storage;
-    memset(&storage, 0, sizeof(storage));
-    int family;
-    socklen_t length;
-    struct sockaddr_in *v4 = (struct sockaddr_in *)&storage;
-    struct sockaddr_in6 *v6 = (struct sockaddr_in6 *)&storage;
-    if (inet_pton(AF_INET, host, &v4->sin_addr) == 1) {
-        family = AF_INET;
-        v4->sin_len = sizeof(*v4);
-        v4->sin_family = AF_INET;
-        v4->sin_port = htons((uint16_t)port);
-        length = sizeof(*v4);
-    } else if (inet_pton(AF_INET6, host, &v6->sin6_addr) == 1) {
-        family = AF_INET6;
-        v6->sin6_len = sizeof(*v6);
-        v6->sin6_family = AF_INET6;
-        v6->sin6_port = htons((uint16_t)port);
-        length = sizeof(*v6);
-    } else {
-        return -EINVAL;
-    }
-    *step = 2;
     int fd = socket(family, SOCK_STREAM, IPPROTO_TCP);
     if (fd < 0) return -errno;
     int one = 1;
@@ -759,16 +738,51 @@ static int32_t probe_one_address(int32_t port, const char * _Nonnull host, int32
     if (family == AF_INET6) setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &one, sizeof(one));
     struct sockaddr_storage bound;
     socklen_t boundLength = sizeof(bound);
-    if (bind(fd, (struct sockaddr *)&storage, length) != 0
+    if (bind(fd, (const struct sockaddr *)address, length) != 0
         || getsockname(fd, (struct sockaddr *)&bound, &boundLength) != 0) {
         int error = errno;
         close(fd);
         return -error;
     }
-    int32_t candidate = ntohs(family == AF_INET ? ((struct sockaddr_in *)&bound)->sin_port : ((struct sockaddr_in6 *)&bound)->sin6_port);
     close(fd);
+    return ntohs(family == AF_INET ? ((struct sockaddr_in *)&bound)->sin_port : ((struct sockaddr_in6 *)&bound)->sin6_port);
+}
+
+// One family, one address: the port is drawn from, or proven free on, that address. With SO_REUSEADDR an address binds beside a listener on
+// every address of its family, which is then asked for by a second bind: the wildcard of the family is refused where such a listener is.
+// The literal may carry a zone (fe80::1%en0); one whose zone names no interface of this machine is no address of it.
+static int32_t probe_one_address(int32_t port, const char * _Nonnull host, int32_t * _Nonnull drawn, int32_t * _Nonnull step)
+{
+    struct addrinfo hints;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_flags = AI_NUMERICHOST;
+    struct addrinfo *found = NULL;
+    if (getaddrinfo(host, NULL, &hints, &found) != 0 || found == NULL) return -EADDRNOTAVAIL;
+    struct sockaddr_storage address;
+    memset(&address, 0, sizeof(address));
+    memcpy(&address, found->ai_addr, found->ai_addrlen);
+    int family = found->ai_family;
+    socklen_t length = found->ai_addrlen;
+    freeaddrinfo(found);
+    struct sockaddr_in *v4 = (struct sockaddr_in *)&address;
+    struct sockaddr_in6 *v6 = (struct sockaddr_in6 *)&address;
+    if (family == AF_INET6) v6->sin6_port = htons((uint16_t)port); else v4->sin_port = htons((uint16_t)port);
+    *step = 2;
+    int32_t candidate = probe_bind(family, &address, length);
+    if (candidate <= 0) return candidate;
     *drawn = candidate;
-    *step = 0;
+    if (family == AF_INET6) {
+        v6->sin6_port = htons((uint16_t)candidate);
+        v6->sin6_addr = in6addr_any;
+        v6->sin6_scope_id = 0;
+    } else {
+        v4->sin_port = htons((uint16_t)candidate);
+        v4->sin_addr.s_addr = htonl(INADDR_ANY);
+    }
+    candidate = probe_bind(family, &address, length);
+    if (candidate > 0) *step = 0;
     return candidate;
 }
 

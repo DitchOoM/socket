@@ -58,6 +58,7 @@ class IdleReadRetentionTests {
         assertEquals(5_000, counting.live)
         inFlight.forEach { if (!bank.park(it)) it.buffer.freeNativeMemory() }
         assertEquals(8, counting.live, "5,000 reads ended; the bank keeps its 8 slots and frees the rest")
+        assertEquals(8, bank.held(), "the bank says how many it keeps, so a test can name them")
         bank.drain()
         assertEquals(0, counting.live, "draining frees what is kept")
     }

@@ -3,13 +3,14 @@
 //
 //   node compare-server.mjs <key.pem> <cert.pem> [port=0]      prints "PORT <n>" once it listens
 //
-// GET /small: 100 bytes. GET /big: 1 MiB. POST /up: reads everything, answers 2 bytes. An unused connection stays open.
+// GET /small: 100 bytes. GET /large: 256 MiB. POST /up: reads everything, answers 2 bytes. An unused connection stays open.
 import { readFileSync } from "node:fs";
 import { createSecureServer } from "node:http2";
 
 const [key, cert, port = "0"] = process.argv.slice(2);
 const small = Buffer.alloc(100, "s");
-const big = Buffer.alloc(1 << 20, "b");
+const block = Buffer.alloc(1 << 20, "b");
+const LARGE = 256;
 const ok = Buffer.from("ok");
 
 const server = createSecureServer(
@@ -20,7 +21,19 @@ const server = createSecureServer(
     settings: { maxConcurrentStreams: 1000, initialWindowSize: 4 << 20 },
   },
   (request, response) => {
-    const body = request.url === "/big" ? big : request.url === "/small" ? small : ok;
+    if (request.url === "/large") {
+      response.writeHead(200, { "content-type": "application/octet-stream", "content-length": LARGE * block.length });
+      let left = LARGE;
+      const more = () => {
+        while (left > 0) {
+          left--;
+          if (!response.write(block)) return response.once("drain", more);
+        }
+        response.end();
+      };
+      return more();
+    }
+    const body = request.url === "/small" ? small : ok;
     const answer = () => {
       response.writeHead(200, { "content-type": "application/octet-stream", "content-length": body.length });
       response.end(body);

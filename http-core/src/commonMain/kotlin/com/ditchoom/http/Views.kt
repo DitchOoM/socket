@@ -1,6 +1,8 @@
 package com.ditchoom.http
 
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.ViewWrapper
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.sansio.Fields
 
@@ -8,15 +10,17 @@ import com.ditchoom.sansio.Fields
  * A view of [buffer] at `[from, to)`, sharing its bytes; [buffer]'s own position and limit are left as they were. One
  * small object per call: the slice. It is a slice of the storage itself, never of a pool's handle: a view of the handle holds a
  * share of its run until freed, and nobody frees these (a field's value read, a request target), so it would hold the run out of
- * its pool for good. Like every view, it is valid while [buffer] is.
+ * its pool for good. Like every view, it is valid while [buffer] is. A buffer that is lent gives its own slice, which is refused once the
+ * lending is over; it holds no share either.
  */
+@OptIn(InternalBufferApi::class)
 @InternalHttpApi
 @ExperimentalHttpApi
 public fun viewOf(
     buffer: ReadBuffer,
     from: Int,
     to: Int,
-): ReadBuffer = buffer.unwrapFully().slice(from, to - from)
+): ReadBuffer = if (buffer is ViewWrapper) buffer.slice(from, to - from) else buffer.unwrapFully().slice(from, to - from)
 
 /** The octets of [buffer] at `[from, to)` as text, one char per octet (ISO-8859-1, lossless); the position is not moved. */
 @InternalHttpApi

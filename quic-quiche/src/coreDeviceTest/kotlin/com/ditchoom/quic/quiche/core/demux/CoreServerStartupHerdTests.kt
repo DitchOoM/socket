@@ -86,8 +86,15 @@ class CoreServerStartupHerdTests {
         herd(kernelBuffer = Int.MAX_VALUE, wave = Int.MAX_VALUE) { server, network, clients, now ->
             val closing = async { server.close() }
             yield()
+            // The drain waits for a deadline on the harness's clock: let that clock run while the loop does, and keep the time it took.
+            val closeBegan = network.now
+            network.startTicking()
             server.loop.run()
+            network.ticking = false
             closing.await()
+            println(
+                "[startup herd] the close of a server with $CLIENTS finished connections took ${(network.now - closeBegan) / MILLI} virtual ms",
+            )
             val replies = network.toClients.toList()
             network.toClients.clear()
             val factory = BufferFactory.Default
@@ -129,7 +136,7 @@ class CoreServerStartupHerdTests {
                 readPolicy = Deadline.Within(10.seconds),
                 writePolicy = Deadline.Within(10.seconds),
                 wrapIo = { network },
-                clock = LoopClock { Nanos(network.now) },
+                clock = LoopClock { Nanos(network.reading()) },
                 driver = LoopDriver.Caller,
                 stack = testNetStack,
             )
@@ -174,6 +181,7 @@ class CoreServerStartupHerdTests {
         val byPath = clients.associateBy { it.path }
         try {
             var now = START
+            var lastSample = -1L
             val end = START + OBSERVED.inWholeNanoseconds
             while (now <= end && clients.any { it.state == State.Handshaking }) {
                 network.now = now
@@ -183,7 +191,9 @@ class CoreServerStartupHerdTests {
                 var sent = 0
                 do {
                     for (client in clients) {
-                        if (client.state != State.Handshaking) continue
+                        // An established client still owes the server its Finished: until the server has it, the server counts the
+                        // handshake as unfinished. Only a closed client is left alone.
+                        if (client.state == State.Closed) continue
                         val due = api.connTimeoutNanos(client.conn)
                         if (due == 0L) api.connOnTimeout(client.conn)
                         while (true) {
@@ -225,6 +235,18 @@ class CoreServerStartupHerdTests {
                     if (timeout >= 0) next = minOf(next, now + timeout)
                 }
                 now = if (next <= now) now + MILLI else next
+                if ((now - START) / MILLI / 500 != lastSample) {
+                    lastSample = (now - START) / MILLI / 500
+                    println(
+                        "[herd timeline] t=${(now - START) / MILLI} ms: client-established=${clients.count {
+                            it.state == State.Established
+                        }} " +
+                            "server-unfinished=${server.parts.handshakesInProgress()} held-by-the-address=${server.parts.holdsFrom(
+                                clients[0].path,
+                            )} " +
+                            "accepted=${server.counts.accepted} refused-share=${server.counts.refusedByShare} retries=${server.counts.retriesSent}",
+                    )
+                }
             }
             val established = clients.count { it.state == State.Established }
             val closed = clients.filter { it.state == State.Closed }
@@ -234,8 +256,11 @@ class CoreServerStartupHerdTests {
             println(
                 "[startup herd] $CLIENTS clients: established=$established closed=${closed.size} (first at $firstClosed ms), " +
                     "slowest handshake=$slowest ms, server dropped ${server.counts.droppedAdmission} Initials for admission, " +
-                    "accepted=${server.counts.accepted}, " +
-                    "kernel dropped ${network.kernelDrops}, backlog dropped ${server.counts.droppedBacklog}, " +
+                    "accepted=${server.counts.accepted}, retries sent=${server.counts.retriesSent}, " +
+                    "refused for an address's share=${server.counts.refusedByShare}, " +
+                    "stateless replies dropped for a full send batch=${server.counts.repliesDropped}, " +
+                    "kernel dropped ${network.kernelDrops} (long-header type-0 datagrams among them: ${network.droppedInitials}), " +
+                    "backlog dropped ${server.counts.droppedBacklog}, " +
                     "Initials sent per client (initials=clients)=$initialsPerClient, " +
                     "retransmit times of the last client=${clients.last().initials.map { (it - START) / MILLI }} ms",
             )
@@ -245,7 +270,10 @@ class CoreServerStartupHerdTests {
                 "clients that ended before their handshake completed (idle timeout ${coreTestOptions.idleTimeout}): ${closed.size}",
             )
             assertEquals(CLIENTS, established, "handshakes completed")
-            assertEquals(0, network.kernelDrops, "Initials the kernel buffer dropped because the server had not taken them yet")
+            // The buffer is smaller than the herd, so it may drop what arrives while it is full; by design that is only an Initial, whose client sends again.
+            // The server itself loses no reply: a send batch that is full goes out before the next read.
+            assertEquals(0L, server.counts.repliesDropped, "stateless replies the server dropped for want of room in its send batch")
+            assertEquals(network.kernelDrops, network.droppedInitials, "datagrams the kernel buffer dropped that were not Initials")
             afterHandshakes(server, network, clients, now)
         } finally {
             api.clearThreadVirtualTime()
@@ -254,8 +282,14 @@ class CoreServerStartupHerdTests {
             if (server.loop.life.load() == com.ditchoom.quic.quiche.core.loop.LoopLife.Alive) {
                 val closing = async { server.close() }
                 yield()
+                // The clients are freed and answer nothing: the close ends at its limit, on a clock that runs as a real one does.
+                val closeBegan = network.now
+                network.startTicking()
                 server.loop.run()
                 closing.await()
+                println(
+                    "[startup herd] the close of a server with silent clients took ${(network.now - closeBegan) / MILLI} ms on a running clock",
+                )
             }
         }
     }
@@ -287,13 +321,44 @@ class CoreServerStartupHerdTests {
         private val kernelBuffer: Int,
     ) : DatagramBatchIo {
         var kernelDrops = 0
+        var droppedInitials = 0
 
         fun arrive(datagram: Datagram) {
-            if (toServer.size >= kernelBuffer) kernelDrops++ else toServer.addLast(datagram)
+            if (toServer.size >= kernelBuffer) {
+                kernelDrops++
+                if (datagram.bytes.isNotEmpty() &&
+                    (datagram.bytes[0].toInt() and 0x30) == 0 &&
+                    datagram.bytes[0].toInt() < 0
+                ) {
+                    droppedInitials++
+                }
+            } else {
+                toServer.addLast(datagram)
+            }
         }
 
         override val capability: BatchCapability = BatchCapability.OneByOne
         var now = 0L
+
+        /**
+         * While set, the clock runs as real time does from where it stood: a loop that sleeps for a deadline on it sleeps the
+         * time that is left, as on a real clock, and finds the deadline reached when it wakes.
+         */
+        var ticking = false
+        private var tickedFrom = 0L
+        private var tickedAt = 0L
+
+        fun startTicking() {
+            tickedFrom = now
+            tickedAt = System.nanoTime()
+            ticking = true
+        }
+
+        fun reading(): Long {
+            if (ticking) now = tickedFrom + (System.nanoTime() - tickedAt)
+            return now
+        }
+
         val toServer = ArrayDeque<Datagram>()
         val toClients = ArrayList<Datagram>()
 

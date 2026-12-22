@@ -69,10 +69,13 @@ class ScopeEndGivesBuffersBackTests {
         return outstanding() - before
     }
 
-    private suspend fun TestScope.replayLeavesOut(shutdown: Boolean): Int {
+    private suspend fun TestScope.replayLeavesOut(
+        shutdown: Boolean,
+        peer: HttpPeer = HttpPeer.Default,
+    ): Int {
         val file = recordShop(orders) { it.orders(1) }
         val before = outstanding()
-        replayApp(recordingOf(file), HttpPeer.Default, realBytes = RealBytes.Allow) { app(shutdown) }
+        replayApp(recordingOf(file), peer, realBytes = RealBytes.Allow) { app(shutdown) }
         file.freeNativeMemory()
         return outstanding() - before
     }
@@ -93,5 +96,16 @@ class ScopeEndGivesBuffersBackTests {
             val _ = replayLeavesOut(shutdown = true)
             val withShutdown = replayLeavesOut(shutdown = true)
             assertEquals(withShutdown, replayLeavesOut(shutdown = false), "runs of the shared pool still out after replayApp returned")
+        }
+
+    /** An answer cut after its head: what the connection held of it goes back too. */
+    @Test
+    fun replayAppOfAnAnswerThatIsCutGivesItsBuffersBack() =
+        runTest {
+            val cut = HttpPeer.Default.withAnswersCutAfter(0)
+            // The pool is the process's: what the test before this one still held comes back during the first run, which is not counted.
+            val _ = replayLeavesOut(shutdown = true, cut)
+            val withShutdown = replayLeavesOut(shutdown = true, cut)
+            assertEquals(withShutdown, replayLeavesOut(shutdown = false, cut), "runs of the shared pool still out after the cut answer")
         }
 }

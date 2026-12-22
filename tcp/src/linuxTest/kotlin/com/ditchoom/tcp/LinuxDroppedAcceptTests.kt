@@ -10,17 +10,24 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.transport.NotAccepted
 import com.ditchoom.transport.TransportFailure
 import platform.posix.EAGAIN
+import platform.posix.EBADF
+import platform.posix.ECANCELED
 import platform.posix.ECONNABORTED
+import platform.posix.EFAULT
 import platform.posix.EHOSTDOWN
 import platform.posix.EINTR
+import platform.posix.EINVAL
 import platform.posix.EMFILE
 import platform.posix.ENETDOWN
 import platform.posix.ENFILE
 import platform.posix.ENOBUFS
 import platform.posix.ENOMEM
 import platform.posix.ENONET
+import platform.posix.ENOTSOCK
+import platform.posix.EOPNOTSUPP
 import platform.posix.EPERM
 import platform.posix.EPROTO
+import platform.posix.EWOULDBLOCK
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -57,5 +64,18 @@ class LinuxDroppedAcceptTests {
         for (code in listOf(EPROTO, ENETDOWN, EHOSTDOWN, ENONET, EPERM)) {
             assertIs<TransportFailure.Io>(assertIs<NotAccepted>(droppedAcceptFact(code, 1).failure).why, "errno $code")
         }
+    }
+
+    @Test
+    fun onlyAClosedListenerEndsAndAnErrnoNoRowNamesIsToldAndWaitedOut() {
+        for (code in listOf(ENOTSOCK, EFAULT, EOPNOTSUPP, 4242)) {
+            assertEquals(AcceptAnswer.Unnamed, acceptAnswerOf(code), "errno $code")
+        }
+        for (code in listOf(EBADF, EINVAL, ECANCELED)) assertEquals(AcceptAnswer.Closed, acceptAnswerOf(code), "errno $code")
+        for (code in ACCEPT_SHORTAGES) assertEquals(AcceptAnswer.Shortage, acceptAnswerOf(code), "errno $code")
+        for (code in DROPPED_ACCEPTS) assertEquals(AcceptAnswer.Dropped, acceptAnswerOf(code), "errno $code")
+        for (code in listOf(EAGAIN, EWOULDBLOCK, EINTR)) assertEquals(AcceptAnswer.NoneReady, acceptAnswerOf(code), "errno $code")
+        // the told fact of an errno nobody named still names it
+        assertTrue("errno=$ENOTSOCK" in assertIs<NotAccepted>(droppedAcceptFact(ENOTSOCK, 1).failure).why.description)
     }
 }

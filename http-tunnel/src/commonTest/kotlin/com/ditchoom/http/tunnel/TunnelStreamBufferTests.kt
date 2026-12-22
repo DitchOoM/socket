@@ -29,6 +29,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -115,6 +116,39 @@ class TunnelStreamBufferTests {
     }
 
     // A codec write stages in the sends' own pending runs, which are not the builder's chain.
+
+    /** The owner of the connection ends while a closed tunnel still waits for the peer's goodbye, or before that wait began. */
+    private suspend fun cancelledClose(
+        protocol: Protocol,
+        scopeEndsFirst: Boolean,
+    ) {
+        val memory = MemoryUnderTest(MemoryKind.Plain)
+        val link = ScriptedLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val transport = ScriptedTransport(link, memory.given)
+        val opener: TunnelOpener = if (protocol == Protocol.H1) Http1Tunnels(transport, scope) else Http2Tunnels(transport, scope)
+        val peer: TunnelPeer = if (protocol == Protocol.H1) Http1Peer(link, scope) else Http2Peer(link, scope)
+        val request = TunnelRequest.Upgrade(Authority("example.com"), RequestTarget("/chat"), ProtocolName.WebSocket)
+        val opening = scope.async { opener.open(request) }
+        peer.accept().let { }
+        val stream = (opening.await() as? TunnelOpen.Opened)?.stream ?: fail("not opened")
+        stream.write { writeText("one") }.fold({ }, { fail("write: $it") })
+        val owner = scope.coroutineContext[kotlinx.coroutines.Job]!!
+        if (scopeEndsFirst) owner.cancelAndJoin()
+        // The peer never ends its direction: only the end of the scope ends the wait.
+        stream.close()
+        owner.cancelAndJoin()
+        assertEquals(0L, memory.awaitHeld(0L), "what the write left out after the connection's owner ended")
+    }
+
+    @Test fun h1ClosedAfterItsOwnerEndedGivesItsMemoryBack() = inTest { cancelledClose(Protocol.H1, scopeEndsFirst = true) }
+
+    @Test fun h1WhoseOwnerEndsDuringItsGoodbyeGivesItsMemoryBack() = inTest { cancelledClose(Protocol.H1, scopeEndsFirst = false) }
+
+    @Test fun h2ClosedAfterItsOwnerEndedGivesItsMemoryBack() = inTest { cancelledClose(Protocol.H2, scopeEndsFirst = true) }
+
+    @Test fun h2WhoseOwnerEndsDuringItsGoodbyeGivesItsMemoryBack() = inTest { cancelledClose(Protocol.H2, scopeEndsFirst = false) }
+
     @Test fun h1CodecClosedPlain() = inTest { measure(Protocol.H1, MemoryKind.Plain, Ending.Closed, codec = true) }
 
     @Test fun h1CodecAbortedPlain() = inTest { measure(Protocol.H1, MemoryKind.Plain, Ending.Aborted, codec = true) }

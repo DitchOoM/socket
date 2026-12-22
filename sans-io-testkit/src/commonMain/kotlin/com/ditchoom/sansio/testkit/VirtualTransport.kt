@@ -129,6 +129,11 @@ public class VirtualTransport(
      */
     public val redial: Redial get() = if (::heard.isInitialized) heard else throw NoLinkOpened()
 
+    /** A session that waits for its plan's time dials now, as after a hint of its network. */
+    internal fun dialNow() {
+        if (::heard.isInitialized) heard.dialNow()
+    }
+
     override suspend fun idle(
         until: Nanos,
         redial: Redial,

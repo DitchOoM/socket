@@ -43,5 +43,7 @@ internal fun DatagramRefusal.forClose(): DatagramRefusal.LinkRefusal =
 internal fun DatagramRefusal.forOpen(): DatagramRefusal.OpenRefusal =
     when (this) {
         is DatagramRefusal.OpenRefusal -> this
+        // While a socket is opened there is no peer to refuse: what is not permitted is the bind.
+        DatagramRefusal.PeerRefusal.NotPermitted -> DatagramRefusal.Address.NotPermitted
         else -> DatagramRefusal.LinkRefusal.Broken.Os(-1)
     }

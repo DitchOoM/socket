@@ -100,6 +100,7 @@ Read from the declared main dependency buckets of the real build on `a10/assembl
 | `:webtransport` | Protocols | `mayUse(":http-core", ":http3")` |
 | `:http` | ClientsAndAdapters | clear (its main deps are http1, sans-io-call; http2 and tcp are implementation) |
 | `:http-json` | ClientsAndAdapters | `mayUse(":http")` |
+| `:http-quic` | ClientsAndAdapters | `mayUse(":http")`; `:http3` is a lower group, so it needs none |
 | `:http-ksp`, `:api-ksp` | Support | build-time generators, no main edges; `:http-ksp` declares `mayUse(":api-ksp")` |
 
 TransportAddOns holds only `quic-trace-tools` under this proposal; Protocols and Clients are the only places where the

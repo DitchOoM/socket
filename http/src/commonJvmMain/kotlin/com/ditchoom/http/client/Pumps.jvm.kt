@@ -16,7 +16,7 @@ internal actual fun defaultPump(): CoroutineDispatcher = Pumps.shared
 
 /**
  * [lanes] pump threads, each connection pinned to the next in turn. A thread starts with its first task and exits after
- * [idle] without a task or a timer, so a process with no connections has none (an open [Http] with idle connections
+ * [idle] without a task or a timer, so a process with no connections has none (an open [HttpOrigin] with idle connections
  * keeps one, for its reaper's timer); daemon threads, so they never hold a process open. Handing a task to a lane never
  * blocks (an unbounded queue): main-thread safe. Connections pinned to one lane take turns on its thread: one whose
  * turn blocks holds up the others there, and no connection on another lane.

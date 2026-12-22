@@ -18,6 +18,7 @@ import com.ditchoom.sansio.tell
  * trace point, nothing built) or [On], the observer routes of the transport's config with the name the connection's facts share
  * (`h1#4`, `h2#2`, `h3#1`). HTTP/1.1, HTTP/2 and HTTP/3 connections all use it, each with its own layer.
  */
+@InternalHttpApi
 @ExperimentalHttpApi
 public sealed class HttpWatch {
     /** Nothing is told. */

@@ -109,7 +109,7 @@ internal class Site(
     private val http3: Http3Seat = http3Seat()
 
     private fun http3Seat(): Http3Seat {
-        val found = makings.settings.connectors.of(HttpVersion.Http3)
+        val found = makings.settings.connectors.of(HttpVersion.Http3, makings.state.owner)
         // HTTP/3 has no cleartext form.
         if (found !is Connectors.Found.One || origin !is Origin.Https) return Http3Seat.None
         val seat = SharedSeat(this, makings) { dialThrough(found.connector) }
@@ -334,7 +334,8 @@ internal class Site(
 
     private suspend fun overHttp2(transport: Transport): Seated {
         val settings = makings.settings
-        val made = Http2Shared(transport, settings.h2, origin.scheme, makings.replaying, makings.watchOf("h2"))
+        val hiding = settings.replay.hidingCompressed(transport.memory)
+        val made = Http2Shared(transport, settings.h2, origin.scheme, makings.replaying, makings.watchOf("h2"), hiding)
         try {
             return seated(made.open(makings.scope, settings.dispatcher).fold({ Outcome.ok(made) }, { Outcome.failed(it) }))
         } catch (e: CancellationException) {

@@ -23,11 +23,11 @@ class RecordedLinksTests {
     private val recorder = Recorder(1.MiB, WhenFull.Stop)
     private val tape = Tape(clock, Replaying.of(recorder, clock, BufferFactory.managed()))
     private val again = Reconnect.with(ReconnectDecide { _, _, now -> ReconnectDecision.retryAt(Nanos(now.raw + 1)) })
-    private val echo = Echo(again)
+    private val echo = Echo(again, ::LeavingLinks)
 
     @Test
     fun theOldLinksLastFactsAreNotTheNewLinks() {
-        suspend { echo.session.runOn(LeavingLinks(tape)) }.startCoroutine(Continuation(EmptyCoroutineContext) { })
+        suspend { echo.session.runOn(tape) }.startCoroutine(Continuation(EmptyCoroutineContext) { })
         val old = tape.dial()
         old.open()
         val _ = old.flush(64)
