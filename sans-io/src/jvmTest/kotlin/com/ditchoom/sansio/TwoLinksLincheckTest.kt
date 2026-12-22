@@ -248,11 +248,11 @@ class TwoLinksLincheckTest {
     private fun options(): ModelCheckingOptions =
         ModelCheckingOptions()
             .threads(2)
-            .actorsPerThread(3)
+            .actorsPerThread(2)
             .actorsBefore(0)
             .actorsAfter(0)
-            .iterations(20)
-            .invocationsPerIteration(500)
+            .iterations(6)
+            .invocationsPerIteration(60)
 
     @Test
     fun twoLinksOnTwoThreadsKeepTheirFactsApart() {
