@@ -100,7 +100,7 @@ Read from the declared main dependency buckets of the real build on `a10/assembl
 | `:webtransport` | Protocols | `mayUse(":http-core", ":http3")` |
 | `:http` | ClientsAndAdapters | clear (its main deps are http1, sans-io-call; http2 and tcp are implementation) |
 | `:http-json` | ClientsAndAdapters | `mayUse(":http")` |
-| `:http-ksp`, `:api-prototype` | ClientsAndAdapters | no main edges; see unplaced for http-ksp |
+| `:http-ksp`, `:api-ksp` | Support | build-time generators, no main edges; `:http-ksp` declares `mayUse(":api-ksp")` |
 
 TransportAddOns holds only `quic-trace-tools` under this proposal; Protocols and Clients are the only places where the
 planned MQTT, WebSocket and WebRTC modules land, so the group is the right size for later.
@@ -150,7 +150,7 @@ kit, benchmark or tool. The existing `monitorFree` rule is consistent: `:`, `:tc
 | Benchmarks: `:benchmark-jvm`, `-soak`, `-native`, `-android`, `-android-app`, `-baselineprofile` | consumers of everything; never published | `:benchmark-jvm` -> `:tcp`, `:quic-quiche`, `:http3`, `:http`, `:sans-io`, `:sans-io-call` | Support |
 | Tools: `:hprof-suspended`, `:docs-samples`, `:ios-probe`, `:quic-quiche-diag`, `:quic-quiche-sim` | consume or simulate; `-sim` shares main packages with `quic-quiche` | `:docs-samples` -> 24 modules; `:ios-probe` -> `:quic-quiche`, `:testkit` | Support; `:quic-quiche-sim` uses `sharesMainPackages("simulates quic-quiche")`; `:quic-quiche-diag` has no project edges and can go in Support too |
 | `:quic-trace-tools` | A published-or-not tool over trace + quic | `api(:trace)`, `api(:quic)` | TransportAddOns (above), or Support if it is never a library |
-| `:http-ksp` | A KSP code generator: build-time, no main edges (tests use `:http`, `:http-json`) | none | ClientsAndAdapters is only a guess; it is a processor for the clients, so Support or the same group as the client it serves |
+| `:http-ksp`, `:api-ksp` | KSP code generators: build-time, no main edges (tests use `:http`, `:http-json`); `:http-ksp` builds on the shared `:api-ksp` | none | Support (as built) |
 | Natives: `:tcp-natives`, `:udp-natives` + hosts, `:quic-quiche-natives` + hosts | artifact-only projects; hosts chain `all` -> hosts and quic hosts -> udp hosts | see edges above | Same group as the engine that owns them (Engines). The alternative is exempting host projects from the check, which leaves 17 `mayUse` lines unwritten |
 | `:socket-bom` | a `java-platform`: it constrains versions of every module, so it "depends" on all groups | none (constraints, not declared project dependencies) | Do not apply the plugin; no module depends on it, so the check never reaches it |
 | Published buffer family (`com.ditchoom:buffer`, `-codec`, `-text`, `-pool`, ...) | Not ours; sits under everything. `:sans-io` (Vocabulary) uses buffer and buffer-pool | 32 declarations across 8 artifacts in the dump | Place all in Vocabulary (cost: `mayUsePublished` edges for Vocabulary modules), or add a group below Vocabulary |
