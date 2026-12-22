@@ -60,7 +60,12 @@ internal object ProcessRing : SocketRing {
         // Counted like a socket for as long as it takes: when the last socket closes meanwhile, the ring is still let go, by this.
         val seat = IoUringManager.onSocketOpened()
         try {
-            return IoUringManager.submitAndWait { sqe, _ -> io_uring_prep_read(sqe, fd, into.toCPointer<ByteVar>(), count.toUInt(), at.toULong()) }
+            return IoUringManager.submitAndWait {
+                sqe,
+                _,
+                ->
+                io_uring_prep_read(sqe, fd, into.toCPointer<ByteVar>(), count.toUInt(), at.toULong())
+            }
         } catch (_: IoUringFailure) {
             given.store(Given.No)
             return -ENOSYS
