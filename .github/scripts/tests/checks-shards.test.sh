@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # The big Linux job is three shards (JVM | JS / Wasm | Android / static checks). Together they run what its one Gradle call ran before the
 # split (2026-12-22, commit aaae68bd22), each task in exactly one shard. A task added later goes into a shard; one taken out of the list below
-# needs a reason here. Left out on purpose: the 31 ktlintCheck tasks, which the `lint` job runs for every module in the same run.
+# needs a reason here. Left out on purpose: the 31 ktlintCheck tasks, which the `lint` job runs for
+# every module in the same run, and the 7 allocation gates that were named here, which the `allocation-gates` job runs (allocation-gates.test.sh).
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 wf="${LINUX_WORKFLOW:-$here/../../workflows/build-linux.yaml}"
 before="
-:jvmTest :tcp:jvmTest :tcp:jvmAllocationC1Test :tcp:jvmAllocationNarrowCacheTest :jsTest :tcp:jsTest :js-check-esm:runCheck
+:jvmTest :tcp:jvmTest :jsTest :tcp:jsTest :js-check-esm:runCheck
 :js-check-cjs:runCheck :java-probe:runProbe :wasmJsNodeTest :tcp:wasmJsNodeTest :testDebugUnitTest :tcp:testDebugUnitTest
 :network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest
 :network-monitor:netnsJvmProbeClasspath :quic-quiche:testDebugUnitTest :quic-quiche:jsNodeTest :quic-quiche:wasmJsNodeTest
@@ -16,17 +17,17 @@ before="
 :testsuite:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:testDebugUnitTest :webtransport:jvmTest
 :webtransport:testDebugUnitTest :webtransport:jsNodeTest :webtransport:wasmJsNodeTest :webtransport-testkit:jvmTest :tcp-testkit:jvmTest
 :http1-testkit:jvmTest :http-testkit:jvmTest :http-testkit:jsNodeTest :http-testkit:wasmJsNodeTest :http-tunnel:jsNodeTest
-:http-tunnel:wasmJsNodeTest :io:jvmTest :io:jvmAllocationC1Test :io:testDebugUnitTest :io:jsNodeTest :io:wasmJsNodeTest :io-loop:jvmTest
+:http-tunnel:wasmJsNodeTest :io:jvmTest :io:testDebugUnitTest :io:jsNodeTest :io:wasmJsNodeTest :io-loop:jvmTest
 :io-loop:testDebugUnitTest :udp:jvmTest :udp:testDebugUnitTest :udp:jsNodeTest :udp:wasmJsNodeTest :udp-natives:jvmTest
-:udp-natives:testDebugUnitTest :udp-natives:verifyRuntimeGraph :outcome:jvmTest :outcome:jvmAllocationC1Test :outcome:testDebugUnitTest
+:udp-natives:testDebugUnitTest :udp-natives:verifyRuntimeGraph :outcome:jvmTest :outcome:testDebugUnitTest
 :outcome:jsNodeTest :outcome:wasmJsNodeTest :outcome:verifyRuntimeGraph :outcome:pinReturnValueChecker :sans-io:jvmTest
 :sans-io:testDebugUnitTest :sans-io:jsNodeTest :sans-io:wasmJsNodeTest :sans-io:verifyNoCoroutines :sans-io-testkit:jvmTest
 :sans-io-testkit:testDebugUnitTest :sans-io-testkit:jsNodeTest :sans-io-testkit:wasmJsNodeTest :sans-io-call:jvmTest
-:sans-io-call:jvmAllocationC1Test :sans-io-call:testDebugUnitTest :sans-io-call:jsNodeTest :sans-io-call:wasmJsNodeTest :http-core:jvmTest
+:sans-io-call:testDebugUnitTest :sans-io-call:jsNodeTest :sans-io-call:wasmJsNodeTest :http-core:jvmTest
 :http-core:testDebugUnitTest :http-core:jsNodeTest :http-core:wasmJsNodeTest :http1:jvmTest :http1:testDebugUnitTest :http1:jsNodeTest
 :http1:wasmJsNodeTest :http:jvmTest :http:testDebugUnitTest :http:jsNodeTest :http:wasmJsNodeTest :http-json:jvmTest
-:http-json:jvmAllocationC1Test :http-json:testDebugUnitTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http-ksp:test :http2:jvmTest
-:http2:jvmAllocationC1Test :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :address:wasmJsNodeTest :file:wasmJsNodeTest
+:http-json:testDebugUnitTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http-ksp:test :http2:jvmTest
+:http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :address:wasmJsNodeTest :file:wasmJsNodeTest
 :io-testkit:wasmJsNodeTest :http2-testkit:wasmJsNodeTest :quic:wasmJsNodeTest :tcp-testkit:wasmJsNodeTest :address:jsNodeTest
 :file:jsNodeTest :http2-testkit:jsNodeTest :io-testkit:jsNodeTest :quic:jsNodeTest :tcp-testkit:jsNodeTest :address:testDebugUnitTest
 :file:testDebugUnitTest :http-testkit:testDebugUnitTest :http-tunnel:testDebugUnitTest :http2-testkit:testDebugUnitTest

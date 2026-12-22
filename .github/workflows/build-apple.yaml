@@ -780,8 +780,19 @@ jobs:
         continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         if: ${{ matrix.shard.name == 'ktlint' }}
         run: |
-          .github/scripts/gradle-retry.sh help --init-script scripts/gate-graph.init.gradle -Dgate.graph.out=/tmp/apple-test-tasks.txt --no-configuration-cache ${{ inputs.gradle-args }}
+          .github/scripts/gradle-retry.sh help --init-script scripts/gate-graph.init.gradle -Dgate.graph.out=/tmp/apple-test-tasks.txt --init-script scripts/allocation-gates.init.gradle -Dallocation.gates.out=/tmp/allocation-gates/declared-macos.txt --no-configuration-cache ${{ inputs.gradle-args }}
           python3 -I .github/scripts/test-coverage.py --tasks macosArm64Test,iosSimulatorArm64Test,tvosSimulatorArm64Test,watchosSimulatorArm64Test,macosArm64AllocationGateTest,iosX64Test --listing /tmp/apple-test-tasks.txt --workflows .github/workflows --elsewhere .github/test-elsewhere.txt
+
+      # The allocation gates only a Mac declares (macosArm64AllocationGateTest), for the run summary; the Linux list comes from build-linux.yaml.
+      - name: Upload this host's list of allocation gates
+        if: ${{ !cancelled() && matrix.shard.name == 'ktlint' }}
+        continue-on-error: true # the run summary is red without it
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: allocation-gates-declared-macos
+          path: /tmp/allocation-gates/declared-macos.txt
+          retention-days: 14
+          if-no-files-found: error
 
       # What each shard waits for is what its task graph reads. A dry run per shard (about a minute each once the daemon is warm), here
       # because this shard waits for nothing: tvOS, watchOS and this one declare `natives: none`, the rest list the libraries they need.
@@ -1244,7 +1255,7 @@ jobs:
           hang-budget-minutes: "15"
           kill-after-dump: "false"
       - name: Run root JVM TCP tests (owned loops)
-        if: ${{ matrix.backend.slug == 'FFM' }}
+        if: ${{ !cancelled() && matrix.backend.slug == 'FFM' }}
         timeout-minutes: 20
         run: |
           set -o pipefail
@@ -1560,6 +1571,7 @@ jobs:
       - name: Select the pinned Xcode
         uses: ./.github/actions/xcode
       - uses: ./.github/actions/apple-quiche-env
+        id: env
         with:
           await-natives-producer: "Apple quiche natives"
           github-token: ${{ github.token }}
@@ -1580,9 +1592,10 @@ jobs:
       # The allocation gates of the optimized macosArm64 binary (a task of their own, never a native test lane: their pins are counted on
       # the release build with the collector's heap account). Same job as the measurements: both want this binary and a quiet machine.
       - name: Allocation gates on the optimized macosArm64 test binary
+        if: ${{ !cancelled() && steps.env.outcome == 'success' }}
         run: |
           set -o pipefail
-          .github/scripts/gradle-retry.sh :quic-quiche:macosArm64AllocationGateTest :tcp:macosArm64AllocationGateTest :http3:macosArm64AllocationGateTest \
+          .github/scripts/gradle-retry.sh :quic-quiche:macosArm64AllocationGateTest :tcp:macosArm64AllocationGateTest :http3:macosArm64AllocationGateTest --continue \
             -Psocket.skipNativeMetadata=true --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g" \
             --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/macosArm64-allocation-gates.log
       - name: Upload the printed tables
@@ -1597,6 +1610,15 @@ jobs:
             **/build/core-flight/
           retention-days: 14
           if-no-files-found: ignore
+      # The run summary takes the gates' results from here (.github/scripts/allocation-gates.py).
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-summary
+        with:
+          title: "Measurement tables (macOS ARM64, non-gating)"
+          artifact: measure-tables-macos-arm64
+          status: ${{ job.status }}
+          skip-inventory: "false"
 
   # ── Stage 3: run the linked macosArm64 binaries ──────────────────────────────────────────────
   # Split out of the old monolith exactly as integration-linux-{x64,arm64} are: `link` builds the
