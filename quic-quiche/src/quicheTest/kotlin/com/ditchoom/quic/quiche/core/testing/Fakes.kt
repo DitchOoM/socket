@@ -34,17 +34,23 @@ import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.currentThreadId
 
-/** A [Poller] that only counts the wakes it is asked for. */
+/** A [Poller] that counts the wakes it is asked for and keeps which tokens it watches. */
 internal class FakePoller : Poller {
+    val watched = HashSet<Int>()
+
     var wakes = 0
         private set
 
     override fun add(
         socket: SocketRef,
         token: Int,
-    ) = Unit
+    ) {
+        watched += token
+    }
 
-    override fun remove(token: Int) = Unit
+    override fun remove(token: Int) {
+        watched -= token
+    }
 
     override fun interest(
         token: Int,

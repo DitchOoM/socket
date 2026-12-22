@@ -319,6 +319,7 @@ internal class QnetDatagramLink(
      * What the kernel's refusal of record [at] is about. A datagram that names its own way out (an interface, an address's scope, or the local
      * address a wildcard socket is to answer from) and is refused for it is refused alone: that interface or address is gone or has no route,
      * and the socket and every other peer are as they were. So is a group that no interface routes now.
+     * On a link of any peer the same holds for whatever else the kernel holds against that one target ([forRecordOfAnyPeer]).
      */
     private fun refusalOfSend(
         code: Int,
@@ -334,11 +335,9 @@ internal class QnetDatagramLink(
                 Qn.EHOSTUNREACH -> records.options(at).via() != Via.Unknown || (!connected && records.target(at).isGroup())
                 else -> false
             }
-        return if (interfaceTrouble) {
-            DatagramRefusal.PeerRefusal.Unreachable.Interface
-        } else {
-            refusalOfQnet(code, if (code == Qn.EMSGSIZE) refusedLimit(records.length(at)) else 0)
-        }
+        if (interfaceTrouble) return DatagramRefusal.PeerRefusal.Unreachable.Interface
+        val refusal = refusalOfQnet(code, if (code == Qn.EMSGSIZE) refusedLimit(records.length(at)) else 0)
+        return if (connected) refusal else refusal.forRecordOfAnyPeer()
     }
 
     private fun namesItsWayOut(

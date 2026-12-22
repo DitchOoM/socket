@@ -130,12 +130,12 @@ internal class ServerEdge(
         const val IPV6 = 6
     }
 
-    /** The peer as a caller reads it; a key that decoded to no family reads as the IPv4 wildcard. */
+    /** The peer as a caller reads it; a key that names no address and port reads as the IPv4 wildcard. */
     private fun remoteOf(key: PathKey): SocketAddress =
-        if (key.family == IPV4 || key.family == IPV6) {
+        if (key.port != 0 && (key.family == IPV4 || key.family == IPV6)) {
             key.toSocketAddress()
         } else {
-            // A sockaddr of no family this library carries has port 0, which is no Port: the wildcard on the lowest one.
+            // Port 0 is no Port, and neither is what a sockaddr of no family this library carries has: the wildcard on the lowest one.
             SocketAddress(IpAddress.V4(0), Port(Port.MIN))
         }
 }
