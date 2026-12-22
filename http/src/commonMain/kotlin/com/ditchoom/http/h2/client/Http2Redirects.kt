@@ -5,6 +5,7 @@ import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.RedirectContent
 import com.ditchoom.http.RedirectHop
 import com.ditchoom.http.RedirectReply
+import com.ditchoom.http.RedirectReplyBase
 import com.ditchoom.http.RedirectRequest
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
@@ -60,10 +61,11 @@ internal class Http2RedirectHop(
 
 /** A response of one HTTP/2 stream: discarding reads what is left of its content within the bound, else resets the stream. */
 @OptIn(ExperimentalIoApi::class, InternalHttpApi::class)
-private class Http2Reply(
+internal class Http2Reply(
     private val call: Http2Call,
-    private val response: Http2Response,
-) : RedirectReply {
+    /** The response, for the caller who reads its content (valid until [close]). */
+    val response: Http2Response,
+) : RedirectReplyBase() {
     override val head: ResponseHead get() = response.head
 
     override suspend fun discardContent(bound: ByteCount) {
@@ -84,5 +86,5 @@ private class Http2Reply(
         }
     }
 
-    override fun close() = response.close()
+    override fun releaseResponse() = response.close()
 }

@@ -5,6 +5,7 @@ import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.RedirectContent
 import com.ditchoom.http.RedirectHop
 import com.ditchoom.http.RedirectReply
+import com.ditchoom.http.RedirectReplyBase
 import com.ditchoom.http.RedirectRequest
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.h3.Http3StreamException
@@ -44,9 +45,10 @@ internal class Http3RedirectHop(
 }
 
 /** A response of one HTTP/3 request stream: discarding reads what is left within the bound, else cancels the request. */
-private class Http3Reply(
-    private val response: Http3Response,
-) : RedirectReply {
+internal class Http3Reply(
+    /** The response, for the caller who reads its content (valid until [close]). */
+    val response: Http3Response,
+) : RedirectReplyBase() {
     private val released = AtomicInt(0)
 
     override val head: ResponseHead = ResponseHead(response.status, HttpVersion.Http3, response.headers)
@@ -69,7 +71,7 @@ private class Http3Reply(
         }
     }
 
-    override fun close() {
+    override fun releaseResponse() {
         if (released.compareAndSet(0, 1)) response.close()
     }
 }

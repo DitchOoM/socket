@@ -55,8 +55,9 @@ internal class FakeReply(
     private val list: FieldList,
     val contentBytes: Long,
     val owner: Rig,
-) : RedirectReply {
-    var closes = 0
+) : RedirectReplyBase() {
+    /** How often the response itself was released: the base class gives it once however often [close] is called. */
+    var releases = 0
         private set
     var discarded: ByteCount? = null
         private set
@@ -65,9 +66,9 @@ internal class FakeReply(
         discarded = bound
     }
 
-    override fun close() {
-        closes++
-        if (closes == 1) list.release()
+    override fun releaseResponse() {
+        releases++
+        list.release()
     }
 }
 
@@ -148,7 +149,7 @@ internal class Rig(
 
     /** Every reply closed exactly once. */
     fun assertAllClosedOnce() {
-        for ((i, r) in replies.withIndex()) assertEquals(1, r.closes, "reply #$i (${r.head}) closed ${r.closes} times")
+        for ((i, r) in replies.withIndex()) assertEquals(1, r.releases, "reply #$i (${r.head}) released ${r.releases} times")
     }
 }
 

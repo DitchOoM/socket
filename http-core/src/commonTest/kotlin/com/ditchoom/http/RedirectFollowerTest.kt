@@ -480,7 +480,7 @@ class RedirectFollowerTest {
             follower(rig).reply(get("http://a.test/old")).close()
             val first = rig.replies.first()
             assertEquals(16_384L, first.discarded?.inWholeBytes)
-            assertEquals(1, first.closes)
+            assertEquals(1, first.releases)
             rig.assertAllClosedOnce()
         }
 
@@ -547,7 +547,7 @@ class RedirectFollowerTest {
             rig.on("http://a.test/a", redirect(302, "/b"))
             rig.on("http://a.test/b", ok())
             val reply = follower(rig).reply(get("http://a.test/a"))
-            assertEquals(0, rig.replies.last().closes)
+            assertEquals(0, rig.replies.last().releases)
             reply.close()
             reply.close()
             rig.assertAllClosedOnce()

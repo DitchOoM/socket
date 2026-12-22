@@ -34,8 +34,8 @@ public class RedirectRequest(
 )
 
 /**
- * A response as a version's client hands it up: its [head] and its content, still to be read. The owner of a reply [close]s it exactly once
- * when it is done, whatever happened.
+ * A response as a version's client hands it up: its [head] and its content, still to be read through what the version's reply adds. The
+ * owner of a reply [close]s it exactly once when it is done, whatever happened. Extend [RedirectReplyBase] rather than implementing this.
  */
 @InternalHttpApi
 public interface RedirectReply : AutoCloseable {
@@ -43,7 +43,7 @@ public interface RedirectReply : AutoCloseable {
     public val head: ResponseHead
 
     /** The redirects that led to this reply; [RedirectChain.None] for a reply no redirect was followed to. */
-    public val chain: RedirectChain get() = RedirectChain.None
+    public val chain: RedirectChain
 
     /**
      * Reads and drops the content so the connection can be used again, as far as [bound] bytes; a longer content, or one that fails,
@@ -52,8 +52,45 @@ public interface RedirectReply : AutoCloseable {
      */
     public suspend fun discardContent(bound: ByteCount)
 
+    /** The follower's: this reply is the answer of a call that followed [chain], and [fields] (the last request's) are released with it. */
+    public fun arrived(
+        chain: RedirectChain,
+        fields: FieldList?,
+    )
+
     /** Gives back everything the reply holds. Safe to call twice. */
     override fun close()
+}
+
+/** What every version's reply shares: the chain it was told, the request fields it releases, and a [close] that runs [releaseResponse] once. */
+@InternalHttpApi
+public abstract class RedirectReplyBase : RedirectReply {
+    private val closed = AtomicInt(0)
+    private var carried: FieldList? = null
+
+    final override var chain: RedirectChain = RedirectChain.None
+        private set
+
+    final override fun arrived(
+        chain: RedirectChain,
+        fields: FieldList?,
+    ) {
+        this.chain = chain
+        carried = fields
+    }
+
+    /** Gives back what the version's response holds. Called once. */
+    protected abstract fun releaseResponse()
+
+    final override fun close() {
+        if (!closed.compareAndSet(0, 1)) return
+        try {
+            releaseResponse()
+        } finally {
+            carried?.release()
+            carried = null
+        }
+    }
 }
 
 /** One connection (or pool of them) to one origin, of whichever version: a request in, a reply out. */
@@ -120,7 +157,8 @@ public class RedirectFollower(
                     val chain = if (done.isEmpty()) RedirectChain.None else RedirectChain.Followed(done)
                     val fields = owned
                     owned = null
-                    return Outcome.ok(Delivered(held, chain, fields))
+                    held.arrived(chain, fields)
+                    return Outcome.ok(held)
                 }
                 val next =
                     when (policy) {
@@ -132,7 +170,8 @@ public class RedirectFollower(
                     reply = null
                     val fields = owned
                     owned = null
-                    return Outcome.ok(Delivered(held, RedirectChain.Stopped(done, next.why), fields))
+                    held.arrived(RedirectChain.Stopped(done, next.why), fields)
+                    return Outcome.ok(held)
                 }
                 if (next !is Next.Follow || policy !is Redirects.Follow) error("a redirect followed with no limit")
                 val hopMade = Redirected(status, current.url, next.to, next.fragment)
@@ -204,28 +243,4 @@ public class RedirectFollower(
         /** A redirect's body is a few lines of text: more than this is not worth reading to reuse a connection. */
         val DISCARD_BOUND: ByteCount = 16_384.bytes
     }
-}
-
-/** The reply a followed call hands up: the hop's own, with the way it went, and the request fields of the last hop released with it. */
-private class Delivered(
-    private val inner: RedirectReply,
-    override val chain: RedirectChain,
-    private val fields: FieldList?,
-) : RedirectReply {
-    private val closed = AtomicInt(0)
-
-    override val head: ResponseHead get() = inner.head
-
-    override suspend fun discardContent(bound: ByteCount) = inner.discardContent(bound)
-
-    override fun close() {
-        if (!closed.compareAndSet(0, 1)) return
-        try {
-            inner.close()
-        } finally {
-            fields?.release()
-        }
-    }
-
-    override fun toString(): String = "Delivered($inner, $chain)"
 }
