@@ -46,6 +46,9 @@ import com.ditchoom.quic.quiche.replay.conditions.ReplayClient
 import com.ditchoom.quic.quiche.replay.conditions.replayClient
 import com.ditchoom.quic.quiche.replay.conditions.replayServer
 import com.ditchoom.quic.quiche.setThreadVirtualTimeNanos
+import com.ditchoom.quic.quiche.tape.OverlapCheckQuicheApi
+import com.ditchoom.quic.quiche.tape.TapeBook
+import com.ditchoom.quic.quiche.tape.TapeSeat
 import com.ditchoom.quic.session.QuicSessionMemory
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -55,7 +58,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.yield
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -105,12 +107,19 @@ internal class Sent(
  * a link that delays every datagram by [oneWay] each way and loses none; a test may change [oneWay], and datagrams sent
  * after take the new delay. Tests drive time with [runUntil] and [runFor]; coroutines they launch on the pair's scope
  * run between passes.
+ *
+ * What runs next at one virtual time is [TurnOrder]'s to say and nothing else's: both ends are set up, passed and called on the test's
+ * thread, and a pair another thread stepped into fails. A test that needs a race names the order that makes it; one that needs real
+ * threads uses a served and connected core ([serveCore], [connectCore]), or Lincheck.
  */
 internal class VirtualPair private constructor(
     oneWay: Duration,
     private val api: QuicheApi,
     private val delivery: Delivery,
     linkSeed: Long,
+    /** Where the pair's io, clock and turns are told: the tape of its api. */
+    private val seat: TapeSeat,
+    private val turns: SimTurns,
 ) {
     val clock = VirtualClock(Nanos(ORIGIN))
 
@@ -491,8 +500,12 @@ internal class VirtualPair private constructor(
             }
             val now = clock.at
             feedTimer.wake(now)
-            due = minOf(passOf(server.loop, now), passOf(client.loop, now))
-            repeat(YIELDS) { yield() }
+            due = Long.MAX_VALUE
+            turns.round(
+                YIELDS,
+                server = { due = minOf(due, passOf(server.loop, now)) },
+                client = { due = minOf(due, passOf(client.loop, now)) },
+            )
         }
         return due
     }
@@ -769,60 +782,70 @@ internal class VirtualPair private constructor(
             serverFactory: BufferFactory = leakedMemory(),
             /** The payload both ends' interfaces carry, which they advertise and probe up to; unknown sizes them by [options]. */
             ceiling: PathCeiling = PathCeiling.Unknown,
+            /** What runs next where more than one thing could: a test that forces a race names it. */
+            order: TurnOrder = TurnOrder.Stated,
             body: suspend CoroutineScope.(VirtualPair) -> Unit,
         ) = recordedBlocking {
-            val api = platformQuicheApi()
-            val pair = VirtualPair(oneWay, api, delivery, linkSeed)
-            pair.link.network()
-            api.setThreadVirtualTimeNanos(ORIGIN)
-            try {
-                pair.server =
-                    // A server keeps no standby link: the client's ask of one is not the server's to refuse.
-                    replayServer(
-                        serverApi(api),
-                        serverOptions(options).withStandbyLink(StandbyLink.OnDemand),
-                        serverFactory,
-                        pair.Socket(End.Server),
-                        pair.clock,
-                        tls,
-                        serverConfig,
-                        ceiling,
-                    )
-                pair.serverKey = pathKeyOf(LOCALHOST, pair.server.port)
-                pair.client =
-                    replayClient(
-                        clientApi(pair.CountingClientApi(api)),
-                        pair.isolated(options),
-                        leakedMemory(),
-                        pair.Socket(End.Client),
-                        pair.clock,
-                        pair.server.port,
-                        1L,
-                        LinkClass.Ethernet,
-                        standby = standby,
-                        sight = sight,
-                        ceiling =
-                            when (ceiling) {
-                                is PathCeiling.Known -> ReceiveCeiling.OfPath(ceiling.payload)
-                                is PathCeiling.Unknown -> ReceiveCeiling.OfOptions
-                            },
-                    )
-                pair.clientKey = pair.client.local
-                pair.client.parts.start()
-                if (start == PairStart.Started) return@recordedBlocking pair.running(this, body)
-                pair.runUntil {
-                    pair.client.connection.end() is EdgeEnd.Open &&
-                        pair.client.connection.state.value
-                            .isEstablished()
+            val taped = platformQuicheApi()
+            val seat = TapeBook.seat()
+            val turns = SimTurns(TapeBook.order(order), seat.sink())
+            val pair = VirtualPair(oneWay, OverlapCheckQuicheApi(taped, turns), delivery, linkSeed, seat, turns)
+            turns.run {
+                pair.link.network()
+                pair.clock.tap = seat.clockTap()
+                val api = pair.api
+                api.setThreadVirtualTimeNanos(ORIGIN)
+                try {
+                    pair.server =
+                        // A server keeps no standby link: the client's ask of one is not the server's to refuse.
+                        replayServer(
+                            serverApi(api),
+                            serverOptions(options).withStandbyLink(StandbyLink.OnDemand),
+                            serverFactory,
+                            seat.io(pair.Socket(End.Server)),
+                            pair.clock,
+                            tls,
+                            serverConfig,
+                            ceiling,
+                        )
+                    pair.serverKey = pathKeyOf(LOCALHOST, pair.server.port)
+                    pair.client =
+                        replayClient(
+                            clientApi(pair.CountingClientApi(api)),
+                            pair.isolated(options),
+                            leakedMemory(),
+                            seat.io(pair.Socket(End.Client)),
+                            pair.clock,
+                            pair.server.port,
+                            1L,
+                            LinkClass.Ethernet,
+                            standby = standby,
+                            sight = sight,
+                            ceiling =
+                                when (ceiling) {
+                                    is PathCeiling.Known -> ReceiveCeiling.OfPath(ceiling.payload)
+                                    is PathCeiling.Unknown -> ReceiveCeiling.OfOptions
+                                },
+                        )
+                    pair.clientKey = pair.client.local
+                    pair.client.parts.start()
+                    if (start == PairStart.Started) return@run pair.running(this, body)
+                    pair.runUntil {
+                        pair.client.connection.end() is EdgeEnd.Open &&
+                            pair.client.connection.state.value
+                                .isEstablished()
+                    }
+                    // The server establishes once the client's last handshake flight arrives, and both acknowledge it.
+                    pair.runFor(oneWay * 4)
+                    pair.running(this, body)
+                } finally {
+                    // A pair whose client never started has nothing to stop, and the reason it did not start goes out.
+                    if (pair.started()) pair.stop()
+                    api.clearThreadVirtualTime()
                 }
-                // The server establishes once the client's last handshake flight arrives, and both acknowledge it.
-                pair.runFor(oneWay * 4)
-                pair.running(this, body)
-            } finally {
-                // A pair whose client never started has nothing to stop, and the reason it did not start goes out.
-                if (pair.started()) pair.stop()
-                api.clearThreadVirtualTime()
             }
+            val strays = turns.strays()
+            check(strays.isEmpty()) { "another thread stepped into this pair, whose order is then not its own: ${strays.joinToString()}" }
         }
     }
 
@@ -877,7 +900,7 @@ internal class VirtualPair private constructor(
                 wrapApi(CountingClientApi(api)),
                 isolated(options),
                 leakedMemory(),
-                Socket(End.Client),
+                seat.io(Socket(End.Client)),
                 clock,
                 server.port,
                 ++seeds,
@@ -905,7 +928,7 @@ internal class VirtualPair private constructor(
         stopServer()
         loseInFlight(End.Server)
         loseInFlight(End.Client)
-        server = replayServer(api, options, leakedMemory(), Socket(End.Server), clock, platformTlsConfig())
+        server = replayServer(api, options, leakedMemory(), seat.io(Socket(End.Server)), clock, platformTlsConfig())
         serverKey = pathKeyOf(LOCALHOST, server.port)
     }
 
@@ -916,7 +939,10 @@ internal class VirtualPair private constructor(
     fun isolated(options: QuicOptions): QuicOptions =
         if (options.sessionStore === QuicSessionStore.Default) options.withSessionStore(QuicSessionStore.InMemory(sessions)) else options
 
-    /** The server's accepted connection: it is offered from a thread of the server's own, so awaited on the wall clock. */
+    /** Waits for what the core did off the pair's thread by design, as an application's session store it calls: see [SimTurns.outside]. */
+    suspend fun <T> outside(wait: suspend () -> T): T = turns.outside(wait)
+
+    /** The server's accepted connection, offered in a pass; the wall clock bounds the wait of a test whose server never offers one. */
     suspend fun accept(): CoreConnection = withTimeout(10.seconds) { server.accept() }.also { accepted += it }
 
     /** The connections the server offered: the application's, so closed with the pair, which hands back what each still holds. */

@@ -15,6 +15,7 @@ import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Interceptor
+import com.ditchoom.sansio.testkit.VirtualClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -70,13 +71,7 @@ class LateEventTest {
             override suspend fun from(
                 ex: Exchange,
                 got: StringBuilder,
-            ): Outcome<Unit> = ex.readEach { got.append(it.text()) }
-        },
-        OnLane {
-            override suspend fun from(
-                ex: Exchange,
-                got: StringBuilder,
-            ): Outcome<Unit> = ex.readEach(PieceDelivery.ConnectionThread { got.append(it.text()) })
+            ): Outcome<Unit> = ex.readPieces { got.append(it.readString()) }
         }, ;
 
         abstract suspend fun from(
@@ -240,7 +235,8 @@ class LateEventTest {
             check(o.pool.tryAcquire(ex, false) == Pool.GOT)
             val conn = ex.lease.on as Conn
             val r = Reception(o.pool.state, BufferFactory.managed(), 1024)
-            r.serve(Delivery.ToCaller(), CallProgress.Off, Redirects.Off)
+            val content = LentContent(BufferFactory.managed(), VirtualClock())
+            r.serve(Delivery.ToBlock(content), CallProgress.Off, Redirects.Off)
             val over = r.begin(0L, ex.lease.token)
             r.settle(over, Reception.O_ENDED, End.WeFinished)
             r.finish(over).let { }
@@ -253,11 +249,10 @@ class LateEventTest {
             assertEquals(1, released)
             r.settle(over, Reception.O_ANSWERED, End.PeerFinished)
             r.finish(over).let { }
-            r.endStream(over, End.PeerFinished)
-            assertEquals(before + 4, o.pool.refusedLate)
+            assertEquals(before + 3, o.pool.refusedLate)
             assertEquals(Reception.O_NONE, r.outcome)
             assertEquals(0L, r.received)
-            assertTrue(!r.stream.isEnded, "the next call's stream goes on")
+            assertTrue(!content.isOver, "the next call's content goes on")
             assertTrue(!r.isReusable, "and its turn is still the lane's")
         }
 }

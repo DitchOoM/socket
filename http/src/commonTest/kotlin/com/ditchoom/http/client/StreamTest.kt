@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readText
 import com.ditchoom.http.Refused
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
@@ -14,7 +13,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -43,11 +41,11 @@ class StreamTest {
     private suspend fun Origin.stream(
         path: String,
         through: Http = http,
-        each: FlowCollector<ReadBuffer>,
+        each: suspend (com.ditchoom.io.Lent) -> Unit,
     ): Outcome<Unit> {
         val ex = through.begin(Origin.GET)
         ex.path(path)
-        return ex.readEach(each)
+        return ex.readPieces(each)
     }
 
     @Test
@@ -55,7 +53,7 @@ class StreamTest {
         runTest {
             val o = Origin()
             val seen = ArrayList<String>()
-            val call = async { o.stream("/a") { chunk -> seen.add(chunk.readText(chunk.remaining())) } }
+            val call = async { o.stream("/a") { chunk -> seen.add(chunk.readString()) } }
             runCurrent()
             val link = o.open()
             assertEquals("GET /a HTTP/1.1", link.requestLine())
@@ -87,8 +85,8 @@ class StreamTest {
             val call =
                 async {
                     o.stream("/big") { chunk ->
-                        got += chunk.remaining()
-                        chunk.position(chunk.limit())
+                        got += chunk.remaining
+                        chunk.skip()
                         delay(1)
                     }
                 }
@@ -143,7 +141,7 @@ class StreamTest {
                 }
             runCurrent()
             val link = o.open()
-            link.feed("HTTP/1.1 200 OK\r\ncontent-length: 30\r\n\r\n")
+            link.feed("HTTP/1.1 200 OK\r\ncontent-length: 30000\r\n\r\n")
             link.feed("0123456789")
             link.feed("0123456789")
             assertSame(boom, call.await().exceptionOrNull(), "the handler's own exception, unchanged, as from Flow.collect")
@@ -165,7 +163,7 @@ class StreamTest {
             val boom = Boom()
             val first = o.http.begin(Origin.GET)
             first.path("/a")
-            val call = async { runCatching { first.readEach { throw boom } } }
+            val call = async { runCatching { first.readPieces { throw boom } } }
             runCurrent()
             val link = o.open()
             assertEquals("GET /a HTTP/1.1", link.requestLine())
@@ -199,7 +197,7 @@ class StreamTest {
                 }
             runCurrent()
             val link = o.open()
-            link.feed("HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\n")
+            link.feed("HTTP/1.1 200 OK\r\ncontent-length: 100000\r\n\r\n")
             repeat(3) { link.feed("0123456789") }
             runCurrent()
             assertEquals(1, calls)
@@ -218,7 +216,7 @@ class StreamTest {
             val call = async { o.stream("/a") { } }
             runCurrent()
             val link = o.open()
-            link.feed("HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\n")
+            link.feed("HTTP/1.1 200 OK\r\ncontent-length: 100000\r\n\r\n")
             link.feed("0123456789")
             runCurrent()
             call.cancel()
@@ -237,7 +235,7 @@ class StreamTest {
             runCurrent()
             val link = o.open()
             // The head resumes the caller and a piece is queued for it; the cancel lands before the caller runs.
-            link.feed("HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\n0123456789")
+            link.feed("HTTP/1.1 200 OK\r\ncontent-length: 100000\r\n\r\n0123456789")
             assertEquals(1, link.keptOutstanding)
             call.cancel()
             runCurrent()
@@ -276,13 +274,13 @@ class StreamTest {
             val call =
                 async {
                     o.stream("/a", http) { chunk ->
-                        got += chunk.remaining()
-                        chunk.position(chunk.limit())
+                        got += chunk.remaining
+                        chunk.skip()
                     }
                 }
             runCurrent()
             val link = o.open()
-            link.feed("HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\n0123456789")
+            link.feed("HTTP/1.1 200 OK\r\ncontent-length: 100000\r\n\r\n0123456789")
             runCurrent()
             link.lose()
             runCurrent()

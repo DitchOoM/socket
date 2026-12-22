@@ -451,7 +451,8 @@ open class ChunkedReads(
     /** The link answered [failure]: this, with the [ending] noted, when it is an end. */
     private fun ended(failure: Failure): Any {
         if (failure !is End) return failure
-        ending = Ending.OfLink(asEnd(failure))
+        val end = asEnd(failure)
+        ending = if (end === End.PeerFinished) Finished else Ending.OfLink(end)
         return this
     }
 
@@ -526,6 +527,7 @@ open class ChunkedReads(
     /** What [ChunkReads.next] answered: this once its bytes are held, or the end it came to. */
     private fun arrived(read: Any): Any =
         when (read) {
+            NotNow -> this
             is ReadBuffer ->
                 this.also {
                     counted(read)
@@ -535,9 +537,25 @@ open class ChunkedReads(
             else -> error("a chunk read answers a buffer or a failure, not $read")
         }
 
+    /**
+     * Open again, for another direction over the same source: what a stream that is used again calls once it was [close]d, no read has the
+     * turn, and nothing it lent is out. Its [memory] must be a pool or be backed by one, which a close leaves as it is.
+     */
+    fun renew() {
+        ending = Ending.None
+        inWait = false
+        unused.used()
+        turn.renew()
+    }
+
     /** The wait was cancelled just as its bytes came: they are the next read's. */
     private fun keepLate() {
         val late = source.late()
         if (late.hasRemaining()) held.add(late)
+    }
+
+    private companion object {
+        /** How most links end, noted without an object for each. */
+        val Finished = Ending.OfLink(End.PeerFinished)
     }
 }

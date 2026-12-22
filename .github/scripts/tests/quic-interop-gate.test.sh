@@ -1595,6 +1595,18 @@ loss our-server base
 expect_rc "server: our answer lost in every copy is explained" $rc 0
 expect "server: explained by the ledger facts" "$out" "us to peer stream/0 [0, 1024): 3 copies sent, none delivered (last at 3.100 s)"
 
+# A real failure (CI run 50996946971's cell, rerun on a Linux box): the peer's Handshake CRYPTO [0, 36) was sent four times by lsquic
+# and every copy was corrupted by the simulator, so our server held no Finished and the probe due after the last copy had nothing
+# to carry. The evidence is the one connection's ledger and qlog facts as the gate wrote them.
+printf '%s' '{"our-server": {"peer": {"handshakecorruption": "pass"}}}' >"$tmp/corrupt-exp.json"
+dir="$tmp/loss-peer-crypto-4x"; rm -rf "$dir"; mkdir -p "$dir"
+cp "$here/fixtures/quic-interop-server-peer-crypto-lost-4x.evidence.json" "$dir/our-server__peer.evidence.json"
+runner "$dir/our-server__peer.json" handshakecorruption:failed
+out="$(python3 "$script" judge "$tmp/corrupt-exp.json" "$dir")"
+expect_rc "server: the peer's CRYPTO sent four times and never delivered does not block" $? 0
+expect "server: explained by the ledger facts" "$out" "ExplainedByLoss: quiche-server-07a1b983e89f1801577c5c6c2709c5d4.sqlog: peer to us crypto/handshake [0, 36): 4 copies sent, none delivered (last at 36.267 s)"
+expect "server: names the probe that had nothing to carry" "$out" "the probe due at 37.724 s had nothing to carry"
+
 blocked our-client late-probe OurFault "OurFault(probe-on-time)"
 blocked our-client probe-missing-data OurFault "OurFault(probe-outstanding-data)"
 blocked our-client read-intact OurFault "OurFault(read-intact-datagrams)"

@@ -11,6 +11,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.testkit.LiveBuffers
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -94,7 +95,8 @@ class HostChangedFromInsideTests {
         override fun toString() = "Scripted($local)"
     }
 
-    private val net = VirtualDatagramNet(BufferFactory.Default)
+    private val wires = LiveBuffers(BufferFactory.Default)
+    private val net = VirtualDatagramNet(wires)
     private val memory = Freed()
     private val here = PeerKey.v4(1001, 0x0A000001L)
     private val second = PeerKey.v4(1002, 0x0A000001L)
@@ -104,17 +106,21 @@ class HostChangedFromInsideTests {
 
     private fun hear(datagrams: Int) {
         val link = net.link(far)
-        val outbox = DatagramOutbox(link, BufferFactory.Default, datagrams, 100)
+        val outbox = DatagramOutbox(link, wires, datagrams, 100)
         repeat(datagrams) {
             outbox.buffer(PeerKey.Unknown).writeByte(it.toByte())
             outbox.cut(here)
         }
         link.send(outbox)
+        outbox.free()
+        link.close()
     }
 
     private fun nothingLeft() {
         host.close(net.now)
         assertEquals(memory.made, memory.freed, "blocks given back")
+        // Every link the host had is closed, so what they held is back too, whether it was closed from inside a call or not.
+        wires.assertNoneLive()
     }
 
     @Test

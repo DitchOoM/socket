@@ -279,7 +279,7 @@ internal class SharedCall(
         // The connection first, the caller last: its next call finds this stream free.
         on.giveBack()
         caller.resume(Unit)
-        if (end is End) reception.endDelivery(turn, into, end)
+        if (end is End) reception.endDelivery(into, end)
     }
 
     // Cancelling a job that bounds nothing would still make the exception it is cancelled with.

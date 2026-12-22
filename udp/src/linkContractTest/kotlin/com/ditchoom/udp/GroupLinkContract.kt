@@ -241,6 +241,27 @@ internal abstract class GroupLinkContract {
         assertNotEquals(LinkGroupReach.NotAGroupLink, hearer.link.info[LinkFacts.Groups])
     }
 
+    /**
+     * An address of one interface (its scope) sent out of another is refused as that datagram, on every engine and whether the other exists or
+     * not: Linux calls it an invalid argument, which must not pass for a broken socket. The next datagram goes.
+     */
+    @Test
+    fun aDatagramWhoseAddressAndOptionNameTwoInterfacesIsRefusedAndTheLinkGoesOn() =
+        onIpv6(engine) {
+            val speaker = group(GroupStack.V6)
+            val here = groupInterfaces(GroupStack.V6).first()
+            val scope = here.fold(known = { it.value.toInt() }, unknown = { 0 })
+            val others = groupInterfaces(GroupStack.V6).drop(1) + NO_INTERFACE
+            for (other in others) {
+                val outcome = speaker.say(20, PeerKey.v6(9, GROUP_V6_HI, 1L, scope), on(other))
+                val refused = assertIs<RecordOutcome.Refused>(outcome, "scope $scope out of $other")
+                assertSame(DatagramRefusal.PeerRefusal.Unreachable.Interface, refused.reason)
+            }
+            val hearer = open(LinkBind.At(loopback6()))
+            assertSame(RecordOutcome.Sent, speaker.say(21, hearer.local, SendOptions.Plain))
+            assertEquals(21, hearer.hear().value)
+        }
+
     @Test
     fun aGroupLinkOfOnePeerIsAContradictionAndIsRefused() {
         val spec = LinkSpecBuilder(LinkBind.Group(GroupStack.V4)).peering(Peering.OnePeer(loopback4(9))).build()
@@ -271,16 +292,19 @@ internal abstract class GroupLinkContract {
 
     /**
      * On every interface that gives a group's datagrams back at all, what a silent link says is not heard, except where the loopback device
-     * itself does the looping ([loopbackOf]). The marker sent after both says when to stop looking.
+     * itself does the looping ([loopbackOf]). The loud datagram goes the same way after the silent one, so what is heard before it is decided.
+     * The marker says when to stop looking, and comes by the loopback: it may overtake what another interface gives back (seen on macOS, whose
+     * interfaces each have a thread of their own). Such an interface tells nothing this time, and each one has a hearer of its own, so what
+     * comes late is never taken for the next one's.
      */
     @Test
     fun aLinkThatIsSilentIsNotHeardByThisHost() {
-        val hearer = group()
-        val port = hearer.local.port
         val silent = group(loop = GroupLoop.Silent)
         val loud = group()
         val marker = open(LinkBind.At(loopback4()))
         for (via in groupInterfaces(GroupStack.V4)) {
+            val hearer = group()
+            val port = hearer.local.port
             if (hearer.opened.groups.join(v4(1), via) != GroupChange.Done) continue
             silent.say(13, v4(1, port), on(via))
             loud.say(14, v4(1, port), on(via))

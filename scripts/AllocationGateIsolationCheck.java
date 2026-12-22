@@ -36,7 +36,13 @@ import java.util.stream.Stream;
  * Source sets that cannot run on the JVM (Android instrumented, Kotlin/Native, JS) are not scanned: JFR is a JVM tool.
  */
 public class AllocationGateIsolationCheck {
-    static final Pattern COUNTER = Pattern.compile("\\b(?:get|current|total)?[Tt]hreadAllocatedBytes\\b|com\\.sun\\.management\\.ThreadMXBean");
+    /**
+     * What reaches the counters: the counters themselves, and the helpers of OTHER modules that end at them (a name here is a promise
+     * that using it reads a thread's allocated bytes): `AllocationWindows` (test-shared, compiled into every module's jvmTest) and
+     * io's `threadAllocatedBytes()`. A helper inside the same module is found by step 2 below, which follows its declarations.
+     */
+    static final Pattern COUNTER = Pattern.compile(
+        "\\b(?:get|current|total)?[Tt]hreadAllocatedBytes\\b|com\\.sun\\.management\\.ThreadMXBean|\\bAllocationWindows\\b");
     static final Pattern TEST_ANNOTATION = Pattern.compile("(?m)^\\s*@(?:Test|JupiterTest|ParameterizedTest|RepeatedTest|org\\.junit\\.[\\w.]*Test)\\b");
     static final Pattern PACKAGE = Pattern.compile("(?m)^package\\s+([\\w.]+)");
     /** A top-level class at column 0; private ones are helpers of their file. */
@@ -361,6 +367,10 @@ public class AllocationGateIsolationCheck {
             // planted
             expect("an unregistered test that reads the counters", true,
                 tree("", WIRED, "m/src/jvmTest/kotlin/p/FooTest.kt", reader.formatted("FooTest")), "p.FooTest");
+            expect("an unregistered test that reads the counters through AllocationWindows", true,
+                tree("", WIRED, "m/src/jvmTest/kotlin/p/WinTest.kt",
+                    "package p\nimport com.ditchoom.testshared.AllocationWindows\nclass WinTest {\n    @Test\n    fun g() { AllocationWindows.bytesOf { } }\n}\n"),
+                "p.WinTest");
             expect("a registry entry that names no class", true,
                 tree("p.Ghost\n", WIRED, "m/src/jvmTest/kotlin/p/FooAllocationTest.kt", reader.formatted("FooAllocationTest")), "p.Ghost is no test class");
             expect("a test that reads the counters through a helper of its module", true,
@@ -388,6 +398,9 @@ public class AllocationGateIsolationCheck {
                 tree("", WIRED, "m/src/jvmTest/kotlin/p/FooAllocationTest.kt", reader.formatted("FooAllocationTest")), null);
             expect("a class named *AllocationTests", false,
                 tree("", WIRED, "m/src/jvmTest/kotlin/p/FooAllocationTests.kt", reader.formatted("FooAllocationTests")), null);
+            expect("a class named *AllocationTest that reads through AllocationWindows", false,
+                tree("", WIRED, "m/src/jvmTest/kotlin/p/WinAllocationTest.kt",
+                    "package p\nimport com.ditchoom.testshared.AllocationWindows\nclass WinAllocationTest {\n    @Test\n    fun g() { AllocationWindows.bytesOf { } }\n}\n"), null);
             expect("a registered class", false,
                 tree("# why\np.FooTest  # comment\n", WIRED, "m/src/jvmTest/kotlin/p/FooTest.kt", reader.formatted("FooTest")), null);
             expect("a registered pattern", false,
@@ -408,7 +421,7 @@ public class AllocationGateIsolationCheck {
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
-        if (failures == 0) System.out.println("AllocationGateIsolationCheck selftest: planted 7/7, clean 8/8");
+        if (failures == 0) System.out.println("AllocationGateIsolationCheck selftest: planted 8/8, clean 9/9");
         return failures == 0 ? 0 : 1;
     }
 }

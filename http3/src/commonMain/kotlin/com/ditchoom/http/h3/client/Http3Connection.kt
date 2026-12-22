@@ -31,6 +31,7 @@ import com.ditchoom.http.h3.DEFAULT_MAX_FIELD_SECTION_SIZE
 import com.ditchoom.http.h3.DecoderStreamWrite
 import com.ditchoom.http.h3.GoAwayId
 import com.ditchoom.http.h3.GoAwayReceived
+import com.ditchoom.http.h3.H3Fields
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3DataPiece
@@ -126,6 +127,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -229,6 +231,10 @@ class Http3Connection private constructor(
 
     private val peerSettingsDeferred = CompletableDeferred<Http3Settings>()
     private val _goAway = MutableStateFlow<Long?>(null)
+
+    // Completed by the next GOAWAY, then replaced: a request watches it with one small handler, no coroutine of its own (a collector of
+    // [goAway] per request cost 1.1 KB of the 1.8 KB a request through the lane allocated).
+    private val goAwayNext = AtomicReference(CompletableDeferred<Long>())
     private val connectionErrorDeferred = CompletableDeferred<Http3StreamException>()
 
     // RFC 9114 §6.2 / RFC 9204 §4.2: one control and one of each QPACK stream per peer. Every later
@@ -619,6 +625,47 @@ class Http3Connection private constructor(
             is WebTransportRouting.On -> WebTransportClient.On(this, wt.endpoint)
         }
 
+    /**
+     * Calls [refused] once, when a GOAWAY refuses the request on stream [streamId] (its last accepted id is at or below it, RFC 9114
+     * section 5.2): at once if one already did. Dispose the handle when the request is over.
+     */
+    internal fun watchGoAway(
+        streamId: Long,
+        refused: () -> Unit,
+    ): DisposableHandle = GoAwayWatch(streamId, refused).also { it.arm() }
+
+    private inner class GoAwayWatch(
+        private val streamId: Long,
+        private val refused: () -> Unit,
+    ) : DisposableHandle {
+        private val armed = AtomicReference<DisposableHandle>(Unarmed)
+
+        fun arm() {
+            val next = goAwayNext.load()
+            val now = _goAway.value
+            if (now != null && streamId >= now) {
+                refused()
+                return
+            }
+            // A GOAWAY that left this request alone completes [next] too: arm again on the one after.
+            val handle = next.invokeOnCompletion { arm() }
+            if (armed.exchange(handle) === Disposed) {
+                handle.dispose()
+                armed.store(Disposed)
+            }
+        }
+
+        override fun dispose() = armed.exchange(Disposed).dispose()
+    }
+
+    private object Unarmed : DisposableHandle {
+        override fun dispose() = Unit
+    }
+
+    private object Disposed : DisposableHandle {
+        override fun dispose() = Unit
+    }
+
     /** Whether the server has sent GOAWAY. */
     internal val goingAway: Boolean get() = _goAway.value != null || !flights.accepting
 
@@ -761,7 +808,7 @@ class Http3Connection private constructor(
     }
 
     /** Open a client bidi stream and write the request HEADERS frame (pseudo-headers first). */
-    private suspend fun openRequestStream(
+    internal suspend fun openRequestStream(
         method: Method,
         scheme: Scheme,
         authority: Authority,
@@ -797,6 +844,17 @@ class Http3Connection private constructor(
         return stream
     }
 
+    /** Whether a request may still start: the connection is not ending and no protocol error was recorded. */
+    internal val acceptsRequests: Boolean get() = flights.accepting && connectionErrorOrNull == null
+
+    /** Ends the request on [stream]'s sending side with the trailing field section [trailers] (RFC 9114 §4.1), and its FIN. */
+    internal suspend fun writeTrailers(
+        stream: H3Stream,
+        trailers: Fields,
+    ) {
+        writeHeadersFrame(stream, emptyList(), trailers, SendEnd.Finish)
+    }
+
     /** A block over this connection ended: the requests still in flight are cut, as QUIC cuts the streams a block left open. */
     internal suspend fun cutRequestsInFlight() = flights.cutAll(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
 
@@ -814,13 +872,14 @@ class Http3Connection private constructor(
     suspend fun close(how: Shutdown = Shutdown.Graceful()): ShutdownReport = link.connection.close(how)
 
     /** Read a response off a request [stream]: the first HEADERS frame gives status + headers; body streams. */
-    private suspend fun readResponse(
+    internal suspend fun readResponse(
         stream: H3Stream,
         requestMethod: String,
+        interim: InterimHeads = InterimHeads.Skipped,
     ): Http3Response {
         val reader = Http3StreamReader(stream, StreamFrames.Message)
         try {
-            return readResponseHead(stream, reader) { fields, status -> Http3MessageRules.response(fields, status, requestMethod) }
+            return readResponseHead(stream, reader, interim) { fields, status -> Http3MessageRules.response(fields, status, requestMethod) }
         } catch (t: Throwable) {
             reader.release()
             if (t is Http3StreamException) reactToResponseError(stream, t)
@@ -836,6 +895,7 @@ class Http3Connection private constructor(
     private suspend fun readResponseHead(
         stream: H3Stream,
         reader: Http3StreamReader,
+        interim: InterimHeads,
         boundOf: (ReceivedSection, Int) -> BodyBound,
     ): Http3Response {
         while (true) {
@@ -852,7 +912,11 @@ class Http3Connection private constructor(
                     // An interim response (1xx, §4.1) precedes the final one on the stream: the final one is the response.
                     val bound = boundOf(decoded, status)
                     if (status in 100..199) {
-                        decoded.release()
+                        try {
+                            interim.heard(status, decoded.fields)
+                        } finally {
+                            decoded.release()
+                        }
                         continue
                     }
                     link.watch.requestAnswered(H3Role.Client, stream, status)
@@ -1394,6 +1458,9 @@ class Http3Connection private constructor(
                 is Http3Frame.GoAway -> {
                     val lowest = frame.loweringFrom(_goAway.value ?: Long.MAX_VALUE)
                     _goAway.value = lowest
+                    // The value first, then the swap, then the completion: a watcher that loads the old one is completed, one that loads the new
+                    // one has seen the value.
+                    goAwayNext.exchange(CompletableDeferred()).complete(lowest)
                     link.watch.tell { GoAwayReceived(it, H3Role.Client, GoAwayId(lowest)) }
                     when (val wt = webTransport) {
                         WebTransportRouting.Off -> Unit
@@ -1503,5 +1570,18 @@ class Http3Connection private constructor(
                     link.connection.layerAbove(it.layer)
                 }
         }
+    }
+}
+
+/** Hears the interim (1xx) heads of a response as they are read; the fields are valid only inside the call. */
+internal fun interface InterimHeads {
+    fun heard(
+        status: Int,
+        fields: H3Fields,
+    )
+
+    companion object {
+        /** The default: interim heads are read and dropped. */
+        val Skipped = InterimHeads { _, _ -> }
     }
 }

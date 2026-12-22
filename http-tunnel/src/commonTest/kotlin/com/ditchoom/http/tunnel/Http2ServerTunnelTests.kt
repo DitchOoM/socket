@@ -37,6 +37,7 @@ import com.ditchoom.io.BidiStream
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -76,7 +77,10 @@ class Http2ServerTunnelTests {
         val scope: CoroutineScope,
         val request: TunnelRequest.Upgrade,
     ) {
-        suspend fun open(): TunnelOpen = opener.open(request)
+        // What the rig opened: its streams are let go of when it ends, as an app's are (a stream's head is the stream's until then).
+        private val opened = ArrayList<TunnelStream>()
+
+        suspend fun open(): TunnelOpen = opener.open(request).also { if (it is TunnelOpen.Opened) opened.add(it.stream) }
 
         suspend fun stream(): TunnelStream {
             val opened = open()
@@ -84,6 +88,7 @@ class Http2ServerTunnelTests {
         }
 
         fun end() {
+            opened.forEach { it.abort() }
             scope.cancel()
         }
     }
@@ -93,7 +98,7 @@ class Http2ServerTunnelTests {
         policy: com.ditchoom.io.Deadline = com.ditchoom.io.Deadline.UntilClosed,
         handler: suspend Http2ServerExchange.() -> Responded,
     ): Rig {
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.leaked())
         val server =
             owner
                 .bindHttp2(
@@ -103,7 +108,7 @@ class Http2ServerTunnelTests {
                     onRequest = handler,
                 ).fold({ it }, { fail("bind failed: $it") })
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), TransportConfig.Default)
+        val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), TransportConfig.Default.leaked())
         val request =
             TunnelRequest.Upgrade(Authority("127.0.0.1:${server.port}"), RequestTarget("/chat"), ProtocolName.WebSocket, Scheme.Http)
         return Rig(owner, server, Http2Tunnels(transport, scope), scope, request)
@@ -292,7 +297,7 @@ class Http2ServerTunnelTests {
                     acceptTunnel().fold({ fail("accepted a plain request") }, { why.complete(it) })
                     respond(ResponseHead(Status.NoContent, HttpVersion.Http2, Fields.Empty))
                 }
-            val transport = TcpConnection.transport(Dial("127.0.0.1", rig.server.port), TransportConfig.Default)
+            val transport = TcpConnection.transport(Dial("127.0.0.1", rig.server.port), TransportConfig.Default.leaked())
             val client = rig.owner.connectHttp2(transport, Origin.Http("127.0.0.1", rig.server.port)).fold({ it }, { fail("$it") })
             val head = RequestHead(Method.Get, RequestTarget("/"), HttpVersion.Http2, FieldList(BufferFactory.managed()))
             val response =
@@ -400,7 +405,9 @@ class Http2ServerTunnelTests {
                     )
                 }
             val refused = assertIs<TunnelOpen.Refused>(rig.open())
-            assertEquals(403, assertIs<TunnelRefusal.Declined>(refused.why, "refusal: ${refused.why}").head.status.code)
+            val declined = assertIs<TunnelRefusal.Declined>(refused.why, "refusal: ${refused.why}")
+            assertEquals(403, declined.head.status.code)
+            (declined.head.fields as? FieldList)?.release() // the refusal's head is the caller's
             // The connection is still there for the next one.
             assertFalse(rig.owner.toString().isEmpty())
             rig.finish()

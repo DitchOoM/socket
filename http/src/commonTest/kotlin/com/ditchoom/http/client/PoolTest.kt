@@ -1,9 +1,9 @@
 package com.ditchoom.http.client
 
-import com.ditchoom.buffer.readText
 import com.ditchoom.http.HttpRejected
 import com.ditchoom.http.HttpUnavailable
 import com.ditchoom.http.Later
+import com.ditchoom.http.NeitherConnected
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Refused
 import com.ditchoom.http.RetryHint
@@ -101,7 +101,7 @@ class PoolTest {
         }
 
     @Test
-    fun aCallMadeAsOneHandledOnTheConnectionsThreadEndsFindsItsConnectionIdle() =
+    fun aCallMadeAsOneReadByABlockEndsFindsItsConnectionIdle() =
         runTest {
             val giveBack = AtGiveBack()
             val o = Origin(pause = giveBack::pause)
@@ -109,7 +109,7 @@ class PoolTest {
                 async {
                     val ex = o.http.begin(Origin.GET)
                     ex.path("/a")
-                    ex.readEach(PieceDelivery.ConnectionThread { it.position(it.limit()) }).value()
+                    ex.readPieces { it.skip() }.value()
                     o.get("/b").value()
                 }
             runCurrent()
@@ -137,7 +137,7 @@ class PoolTest {
                     o.get("/a").value()
                     val ex = o.http.begin(Origin.GET)
                     ex.path("/b")
-                    ex.readEach { got.append(it.readText(it.remaining())) }
+                    ex.readPieces { got.append(it.readString()) }
                 }
             runCurrent()
             val first = o.open()
@@ -660,6 +660,7 @@ class PoolTest {
                         when (why) {
                             is NotProcessed -> "not processed"
                             is Later -> "busy, ${why.hint}"
+                            is NeitherConnected -> "offline: $why"
                         }
                     is Unavailable -> "offline: $why"
                     is HttpRejected -> "refused: $why"

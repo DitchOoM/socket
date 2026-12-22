@@ -138,7 +138,8 @@
 
 /* Send record, one per datagram (QN_SEND_RECORD bytes): int32 length; the traffic byte (int32 at QN_SEND_TOS: DSCP above, ECN in the
  * low two bits; 0 = the socket's own); the target's address record at QN_SEND_TARGET (family 0 = the connected peer); the interface it
- * leaves by (int32 at QN_SEND_VIA, 0 = the system chooses); the source's address record at QN_SEND_SOURCE: the local address it leaves
+ * leaves by (int32 at QN_SEND_VIA, 0 = the system chooses; a target whose scope is another interface is the caller's to refuse: Linux
+ * answers QN_EINVAL, Darwin sends it out of one of the two); the source's address record at QN_SEND_SOURCE: the local address it leaves
  * from (family 0 or the wildcard = the kernel chooses); and at QN_SEND_ASKS an int32: the hop limit in the low 16 bits (0 = the
  * socket's own), above QN_ASK_FRAGMENT_SHIFT whether a router may cut it (QN_FRAGMENT_*, 0 = the socket's own). */
 #define QN_SEND_RECORD 72

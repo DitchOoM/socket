@@ -111,10 +111,12 @@ abstract class WholeResponseSuite {
         val isWhole = at == response.bytes.size
         feed(request, response.bytes, 0, at, chunk)
         if (isWhole) whole(call, FIRST, where) else partial(call, FIRST, where)
+        var livesOn = false
         if (cut is LocalCancel) {
             call.cancel()
-            // What the server had already sent still arrives, when the connection lives on.
-            if (request.isOpen) feed(request, response.bytes, at, response.bytes.size, chunk)
+            // What the server had already sent still arrives, when the connection lives on: it may then be used again.
+            livesOn = request.isOpen
+            if (livesOn) feed(request, response.bytes, at, response.bytes.size, chunk)
         } else {
             request.cut(cut)
         }
@@ -138,7 +140,11 @@ abstract class WholeResponseSuite {
         }
         val next = rig.call(number + 1, taking) { }
         val after = only(rig, number + 1, "$where, the next call")
-        if (cut.endsConnection(isWhole)) assertNotSame(request.connection, after.connection, "$where: the connection was cut, and reused")
+        if (cut.endsConnection(isWhole) &&
+            !livesOn
+        ) {
+            assertNotSame(request.connection, after.connection, "$where: the connection was cut, and reused")
+        }
         after.send(after.response(framing, NEXT).bytes)
         whole(next, NEXT, "$where, the next call")
         rig.assertNothingHeld()
