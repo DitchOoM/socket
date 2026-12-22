@@ -18,6 +18,7 @@ import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.loop.Endpoint
 import com.ditchoom.quic.quiche.core.loop.OwnBatch
 import com.ditchoom.quic.quiche.core.loop.Readiness
+import com.ditchoom.quic.quiche.core.loop.ReceiveRest
 import com.ditchoom.quic.quiche.core.loop.Route
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
 import com.ditchoom.quic.quiche.core.observe.ServerCounts
@@ -47,6 +48,8 @@ import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
+import com.ditchoom.quic.quiche.core.udp.SocketErrors
+import com.ditchoom.quic.quiche.core.udp.SocketPeers
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.sansio.PassCounter
 import com.ditchoom.sansio.SystemEntropy
@@ -108,6 +111,9 @@ internal class BoundedIo(
     /** Datagrams the socket holds that the server has not read. */
     val unread: Int get() = waiting.size
 
+    /** While set, a read fails with it, after what it took. */
+    var failsWith: ReceiveBatchResult.Failed? = null
+
     override fun receive(into: ReceiveBatch): ReceiveBatchResult {
         onRead()
         var got = 0
@@ -121,7 +127,7 @@ internal class BoundedIo(
             into.received(buffer, arrival.bytes.size, arrival.from, ArrivedOn.Unreported)
             got++
         }
-        return if (got > 0) ReceiveBatchResult.Got else ReceiveBatchResult.Nothing
+        return failsWith ?: if (got > 0) ReceiveBatchResult.Got else ReceiveBatchResult.Nothing
     }
 
     override fun probe(): SocketProbe = SocketProbe.Open
@@ -182,6 +188,7 @@ internal class ServerRig(
             RecordingWork(),
             loop.counts,
             loop.callerCounts,
+            SocketErrors(SocketPeers.Many),
         )
     private val local = sockAddr()
     private val parts =
@@ -251,7 +258,11 @@ internal class ServerRig(
             SocketRefs(notPolledRef(), notPolledRef()),
             io,
             socket,
-            Route.Demux(demux, OwnBatch(SendBatch(nativeBytes(64 * 1500), BatchLimits(64, 1500)))),
+            Route.Demux(
+                demux,
+                OwnBatch(SendBatch(nativeBytes(64 * 1500), BatchLimits(64, 1500))),
+                ReceiveRest(loop.port, counts::receiveRests),
+            ),
             Runnable { },
             Readiness.EveryPass,
         )

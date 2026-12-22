@@ -9,6 +9,7 @@ import com.ditchoom.quic.quiche.NativeTestFiles
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.SimDraws
 import com.ditchoom.quic.quiche.core.udp.PinHandle
+import com.ditchoom.quic.quiche.tape.TapeBook
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.udp.SocketAddressCodec
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -18,7 +19,7 @@ import kotlin.native.concurrent.Worker
 
 // The platform calls the shared core suites (src/coreTest) make, on Kotlin/Native.
 
-internal fun platformQuicheApi(): QuicheApi = CinteropQuicheApi
+internal fun platformQuicheApi(): QuicheApi = TapeBook.api(CinteropQuicheApi)
 
 internal fun platformTlsConfig(): QuicTlsConfig = nativeCoreTls()
 

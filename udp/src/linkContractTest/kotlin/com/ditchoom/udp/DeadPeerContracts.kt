@@ -173,3 +173,49 @@ internal abstract class EarlyRefusalContract {
         }
     }
 }
+
+/** A machine that writes one byte to each of [targets] once, and records whom it was told the network refused and how many links it lost. */
+internal class SendsOnceTo(
+    private val targets: List<PeerKey>,
+) : DatagramMachine {
+    private var written = 0
+
+    val refused = ArrayList<PeerKey>()
+
+    var linksLost = 0
+        private set
+
+    override fun onDatagram(
+        d: Arrived,
+        now: Nanos,
+    ) = Unit
+
+    override fun onPeerRefused(
+        peer: PeerKey,
+        on: PeerKey,
+        why: DatagramRefusal.PeerRefusal,
+        now: Nanos,
+    ) {
+        refused += peer
+    }
+
+    override fun onLinkLost(
+        on: PeerKey,
+        why: DatagramRefusal.LinkRefusal,
+        now: Nanos,
+    ) {
+        linksLost++
+    }
+
+    override fun onFlush(
+        out: DatagramOutlet,
+        now: Nanos,
+    ): DatagramWake {
+        while (written < targets.size) {
+            out.buffer(PeerKey.Unknown).writeByte(1)
+            if (out.cut(targets[written]) == com.ditchoom.sansio.Put.Full) return DatagramWake.at(now)
+            written++
+        }
+        return DatagramWake.Idle
+    }
+}
