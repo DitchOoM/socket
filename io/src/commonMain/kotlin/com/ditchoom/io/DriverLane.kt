@@ -593,9 +593,16 @@ internal class DriverLane(
             bothFinished(now)
         } else {
             inFlight.clear()
-            // The staging just written is empty now; with nothing waiting to go out, both are given back until there is.
-            spare.free()
-            if (!fill.pending() && batch.isEmpty()) fill.free()
+            // The staging just written is empty now. With nothing waiting to go out, one is kept (it is reused by the next
+            // message with no allocation) and the other given back; the second is taken again only when a flush overlaps a write.
+            if (!fill.pending() && batch.isEmpty()) {
+                if (!fill.isHeld) {
+                    val kept = spare
+                    spare = fill
+                    fill = kept
+                }
+                spare.free()
+            }
             freeAll(flightViews)
             linkedInFlight = 0
             flightHandles.closeAll()
@@ -697,6 +704,8 @@ internal class DriverLane(
 
         /** The memory, taken from the factory when first written to and given back by [free]. */
         val buffer: PlatformBuffer get() = held ?: memory.allocate(size).also { held = it }
+
+        val isHeld: Boolean get() = held != null
 
         /** Where the next byte is written; nothing is taken for asking. */
         fun position(): Int = held?.position() ?: 0
