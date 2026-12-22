@@ -1,6 +1,7 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.http.Method
+import com.ditchoom.http.Status
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.api.WithHead
 import com.ditchoom.http.valueText
@@ -11,7 +12,6 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertSame
 
 /** The head HTTP/1.1 keeps for the result types: a failure carries the fields the server sent, a success only when the return type asks. */
 class Http1ResultHeadTest {
@@ -84,6 +84,6 @@ class Http1ResultHeadTest {
             var found = ""
             for (i in 0 until fields.size) if (fields.name(i).text == "x-served-by") found = fields.valueText(i)
             assertEquals("b", found)
-            assertSame(value.head.status, value.head.status)
+            assertEquals(Status.Ok, value.head.status)
         }
 }
