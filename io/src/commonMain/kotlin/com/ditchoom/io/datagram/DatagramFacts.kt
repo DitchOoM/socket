@@ -49,7 +49,7 @@ sealed interface Closing {
 
     /** The link refused a call for the whole socket (or was closed under the host) with [why]: the machine was told it was lost. */
     class Refused(
-        val why: DatagramRefusal,
+        val why: DatagramRefusal.LinkRefusal,
     ) : Closing
 }
 
@@ -140,7 +140,7 @@ class LinkEnded
             get() =
                 when (closing) {
                     Closing.ByHost -> Level.Info
-                    is Closing.Refused -> if (closing.why === DatagramRefusal.Closed) Level.Warning else Level.Problem
+                    is Closing.Refused -> if (closing.why === DatagramRefusal.LinkRefusal.Closed) Level.Warning else Level.Problem
                 }
 
         override fun write(out: FactWriter) {
@@ -202,7 +202,7 @@ internal class PeerRefused
     @InternalIoApi
     constructor(
         val peer: PeerKey,
-        val why: DatagramRefusal,
+        val why: DatagramRefusal.PeerRefusal,
         val again: Boolean,
         override val at: Where.Link,
     ) : Fact(),
@@ -339,15 +339,16 @@ private fun ReceiveBatching.shown(): String =
 /** A refusal as a word: its leaf, and the platform's number where it has no leaf. Never the platform's message text. */
 private fun DatagramRefusal.shown(): String =
     when (this) {
-        DatagramRefusal.WouldBlock -> "WouldBlock"
-        is DatagramRefusal.TooLarge.Over -> "TooLarge(${limit.inWholeBytes} B)"
-        DatagramRefusal.TooLarge.LimitUnknown -> "TooLarge"
-        DatagramRefusal.NoRoute.Network -> "NoRoute.Network"
-        DatagramRefusal.NoRoute.Host -> "NoRoute.Host"
-        DatagramRefusal.PortUnreachable -> "PortUnreachable"
-        DatagramRefusal.NoBuffers -> "NoBuffers"
-        DatagramRefusal.NotPermitted -> "NotPermitted"
-        DatagramRefusal.Closed -> "Closed"
+        DatagramRefusal.NotNow.WouldBlock -> "WouldBlock"
+        is DatagramRefusal.PeerRefusal.TooLarge.Over -> "TooLarge(${limit.inWholeBytes} B)"
+        DatagramRefusal.PeerRefusal.TooLarge.LimitUnknown -> "TooLarge"
+        DatagramRefusal.LinkRefusal.NetworkGone -> "NoRoute.Network"
+        DatagramRefusal.PeerRefusal.Unreachable.Host -> "NoRoute.Host"
+        DatagramRefusal.PeerRefusal.Unreachable.Port -> "PortUnreachable"
+        DatagramRefusal.NotNow.NoBuffers -> "NoBuffers"
+        DatagramRefusal.PeerRefusal.NotPermitted -> "NotPermitted"
+        DatagramRefusal.PeerRefusal.NoSuchEnd -> "NoSuchEnd"
+        DatagramRefusal.LinkRefusal.Closed -> "Closed"
         DatagramRefusal.Address.InUse -> "Address.InUse"
         DatagramRefusal.Address.Unavailable -> "Address.Unavailable"
         DatagramRefusal.Address.FamilyUnsupported -> "Address.FamilyUnsupported"
@@ -355,14 +356,14 @@ private fun DatagramRefusal.shown(): String =
         is DatagramRefusal.Pin.Refused -> "Pin.Refused(${cause.shown()})"
         DatagramRefusal.Descriptors.Process -> "Descriptors.Process"
         DatagramRefusal.Descriptors.System -> "Descriptors.System"
-        is DatagramRefusal.CallRefused -> "CallRefused($call)"
-        DatagramRefusal.Unsupported -> "Unsupported"
-        DatagramRefusal.Invalid -> "Invalid"
-        DatagramRefusal.OutOfMemory -> "OutOfMemory"
-        DatagramRefusal.Io -> "Io"
+        is DatagramRefusal.LinkRefusal.Broken.CallRefused -> "CallRefused($call)"
+        DatagramRefusal.LinkRefusal.Broken.Unsupported -> "Unsupported"
+        DatagramRefusal.LinkRefusal.Broken.Invalid -> "Invalid"
+        DatagramRefusal.LinkRefusal.Broken.OutOfMemory -> "OutOfMemory"
+        DatagramRefusal.LinkRefusal.Broken.Io -> "Io"
         DatagramRefusal.IoUringUnavailable -> "IoUringUnavailable"
-        is DatagramRefusal.Os -> "Os($errno)"
-        is DatagramRefusal.Platform -> "Platform($domain, $code)"
+        is DatagramRefusal.LinkRefusal.Broken.Os -> "Os($errno)"
+        is DatagramRefusal.LinkRefusal.Broken.Platform -> "Platform($domain, $code)"
     }
 
 /** An address as the TCP layer shows a resolved one: the IP, then the port (an IPv6 one in brackets). */

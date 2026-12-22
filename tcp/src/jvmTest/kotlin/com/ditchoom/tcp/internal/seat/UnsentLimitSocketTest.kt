@@ -234,9 +234,13 @@ class UnsentLimitSocketTest {
             }
         }
 
-    /** The fast reader's throughput with the limit and without it, interleaved rounds, printed as evidence; the limit must have grown past its floor. */
+    /**
+     * The fast reader's throughput with the limit and without it, interleaved rounds, printed as evidence and never asserted: how far a
+     * real loop's lateness raises the limit, and how fast bytes move, depend on the machine, so only the delivery of every byte is
+     * asserted. That the limit rises for a fast reader and a late loop is `UnsentLimitDrivenTest`, on a forced kernel and clock.
+     */
     @Test
-    fun aFastReaderMovesAsManyBytesWithTheLimitAsWithout_evidenceNotAThreshold() =
+    fun aFastReaderMovesEveryByteWithTheLimit_throughputIsEvidenceNotAThreshold() =
         runBlocking<Unit> {
             val total = 256L * 1024 * 1024
             val limitedRates = ArrayList<Double>()
@@ -268,7 +272,6 @@ class UnsentLimitSocketTest {
             fun summary(r: List<Double>) = "median %.0f MB/s, range %.0f-%.0f".format(r.sorted()[r.size / 2], r.min(), r.max())
             println("EVIDENCE fast reader, limited:   ${summary(limitedRates)}; the limit reached $grown B")
             println("EVIDENCE fast reader, unlimited: ${summary(unlimitedRates)}")
-            assertTrue(grown > UnsentRule.FLOOR, "a fast reader raised the limit above its floor: $grown")
         }
 
     @Test

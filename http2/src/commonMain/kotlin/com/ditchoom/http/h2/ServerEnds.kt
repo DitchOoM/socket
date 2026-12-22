@@ -183,6 +183,7 @@ internal fun H2Server.freeSlot(): ServerSlot {
 
 // The live stream [id]: a retired place (its stream is over, its handler is not) answers nothing.
 internal fun H2Server.find(id: Int): ServerSlot {
+    if (id == 0) return NoServerSlot // a free place has the id 0, and stream 0 is the connection
     for (slot in slots) if (slot.id == id && slot.retired == Owed.No) return slot
     return NoServerSlot
 }

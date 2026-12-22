@@ -11,6 +11,11 @@ import com.ditchoom.io.InternalIoApi
  * (the one memory block the link fills), and what a pass learned about each datagram. The caller passes it to
  * [DatagramLink.receive], then reads each filled slot: [peer], [arrivedOn], [mark], [length], and the bytes as [view].
  *
+ * Addresses are kept as the bits a link gave ([fromFamily], [fromPort], [fromHi], [fromLo], [fromScope] and the same for the end it
+ * arrived on and the group): a pass makes no object for them, whatever the number of peers. [peer], [arrivedOn] and [group] make a
+ * [PeerKey] of them through a cache of [cachedPeers] keys, for the reader that keeps one (the machine layer, with a limited number of
+ * peers); a reader with an unbounded number of peers reads the bits and never asks.
+ *
  * [view] is one buffer, the block itself, windowed on the slot: its position is the datagram's first byte and its limit
  * the byte after its last, so a datagram costs no object. The window is valid until the next [view] or [release]; the
  * bytes are valid until the next pass. A reader that keeps a datagram copies it. One thread uses an inbox at a time.
@@ -20,6 +25,7 @@ class DatagramInbox(
     factory: BufferFactory,
     override val capacity: Int,
     override val slotBytes: Int,
+    cachedPeers: Int = DEFAULT_CACHED_PEERS,
 ) : ReceiveRecords {
     init {
         require(capacity >= 1) { "an inbox has at least one slot: $capacity" }
@@ -37,13 +43,15 @@ class DatagramInbox(
         truncatedCount++
     }
 
-    private val peers = Array(capacity) { PeerKey.Unknown }
-    private val arrivals = Array(capacity) { PeerKey.Unknown }
+    private val keys = PeerKeys(cachedPeers)
+    private val senders = AddressBits(capacity)
+    private val arrivals = AddressBits(capacity)
+    private val groups = AddressBits(capacity)
     private val marks = Array(capacity) { Ecn.Unknown }
 
     // The two value types are kept as the numbers they hold: an array of them would box each one stored.
-    private val stamps = LongArray(capacity) { ABSENT }
-    private val hops = IntArray(capacity) { ABSENT.toInt() }
+    private val vias = IntArray(capacity)
+    private val hops = IntArray(capacity) { ABSENT }
     private val offsets = IntArray(capacity)
     private val lengths = IntArray(capacity)
 
@@ -51,11 +59,6 @@ class DatagramInbox(
         index: Int,
         offset: Int,
         length: Int,
-        peer: PeerKey,
-        arrivedOn: PeerKey,
-        mark: Ecn,
-        arrival: KernelArrival,
-        hopLimit: HopLimit,
     ) {
         check(index in 0 until capacity) { "slot $index is not one of $capacity" }
         check(length in 0..slotBytes && offset >= 0 && offset + length <= memory.capacity) {
@@ -63,22 +66,85 @@ class DatagramInbox(
         }
         offsets[index] = offset
         lengths[index] = length
-        peers[index] = peer
-        arrivals[index] = arrivedOn
-        marks[index] = mark
-        stamps[index] = arrival.fold(stamped = { it }, absent = { ABSENT })
-        hops[index] = hopLimit.fold(known = { it }, unknown = { ABSENT.toInt() })
+        senders.clear(index)
+        arrivals.clear(index)
+        groups.clear(index)
+        marks[index] = Ecn.Unknown
+        vias[index] = Via.UNKNOWN_RAW
+        hops[index] = ABSENT
     }
 
-    /** Where slot [index]'s datagram came from. */
-    fun peer(index: Int): PeerKey = peers[index]
+    override fun from(
+        index: Int,
+        family: PeerFamily,
+        port: Int,
+        hi: Long,
+        lo: Long,
+        scope: Int,
+    ) = senders.set(index, family, port, hi, lo, scope)
+
+    override fun arrivedOn(
+        index: Int,
+        family: PeerFamily,
+        port: Int,
+        hi: Long,
+        lo: Long,
+        scope: Int,
+    ) = arrivals.set(index, family, port, hi, lo, scope)
+
+    override fun group(
+        index: Int,
+        family: PeerFamily,
+        port: Int,
+        hi: Long,
+        lo: Long,
+        scope: Int,
+    ) = groups.set(index, family, port, hi, lo, scope)
+
+    override fun via(
+        index: Int,
+        via: Via,
+    ) {
+        vias[index] = via.raw
+    }
+
+    override fun mark(
+        index: Int,
+        mark: Ecn,
+    ) {
+        marks[index] = mark
+    }
+
+    override fun hopLimit(
+        index: Int,
+        hops: HopLimit,
+    ) {
+        this.hops[index] = hops.fold(known = { it }, unknown = { ABSENT })
+    }
+
+    /** The family of slot [index]'s sender. */
+    fun fromFamily(index: Int): PeerFamily = senders.family(index)
+
+    fun fromPort(index: Int): Int = senders.port(index)
+
+    fun fromHi(index: Int): Long = senders.hi(index)
+
+    fun fromLo(index: Int): Long = senders.lo(index)
+
+    fun fromScope(index: Int): Int = senders.scope(index)
+
+    /** Where slot [index]'s datagram came from, as a key: made on a miss of the cache, never per datagram of a peer already seen. */
+    fun peer(index: Int): PeerKey = senders.key(index, keys)
 
     /** The local end slot [index]'s datagram arrived on, or [PeerKey.Unknown] where the link did not tell. */
-    fun arrivedOn(index: Int): PeerKey = arrivals[index]
+    fun arrivedOn(index: Int): PeerKey = arrivals.key(index, keys)
+
+    /** The multicast group slot [index]'s datagram was sent to, or [PeerKey.Unknown] for a unicast datagram or a link that does not tell. */
+    fun group(index: Int): PeerKey = groups.key(index, keys)
+
+    fun via(index: Int): Via = Via.fromRaw(vias[index])
 
     fun mark(index: Int): Ecn = marks[index]
-
-    fun arrival(index: Int): KernelArrival = if (stamps[index] == ABSENT) KernelArrival.Absent else KernelArrival.of(stamps[index])
 
     fun hopLimit(index: Int): HopLimit = if (hops[index] < 0) HopLimit.Unknown else HopLimit.of(hops[index])
 
@@ -105,6 +171,50 @@ class DatagramInbox(
     fun free() = memory.freeNativeMemory()
 
     private companion object {
-        const val ABSENT = -1L
+        const val ABSENT = -1
+        const val DEFAULT_CACHED_PEERS = 256
     }
+}
+
+/** One address per slot, kept as primitives. */
+private class AddressBits(
+    capacity: Int,
+) {
+    private val families = Array(capacity) { PeerFamily.Unknown }
+    private val ports = IntArray(capacity)
+    private val his = LongArray(capacity)
+    private val los = LongArray(capacity)
+    private val scopes = IntArray(capacity)
+
+    fun set(
+        index: Int,
+        family: PeerFamily,
+        port: Int,
+        hi: Long,
+        lo: Long,
+        scope: Int,
+    ) {
+        families[index] = family
+        ports[index] = port
+        his[index] = hi
+        los[index] = lo
+        scopes[index] = scope
+    }
+
+    fun clear(index: Int) = set(index, PeerFamily.Unknown, 0, 0L, 0L, 0)
+
+    fun family(index: Int): PeerFamily = families[index]
+
+    fun port(index: Int): Int = ports[index]
+
+    fun hi(index: Int): Long = his[index]
+
+    fun lo(index: Int): Long = los[index]
+
+    fun scope(index: Int): Int = scopes[index]
+
+    fun key(
+        index: Int,
+        keys: PeerKeys,
+    ): PeerKey = keys.of(families[index], ports[index], his[index], los[index], scopes[index])
 }

@@ -20,6 +20,7 @@ import com.ditchoom.sansio.LinkEnded
 import com.ditchoom.sansio.LinkOpened
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Observed
+import com.ditchoom.sansio.OfflinePassEnded
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Put
@@ -212,8 +213,9 @@ private fun compareAnswers(
     replay: List<Recorded<Observed>>,
     problems: MutableList<String>,
 ) {
-    val was = original.filter { it.fact is ReplayAnswer }.map { it.fact.withoutPlace() }
-    val now = replay.filter { it.fact is ReplayAnswer }.map { it.fact.withoutPlace() }
+    // Its session runs offline passes by itself, where the replay kit's runs the recorded ones: how many there were is not compared.
+    val was = original.filter { it.fact is ReplayAnswer && it.fact !is OfflinePassEnded }.map { it.fact.withoutPlace() }
+    val now = replay.filter { it.fact is ReplayAnswer && it.fact !is OfflinePassEnded }.map { it.fact.withoutPlace() }
     if (was.size != now.size) problems += "the machine answered ${now.size} times, the recording has ${was.size}"
     for (k in 0 until minOf(was.size, now.size)) {
         if (was[k] != now[k]) {

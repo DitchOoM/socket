@@ -67,7 +67,7 @@ class DatagramOutbox(
 
     override fun source(index: Int): PeerKey = sources[slot(index)]
 
-    override fun mark(index: Int): Ecn = marks[slot(index)]
+    override fun options(index: Int): SendOptions = SendOptions.Plain.mark(marks[slot(index)].toSendMark())
 
     override fun settle(
         index: Int,

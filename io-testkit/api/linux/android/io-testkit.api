@@ -292,6 +292,7 @@ public final class com/ditchoom/io/testkit/contract/BidiPair {
 
 public abstract class com/ditchoom/io/testkit/contract/BidiStreamContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt ()V
 	public final fun afterTheEndEveryReadSaysSoAgain ()V
 	public final fun closeWriteLetsThePeerReadEverythingThenFinish ()V
 	public final fun closeWriteTwiceIsHarmless ()V
@@ -469,6 +470,7 @@ public final class com/ditchoom/io/testkit/contract/MessagePair {
 
 public abstract class com/ditchoom/io/testkit/contract/MessageStreamContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt ()V
 	public final fun aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt ()V
 	public final fun closeWriteFinishesTheChannelAfterEveryByte ()V
 	public final fun resetOnTheStreamResetsTheChannelWithTheCode ()V
@@ -557,6 +559,7 @@ public final class com/ditchoom/io/testkit/datagram/ImpairedLink : com/ditchoom/
 	public fun forget (Lcom/ditchoom/io/datagram/PeerKey;)V
 	public fun getCapability ()Lcom/ditchoom/io/datagram/LinkCapability;
 	public final fun getImpairment ()Lcom/ditchoom/io/testkit/datagram/Impairment;
+	public fun getInfo ()Lcom/ditchoom/io/datagram/LinkInfo;
 	public final fun getInner ()Lcom/ditchoom/io/testkit/datagram/VirtualDatagramLink;
 	public fun getPathEpoch-kroWggw ()I
 	public fun getRoomWake ()Lcom/ditchoom/io/datagram/RoomWake;
@@ -580,11 +583,20 @@ public final class com/ditchoom/io/testkit/datagram/Impairment$Companion {
 	public final fun getClean ()Lcom/ditchoom/io/testkit/datagram/Impairment;
 }
 
+public final class com/ditchoom/io/testkit/datagram/TooLargeOnTheWay : java/lang/Enum {
+	public static final field BlackHole Lcom/ditchoom/io/testkit/datagram/TooLargeOnTheWay;
+	public static final field Refuse Lcom/ditchoom/io/testkit/datagram/TooLargeOnTheWay;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/testkit/datagram/TooLargeOnTheWay;
+	public static fun values ()[Lcom/ditchoom/io/testkit/datagram/TooLargeOnTheWay;
+}
+
 public final class com/ditchoom/io/testkit/datagram/VirtualDatagramLink : com/ditchoom/io/datagram/DatagramLink {
 	public final fun changeRoute (I)V
 	public fun close ()Lcom/ditchoom/io/datagram/LinkClosed;
 	public fun forget (Lcom/ditchoom/io/datagram/PeerKey;)V
 	public fun getCapability ()Lcom/ditchoom/io/datagram/LinkCapability;
+	public fun getInfo ()Lcom/ditchoom/io/datagram/LinkInfo;
 	public final fun getLocal ()Lcom/ditchoom/io/datagram/PeerKey;
 	public final fun getMtu ()I
 	public fun getPathEpoch-kroWggw ()I
@@ -596,8 +608,8 @@ public final class com/ditchoom/io/testkit/datagram/VirtualDatagramLink : com/di
 	public final fun lowerMtu (I)V
 	public fun maxPayload-3wCwBdA (Lcom/ditchoom/io/datagram/PeerKey;)I
 	public fun receive (Lcom/ditchoom/io/datagram/ReceiveRecords;)Lcom/ditchoom/io/datagram/ReceiveResult;
-	public final fun refusePeer (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramRefusal$PerPeer;)V
-	public static synthetic fun refusePeer$default (Lcom/ditchoom/io/testkit/datagram/VirtualDatagramLink;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramRefusal$PerPeer;ILjava/lang/Object;)V
+	public final fun refusePeer (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramRefusal$PeerRefusal;)V
+	public static synthetic fun refusePeer$default (Lcom/ditchoom/io/testkit/datagram/VirtualDatagramLink;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramRefusal$PeerRefusal;ILjava/lang/Object;)V
 	public fun send (Lcom/ditchoom/io/datagram/SendRecords;)Lcom/ditchoom/io/datagram/SendResult;
 }
 
@@ -611,11 +623,13 @@ public final class com/ditchoom/io/testkit/datagram/VirtualDatagramNet {
 	public final fun getLostCount ()I
 	public final fun getNow-KZdvzcA ()J
 	public final fun getTakenCount ()I
+	public final fun getTooLargeOnTheWay ()Lcom/ditchoom/io/testkit/datagram/TooLargeOnTheWay;
 	public final fun link (Lcom/ditchoom/io/datagram/PeerKey;)Lcom/ditchoom/io/testkit/datagram/VirtualDatagramLink;
 	public final fun nextDelivery-o_BUS9c ()J
 	public final fun rebind (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;)Lcom/ditchoom/io/testkit/datagram/VirtualDatagramNet$Rebound;
 	public final fun setDropRule (Lcom/ditchoom/io/testkit/datagram/VirtualDatagramNet$DropRule;)V
 	public final fun setLatencyNanos (J)V
+	public final fun setTooLargeOnTheWay (Lcom/ditchoom/io/testkit/datagram/TooLargeOnTheWay;)V
 }
 
 public abstract interface class com/ditchoom/io/testkit/datagram/VirtualDatagramNet$DropRule {

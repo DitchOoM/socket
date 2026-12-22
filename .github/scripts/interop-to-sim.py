@@ -14,7 +14,7 @@ at the client, trace_node_right.pcap at the server). The simulator writes no log
 from the two captures: a datagram seen leaving one side and not arriving on the other was dropped; one that arrives with some
 bytes changed was corrupted; the rest were delivered, with the delay the two clocks show. Nothing is guessed from our logs.
 
-What it writes: one `socket-recording v5` SYNTHETIC file (<name>.rec next to the schedule text): the repository's one recording format,
+What it writes: one `socket-recording v6` SYNTHETIC file (<name>.rec next to the schedule text): the repository's one recording format,
 with the datagram fates as `udp` events. The capture reader writes the schedule text of docs/docs/quic/interop-to-sim.md (version 1, one
 line per datagram) as the converter's input, and the Kotlin converter (InteropScheduleToV5Test, run by Gradle) writes the recording: only
 `recordConformance` writes the SYNTHETIC label, so this script never writes a recording itself.

@@ -17,6 +17,7 @@ import com.ditchoom.quic.quiche.core.observe.kind
 import com.ditchoom.quic.quiche.core.observe.threadRole
 import com.ditchoom.quic.quiche.core.observe.traced
 import com.ditchoom.quic.quiche.core.observe.word
+import com.ditchoom.quic.quiche.core.sched.SeatLog
 import com.ditchoom.quic.quiche.core.time.ClockBase
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.monotonicNanos
@@ -42,7 +43,7 @@ internal enum class OpClock {
 internal class OpLog(
     val trail: OpTrail,
     private val clock: LoopClock,
-) {
+) : SeatLog {
     private val time =
         when (clock.base()) {
             is ClockBase.Libquiche -> OpClock.Platform
@@ -122,6 +123,22 @@ internal class OpLog(
         on: StreamSide,
         nanos: Long,
     ) = trail.put(trail.claim(), now(), FlightKind.HandlerHeld, mark, on.ordinal, stream, nanos)
+
+    override fun newOp(): Int = trail.id().value
+
+    override fun moved(
+        op: Int,
+        stream: Long,
+        to: StreamSide,
+        why: MoveWhy,
+    ) = handlerMoved(OpId(op).of(OpKind.Handler), stream, to, why)
+
+    override fun held(
+        op: Int,
+        stream: Long,
+        on: StreamSide,
+        nanos: Long,
+    ) = handlerHeld(OpId(op).of(OpKind.Handler), stream, on, nanos)
 
     /** The handler [mark] of [stream] moved [to] its loop or its workers, for [why]. */
     fun handlerMoved(

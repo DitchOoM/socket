@@ -2,7 +2,7 @@ package com.ditchoom.io
 
 /**
  * Marks the new io contracts as experimental and opt-in: the file contract (`com.ditchoom:file`) and the byte verbs added with
- * it (`copy`, [OsCode]), the per-datagram facts (`Ecn`, `HopLimit`, `PayloadLimit`, `KernelArrival`), and the message types
+ * it (`copy`, [OsCode]), the per-datagram facts (`Ecn`, `HopLimit`, `PayloadLimit`), and the message types
  * coming in alpha10. They are new, no platform engine has proved them yet, and one may change in any release.
  *
  * The marker is dropped from a declaration once every platform engine passes its contract kit and a release has shipped it.

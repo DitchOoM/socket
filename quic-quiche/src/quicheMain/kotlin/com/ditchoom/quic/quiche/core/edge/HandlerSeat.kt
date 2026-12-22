@@ -184,10 +184,7 @@ internal class HandlerSeat(
         stream: Long,
         placed: WorkersLane.Made,
         start: StreamSide,
-    ): StreamSeat {
-        val report = TrailReport(ops, stream)
-        return StreamSeat(dispatcher(), placed.lane, start, StreamSteer(loop.load, placed.crowd, start, report), report)
-    }
+    ): StreamSeat = StreamSeat(dispatcher(), placed.lane, start, StreamSteer(loop.load, placed.crowd, start), ops, stream)
 
     /**
      * The loop, once the connection is to be offered: the connection gets its lane, and [offered] runs on it, as a step of

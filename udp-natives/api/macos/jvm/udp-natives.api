@@ -17,6 +17,7 @@ public final class com/ditchoom/udp/natives/JniQnet {
 	public static final fun pollerWait (JIJ)I
 	public static final fun pollerWake (J)I
 	public static final fun specLayout ()I
+	public static final fun strerror (IJI)I
 	public static final fun udpCapabilities (I)I
 	public static final fun udpError (I)I
 	public static final fun udpOpenSocket (J)I
@@ -49,6 +50,7 @@ public abstract interface class com/ditchoom/udp/natives/QnetCalls {
 	public abstract fun pollerWait (JIJ)I
 	public abstract fun pollerWake (J)I
 	public abstract fun specLayout ()I
+	public abstract fun strerror (IJI)I
 	public abstract fun udpCapabilities (I)I
 	public abstract fun udpError (I)I
 	public abstract fun udpOpenSocket (J)I
