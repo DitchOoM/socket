@@ -119,6 +119,9 @@ public class Exchange internal constructor(
     /** 1 once the caller left an attempt (a throw, a cancel): its lane may still read the request, so this is not pooled again. */
     private var abandoned = 0
 
+    /** Whether the current call put an attempt on a connection: before that, [reception] still holds an earlier call's end. */
+    private var placedAttempt = false
+
     /** 1 while an interceptor runs the attempt. */
     private val running = AtomicInt(0)
 
@@ -131,6 +134,7 @@ public class Exchange internal constructor(
         this.route = route
         this.id = CallId(id)
         replay = route.replay
+        placedAttempt = false
         target.setLength(0)
         queries = 0
         fields.clear()
@@ -272,11 +276,11 @@ public class Exchange internal constructor(
 
     /** The status the last attempt was answered with, 0 when it was not. Read before [take]. */
     @PublishedApi
-    internal fun answeredStatus(): Int = if (reception.outcome == Reception.O_ANSWERED) reception.status else 0
+    internal fun answeredStatus(): Int = if (placedAttempt && reception.outcome == Reception.O_ANSWERED) reception.status else 0
 
     /** Whether the last attempt's request went out, so that the server may have acted on it. Read before [take]. */
     @PublishedApi
-    internal fun requestLeft(): Boolean = reception.outcome == Reception.O_ENDED || reception.outcome == Reception.O_ANSWERED
+    internal fun requestLeft(): Boolean = placedAttempt && reception.outcome == Reception.O_ENDED || reception.outcome == Reception.O_ANSWERED
 
     /** The first attempt sent without waiting: false when there is nothing to wait for yet. */
     @PublishedApi
@@ -469,6 +473,7 @@ public class Exchange internal constructor(
         val c = conn
         if (c !is Conn) return false
         if (!reception.isReusable) reception = freshReception()
+        placedAttempt = true
         val turn = reception.begin(id.raw, c, lease, handler, onLane)
         if (c.line.place(reception, turn, lease)) return true
         reception.notPlaced()

@@ -110,6 +110,7 @@ class GeneratedResultTest {
             assertEquals(Status(418), other.status)
             val failed = api.item(99)
             assertIs<HttpResult.ServerError.InternalServerError>(failed)
+            Unit
         }
 
     @Test
@@ -135,6 +136,7 @@ class GeneratedResultTest {
             assertIs<HttpResult.ServerError.ServiceUnavailable>(api.itemOr(12))
             assertIs<HttpResult.ClientError.TooManyRequests>(api.itemOr(11))
             assertIs<HttpResult.Success<Item>>(api.itemOr(7))
+            Unit
         }
 
     @Test
