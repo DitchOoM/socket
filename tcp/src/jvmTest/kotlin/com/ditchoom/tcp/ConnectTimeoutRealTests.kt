@@ -18,8 +18,9 @@ import kotlin.time.Duration.Companion.seconds
  * outside network decides the outcome. The shape (what the outcome is) is `ConnectShapeTests` in virtual time; this shows the
  * real selector loop ends a dial that nothing answers at its limit, as exactly `Unreachable(Timeout.Connect)`.
  *
- * Silent by construction, per kernel: macOS drops the SYN sent to a loopback port that is bound and never listens; Linux and Windows
- * answer that with a reset, so there a listener whose accept queue is full (queue of one, filled) drops it.
+ * Silent by construction, per kernel: macOS drops the SYN sent to a loopback port that is bound and never listens; Linux
+ * answers that with a reset, so there a listener whose accept queue is full (queue of one, filled) drops it. Windows refuses both, so
+ * the test does not run there.
  */
 class ConnectTimeoutRealTests {
     @Test
@@ -27,9 +28,12 @@ class ConnectTimeoutRealTests {
         runTestNoTimeSkipping(timeout = 30.seconds) {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             val os = System.getProperty("os.name").orEmpty()
-            // Linux answers a SYN to a bound port with a reset, and Windows does too (seen: a dial to a bound, unlistening port is refused at
-            // once), so on both a listener whose accept queue is full is the silent destination.
-            val fullQueue = os.startsWith("Linux") || os.startsWith("Windows")
+            // Windows has no silent loopback destination: a dial to a bound, unlistening port is refused at once, and so is a dial to a
+            // listener whose accept queue is full ("Connection refused: getsockopt", measured on a GitHub Windows runner, 2026-12-22). Only a
+            // destination off this machine would stay silent, and no outside network may decide this test. The timeout's shape is
+            // `ConnectShapeTests` in virtual time, which runs everywhere.
+            if (os.startsWith("Windows")) return@runTestNoTimeSkipping
+            val fullQueue = os.startsWith("Linux")
             val fillers = ArrayList<java.net.Socket>()
             val silent: AutoCloseable
             val port: Int
