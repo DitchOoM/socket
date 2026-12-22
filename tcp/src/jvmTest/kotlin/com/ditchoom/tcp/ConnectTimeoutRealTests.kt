@@ -25,14 +25,14 @@ import kotlin.time.Duration.Companion.seconds
 class ConnectTimeoutRealTests {
     @Test
     fun aDialNothingAnswersEndsAtItsConnectTimeoutAsATimeout() =
-        runTestNoTimeSkipping(timeout = 30.seconds) {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+        runTestNoTimeSkipping(timeout = 30.seconds) body@{
+            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@body
             val os = System.getProperty("os.name").orEmpty()
             // Windows has no silent loopback destination: a dial to a bound, unlistening port is refused at once, and so is a dial to a
             // listener whose accept queue is full ("Connection refused: getsockopt", measured on a GitHub Windows runner, 2026-12-22). Only a
             // destination off this machine would stay silent, and no outside network may decide this test. The timeout's shape is
             // `ConnectShapeTests` in virtual time, which runs everywhere.
-            if (os.startsWith("Windows")) return@runTestNoTimeSkipping
+            if (os.startsWith("Windows")) return@body
             val fullQueue = os.startsWith("Linux")
             val fillers = ArrayList<java.net.Socket>()
             val silent: AutoCloseable

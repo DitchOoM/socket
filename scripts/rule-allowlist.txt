@@ -571,7 +571,7 @@ tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeGatherSink.kt|Z:nullable|2|burn-down:
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeIdentity.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeServerTls.kt|Z:nullable|13|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketClient.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
-tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketClient.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
+tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketClient.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketExtensions.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeTcpListener.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeTrust.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
@@ -596,7 +596,7 @@ tcp/src/jsTest/kotlin/com/ditchoom/tcp/WrapNodeErrorTests.kt|RT|8|real integrati
 tcp/src/jvmLeakKitTest/kotlin/com/ditchoom/tcp/WriteOwnershipTests.kt|RT|7|burn-down: convert to virtual time, no real I/O marker; waits via runTestNoTimeSkipping,withTimeout,Dispatchers.IO/Default
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/CloseDrainsOnTheLoopTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/CloseLosesNothingTests.kt|RT|9|real integration or CPU proof: real sockets / OS / foreign peer markers: 29
-tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ConnectTimeoutRealTests.kt|RT|2|real integration or CPU proof: a real OS connect timeout against a full accept backlog; the kernel decides, not a clock we could inject
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ConnectTimeoutRealTests.kt|RT|1|real integration or CPU proof: a real OS connect timeout against a full accept backlog; the kernel decides, not a clock we could inject
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|RT|4|real integration or CPU proof: real sockets / OS / foreign peer markers: 11
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/JvmTlsChainRejectionTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 13
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/JvmTlsWriteTests.kt|RT|4|real integration or CPU proof: real sockets / OS / foreign peer markers: 5
