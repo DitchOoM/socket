@@ -92,9 +92,9 @@ class CoreDialCheckTests {
             serving { listener ->
                 val asked = MutableStateFlow(emptyList<IpAddress>())
                 val config =
-                    checking { to ->
-                        asked.update { it + to.ip }
-                        if (to.ip == loopback) DialAnswer.Allow else DialAnswer.Refuse(DialRefusal.Stated("no"))
+                    checking { dial ->
+                        asked.update { it + dial.address.ip }
+                        if (dial.address.ip == loopback) DialAnswer.Allow else DialAnswer.Refuse(DialRefusal.Stated("no"))
                     }.withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(refused, loopback)) })
                 val answer = connectQuicOnCore(Dial("dial-check.invalid", listener.port), options, config, 30.seconds)
                 val connected = assertIs<QuicConnect.Connected<QuicConnection>>(answer)

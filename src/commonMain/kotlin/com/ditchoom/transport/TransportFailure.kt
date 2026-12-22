@@ -33,7 +33,7 @@ import kotlin.time.Duration
  *             NoLocalPort, LinkLost, NotAllowed, Unclassified
  * ├── Listen    AddressInUse, AddressNotLocal, PermissionDenied
  * ├── UnknownHost  NoAddress, ResolveFailed
- * ├── Timeout   Connect, Handshake, Read, Write, StreamOpen
+ * ├── Timeout   Connect, CheckingAddress, Handshake, Read, Write, StreamOpen
  * ├── Resource  OutOfMemory, DescriptorsExhausted (outside a dial)
  * ├── Tls       TlsFault.*, NoApplicationProtocol, CertificateHashPinning, ServerCertificateRejected,
  *               ClientCertificateRejected, IdentityUnusable
@@ -444,6 +444,22 @@ sealed interface TransportFailure : FailureFacts {
             override val localStall: LocalStall,
         ) : Timeout {
             override val description: String get() = "Connection to $dialed timed out after $deadline"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Time
+            override val retry: Retry get() = Retry.Transient
+        }
+
+        /**
+         * The config's [DialCheck] had not answered about [dialed] after [deadline], so nothing was dialled: the wait was for this app's
+         * own check (or for the lookup that finds the network's NAT64), not for the peer, whose silence is [Connect].
+         */
+        @Value
+        class CheckingAddress(
+            val deadline: Duration,
+            val dialed: Dialed,
+            override val localStall: LocalStall,
+        ) : Timeout {
+            override val description: String get() = "The dial check had not answered about $dialed after $deadline"
             override val state: FailureFacts.State get() = TransportStates.neverOpened
             override val cause: Cause get() = Cause.Time
             override val retry: Retry get() = Retry.Transient

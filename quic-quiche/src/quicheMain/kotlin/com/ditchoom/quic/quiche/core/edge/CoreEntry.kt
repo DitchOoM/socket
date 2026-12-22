@@ -23,7 +23,8 @@ import com.ditchoom.quic.quiche.resolveStreamReadPolicy
 import com.ditchoom.quic.quiche.resolveStreamWritePolicy
 import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.quic.raceEndpoints
-import com.ditchoom.transport.DialCheck
+import com.ditchoom.transport.DialTransport
+import com.ditchoom.transport.Dialling
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.admit
@@ -90,8 +91,8 @@ private suspend fun admitted(
     transport: TransportConfig,
     deadline: ConnectDeadline,
 ) {
-    if (transport.dialCheck === DialCheck.None) return
-    when (boundedOn(deadline.clocks, deadline.remaining()) { transport.admit(endpoint, to) }) {
+    if (transport.dialling is Dialling.Unchecked) return
+    when (boundedOn(deadline.clocks, deadline.remaining()) { transport.admit(endpoint, to, DialTransport.Quic) }) {
         is OnClock.Done -> Unit
         OnClock.Passed ->
             raise(

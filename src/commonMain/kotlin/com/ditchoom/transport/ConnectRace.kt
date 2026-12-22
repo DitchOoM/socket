@@ -169,10 +169,22 @@ internal suspend fun <C, T> firstReachable(
     }
 }
 
-/** The failure a race whose every attempt failed is told as: the last of a dial that was made, or the last refusal when none was. */
-private fun List<Throwable>.told(): Throwable = lastOrNull { !it.isDialRefusal() } ?: last()
+/**
+ * The failure a race whose every attempt failed is told as: the last of a dial that was made; when none was, the last check that did not
+ * answer in time, as another try may do better; else the last refusal.
+ */
+private fun List<Throwable>.told(): Throwable = asReversed().maxBy { it.reached() }
 
-private fun Throwable.isDialRefusal(): Boolean = this is TransportException && failure is TransportFailure.Connect.NotAllowed
+/** How far an attempt that failed got. */
+private enum class Reached { Refused, Unanswered, Dialled }
+
+private fun Throwable.reached(): Reached =
+    when {
+        this !is TransportException -> Reached.Dialled
+        failure is TransportFailure.Connect.NotAllowed -> Reached.Refused
+        failure is TransportFailure.Timeout.CheckingAddress -> Reached.Unanswered
+        else -> Reached.Dialled
+    }
 
 /** What an attempt that threw [e] came to: cancelled when its coroutine was, else lost with the dial's failure. */
 private suspend fun lostOrCancelled(

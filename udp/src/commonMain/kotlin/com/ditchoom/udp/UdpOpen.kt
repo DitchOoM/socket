@@ -33,7 +33,8 @@ import com.ditchoom.sansio.tell
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.DialCheck
+import com.ditchoom.transport.DialTransport
+import com.ditchoom.transport.Dialling
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
@@ -213,7 +214,8 @@ suspend fun <R> bindUdp(
  * `send(payload)` targets the fixed peer. Answers [UdpNotConnected] when the connect was refused.
  *
  * With a [TransportConfig.dialCheck] the name is resolved by [TransportConfig.nameResolution], and its addresses are tried in order, each
- * only when the check allows it; no such name, or no address allowed, is [com.ditchoom.transport.Unreachable].
+ * only when the check allows it; no such name, or no address allowed, is [com.ditchoom.transport.Unreachable]. Only this connect is
+ * asked about: a send of a channel from [bindUdp] names its own peer and is never checked.
  */
 suspend fun ConnectionScope.connectUdp(
     to: Dial.HostPort,
@@ -225,10 +227,9 @@ suspend fun ConnectionScope.connectUdp(
     refusal()?.let { return Outcome.failed(it) }
     val channel =
         try {
-            if (config.dialCheck === DialCheck.None) {
-                UdpSocket.connect(to, from, receiveBufferSize, config.bufferFactory)
-            } else {
-                connectAllowed(to, from, receiveBufferSize, config)
+            when (config.dialling) {
+                Dialling.Unchecked -> UdpSocket.connect(to, from, receiveBufferSize, config.bufferFactory)
+                is Dialling.Checked -> connectAllowed(to, from, receiveBufferSize, config)
             }
         } catch (e: UdpConnectException) {
             return Outcome.failed(UdpNotConnected(e.error))
@@ -254,7 +255,7 @@ private suspend fun connectAllowed(
         close = { it.close() },
     ) { candidate ->
         try {
-            config.admitWithin(candidate, to)
+            config.admitWithin(candidate, to, DialTransport.Datagram)
         } catch (e: TransportException) {
             val refused = e.failure
             if (refused is TransportFailure.Connect.NotAllowed) {

@@ -20,6 +20,7 @@ import com.ditchoom.transport.AttemptResult
 import com.ditchoom.transport.ConnectFailed
 import com.ditchoom.transport.ConnectPhase
 import com.ditchoom.transport.DialAnswer
+import com.ditchoom.transport.DialCandidate
 import com.ditchoom.transport.DialCheck
 import com.ditchoom.transport.DialRefusal
 import com.ditchoom.transport.InternalSocketApi
@@ -58,9 +59,9 @@ class DialCheckTcpTests {
     ) : DialCheck {
         val asked = MutableStateFlow(emptyList<SocketAddress>())
 
-        override fun check(to: SocketAddress): DialAnswer {
-            asked.update { it + to }
-            return if (to.ip == allowed) DialAnswer.Allow else DialAnswer.Refuse(DialRefusal.Stated("only $allowed"))
+        override fun check(dial: DialCandidate): DialAnswer {
+            asked.update { it + dial.address }
+            return if (dial.address.ip == allowed) DialAnswer.Allow else DialAnswer.Refuse(DialRefusal.Stated("only $allowed"))
         }
     }
 

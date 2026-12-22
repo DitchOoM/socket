@@ -29,6 +29,7 @@ import com.ditchoom.tcp.internal.seat.goodbyeLimit
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.DialTarget
+import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketOperation
@@ -566,7 +567,7 @@ internal class NodeTcpConnection internal constructor(
                 verdict = AttemptVerdict::of,
                 close = { it.destroy() },
             ) { endpoint ->
-                config.transport.admitWithin(endpoint.address, to)
+                config.transport.admitWithin(endpoint.address, to, DialTransport.Stream)
                 // servername carries the name for SNI whichever endpoint the bytes go to; an IP literal carries none (RFC 6066 3).
                 val options =
                     Options(

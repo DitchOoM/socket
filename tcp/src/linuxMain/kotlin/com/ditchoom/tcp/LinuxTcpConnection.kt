@@ -40,6 +40,7 @@ import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PeerCertificateRejection
@@ -222,7 +223,7 @@ class LinuxTcpConnection internal constructor(
                             verdict = AttemptVerdict::of,
                             close = { closeSocket(it) },
                         ) { candidate ->
-                            config.transport.admitWithin(candidate, to)
+                            config.transport.admitWithin(candidate, to, DialTransport.Stream)
                             connectCandidate(candidate, Dialed.Endpoint(candidate, to), timeout)
                         }
                     connected = won

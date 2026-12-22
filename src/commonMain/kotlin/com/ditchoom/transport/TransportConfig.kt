@@ -105,9 +105,18 @@ class TransportConfig private constructor(
     /** The interceptors [withInterceptor] added, outermost first; empty by default. */
     @property:ExperimentalSansIoApi
     val interceptors: List<Interceptor>,
-    /** What is asked about every address right before it is dialled ([withDialCheck]); [DialCheck.None] by default. */
-    val dialCheck: DialCheck,
+    /** Whether connects ask [dialCheck], as the engines read it. */
+    @property:InternalSocketApi
+    val dialling: Dialling,
 ) {
+    /** What is asked about every address right before it is dialled ([withDialCheck]); [DialCheck.None] by default. */
+    val dialCheck: DialCheck
+        get() =
+            when (val how = dialling) {
+                Dialling.Unchecked -> DialCheck.None
+                is Dialling.Checked -> how.check
+            }
+
     /** [interceptors] as the chain every dial, stream open, session open and request runs through; [Interceptors.None] when there are none. */
     @InternalSocketApi
     val interceptorChain: Interceptors =
@@ -133,7 +142,7 @@ class TransportConfig private constructor(
         endWork: CoroutineDispatcher = this.endWork,
         sendBudget: SendBudget = this.sendBudget,
         interceptors: List<Interceptor> = this.interceptors,
-        dialCheck: DialCheck = this.dialCheck,
+        dialling: Dialling = this.dialling,
     ): TransportConfig =
         TransportConfig(
             bufferFactory,
@@ -155,7 +164,7 @@ class TransportConfig private constructor(
             endWork,
             sendBudget,
             interceptors,
-            dialCheck,
+            dialling,
         )
 
     fun withBufferFactory(factory: BufferFactory): TransportConfig = with(bufferFactory = factory)
@@ -178,6 +187,12 @@ class TransportConfig private constructor(
      * dialled, IP literals included; a refused one is not dialled, and a connect with no address allowed fails with
      * [TransportFailure.Connect.NotAllowed]. It replaces the check set before.
      *
+     * A slow check fails the connect, and dials nothing: over TCP and `connectUdp` it has one [connectTimeout] for each address, and the
+     * dial then has its own; past it the failure is [TransportFailure.Timeout.CheckingAddress]. Over QUIC it uses up the connect's own time.
+     *
+     * The failure names the address a name came to, inside addresses included: log it, and tell the one who gave the name only that it
+     * is not allowed.
+     *
      * On Apple a TCP connect with a check resolves the name itself and dials the address, so a system proxy or a VPN that is chosen by
      * domain name does not see the name and is bypassed.
      *
@@ -185,7 +200,7 @@ class TransportConfig private constructor(
      * val config = TransportConfig.Default.withDialCheck(DialCheck.PublicAddressesOnly)
      * ```
      */
-    fun withDialCheck(check: DialCheck): TransportConfig = with(dialCheck = check)
+    fun withDialCheck(check: DialCheck): TransportConfig = with(dialling = diallingBy(check))
 
     /**
      * This configuration holding at most [bytes] read and not yet released per connection ([heldBytes]).
@@ -378,7 +393,7 @@ class TransportConfig private constructor(
             endWork == other.endWork &&
             sendBudget == other.sendBudget &&
             interceptors == other.interceptors &&
-            dialCheck == other.dialCheck
+            dialling == other.dialling
 
     /** Whether [other] asks for the same layers of the same destinations, in the same order. */
     private fun sameObserving(other: List<Observation>): Boolean {
@@ -415,7 +430,7 @@ class TransportConfig private constructor(
         h = 31 * h + endWork.hashCode()
         h = 31 * h + sendBudget.hashCode()
         h = 31 * h + interceptors.size
-        return 31 * h + dialCheck.hashCode()
+        return 31 * h + dialling.hashCode()
     }
 
     override fun toString(): String =
@@ -451,7 +466,7 @@ class TransportConfig private constructor(
                 endWork = blockingWork,
                 sendBudget = SendBudget.Default,
                 interceptors = emptyList(),
-                dialCheck = DialCheck.None,
+                dialling = Dialling.Unchecked,
             )
     }
 }

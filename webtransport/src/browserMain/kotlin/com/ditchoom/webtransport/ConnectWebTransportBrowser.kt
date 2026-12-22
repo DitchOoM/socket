@@ -10,7 +10,7 @@ import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.DialCheck
+import com.ditchoom.transport.Dialling
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.OnThrow
@@ -32,14 +32,14 @@ internal expect suspend fun openBrowserSession(
 /**
  * The browser dial: the platform's `WebTransport`, which is its own connection, so the session is what the owner holds. A connect
  * that failed holds nothing. [config] bounds nothing here: the browser decides when its connect gives up. A config with a
- * [DialCheck] dials nothing, because the browser never says which address it is about to dial.
+ * dial check dials nothing, because the browser never says which address it is about to dial.
  */
 private suspend fun ConnectionScope.dialBrowser(
     url: Url.Https,
     options: WebTransportOptions,
     config: TransportConfig,
 ): Outcome<DialedWebTransport> {
-    if (config.dialCheck !== DialCheck.None) return Outcome.failed(WebTransportRejected(WebTransportFailure.DialCheckNotPossible))
+    if (config.dialling is Dialling.Checked) return Outcome.failed(WebTransportRejected(WebTransportFailure.DialCheckNotPossible))
     val session =
         try {
             openBrowserSession(url.toString(), options)

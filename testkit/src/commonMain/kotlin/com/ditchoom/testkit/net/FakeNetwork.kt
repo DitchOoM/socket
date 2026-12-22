@@ -36,7 +36,8 @@ import com.ditchoom.testkit.flight.FailureReplays
 import com.ditchoom.testkit.virtualClocks
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.ConnectPacing
-import com.ditchoom.transport.DialCheck
+import com.ditchoom.transport.DialTransport
+import com.ditchoom.transport.Dialling
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.PlatformDetail
@@ -288,7 +289,7 @@ class FakeNetwork(
     override fun allocateServer(config: TcpConfig): PlatformTcpListener = sockets.allocateServer(config)
 
     /**
-     * One connect from the host named [from] to [to], with the timeout of [config]. A config with a [DialCheck] is asked as a real dial
+     * One connect from the host named [from] to [to], with the timeout of [config]. A config with a dial check is asked as a real dial
      * asks it: about a literal as it is, else about each address its [NameResolution.Via] resolver gives, or about the host's
      * [addressOf] when it has none. Whichever address is allowed, the host reached is the one [to] names.
      */
@@ -298,7 +299,7 @@ class FakeNetwork(
         to: DialTo,
         config: TransportConfig,
     ) {
-        if (config.dialCheck === DialCheck.None) return dialAllowed(client, from, to, config)
+        if (config.dialling is Dialling.Unchecked) return dialAllowed(client, from, to, config)
         val resolution =
             when (val chosen = config.nameResolution) {
                 NameResolution.Platform -> NameResolution.Via(::resolveHere)
@@ -312,7 +313,7 @@ class FakeNetwork(
             verdict = AttemptVerdict::of,
             close = { },
         ) { candidate ->
-            config.admitWithin(candidate, to)
+            config.admitWithin(candidate, to, DialTransport.Stream)
             dialAllowed(client, from, to, config)
         }
     }

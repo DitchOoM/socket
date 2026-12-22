@@ -37,6 +37,7 @@ class TransportFailureContractTest : FailureTreeContract() {
             is TransportFailure.Listen,
             is TransportFailure.UnknownHost,
             is TransportFailure.Timeout.Connect,
+            is TransportFailure.Timeout.CheckingAddress,
             is TransportFailure.Timeout.Handshake,
             is TransportFailure.Tls.NoApplicationProtocol,
             is TransportFailure.Tls.CertificateHashPinning,
@@ -239,6 +240,7 @@ private fun allLeaves(): List<TransportFailure> {
             TransportFailure.UnknownHost.NoAddress(NAME),
             TransportFailure.UnknownHost.ResolveFailed(NAME, ResolveFailure.NoNetwork),
             TransportFailure.Timeout.Connect(1.seconds, DIALED, STALL),
+            TransportFailure.Timeout.CheckingAddress(1.seconds, DIALED, STALL),
             TransportFailure.Timeout.Handshake(STALL),
             TransportFailure.Timeout.Read(1.seconds, STALL),
             TransportFailure.Timeout.Write(1.seconds, STALL),
@@ -314,6 +316,7 @@ private fun leafName(leaf: TransportFailure): String =
         is TransportFailure.UnknownHost.NoAddress -> "NoAddress"
         is TransportFailure.UnknownHost.ResolveFailed -> "ResolveFailed"
         is TransportFailure.Timeout.Connect -> "TimeoutConnect"
+        is TransportFailure.Timeout.CheckingAddress -> "TimeoutCheckingAddress"
         is TransportFailure.Timeout.Handshake -> "TimeoutHandshake"
         is TransportFailure.Timeout.Read -> "TimeoutRead"
         is TransportFailure.Timeout.Write -> "TimeoutWrite"

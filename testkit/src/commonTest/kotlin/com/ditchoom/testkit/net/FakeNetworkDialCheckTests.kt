@@ -65,7 +65,7 @@ class FakeNetworkDialCheckTests {
             val asked = ArrayList<IpAddress>()
             val config =
                 TransportConfig.Default.withDialCheck {
-                    asked += it.ip
+                    asked += it.address.ip
                     DialAnswer.Allow
                 }
             net.connectTcp(Dial("server", 80), config) { }.fold({ }, { error("not connected: $it") })

@@ -74,9 +74,9 @@ class DialCheckUdpTests {
             val checked =
                 config
                     .withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(refused, loopback)) })
-                    .withDialCheck { to ->
-                        asked.update { it + to.ip }
-                        if (to.ip == loopback) DialAnswer.Allow else DialAnswer.Refuse(DialRefusal.Stated("no"))
+                    .withDialCheck { dial ->
+                        asked.update { it + dial.address.ip }
+                        if (dial.address.ip == loopback) DialAnswer.Allow else DialAnswer.Refuse(DialRefusal.Stated("no"))
                     }
             val done =
                 bindUdp(BindTo.loopback(LocalPort.Ephemeral)) {

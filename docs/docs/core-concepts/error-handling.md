@@ -26,7 +26,7 @@ sealed TransportFailure : FailureFacts          — one tree, coarse to fine; th
 │                        NotAllowed (the config's DialCheck refused every address: DialRefusal), Unclassified
 ├── sealed Listen      — AddressInUse(port), AddressNotLocal, PermissionDenied(port): a bind or listen that failed
 ├── sealed UnknownHost — NoAddress, ResolveFailed
-├── sealed Timeout     — Connect, Handshake, Read, Write, StreamOpen
+├── sealed Timeout     — Connect, CheckingAddress (the config's DialCheck did not answer in time), Handshake, Read, Write, StreamOpen
 ├── sealed Resource    — OutOfMemory, DescriptorsExhausted outside a dial
 ├── sealed Tls         — TlsFault.*, NoApplicationProtocol, CertificateHashPinning, ServerCertificateRejected,
 │                        ClientCertificateRejected, IdentityUnusable

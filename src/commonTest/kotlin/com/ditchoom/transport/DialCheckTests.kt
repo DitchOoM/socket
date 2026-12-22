@@ -9,6 +9,8 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpKind
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.untranslated
+import com.ditchoom.io.LocalStall
 import com.ditchoom.outcome.FailureFacts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -31,6 +33,8 @@ import kotlin.time.Duration.Companion.seconds
 class DialCheckTests {
     private val target = Dial("example.test", 443)
 
+    private fun on(address: SocketAddress) = DialCandidate(address, target, DialTransport.Stream)
+
     private fun at(text: String) = SocketAddress(IpAddress(text), Port(443))
 
     private fun TestScope.checking(check: DialCheck): TransportConfig =
@@ -39,7 +43,12 @@ class DialCheckTests {
     private suspend fun TransportConfig.refusalOf(
         address: SocketAddress,
         translations: Translations = Translations.NotLookedFor,
-    ): TransportFailure.Connect.NotAllowed = assertIs(assertFailsWith<TransportException> { asked(address, target, translations) }.failure)
+    ): TransportFailure.Connect.NotAllowed =
+        assertIs(
+            assertFailsWith<TransportException> {
+                asked(dialCheck, on(address), translations)
+            }.failure,
+        )
 
     @Test
     fun aRefusalNamesTheAddressTheTargetAndTheReason() =
@@ -54,14 +63,14 @@ class DialCheckTests {
         }
 
     @Test
-    fun anAllowedAddressIsAskedAboutOnce() =
+    fun aCheckIsToldTheAddressTheTargetAndTheTransportOnce() =
         runTest {
-            val asked = ArrayList<SocketAddress>()
+            val asked = ArrayList<DialCandidate>()
             checking {
                 asked += it
                 DialAnswer.Allow
-            }.asked(at("192.0.2.1"), target, Translations.NotLookedFor)
-            assertEquals(listOf(at("192.0.2.1")), asked)
+            }.admit(at("192.0.2.1"), target, DialTransport.Datagram)
+            assertEquals(listOf(DialCandidate(at("192.0.2.1"), target, DialTransport.Datagram)), asked)
         }
 
     @Test
@@ -86,7 +95,7 @@ class DialCheckTests {
     }
 
     @Test
-    fun aCheckThatOutlastsTheConnectTimeoutIsThatTimeoutAndItsLateAnswerIsDropped() =
+    fun aCheckThatOutlastsTheConnectTimeoutIsToldAsSuchAndItsLateAnswerIsDropped() =
         runTest {
             val worker = StuckWorker()
             var asked = 0
@@ -95,8 +104,10 @@ class DialCheckTests {
                     asked++
                     DialAnswer.Allow
                 }
-            val failure = assertFailsWith<TransportException> { config.admitWithin(at("192.0.2.1"), target) }.failure
-            assertEquals(5.seconds, assertIs<TransportFailure.Timeout.Connect>(failure).deadline)
+            val failure = assertFailsWith<TransportException> { config.admitWithin(at("192.0.2.1"), target, DialTransport.Stream) }.failure
+            val slow = assertIs<TransportFailure.Timeout.CheckingAddress>(failure)
+            assertEquals(5.seconds, slow.deadline)
+            assertEquals(Dialed.Endpoint(at("192.0.2.1"), target), slow.dialed)
             assertEquals(5_000, testScheduler.currentTime)
             worker.queued.toList().forEach { it.run() }
             assertEquals(0, asked, "a check nobody waits for any more is not started")
@@ -106,7 +117,7 @@ class DialCheckTests {
     fun aCancelDoesNotWaitForASlowCheck() =
         runTest {
             val config = TransportConfig.Default.withEndWork(StuckWorker()).withDialCheck(DialCheck.PublicAddressesOnly)
-            val dial = launch(start = CoroutineStart.UNDISPATCHED) { config.admitWithin(at("8.8.8.8"), target) }
+            val dial = launch(start = CoroutineStart.UNDISPATCHED) { config.admitWithin(at("8.8.8.8"), target, DialTransport.Stream) }
             dial.cancel()
             dial.join()
             assertEquals(0, testScheduler.currentTime)
@@ -116,14 +127,50 @@ class DialCheckTests {
     fun noCheckAsksNothingAndNeedsNoWorker() =
         runTest {
             val worker = StuckWorker()
-            TransportConfig.Default.withEndWork(worker).admitWithin(at("127.0.0.1"), target)
-            TransportConfig.Default.withEndWork(worker).admit(at("127.0.0.1"), target)
+            TransportConfig.Default.withEndWork(worker).admitWithin(at("127.0.0.1"), target, DialTransport.Stream)
+            TransportConfig.Default.withEndWork(worker).admit(at("127.0.0.1"), target, DialTransport.Stream)
             assertTrue(worker.queued.isEmpty())
         }
 
+    /** The guide's deny list (docs/docs/guides/connecting-to-untrusted-addresses.md, compiled there), run against every spelling. */
+    @Test
+    fun theGuidesDenyListSeesEverySpellingOfItsAddresses() {
+        val denied = setOf(IpAddress("192.0.2.10"), IpAddress("2606:4700:4700::1111"))
+        val notThere =
+            DialCheck { dial ->
+                if (dial.address.ip.untranslated() in denied) {
+                    DialAnswer.Refuse(DialRefusal.Stated("on the deny list"))
+                } else {
+                    DialAnswer.Allow
+                }
+            }
+        for (text in listOf(
+            "192.0.2.10",
+            "::ffff:192.0.2.10",
+            "64:ff9b::c000:20a",
+            "2002:c000:20a::",
+            "::ffff:192.0.2.10%1",
+            "2606:4700:4700::1111%1",
+        )) {
+            assertEquals(DialAnswer.Refuse(DialRefusal.Stated("on the deny list")), notThere.check(on(at(text))), text)
+        }
+        assertEquals(DialAnswer.Allow, notThere.check(on(at("192.0.2.11"))))
+    }
+
+    @Test
+    fun settingNoneIsHavingNoCheckAndAnyOtherCheckIsOne() {
+        assertEquals(Dialling.Unchecked, TransportConfig.Default.dialling)
+        assertEquals(DialCheck.None, TransportConfig.Default.dialCheck)
+        val checked = TransportConfig.Default.withDialCheck(DialCheck.PublicAddressesOnly)
+        assertEquals(Dialling.Checked(DialCheck.PublicAddressesOnly), checked.dialling)
+        assertEquals(DialCheck.PublicAddressesOnly, checked.dialCheck)
+        assertEquals(TransportConfig.Default, checked.withDialCheck(DialCheck.None))
+        assertIs<Dialling.Checked>(TransportConfig.Default.withDialCheck { DialAnswer.Allow }.dialling)
+    }
+
     @Test
     fun publicAddressesOnly() {
-        fun answer(text: String) = DialCheck.PublicAddressesOnly.check(at(text))
+        fun answer(text: String) = DialCheck.PublicAddressesOnly.check(on(at(text)))
         for (text in listOf("8.8.8.8", "2606:4700:4700::1111", "::ffff:8.8.8.8", "168.63.129.15")) {
             assertEquals(DialAnswer.Allow, answer(text), text)
         }
@@ -171,7 +218,7 @@ class DialCheckTests {
                 val failure = config.refusalOf(at(inner), network)
                 assertEquals(DialRefusal.NotPublic(IpKind.Private), failure.why, inner)
                 assertEquals(at(inner), failure.dialed.address, "the address that was to be dialled")
-                config.asked(at("2606:4700:4700::1111"), target, network)
+                config.asked(config.dialCheck, on(at("2606:4700:4700::1111")), network)
             }
         }
 
@@ -184,7 +231,7 @@ class DialCheckTests {
                 Translations.ByDns { Resolution.NoAddress(it) },
                 Translations.ByDns { Resolution.Failed(it, ResolveFailure.NotFound) },
             )) {
-                config.asked(at("2a00:db8:122:344::a00:1"), target, network)
+                config.asked(config.dialCheck, on(at("2a00:db8:122:344::a00:1")), network)
             }
         }
 
@@ -194,7 +241,7 @@ class DialCheckTests {
             val config = checking(DialCheck.PublicAddressesOnly)
             val failing = Translations.ByDns { Resolution.Failed(it, ResolveFailure.TimedOut) }
             assertEquals(DialRefusal.TranslationUnknown(ResolveFailure.TimedOut), config.refusalOf(at("2a00::1"), failing).why)
-            config.asked(at("8.8.8.8"), target, failing)
+            config.asked(config.dialCheck, on(at("8.8.8.8")), failing)
         }
 
     private suspend fun raceOf(
@@ -219,6 +266,9 @@ class DialCheckTests {
             for (pacing in listOf(ConnectPacing.Sequential, ConnectPacing.Simultaneous, ConnectPacing.Staggered.RECOMMENDED)) {
                 assertEquals(dialled, raceOf(pacing, listOf(dialled, refused("192.0.2.1"))), "$pacing")
                 assertEquals(dialled, raceOf(pacing, listOf(refused("192.0.2.1"), dialled)), "$pacing")
+                val slow = TransportFailure.Timeout.CheckingAddress(5.seconds, Dialed.Target(target), LocalStall.Unsupported)
+                assertEquals(dialled, raceOf(pacing, listOf(dialled, slow, refused("192.0.2.1"))), "$pacing")
+                assertEquals(slow, raceOf(pacing, listOf(slow, refused("192.0.2.1"))), "$pacing")
                 assertEquals(refused("192.0.2.2"), raceOf(pacing, listOf(refused("192.0.2.1"), refused("192.0.2.2"))), "$pacing")
             }
             assertEquals(0, testScheduler.currentTime, "a refusal starts the next address at once")
