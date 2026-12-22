@@ -566,6 +566,13 @@ android {
         .getByName("main")
         .manifest
         .srcFile("src/androidMain/AndroidManifest.xml")
+    // The seat tapes (src/commonJvmTest/resources) are read as class-path resources by the host unit tests: AGP takes only the
+    // `test` source set's own resource folders, not the ones Kotlin's androidUnitTest names.
+    (this as com.android.build.api.dsl.LibraryExtension)
+        .sourceSets
+        .getByName("test")
+        .resources
+        .srcDir("src/commonJvmTest/resources")
     defaultConfig {
         // Same floor as :socket and :network-monitor.
         minSdk = 28
