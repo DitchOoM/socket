@@ -278,6 +278,10 @@ class LinuxTcpConnection internal constructor(
                     setNonBlocking(fd)
                     applySocketOptions(fd, config.options)
                     connectWithIoUring(fd, entry.ai_addr!!, entry.ai_addrlen, timeout, context)
+                    // Nothing listens at the port: the kernel connected the socket to itself (see connectedToItself). That is a refusal.
+                    if (connectedToItself(fd)) {
+                        throw TransportException(TransportFailure.Connect.Refused(dialed, PlatformDetail.Text("connected to itself")))
+                    }
                     fd
                 } catch (e: Throwable) {
                     closeSocket(fd)

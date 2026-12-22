@@ -72,6 +72,8 @@ import platform.posix.close
 import platform.posix.errno
 import platform.posix.fcntl
 import platform.posix.getsockopt
+import platform.posix.memcmp
+import platform.posix.memset
 import platform.posix.setsockopt
 import platform.posix.strerror
 
@@ -440,6 +442,28 @@ private fun setSocketSendBuffer(
         )
     }
 }
+
+/**
+ * Whether the connected [sockfd] has the same address at both ends: a client whose ephemeral port equals the port it dialed, on its own
+ * machine, connects to itself by TCP simultaneous open (Linux `__inet_hash_connect` allows the port, and nothing listens). Nothing is
+ * on the other end, so the connection reads back what it writes. The address bytes are compared as the kernel reports them.
+ */
+@OptIn(ExperimentalForeignApi::class)
+internal fun connectedToItself(sockfd: Int): Boolean =
+    memScoped {
+        val local = alloc<sockaddr_storage>()
+        val remote = alloc<sockaddr_storage>()
+        memset(local.ptr, 0, sizeOf<sockaddr_storage>().convert())
+        memset(remote.ptr, 0, sizeOf<sockaddr_storage>().convert())
+        val localLen = alloc<socklen_tVar>()
+        val remoteLen = alloc<socklen_tVar>()
+        localLen.value = sizeOf<sockaddr_storage>().convert()
+        remoteLen.value = sizeOf<sockaddr_storage>().convert()
+        socket_getsockname(sockfd, local.ptr.reinterpret(), localLen.ptr) == 0 &&
+            socket_getpeername(sockfd, remote.ptr.reinterpret(), remoteLen.ptr) == 0 &&
+            localLen.value == remoteLen.value &&
+            memcmp(local.ptr, remote.ptr, localLen.value.convert()) == 0
+    }
 
 /**
  * Get local port number from socket (supports both IPv4 and IPv6).

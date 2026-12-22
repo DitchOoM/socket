@@ -15,8 +15,10 @@ import com.ditchoom.tcp.internal.nio.jvmBytes
 import com.ditchoom.tcp.internal.nio.util.blockingClose
 import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import java.io.IOException
 import java.net.SocketAddress
 import java.net.StandardSocketOptions
@@ -180,14 +182,23 @@ internal fun TcpSeat(
 /** The NIO channel the seat runs on. */
 internal val TcpSeat.nio: SocketChannel get() = (channel as NioSeatChannel).channel
 
-/** Connects to [address]; a connect the kernel cannot finish at once waits for the loop. */
+/**
+ * Connects to [address]; a connect the kernel cannot finish at once waits for the loop. A socket that came out connected to itself (on
+ * Linux a client whose ephemeral port equals the port it dialed on its own machine, with nothing listening, connects to itself by TCP
+ * simultaneous open) is closed by the caller as a refusal: nothing is on the other end, and it would read back what it writes.
+ */
 internal suspend fun TcpSeat.connect(
     address: SocketAddress,
     dialing: WhileDialing,
-) = connect(dialing) {
-    try {
-        nio.connect(address)
-    } catch (e: IOException) {
-        throw wrapJvmException(e, dialing)
+) {
+    connect(dialing) {
+        try {
+            nio.connect(address)
+        } catch (e: IOException) {
+            throw wrapJvmException(e, dialing)
+        }
+    }
+    if (dialing is WhileDialing.To && nio.localAddress == nio.remoteAddress) {
+        throw TransportException(TransportFailure.Connect.Refused(dialing.dialed, PlatformDetail.Text("connected to itself")))
     }
 }

@@ -31,6 +31,7 @@ import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.DialTarget
 import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
@@ -612,7 +613,16 @@ internal class NodeTcpConnection internal constructor(
                     tls?.applicationProtocols.orEmpty(),
                     endpoint.dialedFor(to),
                 ) { sessions?.keepFrom(it) }
-                    .also { sessions?.handshakeDone(it) }
+                    .also { connected ->
+                        // On Linux a client whose ephemeral port equals the port it dialed on its own machine, with nothing listening,
+                        // connects to itself (TCP simultaneous open): nothing is on the other end. That is a refusal.
+                        if (connected.connectedToItself()) {
+                            connected.destroy()
+                            throw TransportException(
+                                TransportFailure.Connect.Refused(endpoint.dialedFor(to), PlatformDetail.Text("connected to itself")),
+                            )
+                        }
+                    }.also { sessions?.handshakeDone(it) }
             }
         if (tls != null) {
             handshake =
@@ -707,4 +717,10 @@ internal fun Socket.applyTcpOptions(options: TcpOptions) {
     if (TcpOption.NoDelay in options.enabled) setNoDelay(true)
     // Not on the public `Socket` external, to keep the library's API as it was.
     if (TcpOption.KeepAlive in options.enabled) asDynamic().setKeepAlive(true)
+}
+
+/** Whether this connected socket has the same address and port at both ends: a connection to itself. */
+private fun Socket.connectedToItself(): Boolean {
+    val self = asDynamic()
+    return self.localAddress != undefined && self.localAddress == self.remoteAddress && self.localPort == self.remotePort
 }
