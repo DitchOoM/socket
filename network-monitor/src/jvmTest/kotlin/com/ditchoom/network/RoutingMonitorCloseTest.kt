@@ -7,7 +7,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -47,8 +46,8 @@ class RoutingMonitorCloseTest {
         }
         val scopeJob = readerJobOf(monitor)
         runBlocking {
-            // Let the reader reach its blocking wait; a reader not yet started could not show the defect.
-            kotlinx.coroutines.delay(500.milliseconds)
+            // The reader is launched ATOMICALLY by the constructor, so it is a child of the scope from the start. Where it is when close()
+            // runs (not yet polling, parked in poll) does not matter: close writes the wake pipe, and a reader that polls later sees it.
             val readers = scopeJob.children.toList()
             assertTrue(readers.isNotEmpty(), "no reader was running, so nothing was tested")
             monitor.close()

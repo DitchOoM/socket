@@ -12,9 +12,9 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.sizeOf
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import platform.posix.AF_INET
 import platform.posix.INADDR_LOOPBACK
@@ -34,7 +34,6 @@ import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -49,13 +48,15 @@ class LinuxCloseDuringConnectTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val listener = FullBacklogListener.open()
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(CONNECT_TIMEOUT))
-            val connecting = async(Dispatchers.Default) { runCatching { client.open(Dial("127.0.0.1", listener.port)) } }
+            // Undispatched: the connect is issued here and suspends on its answer, so when async returns it is waiting
+            // (no clock decides that).
+            val dial = Dial(LOOPBACK, listener.port)
+            val connecting = async(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { runCatching { client.open(dial) } }
             try {
-                delay(PREMISE_WAIT)
                 assertTrue(
                     connecting.isActive,
                     "premise: a connect to a listener whose accept queue is full gets no SYN-ACK and must still be " +
-                        "waiting after $PREMISE_WAIT, but it ended: ${if (connecting.isCompleted) connecting.await() else "?"}",
+                        "waiting, but it ended: ${if (connecting.isCompleted) connecting.await() else "?"}",
                 )
                 val closedAt = TimeSource.Monotonic.markNow()
                 client.close()
@@ -121,7 +122,7 @@ class LinuxCloseDuringConnectTests {
 
     private companion object {
         val CONNECT_TIMEOUT = 30.seconds
-        val PREMISE_WAIT = 500.milliseconds
         val CLOSE_BOUND = 5.seconds
+        const val LOOPBACK = "127.0.0.1"
     }
 }

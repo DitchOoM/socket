@@ -8,12 +8,12 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
-import java.lang.management.ManagementFactory
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.locks.LockSupport
@@ -30,8 +30,6 @@ import kotlin.time.Duration.Companion.seconds
  * (its job, its child continuation, its context): about 1.8 KB.
  */
 class SeatDeadlineAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     private enum class Op { InlineRead, ParkedRead, InlineWrite }
 
     /** Caller-thread bytes per operation, the least over [ROUNDS] rounds. */
@@ -84,9 +82,9 @@ class SeatDeadlineAllocationTest {
                     }
                     repeat(WARM_UP) { one() }
                     for (i in 0 until ROUNDS) {
-                        val before = threads.getThreadAllocatedBytes(me)
+                        val before = AllocationWindows.allocatedBytes(me)
                         repeat(OPS_PER_ROUND) { one() }
-                        bytes[i] = (threads.getThreadAllocatedBytes(me) - before) / OPS_PER_ROUND
+                        bytes[i] = (AllocationWindows.allocatedBytes(me) - before) / OPS_PER_ROUND
                     }
                 } finally {
                     request.freeIfNeeded()

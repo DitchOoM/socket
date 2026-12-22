@@ -2,7 +2,6 @@
 
 package com.ditchoom.io.datagram
 
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
 import com.ditchoom.io.testkit.datagram.run
@@ -33,10 +32,7 @@ class DatagramHostContractFixesTests {
             private set
 
         override fun onDatagram(
-            from: PeerKey,
-            on: PeerKey,
-            payload: ReadBuffer,
-            mark: Ecn,
+            d: Arrived,
             now: Nanos,
         ) = Unit
 
@@ -59,10 +55,7 @@ class DatagramHostContractFixesTests {
         var arrived = 0
 
         override fun onDatagram(
-            from: PeerKey,
-            on: PeerKey,
-            payload: ReadBuffer,
-            mark: Ecn,
+            d: Arrived,
             now: Nanos,
         ) {
             arrived++
@@ -93,10 +86,7 @@ class DatagramHostContractFixesTests {
         var flushes = 0
 
         override fun onDatagram(
-            from: PeerKey,
-            on: PeerKey,
-            payload: ReadBuffer,
-            mark: Ecn,
+            d: Arrived,
             now: Nanos,
         ) = Unit
 
@@ -129,10 +119,7 @@ class DatagramHostContractFixesTests {
         private var done = false
 
         override fun onDatagram(
-            from: PeerKey,
-            on: PeerKey,
-            payload: ReadBuffer,
-            mark: Ecn,
+            d: Arrived,
             now: Nanos,
         ) = Unit
 

@@ -31,9 +31,22 @@ internal class NativeFirstDatagramEngine(
     private val fallback: DatagramEngine = JdkDatagramEngine(),
 ) : DatagramEngine {
     /** Over the library of this host, with [factory] giving the native memory the engine's records and blocks live in. */
-    constructor(factory: BufferFactory, maxCachedPeers: Int = 256) : this(QnetDatagramEngine.ofThisHost(factory, maxCachedPeers))
+    constructor(factory: BufferFactory) : this(QnetDatagramEngine.ofThisHost(factory))
 
     private val told = AtomicBoolean(false)
+
+    override val linksWaitBy: LinksWaitBy
+        get() =
+            when (native) {
+                is QnetEngineLoad.Ready -> native.engine.linksWaitBy
+                is QnetEngineLoad.Absent -> fallback.linksWaitBy
+            }
+
+    override fun networkChanged() =
+        when (native) {
+            is QnetEngineLoad.Ready -> native.engine.networkChanged()
+            is QnetEngineLoad.Absent -> fallback.networkChanged()
+        }
 
     override fun open(spec: LinkSpec): Opened =
         when (native) {

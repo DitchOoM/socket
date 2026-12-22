@@ -101,6 +101,7 @@ linkerOpts.linux = -lpthread""",
 val thirdPartyNoticeHolderDir = layout.buildDirectory.dir("generated/third-party-notice-holder/linuxMain")
 val generateThirdPartyNoticeHolder by tasks.registering(com.ditchoom.conventions.GenerateThirdPartyNoticeHolder::class) {
     notices.from(rootProject.fileTree("THIRD_PARTY_NOTICES") { include("liburing.md") })
+    artifactId.set("io-loop")
     packageName.set("com.ditchoom.io.loop")
     about.set("The licence of liburing, whose liburing.a is linked into this klib.")
     outputDir.set(thirdPartyNoticeHolderDir)
@@ -121,6 +122,11 @@ kotlin {
         macosArm64()
         iosArm64()
         iosSimulatorArm64()
+        // :udp's shared datagram loop runs on every target its links do.
+        tvosArm64()
+        tvosSimulatorArm64()
+        watchosDeviceArm64()
+        watchosSimulatorArm64()
     }
 
     if (linuxTargets) {

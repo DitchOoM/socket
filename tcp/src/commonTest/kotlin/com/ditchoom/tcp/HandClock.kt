@@ -8,6 +8,7 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -23,6 +24,9 @@ internal class HandClock : Clock {
         val wake: CompletableDeferred<Unit> = CompletableDeferred(),
     )
 
+    /** Every instant a sleeper asked to be woken at, in the order they asked: what a test says the code under test waited for. */
+    val sleeps = Channel<Nanos>(Channel.UNLIMITED)
+
     private val time = AtomicLong(0L)
     private val sleepers = AtomicReference<List<Sleeper>>(emptyList())
 
@@ -31,6 +35,7 @@ internal class HandClock : Clock {
     override suspend fun sleepUntil(time: Nanos) {
         if (time.raw <= this.time.load()) return
         val sleeper = Sleeper(time.raw)
+        sleeps.trySend(time)
         while (true) {
             val seen = sleepers.load()
             if (sleepers.compareAndSet(seen, seen + sleeper)) break

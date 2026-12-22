@@ -27,6 +27,11 @@ import com.ditchoom.buffer.pool.BufferPool
  * slab with no run out is gone, so a run left idle ([idle]) belongs to a slab some run is still out of, and a class that ends with
  * more of them than it began with took a run and did not give it back, however few bytes that is.
  *
+ * A run that is still out is a real one: look for who holds it, also when the JVM shows nothing. There a buffer nobody frees is collected, and
+ * a counting factory with no pool does not see shares. What it was, each time so far: a slice of a pooled buffer that was never freed (it
+ * holds the run), and a client whose scope was cancelled on a test clock that nobody ran again, so that its ending never happened. To find
+ * it, read [settle] and [kept] between the steps of the test, each step repeated: tests run in the order they are declared.
+ *
  * What it counts, off [LinearMemoryAllocator]'s own counters:
  *  - kept: the bytes taken and not released (`totalAllocated - freeListBytes`) at the class's end less at its start;
  *  - grown: how far the pool had to grow, the high-water mark a class's peak need set. This one never comes back.

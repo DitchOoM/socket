@@ -22,10 +22,11 @@ sealed TransportFailure : FailureFacts          — one tree, coarse to fine; th
 │   └── ClosedFault.*  — closed by this side, not connected, loop stopped, ...
 ├── sealed Connect     — no connection was made: Refused, NetworkUnreachable, HostUnreachable, ResetWhileConnecting,
 │                        LinkLost (the OS destroyed the socket while connecting: LossKind), AccessDenied (a setting or a policy of this host: NetworkAccess), OutOfMemory, DescriptorsExhausted,
-│                        OsTimedOut (the system's TCP gave up connecting), NoLocalPort (no local port to connect from), Unclassified
+│                        OsTimedOut (the system's TCP gave up connecting), NoLocalPort (no local port to connect from),
+│                        NotAllowed (the config's DialCheck refused every address: DialRefusal), Unclassified
 ├── sealed Listen      — AddressInUse(port), AddressNotLocal, PermissionDenied(port): a bind or listen that failed
 ├── sealed UnknownHost — NoAddress, ResolveFailed
-├── sealed Timeout     — Connect, Handshake, Read, Write, StreamOpen
+├── sealed Timeout     — Connect, CheckingAddress (the config's DialCheck did not answer in time), Handshake, Read, Write, StreamOpen
 ├── sealed Resource    — OutOfMemory, DescriptorsExhausted outside a dial
 ├── sealed Tls         — TlsFault.*, NoApplicationProtocol, CertificateHashPinning, ServerCertificateRejected,
 │                        ClientCertificateRejected, IdentityUnusable
@@ -77,9 +78,18 @@ connectTcp(Dial("example.com", 443), tls = tlsConfig) {
 | `Unreachable(TransportFailure.Connect.Refused)` | nothing is listening on the target port |
 | `Unreachable(TransportFailure.UnknownHost)` | the name has no address |
 | `Unreachable(TransportFailure.Timeout.Connect)` | no answer within `TransportConfig.connectTimeout` |
+| `Unreachable(TransportFailure.Connect.NotAllowed)` | the config's [dial check](../guides/connecting-to-untrusted-addresses) allowed no address of the target |
 | `Untrusted(rejection)` | the server's certificate chain or name was not trusted |
 | `NoCommonProtocol(offered)` | TLS ALPN: the server speaks none of the protocols offered |
 | `NotBound(port, why)` | `TcpListener.bind`: the port could not be had |
+
+### Why a QUIC connect to a closed port ends in a timeout
+
+A TCP connect to a closed port is refused at once: the peer's kernel answers with a reset. UDP has no such answer. A closed UDP port may produce an ICMP "port unreachable" message, and that message is unauthenticated: anyone on the path can forge it, and a port that is closed now may be open a moment later. A network signal is a hint here, never a verdict, so `connectQuic` does not end the connect on it. A QUIC connect to a closed port therefore ends as `Unreachable(TransportFailure.Timeout.Handshake)`, once `TransportConfig.connectTimeout` has passed.
+
+The hint still does one useful thing. When a name has several addresses and the attempt on one of them hears port-unreachable, the next address starts at once instead of after the attempt delay (RFC 8305 section 5). The first attempt keeps running. When no address is left to start, the hint changes nothing, and the connect keeps its own time limit.
+
+A named-module or JDK 17 application also meets two setup refusals, which name what to add: `QuicRefusal.Platform.NativesMissing` (the natives artifact) and `QuicRefusal.Platform.NativeAccessClosed` (the `--add-opens java.base/java.nio=<module>` flag; on the class path `ALL-UNNAMED`). UDP answers the second as `DatagramRefusal.NativeAccessClosed`, with the same flag text.
 
 ## After the connect
 

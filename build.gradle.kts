@@ -8,6 +8,10 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import java.lang.management.ManagementFactory
 import java.net.URI
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.channels.OverlappingFileLockException
+import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.Callable
@@ -46,6 +50,7 @@ publishedLayers {
     place("com.ditchoom:buffer-android", LayerGroup.Vocabulary)
     place("com.ditchoom:buffer-codec", LayerGroup.Vocabulary)
     place("com.ditchoom:buffer-codec-processor", LayerGroup.Vocabulary)
+    place("com.ditchoom:buffer-codec-schema", LayerGroup.Vocabulary)
     place("com.ditchoom:buffer-compression", LayerGroup.Vocabulary)
     place("com.ditchoom:buffer-crypto", LayerGroup.Vocabulary)
     place("com.ditchoom:buffer-crypto-android", LayerGroup.Vocabulary)
@@ -1058,7 +1063,9 @@ val leakKitOn =
         leakKitExplicit != null -> true
         else -> providers.environmentVariable("CI").orNull == "true" && !leakKitUnmeasured
     }
-val leakKitModules = setOf("tcp", "udp", "quic-quiche", "http", "http3")
+// webtransport has no JVM target (js, wasm, android), so no jvmTest to run the kit in; io and sans-io do not depend on the transport module
+// the kit's common stub needs, so it would not compile there on JS, wasm or native.
+val leakKitModules = setOf("tcp", "udp", "quic-quiche", "http", "http3", "http1", "http2", "http-tunnel")
 val leakKitBufferVersion = providers.gradleProperty("bufferVersion").orElse(libs.versions.buffer)
 allprojects {
     if (this != rootProject && name !in leakKitModules) return@allprojects
@@ -1320,8 +1327,8 @@ project(":io") {
     }
 }
 
-// :file's positioned-read lend and :http-tunnel's pipe (a piece read in place, a write lent as it is), again with C2 off.
-listOf("file" to "com.ditchoom.file", "http-tunnel" to "com.ditchoom.http.tunnel").forEach { (module, pkg) ->
+// :file's positioned-read lend, :http-tunnel's pipe (a piece read in place, a write lent as it is) and :udp's links, again with C2 off.
+listOf("file" to "com.ditchoom.file", "http-tunnel" to "com.ditchoom.http.tunnel", "udp" to "com.ditchoom.udp").forEach { (module, pkg) ->
     project(":$module") {
         tasks.register<Test>("jvmAllocationC1Test") {
             description = "Runs the module allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
@@ -1335,6 +1342,8 @@ listOf("file" to "com.ditchoom.file", "http-tunnel" to "com.ditchoom.http.tunnel
                 testClassesDirs = jvmTestTask.testClassesDirs
                 classpath = jvmTestTask.classpath
                 filter { includeTestsMatching("$pkg.*AllocationTest") }
+                // :udp's classpath carries this host's qnet library, which a copied classpath does not say it needs built.
+                if (module == "udp") dependsOn(":udp-natives:stageQnetNativeResources")
             }
             tasks.named("check") { dependsOn("jvmAllocationC1Test") }
         }
@@ -1565,7 +1574,45 @@ project(":quic-quiche") {
     }
     // What an idle QUIC connection retains (heap, direct, resident set): thousands of connections and a settled heap between
     // counts, so its own task, on the allocation gates' conditions. `-Pretained.report=<dir>` adds the histogram diff and NMT.
+    // One retained-memory run at a time on a machine, QUIC's and TCP's alike: the TCP run leaves ten thousand ports in TIME_WAIT, and
+    // another run's dials then fail. The same lock file as :tcp:retainedMemoryTest; a finalizer task releases it, tests failed or not.
+    val retainedHeld = arrayOfNulls<Any>(2)
+    tasks.register("releaseRetainedMemoryLock") {
+        doLast {
+            (retainedHeld[1] as? FileLock)?.release()
+            (retainedHeld[0] as? FileChannel)?.close()
+            retainedHeld[0] = null
+            retainedHeld[1] = null
+        }
+    }
     tasks.register<Test>("retainedMemoryTest") {
+        finalizedBy("releaseRetainedMemoryLock")
+        doFirst {
+            val file = File(System.getProperty("java.io.tmpdir"), "ditchoom-retained-memory.lock")
+            val channel =
+                FileChannel.open(
+                    file.toPath(),
+                    StandardOpenOption.CREATE,
+                    StandardOpenOption.WRITE,
+                )
+            // Polls for up to 90 minutes (a full run is about 40).
+            repeat(5_400) {
+                val taken =
+                    try {
+                        channel.tryLock()
+                    } catch (_: OverlappingFileLockException) {
+                        null
+                    }
+                if (taken != null) {
+                    retainedHeld[0] = channel
+                    retainedHeld[1] = taken
+                    return@doFirst
+                }
+                Thread.sleep(1_000)
+            }
+            channel.close()
+            throw GradleException("another retained-memory run held $file for 90 minutes")
+        }
         description = "Measures and gates the heap and direct bytes an idle QUIC connection retains"
         group = "verification"
         dependsOn("compileTestKotlinJvm", "prepareQuicheNativeLib", "stageQuicheNativeResources")
@@ -1589,9 +1636,6 @@ project(":quic-quiche") {
             "com.ditchoom.quic.quiche.core.testing.ProcessCpuTests",
             "*Deadline*Tests",
             "*Wakeup*Tests",
-            // 32 concurrent connects whose setup queue waits a real 100 ms probe each against a 1.5 s connect bound: two of four
-            // 4-fork runs on a loaded Mac lost 10 of 32 to that bound (NeverSent, SetupQueued 1.5 s). Its pace is the assertion.
-            "com.ditchoom.quic.quiche.core.edge.CoreRouteAnswerTests",
             // The opt-in measurements (MEASURE_*): their CPU and allocation per MiB are the production path's, without the probes.
             "*Measurement",
         )
@@ -2357,6 +2401,9 @@ subprojects {
                 doFirst { environment(jvmTestTask.environment) }
                 // Assertions turn on coroutine debug mode, which names each coroutine's thread per step: not the production path.
                 systemProperty("kotlinx.coroutines.debug", "off")
+                // Each method is compiled on the thread whose calls crossed its threshold, which waits for the code: what a gate
+                // measures after a warm-up is then set by the calls made, never by how busy the host's compiler threads are.
+                jvmArgs("-Xbatch")
                 filter {
                     allocationGatePatterns.forEach(::includeTestsMatching)
                     isFailOnNoMatchingTests = false
@@ -2814,6 +2861,8 @@ val probeFreeTasks =
         "jvmAllocationTest",
         "jvmAllocationC1Test",
         "jvmAllocationNarrowCacheTest",
+        // Measures what a connection retains: no coroutine debug registry, flight ring or loop guard on the path.
+        "retainedMemoryTest",
     )
 // -PcoroutineDump=off runs every test task without the probes, to time a suite with and without them.
 val coroutineDump = providers.gradleProperty("coroutineDump").getOrElse("on")
@@ -3357,6 +3406,37 @@ gradle.projectsEvaluated {
                     .asFile.path
             }
         commandLine(listOf("java", "scripts/JarModulesCheck.java") + jars)
+    }
+}
+
+// ─── checkResourceClashes ───────────────────────────────────────────────────────────────────────
+//
+// No resource path (a notice, a service-less file, a native library) is shipped by two published jars: Android refuses an app that
+// uses two such libraries ("2 files found with path ...", run 50996946971) and a jvm app silently takes one of the two. Reads the
+// jvm jars (what the aars carry as Java resources comes from the same source sets); the aars themselves are read from the merged
+// maven-local by `java scripts/ResourceClashCheck.java --repo <dir>` in the Android consumer job. Rules and the paths that may
+// repeat: scripts/ResourceClashCheck.java (self-test: .github/scripts/tests/resource-clash.test.sh).
+val checkResourceClashes =
+    tasks.register<Exec>("checkResourceClashes") {
+        group = "verification"
+        description = "Fails when two published jvm jars ship the same resource path"
+        outputs.upToDateWhen { false }
+        workingDir = layout.projectDirectory.asFile
+    }
+gradle.projectsEvaluated {
+    val jarTasks =
+        allprojects
+            .filter { it.plugins.hasPlugin("maven-publish") }
+            .mapNotNull { p -> (p.tasks.findByName("jvmJar") ?: p.tasks.findByName("jar")) as? Jar }
+    checkResourceClashes.configure {
+        dependsOn(jarTasks.map { "${it.project.path}:${it.name}" })
+        val jars =
+            jarTasks.map {
+                it.archiveFile
+                    .get()
+                    .asFile.path
+            }
+        commandLine(listOf("java", "scripts/ResourceClashCheck.java") + jars)
     }
 }
 

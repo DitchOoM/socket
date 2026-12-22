@@ -10,8 +10,8 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.testing.PerfGates
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.tls.ApplicationProtocol
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.milliseconds
@@ -39,14 +39,13 @@ class DatagramValueAllocationTests {
             while (channel.offer(Unit, encoder) === DatagramAnswer.Queued) Unit
             pair.runFor(100.milliseconds)
         }
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val self = Thread.currentThread().id
         val rounds =
             LongArray(ROUNDS) {
                 var sent = 0
-                val before = threads.getThreadAllocatedBytes(self)
+                val before = AllocationWindows.allocatedBytes(self)
                 while (channel.offer(Unit, encoder) === DatagramAnswer.Queued) sent++
-                val after = threads.getThreadAllocatedBytes(self)
+                val after = AllocationWindows.allocatedBytes(self)
                 assertEquals(DEPTH, sent, "the queue was empty when the measured sends began")
                 pair.runFor(100.milliseconds)
                 after - before

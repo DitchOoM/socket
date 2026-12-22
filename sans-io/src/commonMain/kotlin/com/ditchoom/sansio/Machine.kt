@@ -18,7 +18,9 @@ import kotlin.coroutines.CoroutineContext
  *    [End.Truncated].
  * 3. Output has one path: [onFlush] writes what is owed; everything else only records it.
  * 4. [Want.Hold] is only for waits that library code ends, never for user code. A wait on user code answers
- *    [Want.More], and the flush that sees it end answers [Next.Reoffer] when bytes were left unread.
+ *    [Want.More], and the flush that sees it end answers [Next.Reoffer] when bytes were left unread. The held bytes are offered
+ *    again after the next flush; if that flush could not relieve the hold (nothing read, nothing written, the outlet full) the host waits
+ *    for an event or the machine's own deadline instead of offering them again at once, so a hold on a full outlet needs a deadline.
  * 5. Time is an argument: deadlines are [Next.wakeAt] and the `now` of the next call. Any inbound byte is proof of life.
  * 6. Nothing allocates per byte, per frame, per turn or per operation in steady state.
  */

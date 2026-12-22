@@ -4,6 +4,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import kotlin.concurrent.Volatile
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.startCoroutine
+import kotlin.coroutines.suspendCoroutine
 import kotlin.jvm.JvmInline
 
 /**
@@ -59,14 +63,19 @@ public interface Transport : LinkMemory {
     /**
      * Waits for the session's next dial, due at [until] on [clock]: returns then, or earlier when [redial] was told something
      * (arm it, and disarm when this returns) or may return early for no reason; the session looks again. A transport that
-     * knows its network overrides this to feed [redial]. The default sleeps until [until], so the session redials on its
-     * plan alone.
+     * knows its network overrides this to feed [redial]. The default sleeps until [until] or until the session is closed, so the
+     * session redials on its plan alone; the sleep it leaves early runs on, unheard, until [until] or the end of its coroutine.
      */
     public suspend fun idle(
         until: Nanos,
         redial: Redial,
     ) {
-        clock.sleepUntil(until)
+        suspendCoroutine { waiter ->
+            val once = FirstWord(waiter)
+            suspend { clock.sleepUntil(until) }.startCoroutine(Continuation(waiter.context, once::over))
+            if (!redial.arm(LaneWake { once.over(Result.success(Unit)) })) once.over(Result.success(Unit))
+        }
+        redial.disarm()
     }
 
     /**
@@ -81,6 +90,17 @@ public interface Transport : LinkMemory {
      * its observers. A simulated one throws it, which ends the session with it: a test must fail.
      */
     public fun misused(mistake: DueNotAhead) {
+    }
+}
+
+/** [to] hears the first of the two that may end a wait: its time, or a ring. */
+private class FirstWord(
+    private val to: Continuation<Unit>,
+) {
+    private val said = AtomicInt(0)
+
+    fun over(how: Result<Unit>) {
+        if (said.compareAndSet(0, 1)) to.resumeWith(how)
     }
 }
 
@@ -127,6 +147,16 @@ public abstract class Driven internal constructor() : Machine {
      * handshake refused or silent) is this attempt's, and the chain moves on to its next rung.
      */
     public abstract fun attempt(): Driven
+
+    /**
+     * For whoever dials: [abandon] is woken, on any thread, when the session is closed before the link of this dial has reached its
+     * machine, and at once when it was already. Nobody is left to say goodbye to, so [Transport.run] gives the dial up and answers.
+     * Call it when a dial begins; the last one set counts.
+     */
+    public abstract fun whenAbandoned(abandon: LaneWake)
+
+    /** Whether the session was closed before a link of the dial under way reached its machine: no other rung is worth a try. */
+    internal abstract fun isAbandoned(): Boolean
 
     /** Whether the link this driven last opened reached the session's own machine. */
     internal abstract fun reachedTop(): Boolean

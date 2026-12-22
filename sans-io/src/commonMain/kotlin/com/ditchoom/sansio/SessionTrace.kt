@@ -9,10 +9,12 @@ import com.ditchoom.buffer.ByteCount
 @ExperimentalSansIoApi
 public object Sessions : Layer<SessionObserved>("Sessions", { it is SessionObserved })
 
-/** [bytes] arrived for the session's machine, ending at [mark]. Their content is never in a fact. A [Level.Debug] fact. */
+/** [bytes] arrived for the session's machine on [link], ending at [mark]. Their content is never in a fact. A [Level.Debug] fact. */
 @ExperimentalSansIoApi
 public class BytesIn internal constructor(
     override val at: Where.Session,
+    /** Which of the session's links they came on. */
+    public val link: LinkNumber,
     public val bytes: ByteCount,
     public val mark: Mark,
 ) : Fact(),
@@ -20,19 +22,25 @@ public class BytesIn internal constructor(
     override val level: Level get() = Level.Debug
 
     override fun write(out: FactWriter) {
+        out.put("link", link.raw)
         out.put("bytes", bytes)
         out.put("mark", Shown(mark.toString()))
     }
 }
 
-/** The machine was asked to write what it owes, and answered [next]. A [Level.Debug] fact. */
+/** The machine was asked to write what it owes on [link], and answered [next]. A [Level.Debug] fact. */
 @ExperimentalSansIoApi
 public class Flushed internal constructor(
     override val at: Where.Session,
+    /** Which of the session's links it writes to. */
+    public val link: LinkNumber,
     public val next: Next,
 ) : Fact(),
     SessionObserved {
     override val level: Level get() = Level.Debug
 
-    override fun write(out: FactWriter): Unit = out.put("next", Shown(next.toString()))
+    override fun write(out: FactWriter) {
+        out.put("link", link.raw)
+        out.put("next", Shown(next.toString()))
+    }
 }

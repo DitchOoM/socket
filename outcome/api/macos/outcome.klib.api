@@ -324,6 +324,33 @@ sealed interface com.ditchoom.outcome/FactsOf { // com.ditchoom.outcome/FactsOf|
 
 sealed interface com.ditchoom.outcome/Failure // com.ditchoom.outcome/Failure|null[0]
 
+sealed interface com.ditchoom.outcome/OriginalSize { // com.ditchoom.outcome/OriginalSize|null[0]
+    abstract val bytes // com.ditchoom.outcome/OriginalSize.bytes|{}bytes[0]
+        abstract fun <get-bytes>(): kotlin/Long // com.ditchoom.outcome/OriginalSize.bytes.<get-bytes>|<get-bytes>(){}[0]
+
+    final class AtLeast : com.ditchoom.outcome/OriginalSize { // com.ditchoom.outcome/OriginalSize.AtLeast|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.outcome/OriginalSize.AtLeast.<init>|<init>(kotlin.Long){}[0]
+
+        final val bytes // com.ditchoom.outcome/OriginalSize.AtLeast.bytes|{}bytes[0]
+            final fun <get-bytes>(): kotlin/Long // com.ditchoom.outcome/OriginalSize.AtLeast.bytes.<get-bytes>|<get-bytes>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.outcome/OriginalSize.AtLeast.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.outcome/OriginalSize.AtLeast.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.outcome/OriginalSize.AtLeast.toString|toString(){}[0]
+    }
+
+    final class Exactly : com.ditchoom.outcome/OriginalSize { // com.ditchoom.outcome/OriginalSize.Exactly|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.outcome/OriginalSize.Exactly.<init>|<init>(kotlin.Long){}[0]
+
+        final val bytes // com.ditchoom.outcome/OriginalSize.Exactly.bytes|{}bytes[0]
+            final fun <get-bytes>(): kotlin/Long // com.ditchoom.outcome/OriginalSize.Exactly.bytes.<get-bytes>|<get-bytes>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.outcome/OriginalSize.Exactly.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.outcome/OriginalSize.Exactly.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.outcome/OriginalSize.Exactly.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.outcome/PeerReason { // com.ditchoom.outcome/PeerReason|null[0]
     final class Text : com.ditchoom.outcome/PeerReason { // com.ditchoom.outcome/PeerReason.Text|null[0]
         final val originalLength // com.ditchoom.outcome/PeerReason.Text.originalLength|{}originalLength[0]
@@ -373,7 +400,7 @@ final class com.ditchoom.outcome/DeadlinePassed : com.ditchoom.outcome/Unavailab
 
 final class com.ditchoom.outcome/Evidence { // com.ditchoom.outcome/Evidence|null[0]
     final val originalSize // com.ditchoom.outcome/Evidence.originalSize|{}originalSize[0]
-        final fun <get-originalSize>(): kotlin/Long // com.ditchoom.outcome/Evidence.originalSize.<get-originalSize>|<get-originalSize>(){}[0]
+        final fun <get-originalSize>(): com.ditchoom.outcome/OriginalSize // com.ditchoom.outcome/Evidence.originalSize.<get-originalSize>|<get-originalSize>(){}[0]
     final val size // com.ditchoom.outcome/Evidence.size|{}size[0]
         final fun <get-size>(): kotlin/Int // com.ditchoom.outcome/Evidence.size.<get-size>|<get-size>(){}[0]
     final val truncated // com.ditchoom.outcome/Evidence.truncated|{}truncated[0]
@@ -381,13 +408,15 @@ final class com.ditchoom.outcome/Evidence { // com.ditchoom.outcome/Evidence|nul
 
     final fun copy(): com.ditchoom.outcome/Evidence // com.ditchoom.outcome/Evidence.copy|copy(){}[0]
     final fun decodeToString(): kotlin/String // com.ditchoom.outcome/Evidence.decodeToString|decodeToString(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.outcome/Evidence.equals|equals(kotlin.Any?){}[0]
     final fun get(kotlin/Int): kotlin/Byte // com.ditchoom.outcome/Evidence.get|get(kotlin.Int){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.outcome/Evidence.hashCode|hashCode(){}[0]
     final fun release() // com.ditchoom.outcome/Evidence.release|release(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.outcome/Evidence.toString|toString(){}[0]
     final fun writeTo(com.ditchoom.outcome/EvidenceSink) // com.ditchoom.outcome/Evidence.writeTo|writeTo(com.ditchoom.outcome.EvidenceSink){}[0]
 
     final class Fill { // com.ditchoom.outcome/Evidence.Fill|null[0]
-        constructor <init>(kotlin/Int, kotlin/Long, com.ditchoom.outcome/EvidenceBudget) // com.ditchoom.outcome/Evidence.Fill.<init>|<init>(kotlin.Int;kotlin.Long;com.ditchoom.outcome.EvidenceBudget){}[0]
+        constructor <init>(kotlin/Int, com.ditchoom.outcome/OriginalSize, com.ditchoom.outcome/EvidenceBudget) // com.ditchoom.outcome/Evidence.Fill.<init>|<init>(kotlin.Int;com.ditchoom.outcome.OriginalSize;com.ditchoom.outcome.EvidenceBudget){}[0]
 
         final fun done(): com.ditchoom.outcome/Evidence // com.ditchoom.outcome/Evidence.Fill.done|done(){}[0]
         final fun granted(): kotlin/Int // com.ditchoom.outcome/Evidence.Fill.granted|granted(){}[0]
@@ -409,6 +438,7 @@ final class com.ditchoom.outcome/EvidenceBudget { // com.ditchoom.outcome/Eviden
     final fun close() // com.ditchoom.outcome/EvidenceBudget.close|close(){}[0]
     final fun remaining(): kotlin/Long // com.ditchoom.outcome/EvidenceBudget.remaining|remaining(){}[0]
     final fun reserve(kotlin/Long): kotlin/Int // com.ditchoom.outcome/EvidenceBudget.reserve|reserve(kotlin.Long){}[0]
+    final inline fun capture(com.ditchoom.outcome/OriginalSize, kotlin/Int, kotlin/Function1<kotlin/Int, kotlin/Byte>): com.ditchoom.outcome/Evidence // com.ditchoom.outcome/EvidenceBudget.capture|capture(com.ditchoom.outcome.OriginalSize;kotlin.Int;kotlin.Function1<kotlin.Int,kotlin.Byte>){}[0]
     final inline fun capture(kotlin/Long, kotlin/Int, kotlin/Function1<kotlin/Int, kotlin/Byte>): com.ditchoom.outcome/Evidence // com.ditchoom.outcome/EvidenceBudget.capture|capture(kotlin.Long;kotlin.Int;kotlin.Function1<kotlin.Int,kotlin.Byte>){}[0]
 
     final object Companion { // com.ditchoom.outcome/EvidenceBudget.Companion|null[0]

@@ -40,6 +40,7 @@ import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PeerCertificateRejection
@@ -55,6 +56,7 @@ import com.ditchoom.transport.TlsSetupStep
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
+import com.ditchoom.transport.admitWithin
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.connectRace
@@ -220,7 +222,10 @@ class LinuxTcpConnection internal constructor(
                             pacing = config.connectPacing,
                             verdict = AttemptVerdict::of,
                             close = { closeSocket(it) },
-                        ) { candidate -> connectCandidate(candidate, Dialed.Endpoint(candidate, to), timeout) }
+                        ) { candidate ->
+                            config.transport.admitWithin(candidate, to, DialTransport.Stream)
+                            connectCandidate(candidate, Dialed.Endpoint(candidate, to), timeout)
+                        }
                     connected = won
                 } finally {
                     watch.cancel()

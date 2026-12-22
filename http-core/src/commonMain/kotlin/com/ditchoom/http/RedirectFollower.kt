@@ -7,8 +7,14 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.after
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** The content of a request a [RedirectHop] sends. */
 @InternalHttpApi
@@ -128,10 +134,15 @@ public fun interface RedirectHops {
  * Each redirect's reply is closed once, whatever the path: followed, answered, failed, or cancelled.
  */
 @InternalHttpApi
+@OptIn(ExperimentalSansIoApi::class)
 public class RedirectFollower(
     private val hops: RedirectHops,
     private val buffers: BufferFactory,
+    /** What a `Retry-After` is waited on: the transport config's clock. */
+    private val clock: Clock,
     private val redirects: Redirects = Redirects.Default,
+    /** Told the names of the fields that stayed behind when a redirect went to another origin; not called when none did. */
+    private val withheld: (to: Origin, names: List<FieldName>) -> Unit = { _, _ -> },
 ) {
     /**
      * Sends [request] (for [fragment], the part of its URL reference after `#`, which redirects inherit) and follows what [policy] allows.
@@ -144,6 +155,18 @@ public class RedirectFollower(
     ): Outcome<RedirectReply> {
         val hop = hops.hopTo(request.url.origin).orReturn { return Outcome.failed(it) }
         val first = hop.send(request).orReturn { return Outcome.failed(it) }
+        // Asked here too: a call that is no redirect takes no further frame.
+        if (first.head.status.statusClass != StatusClass.Redirection) return Outcome.ok(first)
+        return continueFrom(first, request, policy, fragment)
+    }
+
+    /** As [send], for a [request] whose [first] answer is already there: a client that sends the first hop its own way goes on here. */
+    public suspend fun continueFrom(
+        first: RedirectReply,
+        request: RedirectRequest,
+        policy: Redirects = redirects,
+        fragment: Fragment = Fragment.None,
+    ): Outcome<RedirectReply> {
         if (first.head.status.statusClass != StatusClass.Redirection) return Outcome.ok(first)
         return when (policy) {
             Redirects.Off -> {
@@ -187,14 +210,23 @@ public class RedirectFollower(
                 if (decided is Next.Stop) return Outcome.ok(holding.handUp(RedirectChain.Stopped(done, decided.why)))
                 val next = decided as Next.Follow
                 val hopMade = Redirected(status, current.url, next.to, next.fragment)
-                if (done.size >= policy.maxHops) return Outcome.failed(TooManyRedirects(policy.maxHops, done.toList(), hopMade))
+                if (done.size >= policy.maxHops) {
+                    return Outcome.ok(holding.handUp(RedirectChain.Stopped(done, NotFollowed.LimitReached(policy.maxHops))))
+                }
                 for (seen in visited) {
-                    if (seen.method == next.method && seen.url == next.to) return Outcome.failed(RedirectLoop(done + hopMade))
+                    if (seen.method == next.method && seen.url == next.to) {
+                        return Outcome.ok(holding.handUp(RedirectChain.Stopped(done, NotFollowed.Loop)))
+                    }
+                }
+                val wait = retryAfter(held.head.fields)
+                if (wait > policy.retryAfterUpTo) {
+                    return Outcome.ok(holding.handUp(RedirectChain.Stopped(done, NotFollowed.RetryAfterTooLong)))
                 }
                 done.add(hopMade)
                 held.discardContent(DISCARD_BOUND)
                 holding.closeReply()
-                val fields = rebuilt(current.fields, next)
+                if (wait > Duration.ZERO) clock.sleepUntil(clock.now().after(wait))
+                val fields = rebuilt(current.fields, next, policy.fieldsAcrossOrigins)
                 holding.own(fields)
                 inherited = next.fragment
                 current =
@@ -229,18 +261,39 @@ public class RedirectFollower(
     private fun rebuilt(
         from: Fields,
         next: Next.Follow,
+        named: Set<FieldName>,
     ): FieldList {
         val list = FieldList(buffers)
+        val behind = ArrayList<FieldName>(0)
         try {
             for (i in 0 until from.size) {
                 val name = from.name(i)
-                if (carriedOn(name.text, next.content, next.credentials)) list.addBinary(name, from.value(i))
+                when (fieldGoes(name.text, next.content, next.leaves, named)) {
+                    FieldGoes.Along -> list.addBinary(name, from.value(i))
+                    FieldGoes.Out -> Unit
+                    FieldGoes.Withheld -> behind.add(name)
+                }
             }
+            if (behind.isNotEmpty()) withheld(next.to.origin, behind)
         } catch (e: Throwable) {
             list.release()
             throw e
         }
         return list
+    }
+
+    /** The `Retry-After` in seconds (RFC 9110 section 10.2.3), zero when there is none, a date (no wall clock here) or it is not a number. */
+    private fun retryAfter(fields: Fields): Duration {
+        var found = -1
+        for (i in 0 until fields.size) {
+            if (!fields.nameIs(i, FieldNames.RetryAfter)) continue
+            if (found >= 0) return Duration.ZERO
+            found = i
+        }
+        if (found < 0) return Duration.ZERO
+        val text = fields.valueText(found).trim()
+        if (text.isEmpty() || text.length > MAX_RETRY_AFTER_DIGITS || !text.all { it in '0'..'9' }) return Duration.ZERO
+        return text.toLong().seconds
     }
 
     /** The one `Location`; none, or more than one (which one is meant?), is [Location.Absent]. */
@@ -331,5 +384,6 @@ public class RedirectFollower(
     private companion object {
         /** A redirect's body is a few lines of text: more than this is not worth reading to reuse a connection. */
         val DISCARD_BOUND: ByteCount = 16_384.bytes
+        const val MAX_RETRY_AFTER_DIGITS = 9
     }
 }

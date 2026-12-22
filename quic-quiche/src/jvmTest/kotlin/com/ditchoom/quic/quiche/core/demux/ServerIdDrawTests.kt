@@ -88,6 +88,8 @@ class ServerIdDrawTests {
 
     private companion object {
         const val DRAWERS = 4
-        const val CLIENTS = 128
+
+        /** Real connects, each a bound socket (10.8 ms on a WSL2 host): the loop draws several ids per connection, 16 are plenty to meet the drawers. */
+        const val CLIENTS = 16
     }
 }

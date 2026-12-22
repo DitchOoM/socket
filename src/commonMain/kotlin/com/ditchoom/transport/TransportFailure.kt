@@ -30,10 +30,10 @@ import kotlin.time.Duration
  * ├── Closed    the connection is gone: ConnectionReset, BrokenPipe, EndOfStream, EndUnconfirmed, LinkLost, ClosedFault.*
  * ├── Connect   no connection was made: Refused, NetworkUnreachable, HostUnreachable, ResetWhileConnecting, AccessDenied,
  *               HandshakeClosedByPeer, HandshakeClosedByPeerApplication, OutOfMemory, DescriptorsExhausted, OsTimedOut,
- *             NoLocalPort, LinkLost, Unclassified
+ *             NoLocalPort, LinkLost, NotAllowed, Unclassified
  * ├── Listen    AddressInUse, AddressNotLocal, PermissionDenied
  * ├── UnknownHost  NoAddress, ResolveFailed
- * ├── Timeout   Connect, Handshake, Read, Write, StreamOpen
+ * ├── Timeout   Connect, CheckingAddress, Handshake, Read, Write, StreamOpen
  * ├── Resource  OutOfMemory, DescriptorsExhausted (outside a dial)
  * ├── Tls       TlsFault.*, NoApplicationProtocol, CertificateHashPinning, ServerCertificateRejected,
  *               ClientCertificateRejected, IdentityUnusable
@@ -318,6 +318,24 @@ sealed interface TransportFailure : FailureFacts {
         }
 
         /**
+         * The config's [DialCheck] refused the address of [dialed], for [why], so it was not dialled: no address of the target was
+         * allowed. When some were, the connect fails with what dialling those came to. The same dial is refused again, so it is
+         * not retried as it is.
+         */
+        @Value
+        class NotAllowed(
+            override val dialed: Dialed.Endpoint,
+            val why: DialRefusal,
+        ) : Connect {
+            /** The platform was never asked. */
+            override val platform: PlatformDetail get() = PlatformDetail.None
+            override val description: String get() = "Not allowed to connect ($why): $dialed"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Local
+            override val retry: Retry get() = Retry.NotAsIs
+        }
+
+        /**
          * A connect failure this library does not (yet) classify; [platform] keeps the platform's own words, diagnostic only. If a
          * new condition needs portable handling, promote it to its own leaf and map it in every platform mapper. Its facts are
          * the cautious ones: the cause is not known, so it is not retried as it is.
@@ -426,6 +444,22 @@ sealed interface TransportFailure : FailureFacts {
             override val localStall: LocalStall,
         ) : Timeout {
             override val description: String get() = "Connection to $dialed timed out after $deadline"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Time
+            override val retry: Retry get() = Retry.Transient
+        }
+
+        /**
+         * The config's [DialCheck] had not answered about [dialed] after [deadline], so nothing was dialled: the wait was for this app's
+         * own check (or for the lookup that finds the network's NAT64), not for the peer, whose silence is [Connect].
+         */
+        @Value
+        class CheckingAddress(
+            val deadline: Duration,
+            val dialed: Dialed,
+            override val localStall: LocalStall,
+        ) : Timeout {
+            override val description: String get() = "The dial check had not answered about $dialed after $deadline"
             override val state: FailureFacts.State get() = TransportStates.neverOpened
             override val cause: Cause get() = Cause.Time
             override val retry: Retry get() = Retry.Transient

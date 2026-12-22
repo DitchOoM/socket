@@ -88,9 +88,10 @@ class VirtualDatagramNet(
     private val answeredBy = HashMap<PeerKey, PeerKey>()
     private val noRoute = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.Unreachable.Host)
 
-    /** A socket whose local end is [local]. */
+    /** A socket whose local end is [local], which no open link of this net holds: a closed one gave it up. */
     fun link(local: PeerKey): VirtualDatagramLink {
-        check(local !in links) { "a link holds $local already" }
+        val held = links[local]
+        check(held == null || held.isClosed) { "a link holds $local already" }
         return VirtualDatagramLink(this, local, factory, slots, slotBytes).also { links[local] = it }
     }
 

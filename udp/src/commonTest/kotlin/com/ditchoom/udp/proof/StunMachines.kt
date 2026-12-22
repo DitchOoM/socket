@@ -4,11 +4,11 @@ package com.ditchoom.udp.proof
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.Arrived
 import com.ditchoom.io.datagram.DatagramMachine
 import com.ditchoom.io.datagram.DatagramOutlet
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramWake
-import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
@@ -27,7 +27,7 @@ internal fun DatagramOutlet.sendBytes(
     val room = buffer(from)
     if (room.remaining() < bytes.size) return false
     for (b in bytes) room.writeByte(b)
-    return cut(to, Ecn.NotEct) == Put.Taken
+    return cut(to) == Put.Taken
 }
 
 internal const val MS = 1_000_000L
@@ -82,17 +82,14 @@ internal class StunClientMachine(
     }
 
     override fun onDatagram(
-        from: PeerKey,
-        on: PeerKey,
-        payload: ReadBuffer,
-        mark: Ecn,
+        d: Arrived,
         now: Nanos,
     ) {
-        val message = MiniStun.decode(payload.copyOut()) ?: return
+        val message = MiniStun.decode(d.payload.copyOut()) ?: return
         if (message.type != MiniStun.BINDING_SUCCESS) return
         val transaction = live.firstOrNull { it.tx == message.tx } ?: return
         // RFC 8489 leaves "the answer came from the address asked" to the client; the link gives the source of every datagram.
-        if (from != transaction.server) return
+        if (d.from != transaction.server) return
         val mapped = message.attributes[MiniStun.XOR_MAPPED_ADDRESS]?.let { MiniStun.parseXorMapped(it, message.tx) } ?: return
         results += StunResult.Done(transaction.server, mapped, now)
         live.remove(transaction)
@@ -160,16 +157,13 @@ internal class StunServerMachine : DatagramMachine {
         private set
 
     override fun onDatagram(
-        from: PeerKey,
-        on: PeerKey,
-        payload: ReadBuffer,
-        mark: Ecn,
+        d: Arrived,
         now: Nanos,
     ) {
-        val message = MiniStun.decode(payload.copyOut()) ?: return
+        val message = MiniStun.decode(d.payload.copyOut()) ?: return
         if (message.type != MiniStun.BINDING_REQUEST) return
-        val mapped = MiniStun.xorMapped(from, message.tx)
-        replies += Reply(from, on, MiniStun.encode(MiniStun.BINDING_SUCCESS, message.tx, listOf(MiniStun.XOR_MAPPED_ADDRESS to mapped)))
+        val mapped = MiniStun.xorMapped(d.from, message.tx)
+        replies += Reply(d.from, d.on, MiniStun.encode(MiniStun.BINDING_SUCCESS, message.tx, listOf(MiniStun.XOR_MAPPED_ADDRESS to mapped)))
         served++
     }
 

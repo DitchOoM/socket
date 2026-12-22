@@ -108,6 +108,17 @@ object FfmQnet {
         downcall("qn_udp_set_dont_fragment", FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_INT))
 
     @JvmField
+    val hUdpSetOption: MethodHandle =
+        downcall("qn_udp_set_option", FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT))
+
+    @JvmField
+    val hUdpGroup: MethodHandle =
+        downcall("qn_udp_group", FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT))
+
+    @JvmField
+    val hInterfaceMtus: MethodHandle = downcall("qn_interface_mtus", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT))
+
+    @JvmField
     val hUdpSend: MethodHandle =
         downcall(
             "qn_udp_send",

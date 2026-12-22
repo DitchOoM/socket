@@ -2,12 +2,15 @@ package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.DueNotAhead
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.LinkInfo
+import com.ditchoom.sansio.LinkTurn
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Replaying
@@ -62,6 +65,21 @@ public class VirtualTransport(
     public var replaying: Replaying = Replaying.Off
 
     override fun replay(): Replaying = replaying
+
+    /** Told how each dial of a session run here was over, when it was: a replay hears that its session left a link. */
+    internal var dialOver: (Failure) -> Unit = {}
+
+    /** What runs the giving up of a dial whose session closed: at once, unless a replay says when. */
+    internal var givesUp: (() -> Unit) -> Unit = { it() }
+
+    private val turn =
+        object : LinkTurn {
+            override fun up() = Unit
+
+            override fun over(end: Failure) = dialOver(end)
+        }
+
+    override fun link(session: Driven): LinkTurn = turn
 
     /**
      * Where the facts of the sessions run here go: a test sets what a config's `observe` made (`config.watch`) before it starts the
@@ -123,7 +141,10 @@ public class VirtualTransport(
     override suspend fun run(session: Driven): Failure =
         suspendCoroutine { continuation ->
             dials++
-            dialling.addLast(Dial(session, continuation))
+            val dial = Dial(session, continuation)
+            dialling.addLast(dial)
+            // A session closed while this dial waits gives it up, as a real transport's.
+            session.whenAbandoned { givesUp { if (dialling.remove(dial)) continuation.resume(End.WeFinished) } }
         }
 
     /**
@@ -171,9 +192,9 @@ public class VirtualTransport(
      * Takes the oldest waiting dial as a link the replay drives call by call, as a pump does (not turn by turn, as [open]): the
      * session's [Driven] is called with what the recording says, and the dial answers when the replay says.
      */
-    internal fun takeReplayLink(): ReplayLink {
+    internal fun takeReplayLink(credits: MutableList<Credit>): ReplayLink {
         val dial = take()
-        return ReplayLink(dial.driven, clock, memory, dial.done)
+        return ReplayLink(dial.driven, clock, memory, dial.done, credits)
     }
 
     private fun take(): Dial = dialling.removeFirstOrNull() ?: throw NoDialWaiting()

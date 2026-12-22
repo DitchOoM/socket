@@ -10,11 +10,14 @@ enum class SendMark { NotEct, Ect0, Ect1 }
 /** Whether a router on the way may cut one datagram (IPv4 DF bit; IPv6 routers never cut). Closed. */
 @InternalIoApi
 enum class SendFragmentation {
-    /** The don't-fragment bit is set: a datagram larger than the path takes is refused or lost. The default. */
+    /** The don't-fragment bit is set: a datagram larger than the path takes is refused or lost. */
     Forbidden,
 
     /** A router may cut it (SCTP resends a message that was cut for a larger route this way, RFC 9260 section 6.9). */
     Allowed,
+
+    /** As the link itself was opened. What a datagram that asks nothing gets. */
+    LinkDefault,
 }
 
 /** A DSCP codepoint, 0..63. */
@@ -34,13 +37,13 @@ value class Dscp(
 
 /**
  * What one datagram asks of the network besides its bytes. One `Long`, so a record costs no object: bits 0-1 the mark, 2-10 the hop
- * limit, 11-17 the DSCP, 18 fragmentation, 32-63 the interface. An unset field means the link's own default. A link that does not
+ * limit, 11-17 the DSCP, 18-19 fragmentation, 32-63 the interface. An unset field means the link's own default. A link that does not
  * honour a field ignores it; its [LinkInfo] says which it honours.
  */
 @InternalIoApi
 @JvmInline
 value class SendOptions private constructor(
-    private val raw: Long,
+    internal val raw: Long,
 ) {
     fun mark(mark: SendMark): SendOptions = SendOptions((raw and MARK_MASK.inv()) or (mark.ordinal + 1).toLong())
 
@@ -53,7 +56,9 @@ value class SendOptions private constructor(
     fun dscp(dscp: Dscp): SendOptions = SendOptions((raw and DSCP_MASK.inv()) or ((dscp.codepoint + 1).toLong() shl DSCP_SHIFT))
 
     fun fragmentation(mode: SendFragmentation): SendOptions =
-        SendOptions((raw and FRAG_MASK.inv()) or ((mode.ordinal + 1).toLong() shl FRAG_SHIFT))
+        SendOptions(
+            (raw and FRAG_MASK.inv()) or if (mode == SendFragmentation.LinkDefault) 0L else (mode.ordinal + 1).toLong() shl FRAG_SHIFT,
+        )
 
     /** The interface it leaves by (multicast, link-local). */
     fun via(via: Via): SendOptions = SendOptions((raw and VIA_MASK.inv()) or ((via.raw.toLong() and INT_MASK) shl VIA_SHIFT))
@@ -75,9 +80,13 @@ value class SendOptions private constructor(
     /** The DSCP, 0 (best effort) when unset. */
     fun dscp(): Dscp = Dscp(maxOf(0, ((raw and DSCP_MASK) ushr DSCP_SHIFT).toInt() - 1))
 
-    /** [SendFragmentation.Forbidden] unless [SendFragmentation.Allowed] was set. */
+    /** What was set, [SendFragmentation.LinkDefault] when nothing was. */
     fun fragmentation(): SendFragmentation =
-        if (((raw and FRAG_MASK) ushr FRAG_SHIFT).toInt() == 2) SendFragmentation.Allowed else SendFragmentation.Forbidden
+        when (((raw and FRAG_MASK) ushr FRAG_SHIFT).toInt()) {
+            1 -> SendFragmentation.Forbidden
+            2 -> SendFragmentation.Allowed
+            else -> SendFragmentation.LinkDefault
+        }
 
     fun via(): Via = Via.fromRaw((raw ushr VIA_SHIFT).toInt())
 
@@ -87,6 +96,8 @@ value class SendOptions private constructor(
     companion object {
         /** Nothing asked: the link's defaults. */
         val Plain: SendOptions = SendOptions(0L)
+
+        internal fun fromRaw(raw: Long): SendOptions = SendOptions(raw)
 
         private const val HOPS_MAX = 255
         private const val MARK_MASK = 3L

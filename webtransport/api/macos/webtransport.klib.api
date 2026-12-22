@@ -258,6 +258,13 @@ sealed interface com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom
         final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.DatagramsNotEnabled.toString|toString(){}[0]
     }
 
+    final object DialCheckNotPossible : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.DialCheckNotPossible|null[0]
+        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.DialCheckNotPossible.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.DialCheckNotPossible.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.DialCheckNotPossible.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.DialCheckNotPossible.toString|toString(){}[0]
+    }
+
     final object NotEnabledLocally : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.NotEnabledLocally|null[0]
         final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.NotEnabledLocally.describe|describe(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.NotEnabledLocally.equals|equals(kotlin.Any?){}[0]

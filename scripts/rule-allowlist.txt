@@ -7,7 +7,6 @@ file/src/commonMain/kotlin/com/ditchoom/file/FilePosition.kt|Z:nullable|1|burn-d
 file/src/commonMain/kotlin/com/ditchoom/file/FileReader.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 file/src/commonMain/kotlin/com/ditchoom/file/FileSystem.kt|N|4|(b) FileScope.close() on the engine: a local file close/sync has no peer to wait for; each engine call completes or fails when the OS call returns
 file/src/commonMain/kotlin/com/ditchoom/file/Files.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
-http-json/src/jvmTest/kotlin/com/ditchoom/http/json/GeneratedClientTest.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
 http-json/src/jvmTest/kotlin/com/ditchoom/http/json/HeldBytesBoundTest.kt|RT|1|real integration or CPU proof: few real markers (2) and 1.3 s: second look
 http-tunnel/src/commonTest/kotlin/com/ditchoom/http/tunnel/Http2ServerTunnelTests.kt|RT|1|real integration or CPU proof: a real loopback h2 server and client; the delay lets a peer-side event land before the next assertion
 http/src/jvmTest/kotlin/com/ditchoom/http/client/PumpedDeliveryTest.kt|RT|4|burn-down: convert to virtual time, no real I/O marker; waits via runBlocking,withTimeout,delay,Dispatchers.IO/Default,latch.await
@@ -143,7 +142,7 @@ io/src/commonMain/kotlin/com/ditchoom/io/chunk/PendingRuns.kt|N|1|(b) then() is 
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/PendingRuns.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/PendingRuns.kt|Z:nullable|11|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/ReceiveChunkPool.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
-io/src/commonMain/kotlin/com/ditchoom/io/chunk/ReceiveChunkPool.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/ReceiveChunkPool.kt|Z:nullable|5|burn-down: four predate the rule; the fifth is the lazily made segment table (a CAS install of the first chunk made in each thirty-two)
 io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramFacts.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramHost.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramHost.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
@@ -216,7 +215,7 @@ quic-quiche/src/commonJvmTest/kotlin/com/ditchoom/quic/quiche/RouteProbeConcurre
 quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/conn/CoreClientAgainstServerTests.kt|RT|1|real integration or CPU proof: few real markers (2) and 1.1 s: second look
 quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/demux/CoreServerAdmissionTests.kt|RT|1|burn-down: convert to virtual time, converted: now 4.6 s; the remaining wait is a real stall of the server loop (verify)
 quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/demux/CoreServerCloseTests.kt|RT|1|real integration or CPU proof: real server close; 2 s absence wait
-quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/demux/CoreServerMemoryTests.kt|RT|2|burn-down: convert to virtual time, no real I/O marker; waits via delay
+quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/demux/CoreServerMemoryTests.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via delay
 quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/demux/RoutedEvidence.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via delay,realClock
 quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/demux/ServerShutdownTests.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via latch.await
 quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/edge/CallerInPlaceTests.kt|RT|8|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,delay,sleep,Dispatchers.IO/Default,latch.await
@@ -237,7 +236,6 @@ quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreDecodePla
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreDispatcherTests.kt|RT|8|real integration or CPU proof: real sockets / OS / foreign peer markers: 17
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreFailureTierTests.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,delay,Dispatchers.IO/Default,realClock
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreOpTrailTests.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,delay
-quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CorePeerClosesAtOnceTests.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,delay,realClock
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CorePublicSurfaceTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 11
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreReadInboxTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 6
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreRefusedServerTicketTests.kt|RT|1|burn-down: convert to virtual time, delay(TICKET_TIME) in real time (b)
@@ -265,7 +263,6 @@ quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/conn/DatagramQueueC
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/conn/DatagramQueueConcurrencyTests.kt|RT|1|burn-down: convert to virtual time, already uses runTest/virtual clock somewhere in the file; waits left are realClock,latch.await
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/conn/DatagramSharedValueTests.kt|RT|2|burn-down: convert to virtual time, already uses runTest/virtual clock somewhere in the file; waits left are latch.await
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/conn/ReceiveOrderTests.kt|RT|3|burn-down: convert to virtual time, no real I/O marker; waits via latch.await
-quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/demux/CoreNativeCrossingTests.kt|RT|2|real integration or CPU proof: 64 connections crossing into quiche: native boundary stress
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/demux/ServerLingerTests.kt|RT|2|burn-down: convert to virtual time, no real I/O marker; waits via latch.await
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/demux/StatelessResetEndedInPlaceTests.kt|RT|3|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,Dispatchers.IO/Default,spin,realClock,latch.await
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/ArmedReadGivenBackTests.kt|RT|2|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,Dispatchers.IO/Default,latch.await
@@ -290,7 +287,6 @@ quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreObservatio
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CorePinnedRadioDeadlineTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreQlogBudgetDoorTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 4
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreQlogTests.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,latch.await
-quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreRouteAnswerTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreServerTraceFactoryOffLoopTests.kt|RT|2|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,delay,Dispatchers.IO/Default,latch.await
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreSetupLaneTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 4
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreStallEvidenceTests.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,delay,Dispatchers.IO/Default
@@ -324,6 +320,7 @@ quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/sched/HandlerPoolTh
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/testing/AllocationSamplesTests.kt|RT|1|measurement: allocation or measurement gate: counts bytes or time on purpose
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/testing/AnotherTestsStillRunning.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via delay,Dispatchers.IO/Default
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/testing/DatagramEchoes.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 4
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/testing/HeldTime.kt|RT|1|real integration or CPU proof: a watcher polls the real clock for a quiet stretch with no progress while real native connections run; the verdict is progress, never elapsed time
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/testing/PoolOutListener.kt|RT|4|burn-down: convert to virtual time, no real I/O marker; waits via sleep,spin,realClock
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/testing/ProcessCpuTests.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via sleep,spin,realClock
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/testing/StallProbe.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via realClock,latch.await
@@ -424,7 +421,7 @@ src/jsMain/kotlin/com/ditchoom/transport/ObserverUncaught.js.kt|Z:message-except
 tcp-natives/src/jvmMain/kotlin/com/ditchoom/tcp/natives/TcpNatLoadRefusal.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/androidInstrumentedTest/kotlin/com/ditchoom/tcp/AndroidNetworkMonitorTraceCapture.kt|RT|7|burn-down: convert to virtual time, platform-only test with a wait; time not measured
 tcp/src/androidMain/kotlin/com/ditchoom/tcp/internal/seat/UnsentOpen.android.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleBackgroundCloseTests.kt|RT|9|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleBackgroundCloseTests.kt|RT|7|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleCloseDrainTests.kt|RT|15|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleConnectTimeoutTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleDescriptorReleaseTests.kt|RT|5|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
@@ -522,6 +519,7 @@ tcp/src/commonTest/kotlin/com/ditchoom/tcp/CodecWriteAb.kt|RT|2|real integration
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/CodecWriteGatherTests.kt|RT|4|real integration or CPU proof: real sockets / OS / foreign peer markers: 10
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ConnectShapeTests.kt|RT|30|real integration or CPU proof: real sockets / OS / foreign peer markers: 10
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/DeadlineWaitTests.kt|RT|7|burn-down: convert to virtual time, no real I/O marker; waits via runTestNoTimeSkipping
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/DialCheckTcpTests.kt|RT|4|real integration or CPU proof: this platform's own TCP engine over loopback; the virtual-time cases are FakeNetworkDialCheckTests and DialCheckTests
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/DialInterceptorTests.kt|RT|15|real integration or CPU proof: real sockets / OS / foreign peer markers: 7
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/EarlyClientsTests.kt|RT|5|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ErrorHandlingOnOsTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
@@ -583,7 +581,7 @@ tcp/src/jsTest/kotlin/com/ditchoom/tcp/CloseWriteAfterReset.js.kt|RT|1|real inte
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeAbortTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeBufferPoolTests.kt|RT|4|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeCancelledReadTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
-tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeCancelledWriteAliasingTests.kt|RT|4|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeCancelledWriteAliasingTests.kt|RT|3|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeCancelledWriteFinishesTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeCloseDrainTests.kt|RT|6|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeEarlyClientsTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
@@ -616,13 +614,13 @@ tcp/src/jvmTest/kotlin/com/ditchoom/tcp/UnsentLimitObservedTest.kt|RT|6|real int
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TcpPackingBench.kt|RT|3|real integration or CPU proof: real sockets / OS / foreign peer markers: 7
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/CodecWriteBurstTest.kt|RT|1|burn-down: convert to virtual time, a fixed Thread.sleep loop shows the writer stays parked; needs a parked event, not a sleep
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/ScopedIoAllocationTest.kt|RT|1|measurement: allocation or measurement gate: counts bytes or time on purpose
-tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatCancelledWriteTest.kt|RT|7|burn-down: convert to virtual time, already uses runTest/virtual clock somewhere in the file; waits left are runBlocking,withTimeout,sleep,latch.await
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatCancelledWriteTest.kt|RT|6|burn-down: convert to virtual time, already uses runTest/virtual clock somewhere in the file; waits left are runBlocking,withTimeout,sleep,latch.await
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatCloseTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 7
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatDrainParkedWriteTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 6
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatGathersInterleavingTest.kt|RT|5|burn-down: convert to virtual time, no real I/O marker; waits via runBlocking,latch.await
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatTlsRawReadTests.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via runBlocking,withTimeout,sleep
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/UnsentLimitSocketTest.kt|RT|1|real integration or CPU proof: real sockets with a non-draining peer; test-chosen bounds (shorten)
-tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedMemoryTest.kt|RT|3|real integration or CPU proof: real sockets / OS / foreign peer markers: 11
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedMemoryTest.kt|RT|4|real integration or CPU proof: real sockets / OS / foreign peer markers: 11
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedMeter.kt|RT|2|burn-down: convert to virtual time, no real I/O marker; waits via sleep
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedPeer.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 7
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/sansio/BlockedPumpTest.kt|RT|3|real integration or CPU proof: a machine that blocks a real pump thread is the subject; the bounded await is for that thread to enter
@@ -659,7 +657,7 @@ tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxCaEnvironmentTests.kt|RT|1|real i
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxCancelledReadKeepsBytesTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxCancelledWriteTests.kt|RT|3|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxCloseCancelTests.kt|RT|3|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
-tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxCloseDuringConnectTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxCloseDuringConnectTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxDirectTcpTests.kt|RT|12|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxExceptionSubtypeTests.kt|RT|4|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxHandshakeStallTests.kt|RT|3|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
@@ -781,7 +779,7 @@ testsuite/src/jvmMain/kotlin/com/ditchoom/testsuite/udptoxi/UdpToxiServer.kt|Z:l
 testsuite/src/jvmMain/kotlin/com/ditchoom/testsuite/udptoxi/UdpToxiServer.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 testsuite/src/jvmMain/kotlin/com/ditchoom/testsuite/udptoxi/UdpToxiServer.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
 testsuite/src/jvmTest/kotlin/com/ditchoom/testsuite/mainthread/MainThreadSafetyHarnessProbeTest.kt|RT|2|burn-down: convert to virtual time, no real I/O marker; waits via sleep,Dispatchers.IO/Default
-testsuite/src/jvmTest/kotlin/com/ditchoom/testsuite/quic/StallDumpTests.kt|RT|2|real integration or CPU proof: a real timeout so the dump names the blocked call
+testsuite/src/jvmTest/kotlin/com/ditchoom/testsuite/quic/StallDumpTests.kt|RT|1|real integration or CPU proof: a real timeout so the dump names the blocked call
 testsuite/src/linuxMain/kotlin/com/ditchoom/testsuite/quic/PlatformActuals.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 trace/src/commonMain/kotlin/com/ditchoom/trace/FlightEvidence.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
 trace/src/commonMain/kotlin/com/ditchoom/trace/FlightEvidence.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
@@ -807,12 +805,10 @@ udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkDatagramEngine.kt|Z:nullable|6|
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkDatagramLink.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkDatagramLink.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkDatagramLink.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
-udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkPeerKeys.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkPeerKeys.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JvmSocketAddressResolver.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/MulticastNioDatagramChannel.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/NioDatagramChannel.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
-udp/src/commonJvmMain/kotlin/com/ditchoom/udp/QnetDatagramEngine.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
-udp/src/commonJvmMain/kotlin/com/ditchoom/udp/QnetDatagramLink.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/UdpSocket.jvm.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmTest/kotlin/com/ditchoom/udp/ConnectedReceiveAfterPortUnreachableTests.kt|RT|3|real integration or CPU proof: the host kernel answers real datagrams with ICMP port unreachable and a real non-blocking channel is polled; no clock can stand in for the kernel
 udp/src/commonJvmTest/kotlin/com/ditchoom/udp/JvmSendErrorMappingTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 24
@@ -823,8 +819,6 @@ udp/src/commonMain/kotlin/com/ditchoom/udp/LinkOpen.kt|Z:nullable|4|burn-down: p
 udp/src/commonMain/kotlin/com/ditchoom/udp/LinkOwned.kt|N|1|(b) the immediate end drops the queue and closes sockets (finish): no wait; the finishing throw is bounded (a), see threw()
 udp/src/commonMain/kotlin/com/ditchoom/udp/LinkOwned.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/MulticastDatagramChannel.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
-udp/src/commonMain/kotlin/com/ditchoom/udp/PeerKeyTable.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
-udp/src/commonMain/kotlin/com/ditchoom/udp/PeerKeyTable.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/UdpBindError.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/UdpConnectError.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/UdpOpen.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
@@ -876,3 +870,55 @@ http/src/commonMain/kotlin/com/ditchoom/http/h2/client/Http2Connection.kt|X|1|re
 file/src/commonMain/kotlin/com/ditchoom/file/FileSystem.kt|X|1|reviewed: the folded answer is the user block's own (a plain lambda, not a suspend call)
 file/src/nativeMain/kotlin/com/ditchoom/file/PosixFileEngine.kt|X|1|reviewed: the folded answer is FilePath.of, not a suspend call
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FakeFileSystem.kt|X|1|reviewed: the folded answer is FilePath.resolve, not a suspend call
+# Added when the rules' scope grew to the folders a build file adds to a production set (appleNativeImpl, posixNativeImpl, qnetNativeImpl, seatShared, ...): old debt, listed so it can only shrink.
+io/src/posixNativeImpl/kotlin/com/ditchoom/io/decode/ThreadAllocation.posix.kt|Z:boolean-property|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/AppleServerTls.kt|Z:nullable|4|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/AppleTlsIdentities.kt|Z:nullable|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/ConnectStates.kt|Z:nullable|4|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NWSocketWrapper.kt|Z:lock|2|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NWSocketWrapper.kt|Z:nullable|6|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NWTcpConnection.kt|Z:nullable|5|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NWTcpListener.kt|Z:boolean-property|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NWTcpListener.kt|Z:nullable|2|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NwConnectionRelease.kt|Z:boolean-property|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NwConnectionRelease.kt|Z:nullable|2|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NwGatherSink.kt|Z:nullable|2|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NwStateTrace.kt|Z:nullable|5|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/posixNativeImpl/kotlin/com/ditchoom/tcp/HandlerStart.posix.kt|Z:nullable|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/LoopBuffers.kt|Z:nullable|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/SeatDeadlines.kt|Z:boolean-property|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/SeatGathers.kt|Z:boolean-property|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/SeatGathers.kt|Z:nullable|4|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/SeatReadDeadlines.kt|Z:message-exception|3|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/SeatReader.kt|Z:message-exception|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/SeatReader.kt|Z:nullable|8|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/TcpSeat.kt|Z:nullable|2|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/ThreadMark.kt|Z:boolean-property|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/UnsentLimit.kt|Z:boolean-property|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/WriteCoalescing.kt|Z:bare-exception|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/AppleSocketAddress.kt|Z:bare-exception|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/AppleSocketAddress.kt|Z:nullable|7|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/DarwinDatagramEngine.kt|Z:nullable|2|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/DarwinSourcePinning.kt|Z:nullable|2|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/MulticastPosixUdpDatagramChannel.kt|Z:boolean-property|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/NwConnectTrace.kt|Z:nullable|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/NwUdpDatagramChannel.kt|N|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/NwUdpDatagramChannel.kt|Z:throwing-timeout|2|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/PosixUdpDatagramChannel.kt|N|3|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/PosixUdpDatagramChannel.kt|Z:message-exception|2|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/PosixUdpDatagramChannel.kt|Z:nullable|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/UdpSocket.apple.kt|Z:nullable|5|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+# Reasoned entries in the newly scoped folders: what the platform's API forces, and tests that wait on real sockets.
+http3/src/loopbackShared/kotlin/com/ditchoom/http/h3/Http3LoopbackTestSuite.kt|RT|1|real integration: real QUIC loopback, the client's control stream settles on the network's clock (no virtual clock reaches a real quiche connection)
+http3/src/loopbackShared/kotlin/com/ditchoom/http/h3/Http3WebTransportLoopbackTestSuite.kt|RT|2|real integration: writes go on over real QUIC loopback until the peer's STOP_SENDING (or a datagram) arrives on the network's clock; bounded by a withTimeout
+network-monitor/src/appleNativeImpl/kotlin/com/ditchoom/network/AppleNetworkMonitor.kt|Z:nullable|1|InterfaceName.of is the one place the C bridge's optional interface name (a cinterop String?) becomes a sealed InterfaceName; nothing downstream sees a null
+src/posixNativeImpl/kotlin/com/ditchoom/transport/PosixHostResolver.kt|Z:nullable|1|the C getaddrinfo list is walked by a CPointer<addrinfo>? cursor: the C API's own null-terminated list, never leaves the function
+src/scopedIoModel/kotlin/com/ditchoom/transport/ByteVerbsModel.kt|RT|2|the model's 0-4 ms jitter only varies interleaving: virtual under runTest in :tcp ScopedReadsModelTests, real on the live QUIC streams of :quic-quiche StreamVerbsModelTests
+udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/NwDatagramLink.kt|Z:nullable|2|Apple's nw_connection receive callback hands back NSData? (nil on error or end of data): the platform's own callback type, narrowed to a typed outcome one call later
+webtransport/src/browserInterop/kotlin/com/ditchoom/webtransport/BrowserWebTransportInteropTest.kt|RT|1|real integration: a browser page against the real WebTransport harness; the STOP_SENDING reaches the page on the network's clock; bounded by a withTimeout
+# Added when the scope reached a module's src/main: api-ksp and http-ksp.
+api-ksp/src/main/kotlin/com/ditchoom/api/ksp/Parts.kt|Z:bare-exception|3|burn-down: the rules' scope grew to this folder (a JVM module's src/main, which only *Main sets were read before), no rule was weakened; predates the scope, not a measured performance exception
+api-ksp/src/main/kotlin/com/ditchoom/api/ksp/Parts.kt|Z:boolean-property|4|burn-down: the rules' scope grew to this folder (a JVM module's src/main, which only *Main sets were read before), no rule was weakened; predates the scope, not a measured performance exception
+api-ksp/src/main/kotlin/com/ditchoom/api/ksp/Shapes.kt|Z:boolean-property|1|burn-down: the rules' scope grew to this folder (a JVM module's src/main, which only *Main sets were read before), no rule was weakened; predates the scope, not a measured performance exception
+http-ksp/src/main/kotlin/com/ditchoom/http/ksp/Analyzer.kt|Z:bare-exception|1|burn-down: the rules' scope grew to this folder (a JVM module's src/main, which only *Main sets were read before), no rule was weakened; predates the scope, not a measured performance exception
+http-ksp/src/main/kotlin/com/ditchoom/http/ksp/Model.kt|Z:boolean-property|4|burn-down: the rules' scope grew to this folder (a JVM module's src/main, which only *Main sets were read before), no rule was weakened; predates the scope, not a measured performance exception

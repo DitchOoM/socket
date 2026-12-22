@@ -11,11 +11,13 @@ import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.LinkFacts
+import com.ditchoom.io.datagram.LinkFamilies
 import com.ditchoom.io.datagram.LinkInfo
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.LoopWake
 import com.ditchoom.io.datagram.PathEpoch
 import com.ditchoom.io.datagram.PayloadLimit
+import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveBatching
 import com.ditchoom.io.datagram.ReceiveRecords
@@ -107,15 +109,22 @@ private sealed interface Arming {
  * the reason it ended with.
  *
  * Where Darwin's `sendmsg_x` and `recvmsg_x` would plug in: not here (a connection has no descriptor to batch over) but in the any-peer
- * link, [PosixDatagramLink], by passing the spec's [UdpBatching] through [DarwinDatagramEngine].
+ * link, [QnetDatagramLink], by passing the spec's [UdpBatching] through [DarwinDatagramEngine].
  */
 internal class NwDatagramLink(
     private val connection: nw_connection_t,
     private val peer: PeerKey,
 ) : DatagramLink {
-    override val info: LinkInfo = LinkInfo.Builder().put(LinkFacts.EarlyRefusal, EarlyRefusal.NotGiven).build()
+    // Network.framework tells nothing of a datagram but its bytes, and takes nothing for one but its bytes.
+    override val info: LinkInfo =
+        LinkInfo
+            .Builder()
+            .put(LinkFacts.EarlyRefusal, EarlyRefusal.NotGiven)
+            .put(LinkFacts.Families, if (peer.family == PeerFamily.V4) LinkFamilies.V4 else LinkFamilies.V6)
+            .build()
 
     private val wake = LoopWake()
+    private val results = PassResults()
     private val state = AtomicReference<NwLinkState>(NwLinkState.Starting)
     private val settled = dispatch_semaphore_create(0)
     private val inFlight = AtomicInt(0)
@@ -240,9 +249,10 @@ internal class NwDatagramLink(
 
     override fun send(records: SendRecords): SendResult {
         val count = records.count
+        results.sending(count)
         val ended = state.load()
         if (ended is NwLinkState.Ended) return refusedSend(ended.refusal, records)
-        if (count == 0) return took(0)
+        if (count == 0) return results.took(0)
         val base =
             (
                 records.memory.nativeMemoryAccess ?: return SendResult.Refused(
@@ -260,7 +270,7 @@ internal class NwDatagramLink(
         for (i in 0 until handed) records.settle(i, RecordOutcome.Sent)
         if (handed == count) {
             sendWait = SendWait.Open
-            return took(count)
+            return results.took(count)
         }
         // The increment that found the cap full took no place. A completion from now on wakes the loop; one that came before the mark
         // found nothing to wake, so the loop is told now.
@@ -269,7 +279,7 @@ internal class NwDatagramLink(
         if (inFlight.load() < MAX_IN_FLIGHT && gate.compareAndSet(SendGate.Blocked, SendGate.Flowing)) wake.fire()
         records.settle(handed, RecordOutcome.WouldBlock)
         sendWait = SendWait.SocketFull
-        return took(handed)
+        return results.took(handed)
     }
 
     /** A connection that ended refuses a call for the reason it ended with: a refusal about the peer is that peer's records', the rest the call's. */
@@ -280,14 +290,7 @@ internal class NwDatagramLink(
         if (refusal !is DatagramRefusal.PeerRefusal) return SendResult.Refused(refusal.forPass())
         val outcome = RecordOutcome.Refused(refusal)
         for (i in 0 until records.count) records.settle(i, outcome)
-        return took(records.count)
-    }
-
-    private var tooks = emptyArray<SendResult>()
-
-    private fun took(count: Int): SendResult {
-        if (count >= tooks.size) tooks = Array<SendResult>(maxOf(count + 1, tooks.size * 2)) { SendResult.Took(it) }
-        return tooks[count]
+        return results.took(records.count)
     }
 
     /** On Network.framework's queue: a send completed. The last one of a closed link cancels the connection. */
@@ -298,9 +301,6 @@ internal class NwDatagramLink(
 
     // ------------------------------------------------------------------------------------------------------------- receive
 
-    private var gots = emptyArray<ReceiveResult>()
-    private var backlogs = emptyArray<ReceiveResult>()
-
     override fun receive(into: ReceiveRecords): ReceiveResult {
         val memory =
             (
@@ -309,6 +309,7 @@ internal class NwDatagramLink(
                 )
             ).nativeAddress
         val slot = into.slotBytes
+        results.receiving(into.capacity)
         var got = 0
         var cut = 0
         while (got + cut < into.capacity) {
@@ -334,7 +335,7 @@ internal class NwDatagramLink(
         }
         if (arrivals.hasRoom() && arming.compareAndSet(Arming.Paused, Arming.Armed)) arm()
         if (got + cut == 0) return if (state.load() is NwLinkState.Ended) endedReceive() else ReceiveResult.Empty
-        return resultOf(got, arrivals.peek() is NwArrival.Datagram)
+        return if (arrivals.peek() is NwArrival.Datagram) results.backlog(got) else results.got(got)
     }
 
     /** What an ended connection says to a read: an error an earlier send drew carries nothing to read, anything else is the call's refusal. */
@@ -342,25 +343,22 @@ internal class NwDatagramLink(
         val ended = state.load()
         val refusal = if (ended is NwLinkState.Ended) ended.refusal else DatagramRefusal.LinkRefusal.Closed
         return when (refusal) {
-            DatagramRefusal.PeerRefusal.Unreachable.Port,
-            DatagramRefusal.PeerRefusal.Unreachable.Host,
-            DatagramRefusal.LinkRefusal.NetworkGone,
-            -> ReceiveResult.Empty
+            DatagramRefusal.PeerRefusal.Unreachable.Port, DatagramRefusal.PeerRefusal.Unreachable.Host -> tellOnce(refusal)
+            DatagramRefusal.LinkRefusal.NetworkGone -> ReceiveResult.Empty
             else -> ReceiveResult.Refused(refusal.forPass())
         }
     }
 
-    private fun resultOf(
-        count: Int,
-        backlog: Boolean,
-    ): ReceiveResult {
-        if (count >= gots.size) {
-            val size = maxOf(count + 1, gots.size * 2)
-            gots = Array<ReceiveResult>(size) { ReceiveResult.Got(it) }
-            backlogs = Array<ReceiveResult>(size) { ReceiveResult.Backlog(it) }
-        }
-        return if (backlog) backlogs[count] else gots[count]
+    /** The peer's answer that ended the connection: a hint, told by one read, as a socket's pending error is. */
+    private fun tellOnce(refusal: DatagramRefusal): ReceiveResult {
+        if (refusal !is DatagramRefusal.PeerRefusal || peerAnswer == PeerAnswer.Told) return ReceiveResult.Empty
+        peerAnswer = PeerAnswer.Told
+        return ReceiveResult.PeerRefused(peer, refusal)
     }
+
+    private enum class PeerAnswer { NotTold, Told }
+
+    private var peerAnswer = PeerAnswer.NotTold
 
     /** On Network.framework's queue: one receive completed. The next is armed only while the ring has room. */
     private fun received(

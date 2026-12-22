@@ -715,13 +715,16 @@ int32_t nw_helper_listener_port(nw_listener_t _Nonnull listener)
     return (int32_t)nw_listener_get_port(listener);
 }
 
-int32_t nw_helper_listen_port_probe(int32_t port)
+int32_t nw_helper_listen_port_probe(int32_t port, int32_t * _Nonnull drawn, int32_t * _Nonnull step)
 {
     int32_t candidate = port;
+    *drawn = port;
+    *step = 0;
     if (candidate == 0) {
         // Draw from the IPv6 table, which a dual-stack listener lives in. The IPv4 allocator hands
         // out ports in sequence and does not see IPv6-only holders (a `::1` connection, a V6ONLY
         // socket), so a run of its draws can all collide with a busy stretch of the IPv6 table.
+        *step = 1;
         int fd6 = socket(AF_INET6, SOCK_STREAM, IPPROTO_TCP);
         if (fd6 < 0) return -errno;
         int zero = 0;
@@ -739,6 +742,7 @@ int32_t nw_helper_listen_port_probe(int32_t port)
             return -error;
         }
         candidate = ntohs(addr6.sin6_port);
+        *drawn = candidate;
         close(fd6);
     }
     // The dual-stack socket does not own the port's IPv4 half. Another socket can already hold it as
@@ -749,6 +753,7 @@ int32_t nw_helper_listen_port_probe(int32_t port)
     // bind would; a live socket on the same address still refuses it (measured, macOS 26).
     static const in_addr_t probed_addrs[] = { INADDR_ANY, INADDR_LOOPBACK };
     for (size_t i = 0; i < sizeof(probed_addrs) / sizeof(probed_addrs[0]); i++) {
+        *step = (int32_t)(2 + i);
         int fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
         if (fd < 0) return -errno;
         int one = 1;
@@ -767,6 +772,7 @@ int32_t nw_helper_listen_port_probe(int32_t port)
         // Bound, never listened or connected: closing it leaves no TIME_WAIT, so the port is free at once.
         close(fd);
     }
+    *step = 0;
     return candidate;
 }
 
