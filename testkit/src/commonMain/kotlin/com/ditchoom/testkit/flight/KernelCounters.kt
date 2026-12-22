@@ -110,7 +110,7 @@ internal enum class DropCounter(
     /** The receive buffer was full: the drop a too-small `SO_RCVBUF` causes, the one these tests chase. */
     FullSocketBuffer(macUdp("dropped due to full socket buffers") + linuxUdp("RcvbufErrors")),
 
-    /** Receive errors the platform does not split by cause; Windows counts a buffer-full drop here. */
+    /** Receive errors the platform does not split by cause. Windows does not count a buffer-full drop here or anywhere. */
     ReceiveErrors(windowsUdp("Receive Errors") + linuxUdp("InErrors")),
 
     /** No socket listened on the port: the datagram went nowhere, which a test that sends early or late reads as loss. */
@@ -259,6 +259,11 @@ private fun deltas(
                 val after = last.values[name]
                 if (before != null && after != null) append("  ").append(line(name, before, after)).append('\n')
             }
+        }
+        val fullBuffer = DropCounter.FullSocketBuffer.names
+        // Windows' UDP statistics hold no count of a datagram dropped for a full socket buffer: say that, not "+0".
+        if (fullBuffer.none { it in first.values && it in last.values }) {
+            append("  full socket buffer drops: not available on this host (no kernel counter for it)\n")
         }
         append("every other counter that moved:\n")
         for ((name, after) in last.values) {
