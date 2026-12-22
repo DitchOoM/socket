@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsEnvSpec
+
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
 }
@@ -65,11 +67,13 @@ val makeCerts by tasks.registering(Exec::class) {
 val runCheck by tasks.registering(Exec::class) {
     group = "verification"
     description = "Runs the MODULE_ES build of the check program on Node: TLS to a trusted server, UDP bind, interfaces, name lookup."
-    dependsOn(makeCerts, "jsProductionExecutableCompileSync")
+    // The Node the Kotlin plugin provisions (the one the library's own jsNodeTest runs on), not whatever `node` the machine has first.
+    val nodeEnv = rootProject.the<NodeJsEnvSpec>()
+    dependsOn(makeCerts, "jsProductionExecutableCompileSync", rootProject.tasks.named("kotlinNodeJsSetup"))
     workingDir(layout.buildDirectory.dir("compileSync/js/main/productionExecutable/kotlin"))
     environment("NODE_EXTRA_CA_CERTS", File(certDir, "ca.pem").path)
     environment("JS_CHECK_CERT", File(certDir, "leaf.pem").path)
     environment("JS_CHECK_KEY", File(certDir, "leaf.key").path)
-    commandLine("node", "socket-${project.name}.mjs")
+    commandLine(nodeEnv.executable.get(), "socket-${project.name}.mjs")
 }
 tasks.named("check") { dependsOn(runCheck) }

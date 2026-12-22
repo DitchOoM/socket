@@ -364,7 +364,8 @@ class JvmSendErrorRealSocketTests {
                         }
                         assertIs<DatagramSendError.Unreachable>(
                             e.error,
-                            "$name: the host refused the route, and that must reach a consumer as Unreachable",
+                            "$name: the host refused the route, and that must reach a consumer as Unreachable " +
+                                "(was ${e.error}, cause ${(e.error as? DatagramSendError.Transport)?.cause})",
                         )
                         // Both v6-loopback rungs are driven so the two native paths are each proven; the
                         // 240.0.0.1 fallbacks only have to work if neither of them could run.
