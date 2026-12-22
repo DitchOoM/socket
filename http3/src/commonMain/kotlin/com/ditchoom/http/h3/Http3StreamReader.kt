@@ -11,9 +11,9 @@ import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
-import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.http.h3.Http3FrameCodec
 import com.ditchoom.http.h3.webtransport.WebTransportWire
+import com.ditchoom.http.viewOf
 import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.quic.QuicVarInt
 import com.ditchoom.quic.ReadAtLeast
@@ -257,7 +257,7 @@ internal class Http3StreamReader(
         size: Int,
     ): ReadBuffer {
         val at = bytes.position()
-        val view = bytes.unwrapFully().slice(at, size)
+        val view = viewOf(bytes, at, at + size)
         bytes.position(at + size)
         return view
     }
