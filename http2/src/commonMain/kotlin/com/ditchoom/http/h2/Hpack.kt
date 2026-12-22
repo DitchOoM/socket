@@ -450,6 +450,8 @@ internal class HpackDecoder(
      * stops at the bound with [OVERRUN].
      */
     private val discards: Owed = Owed.No,
+    /** What a recording of the connection is told of each block. */
+    private val blocks: BlocksRead = BlocksRead.Off,
 ) {
     val table = DynamicTable(tableCapacity, factory)
 
@@ -522,6 +524,40 @@ internal class HpackDecoder(
         to: Int,
         kind: Int,
     ): Int {
+        if (blocks !is BlocksRead.On) return read(block, from, to, kind)
+        blocks.begin(from)
+        val answer = read(block, from, to, kind)
+        blocks.decoded(block, from, to, arena, if (answer == OK) Owed.Yes else Owed.No)
+        return answer
+    }
+
+    // Where the octets of the string last read start and end, as far as the block goes, and whether they are in Huffman code.
+    private var stringFrom = 0
+    private var stringTo = 0
+    private var stringHuffman = Owed.No
+
+    /** A string was read, or could not be ([read] is negative): the value of the field whose name is at `[ns, ne)` of the arena, or a name. */
+    private fun tellString(
+        on: BlocksRead.On,
+        read: Long,
+        secret: Owed,
+        start: Int,
+    ) {
+        when {
+            secret == Owed.No -> on.read(stringTo)
+            read >= 0 -> on.secret(stringFrom, stringTo, start, arena.position(), stringHuffman)
+            read.toInt() == STRING_NO_ROOM -> on.noRoom(stringFrom, stringHuffman)
+            -read.toInt() - 1 == Rule.HPACK_HUFFMAN -> on.invalid(stringFrom)
+            else -> on.cut(stringFrom)
+        }
+    }
+
+    private fun read(
+        block: ReadBuffer,
+        from: Int,
+        to: Int,
+        kind: Int,
+    ): Int {
         arena.position(0)
         arena.setLimit(arena.capacity)
         fields.count = 0
@@ -544,6 +580,7 @@ internal class HpackDecoder(
                     if (r < 0) return Rule.HPACK_TRUNCATED
                     at += PrefixedInteger.octets(r)
                     val index = PrefixedInteger.value(r)
+                    if (blocks is BlocksRead.On) blocks.read(at)
                     if (index == 0) return Rule.HPACK_INDEX
                     if (index > HpackStatic.SIZE + table.count) return Rule.HPACK_INDEX
                     if (overflowed == Owed.Yes) {
@@ -579,6 +616,7 @@ internal class HpackDecoder(
                     if (r < 0) return Rule.HPACK_TRUNCATED
                     at += PrefixedInteger.octets(r)
                     val size = PrefixedInteger.value(r)
+                    if (blocks is BlocksRead.On) blocks.read(at)
                     if (size > sizeLimit) return Rule.HPACK_TABLE_SIZE
                     table.resize(size)
                     continue
@@ -592,8 +630,10 @@ internal class HpackDecoder(
                     at += PrefixedInteger.octets(r)
                     val nameIndex = PrefixedInteger.value(r)
                     val ns = arena.position()
+                    if (blocks is BlocksRead.On) blocks.read(at)
                     if (nameIndex == 0) {
                         val read = readString(block, at, to)
+                        if (blocks is BlocksRead.On) tellString(blocks, read, Owed.No, ns)
                         if (read < 0) {
                             // No room for the name in what is left of the arena: the section is over the bound; read it again in a clear arena.
                             if (read.toInt() == STRING_NO_ROOM && discards == Owed.Yes && overflowed == Owed.No) {
@@ -616,6 +656,9 @@ internal class HpackDecoder(
                     val ne = arena.position()
                     val id = if (nameIndex == 0) FieldNames.idOf(arena, ns, ne) else idOfIndex(nameIndex)
                     val read = readString(block, at, to)
+                    if (blocks is BlocksRead.On) {
+                        tellString(blocks, read, if (blocks.hiding.hides(arena, ns, ne)) Owed.Yes else Owed.No, ne)
+                    }
                     if (read < 0) {
                         if (read.toInt() == STRING_NO_ROOM && discards == Owed.Yes && overflowed == Owed.No) {
                             overflowed = Owed.Yes
@@ -714,13 +757,18 @@ internal class HpackDecoder(
         at: Int,
         to: Int,
     ): Long {
+        stringFrom = to
+        stringTo = to
         if (at >= to) return -(Rule.HPACK_TRUNCATED + 1L)
         val huffman = block[at].toInt() and 0x80 != 0
+        stringHuffman = if (huffman) Owed.Yes else Owed.No
         val r = PrefixedInteger.read(block, at, to, 7)
         if (r < 0) return -(Rule.HPACK_TRUNCATED + 1L)
         val start = at + PrefixedInteger.octets(r)
         val length = PrefixedInteger.value(r)
+        stringFrom = start
         if (length > to - start) return -(Rule.HPACK_TRUNCATED + 1L)
+        stringTo = start + length
         if (huffman) {
             val n = Huffman.decode(block, start, start + length, arena)
             if (n == Huffman.NO_ROOM) return STRING_NO_ROOM.toLong()
@@ -877,6 +925,8 @@ internal class HpackDecoder(
 internal class HpackEncoder(
     tableCapacity: Int,
     private val factory: BufferFactory,
+    /** What a recording of the connection is told of each block. */
+    val blocks: BlocksWritten = BlocksWritten.Off,
 ) {
     private val table = DynamicTable(tableCapacity, factory)
 
@@ -884,6 +934,7 @@ internal class HpackEncoder(
     fun release() {
         table.release()
         block.freeNativeMemory()
+        if (blocks is BlocksWritten.On) blocks.release()
     }
 
     private var pendingUpdate = NO_UPDATE
@@ -905,6 +956,7 @@ internal class HpackEncoder(
     fun begin() {
         block.position(0)
         block.setLimit(block.capacity)
+        if (blocks is BlocksWritten.On) blocks.begin()
         // RFC 7541 §4.2: the smallest size since the last block, then the final one, when they differ.
         if (pendingUpdate != NO_UPDATE) {
             if (smallestUpdate < pendingUpdate) writeInt(smallestUpdate, 5, 0x20)
@@ -1011,7 +1063,11 @@ internal class HpackEncoder(
             else -> writeInt(nameIndex, 4, 0x00)
         }
         if (nameIndex == 0) writeLowerName(name)
-        writeBytes(value, from, to)
+        val octets = writeBytes(value, from, to)
+        if (blocks is BlocksWritten.On && blocks.hiding.hides(name)) {
+            val end = block.position()
+            blocks.secret(end - octets, end, value, from, to, if (octets < to - from) Owed.Yes else Owed.No)
+        }
         if (indexing) addField(name, value, from, to)
     }
 
@@ -1143,11 +1199,12 @@ internal class HpackEncoder(
         for (c in name) block.writeByte(Syntax.lower(c.code).toByte())
     }
 
+    // Answers how many octets the string takes after its length: fewer than its value when it is in Huffman code.
     private fun writeBytes(
         value: ReadBuffer,
         from: Int,
         to: Int,
-    ) {
+    ): Int {
         val length = to - from
         val huffman = Huffman.encodedLength(value, from, to)
         if (huffman < length) {
@@ -1161,6 +1218,7 @@ internal class HpackEncoder(
             for (i in 0 until length) block[p + i] = value[from + i]
             block.position(p + length)
         }
+        return minOf(huffman, length)
     }
 
     private fun ensure(bytes: Int) {

@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.FieldHiding
 import com.ditchoom.http.HttpLimit
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.InternalHttpApi
@@ -63,7 +64,11 @@ internal class H2Link(
     val goodbyeGap: GoodbyeGap = GoodbyeGap.OneRoundTrip,
     /** What a peer may cost this side before the connection ends (RFC 9113 §10.5); a client keeps the defaults. */
     val abuse: H2AbuseLimits = H2AbuseLimits.Default,
+    /** What a recording of this connection has in the place of secret fields; a connection that is not recorded hides nothing. */
+    hiding: FieldHiding = FieldHiding.Off,
 ) {
+    val blocks: BlocksRead = if (hiding is FieldHiding.On) BlocksRead.On(hiding, factory) else BlocksRead.Off
+
     // A server answers a header section over its list size with 431 and keeps the connection (it decodes and drops the rest of it).
     // Until the peer acknowledges our SETTINGS it may use the default table (RFC 9113 §6.5.3), so the table is never below it: a
     // setting under 4096 is held to once it is acknowledged ([decoder]'s size limit), not by the memory of the table.
@@ -73,8 +78,10 @@ internal class H2Link(
             settings.headLimits,
             factory,
             if (role == H2Role.Server) Owed.Yes else Owed.No,
+            blocks,
         )
-    val encoder = HpackEncoder(ENCODER_TABLE, factory)
+    val encoder =
+        HpackEncoder(ENCODER_TABLE, factory, if (hiding is FieldHiding.On) BlocksWritten.On(hiding, factory) else BlocksWritten.Off)
     val endLost = End.Lost(LossKind.Other)
 
     // ── the connection ───────────────────────────────────────────────────────────────────────────────────────────

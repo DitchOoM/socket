@@ -173,6 +173,8 @@ abstract interface com.ditchoom.sansio/Inlet { // com.ditchoom.sansio/Inlet|null
     abstract fun keep(kotlin/Int): com.ditchoom.buffer.pool/ByteSegments // com.ditchoom.sansio/Inlet.keep|keep(kotlin.Int){}[0]
     abstract fun keep(kotlin/Int, com.ditchoom.sansio/Credit): com.ditchoom.buffer.pool/ByteSegments // com.ditchoom.sansio/Inlet.keep|keep(kotlin.Int;com.ditchoom.sansio.Credit){}[0]
     open fun readSecret(kotlin/Int, kotlin/Int) // com.ditchoom.sansio/Inlet.readSecret|readSecret(kotlin.Int;kotlin.Int){}[0]
+    open fun reveal(com.ditchoom.buffer/ReadBuffer, kotlin/Int) // com.ditchoom.sansio/Inlet.reveal|reveal(com.ditchoom.buffer.ReadBuffer;kotlin.Int){}[0]
+    open fun withhold(kotlin/Int, kotlin/Int) // com.ditchoom.sansio/Inlet.withhold|withhold(kotlin.Int;kotlin.Int){}[0]
 }
 
 abstract interface com.ditchoom.sansio/LinkMemory { // com.ditchoom.sansio/LinkMemory|null[0]
@@ -219,6 +221,7 @@ abstract interface com.ditchoom.sansio/Outlet { // com.ditchoom.sansio/Outlet|nu
     abstract fun buffer(): com.ditchoom.buffer/WriteBuffer // com.ditchoom.sansio/Outlet.buffer|buffer(){}[0]
     abstract fun cut(com.ditchoom.sansio/Mark) // com.ditchoom.sansio/Outlet.cut|cut(com.ditchoom.sansio.Mark){}[0]
     abstract fun link(com.ditchoom.buffer.pool/ByteSegments, com.ditchoom.sansio/Mark): com.ditchoom.sansio/Put // com.ditchoom.sansio/Outlet.link|link(com.ditchoom.buffer.pool.ByteSegments;com.ditchoom.sansio.Mark){}[0]
+    open fun wroteAs(kotlin/Int, kotlin/Int, com.ditchoom.buffer/ReadBuffer, kotlin/Int) // com.ditchoom.sansio/Outlet.wroteAs|wroteAs(kotlin.Int;kotlin.Int;com.ditchoom.buffer.ReadBuffer;kotlin.Int){}[0]
     open fun wroteSecret(kotlin/Int, kotlin/Int) // com.ditchoom.sansio/Outlet.wroteSecret|wroteSecret(kotlin.Int;kotlin.Int){}[0]
 }
 

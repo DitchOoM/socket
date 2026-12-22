@@ -1,6 +1,7 @@
 package com.ditchoom.http.testkit
 
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.SecretFields
 import com.ditchoom.http.client.HttpClient
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.httpClientThrough
@@ -40,8 +41,19 @@ fun AppRun.httpClient(
 @ExperimentalHttpApi
 @OptIn(ExperimentalSansIoApi::class, com.ditchoom.sansio.RecordsRealBytes::class)
 val AppRun.httpSettings: HttpSettings
-    get() =
-        when (val kept = capture) {
-            Capture.Off -> HttpSettings.Default
-            is Capture.Into -> HttpSettings.Default.withReplay(kept.recorder, SentBytes.Keep)
-        }
+    get() = httpSettings(SecretFields.Default)
+
+/**
+ * As [httpSettings], for an app with secret fields of its own: the recording has a placeholder for the values of [secretFields].
+ *
+ * ```kotlin given="run: AppRun, owner: ConnectionScope"
+ * val http = run.httpClient(owner, run.httpSettings(SecretFields.Default.with(FieldName("x-api-key"))))
+ * ```
+ */
+@ExperimentalHttpApi
+@OptIn(ExperimentalSansIoApi::class, com.ditchoom.sansio.RecordsRealBytes::class)
+fun AppRun.httpSettings(secretFields: SecretFields): HttpSettings =
+    when (val kept = capture) {
+        Capture.Off -> HttpSettings.Default
+        is Capture.Into -> HttpSettings.Default.withReplay(kept.recorder, SentBytes.Keep, secretFields)
+    }

@@ -196,6 +196,11 @@ suspend fun recordOnce(token: String) {
 }
 ```
 
+**What a recording never holds.** The values of `Authorization`, `Proxy-Authorization`, `Cookie` and `Set-Cookie` are not in it, not even
+in the raw file: a placeholder stands in their place. **The length of a secret stays visible, so do not record with one whose length alone
+helps to guess it.** Give the fields of your own once: `httpClient(owner, httpSettings(SecretFields.Default.with(FieldName("x-api-key"))))`.
+URLs and bodies are recorded as they are, and so is everything a raw TCP connection read (`RecordingNetwork`), which knows no fields.
+
 The file is **scrubbed by recording again**: the calls are decoded, the secrets are replaced, a real client makes the scrubbed calls
 against a peer that serves the scrubbed answers, and what that client kept is the file. So a header, a query, a body, an HTTP/2
 header and a base64 form of a secret you named are gone, the lengths are right, and no checksum of the old bytes is left.

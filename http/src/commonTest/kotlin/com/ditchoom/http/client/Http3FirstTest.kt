@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.ClientConnection
 import com.ditchoom.http.ClientConnector
+import com.ditchoom.http.FieldHiding
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.NeitherConnected
@@ -77,7 +78,7 @@ class Http3FirstTest {
                     throw e
                 }
             answer.fold({}, { return Outcome.failed(it) })
-            val made = Http2Shared(rig().net(QUIC), H2Settings.Default, Scheme.Https, Replaying.Off, HttpWatch.Off)
+            val made = Http2Shared(rig().net(QUIC), H2Settings.Default, Scheme.Https, Replaying.Off, HttpWatch.Off, FieldHiding.Off)
             made.open(scope, Dispatchers.Unconfined).let { }
             return Outcome.ok(made)
         }
