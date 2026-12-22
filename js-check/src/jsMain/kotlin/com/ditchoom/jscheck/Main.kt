@@ -13,18 +13,16 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.network.listNetworkInterfaces
-import com.ditchoom.outcome.fold
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.nodeModule
-import com.ditchoom.transport.readString
 import com.ditchoom.udp.bindUdp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -72,9 +70,9 @@ fun main() {
             val port = listening.await()
             try {
                 var heard = ""
-                connectTcp(Dial("localhost", port), TcpConfig.client(TransportConfig.Default, tls = TlsConfig.Default)) {
+                connectTcp(Dial("localhost", port), TransportConfig.Default, tls = TlsConfig.Default) {
                     write { writeText("hello") }
-                    heard = readString(deadline = 5.seconds)
+                    read { readString() }.fold({ heard = it }, { error("no echo: $it") })
                 }.fold({ }, { error("no connection: $it") })
                 require(heard == "hello") { "the server echoed '$heard'" }
             } finally {

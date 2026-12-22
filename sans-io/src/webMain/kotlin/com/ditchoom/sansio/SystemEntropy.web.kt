@@ -8,8 +8,8 @@ private fun webCryptoInt(): Int = js("(function () { var a = new Int32Array(1); 
 // `process.getBuiltinModule` reads Node's module from an ES module, which has no `require`; `require` answers a CommonJS build on a Node without it.
 private fun nodeCryptoInt(): Int =
     js(
-        "(function () { var a = new Int32Array(1); var p = globalThis.process;" +
-            " var c = p && typeof p.getBuiltinModule === 'function' ? p.getBuiltinModule('crypto') : require('crypto');" +
+        "(function () { var a = new Int32Array(1); var p = globalThis.process; var name = 'crypto';" +
+            " var c = p && typeof p.getBuiltinModule === 'function' ? p.getBuiltinModule(name) : require(name);" +
             " c.randomFillSync(a); return a[0]; })()",
     )
 

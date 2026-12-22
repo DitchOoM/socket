@@ -70,6 +70,6 @@ val runCheck by tasks.registering(Exec::class) {
     environment("NODE_EXTRA_CA_CERTS", File(certDir, "ca.pem").path)
     environment("JS_CHECK_CERT", File(certDir, "leaf.pem").path)
     environment("JS_CHECK_KEY", File(certDir, "leaf.key").path)
-    commandLine("node", "${project.name}.mjs")
+    commandLine("node", "socket-${project.name}.mjs")
 }
 tasks.named("check") { dependsOn(runCheck) }

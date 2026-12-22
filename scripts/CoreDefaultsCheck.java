@@ -407,6 +407,10 @@ public class CoreDefaultsCheck {
         "\\bjava\\.nio\\.channels\\.(SocketChannel|ServerSocketChannel|AsynchronousSocketChannel|AsynchronousServerSocketChannel)\\b"
             + "|\\bjava\\.net\\.(Socket|ServerSocket)\\b|\\bnw_listener_create\\b");
     static final Pattern NODE_NET = Pattern.compile("require\\(\\s*[\"'](dgram|net)[\"']\\s*\\)|@JsModule\\(\\s*[\"'](dgram|net)[\"']\\s*\\)");
+    // R: a CommonJS `require('x')` in Kotlin/JS source. An ES module (Kotlin's default Node output) has no `require`, so it is a ReferenceError there;
+    // Node's modules are read through `nodeModule(...)`, which also keeps a browser bundle from resolving them. A non-literal `require(name)` is
+    // how the helpers themselves fall back, so only a literal module name is a finding.
+    static final Pattern JS_REQUIRE = Pattern.compile("(?<![\\w.])require\\(\\s*[\"']");
     static final Pattern UDP_ENGINE = Pattern.compile("^(io|udp|udp-natives)/src/.*");
     static final Pattern TCP_ENGINE = Pattern.compile("^(tcp|tcp-natives|io-loop)/src/.*");
 
@@ -419,6 +423,9 @@ public class CoreDefaultsCheck {
         for (int i = 0; i < code.length; i++) {
             String line = code[i];
             boolean comment = raw[i].strip().startsWith("//") || raw[i].strip().startsWith("*") || raw[i].strip().startsWith("/*");
+            if (!comment && path.contains("Main/") && JS_REQUIRE.matcher(raw[i]).find()) {
+                out.add(new Finding(path, i + 1, "R", "a CommonJS require('...') in Kotlin/JS source (a ReferenceError in an ES module): read Node's module through nodeModule(\"...\"): " + raw[i].strip()));
+            }
             if (!udpHome && UDP_CALL.matcher(line).find()) out.add(new Finding(path, i + 1, "U", "a platform UDP call outside the DatagramLink engines: " + raw[i].strip()));
             else if (!tcpHome && TCP_CALL.matcher(line).find()) out.add(new Finding(path, i + 1, "U", "a platform TCP socket call outside the tcp engines: " + raw[i].strip()));
             else if (!comment && !udpHome && !tcpHome && NODE_NET.matcher(raw[i]).find()) out.add(new Finding(path, i + 1, "U", "Node dgram/net outside the engines: " + raw[i].strip()));
@@ -790,6 +797,12 @@ public class CoreDefaultsCheck {
         }
         if (ruleOneImplementation("quic/src/commonMain/kotlin/A.kt", "import java.nio.channels.SocketChannel\n").isEmpty()) {
             System.err.println("SELFTEST: U missed a SocketChannel outside the tcp engines");
+            failures++;
+        }
+        if (ruleOneImplementation("tcp/src/jsMain/kotlin/A.kt", "val t = js(\"require('tls')\")\n").stream().noneMatch(f -> f.rule().equals("R"))
+            || ruleOneImplementation("tcp/src/jsMain/kotlin/A.kt", "val t = nodeModule(\"tls\")\n").stream().anyMatch(f -> f.rule().equals("R"))
+            || ruleOneImplementation("tcp/src/jsMain/kotlin/A.kt", "return require(name)\n").stream().anyMatch(f -> f.rule().equals("R"))) {
+            System.err.println("SELFTEST: R missed a literal require('tls') in js source, or flagged nodeModule or a non-literal require(name)");
             failures++;
         }
         if (ruleNonCancellable(prod, "suspend fun g() {\n    withContext(NonCancellable) { done.await() }\n}\n").size() != 1) {
