@@ -119,11 +119,16 @@ class RingReadsTests {
             val handle = handle(file("0123456789"))
             for (code in listOf(ENOSYS, EBUSY)) {
                 val lane = Counting(LaneReads(handle))
-                assertEquals(8, RingReads(handle, lane, Answering(-code)).read(FilePosition.Start, room).fold({ it.count }, { error("$it") }))
+                assertEquals(
+                    8,
+                    RingReads(handle, lane, Answering(-code)).read(FilePosition.Start, room).fold({ it.count }, { error("$it") }),
+                )
                 assertEquals(1, lane.asked)
             }
             val lane = Counting(LaneReads(handle))
-            assertIs<FileFailure.Os>(RingReads(handle, lane, Answering(-EIO)).read(FilePosition.Start, room).fold({ error("read") }, { it }))
+            assertIs<FileFailure.Os>(
+                RingReads(handle, lane, Answering(-EIO)).read(FilePosition.Start, room).fold({ error("read") }, { it }),
+            )
             assertEquals(0, lane.asked)
             handle.closeHandle()
         }
@@ -143,7 +148,15 @@ class RingReadsTests {
             val reads = RingReads(handle, LaneReads(handle), ProcessRing)
             val socket = IoUringManager.onSocketOpened()
             try {
-                val stuck = List(2) { launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) { reads.read(FilePosition.Start, room).fold({ }, { }) } }
+                val stuck =
+                    List(
+                        2,
+                    ) {
+                        launch(
+                            Dispatchers.Default,
+                            start = CoroutineStart.UNDISPATCHED,
+                        ) { reads.read(FilePosition.Start, room).fold({ }, { }) }
+                    }
                 assertEquals(FileFailure.Busy, reads.read(FilePosition.Start, room).fold({ error("a third place") }, { it }))
                 repeat(100) { assertEquals(0, IoUringManager.submitAndWait { sqe, _ -> io_uring_prep_nop(sqe) }) }
                 assertFalse(stuck.any { it.isCompleted })

@@ -12,15 +12,13 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.yield
-import platform.posix.EAGAIN
 import platform.posix.EINVAL
 import platform.posix.ENOSYS
 import platform.posix.EOPNOTSUPP
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 
-internal actual fun readsOf(handle: PosixHandle): Reads =
-    CacheFirst(handle, RingReads(handle, LaneReads(handle), ProcessRing), KernelCache)
+internal actual fun readsOf(handle: PosixHandle): Reads = CacheFirst(handle, RingReads(handle, LaneReads(handle), ProcessRing), KernelCache)
 
 /** Reads of a file that never wait for the drive. */
 internal fun interface CachedReads {
