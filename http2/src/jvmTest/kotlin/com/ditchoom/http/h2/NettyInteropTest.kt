@@ -12,6 +12,7 @@ import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Scheme
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallBuilder
@@ -285,7 +286,7 @@ class NettyInteropTest {
         override fun piece(content: ByteSegments) {
             val b = content.view()
             bytes += b.remaining()
-            if (body.length < 4096) body.append(b.slice().let { it.readText(it.remaining()) })
+            if (body.length < 4096) body.append(b.readText(b.remaining()))
             content.close()
         }
     }
@@ -316,7 +317,7 @@ class NettyInteropTest {
         val session = Session(factory, Limits.Default, Reconnect.Never)
         val closed =
             kotlinx.coroutines.CoroutineScope(Dispatchers.Default).async {
-                session.runOn(TcpConnection.transport(Dial("127.0.0.1", port), TransportConfig.Default))
+                session.runOn(TcpConnection.transport(Dial("127.0.0.1", port), TransportConfig.Default.leaked()))
             }
 
         fun exchange(
