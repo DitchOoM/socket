@@ -325,6 +325,7 @@ kotlin {
                     "TcpByteLinkContractTests",
                     // Binds a loopback TCP listener and dials it: the BidiStream rules over a real socket, plain and under TLS.
                     "TcpBidiStreamContractTests",
+                    "edge.TcpBufferKindsTests",
                     "TcpTlsBidiStreamContractTests",
                     // Starts a loopback TLS server and dials it: the half-close rules over a real socket.
                     "TcpTlsHalfCloseContractTests",
@@ -352,6 +353,7 @@ kotlin {
             testTask {
                 filter.excludeTestsMatching("com.ditchoom.tcp.TcpByteLinkContractTests")
                 filter.excludeTestsMatching("com.ditchoom.tcp.TcpBidiStreamContractTests")
+                filter.excludeTestsMatching("com.ditchoom.tcp.edge.TcpBufferKindsTests")
                 filter.excludeTestsMatching("com.ditchoom.tcp.TcpTlsHalfCloseContractTests")
             }
         }
@@ -361,6 +363,7 @@ kotlin {
                 filter.excludeTestsMatching("com.ditchoom.tcp.TcpByteLinkContractTests")
                 // Binds a loopback TCP listener and dials it: the BidiStream rules over a real socket.
                 filter.excludeTestsMatching("com.ditchoom.tcp.TcpBidiStreamContractTests")
+                filter.excludeTestsMatching("com.ditchoom.tcp.edge.TcpBufferKindsTests")
                 // Starts a loopback TLS server and dials it: the half-close rules over a real socket.
                 filter.excludeTestsMatching("com.ditchoom.tcp.TcpTlsHalfCloseContractTests")
             }

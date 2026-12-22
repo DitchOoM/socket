@@ -24,15 +24,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** The fake network told to be a system meets that system's edges. */
-internal sealed class FakeNetworkEdgeTests(
+internal abstract class FakeNetworkEdgeContract(
     private val system: HostSystem,
 ) : NetworkEdgeContract() {
-    class Linux : FakeNetworkEdgeTests(HostSystem.Linux)
-
-    class MacOs : FakeNetworkEdgeTests(HostSystem.MacOs)
-
-    class Windows : FakeNetworkEdgeTests(HostSystem.Windows)
-
     override fun asking(ask: suspend (AskedNetwork) -> Unit): TestResult = runTest { ask(Fake(this, system)) }
 
     /** A server that is slow to accept, bound as the library binds without a number, loses nobody of a burst: on macOS and Windows the queue asked for decides. */
@@ -75,6 +69,12 @@ internal sealed class FakeNetworkEdgeTests(
         const val PORT = 7000
     }
 }
+
+internal class FakeLinuxEdgeTests : FakeNetworkEdgeContract(HostSystem.Linux)
+
+internal class FakeMacOsEdgeTests : FakeNetworkEdgeContract(HostSystem.MacOs)
+
+internal class FakeWindowsEdgeTests : FakeNetworkEdgeContract(HostSystem.Windows)
 
 /** What [clients] dials started at once have come to when the network has nothing left to do now. */
 @OptIn(ExperimentalCoroutinesApi::class)

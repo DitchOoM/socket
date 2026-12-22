@@ -296,6 +296,15 @@ internal open class NodeSocket(
     private var packer: PackingWriter? = null
     private var packedSocket: Socket? = null
 
+    /** What [packer] writes through. */
+    private var packing: NodeGatherSink? = null
+
+    /** What is still queued fails, and the writes' staging memory goes back. */
+    private fun endPacker() {
+        packer?.close(TransportException(ClosedFault.Closed))
+        packing?.end()
+    }
+
     /** The writer for runs of codec writes: the open socket's. */
     private fun packerNow(): PackingWriter? {
         val socket = netSocket
@@ -313,6 +322,7 @@ internal open class NodeSocket(
             sink.writer = it
             packer = it
             packedSocket = socket
+            packing = sink
         }
     }
 
@@ -511,7 +521,7 @@ internal open class NodeSocket(
         scopedSends.close()
         val socket = netSocket ?: return
         endGracefully(socket)
-        packer?.close(TransportException(ClosedFault.Closed))
+        endPacker()
     }
 
     /**
@@ -533,7 +543,7 @@ internal open class NodeSocket(
         scopedReads.askedClose(CloseWaits.Immediate)
         scopedReads.close()
         scopedSends.close()
-        if (socket != null) packer?.close(TransportException(ClosedFault.Closed))
+        if (socket != null) endPacker()
     }
 }
 

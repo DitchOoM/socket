@@ -27,6 +27,7 @@ import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.stagedIfManaged
 import com.ditchoom.udp.nw.udp_recv_with_destination
 import com.ditchoom.udp.nw.udp_report_destination
 import com.ditchoom.udp.nw.udp_send_from
@@ -172,7 +173,7 @@ internal class PosixUdpDatagramChannel(
         }
 
     /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one, freed at close. */
-    private val scratch = ScratchCell(bufferFactory, receiveBufferSize)
+    private val scratch = ScratchCell(bufferFactory.stagedIfManaged(), receiveBufferSize)
     private val lender = DatagramLender()
     private val closedResult = DatagramReceipt.Closed()
 
