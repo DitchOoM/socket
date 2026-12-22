@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.buffer.writeText
@@ -227,7 +228,7 @@ class CoreServerStartupHerdTests {
                                     val request = StringBuilder()
                                     while (true) {
                                         when (val chunk = stream.read(ECHO_DEADLINE) { it.readText(it.remaining()) }) {
-                                            is ScopedReadResult.Data -> request.append(chunk.value)
+                                            is ScopedReadResult.Data<*> -> request.append(chunk.value)
                                             ScopedReadResult.End, ScopedReadResult.Reset -> break
                                         }
                                     }
@@ -493,12 +494,12 @@ class CoreServerStartupHerdTests {
     private companion object {
         const val CLIENTS = 1_024
         const val ECHO_YIELDS = 8
-        const val HERD_DELAY = 300 * MILLI
         val ECHO_DEADLINE = 20.seconds
         const val FIRST_PORT = 20_000
         const val MAX_DATAGRAM = 1_500
         const val START = 1_000_000_000L
         const val MILLI = 1_000_000L
+        const val HERD_DELAY = 300 * MILLI
         val OBSERVED = 30.seconds
     }
 }
