@@ -84,6 +84,9 @@ if [ "${GW_MODE:-ok}" = watchdog ]; then
   # What a hung build prints: two stack dumps and then nothing. A child names this checkout in its command line (a test worker).
   bash -c 'sleep 300' "$PWD/worker" &
   echo $! > "$GW_OUT/worker.pid"
+  # Two daemons that appear during the run and are no children of the client: this build's, and one of another gate.
+  ( bash -c 'echo $$ > "$1"; sleep 300; :' org.gradle.launcher.daemon.bootstrap.GradleDaemon "$GW_OUT/own-daemon.pid" & )
+  ( cd "$GW_OUT" && bash -c 'echo $$ > "$1"; sleep 300; :' org.gradle.launcher.daemon.bootstrap.GradleDaemon "$GW_OUT/other-daemon.pid" & )
   echo "NO-PROGRESS WATCHDOG: :t:jvmTest quiet for 600 s"
   echo "NO-PROGRESS WATCHDOG: :t:jvmTest quiet for 1200 s"
   sleep 300
@@ -174,6 +177,10 @@ check "hang: exit 124 and the summary says FAIL(hang)" "$([ "$rc" -eq 124 ] && h
 check "hang: ended within 60 s, evidence kept, checkout gone" "$([ "$took" -lt 60 ] && [ -f "$logs/hang/evidence/build/test-results/jvmTest/r.xml" ] && [ -z "$(ls "$root" | grep -v '^\.')" ] && echo 0 || echo 1)"
 wp="$(cat "$out/worker.pid" 2>/dev/null)"
 check "hang: its own worker process was stopped" "$([ -n "$wp" ] && ! kill -0 "$wp" 2>/dev/null && echo 0 || echo 1)"
+od="$(cat "$out/own-daemon.pid" 2>/dev/null)"; xd="$(cat "$out/other-daemon.pid" 2>/dev/null)"
+check "hang: the daemon that works in its checkout was stopped" "$([ -n "$od" ] && ! kill -0 "$od" 2>/dev/null && echo 0 || echo 1)"
+check "hang: a daemon of another gate, started meanwhile, lives on" "$([ -n "$xd" ] && kill -0 "$xd" 2>/dev/null && echo 0 || echo 1)"
+[ -z "$xd" ] || kill "$xd" 2>/dev/null || true
 # --- two stack dumps but the build keeps printing: not a hang
 OUT="$(GW_MODE=chatty GATE_HANG_GRACE_S=3 GATE_HANG_POLL_S=1 bash "$script" --repo "$repo" --log "$logs/chatty" "$sha2" -- :t 2>&1)"; rc=$?
 check "chatty: a build that keeps printing after the stack dumps passes" "$([ "$rc" -eq 0 ] && has "result=PASS" && echo 0 || echo 1)"
