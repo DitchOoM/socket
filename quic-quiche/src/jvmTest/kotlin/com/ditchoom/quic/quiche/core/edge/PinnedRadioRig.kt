@@ -101,7 +101,7 @@ internal suspend fun pinnedConnect(
  * honour, is recorded in [bindings] and opened on the default route (where Android's engine pins it), or refused as [refusal] when one is given.
  */
 internal class RigLinks(
-    private val refusal: DatagramRefusal? = null,
+    private val refusal: DatagramRefusal.OpenRefusal? = null,
 ) {
     /** The binding each socket asked for, in order. */
     val bindings = CopyOnWriteArrayList<NetworkBinding>()
@@ -116,7 +116,7 @@ internal class RigLinks(
                     if (refusal != null) return Opened.Refused(refusal)
                     return real.engine.open(
                         LinkSpec(
-                            spec.local,
+                            spec.bind,
                             spec.peering,
                             NetworkBinding.DefaultRoute,
                             spec.share,

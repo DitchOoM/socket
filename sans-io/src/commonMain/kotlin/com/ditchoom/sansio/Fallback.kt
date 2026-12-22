@@ -43,6 +43,9 @@ public class Fallback private constructor(
     /** The first rung's: the rungs share one config. */
     override fun replay(): Replaying = rungs[0].replay()
 
+    /** The first rung's: the rungs share one config. */
+    override fun misused(mistake: DueNotAhead): Unit = rungs[0].misused(mistake)
+
     /** The first rung's: the rungs share one network. */
     override suspend fun idle(
         until: Nanos,

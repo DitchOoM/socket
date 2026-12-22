@@ -4,6 +4,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.outcome.Failure
+import kotlin.coroutines.CoroutineContext
 
 /**
  * A protocol over one ordered byte stream. Confined: its session calls it from one place at a time. No I/O, no clock,
@@ -117,4 +118,17 @@ public interface Clock {
 
     /** Returns once [now] has reached [time]. */
     public suspend fun sleepUntil(time: Nanos)
+
+    /**
+     * Wakes [wake] once, when [now] has reached [time], unless the answer is cancelled first. [on] is the context of the session that
+     * asks: a clock that sleeps on a dispatcher sleeps on that one. A wake that comes in spite of a cancel does no harm.
+     *
+     * This default sleeps in a coroutine that a cancel silences but does not end: it is there until [time]. A clock that can drop a
+     * timer overrides it.
+     */
+    public fun wakeAt(
+        time: Nanos,
+        on: CoroutineContext,
+        wake: LaneWake,
+    ): OneShot = SleepingShot(this, time, on, wake)
 }

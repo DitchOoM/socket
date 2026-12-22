@@ -22,7 +22,7 @@ import java.nio.channels.DatagramChannel
  * channel for the loop's selector.
  *
  * What it does not do, and says so when asked: [NetworkBinding] other than the default route ([DatagramRefusal.Pin.Unpinnable]),
- * [PortShare.BesideWildcard] ([DatagramRefusal.Unsupported]: the kernel's choice among sockets of one port is not a thing
+ * [PortShare.BesideWildcard] ([DatagramRefusal.LinkRefusal.Broken.Unsupported]: the kernel's choice among sockets of one port is not a thing
  * the JDK's channel promises), and a second socket beside the first ([Beside.Unsupported]). Batching is always one datagram per
  * call, whatever [UdpBatching] says. [Fragmentation.DontFragment] sets the JDK's `IP_DONTFRAGMENT` where the JDK has it and is otherwise
  * not applied; the socket still opens.
@@ -40,7 +40,7 @@ class JdkDatagramEngine(
 
     private fun openSocket(spec: LinkSpec): Opened {
         if (spec.binding != NetworkBinding.DefaultRoute) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
-        if (spec.share != PortShare.Alone) return Opened.Refused(DatagramRefusal.Unsupported)
+        if (spec.share != PortShare.Alone) return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
         val bind = if (spec.local.family == PeerFamily.Unknown) null else spec.local.toInetSocketAddress()
         val peer =
             when (val peering = spec.peering) {
@@ -52,11 +52,11 @@ class JdkDatagramEngine(
             try {
                 openChannel(spec, bind, peer, family)
             } catch (e: IOException) {
-                return Opened.Refused(refusalOf(e, 0))
+                return Opened.Refused(refusalOf(e, 0).forOpen())
             }
         // A reopened socket holds the same address and port the first one was given, even when the first asked for any port.
         val rebind = first.localAddress as? InetSocketAddress
-        return linkOver(first, connectedTo = peer) { old ->
+        return linkOver(first, connectedTo = peer, fragmentation = spec.fragmentation) { old ->
             old.close()
             openChannel(spec, rebind, peer, family)
         }
@@ -70,7 +70,7 @@ class JdkDatagramEngine(
     fun adopt(
         channel: DatagramChannel,
         reopening: (DatagramChannel) -> DatagramChannel,
-    ): Opened.Link = linkOver(channel, connectedTo = channel.remoteAddress as? InetSocketAddress, reopening)
+    ): Opened.Link = linkOver(channel, connectedTo = channel.remoteAddress as? InetSocketAddress, Fragmentation.Allowed, reopening)
 
     /**
      * A link over [channel] as [adopt] makes it, for an owner that never has the link re-opened in place (it moves to a socket
@@ -82,6 +82,7 @@ class JdkDatagramEngine(
     private fun linkOver(
         first: DatagramChannel,
         connectedTo: InetSocketAddress?,
+        fragmentation: Fragmentation,
         reopening: (DatagramChannel) -> DatagramChannel,
     ): Opened.Link {
         val granted = grantedOf(first)
@@ -93,6 +94,7 @@ class JdkDatagramEngine(
                 connected = connectedTo != null,
                 factory = factory,
                 maxCachedPeers = maxCachedPeers,
+                fragmentation = fragmentation,
             )
         return Opened.Link(link, JdkLinkPaths(link), local, granted)
     }
@@ -180,7 +182,8 @@ internal class JdkLinkPaths(
     override fun reopen(): Reopened =
         when (val refusal = link.reopen()) {
             null -> Reopened.SameEndpoint
-            else -> Reopened.Refused(refusal)
+            DatagramRefusal.LinkRefusal.Closed -> Reopened.LinkClosed
+            else -> Reopened.Refused(refusal.forOpen())
         }
 
     override fun closeSecond() = Unit

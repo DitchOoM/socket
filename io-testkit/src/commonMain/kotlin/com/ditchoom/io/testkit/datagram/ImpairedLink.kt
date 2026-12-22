@@ -11,6 +11,7 @@ import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramWake
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
+import com.ditchoom.io.datagram.LinkInfo
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PathEpoch
 import com.ditchoom.io.datagram.PayloadLimit
@@ -63,6 +64,10 @@ fun interface Impairment {
  * another order than sending, and duplicates. Each datagram the host sends is held until its [Fate] says, then handed to the
  * virtual link at that time on the net's clock, so the virtual net's own loss rule, latency and route changes still apply.
  *
+ * What it models of a route that gets smaller: a held datagram is checked against the inner link's limit when it is let go, and one that
+ * is now too large is lost, either silently or with a refusal read by the sender's link, as [VirtualDatagramNet.tooLargeOnTheWay] says.
+ * Datagrams already inside the net are left alone.
+ *
  * The driver calls [release] before it turns the hosts and asks [nextRelease] for the next wake ([run] does both).
  */
 class ImpairedLink(
@@ -87,6 +92,7 @@ class ImpairedLink(
     /** Datagrams the host handed to this link. */
     val sent: Int get() = taken
 
+    override val info: LinkInfo get() = inner.info
     override val capability: LinkCapability get() = inner.capability
     override val waits: LinkWaits get() = inner.waits
     override val pathEpoch: PathEpoch get() = inner.pathEpoch
@@ -97,7 +103,7 @@ class ImpairedLink(
         for (i in 0 until records.count) {
             val length = records.length(i)
             if (length > inner.mtu) {
-                records.settle(i, RecordOutcome.Refused(DatagramRefusal.TooLarge.Over(inner.mtu.bytes)))
+                records.settle(i, RecordOutcome.Refused(DatagramRefusal.PeerRefusal.TooLarge.Over(inner.mtu.bytes)))
                 continue
             }
             val to = records.target(i)
@@ -143,6 +149,13 @@ class ImpairedLink(
         if (due.isEmpty()) return
         held.removeAll(due.toSet())
         for (h in due) {
+            if (h.bytes.size > inner.mtu) {
+                when (net.tooLargeOnTheWay) {
+                    TooLargeOnTheWay.BlackHole -> Unit
+                    TooLargeOnTheWay.Refuse -> inner.refusePeer(h.to, DatagramRefusal.PeerRefusal.TooLarge.Over(inner.mtu.bytes))
+                }
+                continue
+            }
             val view = factory.wrap(h.bytes)
             outbox.put(h.to, h.from, view)
             val took =

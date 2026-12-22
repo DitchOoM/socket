@@ -56,7 +56,7 @@ sealed interface LinkAdded {
  * wildcard address of its family and port (v4 `0.0.0.0`, v6 `::`) also serves any more specific `from` on that port, the
  * way a wildcard socket does. [PeerKey.Unknown] as `from` means the only link, when there is exactly one. A datagram for an end
  * that is none of these has no room ([DatagramOutlet.buffer] is full) or, through [DatagramOutlet.put], is dropped, and either way the
- * machine is told it was refused ([DatagramRefusal.Address.Unavailable], `peer` [PeerKey.Unknown] when the end was named before any peer).
+ * machine is told it was refused ([DatagramRefusal.PeerRefusal.NoSuchEnd], `peer` [PeerKey.Unknown] when the end was named before any peer).
  *
  * Memory: each link gets a [DatagramInbox] and a [DatagramOutbox] of [slots] from [factory], and nothing else is allocated per
  * datagram. One thread calls a host at a time, the loop's; the machine is called from it only.
@@ -174,14 +174,14 @@ class DatagramHost(
         return LinkAdded.Added
     }
 
-    /** Stops hosting the link under [local] and closes it; the machine is told [DatagramRefusal.Closed]. Nothing when there is none. */
+    /** Stops hosting the link under [local] and closes it; the machine is told [DatagramRefusal.LinkRefusal.Closed]. Nothing when there is none. */
     fun remove(
         local: PeerKey,
         now: Nanos,
     ) {
         val entry = byLocal[local] ?: return
         watch.tell(DatagramLayer, Level.Debug, passes) { HostMembership(Membership.Removed, entry.told.at) }
-        lose(entry, DatagramRefusal.Closed, Closing.ByHost, now)
+        lose(entry, DatagramRefusal.LinkRefusal.Closed, Closing.ByHost, now)
         byLocal.remove(local)
         hosted.remove(entry)
         entry.inbox.free()
@@ -283,7 +283,7 @@ class DatagramHost(
         firstAt?.let { at -> watch.tell(DatagramLayer, Level.Debug, passes) { HostMembership(Membership.HostClosed, at) } }
         for (i in hosted.indices) {
             val entry = hosted[i]
-            lose(entry, DatagramRefusal.Closed, Closing.ByHost, now)
+            lose(entry, DatagramRefusal.LinkRefusal.Closed, Closing.ByHost, now)
             entry.inbox.free()
             entry.outbox.free()
         }
@@ -316,10 +316,9 @@ class DatagramHost(
                             READ_AGAIN
                         }
                         is ReceiveResult.Refused -> {
-                            if (result.refusal !=
-                                DatagramRefusal.WouldBlock
-                            ) {
-                                lose(entry, result.refusal, Closing.Refused(result.refusal), now)
+                            when (val refusal = result.refusal) {
+                                is DatagramRefusal.LinkRefusal -> lose(entry, refusal, Closing.Refused(refusal), now)
+                                is DatagramRefusal.NotNow -> Unit
                             }
                             0
                         }
@@ -386,10 +385,9 @@ class DatagramHost(
                     when (val result = entry.link.send(outbox)) {
                         is SendResult.Took -> result.count
                         is SendResult.Refused -> {
-                            if (result.refusal !=
-                                DatagramRefusal.WouldBlock
-                            ) {
-                                lose(entry, result.refusal, Closing.Refused(result.refusal), now)
+                            when (val refusal = result.refusal) {
+                                is DatagramRefusal.LinkRefusal -> lose(entry, refusal, Closing.Refused(refusal), now)
+                                is DatagramRefusal.NotNow -> Unit
                             }
                             0
                         }
@@ -430,7 +428,7 @@ class DatagramHost(
         val end = outlet.askedUnroutable
         outlet.askedAny = false
         outlet.askedUnroutable = PeerKey.Unknown
-        machine.onPeerRefused(PeerKey.Unknown, end, DatagramRefusal.Address.Unavailable, now)
+        machine.onPeerRefused(PeerKey.Unknown, end, DatagramRefusal.PeerRefusal.NoSuchEnd, now)
     }
 
     /** The end the machine wrote from when it named one, else the key the link is hosted under. */
@@ -448,9 +446,9 @@ class DatagramHost(
                     DatagramLayer,
                     Level.Warning,
                     passes,
-                ) { PeerRefused(unroutedTo[i], DatagramRefusal.Address.Unavailable, false, at) }
+                ) { PeerRefused(unroutedTo[i], DatagramRefusal.PeerRefusal.NoSuchEnd, false, at) }
             }
-            machine.onPeerRefused(unroutedTo[i], unroutedFrom[i], DatagramRefusal.Address.Unavailable, now)
+            machine.onPeerRefused(unroutedTo[i], unroutedFrom[i], DatagramRefusal.PeerRefusal.NoSuchEnd, now)
             unroutedTo[i] = PeerKey.Unknown
             unroutedFrom[i] = PeerKey.Unknown
         }
@@ -470,7 +468,7 @@ class DatagramHost(
 
     private fun lose(
         entry: Hosted,
-        why: DatagramRefusal,
+        why: DatagramRefusal.LinkRefusal,
         closing: Closing,
         now: Nanos,
     ) {

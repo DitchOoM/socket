@@ -24,11 +24,11 @@ import kotlinx.cinterop.get
  * the direct Apple client has: the device's path awareness (Network.framework follows Wi-Fi and cellular moves of the interface it is
  * on), and it gives up what a descriptor would add: no chosen local port or address (the connection's path picks both), no packet info,
  * no ECN. [NetworkBinding.Kind] of Wi-Fi or cellular requires the connection to use an interface of that type, whichever the default route is
- * (the connection fails as not satisfiable when none is up, as [DatagramRefusal.NoRoute.Network]); any other binding is not pinnable.
+ * (the connection fails as not satisfiable when none is up, as [DatagramRefusal.LinkRefusal.NetworkGone]); any other binding is not pinnable.
  *
- * It says what it does not do when asked: an any-peer socket ([DatagramRefusal.Invalid]: that is [PosixDatagramEngine]'s), a
+ * It says what it does not do when asked: an any-peer socket ([DatagramRefusal.LinkRefusal.Broken.Invalid]: that is [PosixDatagramEngine]'s), a
  * [NetworkBinding] other than the default route and a Wi-Fi or cellular kind ([DatagramRefusal.Pin.Unpinnable]), [PortShare.BesideWildcard] and a chosen local port
- * ([DatagramRefusal.Unsupported]).
+ * ([DatagramRefusal.LinkRefusal.Broken.Unsupported]).
  *
  * [open] waits for the connection to settle, so it must not run on a thread Network.framework's callbacks need (it never does: they
  * run on a queue of their own), and it gives up after [OPEN_BOUND_NANOS].
@@ -39,9 +39,9 @@ internal class NwDatagramEngine : DatagramEngine {
     private fun connect(spec: LinkSpec): Opened {
         val required = requiredOf(spec.binding)
         if (required is Required.Unpinnable) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
-        if (spec.share != PortShare.Alone || spec.local.port != 0) return Opened.Refused(DatagramRefusal.Unsupported)
+        if (spec.share != PortShare.Alone || spec.local.port != 0) return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
         val peering = spec.peering
-        if (peering !is Peering.OnePeer) return Opened.Refused(DatagramRefusal.Invalid)
+        if (peering !is Peering.OnePeer) return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Invalid)
         val peer = peering.peer
         if (peer.family == PeerFamily.Unknown || peer.port == 0) return Opened.Refused(DatagramRefusal.Address.Unavailable)
         val host = hostOf(peer)
@@ -63,18 +63,18 @@ internal class NwDatagramEngine : DatagramEngine {
                         nw_udp_create_requiring(host, port, required.nwInterfaceType)
                     }
                 is Required.Unpinnable -> null
-            } ?: return Opened.Refused(DatagramRefusal.Io)
+            } ?: return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Io)
         val link = NwDatagramLink(connection, peer)
         when (val settled = link.start(OPEN_BOUND_NANOS)) {
             is NwLinkState.Ready -> Unit
             is NwLinkState.Ended -> {
                 link.abandon()
-                return Opened.Refused(settled.refusal)
+                return Opened.Refused(settled.refusal.forOpen())
             }
             // Not settled in time: a path that never came.
             is NwLinkState.Starting -> {
                 link.abandon()
-                return Opened.Refused(DatagramRefusal.NoRoute.Network)
+                return Opened.Refused(DatagramRefusal.LinkRefusal.NetworkGone)
             }
         }
         val local = localOf(link, peer.family)
@@ -142,7 +142,7 @@ internal object NwLinkPaths : LinkPaths {
 
     override fun promote() = Unit
 
-    override fun reopen(): Reopened = Reopened.Refused(DatagramRefusal.Unsupported)
+    override fun reopen(): Reopened = Reopened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
 
     override fun closeSecond() = Unit
 }

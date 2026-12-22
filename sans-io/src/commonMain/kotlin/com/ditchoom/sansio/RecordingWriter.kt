@@ -13,10 +13,10 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.WireCode
 
 /**
- * The layout of a `v5` file, in the order it is written:
+ * The layout of a `v6` file, in the order it is written:
  *
  * ```
- * socket-recording v5 REAL-BYTES do not share      one text line: the label (or FACTS, SCRUBBED or SYNTHETIC)
+ * socket-recording v6 REAL-BYTES do not share      one text line: the label (or FACTS, SCRUBBED or SYNTHETIC)
  * began 1766000000000                              wall clock, milliseconds since 1970; or: began unknown
  * case h2spec CaseId.H2Spec(...)                   only a SYNTHETIC file: five lines of [Provenance], and every SYNTHETIC file has them
  * tool h2spec v2.6.0 commit 70ac... sha256 157e...
