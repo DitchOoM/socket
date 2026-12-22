@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.foreignByteSegments
 import com.ditchoom.buffer.readText
+import com.ditchoom.http.Redirects
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
@@ -20,7 +21,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -221,7 +221,7 @@ class LateEventTest {
             ex.path("/a")
             val call = async { ex.read(Bodies.Text) }
             runCurrent()
-            val conn = ex.conn as Conn
+            val conn = ex.lease.on as Conn
             val link = o.open()
             link.feed(Origin.ok("one"))
             call.await().value()
@@ -238,14 +238,14 @@ class LateEventTest {
             val ex = o.http.begin(Origin.GET)
             ex.path("/a")
             check(o.pool.tryAcquire(ex, false) == Pool.GOT)
-            val conn = ex.conn as Conn
+            val conn = ex.lease.on as Conn
             val r = Reception(o.pool.state, BufferFactory.managed(), 1024)
-            val handler = FlowCollector<ReadBuffer> { }
-            val over = r.begin(0L, ex.lease, handler, NoPieceHandler)
+            r.serve(Delivery.ToCaller(), CallTracking.Off, Redirects.Off)
+            val over = r.begin(0L, ex.lease.token)
             r.settle(over, Reception.O_ENDED, End.WeFinished)
             r.finish(over).let { }
             assertTrue(r.isReusable)
-            r.begin(0L, ex.lease, handler, NoPieceHandler)
+            r.begin(0L, ex.lease.token)
             val before = o.pool.refusedLate
             var released = 0
             val late = foreignByteSegments(listOf(ReadBuffer.EMPTY_BUFFER)) { released++ }

@@ -379,6 +379,7 @@ public final class com/ditchoom/http/testkit/client/GatedContent : com/ditchoom/
 	public fun <init> (Ljava/util/List;Lcom/ditchoom/http/testkit/client/TrackedPieces;I)V
 	public synthetic fun <init> (Ljava/util/List;Lcom/ditchoom/http/testkit/client/TrackedPieces;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getEnd ()Lcom/ditchoom/http/testkit/client/ContentEnd;
+	public fun gone (Lcom/ditchoom/outcome/End;)V
 	public final fun releaseAll ()V
 	public fun writeTo (Lcom/ditchoom/http/ContentOutlet;)V
 }

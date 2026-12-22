@@ -30,7 +30,7 @@ class TraceRingTests {
     fun aRingKeepsTheNewestEventsInOrder() {
         val ring = TraceRing("t", capacity = 4)
         repeat(10) { ring.sink.emit(state(it)) }
-        assertEquals(10, ring.seen())
+        assertEquals(10L, ring.seen())
         val kept = ring.snapshot()
         assertEquals(4, kept.size)
         assertTrue(kept.first().contains("S6") && kept.last().contains("S9"), "kept $kept")

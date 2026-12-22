@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.sched
 
 import com.ditchoom.quic.quiche.LincheckBudget
+import com.ditchoom.quic.quiche.core.observe.MoveWhy
 import com.ditchoom.quic.quiche.core.observe.StreamSide
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
@@ -42,13 +43,17 @@ internal abstract class SeatRaceHarness {
             override fun stepped(
                 nanos: Long,
                 at: Long,
+                report: SeatReport,
             ): StreamSide =
                 next.also {
                     next =
                         if (it == StreamSide.Loop) StreamSide.Workers else StreamSide.Loop
                 }
 
-            override fun steppedInPass(nanos: Long): StreamSide = stepped(nanos, 0L)
+            override fun steppedInPass(
+                nanos: Long,
+                report: SeatReport,
+            ): StreamSide = stepped(nanos, 0L, report)
         }
 
     private val dispatcher = seat(loopSide, workersSide, steer)
@@ -111,7 +116,7 @@ internal class StreamSeatLincheckTest : SeatRaceHarness() {
         loop: CoroutineDispatcher,
         workers: CoroutineDispatcher,
         steer: Steer,
-    ): CoroutineDispatcher = StreamSeat(loop, workers, StreamSide.Loop, steer)
+    ): CoroutineDispatcher = StreamSeat(loop, workers, StreamSide.Loop, steer, SeatLog.None, 0L)
 
     @Test
     fun aStreamMovesOnlyWhenNoneOfItsStepsIsQueuedOrRunning() = check(this::class.java)
@@ -141,8 +146,21 @@ internal class EagerSeatLincheckControl : SeatRaceHarness() {
     ) : CoroutineDispatcher() {
         @Volatile private var side = StreamSide.Loop
 
+        private val nobody =
+            object : SeatReport {
+                override fun moved(
+                    to: StreamSide,
+                    why: MoveWhy,
+                ) = Unit
+
+                override fun held(
+                    on: StreamSide,
+                    nanos: Long,
+                ) = Unit
+            }
+
         fun stepped() {
-            side = steer.stepped(0L, 0L)
+            side = steer.stepped(0L, 0L, nobody)
         }
 
         override fun dispatch(

@@ -42,7 +42,6 @@ import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.ownedCopy
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CompletionHandler
-import kotlinx.coroutines.flow.FlowCollector
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
@@ -82,16 +81,15 @@ internal class Reception(
     private var lease = 0L
     private var seq = Seq(0)
     private var call = 0L
-    private var handler: FlowCollector<ReadBuffer> = NoHandler
-    private var onLane: PieceHandler = NoPieceHandler
-    private var content: ReadBuffer = ReadBuffer.EMPTY_BUFFER
-    private var contentFrom = 0
+
+    /** Where the content of a 2xx goes. */
+    private var delivery: Delivery = Delivery.Decoded
+    private var content: RequestContent = RequestContent.None
 
     var head: RequestHead = NoHead
         private set
 
-    var hasContent = 0
-        private set
+    val hasContent: Boolean get() = content !== RequestContent.None
 
     /** Which answers keep their head's fields: a failure's always, a success's when the call asked. */
     private var wanted: HeadWanted = HeadWanted.OnFailure
@@ -104,31 +102,20 @@ internal class Reception(
     /** What [head] kept of the last answer's fields; valid until the next [begin]. */
     fun keptHead(): HeadKept = kept
 
-    /** The writer's side of a streamed request's content; [Streaming.Not] for content sent whole, or none. */
-    private var outflow: Streaming = Streaming.Not
-
-    /** Where a call read by a block gets its content; [Lending.Not] for any other. */
-    private var lending: Lending = Lending.Not
-
     private var tracking: CallTracking = CallTracking.Off
 
     /** Whether a redirect status is the call's answer, or only leads to it. */
     private var redirects: Redirects = Redirects.Off
 
-    /** The next attempts are of a call with these: how its content streams, who reads its answer, who follows it. */
+    /** The next attempts are of a call with these: where its 2xx goes, who follows its bytes, and whether a redirect is its answer. */
     fun serve(
-        outflow: Streaming,
+        delivery: Delivery,
         tracking: CallTracking,
         redirects: Redirects,
     ) {
-        this.outflow = outflow
+        this.delivery = delivery
         this.tracking = tracking
         this.redirects = redirects
-    }
-
-    /** The next attempt's 2xx content goes to [to]. */
-    fun lendTo(to: Lending) {
-        lending = to
     }
 
     // ── written by the lane, read by the caller once resumed ─────────────────────────────────────────────────────
@@ -179,10 +166,10 @@ internal class Reception(
         private set
 
     /**
-     * [ON_CALLER] once a streamed call's 2xx head arrived: its pieces go to [stream] and its caller was resumed.
-     * [ON_LANE] for one handled on the lane: its pieces go to its handler, and its caller is resumed when it ends.
+     * Where the content goes, once a 2xx head arrived whose content goes somewhere as it comes; [Delivery.Decoded] before that, and for
+     * every other answer. The caller was resumed then, or, for [Delivery.OnConnection], is when the content ends.
      */
-    var streaming = 0
+    var begun: Delivery = Delivery.Decoded
         private set
 
     /** What the handler on the lane did: [LaneHandled.Threw] once it threw. */
@@ -209,32 +196,26 @@ internal class Reception(
     /** The request of the next attempts: [head], and its content, which no other reception reads. */
     fun carry(
         head: RequestHead,
-        content: ReadBuffer,
-        hasContent: Int,
-        wanted: HeadWanted = HeadWanted.OnFailure,
+        content: RequestContent,
+        wanted: HeadWanted,
     ) {
         this.wanted = wanted
         this.head = head
         this.content = content
-        contentFrom = content.position()
-        this.hasContent = hasContent
     }
 
-    /** The next attempt of call number [call], on a connection lent under [lease], its response to [handler] ([onLane] for one on the lane). */
+    /** The next attempt of call number [call], on a connection lent under [lease]. */
     fun begin(
         call: Long,
         lease: Long,
-        handler: FlowCollector<ReadBuffer>,
-        onLane: PieceHandler,
     ): Turn {
         releaseContent()
         this.call = call
         owes = false
         placement = NotPlaced
         this.lease = lease
-        this.handler = handler
-        this.onLane = onLane
-        if (hasContent != 0) content.position(contentFrom)
+        val sends = content
+        if (sends is RequestContent.Whole) sends.rewind()
         outcome = O_NONE
         kept = HeadKept.None
         end = End.WeFinished
@@ -247,11 +228,11 @@ internal class Reception(
         heard = false
         contentFault = ContentFault.None
         tooLarge = 0
-        streaming = 0
+        begun = Delivery.Decoded
         laneHandled = LaneHandled.Clean
         waiter.store(Unasked)
         turn = handover.begin()
-        if (handler !== NoHandler && handler !== OnLane && handler !== Lent) stream.begin(turn)
+        if (delivery is Delivery.ToCaller) stream.begin(turn)
         return turn
     }
 
@@ -262,8 +243,8 @@ internal class Reception(
     ) {
         this.placement = placement
         this.seq = seq
-        val flow = outflow
-        if (flow is Streaming.From) flow.outflow.carriedBy(placement, lease)
+        val flow = content
+        if (flow is RequestContent.Written) flow.outflow.carriedBy(placement, lease)
     }
 
     /** The connection has no place for it any more: nothing was sent. */
@@ -321,13 +302,11 @@ internal class Reception(
     /** Between calls: nothing of the last one's is kept alive. Only when [isReusable]. */
     fun rest() {
         placement = NotPlaced
-        handler = NoHandler
-        outflow = Streaming.Not
-        lending = Lending.Not
+        delivery = Delivery.Decoded
+        begun = Delivery.Decoded
         tracking = CallTracking.Off
         redirects = Redirects.Off
-        onLane = NoPieceHandler
-        content = ReadBuffer.EMPTY_BUFFER
+        content = RequestContent.None
     }
 
     // ── the lane ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -344,9 +323,9 @@ internal class Reception(
         status = code
         version = response.version
         if (tracking !== CallTracking.Off && isAnswer(code)) declaredLength(response.fields) { tracking.downloads(it) }
-        val flow = outflow
+        val flow = content
         // The server said no: its writer's next write fails, and the answer is read on (RFC 9112 section 9.5, RFC 9113 section 8.1).
-        if (flow is Streaming.From && stopsRequestContent(code)) flow.outflow.over(End.WeReset(noError()))
+        if (flow is RequestContent.Written && stopsRequestContent(code)) flow.outflow.over(End.WeReset(noError()))
         if (wanted === HeadWanted.Always || Status(code).statusClass != StatusClass.Successful) {
             kept = HeadKept.Of(copied(response.fields))
         } else if (wanted === HeadWanted.IfCut) {
@@ -356,18 +335,15 @@ internal class Reception(
         }
         keepAlive = keepAliveTimeout(response.fields)
         if (response.status.asksLater) hint = response.fields.retryAfter()
-        if (handler === NoHandler || Status(code).statusClass != StatusClass.Successful) return
+        val to = delivery
+        if (to === Delivery.Decoded || Status(code).statusClass != StatusClass.Successful) return
         // A caller that left before its head streams nothing: its pieces are released as they come.
         if (!handover.stream(turn)) return
-        if (handler === OnLane) {
-            // The pieces go to the handler here, as they come; the caller is resumed when the content ends.
-            streaming = ON_LANE
-            return
-        }
-        // A streamed 2xx: the caller takes the content from here, as it comes.
-        val to = lending
-        if (handler === Lent && to is Lending.To) declaredLength(response.fields) { to.content.expects(it) }
-        streaming = if (handler === Lent) LENT else ON_CALLER
+        begun = to
+        // The pieces go to the handler here, as they come; the caller is resumed when the content ends.
+        if (to is Delivery.OnConnection) return
+        // The caller takes the content from here, as it comes.
+        if (to is Delivery.ToBlock) declaredLength(response.fields) { to.content.expects(it) }
         waiter.exchange(Answered).resume(Unit)
     }
 
@@ -379,16 +355,18 @@ internal class Reception(
         if (!admits(turn)) return content.close()
         val n = content.size.inWholeBytes.toInt()
         if (isAnswer(status)) tracking.received(n.toLong())
-        if (streaming == ON_LANE) return handle(turn, content, n)
-        if (streaming == LENT) {
-            received += n
-            val to = lending
-            return if (to is Lending.To) to.content.deliver(content) else content.close()
-        }
-        if (streaming == ON_CALLER) {
-            received += n
-            if (stream.offer(turn, content) == Admission.Late) pool.refuseLate()
-            return
+        when (val to = begun) {
+            Delivery.Decoded -> Unit
+            is Delivery.OnConnection -> return handle(to, content, n)
+            is Delivery.ToBlock -> {
+                received += n
+                return to.content.deliver(content)
+            }
+            is Delivery.ToCaller -> {
+                received += n
+                if (stream.offer(turn, content) == Admission.Late) pool.refuseLate()
+                return
+            }
         }
         if (tooLarge != 0) return content.close()
         if (!isAnswer(status) && received + n > REDIRECT_BOUND) {
@@ -433,14 +411,14 @@ internal class Reception(
 
     /** A piece of a call handled on the lane, to its handler; once it threw (or the caller left), released unread. */
     private fun handle(
-        turn: Turn,
+        to: Delivery.OnConnection,
         content: ByteSegments,
         n: Int,
     ) {
         received += n
         if (laneHandled !== LaneHandled.Clean) return content.close()
         try {
-            content.forEachRun { onLane.piece(it) }
+            content.forEachRun { to.each.piece(it) }
         } catch (e: Throwable) {
             laneHandled = LaneHandled.Threw(e)
             // The caller rethrows it now and ends the connection; the rest of the content is released as it comes.
@@ -456,18 +434,19 @@ internal class Reception(
         out: ContentOutlet,
     ) {
         if (!admits(turn)) return
-        val flow = outflow
-        if (flow is Streaming.From) return stream(flow.outflow, out)
+        val flow = content
+        if (flow is RequestContent.Written) return stream(flow.outflow, out)
+        if (flow !is RequestContent.Whole) return
         if (offered == OFFER_NONE) {
             // The caller's content is borrowed and the connection may still hold the piece after the call returns (a
             // response can come before the request content has left): it goes as an owned copy in this line's memory.
-            val owned = buffers.ownedCopy(content)
+            val owned = buffers.ownedCopy(flow.bytes)
             if (out.piece(owned) != Put.Taken) {
                 owned.close()
                 return
             }
             offered = OFFER_PIECE
-            took(content.remaining().toLong())
+            took(flow.bytes.remaining().toLong())
         }
         if (offered == OFFER_PIECE && out.finish(Fields.Empty) == Put.Taken) offered = OFFER_DONE
     }
@@ -496,8 +475,8 @@ internal class Reception(
         turn: Turn,
         trailers: Fields,
     ) {
-        val to = lending
-        if (streaming == LENT && to is Lending.To && handover.admit(turn) == Admission.Open) to.content.trailers(trailers)
+        val to = begun
+        if (to is Delivery.ToBlock && handover.admit(turn) == Admission.Open) to.content.trailers(trailers)
     }
 
     /** "No error" as the answer's version says it: HTTP/1.1 has no code to say it with. */
@@ -535,9 +514,9 @@ internal class Reception(
         this.outcome = outcome
         this.end = end
         if (outcome == O_NOT_PROCESSED || end !is End) return
-        val flow = outflow
+        val flow = content
         // A whole answer to a request still being written: the server takes no more of it, and no write failed.
-        if (flow is Streaming.From) flow.outflow.over(if (end === End.PeerFinished) End.PeerReset(noError()) else end)
+        if (flow is RequestContent.Written) flow.outflow.over(if (end === End.PeerFinished) End.PeerReset(noError()) else end)
         if (status != 0 && isAnswer(status)) tracking.over(end)
     }
 
@@ -551,8 +530,8 @@ internal class Reception(
             Admission.Left -> {
                 releaseContent()
                 // What the connection held of the writer's bytes goes back: a writer cancelled in a write waits for that.
-                val flow = outflow
-                if (flow is Streaming.From) flow.outflow.over(End.WeReset(EndCode.None))
+                val flow = content
+                if (flow is RequestContent.Written) flow.outflow.over(End.WeReset(EndCode.None))
             }
             Admission.Late -> pool.refuseLate()
         }
@@ -567,15 +546,17 @@ internal class Reception(
         if (stream.end(turn, end) == Admission.Late) pool.refuseLate()
     }
 
-    /** As [endStream], for whichever stream the attempt had when it ended: [streaming], read before [finish] let its caller go. */
-    fun endStreaming(
+    /** As [endStream], for whichever reader the attempt had when it ended: [begun], read before [finish] let its caller go. */
+    fun endDelivery(
         turn: Turn,
-        streaming: Int,
+        begun: Delivery,
         end: End,
     ) {
-        if (streaming == ON_CALLER) return endStream(turn, end)
-        val to = lending
-        if (streaming == LENT && to is Lending.To) to.content.ended(end)
+        when (begun) {
+            is Delivery.ToCaller -> endStream(turn, end)
+            is Delivery.ToBlock -> begun.content.ended(end)
+            is Delivery.OnConnection, Delivery.Decoded -> Unit
+        }
     }
 
     private fun admits(turn: Turn): Boolean {
@@ -611,13 +592,6 @@ internal class Reception(
         const val O_ENDED = 2
         const val O_ANSWERED = 3
 
-        /** [streaming]: a streamed 2xx whose pieces go to the caller, or to the handler on the lane. */
-        const val ON_CALLER = 1
-        const val ON_LANE = 2
-
-        /** [streaming]: a 2xx whose content is lent to its caller's block. */
-        const val LENT = 3
-
         /** The most content of a followed redirect that is read, so that its connection can be used again. */
         private const val REDIRECT_BOUND = 16_384L
 
@@ -643,39 +617,6 @@ internal object Answered : Continuation<Unit> {
     override val context: CoroutineContext get() = EmptyCoroutineContext
 
     override fun resumeWith(result: Result<Unit>) = Unit
-}
-
-/** No handler: a decoded call. */
-internal object NoHandler : FlowCollector<ReadBuffer> {
-    override suspend fun emit(value: ReadBuffer) = Unit
-}
-
-/** A call handled on the lane: the mark it carries as its handler. */
-internal object OnLane : FlowCollector<ReadBuffer> {
-    override suspend fun emit(value: ReadBuffer) = Unit
-}
-
-/** A call whose 2xx is read by its caller's block: the mark it carries as its handler. */
-internal object Lent : FlowCollector<ReadBuffer> {
-    override suspend fun emit(value: ReadBuffer) = Unit
-}
-
-/** Whether a request's content is written while the call runs. */
-internal sealed interface Streaming {
-    object Not : Streaming
-
-    class From(
-        val outflow: Outflow,
-    ) : Streaming
-}
-
-/** Whether a response's content is lent to a block. */
-internal sealed interface Lending {
-    object Not : Lending
-
-    class To(
-        val content: LentContent,
-    ) : Lending
 }
 
 /** Whether a request's content fit what its head declared. */

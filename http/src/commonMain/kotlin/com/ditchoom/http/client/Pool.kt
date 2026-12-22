@@ -407,7 +407,7 @@ internal class Pool(
                             // The link ended under us and its end released our permit.
                             return LOST_PERMIT
                         }
-                        into.lent(idle, word + 1, now - idle.idleSince)
+                        into.lease.given(idle, word + 1, now - idle.idleSince)
                         idle.watch.tell(Http1, Level.Info) { link -> H1Lent(link, H1Reuse.Reused((now - idle.idleSince).nanoseconds)) }
                         return GOT
                     }
@@ -426,7 +426,7 @@ internal class Pool(
                 if (slot.compareAndSet(current, conn)) {
                     dialled.incrementAndFetch()
                     pumped(conn, transport)
-                    into.lent(conn, Conn.FIRST_LEASE, FRESH)
+                    into.lease.given(conn, Conn.FIRST_LEASE, FRESH)
                     conn.watch.tell(Http1, Level.Info) { link -> H1Lent(link, H1Reuse.Dialled) }
                     return GOT
                 }
@@ -641,12 +641,6 @@ internal class Pool(
         const val CLOSED = 2
         const val WAIT = 3
         private const val LOST_PERMIT = 4
-
-        /** There is no connection for the call, for a reason it was told ([Exchange.notConnected]). */
-        const val REFUSED = 5
-
-        /** The server picked HTTP/1.1: the call takes a connection of its own. */
-        const val OTHER = 6
 
         const val NO_KEEP_ALIVE = -1L
         const val FRESH = -1L

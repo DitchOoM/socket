@@ -7,13 +7,13 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.foreignByteSegments
 import com.ditchoom.http.Method
+import com.ditchoom.http.Redirects
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
-import kotlinx.coroutines.flow.FlowCollector
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
@@ -52,13 +52,16 @@ abstract class LateLane {
             Pool.NoPause,
         )
     private val ex = http.begin(Route(Method.Get, ReplaySafety.Safe)).also { check(http.pool.tryAcquire(it, false) == Pool.GOT) }
-    private val handler = FlowCollector<ReadBuffer> { }
-    private val first = begin(Reception(http.core.state, BufferFactory.managed(), 1024))
+    private val first = begin(streamed())
     protected val current = AtomicReference(first)
     private val ended = AtomicInteger(0)
     private val resumed = AtomicInteger(0)
 
-    private fun begin(reception: Reception): Begun = Begun(reception, reception.begin(0L, ex.lease, handler, NoPieceHandler))
+    /** A reception whose content goes to its caller, so that a late end would show in its stream. */
+    private fun streamed(): Reception =
+        Reception(http.core.state, BufferFactory.managed(), 1024).also { it.serve(Delivery.ToCaller(), CallTracking.Off, Redirects.Off) }
+
+    private fun begin(reception: Reception): Begun = Begun(reception, reception.begin(0L, ex.lease.token))
 
     /** The attempt a late event is for. */
     protected abstract fun late(first: Begun): Begun
@@ -92,7 +95,7 @@ abstract class LateLane {
     private fun next() {
         if (current.get() !== first) return
         val r = first.reception
-        current.set(begin(if (r.isReusable) r else Reception(http.core.state, BufferFactory.managed(), 1024)))
+        current.set(begin(if (r.isReusable) r else streamed()))
     }
 
     /** What the next attempt has been told, which is nothing. */

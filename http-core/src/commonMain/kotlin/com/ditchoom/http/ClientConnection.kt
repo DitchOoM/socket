@@ -15,7 +15,10 @@ public sealed interface Versions {
      * HTTP/3 first, where the client has a connector for it, and as [Auto] beside it: TCP starts to connect 250 ms later, or at once when QUIC
      * failed. The first connection that is up carries the call, and the other dial is given up; no request is ever sent on both. An origin where
      * TCP was first is asked over TCP alone for the next minute, and twice as long after each further loss, an hour at most.
+     *
+     * Not public until it has run with a real connector.
      */
+    @InternalHttpApi
     public object Http3First : Versions {
         override fun toString(): String = "Versions.Http3First"
     }
@@ -100,7 +103,10 @@ public interface ClientConnection {
      */
     public val standing: ConnectionStanding
 
-    /** Asks for one call of [request] with [content] ([MessageContent.None] for none). Whatever comes of it, a refusal too, comes to [events]. */
+    /**
+     * Asks for one call of [request] with [content] ([MessageContent.None] for none). Whatever comes of it, a refusal too, comes to [events].
+     * Never blocks: a call the connection has no stream for yet waits in it. [request] always has one `Host` field, the origin's authority.
+     */
     public fun begin(
         request: RequestHead,
         content: MessageContent,
