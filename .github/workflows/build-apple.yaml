@@ -282,6 +282,88 @@ jobs:
             ~/.cargo/git
           key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'quic-quiche/cargo/Cargo.lock') }}
 
+      # The natives every consumer waits for go up HERE, before the simulation and diagnostic libraries below are built
+      # (2.2 + 2.2 minutes of the run's critical path, measured on run 50941305898): only the JVM jobs that run the simulation
+      # tests need those two, and each takes its own artifact. The Kotlin/Native, link and publish jobs start as soon as these
+      # three are up. A failure further down still fails this job, and so the workflow: nothing here is a verdict.
+      # The datagram engine's library of :udp-natives, in an artifact of its own (it has its own sources and no cargo build).
+      # Uploaded BEFORE the quiche natives: a job that waits for that artifact finds this one too.
+      - name: Upload Apple qnet natives
+        id: upload_qnet
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: qnet-apple-natives
+          # Least common ancestor is udp-natives/libs/qnet: the artifact holds <platform>/lib/...
+          path: udp-natives/libs/qnet/*/lib/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload Apple qnet natives (retry after transient finalize failure)
+        if: steps.upload_qnet.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: qnet-apple-natives
+          path: udp-natives/libs/qnet/*/lib/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+      # The TCP connection's native library of :tcp-natives, in an artifact of its own (it has its own sources and no cargo build).
+      # Uploaded BEFORE the quiche natives: a job that waits for that artifact finds this one too.
+      - name: Upload Apple tcpnat natives
+        id: upload_tcpnat
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: tcpnat-apple-natives
+          # Least common ancestor is tcp-natives/libs/tcpnat: the artifact holds <platform>/lib/...
+          path: tcp-natives/libs/tcpnat/*/lib/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload Apple tcpnat natives (retry after transient finalize failure)
+        if: steps.upload_tcpnat.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: tcpnat-apple-natives
+          path: tcp-natives/libs/tcpnat/*/lib/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Upload Apple quiche natives
+        id: upload_natives
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: quiche-apple-natives
+          # Least common ancestor of the matched files is quic-quiche/libs/quiche, so the
+          # artifact holds <target>/lib/... and the consumers download it back to that same dir.
+          path: quic-quiche/libs/quiche/*/lib/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+      # ⚠️ Two-attempt upload. `actions/upload-artifact` classifies a 403 from the storage
+      # intermediary at FinalizeArtifact as NON-retryable and gives up immediately. Here that would
+      # fail the natives job and skip EVERY job in this workflow, so the retry matters more than it
+      # did when this was one job. Observed 2026-08-10 on run 31422985484.
+      - name: Upload Apple quiche natives (retry after transient finalize failure)
+        if: steps.upload_natives.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: quiche-apple-natives
+          path: quic-quiche/libs/quiche/*/lib/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
       # ⚠️ include-hidden-files IS LOAD-BEARING — do not drop it.
       # The consumers skip their cargo builds via `onlyIf { !markerFile.exists() || ... }`, and every
       # marker is a DOTFILE inside lib/ (`.built-<ver>-qlog-<digest>`, `.jni-built-<ver>`,
@@ -368,84 +450,6 @@ jobs:
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
-
-      # The datagram engine's library of :udp-natives, in an artifact of its own (it has its own sources and no cargo build).
-      # Uploaded BEFORE the quiche natives: a job that waits for that artifact finds this one too.
-      - name: Upload Apple qnet natives
-        id: upload_qnet
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: qnet-apple-natives
-          # Least common ancestor is udp-natives/libs/qnet: the artifact holds <platform>/lib/...
-          path: udp-natives/libs/qnet/*/lib/
-          include-hidden-files: true
-          retention-days: 1
-          if-no-files-found: error
-
-      - name: Upload Apple qnet natives (retry after transient finalize failure)
-        if: steps.upload_qnet.outcome == 'failure'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: qnet-apple-natives
-          path: udp-natives/libs/qnet/*/lib/
-          include-hidden-files: true
-          retention-days: 1
-          if-no-files-found: error
-          overwrite: true
-
-      # The TCP connection's native library of :tcp-natives, in an artifact of its own (it has its own sources and no cargo build).
-      # Uploaded BEFORE the quiche natives: a job that waits for that artifact finds this one too.
-      - name: Upload Apple tcpnat natives
-        id: upload_tcpnat
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: tcpnat-apple-natives
-          # Least common ancestor is tcp-natives/libs/tcpnat: the artifact holds <platform>/lib/...
-          path: tcp-natives/libs/tcpnat/*/lib/
-          include-hidden-files: true
-          retention-days: 1
-          if-no-files-found: error
-
-      - name: Upload Apple tcpnat natives (retry after transient finalize failure)
-        if: steps.upload_tcpnat.outcome == 'failure'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: tcpnat-apple-natives
-          path: tcp-natives/libs/tcpnat/*/lib/
-          include-hidden-files: true
-          retention-days: 1
-          if-no-files-found: error
-          overwrite: true
-
-      - name: Upload Apple quiche natives
-        id: upload_natives
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: quiche-apple-natives
-          # Least common ancestor of the matched files is quic-quiche/libs/quiche, so the
-          # artifact holds <target>/lib/... and the consumers download it back to that same dir.
-          path: quic-quiche/libs/quiche/*/lib/
-          include-hidden-files: true
-          retention-days: 1
-          if-no-files-found: error
-
-      # ⚠️ Two-attempt upload. `actions/upload-artifact` classifies a 403 from the storage
-      # intermediary at FinalizeArtifact as NON-retryable and gives up immediately. Here that would
-      # fail the natives job and skip EVERY job in this workflow, so the retry matters more than it
-      # did when this was one job. Observed 2026-08-10 on run 31422985484.
-      - name: Upload Apple quiche natives (retry after transient finalize failure)
-        if: steps.upload_natives.outcome == 'failure'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: quiche-apple-natives
-          path: quic-quiche/libs/quiche/*/lib/
-          include-hidden-files: true
-          retention-days: 1
-          if-no-files-found: error
-          overwrite: true
 
       # Surface the quiche cargo build transcript when this job failed, so a build failure (e.g. a
       # missing rustup target → E0463) is diagnosable from an artifact instead of hunting through
