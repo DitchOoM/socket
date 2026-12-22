@@ -20,5 +20,8 @@ review.yaml|quic-interop-native|*|native interop lanes wait for the macOS test b
 review.yaml|perf-trend|*|perf gate trend: full run only
 build-linux.yaml|quiche-jvm|JDK 21 / JNI|quick keeps the FFM leg on the default JDK 25; JDK 21 and JNI legs: full run
 build-linux.yaml|quiche-jvm|JDK 21 / FFM|same: full run only
-build-linux.yaml|quiche-jvm|JDK 17 / JNI|JDK 17 leg (and its allocation gates for every module): full run only
+build-linux.yaml|quiche-jvm|JDK 17 / JNI|JDK 17 leg: full run only
+build-linux.yaml|quiche-jvm|JDK 21 / JNI / gates|the JNI backend's allocation and timing gates, simulation and diagnostic tests on JDK 21: full run only
+build-linux.yaml|quiche-jvm|JDK 21 / FFM / gates|the same for FFM on JDK 21: full run only
+build-linux.yaml|quiche-jvm|JDK 17 / JNI / gates|the same on JDK 17, and every module's allocation gates on JDK 17: full run only
 build-linux.yaml|jvm-jdk21|*|JVM tests on JDK 21: full run only

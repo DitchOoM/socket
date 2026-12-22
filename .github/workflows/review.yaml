@@ -124,7 +124,19 @@ jobs:
         run: python3 -I .github/scripts/build-store.py lookup || echo "::warning title=Build store::the lookup failed; this run builds everything from source"
 
   ci-scripts:
-    name: "CI script tests"
+    name: "CI script tests (${{ matrix.part.name }})"
+    strategy:
+      fail-fast: false
+      matrix:
+        # Four tests wait out real watchdogs and took 609 of the 803 seconds (run 51086429594): two jobs of their own, and the rest in one
+        # that runs every test the others do not name, so a new test is run without anyone editing this.
+        part:
+          - name: "gate-snapshot"
+            only: "gate-snapshot"
+          - name: "watchdogs"
+            only: "alien-run apple-failure-capture android-perfetto-ring"
+          - name: "rest"
+            only: ""
     runs-on: ubuntu-latest
     # A guard against a hang, not a budget: the script tests take 4 to 5 minutes (they wait out real watchdogs).
     timeout-minutes: 20
@@ -143,12 +155,23 @@ jobs:
         uses: ./.github/actions/rust-toolchain
       # Every test runs, and the step names each that failed: stopping at the first red hid the rest.
       - name: Run .github/scripts tests
+        env:
+          ONLY: ${{ matrix.part.only }}
+          ELSEWHERE: "gate-snapshot alien-run apple-failure-capture android-perfetto-ring"
         run: |
           failed=()
+          ran=0
           for t in .github/scripts/tests/*.test.sh; do
+            n=$(basename "$t" .test.sh)
+            if [ -n "$ONLY" ]; then [[ " $ONLY " == *" $n "* ]] || continue
+            else [[ " $ELSEWHERE " == *" $n "* ]] && continue; fi
+            ran=$((ran + 1))
             echo "== $t"
             bash "$t" || { failed+=("$t"); echo "::error title=CI script test::$t failed. Reproduce: bash $t"; echo "Reproduce locally: bash $t"; }
           done
+          echo "ran $ran script tests"
+          want=1; [ -z "$ONLY" ] || want=$(wc -w <<<"$ONLY")
+          [ "$ran" -ge "$want" ] || { echo "::error::only $ran script tests ran, $want were named: a test was renamed"; exit 1; }
           [ ${#failed[@]} -eq 0 ] || { printf 'failed: %s\n' "${failed[@]}"; exit 1; }
       # The source checks (real bytes, allocation-gate isolation, entry points, options growth, deleted 4.x names, HTTP3 codec isolation)
       # run in the source-checks job beside this one.
