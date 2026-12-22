@@ -30,7 +30,9 @@ sealed interface JdkErrnoTable {
         override fun errnoOf(message: String): Int {
             for (i in texts.indices) {
                 val text = texts[i]
-                if (message.startsWith(text) && (message.length == text.length || message.startsWith(" (", text.length) || message.startsWith(": ", text.length))) return errnos[i]
+                if (!message.startsWith(text)) continue
+                val ends = message.length == text.length || message.startsWith(" (", text.length) || message.startsWith(": ", text.length)
+                if (ends) return errnos[i]
             }
             return NO_ERRNO
         }
