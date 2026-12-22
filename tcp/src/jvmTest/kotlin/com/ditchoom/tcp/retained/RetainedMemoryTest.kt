@@ -475,7 +475,7 @@ class RetainedMemoryTest {
         private const val GATE_TLS_CLIENT_PARKED_HEAP = 11_700L // measured 10,368
         private const val GATE_TLS_SERVER_NO_READ_HEAP = 11_800L // measured 10,415
         private const val GATE_TLS_SERVER_PARKED_HEAP = 12_500L // measured 11,017
-        private const val GATE_SESSION_HEAP = 10_700L // measured 9,457: the bare connection plus 5.1 KB (the target is 2 KB; perf-log lists what is left)
+        private const val GATE_SESSION_HEAP = 10_700L // measured 9,457: the bare connection plus 5.1 KB (perf-log lists what is left)
         private const val GATE_SESSION_TLS_HEAP = 17_800L // measured 15,769
         private const val GATE_SESSION_DIRECT = 1_024L // no direct memory: a waiting read and an idle write hold no buffer
         private const val GATE_PLAIN_DIRECT = 1_024L // measured 0: a plain connection holds no read buffer
