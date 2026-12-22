@@ -637,6 +637,12 @@ sealed interface com.ditchoom.udp/Reopened { // com.ditchoom.udp/Reopened|null[0
         final fun toString(): kotlin/String // com.ditchoom.udp/Reopened.Refused.toString|toString(){}[0]
     }
 
+    final object LinkClosed : com.ditchoom.udp/Reopened { // com.ditchoom.udp/Reopened.LinkClosed|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/Reopened.LinkClosed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.udp/Reopened.LinkClosed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.udp/Reopened.LinkClosed.toString|toString(){}[0]
+    }
+
     final object SameEndpoint : com.ditchoom.udp/Reopened { // com.ditchoom.udp/Reopened.SameEndpoint|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/Reopened.SameEndpoint.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.udp/Reopened.SameEndpoint.hashCode|hashCode(){}[0]
