@@ -72,6 +72,7 @@ class H2EarlyAnswerRig : EarlyAnswerRig {
             peerSaw = seen(written),
             peerSawMidAnswer = mid,
             connection = if (reusable) ConnectionAfter.CarriesNext else ConnectionAfter.Ended,
+            writerSaw = WriterSaw.NotAsked,
             buffersOut = tracked.out + tracked.freedTwice,
         )
     }

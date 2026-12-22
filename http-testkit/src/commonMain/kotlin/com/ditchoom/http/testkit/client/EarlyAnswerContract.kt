@@ -2,6 +2,8 @@ package com.ditchoom.http.testkit.client
 
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.testkit.server.Heard
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.Value
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -78,6 +80,24 @@ public enum class ContentEnd { Open, Finished }
 /** What the connection can do after the exchange. */
 public enum class ConnectionAfter { CarriesNext, Ended }
 
+/**
+ * What the sender of the request content was told when the content stopped. A sans-io machine never asks its sender again
+ * ([NotAsked]); a version whose sender calls a write answers it the request's [Told] end. A sender is never [Cancelled]: its scope
+ * did not end, and a cancellation there is one user code can swallow.
+ */
+public sealed interface WriterSaw {
+    /** The machine stopped pulling content: there is no write to answer. */
+    public data object NotAsked : WriterSaw
+
+    /** Its next write, or the write that was waiting, answered with [end]. */
+    public class Told(
+        public val end: End,
+    ) : WriterSaw
+
+    /** A write threw a cancellation. */
+    public data object Cancelled : WriterSaw
+}
+
 /** What one run of an [EarlyAnswerScript] came to, as the app and the server saw it. */
 public class EarlyAnswerRun(
     /** What the app heard: the final status and the whole body, or that the call gave no answer. */
@@ -94,6 +114,8 @@ public class EarlyAnswerRun(
     public val peerSawMidAnswer: PeerSaw,
     /** Whether the connection can carry the next exchange. */
     public val connection: ConnectionAfter,
+    /** What the sender of the content was told when it stopped. */
+    public val writerSaw: WriterSaw,
     /** Pooled buffers the exchange took and has not given back. */
     public val buffersOut: Int,
 )
@@ -201,5 +223,31 @@ public class EarlyAnswerContract(
         val run = rig.run(script(200, AnswerAt.WhileAWriteWaits, AfterAnswer.StopsReading)).answer(200)
         assertTrue(run.contentEnd == ContentEnd.Open, "the server asked for no more content")
         assertEquals(if (http1) ConnectionAfter.Ended else ConnectionAfter.CarriesNext, run.connection)
+    }
+
+    public suspend fun theContentSenderIsToldTheStopAndIsNeverCancelled() {
+        for (at in listOf(AnswerAt.WhileAWriteWaits, AnswerAt.WithTheLastPiece)) {
+            val run = rig.run(script(413, at)).answer(413)
+            when (val saw = run.writerSaw) {
+                WriterSaw.NotAsked -> assertNotEquals(HttpVersion.Http3, rig.version, "a write is answered: $at")
+                is WriterSaw.Told -> {
+                    val end = assertIs<End.WeReset>(saw.end, "our stop, as HTTP/2's writer sees it: $at")
+                    assertEquals(0L, (end.code as WireCode).wire, "NO_ERROR: $at")
+                }
+                WriterSaw.Cancelled -> throw AssertionError("the sender was cancelled, though its scope did not end: $at")
+            }
+        }
+    }
+
+    public suspend fun aServerStopOnASuccessAnswerIsToldToTheSenderAsTheirEnd() {
+        val run = rig.run(script(200, AnswerAt.WhileAWriteWaits, AfterAnswer.StopsReading)).answer(200)
+        when (val saw = run.writerSaw) {
+            WriterSaw.NotAsked -> assertNotEquals(HttpVersion.Http3, rig.version)
+            is WriterSaw.Told -> {
+                val end = assertIs<End.PeerReset>(saw.end, "their stop")
+                assertEquals(0L, (end.code as WireCode).wire)
+            }
+            WriterSaw.Cancelled -> throw AssertionError("the sender was cancelled")
+        }
     }
 }

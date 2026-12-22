@@ -375,6 +375,7 @@ internal class FakeSend(
         policy: Deadline,
     ): StreamWrite {
         writeGate?.await()
+        if (resetByUs) return Gone.Finished
         // The real stream reads the caller's bytes in place; the fake reads them through and puts the position back.
         val at = bytes.position()
         return try {
@@ -407,8 +408,13 @@ internal class FakeSend(
         return StreamWrite.Written
     }
 
+    private var resetByUs = false
+
     override fun reset(code: QuicAppErrorCode) {
         (double as? PeerSees)?.reset(code.value)
+        // As a real stack does: a write parked for room has nothing left to wait for, and is woken (see writes below).
+        resetByUs = true
+        writeGate?.complete(Unit)
     }
 
     /** What the HTTP/3 layer asked of this stream's scheduling, in order: the fake has no scheduler, a test reads this. */
@@ -449,6 +455,7 @@ internal class FakeSend(
             gateReached.complete(Unit)
             writeGate?.await()
         }
+        if (resetByUs) return Gone.Finished
         refuseWith?.let { return it }
         val size = encoder.wireSize(value, EncodeContext.Empty).min
         val encoded = FixtureBuffers.allocate(size)

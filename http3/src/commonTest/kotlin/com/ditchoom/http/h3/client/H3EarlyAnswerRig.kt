@@ -26,6 +26,8 @@ import com.ditchoom.http.testkit.client.AnsweredWhile
 import com.ditchoom.http.testkit.client.AppHeard
 import com.ditchoom.http.testkit.client.ConnectionAfter
 import com.ditchoom.http.testkit.client.ContentEnd
+import com.ditchoom.http.testkit.client.WriterSaw
+import com.ditchoom.outcome.End
 import com.ditchoom.http.testkit.client.EarlyAnswerRig
 import com.ditchoom.http.testkit.client.EarlyAnswerRun
 import com.ditchoom.http.testkit.client.EarlyAnswerScript
@@ -148,6 +150,7 @@ class H3EarlyAnswerRig : EarlyAnswerRig {
                 request.send.gateAfterValues = if (script.at == AnswerAt.WhileAWriteWaits) 2 else pieces.size
                 request.send.writeGate = room
             }
+            var writerSaw: WriterSaw = WriterSaw.NotAsked
             val upload =
                 async {
                     http3.request(Method.Post, Authority("h.test"), RequestTarget("/up")) {
@@ -155,7 +158,12 @@ class H3EarlyAnswerRig : EarlyAnswerRig {
                             val buffer = FixtureBuffers.allocate(piece.length.bytes)
                             buffer.writeText(piece)
                             buffer.resetForRead()
-                            write(buffer)
+                            try {
+                                write(buffer).fold({ }, { end -> if (writerSaw == WriterSaw.NotAsked) writerSaw = WriterSaw.Told(end as End) })
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                writerSaw = WriterSaw.Cancelled
+                                throw e
+                            }
                         }
                     }
                 }
@@ -205,6 +213,7 @@ class H3EarlyAnswerRig : EarlyAnswerRig {
                 peerSaw = seen(wire),
                 peerSawMidAnswer = mid,
                 connection = if (reusable) ConnectionAfter.CarriesNext else ConnectionAfter.Ended,
+                writerSaw = writerSaw,
                 buffersOut = 0,
             )
         }

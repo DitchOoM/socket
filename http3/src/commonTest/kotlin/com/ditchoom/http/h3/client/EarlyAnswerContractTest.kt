@@ -55,4 +55,16 @@ class EarlyAnswerContractTest {
         recordedTest {
             contract.aServerStopAfterACompleteSuccessAnswerIsASuccessOfTheCall()
         }
+
+    @Test
+    fun theContentSenderIsToldTheStopAndIsNeverCancelled() =
+        recordedTest {
+            contract.theContentSenderIsToldTheStopAndIsNeverCancelled()
+        }
+
+    @Test
+    fun aServerStopOnASuccessAnswerIsToldToTheSenderAsTheirEnd() =
+        recordedTest {
+            contract.aServerStopOnASuccessAnswerIsToldToTheSenderAsTheirEnd()
+        }
 }

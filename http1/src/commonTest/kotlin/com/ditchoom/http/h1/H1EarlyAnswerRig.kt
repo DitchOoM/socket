@@ -15,6 +15,7 @@ import com.ditchoom.http.testkit.client.AnsweredWhile
 import com.ditchoom.http.testkit.client.AppHeard
 import com.ditchoom.http.testkit.client.ConnectionAfter
 import com.ditchoom.http.testkit.client.ContentEnd
+import com.ditchoom.http.testkit.client.WriterSaw
 import com.ditchoom.http.testkit.client.EarlyAnswerRig
 import com.ditchoom.http.testkit.client.EarlyAnswerRun
 import com.ditchoom.http.testkit.client.EarlyAnswerScript
@@ -114,6 +115,7 @@ class H1EarlyAnswerRig : EarlyAnswerRig {
             peerSaw = seen(closed, content.end == ContentEnd.Finished),
             peerSawMidAnswer = mid,
             connection = if (reusable) ConnectionAfter.CarriesNext else ConnectionAfter.Ended,
+            writerSaw = WriterSaw.NotAsked,
             buffersOut = tracked.out + tracked.freedTwice,
         )
     }
