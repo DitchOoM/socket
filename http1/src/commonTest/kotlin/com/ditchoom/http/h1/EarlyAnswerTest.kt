@@ -85,4 +85,40 @@ class EarlyAnswerTest {
         assertTrue(!h.writtenHex().contains("|Finished|"))
         assertEquals(0, tracked.out + tracked.freedTwice)
     }
+
+    // RFC 9110 §10.1.1: the client waits for a 100 "if the method, target URI, and header fields are not sufficient to cause an
+    // immediate success, redirect, or error response". A final response in its place is that immediate answer: no 100 will
+    // follow, nothing asks for the content, and the wait is over, as every other client reads it. The content is not sent (RFC 9112
+    // §9.5: cease transmitting), and the request's framing stays incomplete, so the connection closes after the response (§9.6).
+    private fun aFinalAnswerInPlaceOfTheContinue(status: String) {
+        val tracked = TrackedPieces()
+        val content = GatedContent(listOf("da", "ta"), tracked)
+        val client = H1Client(H1Settings.Default)
+        client.send(
+            requestHead(Method.Put, "/up", "host" to "h", "content-length" to "4", "expect" to "100-continue"),
+            content,
+            LoggedResponse(EventLog()),
+        )
+        val h = MachineHarness(client)
+        h.room(4096)
+        h.written()
+        h.feed(wire("HTTP/1.1 $status\r\ncontent-length: 4\r\n\r\nno"))
+        // The wait's time passes with the response still arriving: a wait that had only been ended by the clock would send now.
+        h.advance(H1Settings.Default.continueWait.inWholeNanoseconds + 1)
+        assertEquals("", h.written(), "the answer ended the wait, and nothing of the content went out")
+        h.feed(wire("!!"))
+        assertTrue(h.writtenHex().contains("|Finished|"), "closed once the answer was whole")
+        assertTrue(content.end == ContentEnd.Open)
+        assertEquals(Begun.Closed, client.readiness())
+        assertEquals(0, tracked.out + tracked.freedTwice)
+    }
+
+    @Test
+    fun aSuccessAnswerInPlaceOfTheContinueEndsTheWaitAndSendsNoContent() = aFinalAnswerInPlaceOfTheContinue("200 OK")
+
+    @Test
+    fun aRedirectInPlaceOfTheContinueEndsTheWaitAndSendsNoContent() = aFinalAnswerInPlaceOfTheContinue("307 Temporary Redirect")
+
+    @Test
+    fun anErrorAnswerInPlaceOfTheContinueEndsTheWaitAndSendsNoContent() = aFinalAnswerInPlaceOfTheContinue("417 Expectation Failed")
 }
