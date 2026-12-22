@@ -86,8 +86,8 @@ interface WriteScope : ReadScope {
     suspend fun truncate(to: ByteCount): Outcome<Unit>
 
     /**
-     * Makes what was written [durability] durable before it answers, and answers the level it reached: at least the one asked for, or
-     * [Durability.None] on a volume that keeps none ([Durability] says which). [Durability.None] answers at once. A sync that fails is
+     * Makes what was written [durability] durable before it answers, and answers the level it reached: at least the one asked for.
+     * [Durability.None] answers at once. A volume that keeps less is [FileFailure.NotDurable], and the file goes on. A sync that fails is
      * [FileFailure.SyncFailed], and final for this open file.
      */
     suspend fun sync(durability: Durability): Outcome<Durability>
@@ -127,8 +127,8 @@ interface AppendScope {
     ): Outcome<FilePosition>
 
     /**
-     * Makes what was appended [durability] durable before it answers, and answers the level it reached: at least the one asked for, or
-     * [Durability.None] on a volume that keeps none ([Durability] says which). [Durability.None] answers at once. A sync that fails is
+     * Makes what was appended [durability] durable before it answers, and answers the level it reached: at least the one asked for.
+     * [Durability.None] answers at once. A volume that keeps less is [FileFailure.NotDurable], and the file goes on. A sync that fails is
      * [FileFailure.SyncFailed], and final for this open file.
      */
     suspend fun sync(durability: Durability): Outcome<Durability>

@@ -360,7 +360,7 @@ internal open class PosixHandle(
     protected fun syncNow(durability: Durability): Outcome<Durability> =
         use { fd ->
             syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
-            if (durability == Durability.None) Outcome.ok(durability) else syncs.settle(syncDescriptor(fd, durability, path))
+            if (durability == Durability.None) Outcome.ok(durability) else syncs.settle(durability, syncDescriptor(fd, durability, path))
         }
 
     private companion object {
@@ -558,7 +558,7 @@ private class PosixAppendScope(
         stored: ByteCount,
         durability: Durability,
     ): Outcome<FilePosition> =
-        syncNow(durability).atLeast(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(appendFailure(landed, stored, it)) })
+        syncNow(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(appendFailure(landed, stored, it)) })
 
     override suspend fun sync(durability: Durability): Outcome<Durability> = inOrder.run { syncNow(durability) }
 

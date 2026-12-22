@@ -371,7 +371,7 @@ internal open class JvmHandle(
                     }
                     Outcome.ok(reached)
                 }
-            syncs.settle(answer)
+            syncs.settle(durability, answer)
         }, { Outcome.failed(it) })
 }
 
@@ -697,7 +697,6 @@ internal class JvmAppendScope(
             end = landed + done
             val at = FilePosition.endOf(landed.bytes)
             return syncNow(durability)
-                .atLeast(durability)
                 .fold({ Outcome.ok(at) }, { Outcome.failed(appendFailure(at, done.bytes, it)) })
         } catch (e: Exception) {
             val f = e.toFailure(path)

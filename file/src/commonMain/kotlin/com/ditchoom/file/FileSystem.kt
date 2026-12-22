@@ -62,7 +62,7 @@ interface FileEngine {
         block: (FilePath, FileKind) -> Unit,
     ): Outcome<Unit>
 
-    /** Makes the entries of the directory [dir] [durability] durable, and answers the level it reached. */
+    /** Makes the entries of the directory [dir] [durability] durable, and answers the level it reached, which [FileSystem] holds against [durability]. */
     suspend fun syncDirectory(
         dir: FilePath,
         durability: Durability,
@@ -122,13 +122,14 @@ class FileSystem
          * Makes the entries of the directory [dir] [durability] durable: which names are in it, after a [Create], a [move] or a
          * [delete]. A file's own sync does not promise its name, so a file made and synced can be missing after a power loss until the
          * directory that holds it is synced too; a new directory needs the one above it synced. It says nothing about the
-         * content of the files. It answers the level it reached, as a file's sync does. A failed sync is [FileFailure.SyncFailed]. Windows has no such call:
+         * content of the files. It answers the level it reached or fails with [FileFailure.NotDurable], as a file's sync does. A failed sync is
+         * [FileFailure.SyncFailed]. Windows has no such call:
          * [FileFailure.Unsupported] with [FileFeature.DirectorySync].
          */
         suspend fun syncDirectory(
             dir: FilePath,
             durability: Durability,
-        ): Outcome<Durability> = engine.syncDirectory(dir, durability)
+        ): Outcome<Durability> = engine.syncDirectory(dir, durability).atLeast(durability)
 
         /**
          * Takes the lock of the file or directory at [path], which one owner at a time can have, whether the others are in other
@@ -360,7 +361,7 @@ internal suspend fun FileSystem.openedAppend(
 internal suspend fun syncedScope(
     scope: WriteScope,
     durability: Durability,
-): Any = scope.sync(durability).atLeast(durability).fold({ Unit }, { it })
+): Any = scope.sync(durability).fold({ Unit }, { it })
 
 /** Makes the name [path] [durability] durable: [Unit], or the [FileFailure.NameNotDurable]. */
 @PublishedApi
@@ -369,7 +370,7 @@ internal suspend fun FileSystem.syncedName(
     durability: Durability,
 ): Any {
     val dir = path.parent ?: FilePath.Here
-    return engine.syncDirectory(dir, durability).atLeast(durability).fold({ Unit }, { FileFailure.NameNotDurable(path, it) })
+    return syncDirectory(dir, durability).fold({ Unit }, { FileFailure.NameNotDurable(path, it) })
 }
 
 /** Closes [scope]: [Unit], or the [Failure] the system told, which can be the first word of bytes it could not store. */

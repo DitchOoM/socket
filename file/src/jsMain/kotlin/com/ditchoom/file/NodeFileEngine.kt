@@ -332,7 +332,7 @@ private open class NodeHandle(
     val syncs = SyncRecord()
 
     suspend fun syncNow(durability: Durability): Outcome<Durability> =
-        syncs.soFar().fold({ syncs.settle(syncDescriptor(durability)) }, { Outcome.failed(it) })
+        syncs.soFar().fold({ syncs.settle(durability, syncDescriptor(durability)) }, { Outcome.failed(it) })
 
     /** What a sync that did not fail reached on this file's volume; asked of it once. */
     private val reached: Durability by lazy { volumeKeeps(path) }
@@ -490,7 +490,6 @@ private class NodeAppendScope(
                 end = landed + done
                 val at = FilePosition.endOf(landed.bytes)
                 syncNow(durability)
-                    .atLeast(durability)
                     .fold({ Outcome.ok(at) }, { Outcome.failed(appendFailure(at, done.bytes, it)) })
             }
         }

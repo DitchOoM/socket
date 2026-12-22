@@ -16,7 +16,6 @@ import com.ditchoom.file.Create
 import com.ditchoom.file.Durability
 import com.ditchoom.file.FileEngine
 import com.ditchoom.file.FileFailure
-import com.ditchoom.file.FileFeature
 import com.ditchoom.file.FileKind
 import com.ditchoom.file.FileLock
 import com.ditchoom.file.FileMetadata
@@ -94,7 +93,7 @@ class FakeSync(
  * - [slow]: every call waits that long first, on the scheduler the test runs on (virtual under `runTest`).
  * - [failNext]: the next calls of one kind fail with any failure. A failed [FileCall.Sync], asked for by itself or by an append, is
  *   [FileFailure.SyncFailed] and stays with the handle, as on a real disk.
- * - [keeps]: the volume keeps no more than that durability, and its syncs say so.
+ * - [keeps]: the volume keeps no more than that durability: a call that asks for more is [FileFailure.NotDurable].
  * - [readOnly]: every change is [FileFailure.ReadOnlyVolume].
  *
  * Every path is absolute whether or not it starts with `/`, and `.` and `..` segments are resolved in the path itself. The
@@ -155,7 +154,7 @@ class FakeFileSystem(
     /** Whether the volume refuses every change. */
     var readOnly: Boolean = false
 
-    /** The strongest durability the volume keeps: a sync that asks for more answers this one, as on a network volume. */
+    /** The strongest durability the volume keeps: what asks for more fails with [FileFailure.NotDurable], as on a network volume. */
     var keeps: Durability = Durability.Flushed
 
     /** How many handles are open now. */
@@ -529,7 +528,9 @@ class FakeFileSystem(
             } else {
                 syncLog.add(FakeSync(path, durability))
             }
-            return broken.fold({ Outcome.ok(minOf(durability, keeps)) }, { Outcome.failed(it) })
+            return broken.fold({
+                if (keeps >= durability) Outcome.ok(durability) else Outcome.failed(FileFailure.NotDurable(durability, keeps))
+            }, { Outcome.failed(it) })
         }
     }
 
@@ -652,13 +653,7 @@ class FakeFileSystem(
                                     return@step Outcome.failed(failed(landed, stored, FileFailure.NoSpace(stored)))
                                 })
                         }
-                        syncs.sync(durability).fold({ reached ->
-                            if (reached >= durability) {
-                                Outcome.ok(landed)
-                            } else {
-                                Outcome.failed(failed(landed, done.bytes, FileFailure.Unsupported(FileFeature.DurableSync)))
-                            }
-                        }, { Outcome.failed(failed(landed, done.bytes, it)) })
+                        syncs.sync(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(failed(landed, done.bytes, it)) })
                     }
                 }
             }

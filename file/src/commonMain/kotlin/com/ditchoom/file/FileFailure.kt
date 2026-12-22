@@ -142,6 +142,20 @@ sealed interface FileFailure {
     }
 
     /**
+     * The volume does not keep the durability [asked] for: its syncs reach [reached], which is less ([Durability] says which volumes do that).
+     * The bytes are written and handed to the volume, no sync failed, and the open file goes on. A program that can live with [reached] asks for
+     * it.
+     */
+    @Value
+    class NotDurable(
+        val asked: Durability,
+        val reached: Durability,
+    ) : FileFailure,
+        FileRejected {
+        override fun toString(): String = "Failure/Rejected/FileFailure.NotDurable(asked=$asked, reached=$reached)"
+    }
+
+    /**
      * A replace put the new file at [path], whole and as durable as it was asked to be, but its name is not, for [why]: after a power loss the
      * old file may be at [path] again, whole. On Windows this is every replace with a durability, because a program there has no way to make
      * a name durable ([FileFeature.DirectorySync]).
@@ -231,7 +245,6 @@ value class FileFeature(
             FileSystem -> "FileSystem"
             Directories -> "Directories"
             DirectorySync -> "DirectorySync"
-            DurableSync -> "DurableSync"
             else -> "FileFeature($id)"
         }
 
@@ -244,11 +257,5 @@ value class FileFeature(
 
         /** Syncing a directory ([FileSystem.syncDirectory]): Windows gives a program no way to. */
         val DirectorySync: FileFeature = FileFeature(3)
-
-        /**
-         * The durability asked for, on the volume the file is on ([Durability] says which). The bytes were written and handed to the
-         * volume, no sync failed, and the open file goes on.
-         */
-        val DurableSync: FileFeature = FileFeature(4)
     }
 }

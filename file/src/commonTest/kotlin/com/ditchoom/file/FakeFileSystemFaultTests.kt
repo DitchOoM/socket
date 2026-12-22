@@ -373,7 +373,7 @@ class FakeFileSystemFaultTests {
         }
 
     @Test
-    fun aVolumeThatDoesNotKeepTheLevelSaysWhatItReachedAndNoCallHidesIt() =
+    fun aVolumeThatDoesNotKeepTheLevelFailsEveryCallThatAsksForItWithWhatItReached() =
         runTest {
             val fake = FakeFileSystem()
             val fs = fake.system
@@ -381,10 +381,11 @@ class FakeFileSystemFaultTests {
             fake.put("/f", "old")
 
             fun Outcome<*>.refused() =
-                assertEquals(FileFeature.DurableSync, assertIs<FileFailure.Unsupported>(fold({ error("claimed: $it") }, { it })).what)
+                assertEquals(Durability.None, assertIs<FileFailure.NotDurable>(fold({ error("claimed: $it") }, { it })).reached)
             fs
                 .append(path("/f")) {
-                    assertEquals(Durability.None, sync(Durability.Flushed).fold({ it }, { error("$it") }))
+                    sync(Durability.Flushed).refused()
+                    sync(Durability.None).fold({ }, { error("$it") })
                     append("a".toReadBuffer(), Durability.Ordered)
                         .fold<Outcome<Unit>>({ error("claimed: $it") }, { Outcome.failed(it.ofAppend(at = 3L, stored = 1)) })
                         .refused()
@@ -392,12 +393,8 @@ class FakeFileSystemFaultTests {
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
             fs.replace(path("/f"), Durability.Flushed) { write(FilePosition.Start, "new".toReadBuffer()) }.refused()
+            fs.write(path("/f")) { sync(Durability.Ordered) }.refused()
+            fs.syncDirectory(path("/"), Durability.Ordered).refused()
             assertEquals("oldab", fake.text("/f"))
-            fs
-                .replace(path("/f"), Durability.None) {
-                    write(FilePosition.Start, "new".toReadBuffer()).fold({ }, { error("$it") })
-                    sync(Durability.Flushed)
-                }.fold({ assertEquals(Durability.None, it) }, { error("$it") })
-            assertEquals("new", fake.text("/f"))
         }
 }
