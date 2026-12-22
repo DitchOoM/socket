@@ -11,6 +11,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
+import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.quic.quiche.ApiQuicConfigCalls
@@ -50,13 +51,13 @@ import com.ditchoom.quic.quiche.testScid
 import com.ditchoom.quic.quiche.toNativeSockAddr
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import org.junit.Rule
 import java.net.InetSocketAddress
 import java.nio.Buffer
 import java.nio.ByteBuffer
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -226,7 +227,9 @@ class CoreServerStartupHerdTests {
         var pings = 0
         var pingAt = -1L
         var slowestEcho = 0L
-        val answered = AtomicInteger(0)
+        // One signal per answer the handler has written: the rig waits for exactly that, wherever the handler runs.
+        val answers = Channel<Unit>(Channel.UNLIMITED)
+        var awaiting = false
         val serving =
             if (!echo) {
                 null
@@ -250,7 +253,7 @@ class CoreServerStartupHerdTests {
                                             resetForRead()
                                         }
                                     stream.writeFullyAndShutdownSend(reply, ECHO_DEADLINE)
-                                    answered.incrementAndGet()
+                                    answers.trySend(Unit)
                                 }
                             } catch (ended: Exception) {
                                 // The test asserts on what the probe saw.
@@ -271,7 +274,7 @@ class CoreServerStartupHerdTests {
                 var rounds = 0
                 var sent = 0
                 do {
-                    if (probe != null && probe.state == State.Established && pingAt < 0 && now >= herdAt) {
+                    if (probe != null && probe.state == State.Established && pingAt < 0 && pings < PROBE_ECHOES && now >= herdAt) {
                         pingText.resetForRead()
                         api.connStreamSend(probe.conn, QuicStreamId(4L * pings), addressOf(pingText), 4, true)
                         pingAt = now
@@ -298,14 +301,14 @@ class CoreServerStartupHerdTests {
                         due.fold(none = {}, due = { next = minOf(next, it) })
                     } while (network.toServer.isNotEmpty())
                     if (echo) {
-                        // The handler runs on the server's handler threads, not on this one: while the probe's request is
-                        // unanswered, wait in real time for the handler to write and let the passes carry its bytes out,
-                        // so the clock does not move on before the answer left. Then the pass that sends what it wrote.
-                        var waits = 0
-                        while (pingAt >= 0 && answered.get() <= pings && waits++ < ECHO_WAITS) {
-                            yield()
-                            server.loop.pass(Nanos(now))
-                            if (answered.get() <= pings) Thread.sleep(1)
+                        // The handler may run on another thread than this one: the clock waits for its answer, which the next pass sends.
+                        if (pingAt >= 0 && !awaiting) {
+                            awaiting = true
+                            // The write completes inside a pass, so the passes go on until the handler says it wrote; the outer limit is the clock.
+                            while (answers.tryReceive().isFailure) {
+                                yield()
+                                server.loop.pass(Nanos(now))
+                            }
                         }
                         server.loop.pass(Nanos(now))
                     }
@@ -322,6 +325,7 @@ class CoreServerStartupHerdTests {
                         if (read is StreamRecvResult.Data) {
                             slowestEcho = maxOf(slowestEcho, now - pingAt)
                             pings++
+                            awaiting = false
                             pingAt = -1L
                         }
                     }
@@ -392,6 +396,18 @@ class CoreServerStartupHerdTests {
         } finally {
             serving?.cancel()
             api.clearThreadVirtualTime()
+            if (probe != null) {
+                // The probe holds streams the server answered on: it closes and the server hears it, or the server's close waits out
+                // its drain for a peer that is silent.
+                api.connClose(probe.conn, QuicError.NoError)
+                api.setThreadVirtualTimeNanos(network.now)
+                while (true) {
+                    val length = api.connSend(probe.conn, addressOf(out), MAX_DATAGRAM, sendInfo)
+                    if (length <= 0) break
+                    network.arrive(Datagram(probe.path, ByteArray(length).also { outView.duplicate().get(it, 0, length) }))
+                }
+                server.loop.pass(Nanos(network.now))
+            }
             clients.forEach { api.connFree(it.conn) }
             // Nothing else runs the loop: asking for the close and then running it to its end is the whole shutdown.
             if (server.loop.life.load() == com.ditchoom.quic.quiche.core.loop.LoopLife.Alive) {
@@ -513,7 +529,6 @@ class CoreServerStartupHerdTests {
 
     private companion object {
         const val CLIENTS = 1_024
-        const val ECHO_WAITS = 5_000
         const val PROBE_ECHOES = 20
         val ECHO_DEADLINE = 20.seconds
         const val FIRST_PORT = 20_000
