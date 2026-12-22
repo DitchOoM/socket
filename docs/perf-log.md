@@ -37,6 +37,7 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+
 ## 2026-12-22 a11/api-ksp: a receive loop with a value-class route costs 0 bytes a message
 
 `api-ksp` writes one inline loop for each pair of route value and message (`readEach { id, reading -> }`). The route text is read in

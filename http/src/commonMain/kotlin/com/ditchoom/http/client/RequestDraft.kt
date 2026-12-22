@@ -72,11 +72,11 @@ internal sealed interface RequestContent {
 
 /** Whether a buffer an encoder answered was made in the client's memory for this call, and so is the call's to free. */
 internal sealed interface Made {
-    /** The application's own, or a part of it. */
+    /** The application's own. */
     object Not : Made
 
     class Here(
-        val buffer: PlatformBuffer,
+        val buffer: ReadBuffer,
     ) : Made
 }
 
@@ -84,12 +84,17 @@ internal sealed interface Made {
 internal class EncoderMemory(
     private val client: BufferFactory,
 ) : BufferFactory by client {
-    private val made = ArrayList<PlatformBuffer>(1)
+    private val made = ArrayList<ReadBuffer>(1)
 
     override fun allocate(
         size: ByteCount,
         byteOrder: ByteOrder,
     ): PlatformBuffer = client.allocate(size, byteOrder).also { made.add(it) }
+
+    /** [view] of the application's own buffer is the call's to free, and the buffer is not. */
+    fun note(view: ReadBuffer) {
+        made.add(view)
+    }
 
     /** Whether [content] was made here. */
     fun origin(content: ReadBuffer): Made {
