@@ -12,9 +12,10 @@ public interface HttpCodec
  * `CodecHttp` of its own codec and nowhere else: on a client with no codec chosen they do not compile. Whether the codec can read or write the
  * type itself is found at the call, before anything is sent (`NotSent(NoCodecFor)`).
  *
- * ```
- * val api = net.httpClient().withCodec(JsonCodec(Json))
- * val user: HttpResult<User> = api.get("https://api.example.com/users/1")
+ * ```kotlin given="http: HttpClient"
+ * val api = http.withCodec(JsonCodec(Json))
+ * val names: HttpResult<List<String>> = api.get("https://api.example.com/names")
+ * println(names)
  * ```
  */
 @ExperimentalHttpApi
@@ -36,10 +37,11 @@ public class CodecHttp<out C : HttpCodec>(
  * One origin of a client and the codec its caller chose once ([HttpOrigin.withCodec]): the short verbs of [CodecHttp] for calls that carry the
  * origin's own credentials and interceptors.
  *
- * ```
+ * ```kotlin given="http: HttpClient, token: String"
  * val bank = http.at(Origin.Https("bank.example.com")).step { fields, _ -> fields.add(FieldNames.Authorization, "Bearer $token") }
  * val api = bank.withCodec(JsonCodec(Json))
- * val account: HttpResult<Account> = api.get(RequestTarget("/account"))
+ * val accounts: HttpResult<List<String>> = api.get(RequestTarget("/accounts"))
+ * println(accounts)
  * ```
  */
 @ExperimentalHttpApi

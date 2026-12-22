@@ -444,6 +444,7 @@ public final class com/ditchoom/sansio/testkit/VirtualClock : com/ditchoom/sansi
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun advance (J)V
 	public final fun advanceTo-H1eA7l0 (J)V
+	public final fun getSleepsKept ()Ljava/util/List;
 	public final fun getWakesKept ()Ljava/util/List;
 	public fun now-KZdvzcA ()J
 	public fun sleepUntil-BCEHIn4 (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;

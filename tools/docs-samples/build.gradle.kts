@@ -8,9 +8,22 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 
+// The serialization compiler plugin at the catalog's Kotlin version (samples declare @Serializable types), as http-json has it.
+buildscript {
+    val kotlinVersion =
+        rootDir
+            .resolve("gradle/libs.versions.toml")
+            .readLines()
+            .first { it.startsWith("kotlin = ") }
+            .substringAfter('"')
+            .substringBefore('"')
+    dependencies { classpath("org.jetbrains.kotlin:kotlin-serialization:$kotlinVersion") }
+}
+
 plugins {
     // No version: the Kotlin Gradle plugin jar is already on the build classpath (root applies the multiplatform plugin).
     id("org.jetbrains.kotlin.jvm")
+    alias(libs.plugins.ksp)
     alias(libs.plugins.ktlint)
     id("com.ditchoom.conventions")
 }
@@ -26,8 +39,11 @@ layer(LayerGroup.Support) {
     mayUse(":http-testkit")
 }
 
-// :docs-samples compiles every ```kotlin block of the guide (docs/docs) and the READMEs against the modules a user depends on,
-// so a sample cannot name a call that no longer exists. Never published, and no module depends on it.
+apply(plugin = "org.jetbrains.kotlin.plugin.serialization")
+
+// :docs-samples compiles every ```kotlin block of the guide (docs/docs) and the READMEs, and of the KDoc of the HTTP client's modules,
+// against the modules a user depends on, so a sample cannot name a call that no longer exists. Never published, and no module depends on it.
+// In KDoc every fence says what it is: one with no language is an error here, because nobody would compile it.
 //
 // How a block is read (the fence's info string, after `kotlin`):
 //   (none)          statements. They run inside `suspend fun sampleL<line>(<given>): Outcome<Unit>`, so `return Outcome.failed(it)` and
@@ -68,6 +84,8 @@ dependencies {
     implementation(project(":http"))
     implementation(project(":http-core"))
     implementation(project(":http-json"))
+    // The guide's generated APIs are generated here too.
+    ksp(project(":http-ksp"))
     implementation(project(":http1"))
     implementation(project(":http2"))
     implementation(project(":http3"))
@@ -121,6 +139,22 @@ val defaultImports =
         "kotlin.time.Duration.Companion.milliseconds",
     )
 
+// What the KDoc of the HTTP client's modules is read with: a sample there stands beside the types it names.
+val kdocImports =
+    listOf(
+        "com.ditchoom.http.*",
+        "com.ditchoom.http.api.HttpResult",
+        "com.ditchoom.http.api.Unsuccessful",
+        "com.ditchoom.http.client.*",
+        "com.ditchoom.http.json.*",
+        "com.ditchoom.http.testkit.*",
+        "com.ditchoom.testkit.app.*",
+        "com.ditchoom.testkit.net.*",
+        "com.ditchoom.sansio.*",
+        "kotlinx.serialization.Serializable",
+        "kotlinx.serialization.json.Json",
+    )
+
 abstract class GenerateDocSamples : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -135,8 +169,23 @@ abstract class GenerateDocSamples : DefaultTask() {
     @get:org.gradle.api.tasks.Input
     abstract val imports: org.gradle.api.provider.ListProperty<String>
 
+    @get:org.gradle.api.tasks.Input
+    abstract val importsInKdoc: org.gradle.api.provider.ListProperty<String>
+
     @get:org.gradle.api.tasks.Internal
     abstract val root: DirectoryProperty
+
+    /** The KDoc of a source file with its stars gone, every line at its place, and nothing where there is code. */
+    private fun kdocOf(source: List<String>): List<String> {
+        var inside = false
+        return source.map { line ->
+            val text = line.trimStart()
+            if (text.startsWith("/**")) inside = true
+            val kept = if (inside && text.startsWith("*") && !text.startsWith("*/")) text.removePrefix("*").removePrefix(" ") else ""
+            if (line.contains("*/")) inside = false
+            kept
+        }
+    }
 
     @TaskAction
     fun generate() {
@@ -149,7 +198,8 @@ abstract class GenerateDocSamples : DefaultTask() {
         val problems = mutableListOf<String>()
         for (file in markdown.files.sortedBy { it.path }) {
             val relative = file.relativeTo(rootDir).path
-            val lines = file.readLines()
+            val isSource = file.extension == "kt"
+            val lines = if (isSource) kdocOf(file.readLines()) else file.readLines()
             val generated = MutableList(lines.size) { "" }
             val hoisted = linkedSetOf<String>()
             var i = 0
@@ -167,6 +217,9 @@ abstract class GenerateDocSamples : DefaultTask() {
                 if (end >= lines.size) {
                     problems += "$relative:${i + 1}: this code fence is never closed"
                     break
+                }
+                if (isSource && language.isEmpty()) {
+                    problems += "$relative:${i + 1}: say what this fence is: ```kotlin (it is compiled) or ```text"
                 }
                 if (language != "kotlin") {
                     i = end + 1
@@ -225,7 +278,7 @@ abstract class GenerateDocSamples : DefaultTask() {
             val packageName = "docsamples.p_" + relative.replace(Regex("[^A-Za-z0-9]"), "_")
             val header =
                 "package $packageName; import docsamples.*; " +
-                    imports.get().joinToString("") { "import $it; " } +
+                    (imports.get() + if (isSource) importsInKdoc.get() else emptyList()).joinToString("") { "import $it; " } +
                     hoisted.joinToString("") { "$it; " }
             generated[0] = header + generated[0]
             val target = File(out, "$relative.kt")
@@ -253,9 +306,11 @@ val generateDocSamples =
         markdown.from(
             rootProject.fileTree(repo) {
                 include("README.md", "*/README.md", "docs/docs/**/*.md")
+                for (module in listOf("http", "http-core", "http-json", "http-testkit")) include("$module/src/commonMain/**/*.kt")
             },
         )
         imports.set(defaultImports)
+        importsInKdoc.set(kdocImports)
         sourceDir.set(layout.buildDirectory.dir("generated/docs-samples/kotlin"))
         reportDir.set(layout.buildDirectory.dir("reports/docs-samples"))
     }
@@ -266,7 +321,7 @@ kotlin.sourceSets.named("main") {
 
 tasks.register("checkDocSamples") {
     group = "verification"
-    description = "Compiles every Kotlin sample in the guide and the READMEs."
+    description = "Compiles every Kotlin sample in the guide, the READMEs and the KDoc of the HTTP client's modules."
     dependsOn(tasks.named("compileKotlin"))
 }
 tasks.named("check") { dependsOn("checkDocSamples") }

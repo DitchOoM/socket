@@ -25,8 +25,8 @@ class SettingRangesTest {
     @Test
     fun eachSettingTakesItsRangeAndNamesItselfWhenItRefuses() {
         val pool = PoolLimits.Default
-        assertEquals(1.nanoseconds, Lifetime.Bounded(1.nanoseconds).lifetime)
-        refused("Lifetime.Bounded", "0s") { Lifetime.Bounded(Duration.ZERO) }
+        assertEquals(1.nanoseconds, Lifetime.Bounded.of(1.nanoseconds).lifetime)
+        refused("Lifetime.Bounded", "0s") { Lifetime.Bounded.of(Duration.ZERO) }
         assertEquals(1, pool.withMaxConnections(1).maxConnections)
         refused("PoolLimits.maxConnections", "0") { pool.withMaxConnections(0) }
         assertEquals(Duration.ZERO, pool.withIdleFor(Duration.ZERO).idleFor)
@@ -35,7 +35,10 @@ class SettingRangesTest {
         val settings = HttpSettings.Default
         assertEquals(0.bytes, settings.withMaxContentBytes(0.bytes).maxContentBytes)
         assertEquals(Int.MAX_VALUE.bytes, settings.withMaxContentBytes(Int.MAX_VALUE.bytes).maxContentBytes)
-        refused("HttpSettings.maxContentBytes", "${(Int.MAX_VALUE + 1L).bytes}") { settings.withMaxContentBytes((Int.MAX_VALUE + 1L).bytes) }
+        refused(
+            "HttpSettings.maxContentBytes",
+            "${(Int.MAX_VALUE + 1L).bytes}",
+        ) { settings.withMaxContentBytes((Int.MAX_VALUE + 1L).bytes) }
         assertEquals(1.bytes, settings.withHeldBytes(1.bytes).heldBytes)
         refused("HttpSettings.heldBytes", "${0.bytes}") { settings.withHeldBytes(0.bytes) }
     }

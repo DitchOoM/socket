@@ -88,5 +88,11 @@ tasks.register<Exec>("runProbe") {
     val launcher = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) }
     val script = file("run.sh")
     commandLine("sh", script.path)
-    argumentProviders.add { listOf(launcher.get().metadata.installationPath.asFile.path) }
+    argumentProviders.add {
+        listOf(
+            launcher
+                .get()
+                .metadata.installationPath.asFile.path,
+        )
+    }
 }

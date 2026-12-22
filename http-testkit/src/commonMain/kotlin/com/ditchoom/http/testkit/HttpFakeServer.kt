@@ -14,12 +14,12 @@ import com.ditchoom.http.FieldNames
 import com.ditchoom.http.Origin
 import com.ditchoom.http.Status
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
 import com.ditchoom.transport.InternalSocketApi
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -30,6 +30,7 @@ import kotlin.time.Duration
 sealed interface CannedAnswer {
     /** An answer: made with [CannedAnswer.of] or [CannedAnswer.text], and changed by what follows. */
     @ExperimentalHttpApi
+    @Value
     class Response internal constructor(
         internal val status: Status,
         internal val fields: List<HttpField>,
@@ -51,14 +52,10 @@ sealed interface CannedAnswer {
     }
 
     /** The request is never answered: for the app's own time limit. */
-    object Silence : CannedAnswer {
-        override fun toString(): String = "CannedAnswer.Silence"
-    }
+    data object Silence : CannedAnswer
 
     /** The connection ends without an answer: the client's call is `NoResponse`. */
-    object HangsUp : CannedAnswer {
-        override fun toString(): String = "CannedAnswer.HangsUp"
-    }
+    data object HangsUp : CannedAnswer
 
     companion object {
         /** An answer with [status] and no content. */
@@ -123,6 +120,17 @@ private class CannedAnswers(
 /**
  * An HTTP server at [origin] on this network, for a test that needs no recording: [answer] is asked for each request that came whole. HTTP/1.1;
  * TLS is accepted and not simulated, as everywhere on this network.
+ *
+ * ```kotlin
+ * fun anEmptyShopSaysSo(): TestResult =
+ *     runTest {
+ *         val net = FakeNetwork(this)
+ *         val server = net.serveHttp(Origin.Https("api.shop.example")) { CannedAnswer.of(Status.NotFound) }
+ *         val http = net.httpClient(ConnectionScope(backgroundScope, net.config()))
+ *         assertIs<HttpResult.ClientError.NotFound>(http.get("https://api.shop.example/orders", Bodies.Text))
+ *         assertEquals("GET /orders", server.requests.single().line())
+ *     }
+ * ```
  */
 @ExperimentalHttpApi
 fun FakeNetwork.serveHttp(

@@ -26,7 +26,12 @@ class UserAgentTest {
         runCurrent()
         val link = rig.link(PLAIN)
         runCurrent()
-        val sent = link.written().lines().filter { it.startsWith("user-agent:", ignoreCase = true) }.map { it.substringAfter(':').trim() }
+        val sent =
+            link
+                .written()
+                .lines()
+                .filter { it.startsWith("user-agent:", ignoreCase = true) }
+                .map { it.substringAfter(':').trim() }
         link.feed("HTTP/1.1 204 No Content\r\n\r\n")
         runCurrent()
         one.await()
@@ -52,7 +57,14 @@ class UserAgentTest {
             assertEquals(
                 listOf("a step's"),
                 said(UserAgent.Library) {
-                    at(PLAIN).step { fields, _ -> fields.add(FieldNames.UserAgent, "a step's") }.get(RequestTarget("/x"), Bodies.Discard).success()
+                    at(PLAIN)
+                        .step {
+                            fields,
+                            _,
+                            ->
+                            fields.add(FieldNames.UserAgent, "a step's")
+                        }.get(RequestTarget("/x"), Bodies.Discard)
+                        .success()
                 },
             )
         }

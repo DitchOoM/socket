@@ -49,9 +49,9 @@ public annotation class HttpBindingApi
  * One origin of an [HttpClient], with its own interceptors and steps (its credentials): the target a generated `XApi(http, …)` runs on.
  * Made with [HttpClient.at]; it owns nothing: its calls run on the client's connections, and [HttpClient.shutdown] ends them.
  *
- * ```
- * val users = client.at(Origin.Https("users.example.com")).step { head, _ -> head.add(FieldNames.Authorization, "Bearer $token") }
- * val api = UserApi(users.intercept(retry(RetryPolicy.Default, users.clock)), json = Json)
+ * ```kotlin given="client: HttpClient, token: String"
+ * val users = client.at(Origin.Https("users.example.com")).step { fields, _ -> fields.add(FieldNames.Authorization, "Bearer $token") }
+ * println(users.get(RequestTarget("/me"), Bodies.Text))
  * ```
  *
  * A field a [step] adds goes to this origin only: a redirect to another origin drops the credentials.

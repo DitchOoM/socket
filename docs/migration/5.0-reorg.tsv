@@ -2185,7 +2185,7 @@ type	com.ditchoom.http.client.PoolLimitOutOfRange	com.ditchoom.http.client.HttpS
 type	com.ditchoom.http.client.ContentBoundOutOfRange	com.ditchoom.http.client.HttpSettingOutOfRange
 type	com.ditchoom.http.client.PoolConnections	Int (alpha11: PoolLimits.withMaxConnections(2); below 1 it throws HttpSettingOutOfRange)
 type	com.ditchoom.http.client.PoolIdle	kotlin.time.Duration (alpha11: PoolLimits.withIdleFor(30.seconds); below zero it throws HttpSettingOutOfRange)
-member	Lifetime.Bounded.of	Lifetime.Bounded(duration) (alpha11: zero or below throws HttpSettingOutOfRange)
+member	Lifetime.Bounded.Made	(deleted in alpha11: Lifetime.Bounded.of(duration) answers the Bounded itself; zero or below throws HttpSettingOutOfRange)
 report	Backlog.AtMost(	Backlog.AtMost.of(connections): Made.Ok(backlog) or Made.BelowOne(given)
 type	com.ditchoom.address.BacklogOutOfRange	(deleted in alpha10: Backlog.AtMost.of answers Made.BelowOne)
 report	Dscp.Code(	Dscp.Code.of(value): Made.Ok(dscp) or Made.OutOfRange(given), 0..63

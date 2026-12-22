@@ -51,6 +51,44 @@ public final class com/ditchoom/http/testkit/BodyPiece {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/http/testkit/CannedAnswer {
+	public static final field Companion Lcom/ditchoom/http/testkit/CannedAnswer$Companion;
+}
+
+public final class com/ditchoom/http/testkit/CannedAnswer$Companion {
+	public final fun of-q1I_U84 (ILcom/ditchoom/buffer/ReadBuffer;Ljava/lang/String;)Lcom/ditchoom/http/testkit/CannedAnswer$Response;
+	public final fun of-xNITtjg (I)Lcom/ditchoom/http/testkit/CannedAnswer$Response;
+	public final fun text-7-y5vO4 (Ljava/lang/String;ILjava/lang/String;)Lcom/ditchoom/http/testkit/CannedAnswer$Response;
+	public static synthetic fun text-7-y5vO4$default (Lcom/ditchoom/http/testkit/CannedAnswer$Companion;Ljava/lang/String;ILjava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/http/testkit/CannedAnswer$Response;
+}
+
+public final class com/ditchoom/http/testkit/CannedAnswer$HangsUp : com/ditchoom/http/testkit/CannedAnswer {
+	public static final field INSTANCE Lcom/ditchoom/http/testkit/CannedAnswer$HangsUp;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/CannedAnswer$Response : com/ditchoom/http/testkit/CannedAnswer {
+	public final fun after-LRDsOJo (J)Lcom/ditchoom/http/testkit/CannedAnswer$Response;
+	public final fun cutAfterHead ()Lcom/ditchoom/http/testkit/CannedAnswer$Response;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withField-kN7b4hw (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/http/testkit/CannedAnswer$Response;
+}
+
+public final class com/ditchoom/http/testkit/CannedAnswer$Silence : com/ditchoom/http/testkit/CannedAnswer {
+	public static final field INSTANCE Lcom/ditchoom/http/testkit/CannedAnswer$Silence;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/CannedServer {
+	public final fun getRequests ()Ljava/util/List;
+}
+
 public abstract interface class com/ditchoom/http/testkit/HttpBody {
 }
 
@@ -93,6 +131,10 @@ public final class com/ditchoom/http/testkit/HttpExchanges {
 public final class com/ditchoom/http/testkit/HttpExchanges$Companion {
 	public final fun of (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/http/testkit/HttpExchanges;
 	public static synthetic fun of$default (Lcom/ditchoom/http/testkit/HttpExchanges$Companion;Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/http/testkit/HttpExchanges;
+}
+
+public final class com/ditchoom/http/testkit/HttpFakeServerKt {
+	public static final fun serveHttp (Lcom/ditchoom/testkit/net/FakeNetwork;Lcom/ditchoom/http/Origin;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/http/testkit/CannedServer;
 }
 
 public final class com/ditchoom/http/testkit/HttpField {

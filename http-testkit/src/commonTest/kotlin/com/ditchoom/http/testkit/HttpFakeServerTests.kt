@@ -16,17 +16,17 @@ import com.ditchoom.io.write
 import com.ditchoom.sansio.TransferTotal
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.ConnectionScope
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertIs
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.seconds
 
 /** A test's own HTTP server: every outcome an app has to handle can be made with it, on the test's clock. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -45,7 +45,12 @@ class HttpFakeServerTests {
             val (http, server) =
                 shop {
                     when (it.line()) {
-                        "GET /items?page=2" -> CannedAnswer.text("[]", contentType = "application/json").withField(FieldNames.ETag, "\"v2\"")
+                        "GET /items?page=2" ->
+                            CannedAnswer
+                                .text(
+                                    "[]",
+                                    contentType = "application/json",
+                                ).withField(FieldNames.ETag, "\"v2\"")
                         "POST /items" -> CannedAnswer.text("made", Status.Created)
                         "DELETE /items/1" -> CannedAnswer.of(Status.NoContent)
                         else -> CannedAnswer.of(Status.NotFound)

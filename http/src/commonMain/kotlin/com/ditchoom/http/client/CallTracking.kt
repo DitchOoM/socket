@@ -16,9 +16,9 @@ import com.ditchoom.sansio.TransferTotal
  * Who is told how far a call's content has come, in both directions. A value: give it to as many calls as you like, one after the other or
  * at once. Each call counts for itself (redirects included: content sent again counts again) and hands its own counters to the callback.
  *
- * ```
- * val track = CallTracking.Default.onUpload { p -> bar.show(p.sent, p.total) }
- * http.send(request, Bodies.Discard, track)
+ * ```kotlin given="http: HttpClient, request: HttpRequest"
+ * val track = CallTracking.Default.onUpload { p -> println("${p.sent} of ${p.total}") }
+ * println(http.send(request, Bodies.Discard, track))
  * ```
  *
  * A callback runs on the connection's thread each time that direction moved, and once more when it is over: quick, never blocking.

@@ -103,8 +103,15 @@ internal sealed interface Served {
  * - The same call again is answered in recorded order; one more than recorded fails ([withRepeats] for an app that polls).
  * - A recorded call never made is listed in `AppReplay.calls`, and `AppReplay.assertAllCallsMade()` insists on it.
  *
- * ```
- * @Test fun buyingShowsTheNewOrder() = appReplayTest(OrdersFile, HttpPeer.Default.withIgnoredJson("requestId")) { ... }
+ * ```kotlin
+ * import com.ditchoom.sansio.testkit.RecordingSource
+ *
+ * fun buyingShowsTheNewOrder(recording: RecordingSource): TestResult =
+ *     appReplayTest(recording, HttpPeer.Default.withIgnoredJson("requestId")) {
+ *         val http = httpClient(ConnectionScope(backgroundScope, config))
+ *         println(http.get("https://api.shop.example/orders", Bodies.Text))
+ *         assertAllCallsMade()
+ *     }
  * ```
  */
 @ExperimentalHttpApi

@@ -15,8 +15,9 @@ import com.ditchoom.transport.InternalSocketApi
  * The app's HTTP client in this run, on [owner]: a real one while the app is recorded, answered from the file in a replay. It speaks HTTP/1.1,
  * which is what a file is served in. Make [owner] with the run's `config`; settings of your own start from [httpSettings].
  *
- * ```
- * val http = httpClient(ConnectionScope(backgroundScope, config))
+ * ```kotlin given="run: AppRun, appScope: CoroutineScope"
+ * val http = run.httpClient(ConnectionScope(appScope, run.config))
+ * println(http.get("https://api.shop.example/orders", Bodies.Text))
  * ```
  */
 @ExperimentalHttpApi
@@ -31,8 +32,9 @@ fun AppRun.httpClient(
  * recording in `recordApp` (the bytes written too, so a replay can say the first byte that differs). The app's own code is the same
  * in both:
  *
- * ```
- * val http = httpClient(owner, httpSettings.withRedirects(Redirects.Off))
+ * ```kotlin given="run: AppRun, owner: ConnectionScope"
+ * val http = run.httpClient(owner, run.httpSettings.withRedirects(Redirects.Off))
+ * println(http)
  * ```
  */
 @ExperimentalHttpApi

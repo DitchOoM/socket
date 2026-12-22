@@ -34,19 +34,23 @@ public sealed interface Lifetime {
         override fun toString(): String = "Lifetime.Unbounded"
     }
 
-    /**
-     * Retired when idle once it is [lifetime] old, or after the exchange it carries then.
-     *
-     * @throws HttpSettingOutOfRange when [lifetime] is zero or below; [Unbounded] keeps a connection while it works.
-     */
-    public class Bounded(
+    /** Retired when idle once it is [lifetime] old, or after the exchange it carries then. */
+    public class Bounded private constructor(
         public val lifetime: Duration,
     ) : Lifetime {
-        init {
-            if (!lifetime.isPositive()) throw HttpSettingOutOfRange("Lifetime.Bounded", "$lifetime", "more than 0s")
-        }
-
         override fun toString(): String = "Lifetime.Bounded($lifetime)"
+
+        public companion object {
+            /**
+             * A lifetime of [lifetime].
+             *
+             * @throws HttpSettingOutOfRange when it is zero or below; [Unbounded] keeps a connection while it works.
+             */
+            public fun of(lifetime: Duration): Bounded {
+                if (!lifetime.isPositive()) throw HttpSettingOutOfRange("Lifetime.Bounded", "$lifetime", "more than 0s")
+                return Bounded(lifetime)
+            }
+        }
     }
 }
 
@@ -100,7 +104,7 @@ public class PoolLimits private constructor(
 
     public companion object {
         /** 6 connections (the browsers' figure), idle for 55 s (under common 60–75 s server timeouts), 10 min old at most, waiting until closed. */
-        public val Default: PoolLimits = PoolLimits(6, 55.seconds, Lifetime.Bounded(10.minutes), Deadline.UntilClosed)
+        public val Default: PoolLimits = PoolLimits(6, 55.seconds, Lifetime.Bounded.of(10.minutes), Deadline.UntilClosed)
     }
 }
 
@@ -220,7 +224,8 @@ public class HttpSettings private constructor(
         resend: Resend = this.resend,
         h2: H2Settings = this.h2,
         choices: Choices = this.choices,
-    ): HttpSettings = HttpSettings(pool, h1, maxContentBytes, heldBytes, userAgent, dispatcher, evidence, redirects, versions, resend, h2, choices)
+    ): HttpSettings =
+        HttpSettings(pool, h1, maxContentBytes, heldBytes, userAgent, dispatcher, evidence, redirects, versions, resend, h2, choices)
 
     public fun withPool(limits: PoolLimits): HttpSettings = with(pool = limits)
 
@@ -268,10 +273,9 @@ public class HttpSettings private constructor(
      * the bytes ([SentBytes.Keep], for a test recording: a replay then says the first byte that differs). With no replay set (the
      * default) a call does one check at each input and nothing else.
      *
-     * ```
-     * val recorder = Recorder(16.MiB, WhenFull.Stop)
+     * ```kotlin
      * @OptIn(RecordsRealBytes::class)
-     * val settings = HttpSettings.Default.withReplay(recorder, SentBytes.Keep)
+     * fun recorded(recorder: Recorder<FromStart>): HttpSettings = HttpSettings.Default.withReplay(recorder, SentBytes.Keep)
      * ```
      */
     @RecordsRealBytes

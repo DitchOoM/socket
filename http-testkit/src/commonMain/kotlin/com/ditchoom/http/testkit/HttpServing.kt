@@ -196,7 +196,12 @@ internal class HttpServing(
                     trailers: Fields,
                 ) {
                     if (end !is End.PeerFinished) return
-                    when (val reply = answers.answer(RecordedHttpRequest(answers.authority, method, target, fields, bodyOf(pieces, memory)))) {
+                    when (
+                        val reply =
+                            answers.answer(
+                                RecordedHttpRequest(answers.authority, method, target, fields, bodyOf(pieces, memory)),
+                            )
+                    ) {
                         is Reply.With -> {
                             val answer = reply.answer
                             val mine = Answering(answer.number)

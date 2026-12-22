@@ -38,19 +38,28 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 /**
  * The HTTP client: one for every origin and every version, made with [httpClient] and owned by the [ConnectionScope] that made it.
  *
- * ```
+ * ```kotlin given="appScope: CoroutineScope"
  * val net = ConnectionScope(appScope)                       // one stored owner
  * val http = net.httpClient()
- * when (val user = http.get("https://api.example.com/users/1", JsonBody.decoder(Json, User.serializer()))) {
- *     is HttpResult.Success -> show(user.value)
- *     is HttpResult.ClientError.NotFound -> showMissing()
- *     is Unsuccessful -> showError(user)
+ * when (val greeting = http.get("https://api.example.com/greeting", Bodies.Text)) {
+ *     is HttpResult.Success -> println(greeting.value)
+ *     is HttpResult.ClientError.NotFound -> println("no greeting today")
+ *     is Unsuccessful -> println("failed: $greeting")
  * }
- * val size = http.get("https://files.example.com/videos/42") { body.copyTo(file) }   // a big answer: read as it arrives
+ * val size =
+ *     http.get("https://files.example.com/videos/42") {     // a big answer: read as it arrives
+ *         var bytes = 0L
+ *         body.readEach {
+ *             bytes += remaining
+ *             skip()
+ *         }
+ *         bytes
+ *     }
+ * println(size)
  * ```
  *
  * A call never throws for the network: it is an [HttpResult]. `NotSent` means that the server certainly did not act on it; `NoResponse`
- * that it may have. The client itself sends a request again in the first case, on another connection, once; and also, once, a GET, HEAD or
+ * that it may have; `retry` of both says whether asking again can help. The client itself sends a request again in the first case, on another connection, once; and also, once, a GET, HEAD or
  * OPTIONS without content whose connection had carried requests before and ended without one byte of a response: that is what a server that
  * closes an idle connection at that very moment looks like. The observer is told ([com.ditchoom.http.RequestResent]).
  *

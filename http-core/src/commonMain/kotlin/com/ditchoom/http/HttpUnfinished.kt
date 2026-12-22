@@ -63,8 +63,14 @@ public sealed interface BodySent {
  * What an HTTP client left undelivered at its end, for every version: the [requests] that were not answered, each as
  * [RequestUnfinished.NotSent] or [RequestUnfinished.SentNoAck]. Only an end with something missing has one; [why] says what cut it.
  *
- * ```
- * for (u in report.unfinished) if (u is HttpUnfinished) u.requests.filterIsInstance<RequestUnfinished.NotSent>().forEach { retry(it.id) }
+ * ```kotlin given="http: HttpClient"
+ * when (val report = http.shutdown()) {
+ *     ShutdownReport.Clean -> println("every call was answered")
+ *     is ShutdownReport.Incomplete ->
+ *         for (left in report.unfinished) {
+ *             if (left is HttpUnfinished) println("safe to send again: ${left.requests.filterIsInstance<RequestUnfinished.NotSent>()}")
+ *         }
+ * }
  * ```
  */
 @ExperimentalHttpApi
