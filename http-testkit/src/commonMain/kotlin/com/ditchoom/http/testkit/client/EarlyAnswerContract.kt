@@ -121,10 +121,22 @@ public class EarlyAnswerRun(
     public val buffersOut: Int,
 )
 
+/** How a client's request content reaches the connection, which decides what the sender of a push-style API is told when the content stops. */
+public enum class ContentSender {
+    /** The connection pulls the content ([com.ditchoom.http.MessageContent]): no write is ever answered, so there is no sender to tell. */
+    Pulled,
+
+    /** The caller writes the content (HTTP/3's `request { write(...) }`): a write after the stop is answered with the end. */
+    Pushed,
+}
+
 /** A version's client and its scripted server: the part of [EarlyAnswerContract] that is not shared. */
 public interface EarlyAnswerRig {
     /** The version under test. */
     public val version: HttpVersion
+
+    /** How the rig's client gets the content: HTTP/3's direct API is written to, every lane pulls. */
+    public val sender: ContentSender get() = if (version == HttpVersion.Http3) ContentSender.Pushed else ContentSender.Pulled
 
     /** Runs [script] on virtual time and says what came of it. */
     public suspend fun run(script: EarlyAnswerScript): EarlyAnswerRun
@@ -233,7 +245,7 @@ public class EarlyAnswerContract(
         for (at in listOf(AnswerAt.WhileAWriteWaits, AnswerAt.WithTheLastPiece)) {
             val run = rig.run(script(413, at)).answer(413)
             when (val saw = run.writerSaw) {
-                WriterSaw.NotAsked -> assertNotEquals(HttpVersion.Http3, rig.version, "a write is answered: $at")
+                WriterSaw.NotAsked -> assertEquals(ContentSender.Pulled, rig.sender, "a write is answered: $at")
                 is WriterSaw.Told -> {
                     val end = assertIs<End.WeReset>(saw.end, "our stop, as HTTP/2's writer sees it: $at")
                     assertEquals(noError, (end.code as WireCode).wire, "NO_ERROR: $at")
@@ -246,7 +258,7 @@ public class EarlyAnswerContract(
     public suspend fun aServerStopOnASuccessAnswerIsToldToTheSenderAsTheirEnd() {
         val run = rig.run(script(200, AnswerAt.WhileAWriteWaits, AfterAnswer.StopsReading)).answer(200)
         when (val saw = run.writerSaw) {
-            WriterSaw.NotAsked -> assertNotEquals(HttpVersion.Http3, rig.version)
+            WriterSaw.NotAsked -> assertEquals(ContentSender.Pulled, rig.sender)
             is WriterSaw.Told -> {
                 val end = assertIs<End.PeerReset>(saw.end, "their stop")
                 assertEquals(noError, (end.code as WireCode).wire)
