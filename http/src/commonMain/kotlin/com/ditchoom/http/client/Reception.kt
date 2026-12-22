@@ -262,7 +262,7 @@ internal class Reception(
         if (code < 200) return
         status = code
         keepAlive = keepAliveTimeout(response.fields)
-        if (response.status.asksLater) hint = retryAfter(response.fields)
+        if (response.status.asksLater) hint = response.fields.retryAfter()
         if (handler === NoHandler || Status(code).statusClass != StatusClass.Successful) return
         // A caller that left before its head streams nothing: its pieces are released as they come.
         if (!handover.stream(turn)) return
