@@ -88,6 +88,7 @@ class Http3LaneAllocationTest {
         return recordedBlocking {
           kotlinx.coroutines.withTimeout(40_000) {
             val connection = connectionOver((WARM_UP + ROUNDS) * PER_ROUND)
+            println("STEP connected $label")
             val head = head()
             val events = Counting()
             try {
@@ -125,10 +126,13 @@ class Http3LaneAllocationTest {
         val viaLane =
             measure("through Http3Lane") { connection, head, events ->
                 val l = lane ?: Http3Lane(connection, CoroutineScope(kotlin.coroutines.coroutineContext)).also { lane = it }
+                println("STEP start $label")
                 val before = events.ended
                 check(l.start(head, MessageContent.None, events) == LaneStart.Started)
                 // The exchange's last step (its GOAWAY watch ending) is one hop on the dispatcher: yield lets it run.
+                println("STEP started ${events.ended}")
                 kotlinx.coroutines.yield()
+                println("STEP yielded ${events.ended}")
                 if (events.ended != before + 1) {
                     kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]!!.cancel()
                     throw AssertionError("the exchange did not end: ended=${events.ended} bytes=${events.bytes}")
