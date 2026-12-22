@@ -42,6 +42,10 @@ import com.ditchoom.sansio.testkit.conformance.WorkMeter
  * - A [feed] is one turn: the bytes are appended, offered as the last [Want] allows, then [Machine.onFlush] runs.
  *   `Want.More` waits for new bytes; `Want.atLeast(n)` for `n` unread; `Want.Hold` for the next `onFlush`;
  *   `Want.stop(code)` ends input (later bytes are discarded and counted). A mark is offered once, at its position.
+ * - `Want.Hold`: after the flush that follows it the held bytes are offered again. A hold that this flush could not relieve (nothing was
+ *   read, nothing was written, and the outlet is closed, [room] is zero or output is not yet taken) is not offered again in a loop, as the
+ *   real lane does not: it waits for the next event ([feed], [room], [flush], a due [advance]) or the machine's own deadline, and reading
+ *   stays held. With room available and no progress it is still [ContractRule.Spin].
  * - `Next.Reoffer`: what is unread is offered again at once, as though it had just arrived, and `onFlush` runs again
  *   whether or not anything was offered. Answering `Next.Reoffer` to that flush when the re-offer read no byte and was
  *   handed no mark is [ContractRule.Spin].
@@ -100,6 +104,7 @@ public class MachineHarness(
     private val outBuf: PlatformBuffer = BufferFactory.managed().allocate(outputCapacity.bytes)
     private var outLen = 0
     private var roomNow = 0
+    private var flushWrote = false
     private val cutAt = IntArray(MARKS)
     private val cutOf = IntArray(MARKS)
     private var cuts = 0
@@ -417,7 +422,10 @@ public class MachineHarness(
 
     private fun turnOnce() {
         var rounds = 0
+        // An event reached the machine: what it holds is offered again, once.
+        if (holding == HoldState.Parked) holding = HoldState.Offering
         while (!ended) {
+            val before = progress
             offer()
             if (ended) return
             flushOnce()
@@ -426,6 +434,12 @@ public class MachineHarness(
             // A re-offer always gets its offer and the flush after it; the progress rule bounds a chain of them.
             if (reofferedAt != NO_REOFFER) continue
             if (!released || !hasOfferable()) return
+            // The lane's rule: a hold that no flush could relieve (nothing read, nothing written, the outlet closed or output not yet taken) waits for the next
+            // event, room or a deadline instead of being offered again; with room available it is a spin, as before.
+            if (before == progress && !flushWrote && (roomNow == 0 || outLen > 0)) {
+                holding = HoldState.Parked
+                return
+            }
             if (++rounds > MAX_ROUNDS) violation(ContractRule.Spin, "Want.Hold answered $MAX_ROUNDS times in one turn")
         }
     }
@@ -491,6 +505,7 @@ public class MachineHarness(
         val at = outBuf.position()
         if (at < outLen || at > outLen + room) violation(ContractRule.WrotePastRoom, "wrote to $at with room [$outLen, ${outLen + room})")
         roomNow -= at - outLen
+        flushWrote = at > outLen
         outLen = at
         outBuf.setLimit(outBuf.capacity)
         lastNext = next
@@ -616,7 +631,7 @@ public class MachineHarness(
         detail: String,
     ): Nothing = throw ContractViolation(rule, detail)
 
-    private enum class HoldState { Offering, Held, Released }
+    private enum class HoldState { Offering, Held, Released, Parked }
 
     private enum class Phase { Open, Finished }
 

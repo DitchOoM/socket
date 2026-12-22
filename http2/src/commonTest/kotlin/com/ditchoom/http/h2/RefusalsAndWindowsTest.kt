@@ -31,9 +31,8 @@ class RefusalsAndWindowsTest {
     @Test
     fun withTheOutletClosedReadingIsHeldAtTheOwedBoundInsteadOfFailing() {
         val rig = ServerRig(settings = full(), handlers = Handlers.Run, room = 0)
-        val spun = runCatching { rig.feed(post(1) + repeated(100) { get(2 * it + 3, flags = 0) }) }.exceptionOrNull()
-        // The harness gives up offering the held bytes again after 10 000 tries with no room: the machine held, it did not fail.
-        assertTrue(spun == null || "Want.Hold" in spun.message.orEmpty(), spun?.message)
+        rig.feed(post(1) + repeated(100) { get(2 * it + 3, flags = 0) })
+        // The machine held, it did not fail.
         assertTrue(rig.server.owedCount <= H2Server.OWED_RESETS, "owed ${rig.server.owedCount}")
         assertEquals(Want.Hold, rig.h.lastWant)
         assertTrue(!rig.h.hasRefused && !rig.h.isEnded, "the connection stands")

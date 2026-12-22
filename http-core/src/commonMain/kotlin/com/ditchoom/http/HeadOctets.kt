@@ -58,7 +58,7 @@ public class HeadOctets(
         for (i in 0 until count) {
             val name = (lengths[i] ushr Int.SIZE_BITS).toInt()
             val value = lengths[i].toInt()
-            list.addBinary(FieldName(latin1Of(arena, at, at + name)), view(at + name, at + name + value))
+            list.addBinary(FieldName(latin1Of(arena, at, at + name)), viewOf(arena, at + name, at + name + value))
             at += name + value
         }
         return list
@@ -67,19 +67,6 @@ public class HeadOctets(
     /** Gives the memory back; nothing is kept or read after. */
     public fun release() {
         arena.freeIfNeeded()
-    }
-
-    private fun view(
-        from: Int,
-        to: Int,
-    ): ReadBuffer {
-        val written = arena.position()
-        arena.position(from)
-        arena.setLimit(to)
-        val view = arena.slice()
-        arena.setLimit(arena.capacity)
-        arena.position(written)
-        return view
     }
 
     private fun grow(needed: Int) {

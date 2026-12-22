@@ -230,7 +230,8 @@ internal class HttpScrub(
                                     }
                                     val sent = ex.request.body
                                     if (sent is HttpBody.Held) call.body(Bodies.bytes(contentType(ex.request.fields)), sent.read())
-                                    val _ = call.read(Bodies.Bytes)
+                                    // Only that it was read: a buffer answered here would be this run's to free.
+                                    val _ = call.read(Bodies.Discard)
                                 }
                             }
                         calls.joinAll()
@@ -250,6 +251,8 @@ internal class HttpScrub(
             steps++
         }
         test.backgroundScope.cancel()
+        // Nobody runs this scheduler after here, and what was cancelled still has its connections to end and their memory to give back.
+        test.testScheduler.advanceUntilIdle()
         raw.freeNativeMemory()
         if (!finished.isCompleted) return PeerScrub.Unreadable("the scrubbed calls did not end within a day of virtual time")
         try {

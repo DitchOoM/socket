@@ -131,6 +131,12 @@ public final class com/ditchoom/testkit/app/AppCalls {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/testkit/app/AppDidNotEnd : java/lang/IllegalStateException {
+	public synthetic fun <init> (IJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getStillEnding ()I
+	public final fun getWaited-UwyO8pc ()J
+}
+
 public final class com/ditchoom/testkit/app/AppEndsKt {
 	public static final fun loseAfterDelivery-Kup2pPY (Lcom/ditchoom/testkit/app/AppReplay;Lcom/ditchoom/tcp/TcpConnection;I)V
 	public static final fun resetAfterDelivery (Lcom/ditchoom/testkit/app/AppReplay;Lcom/ditchoom/tcp/TcpConnection;)V

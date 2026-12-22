@@ -82,7 +82,11 @@ internal class LentContent(
     fun trailers(): Trailers = if (seen is PieceInbox.Peer.Over) trailing else Trailers.NotReached
 
     /** The block is over: what it left unread goes back to the connection now, and what still arrives as it comes. */
-    fun leave() = inbox.leave()
+    fun leave() {
+        inbox.leave()
+        // The piece a read stopped in is the reads' own.
+        scopedReads.close()
+    }
 
     private companion object {
         const val UNDECLARED = -1L

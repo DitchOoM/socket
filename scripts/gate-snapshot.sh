@@ -378,6 +378,18 @@ kill_tree() { # <pid>: exact pids only, children first
   kill "$p" 2>/dev/null || true
 }
 
+# Stops what this snapshot started and nothing else, by exact pid: the Gradle client tree, daemons that appeared since the run began,
+# and any process whose command line names this snapshot's checkout (test workers of a daemon that was already running).
+stop_snapshot_processes() {
+  local p
+  [ -z "$gradle_pid" ] || kill_tree "$gradle_pid"
+  for p in $(comm -13 <(printf '%s\n' "$daemons_before") <(daemons)); do kill_tree "$p"; done
+  [ -n "$wt" ] || return 0
+  for p in $(ps -axo pid=,command= 2>/dev/null | awk -v w="$wt/" 'index($0, w) && !/awk/ {print $1}'); do
+    [ "$p" = "$$" ] || kill "$p" 2>/dev/null || true
+  done
+}
+
 collect_evidence() {
   [ "$made_wt" -eq 1 ] && [ -d "$wt" ] || return 0
   local f rel
@@ -399,6 +411,7 @@ finish() {
   collect_evidence
   local result="PASS" new_daemons left=0
   [ "$code" -eq 0 ] || result="FAIL($code)"
+  [ "${hung:-0}" -eq 0 ] || result="FAIL(hang)"
   new_daemons="$(comm -13 <(printf '%s\n' "$daemons_before") <(daemons) | tr '\n' ',' | sed 's/,$//')"
   if [ "$keep" -eq 1 ] && [ "$made_wt" -eq 1 ]; then
     echo "gate-snapshot: kept $wt (drop it with: $0 --repo $repo --remove $wt)"
@@ -463,7 +476,34 @@ tee_pid=$!
 gradle_pid=$!
 # Printed only once the pid is recorded, so a signal sent after this line always reaches finish() with a pid to stop.
 echo "gate-snapshot: gradle running (pid $gradle_pid)"
-while :; do wait "$gradle_pid" 2>/dev/null; status=$?; kill -0 "$gradle_pid" 2>/dev/null || break; done
+# A hung run ends instead of holding its slot for hours. The build's own watchdog (gradle/failure-evidence.gradle.kts) prints
+# "NO-PROGRESS WATCHDOG" after each quiet period of a test task and takes the stacks of its test processes (at 7 and 12 minutes
+# by default, so a hung gate ends after about 13). Once that happened GATE_HANG_STACKS times (default 2) and the log then stayed silent for GATE_HANG_GRACE_S seconds
+# (default 60), the run ends as FAIL(hang): the evidence is kept (collect_evidence runs as for any red), and only processes of this
+# snapshot are stopped, by exact pid (finish(): the Gradle client tree; daemons that appeared during this run; any process whose
+# command line names this snapshot's checkout).
+hung=0
+hang_stacks="${GATE_HANG_STACKS:-2}" hang_grace="${GATE_HANG_GRACE_S:-60}" hang_poll="${GATE_HANG_POLL_S:-2}"
+quiet_since="" last_size=-1
+while kill -0 "$gradle_pid" 2>/dev/null; do
+  sleep "$hang_poll" &
+  wait $! 2>/dev/null
+  size="$(wc -c <"$logdir/gradle.log" 2>/dev/null | tr -d ' ')"
+  if [ "$size" != "$last_size" ]; then last_size="$size"; quiet_since=""; continue; fi
+  marks="$(grep -c 'NO-PROGRESS WATCHDOG' "$logdir/gradle.log" 2>/dev/null || true)"
+  if [ "${marks:-0}" -ge "$hang_stacks" ]; then
+    [ -n "$quiet_since" ] || quiet_since="$(date +%s)"
+    if [ $(($(date +%s) - quiet_since)) -ge "$hang_grace" ]; then
+      echo "gate-snapshot: HANG: the build took stacks $marks times and printed nothing for $hang_grace s; ending the run (evidence kept)" | tee -a "$logdir/gradle.log" >&2
+      hung=1
+      stop_snapshot_processes
+      break
+    fi
+  fi
+done
+wait "$gradle_pid" 2>/dev/null
+status=$?
+[ "$hung" -eq 0 ] || status=124
 gradle_pid=""
 wait "$tee_pid" 2>/dev/null
 tee_pid=""

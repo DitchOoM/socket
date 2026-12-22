@@ -219,6 +219,8 @@ internal class Writer(
     suspend fun end() {
         outflow.pipe.endWrites(CALL_OVER)
         withContext(NonCancellable) { withTimeoutOrNull(STOPS_WITHIN) { job.cancelAndJoin() } }.let { }
+        // What the writes were built in goes back now, or as the connection lets go of the last of it.
+        outflow.pipe.sends.close()
     }
 
     private companion object {

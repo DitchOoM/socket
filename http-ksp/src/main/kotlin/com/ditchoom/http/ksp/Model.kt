@@ -1,5 +1,6 @@
 package com.ditchoom.http.ksp
 
+import com.ditchoom.api.ksp.PartRule
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSType
@@ -20,7 +21,7 @@ internal class MethodModel(
     val template: List<TemplatePart>,
     val parameters: List<ParameterModel>,
     val body: BodyModel?,
-    /** The `FlowCollector<ReadBuffer>` parameter the response's content streams to, or null for a decoded answer. */
+    /** The `suspend HttpResponse.() -> T` parameter a 2xx answer is lent to (the method returns `HttpResult<T>`), or null for a decoded answer. */
     val stream: KSValueParameter?,
     val returns: ReturnModel,
     val safe: Boolean,
@@ -61,6 +62,8 @@ internal class ParameterModel(
     /** The path hole, query parameter or field name. */
     val name: String,
     val scalar: Scalar,
+    /** The shared rule that writes the value as text: whole numbers, text, an enum, or a value class around one. */
+    val rule: PartRule,
     /** Null leaves the value out of the request. */
     val nullable: Boolean,
     /** A List, Set, Iterable or Array of scalars: one query parameter per element. */
