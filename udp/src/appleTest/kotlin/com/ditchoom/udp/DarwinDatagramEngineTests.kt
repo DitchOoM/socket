@@ -88,16 +88,23 @@ internal class DarwinConnectedLinkTests : DarwinContract() {
         }
 
     @Test
-    fun aPathUpdateNetworkFrameworkReportsIsANewEpochAndTheLimitIsReadAgain() =
+    fun aPathUpdateThatChangesTheRouteIsANewEpochAndOneThatChangesNothingIsNot() =
         tidy {
             val b = rig()
             val a = rig(peering = Peering.OnePeer(b.local))
             val link = a.link as NwDatagramLink
+            val wifi = (1L shl 32) or 12L
+            val cellular = (1L shl 32) or 17L
+            // The first update only says where the link is; repeating it and re-reporting the same route move nothing.
+            link.pathChanged(wifi)
+            link.pathChanged(wifi)
             assertEquals(PathEpoch.First, link.pathEpoch)
-            link.pathChanged()
+            link.pathChanged(cellular)
             val second = link.pathEpoch
-            assertTrue(second != PathEpoch.First, "a path update left the epoch at $second")
-            link.pathChanged()
+            assertTrue(second != PathEpoch.First, "a route change left the epoch at $second")
+            link.pathChanged(cellular)
+            assertEquals(second, link.pathEpoch)
+            link.pathChanged(wifi)
             assertEquals(second.next(), link.pathEpoch)
             // Read again on the new epoch, from the path the connection has now: never a value left over from before the change.
             assertEquals(payloadLimitOf(link.localAddress()), link.maxPayload(PeerKey.Unknown))

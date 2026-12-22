@@ -91,7 +91,12 @@ nw_connection_t _Nullable nw_udp_create_requiring(const char * _Nonnull host, co
 void nw_udp_set_path_handler(nw_connection_t _Nonnull conn, nw_udp_path_handler_t _Nonnull handler)
 {
     nw_connection_set_path_changed_handler(conn, ^(nw_path_t _Nonnull path) {
-        handler((int32_t)nw_path_get_status(path));
+        __block uint32_t first_interface = 0;
+        nw_path_enumerate_interfaces(path, ^bool(nw_interface_t _Nonnull interface) {
+            first_interface = nw_interface_get_index(interface);
+            return false;
+        });
+        handler(((int64_t)nw_path_get_status(path) << 32) | (int64_t)first_interface);
     });
 }
 

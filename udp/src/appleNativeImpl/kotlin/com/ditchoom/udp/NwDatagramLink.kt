@@ -51,6 +51,7 @@ import platform.darwin.dispatch_semaphore_wait
 import platform.darwin.dispatch_time
 import platform.posix.memcpy
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
@@ -130,6 +131,7 @@ internal class NwDatagramLink(
     // place a route change shows: each one is a new epoch, written on its queue and read by the loop. The limit is read again for it.
     // Counted on that queue, turned into an epoch by the reader: a compare-and-set over a boxed value class would compare identities.
     private val pathChanges = AtomicInt(0)
+    private val lastRoute = AtomicLong(NO_ROUTE)
     private var epochSeen = 0
     private var epochNow = PathEpoch.First
     private var limitEpoch = PathEpoch.First
@@ -166,7 +168,7 @@ internal class NwDatagramLink(
         nw_udp_set_state_handler(connection) { code, domain, errorCode, _, pathStatus, unsatisfiedReason, _ ->
             changed(code, domain, errorCode, pathStatus, unsatisfiedReason)
         }
-        nw_udp_set_path_handler(connection) { _ -> pathChanged() }
+        nw_udp_set_path_handler(connection) { signature -> pathChanged(signature) }
         nw_udp_start(connection)
         dispatch_semaphore_wait(settled, dispatch_time(DISPATCH_TIME_NOW, boundNanos))
         return state.load()
@@ -225,13 +227,18 @@ internal class NwDatagramLink(
     }
 
     /**
-     * On Network.framework's queue: the connection's path changed while the connection stayed
-     * ready. Every such change is a new [PathEpoch], whatever the new path's status: a layer that sees the epoch move asks the path again.
+     * On Network.framework's queue: the connection's path updated, and [signature] names the route it now takes. Network.framework
+     * also reports the path as it first attaches it and on updates that change nothing, so only a ready link whose route differs from
+     * the last one it heard is a new [PathEpoch]: a layer that sees the epoch move asks the path again.
      */
-    internal fun pathChanged() {
-        pathChanges.incrementAndFetch()
-        wake.fire()
+    internal fun pathChanged(signature: Long) {
+        val before = lastRoute.exchange(signature)
+        if (before != NO_ROUTE && before != signature && state.load() is NwLinkState.Ready) {
+            pathChanges.incrementAndFetch()
+            wake.fire()
+        }
     }
+
 
     override fun send(records: SendRecords): SendResult {
         val count = records.count
@@ -408,6 +415,9 @@ internal class NwDatagramLink(
 
         /** Datagrams received and not yet read before receiving pauses. */
         const val MAX_ARRIVALS = 64
+
+        /** No path has been heard yet. */
+        const val NO_ROUTE = Long.MIN_VALUE
 
         /** How long a closed link waits for its sends to complete before the connection is cancelled with them. */
         const val DRAIN_BOUND_NANOS = 1_000_000_000L
