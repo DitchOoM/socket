@@ -31,7 +31,7 @@ import java.util.zip.ZipFile;
  *   - jar: every file entry.
  *   - aar: every file entry of `classes.jar` and `libs/*.jar` (Android merges those as Java resources), `jni/<abi>/<lib>` (as
  *     `lib/<abi>/<lib>`) and `assets/**`. Not read: `res/` (Android merges resources by name with its own rules), `AndroidManifest.xml`
- *     (manifest merger) and `proguard.txt` (the consumer rules are concatenated).
+ *     (manifest merger), `proguard.txt` and `baseline-prof.txt` (the consumer rules and baseline profiles are concatenated).
  *
  * Paths that may be in many artifacts, each for a reason:
  *   - `META-INF/MANIFEST.MF`: dropped by every packager.
