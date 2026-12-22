@@ -67,9 +67,18 @@ class DatagramEventLoopGroup(
         throw failure ?: IllegalStateException("$namePrefix: no loop could be held")
     }
 
-    /** Every loop with its index, the one [hold] takes first first: the fewest holders, then one whose thread runs, then the lowest index. */
+    /**
+     * Every loop with its index, the one [hold] takes first first: the fewest holders, then one whose thread runs, then the
+     * lowest index. Each loop's load is read once, before anything is compared: other threads hold and release while this
+     * sorts, and a sort needs every comparison of the same two loops to agree (from 32 loops up the JDK's sort throws
+     * "Comparison method violates its general contract!" when they do not).
+     */
     internal fun ranked(load: (DatagramEventLoop) -> LoopLoad = ::liveLoad): List<IndexedValue<DatagramEventLoop>> =
-        loops.withIndex().sortedWith(compareBy({ load(it.value).holders }, { if (load(it.value).running) 0 else 1 }, { it.index }))
+        loops
+            .withIndex()
+            .map { LoopRank(it, load(it.value)) }
+            .sortedWith(compareBy({ it.load.holders }, { if (it.load.running) 0 else 1 }, { it.loop.index }))
+            .map { it.loop }
 
     private val nextIndex =
         java.util.concurrent.atomic
@@ -97,6 +106,12 @@ class DatagramEventLoopGroup(
 internal class LoopLoad(
     val holders: Int,
     val running: Boolean,
+)
+
+/** One loop with the load it was read at. */
+private class LoopRank(
+    val loop: IndexedValue<DatagramEventLoop>,
+    val load: LoopLoad,
 )
 
 private fun liveLoad(loop: DatagramEventLoop): LoopLoad = LoopLoad(loop.holders, loop.isRunning)
