@@ -1,0 +1,33 @@
+// Lists every allocation gate task the build declares, for .github/scripts/allocation-gates.py: a task whose name says allocation, or whose
+// only classes are gates by name, with how many test classes its own filter chooses among the classes compiled now.
+//   gate <task path> <number of classes | uncompiled | ?>
+// Taken from Gradle, not from a list somebody keeps: a gate added to any module is in it the day it is added. Compile first (jvmTestClasses).
+gradle.projectsEvaluated {
+    def lines = new TreeSet<String>()
+    gradle.rootProject.allprojects { p ->
+        // By name first: configuring one task registers others, and a live collection must not change while it is walked.
+        def named = p.tasks.names.findAll { it =~ /(?i)alloc/ }.toList().collect { p.tasks.getByName(it) }
+        named.findAll { it instanceof org.gradle.api.tasks.testing.AbstractTestTask }.each { t ->
+            def count = '?' // a Kotlin/Native gate has a binary and no classes to count
+            if (t instanceof org.gradle.api.tasks.testing.Test) {
+                // A filter may name one method (`pkg.Class.method`): its class is what is counted.
+                def wanted = t.filter.includePatterns.collectMany { it ==~ /.*\.[a-z]\w*\*?/ ? [it, it.substring(0, it.lastIndexOf('.'))] : [it] }
+                def patterns = wanted.collect { java.util.regex.Pattern.compile(it.split(/\*/, -1).collect { s -> java.util.regex.Pattern.quote(s) }.join('.*')) }
+                def names = [] as Set
+                t.testClassesDirs.files.findAll { it.directory }.each { dir ->
+                    dir.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+                        if (f.name.endsWith('.class')) names << dir.toPath().relativize(f.toPath()).toString().replace('\\', '/').replace('/', '.').replaceAll(/(\$.*)?\.class$/, '')
+                    }
+                }
+                // No class directory at all: the module has no JVM tests, or they were not compiled and nobody can say what it holds.
+                def compile = p.tasks.findByName('compileTestKotlinJvm')
+                def sources = compile != null && !compile.inputs.files.filter { it.name.endsWith('.kt') }.empty
+                count = names.empty && sources ? 'uncompiled' : names.count { n -> patterns.any { it.matcher(n).matches() } }
+            }
+            lines << "gate ${t.path} ${count}".toString()
+        }
+    }
+    def out = new File(System.getProperty('allocation.gates.out')).absoluteFile
+    out.parentFile.mkdirs()
+    out.text = lines.join('\n') + '\n'
+}

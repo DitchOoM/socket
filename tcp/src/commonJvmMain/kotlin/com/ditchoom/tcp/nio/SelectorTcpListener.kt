@@ -121,9 +121,9 @@ class SelectorTcpListener(
     ): Flow<TcpConnection> {
         val queued =
             when (backlog) {
-                // The JDK's own default (0) is a queue of 50, and Windows refuses a client past the queue where Linux and macOS make it
-                // wait: a burst of clients met a refusal. The largest the system will give (it clamps: Windows 200, Linux somaxconn), as
-                // the Linux native listener's SOMAXCONN.
+                // The JDK's own default (0) is a queue of 50. Past the queue Windows refuses a client and macOS resets it at once; only
+                // Linux lets it wait: a burst of clients met a refusal. The largest the system will give (it clamps: macOS 128, Windows
+                // 200, Linux somaxconn), as the Linux native listener's SOMAXCONN.
                 Backlog.OsDefault -> MAX_BACKLOG
                 is Backlog.AtMost -> backlog.connections
             }

@@ -764,6 +764,12 @@ fun downloadQuicheSource(
     patchQuicheKeyUpdate(sourceDir)
     if (flavour is QuicheFlavour.Sim) patchQuicheKeyUpdateSimHooks(sourceDir)
 
+    // Which path a server sends on, and when a path its peer left ends its validation. Applied after the path patches.
+    // Idempotent, fails loudly on drift. See the KDoc.
+    patchQuichePathChoice(sourceDir)
+    // Export quiche_conn_path_state: a server keeps an address for each path quiche follows. See the KDoc.
+    patchQuichePathStateFfi(sourceDir)
+
     // The Rust crates of every build come from ONE committed lock, `cargo/Cargo.lock`: quiche ships none, so cargo would resolve
     // the newest compatible crate versions of the day, and a new (or hijacked) crate release would reach our binaries unseen.
     // The lock covers the whole workspace, so it covers every target (macOS, iOS, Android, Linux, Windows) and every feature
@@ -5146,6 +5152,397 @@ fun patchQuicheValidatedPathSurvivesProbeLoss(sourceDir: File) {
         """.trimMargin(),
     )
     logger.lifecycle("Patched quiche source: a validated path survives lost probes; no usable path closes with NO_VIABLE_PATH")
+}
+
+/**
+ * Export `quiche_conn_path_state`: what quiche holds of the path at a local/peer address, for a server that keeps an address for each
+ * path quiche follows and no more. `is_path_validated` tells neither a failed validation from one under way, nor a full path table.
+ *
+ * Tested by `ServerPathsSprayedAddressesTests` and `ChangedAddressVirtualTests`. Marker-guarded and loud.
+ */
+fun patchQuichePathStateFfi(sourceDir: File) {
+    val marker = "socket-path-state"
+    val src = sourceDir.resolve("quiche/src")
+    val ffiRs = src.resolve("ffi.rs")
+    val libRs = src.resolve("lib.rs")
+    val pathRs = src.resolve("path.rs")
+    if (!ffiRs.exists() || !libRs.exists() || !pathRs.exists()) return
+    if (ffiRs.readText().contains(marker)) return
+    val anchor = "    pub fn send_ack_eliciting(&mut self) -> Result<()> {\n"
+    val pathAnchor = "    fn make_room_for_new_path(&mut self) -> Result<Option<Path>> {\n"
+    val lib = libRs.readText()
+    val path = pathRs.readText()
+    if (lib.split(anchor).size != 2 || path.split(pathAnchor).size != 2) {
+        throw GradleException(
+            "$marker: an anchor is not found exactly once in lib.rs or path.rs: a quiche bump moved it. Re-fit " +
+                "patchQuichePathStateFfi and re-verify with ServerPathsSprayedAddressesTests.",
+        )
+    }
+    libRs.writeText(
+        lib.replace(
+            anchor,
+            """
+            |    /// $marker: what is held of the path at `local`/`peer`, as quiche.h numbers it.
+            |    pub fn socket_path_state(&self, local: SocketAddr, peer: SocketAddr) -> i32 {
+            |        self.paths.socket_path_state(&(local, peer))
+            |    }
+            |
+            |
+            """.trimMargin() + anchor,
+        ),
+    )
+    pathRs.writeText(
+        path.replace(
+            pathAnchor,
+            """
+            |    // $marker
+            |    pub fn socket_path_state(&self, addrs: &(SocketAddr, SocketAddr)) -> i32 {
+            |        let Some(pid) = self.path_id_from_addrs(addrs) else {
+            |            let room = self.paths.len() < self.max_concurrent_paths ||
+            |                self.paths.iter().any(|(_, p)| p.unused());
+            |            return if room { 0 } else { 1 };
+            |        };
+            |        match self.paths[pid].state {
+            |            PathState::Failed => 2,
+            |            PathState::Validated => 4,
+            |            _ => 3,
+            |        }
+            |    }
+            |
+            |
+            """.trimMargin() + pathAnchor,
+        ),
+    )
+    ffiRs.appendText(
+        "\n" +
+            """
+            |// $marker: what is held of the path at local/peer.
+            |#[no_mangle]
+            |pub extern "C" fn quiche_conn_path_state(
+            |    conn: &Connection, local: &sockaddr, local_len: socklen_t,
+            |    peer: &sockaddr, peer_len: socklen_t,
+            |) -> c_int {
+            |    let local = std_addr_from_c(local, local_len);
+            |    let peer = std_addr_from_c(peer, peer_len);
+            |    conn.socket_path_state(local, peer) as c_int
+            |}
+            """.trimMargin() + "\n",
+    )
+    logger.lifecycle("Patched quiche source: quiche_conn_path_state FFI export")
+}
+
+/**
+ * How a server chooses the path of its next packet, and when a path its peer left ends its validation.
+ *
+ * The edits:
+ * - `get_send_path_id` takes a path that owes a PATH_CHALLENGE or PATH_RESPONSE only when its allowance (RFC 9000 section 8.1)
+ *   pays for a packet that carries one; it is taken again once more came from it. The allowance itself is untouched.
+ * - `MIN_PROBING_SIZE` counts the short header beside the frame and the AEAD tag: 1 byte, an id of up to 20, a packet number
+ *   of up to 4.
+ * - A path that is neither active nor validated and cannot send another challenge (no destination id, no allowance, or the peer
+ *   retired the id it reached the path with) fails, with the event a failed validation has, three probe timeouts after its last
+ *   challenge or the last packet received on it, whichever is later (section 8.2.4). `timeout_instant` counts that moment among its timers, `on_timeout` and `send_on_path` act on it. A
+ *   peer that comes back to the path is a new address (`socket-failed-path-revalidates`).
+ * - A destination id that is retired is let go by every path that uses it, not only the one it is linked to: `on_peer_migrated`
+ *   lets two paths share one when the peer has given no spare.
+ *
+ * Tested by `ChangedAddressVirtualTests`. Marker-guarded and loud: a re-run returns, a moved anchor throws.
+ */
+fun patchQuichePathChoice(sourceDir: File) {
+    val marker = "socket-path-choice"
+    val pathRs = sourceDir.resolve("quiche/src/path.rs")
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    if (!pathRs.exists() || !libRs.exists()) return
+    if (pathRs.readText().contains(marker)) return
+
+    fun replaceOnce(
+        file: File,
+        anchor: String,
+        replacement: String,
+    ) {
+        val text = file.readText()
+        if (text.split(anchor).size != 2) {
+            throw GradleException(
+                "$marker: `${anchor.trim().lines().first()}` not found exactly once in ${file.name}: a quiche bump or a " +
+                    "change to another path patch moved it. Re-fit patchQuichePathChoice and re-verify with " +
+                    "ChangedAddressVirtualTests.",
+            )
+        }
+        file.writeText(text.replace(anchor, replacement))
+    }
+
+    replaceOnce(
+        libRs,
+        """
+        |// PATH_CHALLENGE (9 bytes) + AEAD tag (16 bytes).
+        |const MIN_PROBING_SIZE: usize = 25;
+        """.trimMargin(),
+        """
+        |// $marker: a short header (1 byte, a connection id of up to 20, a packet number of up to 4) +
+        |// PATH_CHALLENGE (9 bytes) + AEAD tag (16 bytes).
+        |const MIN_PROBING_SIZE: usize = 1 + 20 + 4 + 9 + 16;
+        """.trimMargin(),
+    )
+    replaceOnce(
+        libRs,
+        """
+        |                .filter(|(_, p)| p.active_dcid_seq.is_some())
+        |                .filter(|(_, p)| p.probing_required())
+        |                .map(|(pid, _)| pid);
+        """.trimMargin(),
+        """
+        |                .filter(|(_, p)| p.active_dcid_seq.is_some())
+        |                .filter(|(_, p)| p.probing_required())
+        |                // $marker
+        |                .filter(|(_, p)| p.socket_may_probe(self.is_server))
+        |                .map(|(pid, _)| pid);
+        """.trimMargin(),
+    )
+    replaceOnce(
+        libRs,
+        """
+        |                .filter_map(|(_, p)| p.recovery.loss_detection_timer())
+        |                .min();
+        |
+        |            let key_update_timer
+        """.trimMargin(),
+        """
+        |                .filter_map(|(_, p)| p.recovery.loss_detection_timer())
+        |                .min();
+        |
+        |            // $marker
+        |            let left_path_timer = if self.is_server {
+        |                self.paths.socket_left_path_timer()
+        |            } else {
+        |                None
+        |            };
+        |
+        |            let key_update_timer
+        """.trimMargin(),
+    )
+    replaceOnce(
+        libRs,
+        "            let timers = [self.idle_timer, path_timer, key_update_timer];",
+        "            let timers =\n                [self.idle_timer, path_timer, left_path_timer, key_update_timer];",
+    )
+    replaceOnce(
+        libRs,
+        """
+        |        // Notify timeout events to the application.
+        |        self.paths.notify_failed_validations();
+        """.trimMargin(),
+        """
+        |        // $marker
+        |        if self.is_server {
+        |            self.paths.socket_fail_left_paths(now);
+        |        }
+        |
+        |        // Notify timeout events to the application.
+        |        self.paths.notify_failed_validations();
+        """.trimMargin(),
+    )
+    replaceOnce(
+        libRs,
+        """
+        |        // socket-probe-datagram-carries-handshake: a new datagram may take a packet from any space.
+        |        self.socket_datagram_floor = packet::Epoch::Initial;
+        """.trimMargin(),
+        """
+        |        // $marker
+        |        if self.is_server {
+        |            self.paths.socket_fail_left_paths(now);
+        |        }
+        |
+        |        // socket-probe-datagram-carries-handshake: a new datagram may take a packet from any space.
+        |        self.socket_datagram_floor = packet::Epoch::Initial;
+        """.trimMargin(),
+    )
+    replaceOnce(
+        pathRs,
+        "    failure_notified: bool,\n",
+        "    failure_notified: bool,\n\n    // $marker\n    pub socket_last_recv: Option<Instant>,\n",
+    )
+    replaceOnce(
+        pathRs,
+        "            failure_notified: false,\n",
+        "            failure_notified: false,\n            socket_last_recv: None,\n",
+    )
+    replaceOnce(
+        libRs,
+        "        self.paths.get_mut(recv_pid)?.recv_count += 1;\n",
+        "        self.paths.get_mut(recv_pid)?.recv_count += 1;\n        // $marker\n" +
+            "        self.paths.get_mut(recv_pid)?.socket_last_recv = Some(now);\n",
+    )
+    replaceOnce(
+        libRs,
+        """
+        |    // socket-server-releases-abandoned-paths: a server retires the destination ID of every path its peer
+        """.trimMargin(),
+        """
+        |    // $marker: a path that shared its destination id with another
+        |    // (on_peer_migrated without a spare one) lets it go once the id is
+        |    // retired; the active path takes a spare one in its place. Without one it
+        |    // shares another path's again, as on_peer_migrated lets it: RFC 9000
+        |    // section 9.5 asks for one id for each address, which links nothing here
+        |    // that the peer's lack of a spare had not linked before. It keeps the
+        |    // shared one until that is retired in turn.
+        |    fn socket_drop_retired_dcids(&mut self) -> Result<()> {
+        |        let shared = self
+        |            .paths
+        |            .iter()
+        |            .filter_map(|(_, p)| p.active_dcid_seq)
+        |            .find(|seq| self.ids.get_dcid(*seq).is_ok());
+        |        for (pid, p) in self.paths.iter_mut() {
+        |            let Some(seq) = p.active_dcid_seq else {
+        |                continue;
+        |            };
+        |            if self.ids.get_dcid(seq).is_ok() {
+        |                continue;
+        |            }
+        |            if !p.socket_designated_active() {
+        |                p.active_dcid_seq = None;
+        |                continue;
+        |            }
+        |            let spare = self.ids.lowest_available_dcid_seq();
+        |            p.active_dcid_seq = spare.or(shared);
+        |            if let Some(spare) = spare {
+        |                self.ids.link_dcid_to_path_id(spare, pid)?;
+        |            }
+        |        }
+        |
+        |        Ok(())
+        |    }
+        |
+        |    // socket-server-releases-abandoned-paths: a server retires the destination ID of every path its peer
+        """.trimMargin(),
+    )
+    replaceOnce(
+        libRs,
+        """
+        |            } else {
+        |                path.active_dcid_seq = None;
+        |            }
+        |        }
+        |
+        |        Ok(())
+        |    }
+        """.trimMargin(),
+        """
+        |            } else {
+        |                path.active_dcid_seq = None;
+        |            }
+        |        }
+        |
+        |        // $marker
+        |        self.socket_drop_retired_dcids()
+        |    }
+        """.trimMargin(),
+    )
+    replaceOnce(
+        libRs,
+        """
+        |                // Propagate error (if any) now...
+        |                new_dcid_res?;
+        """.trimMargin(),
+        """
+        |                // $marker
+        |                self.socket_drop_retired_dcids()?;
+        |
+        |                // Propagate error (if any) now...
+        |                new_dcid_res?;
+        """.trimMargin(),
+    )
+    replaceOnce(
+        pathRs,
+        """
+        |    /// Returns whether the path is unused.
+        |    #[inline]
+        |    fn unused(&self) -> bool {
+        """.trimMargin(),
+        """
+        |    // $marker: whether the allowance pays for a packet that carries a
+        |    // PATH_CHALLENGE or a PATH_RESPONSE (RFC 9000 section 8.1).
+        |    #[inline]
+        |    pub fn socket_may_probe(&self, is_server: bool) -> bool {
+        |        !is_server ||
+        |            self.verified_peer_address ||
+        |            self.max_send_bytes >= crate::MIN_PROBING_SIZE
+        |    }
+        |
+        |    // $marker: whether this path is neither active nor validated and
+        |    // cannot send another challenge.
+        |    fn socket_left_unvalidated(&self) -> bool {
+        |        !self.active &&
+        |            !self.validated() &&
+        |            !self.validation_failed() &&
+        |            (self.active_dcid_seq.is_none() ||
+        |                self.active_scid_seq.is_none() ||
+        |                !self.socket_may_probe(true))
+        |    }
+        |
+        |    // $marker: three probe timeouts after the last challenge this path sent
+        |    // and has no answer to, or after the last packet received on it.
+        |    fn socket_answer_due(&self) -> Option<Instant> {
+        |        self.in_flight_challenges
+        |            .iter()
+        |            .map(|(_, _, sent)| *sent)
+        |            .chain(self.socket_last_recv)
+        |            .max()
+        |            .map(|last| last + self.recovery.pto() * 3)
+        |    }
+        |
+        |    /// Returns whether the path is unused.
+        |    #[inline]
+        |    fn unused(&self) -> bool {
+        """.trimMargin(),
+    )
+    replaceOnce(
+        pathRs,
+        """
+        |    /// Notifies all failed validations to the application.
+        |    pub fn notify_failed_validations(&mut self) {
+        """.trimMargin(),
+        """
+        |    // $marker: when the validation of the next path the peer left ends.
+        |    pub fn socket_left_path_timer(&self) -> Option<Instant> {
+        |        if self.paths.len() == 1 {
+        |            return None;
+        |        }
+        |        self.paths
+        |            .iter()
+        |            .filter(|(_, p)| p.socket_left_unvalidated())
+        |            .filter_map(|(_, p)| p.socket_answer_due())
+        |            .min()
+        |    }
+        |
+        |    // $marker: ends the validation of the paths the peer left whose
+        |    // answer is overdue.
+        |    pub fn socket_fail_left_paths(&mut self, now: Instant) {
+        |        if self.paths.len() == 1 {
+        |            return;
+        |        }
+        |        let mut failed = false;
+        |        for (_, p) in self.paths.iter_mut() {
+        |            if p.socket_left_unvalidated() &&
+        |                p.socket_answer_due().is_none_or(|due| due <= now)
+        |            {
+        |                p.received_challenges.clear();
+        |                p.in_flight_challenges.clear();
+        |                p.challenge_requested = false;
+        |                p.on_failed_validation();
+        |                failed = true;
+        |            }
+        |        }
+        |        if failed {
+        |            self.notify_failed_validations();
+        |        }
+        |    }
+        |
+        |    /// Notifies all failed validations to the application.
+        |    pub fn notify_failed_validations(&mut self) {
+        """.trimMargin(),
+    )
+    logger.lifecycle("Patched quiche source: a server's path choice, and the end of a left path's validation")
 }
 
 /**

@@ -80,6 +80,18 @@ internal fun VirtualPair.rehome(network: NetworkId = REHOME_NETWORK) =
         network,
     )
 
+/**
+ * A translator begins between the ends and does not know the way back, as the io test kit's `VirtualDatagramNet.translateOneWay`: from now
+ * on what the client sends from the address it has arrives from [appearsAs], and what the server sends there is lost with nobody told.
+ * What the server still sends to the client's own address arrives.
+ */
+internal fun VirtualPair.translateOneWay(appearsAs: PathKey) {
+    val real = clientAddress()
+    val before = natSees
+    natSees = { key -> before(key).let { if (it == real) appearsAs else it } }
+    unbound += appearsAs
+}
+
 /** Which end of a [VirtualPair]. */
 internal enum class End { Client, Server }
 

@@ -73,6 +73,7 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_migrate_source
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_new_scid
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_on_timeout
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_path_event_next
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_path_state
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_path_stats
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_peer_cert
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_peer_cert_chain_at
@@ -924,6 +925,21 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
             peerAddr.toCPointer()!!,
             peerLen.convert(),
         ).toInt()
+
+    override fun connPathState(
+        conn: QuicheConn,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+    ): Int =
+        quiche_conn_path_state(
+            conn.handle.toCPointer()!!,
+            localAddr.toCPointer()!!,
+            localLen.convert(),
+            peerAddr.toCPointer()!!,
+            peerLen.convert(),
+        )
 
     override fun connRetirePathDcid(
         conn: QuicheConn,
