@@ -30,8 +30,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -188,11 +186,12 @@ class Http2ServerHangTest {
     }
 
     // The row of the table of endings that was missing: the server itself shuts down (its owner's immediate end) while a handler's write waits.
+    // The owner's end runs on the test's thread (the link is driven from one thread): the write answers with the link's end and the handler returns.
     @Test
     fun theServersShutdownWhileAWriteWaitsAnswersTheWriteAndTheHandlerReturns() =
         runTest {
             val net = VirtualTransport(VirtualClock())
-            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
             val options = onePlace.withDispatcher(Dispatchers.Unconfined).withWorkers(Dispatchers.Unconfined)
             val answered = CompletableDeferred<Outcome<Unit>>()
             val returned = CompletableDeferred<Unit>()
@@ -210,19 +209,17 @@ class Http2ServerHangTest {
                     owner.onThrow,
                 )
             assertTrue(core.takenOnto(owner))
-            val serving = CoroutineScope(Dispatchers.Unconfined).launch { core.serve() }
+            CoroutineScope(Dispatchers.Unconfined).launch { core.serve() }
             val peer = Http2ClientPeer(net.open())
             peer.hello(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to 0L)
             peer.request(1, "GET", end = true)
             peer.frames()
             assertTrue(!answered.isCompleted, "the window is zero: the write waits")
-            val report = owner.shutdown(Shutdown.Immediate)
+            owner.shutdown(Shutdown.Immediate)
             peer.frames()
-            val state = "report=$report serving=${serving.isCompleted} left=${core.leftItsOwner()} answered=${answered.isCompleted} returned=${returned.isCompleted} lanes=${core.lanes.size}"
-            withContext(Dispatchers.Default) { withTimeout(20.seconds) { serving.join() } }
-            val after = "report=$report serving=${serving.isCompleted} left=${core.leftItsOwner()} answered=${answered.isCompleted} returned=${returned.isCompleted} lanes=${core.lanes.size}; before: $state"
-            assertTrue(returned.isCompleted, after)
-            assertTrue(answered.isCompleted, "the write answered (a cancelled write answers nothing): $after")
+            assertTrue(returned.isCompleted, "the handler returned")
+            assertTrue(answered.isCompleted, "the write answered (a cancelled write answers nothing)")
+            assertTrue(core.leftItsOwner(), "the connection left its owner")
         }
 
     // A graceful end whose asker was cancelled while it waited for the link: the connection must still leave its owner when the link ends.
