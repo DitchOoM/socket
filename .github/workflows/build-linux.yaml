@@ -1920,7 +1920,7 @@ jobs:
       # are the gate's own. :quic-quiche's runs as a finalizer of its jvmTest in quiche-jvm; the others of the family run in checks-tests.
       - name: JVM C1 allocation gates of the remaining modules (alone, one worker)
         run: |
-          .github/scripts/gradle-retry.sh :address:jvmAllocationC1Test :file:jvmAllocationC1Test :http-tunnel:jvmAllocationC1Test :http3:jvmAllocationC1Test :http:jvmAllocationC1Test :io-loop:jvmAllocationC1Test :sans-io:jvmAllocationC1Test \
+          .github/scripts/gradle-retry.sh :address:jvmAllocationC1Test :udp:jvmAllocationC1Test :file:jvmAllocationC1Test :http-tunnel:jvmAllocationC1Test :http3:jvmAllocationC1Test :http:jvmAllocationC1Test :io-loop:jvmAllocationC1Test :sans-io:jvmAllocationC1Test \
             --max-workers=1 --continue --no-configuration-cache ${{ inputs.gradle-args }}
 
       - name: Evidence gap check (a failed test must leave a bundle)
