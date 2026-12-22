@@ -2234,3 +2234,7 @@ type	com.ditchoom.http.api.PATCH	com.ditchoom.http.api.Patch
 type	com.ditchoom.http.api.POST	com.ditchoom.http.api.Post
 type	com.ditchoom.http.api.PUT	com.ditchoom.http.api.Put
 type	com.ditchoom.http.api.HTTP	(deleted in alpha11: a method outside the seven has no annotation; call the connection's request(Method.Custom(..)) directly)
+type	com.ditchoom.http.client.PieceDelivery	(deleted in alpha11: a streamed answer is read by a block, `get(url) { body.readEach { ... } }`; there is no piece delivery to choose)
+type	com.ditchoom.http.client.PieceDelivery.CallerDispatcher	(deleted in alpha11: a streamed answer is read by a block, `get(url) { body.readEach { ... } }`; there is no piece delivery to choose)
+type	com.ditchoom.http.client.PieceDelivery.ConnectionThread	(deleted in alpha11: a streamed answer is read by a block, `get(url) { body.readEach { ... } }`; there is no piece delivery to choose)
+type	com.ditchoom.http.client.PieceHandler	(deleted in alpha11: a streamed answer is read by a block, `get(url) { body.readEach { ... } }`; there is no piece delivery to choose)
