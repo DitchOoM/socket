@@ -511,6 +511,30 @@ class HttpClientCallTest {
         }
 
     @Test
+    fun aBlockThatStopsInAPieceGivesItBackAndTheOthersOfTheConnectionGoOn() =
+        runTest {
+            val rig = ClientRig()
+            val thrown = async { runCatching { rig.http.get(url) { body.readEach { throw Oops() } } } }
+            val cancelled = async { rig.http.get(url) { body.readEach { awaitCancellation() } } }
+            val left = async { rig.http.get(url) { body.read { readByte() }.let { } } }
+            runCurrent()
+            val peer = peer(rig, A)
+            for (stream in listOf(1, 3, 5)) {
+                peer.head(stream, 200)
+                peer.data(stream, 1_000)
+                peer.data(stream, 1_000)
+            }
+            runCurrent()
+            assertIs<Oops>(thrown.await().exceptionOrNull())
+            left.await().success()
+            cancelled.cancel()
+            runCurrent()
+            assertEquals(0, rig.net(A).link.keptOutstanding, "the piece each was in, and the one behind it")
+            assertFalse(rig.net(A).link.isEnded)
+            rig.cut()
+        }
+
+    @Test
     fun theLastFewBytesABlockLeavesComeInByThemselvesAndTheHttp11ConnectionIsUsedAgain() =
         runTest {
             val rig = ClientRig()

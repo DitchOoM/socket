@@ -561,12 +561,12 @@ public class Exchange internal constructor(
         carry(if (reception.isReusable) reception else freshReception(), draft.content)
     }
 
-    /** A run after one whose 2xx had begun for the caller's block: that response is given up, and the block reads the next. */
+    /** The run before may have begun a 2xx for the caller's block, or its lane may still begin one: that content is given up, and this run has its own. */
     private fun giveUpBegun() {
         val to = delivery
-        if (last !== HopEnd.Begun || to !is Delivery.ToBlock) return
+        if (to !is Delivery.ToBlock) return
         to.content.leave()
-        leave()
+        if (last === HopEnd.Begun) leave()
         lendAnew()
     }
 
