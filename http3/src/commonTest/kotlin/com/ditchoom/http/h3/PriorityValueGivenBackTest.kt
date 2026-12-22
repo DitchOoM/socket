@@ -1,17 +1,14 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.CloseableBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.Interleaving
 import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.Urgency
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * The priority field's value is given back after it is read: a section's arena is freed once the section is released, however many
@@ -20,55 +17,56 @@ import kotlin.test.assertTrue
 class PriorityValueGivenBackTest {
     private class Section(
         val fields: H3Fields,
-        val arena: CloseableBuffer,
-    )
+        val pool: BufferPool,
+    ) {
+        /** How many buffers the pool has back: the section's arena is one of them once it is given back whole. */
+        fun returned(): Int = pool.stats().currentPoolSize
+    }
 
-    /** A section of [count] fields, each named `priority` with the value `u=1, i`, over an arena of its own. */
-    private fun section(count: Int): Section? {
-        val buffer = BufferFactory.deterministic().allocate(256.bytes)
-        if (buffer !is CloseableBuffer) {
-            buffer.freeNativeMemory()
-            return null
-        }
-        val value = "u=1, i"
-        val spans = IntArray(count * 2)
-        for (i in 0 until count) {
-            spans[i * 2] = buffer.position()
-            buffer.writeText(value, Utf8.Strict)
-            spans[i * 2 + 1] = buffer.position()
-        }
+    /** A section of one field named `priority`, valued `u=1, i`, over an arena the pool lent. */
+    private fun section(): Section {
+        val pool = BufferPool()
+        val buffer = pool.allocate(256.bytes)
+        val spans = IntArray(2)
+        spans[0] = buffer.position()
+        buffer.writeText("u=1, i", Utf8.Strict)
+        spans[1] = buffer.position()
         buffer.resetForRead()
-        val names = Array(count) { PriorityField.NAME }
-        return Section(H3Fields.Held(names, spans, count, buffer), buffer)
-    }
-
-    private fun measurable(body: (Section) -> Unit) {
-        // A platform whose runtime frees its buffers cannot hold one out: there is nothing to see, and nothing to hold.
-        body(section(1) ?: return)
+        return Section(H3Fields.Held(arrayOf(PriorityField.NAME), spans, 1, buffer), pool)
     }
 
     @Test
-    fun readingThePriorityFieldLeavesTheSectionsArenaToBeFreed() =
-        measurable { made ->
-            repeat(1000) { PriorityField.of(made.fields) }
-            made.fields.release()
-            assertTrue(made.arena.isFreed, "the arena of a section read 1000 times is freed with the section")
-        }
+    fun aSectionThatWasNotReadIsGivenBackWhole() {
+        val made = section()
+        made.fields.release()
+        assertEquals(1, made.returned())
+    }
 
     @Test
-    fun theFieldsOfASectionAsTextLeaveItsArenaToBeFreed() =
-        measurable { made ->
-            val section = ReceivedSection(emptyList(), made.fields, PseudoOrder.AllFirst)
-            repeat(1000) { assertEquals(1, section.regularAsList().size) }
-            made.fields.release()
-            assertTrue(made.arena.isFreed, "the arena of a section whose fields were read as text is freed with the section")
-        }
+    fun readingThePriorityFieldLeavesTheSectionsArenaToBeGivenBack() {
+        val made = section()
+        repeat(1000) { PriorityField.of(made.fields) }
+        made.fields.release()
+        assertEquals(1, made.returned(), "the arena of a section read 1000 times is back in the pool with the section")
+    }
 
     @Test
-    fun theReadValueIsTheSame() =
-        measurable { made ->
-            val priority = PriorityField.of(made.fields)
-            assertEquals(StreamPriority.Default.withUrgency((Urgency.of(1) as Urgency.Made.Ok).urgency).withInterleaving(Interleaving.Incremental), priority)
-            made.fields.release()
-        }
+    fun theFieldsOfASectionAsTextLeaveItsArenaToBeGivenBack() {
+        val made = section()
+        val section = ReceivedSection(emptyList(), made.fields, PseudoOrder.AllFirst)
+        repeat(1000) { assertEquals(1, section.regularAsList().size) }
+        made.fields.release()
+        assertEquals(1, made.returned(), "the arena of a section whose fields were read as text is back in the pool with the section")
+    }
+
+    @Test
+    fun theReadValueIsTheSame() {
+        val made = section()
+        val priority = PriorityField.of(made.fields)
+        assertEquals(
+            StreamPriority.Default.withUrgency((Urgency.of(1) as Urgency.Made.Ok).urgency).withInterleaving(Interleaving.Incremental),
+            priority,
+        )
+        made.fields.release()
+    }
 }
