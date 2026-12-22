@@ -101,7 +101,7 @@ class ClientReplayTests {
         return file
     }
 
-    private fun AppReplay.client(): HttpClient = net.httpClient(ConnectionScope(backgroundScope, config))
+    private fun AppReplay.client(): HttpClient = httpClient(ConnectionScope(backgroundScope, config))
 
     @Test
     fun aRecordedSessionOfThePublicClientIsReplayedWithoutANetwork() =

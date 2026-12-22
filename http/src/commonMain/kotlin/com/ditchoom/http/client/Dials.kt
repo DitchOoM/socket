@@ -1,7 +1,8 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.http.client
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.http.Origin
 import com.ditchoom.outcome.Failure
@@ -96,6 +97,32 @@ internal class TransportDials(
         origin: Origin,
         offer: ApplicationProtocol,
     ): Transport = of(origin)
+}
+
+/** Every connection on a transport [to] makes, HTTP/1.1, with what the owner's [config] shares: a test kit's run of an app gives its own. */
+internal class GivenDials(
+    private val config: TransportConfig,
+    private val tls: TlsByOrigin,
+    private val to: (Dial, ClientTls) -> Transport,
+) : Dials {
+    override val clock: Clock get() = config.clocks.monotonic
+    override val memory: BufferFactory get() = config.bufferFactory
+
+    override fun watch(): Watch = config.watch
+
+    // A simulated network's config runs everything in the test's time; a real one's gives a pool of threads.
+    override fun pumpedOn(own: CoroutineDispatcher): CoroutineDispatcher = config.endWork
+
+    override fun learns(origin: Origin): Learns = Learns.ByAssumption
+
+    override fun known(
+        origin: Origin,
+        offer: ApplicationProtocol,
+    ): Transport =
+        when (origin) {
+            is Origin.Http -> to(origin.dial, ClientTls.Plaintext)
+            is Origin.Https -> to(origin.dial, tls.of(origin).withApplicationProtocols(offer))
+        }
 }
 
 /** The TLS a client opens an origin with: its own for a few, one for the rest. */
