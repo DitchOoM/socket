@@ -1,4 +1,9 @@
-@file:OptIn(ExperimentalAtomicApi::class, InternalSocketApi::class)
+@file:OptIn(
+    com.ditchoom.io.InternalIoApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    ExperimentalAtomicApi::class,
+    InternalSocketApi::class,
+)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -9,6 +14,7 @@ import com.ditchoom.io.IoDsl
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.loop.Published
+import com.ditchoom.io.within
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.EncodedDatagramNegotiation
 import com.ditchoom.quic.InternalQuicApi
@@ -66,7 +72,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -394,7 +399,11 @@ internal class CoreQuicConnection(
         close: suspend (CloseAsker) -> CloseOutcome,
     ): ShutdownReport {
         // The layer above ends first: its goodbye, then every request it carries, within the close's own limit.
-        if (how is Shutdown.Graceful) ownership.load().layer.let { layer -> withTimeoutOrNull(how.within) { layer.finish() } }
+        if (how is Shutdown.Graceful) {
+            ownership.load().layer.let { layer ->
+                core.clocks.monotonic.within(how.within, { }) { layer.finish() }
+            }
+        }
         val outcome = close(by)
         core.edge.freed.await()
         core.hold.letGo()

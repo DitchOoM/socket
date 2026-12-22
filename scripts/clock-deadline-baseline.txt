@@ -14,11 +14,9 @@ network-monitor/src/jsMain/kotlin/com/ditchoom/network/JsNetworkMonitor.kt|delay
 quic-quiche/src/androidMain/kotlin/com/ditchoom/quic/quiche/PinnedRadio.android.kt|withTimeoutOrNull(bound) { request.state.filterIsInstance<RadioNetworkState.Answered>().first() }
 quic-quiche/src/androidMain/kotlin/com/ditchoom/quic/quiche/core/edge/RadioSource.android.kt|delay(bound)
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/LegacyStreamDeadline.kt|internal suspend fun legacyStreamDeadlinePassed(): Nothing = withTimeout(Duration.ZERO) { awaitCancellation() }
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/ServerCertificateChainVerification.kt|withTimeoutOrNull(budget.remaining()) {
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/ChannelHold.kt|is ChannelHold.Lent -> withTimeoutOrNull(LET_GO_BOUND) { claim.awaitReleased() }
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/CoreConnection.kt|onTimeout(bound) { InsideAnswer.NoAnswer(bound) }
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/LentPump.kt|delay(DRAIN_BOUND)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/PublicConnection.kt|if (how is Shutdown.Graceful) ownership.load().layer.let { layer -> withTimeoutOrNull(how.within) { layer.finish() } }
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/StandbyReturn.kt|override suspend fun until(at: Nanos) = delay((at - now()).coerceAtLeast(0L).nanoseconds)
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/sched/LoopStepWatch.kt|CoroutineScope(Dispatchers.Default).launch { do delay(bound) while (looked() == Look.Again) }
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/trace/OffLoopTraceSink.kt|return withTimeoutOrNull(bound) { settled.first { it >= target } } != null
