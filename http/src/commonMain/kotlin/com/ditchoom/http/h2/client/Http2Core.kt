@@ -61,20 +61,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
-
-/** How long a connection cut because its closer gave up may take to finish: the cut itself is immediate. */
-private val CUT_WAIT = 5.seconds
 
 /** What the caller asks the connection's lane to do. */
 internal sealed interface Ask {
@@ -145,6 +138,9 @@ internal class Http2Core(
 
     // An end asked for (the owner's, or close) reports what it cut itself; only a link that ended by itself reports from its own pump.
     private val asked = AtomicBoolean(false)
+
+    // The asker of an end was cancelled while it waited: the pump's own end reports and finishes, as for a link that ended by itself.
+    private val gaveUp = AtomicBoolean(false)
     private val pump = AtomicReference<Job>(Job().also { it.complete() })
 
     /** Runs the session on the transport until its link ends. */
@@ -168,7 +164,7 @@ internal class Http2Core(
                         val ask = taken.getOrThrow()
                         if (ask is Ask.Open) ask.stream.refuse(unprocessed(end))
                     }
-                    if (!asked.load()) finish { UnfinishedWhy.PeerGone(endOf(end)) }.let { }
+                    if (!asked.load() || gaveUp.load()) finish { UnfinishedWhy.PeerGone(endOf(end)) }.let { }
                 }
             },
         )
@@ -208,8 +204,9 @@ internal class Http2Core(
             session.close(within, EndCode.None)
             pump.load().join()
         } catch (e: CancellationException) {
-            // Whoever waited gave up: the connection is not left half closed. It is cut now and leaves its owner.
-            withContext(NonCancellable) { withTimeoutOrNull(CUT_WAIT) { immediate(UnfinishedWhy.Immediate) }.let { } }
+            // Whoever waited gave up: the link's own end finishes the connection (exactly once), so it still leaves its owner.
+            gaveUp.store(true)
+            if (pump.load().isCompleted) finish { UnfinishedWhy.Immediate }.let { }
             throw e
         }
         return finish { gracefulWhy(it) }

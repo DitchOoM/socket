@@ -8,6 +8,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
+import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
@@ -244,7 +245,9 @@ class Http2HangTest {
             assertFalse(closing.isCompleted, "the server has not closed its direction: the goodbye waits")
             closing.cancel()
             runCurrent()
-            // The cancelled close cut the connection and it left its owner, reporting what it cut: the owner finds nothing left to end.
+            rig.peer.finish()
+            runCurrent()
+            // The link ended after the asker gave up: the connection's own end finished it, and it left its owner reporting what it cut.
             assertEquals(ShutdownReport.Clean, rig.owner.shutdown())
         }
 
@@ -271,5 +274,16 @@ class Http2HangTest {
                 end(rig, exchange)
                 theWriteAnswers(rig, writing, name)
             }
+        }
+
+    @Test
+    fun aRequestMadeAfterAGoAwayEndedTheLinkIsNotProcessed() =
+        runTest {
+            val rig = connected()
+            rig.peer.goAway(0, 0)
+            rig.peer.finish()
+            runCurrent()
+            val why = rig.connection.send(post()).failure()
+            assertIs<NotProcessed>(why, "the server never saw it: safe to send again ($why)")
         }
 }
