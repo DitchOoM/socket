@@ -29,6 +29,11 @@ on:
         required: true
         type: boolean
         default: true
+      reuse_from:
+        description: "Dry run only, for iteration: id of an earlier run of this workflow whose green QUIC jobs this run may carry forward (the table is .github/ci-reuse.json). The run is then PARTIAL: it stages nothing, leaves a marker, and publish refuses it. Empty = run everything."
+        required: false
+        type: string
+        default: ""
       dry_run_id:
         description: "Publish only: id of the dry run whose staged bundle to promote. Empty = the newest successful dry run of this alpha at this commit"
         required: false
@@ -48,8 +53,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Everything that needs no build, in minutes (preflight.yaml); `plan`, and so every job of the run, waits for it.
+  preflight:
+    uses: ./.github/workflows/preflight.yaml
+
   plan:
     name: "Plan"
+    needs: preflight
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -62,8 +72,13 @@ jobs:
           ALPHA: ${{ inputs.alpha }}
           DRY_RUN: ${{ inputs.dry_run }}
           REF: ${{ github.ref }}
+          REUSE_FROM: ${{ inputs.reuse_from }}
         run: |
           set -euo pipefail
+          if [ -n "$REUSE_FROM" ]; then
+            if ! [[ "$REUSE_FROM" =~ ^[0-9]+$ ]]; then echo "::error::reuse_from must be a run id (digits); got '${REUSE_FROM}'"; exit 1; fi
+            if [ "$DRY_RUN" != "true" ]; then echo "::error::reuse_from is for dry runs only: a publish never carries anything"; exit 1; fi
+          fi
           if ! [[ "$ALPHA" =~ ^[0-9]{2}$ ]]; then
             echo "::error::alpha must be two digits (for example 07); got '${ALPHA}'"
             exit 1
@@ -79,9 +94,67 @@ jobs:
           mode=$([ "$DRY_RUN" = "true" ] && echo "dry run, nothing uploaded" || echo "PUBLISH to Maven Central")
           echo "### 5.0 alpha: \`${version}\` (${mode})" >> "$GITHUB_STEP_SUMMARY"
 
-  build-linux:
+  # Partial dry run only (reuse_from): decides which green jobs of the earlier run this one carries. Any failure here, or any
+  # input it cannot read, means an empty list: every job runs. continue-on-error so that a broken helper never stops the run.
+  reuse:
+    name: "Reuse (partial run)"
     needs: plan
-    if: inputs.dry_run
+    if: inputs.dry_run && inputs.reuse_from != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    outputs:
+      carry: ${{ steps.decide.outputs.carry }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up JDK 25
+        uses: ./.github/actions/setup-jdk
+        with:
+          java-version: '25'
+      - name: Decide what to carry
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REUSE_FROM: ${{ inputs.reuse_from }}
+        run: |
+          set -uo pipefail
+          carry=""
+          base_sha="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${REUSE_FROM}" --jq .head_sha)" || base_sha=""
+          if [ -n "$base_sha" ] && git cat-file -e "${base_sha}^{commit}" 2>/dev/null \
+             && gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${REUSE_FROM}/jobs?per_page=100" \
+                  --jq '{jobs: .jobs}' | jq -s '{jobs: map(.jobs) | add}' > earlier-jobs.json; then
+            carry="$(python3 -I scripts/ci-reuse.py --base-sha "$base_sha" --head-sha "$GITHUB_SHA" --jobs earlier-jobs.json)" || carry=""
+          else
+            echo "the earlier run or its commit is not readable: nothing is carried"
+          fi
+          echo "carry=${carry}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### PARTIAL run: carried from run ${REUSE_FROM}"
+            echo "Carried jobs: \`${carry:-none}\`. Everything else runs. This run stages nothing and cannot be published."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The marker release-promote.sh find refuses. Uploaded as soon as the run is known to be partial.
+  partial-marker:
+    name: "Mark the run partial"
+    needs: plan
+    if: inputs.dry_run && inputs.reuse_from != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "partial run of ${GITHUB_SHA}, reuse_from ${{ inputs.reuse_from }}" > partial.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: alpha-partial-alpha${{ needs.plan.outputs.alpha }}-${{ github.sha }}
+          path: partial.txt
+          retention-days: 5
+          if-no-files-found: error
+
+  build-linux:
+    needs: [plan, reuse]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && inputs.dry_run }}
     # actions: write for the cache save and cache delete steps inside build-linux.yaml; the rest of it needs read.
     permissions:
       contents: read
@@ -90,10 +163,11 @@ jobs:
     with:
       release-measure: true
       version: ${{ needs.plan.outputs.version }}
+      carry: ${{ needs.reuse.outputs.carry }}
 
   build-apple:
-    needs: plan
-    if: inputs.dry_run
+    needs: [plan, reuse]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && inputs.dry_run }}
     # actions: write for the cache save and cache delete steps inside build-apple.yaml; the rest of it needs read.
     permissions:
       contents: read
@@ -101,6 +175,7 @@ jobs:
     uses: ./.github/workflows/build-apple.yaml
     with:
       version: ${{ needs.plan.outputs.version }}
+      carry: ${{ needs.reuse.outputs.carry }}
 
   validate:
     needs: [plan, build-linux, build-apple]
@@ -164,7 +239,8 @@ jobs:
   stage:
     name: "Stage the bundle for promotion"
     needs: [plan, coordinates]
-    if: inputs.dry_run
+    # A partial run (reuse_from) stages nothing: its bundle would hold jobs nobody ran on this commit.
+    if: inputs.dry_run && inputs.reuse_from == ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

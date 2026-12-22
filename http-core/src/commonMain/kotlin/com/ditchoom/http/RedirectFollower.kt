@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Clock
@@ -221,13 +222,26 @@ public class RedirectFollower(
                         if (next.content == ContentAfter.SentAgain) current.content else RedirectContent.None,
                     )
                 visited.add(current)
-                val hop = hops.hopTo(next.to.origin).orReturn { return Outcome.failed(it) }
-                holding.take(hop.send(current).orReturn { return Outcome.failed(it) })
+                val hop = hopOrFailure(next.to.origin)
+                if (hop is Failure) return Outcome.failed(hop)
+                val reply = replyOrFailure(hop as RedirectHop, current)
+                if (reply is Failure) return Outcome.failed(reply)
+                holding.take(reply as RedirectReply)
             }
         } finally {
             holding.giveBack()
         }
     }
+
+    // The suspensions below are in functions of their own that answer `Any` (the value or the Failure): folding a suspend call's
+    // value-class answer with a non-local return, in a function that goes on to a try or a loop, is mis-compiled when the call really
+    // switches threads (Kotlin 2.4.21 and 2.5.0; CoreDefaultsCheck rule X).
+    private suspend fun hopOrFailure(origin: Origin): Any = hops.hopTo(origin).fold({ it }, { it })
+
+    private suspend fun replyOrFailure(
+        hop: RedirectHop,
+        request: RedirectRequest,
+    ): Any = hop.send(request).fold({ it }, { it })
 
     private fun rebuilt(
         from: Fields,

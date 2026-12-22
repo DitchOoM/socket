@@ -144,7 +144,9 @@ private fun pemCertificates(content: String): List<String> =
 
 /** The certificates of the file `NODE_EXTRA_CA_CERTS` names; none when it is unset or unreadable (Node itself only warns then). */
 private fun extraCaFromEnvironment(): Set<String> {
-    val path = js("process.env.NODE_EXTRA_CA_CERTS") as? String ?: return emptySet()
+    val raw: dynamic = js("process.env.NODE_EXTRA_CA_CERTS")
+    if (jsTypeOf(raw) != "string") return emptySet()
+    val path = raw as String
     if (path.isEmpty()) return emptySet()
     return try {
         pemCertificates(fsReadFileSync(path, "utf8")).toSet()

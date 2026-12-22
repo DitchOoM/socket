@@ -1,7 +1,6 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.http.Method
-import com.ditchoom.http.Status
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.api.WithHead
 import com.ditchoom.http.valueText
@@ -84,6 +83,6 @@ class Http1ResultHeadTest {
             var found = ""
             for (i in 0 until fields.size) if (fields.name(i).text == "x-served-by") found = fields.valueText(i)
             assertEquals("b", found)
-            assertEquals(Status.Ok, value.head.status)
+            assertEquals(200, value.head.status.code)
         }
 }

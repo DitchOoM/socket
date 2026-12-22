@@ -42,9 +42,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Everything that needs no build, in minutes (preflight.yaml). `version` waits for it, and every job that takes the version waits
+  # behind that, so a run of 50 jobs is not started for something a 2-minute job names.
+  preflight:
+    uses: ./.github/workflows/preflight.yaml
+
   # The run's version, derived from git tags (compute-ci-version.yaml). Every Gradle-running job
   # below takes it; build.gradle.kts fails a CI build that was not handed one.
   version:
+    needs: preflight
     uses: ./.github/workflows/compute-ci-version.yaml
 
   ci-scripts:
@@ -74,34 +80,8 @@ jobs:
             bash "$t" || { failed+=("$t"); echo "::error title=CI script test::$t failed"; }
           done
           [ ${#failed[@]} -eq 0 ] || { printf 'failed: %s\n' "${failed[@]}"; exit 1; }
-      # A recording of real bytes holds the recorder's passwords and messages: none is committed. Gradle's `check` runs it too.
-      - name: No recording of real bytes in the repository
-        run: bash .github/scripts/real-bytes-guard.sh .
-      - name: No allocation gate runs under CI's JFR recording or any other instrumented task
-        run: |
-          set -euo pipefail
-          java scripts/AllocationGateIsolationCheck.java --selftest
-          java scripts/AllocationGateIsolationCheck.java .
-      - name: No public entry point depends on a 4.x internal
-        run: |
-          set -euo pipefail
-          java scripts/EntryPointIsolationCheck.java --selftest
-          java scripts/EntryPointIsolationCheck.java .
-      - name: An options type can gain a field without breaking a compiled caller
-        run: |
-          set -euo pipefail
-          java scripts/OptionsGrowthCheck.java --selftest
-          java scripts/OptionsGrowthCheck.java .
-      - name: No production source or ABI dump names a deleted 4.x type
-        run: |
-          set -euo pipefail
-          java scripts/DeletedFourXNamesCheck.java --selftest
-          java scripts/DeletedFourXNamesCheck.java .
-      - name: HTTP3 protocol files in http3 name no QUIC type
-        run: |
-          set -euo pipefail
-          java scripts/Http3CodecIsolationCheck.java --selftest
-          java scripts/Http3CodecIsolationCheck.java .
+      # The source checks (real bytes, allocation-gate isolation, entry points, options growth, deleted 4.x names, HTTP3 codec isolation)
+      # run in the preflight job, which every other job waits for.
 
   build-linux:
     needs: version

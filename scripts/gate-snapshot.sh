@@ -436,10 +436,10 @@ fi
 # The Linux and Windows source sets are linted by no task on a Mac (the ktlint plugin registers none there): the lint of
 # them comes first, so a long line in a linuxMain file is red within a minute and not 40 minutes into CI. On Linux the
 # build's own tasks cover those sources. GATE_LINT_LINUX=off skips it.
-if [ "$(uname -s)" = Darwin ] && [ "${GATE_LINT_LINUX:-on}" != off ] && [ -f "$here/gate-lint-linux.init.gradle" ] \
-   && ! has ktlintLinuxMingwCheck; then
+if [ "$(uname -s)" = Darwin ] && [ "${GATE_LINT_LINUX:-on}" != off ] && [ -f "$here/gate-lint-linux.init.gradle" ]; then
   extra+=(--init-script "$here/gate-lint-linux.init.gradle")
-  args=(ktlintLinuxMingwCheck "${args[@]}")
+  # The task is the init script's, so a caller that names it gets the script too (naming it alone used to fail "Task not found").
+  has ktlintLinuxMingwCheck || args=(ktlintLinuxMingwCheck "${args[@]}")
 fi
 if [ "${GATE_NATIVE_CACHE:-}" != off ] && [ -x "$here/native-cache.sh" ]; then
   "$here/native-cache.sh" restore "$wt" "$logdir/native-cache.key" 2>&1 | tee -a "$logdir/native-cache.log"

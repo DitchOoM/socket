@@ -1123,6 +1123,15 @@ sealed interface com.ditchoom.io.datagram/ReceiveResult { // com.ditchoom.io.dat
             final fun <get-count>(): kotlin/Int // com.ditchoom.io.datagram/ReceiveResult.Got.count.<get-count>|<get-count>(){}[0]
     }
 
+    final class PeerRefused : com.ditchoom.io.datagram/ReceiveResult { // com.ditchoom.io.datagram/ReceiveResult.PeerRefused|null[0]
+        constructor <init>(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/DatagramRefusal.PerPeer) // com.ditchoom.io.datagram/ReceiveResult.PeerRefused.<init>|<init>(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.DatagramRefusal.PerPeer){}[0]
+
+        final val peer // com.ditchoom.io.datagram/ReceiveResult.PeerRefused.peer|{}peer[0]
+            final fun <get-peer>(): com.ditchoom.io.datagram/PeerKey // com.ditchoom.io.datagram/ReceiveResult.PeerRefused.peer.<get-peer>|<get-peer>(){}[0]
+        final val why // com.ditchoom.io.datagram/ReceiveResult.PeerRefused.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.io.datagram/DatagramRefusal.PerPeer // com.ditchoom.io.datagram/ReceiveResult.PeerRefused.why.<get-why>|<get-why>(){}[0]
+    }
+
     final class Refused : com.ditchoom.io.datagram/ReceiveResult { // com.ditchoom.io.datagram/ReceiveResult.Refused|null[0]
         constructor <init>(com.ditchoom.io.datagram/DatagramRefusal) // com.ditchoom.io.datagram/ReceiveResult.Refused.<init>|<init>(com.ditchoom.io.datagram.DatagramRefusal){}[0]
 
