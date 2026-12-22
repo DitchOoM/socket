@@ -244,4 +244,20 @@ class BusyServerTests {
         assertEquals(9, rig.accepted.map { it.peer }.count { it == crowd }, "the refused client is taken once the others finished")
         assertEquals(2L, rig.counts.refusedByShare)
     }
+
+    /** Every Initial one pass reads is answered with its Retry, however many a send batch holds: the batch goes out when it is full. */
+    private fun everyInitialOfOnePassIsAnswered(count: Int) {
+        val rig = BusyKit.rig(validation = AddressValidation.Retry())
+        repeat(count) { n -> rig.io.arrive(initial(dcidOf(0x66, n)), host(n + 1)) }
+        rig.pass()
+        assertEquals(count.toLong(), rig.counts.retriesSent, "a Retry was written for each of the $count Initials")
+        assertEquals(0L, rig.counts.repliesDropped, "and none was dropped for want of room in the send batch")
+        assertEquals(count, rig.io.sent.count { it.bytes[0] == RetryingStub.RETRY_MARK }, "and each reached the socket")
+    }
+
+    @Test
+    fun sixtyFiveInitialsReadInOnePassAreAllAnsweredWithARetry() = everyInitialOfOnePassIsAnswered(65)
+
+    @Test
+    fun twoHundredInitialsReadInOnePassAreAllAnsweredWithARetry() = everyInitialOfOnePassIsAnswered(200)
 }

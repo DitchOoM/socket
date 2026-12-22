@@ -126,12 +126,13 @@ internal object BusyKit {
         validation: AddressValidation = ServerConfig().addressValidation,
         future: FutureTokens = FutureTokens.NotIssued,
         stub: RetryingStub = RetryingStub(),
+        kernelBuffer: Int = 1_024,
         observe: com.ditchoom.sansio.Watch = com.ditchoom.sansio.Watch.Off,
     ): ServerRig {
         val tokens = Tokens.of(ServerConfig(addressValidation = validation, futureTokens = future), BufferPool.io, SystemEntropy.shared)
         // The tokens take pooled runs: given back with the test.
         FixtureGiveBack.register { (tokens as? Tokens.Of)?.tokens?.free() }
-        return ServerRig(stub, bounds = bounds, backlog = 4_096, tokens = tokens, observe = observe)
+        return ServerRig(stub, bounds = bounds, backlog = 4_096, tokens = tokens, kernelBuffer = kernelBuffer, observe = observe)
     }
 
     /** The Retries the server sent to [client] so far, oldest first. */
