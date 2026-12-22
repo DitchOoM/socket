@@ -41,6 +41,9 @@ internal class FakePoller : Poller {
     /** As in a real poller, only a watched token can wait for room, and one that is removed waits no more. */
     val awaitingRoom = HashSet<Int>()
 
+    /** Watched for room alone: what waits to be read there is not reported. */
+    val notRead = HashSet<Int>()
+
     var wakes = 0
         private set
 
@@ -54,6 +57,7 @@ internal class FakePoller : Poller {
     override fun remove(token: Int) {
         watched -= token
         awaitingRoom -= token
+        notRead -= token
     }
 
     override fun interest(
@@ -63,8 +67,9 @@ internal class FakePoller : Poller {
         if (token !in watched) return
         when (write) {
             WriteInterest.None -> awaitingRoom -= token
-            WriteInterest.Wanted -> awaitingRoom += token
+            WriteInterest.Wanted, WriteInterest.Alone -> awaitingRoom += token
         }
+        if (write == WriteInterest.Alone) notRead += token else notRead -= token
     }
 
     override fun await(

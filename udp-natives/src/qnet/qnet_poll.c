@@ -103,15 +103,22 @@ QN_EXPORT int32_t qn_poller_add(int64_t poller, int32_t fd, int32_t token) {
     return 0;
 }
 
-QN_EXPORT int32_t qn_poller_modify(int64_t poller, int32_t fd, int32_t token, int32_t writable) {
+QN_EXPORT int32_t qn_poller_modify(int64_t poller, int32_t fd, int32_t token, int32_t watch) {
     qn_poller *p = qn_poller_of(poller);
 #if QN_KQUEUE
-    struct kevent ev;
-    EV_SET(&ev, fd, EVFILT_WRITE, writable ? EV_ADD : EV_DELETE, 0, 0, (void *)(intptr_t)token);
-    if (kevent(p->pfd, &ev, 1, NULL, 0, NULL) < 0 && !(errno == ENOENT && !writable)) return -qn_code(errno);
+    struct kevent ev[2], out[2];
+    EV_SET(&ev[0], fd, EVFILT_READ, (watch == QN_WATCH_WRITE ? EV_DELETE : EV_ADD) | EV_RECEIPT, 0, 0, (void *)(intptr_t)token);
+    EV_SET(&ev[1], fd, EVFILT_WRITE, (watch == QN_WATCH_READ ? EV_DELETE : EV_ADD) | EV_RECEIPT, 0, 0, (void *)(intptr_t)token);
+    /* EV_RECEIPT reports each change's own result: a filter that is not there is as good as taken off. */
+    int n = kevent(p->pfd, ev, 2, out, 2, NULL);
+    if (n < 0) return -qn_code(errno);
+    for (int i = 0; i < n; i++) {
+        int off = out[i].filter == EVFILT_READ ? watch == QN_WATCH_WRITE : watch == QN_WATCH_READ;
+        if (out[i].data != 0 && !(off && out[i].data == ENOENT)) return -qn_code((int)out[i].data);
+    }
 #else
     struct epoll_event ev = {0};
-    ev.events = EPOLLIN | (writable ? EPOLLOUT : 0);
+    ev.events = (watch == QN_WATCH_WRITE ? 0 : EPOLLIN) | (watch == QN_WATCH_READ ? 0 : EPOLLOUT);
     ev.data.u64 = (uint64_t)(uint32_t)token;
     if (epoll_ctl(p->pfd, EPOLL_CTL_MOD, fd, &ev) < 0) return -qn_code(errno);
 #endif

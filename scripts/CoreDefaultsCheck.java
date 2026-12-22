@@ -1434,7 +1434,7 @@ public class CoreDefaultsCheck {
         // LowestOwnId, OwnIdRoom (OwnIdFacts.kt): quiche's own-id facts.
         "Carrying", "NotCarrying", "Open", "Full",
         // SleepPlan, WakeCause, WriteInterest, SelectedKeys (:io-loop): the shared loop's answers.
-        "Await", "Skip", "Readable", "Writable", "Woken", "Deadline", "None", "Wanted", "ByConsumer", "BySet");
+        "Await", "Skip", "Readable", "Writable", "Woken", "Deadline", "None", "Wanted", "Alone", "ByConsumer", "BySet");
 
     /** `when` over an open platform type (Throwable, IOException) may keep its `else`. */
     static final List<String> OPEN_WHEN_FILES = List.of("udp/*Errors.kt", "edge/Failures.kt", "life/Tiers.kt");

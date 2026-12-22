@@ -21,7 +21,7 @@ internal interface NetShim {
         poller: Long,
         fd: Int,
         token: Int,
-        writable: Int,
+        watch: Int,
     ): Int
 
     fun pollerRemove(

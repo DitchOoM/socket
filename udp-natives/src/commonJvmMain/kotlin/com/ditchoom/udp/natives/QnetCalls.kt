@@ -24,7 +24,7 @@ interface QnetCalls {
         poller: Long,
         fd: Int,
         token: Int,
-        writable: Int,
+        watch: Int,
     ): Int
 
     fun pollerRemove(
@@ -156,8 +156,8 @@ internal class JniQnetCalls private constructor() : QnetCalls {
         poller: Long,
         fd: Int,
         token: Int,
-        writable: Int,
-    ): Int = JniQnet.pollerModify(poller, fd, token, writable)
+        watch: Int,
+    ): Int = JniQnet.pollerModify(poller, fd, token, watch)
 
     override fun pollerRemove(
         poller: Long,
