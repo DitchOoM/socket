@@ -24,6 +24,13 @@ on:
     paths-ignore:
       - '**.md'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "full runs every lane (the default for a dispatch); quick leaves out the lanes of .github/ci-quick-skips.txt"
+        required: false
+        default: "full"
+        type: choice
+        options: [full, quick]
 
 # Least privilege. The repository default for GITHUB_TOKEN is read/write, so a workflow with no
 # `permissions:` hands every job (and every unpinned action and Gradle plugin it runs) a write token on
@@ -56,6 +63,43 @@ jobs:
   source-checks:
     uses: ./.github/workflows/source-checks.yaml
 
+  # quick for a push to ci/** and for a pull request, full for a dispatch (unless it asks for quick) and for an integrate/* pull
+  # request or push (the alpha's own runs stay full). The lanes a quick run leaves out are listed in .github/ci-quick-skips.txt,
+  # written into this job's summary, and held by the full run (ci-quick-run.test.sh).
+  mode:
+    name: "Run mode"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/ci-quick-skips.txt
+          sparse-checkout-cone-mode: false
+      - name: Choose the mode and name what a quick run leaves out
+        id: mode
+        env:
+          ASKED: ${{ inputs.mode }}
+          EVENT: ${{ github.event_name }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          if [ -n "$ASKED" ]; then mode="$ASKED"
+          elif [[ "$BRANCH" == integrate/* ]]; then mode=full
+          else mode=quick; fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Run mode: $mode"
+            if [ "$mode" = quick ]; then
+              echo "A quick run. These lanes were LEFT OUT and run in the full run (dispatch review.yaml, or any integrate/* branch):"
+              echo
+              grep -v '^#' .github/ci-quick-skips.txt | grep -v '^$' | awk -F'|' '{printf "- %s: %s\n", $3, $4}'
+            else
+              echo "A full run: every lane."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
   ci-scripts:
     name: "CI script tests"
     runs-on: ubuntu-latest
@@ -87,7 +131,7 @@ jobs:
       # run in the source-checks job beside this one.
 
   build-linux:
-    needs: version
+    needs: [version, mode]
     # actions: write only for the pr-build-cache action's delete of this PR's superseded cache entries
     # (a read-only token only warns); everything else in the called workflow needs read.
     permissions:
@@ -96,9 +140,10 @@ jobs:
     uses: ./.github/workflows/build-linux.yaml
     with:
       version: ${{ needs.version.outputs.version }}
+      mode: ${{ needs.mode.outputs.mode }}
 
   build-apple:
-    needs: version
+    needs: [version, mode]
     # actions: write only for the pr-build-cache action's delete of this PR's superseded cache entries
     # (a read-only token only warns); everything else in the called workflow needs read.
     permissions:
@@ -107,6 +152,7 @@ jobs:
     uses: ./.github/workflows/build-apple.yaml
     with:
       version: ${{ needs.version.outputs.version }}
+      mode: ${{ needs.mode.outputs.mode }}
 
   # Starts beside the build workflows and takes the Maven Local artifacts as soon as the publish jobs
   # upload them, so validation and the consumer smokes run while the test jobs are still going.
@@ -678,6 +724,7 @@ jobs:
   # quiche patch is tested by the pull request that changes it. They start with the run and wait only for
   # the natives artifacts (await-natives), not for the rest of build-linux and build-apple.
   quic-interop:
+    needs: mode
     # packages: read pulls the held haproxy image (test-harness/quic-interop/peer-images.json) from GHCR.
     permissions:
       contents: read
@@ -688,8 +735,13 @@ jobs:
       version: "0.0.0-interop"
       await-natives: true
       stale: fail
+      # Quick: one peer, quic-go, which plays both roles (our client against its server, its client against our server). A partial run
+      # is reported and not judged; the full run judges every peer against the expectations.
+      peers: ${{ needs.mode.outputs.mode == 'quick' && 'quic-go' || '' }}
 
   quic-interop-native:
+    needs: mode
+    if: ${{ needs.mode.outputs.mode != 'quick' }}
     uses: ./.github/workflows/quic-interop-native.yaml
     with:
       version: "0.0.0-interop"
@@ -715,23 +767,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Every leg names the JDK 21 the build's multi-release classes compile against (a Java 21 toolchain), from the JDK
-          # the job installs below: a toolchain Gradle had to download failed a leg when the download did not answer (run
-          # 49932508934, the JFR leg: "Cannot find a Java installation ... languageVersion=21").
-          # No leak kit on this leg (it is on by default in CI, build.gradle.kts `leakKitOn`): the one QUIC lane of this OS that runs
-          # the memory path an app gets, with the idle read bank in use.
-          - jfr: "false"
-            launcher: ""
-            args: '-PleakKit=false -PquicheJvmBackend=jni "-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"'
-          - jfr: "true"
-            launcher: ""
-            args: '-PquicheJvmBackend=jni "-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"'
-          - jfr: "true"
-            launcher: "21"
-            # The last argument is quoted for PowerShell, this job's shell: unquoted, it splits a
-            # `-P` argument at its first dot and Gradle is handed `.gradle.java...` as a task name.
-            args: '-PquicheJvmBackend=jni -PjvmTestLauncher=21 "-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"'
+        # Quick run: the plain leg only; the JFR ring and JDK 21 legs run in the full run (.github/ci-quick-skips.txt). Every leg
+        # names the JDK 21 the build's multi-release classes compile against, from the JDK the job installs below (a toolchain Gradle
+        # had to download failed a leg in run 49932508934). The plain leg has no leak kit: it is the one QUIC lane of this OS that runs
+        # the memory path an app gets. The last argument is quoted for PowerShell, this job's shell: unquoted, it splits a `-P`
+        # argument at its first dot and Gradle is handed `.gradle.java...` as a task name.
+        include: ${{ fromJSON(needs.mode.outputs.mode == 'quick' && '[{"jfr":"false","launcher":"","args":"-PleakKit=false -PquicheJvmBackend=jni \"-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME\""}]' || '[{"jfr":"false","launcher":"","args":"-PleakKit=false -PquicheJvmBackend=jni \"-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME\""},{"jfr":"true","launcher":"","args":"-PquicheJvmBackend=jni \"-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME\""},{"jfr":"true","launcher":"21","args":"-PquicheJvmBackend=jni -PjvmTestLauncher=21 \"-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME\""}]') }}
     runs-on: windows-latest
     # Before the tests: 10 for the JDK installs, 20 for the compile step's lid, 15 for the wait on the DLL and the steps between;
     # the test step's lid is 50; 10 are left after it for the evidence and the uploads. A job timeout that arrives first keeps no
@@ -740,7 +781,7 @@ jobs:
     # Starts beside build-linux and takes only the cross-compiled quiche_jni.dll artifact from it
     # (await-artifact below), instead of queueing behind the whole workflow (~27 min) for an artifact
     # that exists after ~6.
-    needs: [version]
+    needs: [version, mode]
     env:
       ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
     # continue-on-error stays during Windows-peer bring-up, and #515 is the run on which that
@@ -949,8 +990,8 @@ jobs:
   # 5% and more than 0.05 above that median, which each gate's own margin lets through.
   perf-trend:
     name: "Perf gate trend"
-    needs: [build-linux, build-apple, build-windows]
-    if: ${{ !cancelled() }}
+    needs: [mode, build-linux, build-apple, build-windows]
+    if: ${{ !cancelled() && needs.mode.outputs.mode != 'quick' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1059,7 +1100,7 @@ jobs:
   # row per job and the jobs that failed without one. Never fails the run; the jobs' own results do that.
   run-summary:
     name: "Run summary"
-    needs: [ci-scripts, source-checks, build-linux, build-apple, build-windows, validate, consumer-smoke, consumer-smoke-apple, android-minsdk-consumer, quic-interop, quic-interop-native, perf-trend, docs]
+    needs: [mode, ci-scripts, source-checks, build-linux, build-apple, build-windows, validate, consumer-smoke, consumer-smoke-apple, android-minsdk-consumer, quic-interop, quic-interop-native, perf-trend, docs]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

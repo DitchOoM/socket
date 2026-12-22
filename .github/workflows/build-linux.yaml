@@ -50,6 +50,11 @@ name: "Build & Test (Linux)"
 on:
   workflow_call:
     inputs:
+      mode:
+        description: "quick (a push or pull request: the lanes listed in .github/ci-quick-skips.txt are left out) or full (every lane). alpha.yaml and every release path leave it at full."
+        required: false
+        default: "full"
+        type: string
       natives-only:
         description: "Build only the natives job's artifacts (the QUIC interop gate's runs on main and on demand); skip every test, link and publish job."
         required: false
@@ -2760,7 +2765,7 @@ jobs:
   lincheck-quiche:
     name: "Lincheck quiche (${{ matrix.shard.name }})"
     needs: natives
-    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/lincheck-quiche ') }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/lincheck-quiche ') && inputs.mode != 'quick' }}
     runs-on: ubuntu-24.04
     # 20 for the setup and compile before the test step (no lids of their own), its lid 45, 10 for the evidence and uploads.
     timeout-minutes: 75
@@ -2860,7 +2865,7 @@ jobs:
   lincheck:
     name: "Lincheck (${{ matrix.shard.name }})"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && inputs.mode != 'quick' }}
     runs-on: ubuntu-24.04
     # 20 for the setup and compile before the test step (no lids of their own), its lid 45, 10 for the evidence and uploads.
     timeout-minutes: 75
@@ -3956,7 +3961,7 @@ jobs:
   measure-tests:
     name: "Measurement tables (Linux x64, non-gating)"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && inputs.mode != 'quick' }}
     runs-on: ubuntu-24.04
     # The steps have lids of 10 and 15 minutes, 5 for the setup, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 40
@@ -4006,7 +4011,7 @@ jobs:
   malloc-check:
     name: "QUIC malloc-check (Linux x64)"
     needs: natives
-    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/malloc-check ') }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/malloc-check ') && inputs.mode != 'quick' }}
     runs-on: ubuntu-24.04
     # 40, not 20: the step lid below is now 24 (QUIC_TEST_TIME_SCALE=3 — see its note). A job
     # timeout at or below the step lid fires first and takes the core-dump post-mortem steps with
@@ -4182,7 +4187,7 @@ jobs:
   fuzz-jvm:
     name: "Fuzz JVM (${{ matrix.lane }})"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && inputs.mode != 'quick' }}
     runs-on: ubuntu-24.04
     # 5 for the setup, the fuzz step's lid is 15, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 30
@@ -4349,7 +4354,7 @@ jobs:
   fuzz-native:
     name: "Fuzz native ASAN (${{ matrix.lane }})"
     needs: natives
-    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/fuzz-native ') }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/fuzz-native ') && inputs.mode != 'quick' }}
     runs-on: ubuntu-24.04
     # The build before the fuzz step is cached; its lid is 12, 10 for the uploads, 8 for the setup: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 30
@@ -4429,7 +4434,7 @@ jobs:
   fuzz-boringssl-asan:
     name: "Fuzz BoringSSL-C ASAN proof (Linux x64)"
     needs: natives
-    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/fuzz-boringssl-asan ') }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/fuzz-boringssl-asan ') && inputs.mode != 'quick' }}
     runs-on: ubuntu-24.04
     # 5 for the setup, the step's lid is 15, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 30

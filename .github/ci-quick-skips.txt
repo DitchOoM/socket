@@ -1,0 +1,20 @@
+# The lanes a QUICK run (a push to ci/** or a pull request) leaves out. The FULL run (a dispatch, an integrate/* branch, the release path)
+# runs every one of them: ci-quick-run.test.sh checks each line is gated ONLY by the quick mode and nothing else is.
+# <workflow>|<job key>|<lane>|<why it is left out>
+# <lane> is "*" for a whole job, or the name of one matrix leg (an `exclude` or a leg list on the mode).
+build-linux.yaml|lincheck|*|Lincheck model checks (3 shards, 12-27 min each): full run only
+build-linux.yaml|lincheck-quiche|*|Lincheck quiche (4 shards): full run only
+build-linux.yaml|fuzz-jvm|*|Fuzz JVM (4 lanes): full run only
+build-linux.yaml|fuzz-native|*|Fuzz native ASAN: full run only
+build-linux.yaml|fuzz-boringssl-asan|*|Fuzz BoringSSL-C ASAN proof: full run only
+build-linux.yaml|malloc-check|*|QUIC malloc-check: full run only
+build-linux.yaml|measure-tests|*|Measurement tables (Linux, non-gating): full run only
+build-apple.yaml|measure-macos-arm64|*|Measurement tables (macOS, non-gating): full run only
+build-apple.yaml|jvm-tests|*|macOS QUIC JVM legs (FFM, JDK 21 / JNI, JDK 21 / FFM): they test our native UDP library on a Mac, full run only
+build-apple.yaml|kn-tests|tvOS simulator|same common tests as iOS: full run, all tests
+build-apple.yaml|kn-tests|watchOS simulator|same common tests as iOS: full run, all tests
+review.yaml|build-windows|JFR ring|Windows JFR leg and JDK 21 leg repeat the plain leg's tests: full run only
+review.yaml|build-windows|JDK 21|Windows JDK 21 leg: full run only
+review.yaml|quic-interop|every peer but quic-go|the quick run judges nothing and runs quic-go (server and client roles): the full run judges every peer
+review.yaml|quic-interop-native|*|native interop lanes wait for the macOS test binary link: full run only
+review.yaml|perf-trend|*|perf gate trend: full run only

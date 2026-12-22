@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# The quick run leaves lanes out; the full run must hold every one of them. Every line of .github/ci-quick-skips.txt is gated by the
+# quick mode and by nothing else, no job runs ONLY in the full run by a positive test, and the full run's conditions are all true.
+set -u
+here="$(cd "$(dirname "$0")" && pwd)"
+root="${QUICK_ROOT:-$here/../../..}"
+out="$(python3 -I - "$root" <<'PY' 2>&1
+import re, sys
+root = sys.argv[1]
+w = root + "/.github/workflows/"
+bad = []
+def block(text, job):
+    m = re.search(r"\n  " + re.escape(job) + r":\n((?:    [^\n]*\n|\s*\n)*)", text)
+    return m.group(1) if m else None
+# 1. every listed lane is gated by the mode
+n = 0
+for line in open(root + "/.github/ci-quick-skips.txt"):
+    line = line.rstrip("\n")
+    if not line.strip() or line.startswith("#"):
+        continue
+    f, job, lane, _ = line.split("|", 3)
+    n += 1
+    t = open(w + f).read()
+    b = block(t, job)
+    if b is None:
+        bad.append(f"{f}: no job {job}"); continue
+    if lane == "*":
+        m = re.search(r"^    if: \$\{\{ (.*) \}\}$", b, re.M)
+        if not m or not re.search(r"(inputs|needs\.mode\.outputs)\.mode != 'quick'", m.group(1)):
+            bad.append(f"{f}/{job}: not gated by mode != 'quick'")
+    elif job == "quic-interop":
+        if "peers: ${{ needs.mode.outputs.mode == 'quick' && 'quic-go' || '' }}" not in b:
+            bad.append(f"{f}/{job}: quick does not run quic-go only, or full does not run every peer")
+    elif job == "build-windows":
+        if "needs.mode.outputs.mode == 'quick' && '" not in b or lane not in "JFR ring JDK 21":
+            bad.append(f"{f}/{job}: legs not chosen by mode")
+        full = re.search(r"\|\| '(\[.*?\])'\) \}\}", b)
+        quick = re.search(r"'quick' && '(\[.*?\])' \|\|", b)
+        import json
+        fl = json.loads(full.group(1)) if full else []
+        ql = json.loads(quick.group(1)) if quick else []
+        if len(fl) != 3 or len(ql) != 1 or ql[0] not in fl:
+            bad.append(f"{f}/{job}: full run must hold 3 legs and quick 1 of them (full {len(fl)}, quick {len(ql)})")
+    else:
+        if not re.search(r"inputs\.mode == 'quick' && '" + re.escape(lane) + r"' \|\| 'none'", b):
+            bad.append(f"{f}/{job}: leg '{lane}' is not excluded only by the quick mode")
+# 2. no condition anywhere gates a job INTO the full run only
+for f in ("build-linux.yaml", "build-apple.yaml", "review.yaml", "alpha.yaml", "quic-interop-gate.yaml", "quic-interop-native.yaml"):
+    t = open(w + f).read()
+    for m in re.finditer(r"mode\s*==\s*'full'|mode\s*!=\s*'full'", t):
+        bad.append(f"{f}: a condition tests mode against 'full' (the full run is whatever the quick run is not)")
+# 3. the callers that must stay full leave the mode at its default
+t = open(w + "alpha.yaml").read()
+if re.search(r"^\s+mode:", t, re.M):
+    bad.append("alpha.yaml passes a mode: the alpha's own runs stay full")
+for f in ("build-linux.yaml", "build-apple.yaml"):
+    t = open(w + f).read()
+    if not re.search(r'      mode:\n(?:        [^\n]*\n)*?        default: "full"', t):
+        bad.append(f + ": mode input does not default to full")
+print("\n".join(bad) if bad else f"ok {n}")
+PY
+)"
+case "$out" in ok*) echo "ok: every quick-run skip is held by the full run ($out)"; echo "passed=1 failed=0" ;; *) echo "FAIL: $out"; echo "passed=0 failed=1"; exit 1 ;; esac
