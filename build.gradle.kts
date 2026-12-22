@@ -2357,6 +2357,9 @@ subprojects {
                 doFirst { environment(jvmTestTask.environment) }
                 // Assertions turn on coroutine debug mode, which names each coroutine's thread per step: not the production path.
                 systemProperty("kotlinx.coroutines.debug", "off")
+                // Each method is compiled on the thread whose calls crossed its threshold, which waits for the code: what a gate
+                // measures after a warm-up is then set by the calls made, never by how busy the host's compiler threads are.
+                jvmArgs("-Xbatch")
                 filter {
                     allocationGatePatterns.forEach(::includeTestsMatching)
                     isFailOnNoMatchingTests = false
