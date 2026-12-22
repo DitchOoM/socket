@@ -24,6 +24,15 @@ for line in open(root + "/.github/ci-quick-skips.txt"):
     b = block(t, job)
     if b is None:
         bad.append(f"{f}: no job {job}"); continue
+    if lane == "* unless wide":
+        if job == "kn-tests":
+            if "inputs.mode == 'quick' && inputs.wide != 'true' && 'ABI (binary compatibility)' || 'none'" not in b:
+                bad.append(f"{f}/{job}: the ABI leg is not excluded only by a quick run that is not wide")
+            continue
+        m = re.search(r"^    if: \$\{\{ (.*) \}\}$", b, re.M)
+        if not m or not re.search(r"\(?(inputs|needs\.mode\.outputs)\.mode != 'quick' \|\| (inputs|needs\.mode\.outputs)\.wide == 'true'\)?", m.group(1)):
+            bad.append(f"{f}/{job}: not gated by mode != 'quick' || wide == 'true'")
+        continue
     if lane == "*":
         m = re.search(r"^    if: \$\{\{ (.*) \}\}$", b, re.M)
         if not m or not re.search(r"(inputs|needs\.mode\.outputs)\.mode != 'quick'", m.group(1)):
@@ -55,9 +64,24 @@ if re.search(r"^\s+mode:", t, re.M):
     bad.append("alpha.yaml passes a mode: the alpha's own runs stay full")
 for f in ("build-linux.yaml", "build-apple.yaml"):
     t = open(w + f).read()
+    if not re.search(r'      wide:\n(?:        [^\n]*\n)*?        default: "true"', t):
+        bad.append(f + ": wide input does not default to true")
     if not re.search(r'      mode:\n(?:        [^\n]*\n)*?        default: "full"', t):
         bad.append(f + ": mode input does not default to full")
 print("\n".join(bad) if bad else f"ok {n}")
 PY
 )"
+# The rules that decide: what can move the published shape runs those lanes, test and common code alone do not, and doubt runs them.
+scope="$root/.github/scripts/quick-scope.py"
+w() { printf '%s\n' "$@" | python3 -I "$scope" | sed -n 's/^wide=//p'; }
+for f in tcp/api/linux/tcp.klib.api api/macos/x.api build.gradle.kts gradle/libs.versions.toml build-logic/conventions/src/main/kotlin/A.kt \
+  .github/workflows/build-apple.yaml .ci/consumer-smoke/build.gradle.kts udp-natives/src/jni/a.c quic-quiche/cargo/Cargo.lock \
+  src/appleNativeImpl/kotlin/A.kt tcp/src/appleMain/kotlin/A.kt quic-quiche/src/quicheNativeMain/kotlin/A.kt udp/src/nativeInterop/a.def; do
+  [ "$(w README.kt "$f")" = true ] || out="$f does not run the lanes of the published shape"
+done
+for f in http2/src/commonMain/kotlin/A.kt tcp/src/commonTest/kotlin/A.kt tcp/src/appleTest/kotlin/A.kt tcp/src/commonJvmMain/kotlin/A.kt docs/a.txt .github/scripts/tests/x.test.sh; do
+  [ "$(w "$f")" = false ] || out="$f runs the lanes of the published shape for nothing"
+done
+[ "$(w "")" = true ] && [ "$(python3 -I "$scope" --unknown x | head -1)" = wide=true ] || out="an unknown change must run every lane"
+[ "$(seq 300 | sed 's/^/a/' | python3 -I "$scope" | head -1)" = wide=true ] || out="a list GitHub may have cut must run every lane"
 case "$out" in ok*) echo "ok: every quick-run skip is held by the full run ($out)"; echo "passed=1 failed=0" ;; *) echo "FAIL: $out"; echo "passed=0 failed=1"; exit 1 ;; esac

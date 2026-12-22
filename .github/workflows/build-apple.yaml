@@ -37,6 +37,11 @@ on:
         required: false
         default: "full"
         type: string
+      wide:
+        description: "quick only: 'true' also runs the lanes that look at the published shape (Apple ABI, publish; .github/scripts/quick-scope.py). A full run always runs them."
+        required: false
+        default: "true"
+        type: string
       natives-only:
         description: "Build only the natives job's artifacts (the QUIC interop gate's runs on main and on demand); skip every test, link and publish job."
         required: false
@@ -666,6 +671,9 @@ jobs:
               name: "${{ inputs.mode == 'quick' && 'tvOS simulator' || 'none' }}"
           - shard:
               name: "${{ inputs.mode == 'quick' && 'watchOS simulator' || 'none' }}"
+          # And the ABI shard when nothing that can move the published shape changed (.github/scripts/quick-scope.py).
+          - shard:
+              name: "${{ inputs.mode == 'quick' && inputs.wide != 'true' && 'ABI (binary compatibility)' || 'none' }}"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1452,7 +1460,7 @@ jobs:
   # tests in the same job for no reason other than colocation.
   publish:
     name: "Publish Apple targets to Maven Local"
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && (inputs.mode != 'quick' || inputs.wide == 'true') }}
     runs-on: macos-26
     # Plus 20 for the wait for `natives`.
     timeout-minutes: 60

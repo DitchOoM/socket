@@ -55,6 +55,11 @@ on:
         required: false
         default: "full"
         type: string
+      wide:
+        description: "quick only: 'true' also runs the lanes that look at the published shape (Apple ABI, publish; .github/scripts/quick-scope.py). A full run always runs them."
+        required: false
+        default: "true"
+        type: string
       natives-only:
         description: "Build only the natives job's artifacts (the QUIC interop gate's runs on main and on demand); skip every test, link and publish job."
         required: false
@@ -3663,7 +3668,7 @@ jobs:
   publish:
     name: "Publish Linux targets to Maven Local"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && (inputs.mode != 'quick' || inputs.wide == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:

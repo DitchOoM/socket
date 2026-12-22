@@ -1,7 +1,9 @@
 # The lanes a QUICK run (a push to ci/** or a pull request) leaves out. The FULL run (a dispatch, an integrate/* branch, the release path)
 # runs every one of them: ci-quick-run.test.sh checks each line is gated ONLY by the quick mode and nothing else is.
 # <workflow>|<job key>|<lane>|<why it is left out>
-# <lane> is "*" for a whole job, or the name of one matrix leg (an `exclude` or a leg list on the mode).
+# <lane> is "*" for a whole job, or the name of one matrix leg (an `exclude` or a leg list on the mode). "* unless wide" is a job (or, for
+# kn-tests, the ABI leg) that a quick run holds when an API dump, a build definition, published natives, a consumer project or Apple code
+# changed (.github/scripts/quick-scope.py) and leaves out otherwise.
 build-linux.yaml|lincheck|*|Lincheck model checks (3 shards, 12-27 min each): full run only
 build-linux.yaml|lincheck-quiche|*|Lincheck quiche (4 shards): full run only
 build-linux.yaml|fuzz-jvm|*|Fuzz JVM (4 lanes): full run only
@@ -25,3 +27,7 @@ build-linux.yaml|quiche-jvm|JDK 21 / JNI / gates|the JNI backend's allocation an
 build-linux.yaml|quiche-jvm|JDK 21 / FFM / gates|the same for FFM on JDK 21: full run only
 build-linux.yaml|quiche-jvm|JDK 17 / JNI / gates|the same on JDK 17, and every module's allocation gates on JDK 17: full run only
 build-linux.yaml|jvm-jdk21|*|JVM tests on JDK 21: full run only
+build-apple.yaml|kn-tests|* unless wide|Apple ABI: compiles every Apple target of every module (26 min cold); the Linux ABI job checks the common, JVM, Android, JS, Wasm and Linux API in every run
+build-apple.yaml|publish|* unless wide|publish Apple targets to Maven Local: only the validation reads it
+build-linux.yaml|publish|* unless wide|publish Linux targets to Maven Local: only the validation reads it
+review.yaml|validate|* unless wide|Validate Artifacts, and with it both consumer smokes and the Android minSdk consumer, which need its result

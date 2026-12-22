@@ -31,6 +31,11 @@ on:
         default: "full"
         type: choice
         options: [full, quick]
+      base:
+        description: "quick only: the commit or branch this one is compared with, to decide whether the Apple ABI, publish, validate and consumer lanes are needed. Empty runs them."
+        required: false
+        default: ""
+        type: string
 
 # Least privilege. The repository default for GITHUB_TOKEN is read/write, so a workflow with no
 # `permissions:` hands every job (and every unpinned action and Gradle plugin it runs) a write token on
@@ -72,11 +77,15 @@ jobs:
     timeout-minutes: 3
     outputs:
       mode: ${{ steps.mode.outputs.mode }}
+      # 'true' when a quick run also needs the lanes that look at the published shape (.github/scripts/quick-scope.py).
+      wide: ${{ steps.mode.outputs.wide }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          sparse-checkout: .github/ci-quick-skips.txt
+          sparse-checkout: |
+            .github/ci-quick-skips.txt
+            .github/scripts/quick-scope.py
           sparse-checkout-cone-mode: false
       - name: Choose the mode and name what a quick run leaves out
         id: mode
@@ -84,17 +93,33 @@ jobs:
           ASKED: ${{ inputs.mode }}
           EVENT: ${{ github.event_name }}
           BRANCH: ${{ github.head_ref || github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          # What this run's commit is compared with: the asked one, the pull request's base, or what the branch held before this push.
+          BASE: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           if [ -n "$ASKED" ]; then mode="$ASKED"
           elif [[ "$BRANCH" == integrate/* ]]; then mode=full
           else mode=quick; fi
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          wide=true why="a full run"
+          if [ "$mode" = quick ]; then
+            scope=.github/scripts/quick-scope.py
+            if [ -z "$BASE" ] || [[ "$BASE" =~ ^0+$ ]]; then said="$(python3 -I "$scope" --unknown "there is no commit to compare with")"
+            elif files="$(gh api "repos/$GITHUB_REPOSITORY/compare/$(jq -rn --arg b "$BASE" '$b|@uri')...$HEAD" --jq '.files[].filename')"; then said="$(python3 -I "$scope" <<<"$files")"
+            else said="$(python3 -I "$scope" --unknown "GitHub did not compare $BASE with $HEAD")"; fi
+            wide="$(sed -n 's/^wide=//p' <<<"$said")" why="$(sed -n 's/^why=//p' <<<"$said")"
+          fi
+          echo "wide=${wide:-true}" >> "$GITHUB_OUTPUT"
           {
             echo "## Run mode: $mode"
             if [ "$mode" = quick ]; then
               echo "A quick run. These lanes were LEFT OUT and run in the full run (dispatch review.yaml, or any integrate/* branch):"
               echo
-              grep -v '^#' .github/ci-quick-skips.txt | grep -v '^$' | awk -F'|' '{printf "- %s: %s\n", $3, $4}'
+              # "* unless wide" lanes are left out only when nothing that can move the published shape changed.
+              grep -v '^#' .github/ci-quick-skips.txt | grep -v '^$' | awk -F'|' -v wide="$wide" '$3 == "* unless wide" { if (wide != "true") printf "- %s: %s\n", $2, $4; next } {printf "- %s: %s\n", $3, $4}'
+              echo
+              echo "Apple ABI, publish, validate and consumer lanes: $([ "$wide" = true ] && echo run || echo left out), because $why."
             else
               echo "A full run: every lane."
             fi
@@ -187,6 +212,7 @@ jobs:
     with:
       version: ${{ needs.version.outputs.version }}
       mode: ${{ needs.mode.outputs.mode }}
+      wide: ${{ needs.mode.outputs.wide }}
       store: ${{ needs.store.outputs.store }}
 
   build-apple:
@@ -200,12 +226,14 @@ jobs:
     with:
       version: ${{ needs.version.outputs.version }}
       mode: ${{ needs.mode.outputs.mode }}
+      wide: ${{ needs.mode.outputs.wide }}
       store: ${{ needs.store.outputs.store }}
 
   # Starts beside the build workflows and takes the Maven Local artifacts as soon as the publish jobs
   # upload them, so validation and the consumer smokes run while the test jobs are still going.
   validate:
-    needs: [version]
+    needs: [version, mode]
+    if: ${{ needs.mode.outputs.mode != 'quick' || needs.mode.outputs.wide == 'true' }}
     uses: ./.github/workflows/validate-artifacts.yaml
     with:
       version: ${{ needs.version.outputs.version }}
