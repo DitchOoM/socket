@@ -64,6 +64,10 @@ class FileReader internal constructor(
 /**
  * The stream of the file from [from], as far as [extent]. It is good for the scope's block: after it the stream ends as
  * [End.WeClosed], as a socket's does after its own close.
+ *
+ * Memory: a chunk is 64 KiB, growing to 1 MiB while reads come back full, taken from [memory] and the caller's to free. Where
+ * the engine reads ahead (the JVM's, after two reads in sequence) an open file being streamed holds one chunk more: the one
+ * read ahead, given back if it is not asked for by the time the scope closes. POSIX and Node read one chunk at a time.
  */
 @ExperimentalIoApi
 fun ReadScope.reader(
