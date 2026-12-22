@@ -140,7 +140,7 @@ suspend fun TestScope.replayApp(
         job.join()
         // The app's scope ends with its body: what it opened ends gracefully, on this scheduler, and gives its buffers back.
         replay.backgroundScope.cancel()
-        letTheAppEnd(net)
+        letTheAppEnd(replay.ending)
         val unknown = replay.ledger.problems()
         val threw = ended
         if (unknown.isNotEmpty()) {

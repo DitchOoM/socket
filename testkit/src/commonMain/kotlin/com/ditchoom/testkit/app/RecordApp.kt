@@ -83,7 +83,9 @@ suspend fun TestScope.recordAppOn(
     memory: BufferFactory = BufferFactory.managed(),
     where: RunsWhere = RunsWhere.Detected,
     body: suspend AppRecording.() -> Unit,
-): AppRecorded = recordOn(Reach.Through(net), path, peers.toList(), secrets, net.config(), files, memory, where, { letTheAppEnd(net) }, body)
+): AppRecorded = OwnersEnding().let { ending ->
+    recordOn(Reach.Through(net), path, peers.toList(), secrets, net.config().endingTold(ending), files, memory, where, { letTheAppEnd(ending) }, body)
+}
 
 private suspend fun recordOn(
     reach: Reach,

@@ -69,7 +69,9 @@ class AppReplay internal constructor(
     val calls: AppCalls get() = ledger.calls()
 
     /** The configuration the app's connections take: the network's clocks and dispatcher, so its deadlines and pumps follow the test's virtual time. */
-    override val config: TransportConfig get() = net.config()
+    internal val ending = OwnersEnding()
+
+    override val config: TransportConfig get() = net.config().endingTold(ending)
 
     override val capture: Capture get() = Capture.Off
 
