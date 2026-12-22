@@ -201,6 +201,7 @@ internal class HttpCore(
     val state = PoolState(owner, pause)
     val sites = Sites(Makings(dials, settings, state, scope))
     val stages: List<HopStage> = settings.stages
+    val userAgent = settings.userAgent.said()
     val ids = AtomicLong(0)
     val exchanges = Exchanges(state)
 

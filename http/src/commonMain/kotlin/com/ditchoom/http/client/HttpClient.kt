@@ -109,7 +109,7 @@ public fun ConnectionScope.httpClient(settings: HttpSettings = HttpSettings.Defa
 public fun ConnectionScope.httpClientOn(
     settings: HttpSettings,
     reach: Reach,
-): HttpClient = httpClientOver(SocketDials(config, settings.tls, reach), settings)
+): HttpClient = httpClientOver(SocketDials(config, settings.tls, reach, settings.heldBytes), settings)
 
 /** As [httpClient], each connection on a transport [to] makes, given where and with what TLS: what a test kit's run of an app gives it. HTTP/1.1. */
 @ExperimentalHttpApi

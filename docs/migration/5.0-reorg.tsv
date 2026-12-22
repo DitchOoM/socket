@@ -2180,11 +2180,12 @@ report	DatagramOptions.withRecvQueueLen(Int)	withRecvQueueLen(length: DatagramQu
 report	DatagramOptions.withSendQueueLen(Int)	withSendQueueLen(length: DatagramQueueLength); DatagramQueueLength.of(datagrams) answers Made.Ok(length) or Made.NotPositive(given)
 report	ConnectPacing.Staggered(	ConnectPacing.Staggered.of(attemptDelay): Made.Ok(pacing), Made.TooShort(given) below 10 ms or Made.TooLong(given) above 2 s (RFC 8305 section 5); ConnectPacing.Staggered.RECOMMENDED stays
 report	SlowStep.Over(	SlowStep.Over.of(bound): Made.Ok(slowStep) or Made.NotPositive(given)
-report	Lifetime.Bounded(	Lifetime.Bounded.of(lifetime): Made.Ok(bounded) or Made.NotPositive(given)
-report	PoolLimits.withMaxConnections(Int)	withMaxConnections(connections: PoolConnections); PoolConnections.of(count) answers Made.Ok(connections) or Made.BelowOne(given)
-report	PoolLimits.withIdleFor(Duration)	withIdleFor(time: PoolIdle); PoolIdle.of(duration) answers Made.Ok(idle) or Made.Negative(given)
 type	com.ditchoom.http.client.PoolSetting	(deleted in alpha10: nothing throws a PoolLimitOutOfRange any more)
-type	com.ditchoom.http.client.PoolLimitOutOfRange	(deleted in alpha10: PoolConnections.of, PoolIdle.of and Lifetime.Bounded.of answer a Made)
+type	com.ditchoom.http.client.PoolLimitOutOfRange	com.ditchoom.http.client.HttpSettingOutOfRange (alpha11: it names the setting, the value given and the range)
+type	com.ditchoom.http.client.ContentBoundOutOfRange	com.ditchoom.http.client.HttpSettingOutOfRange
+type	com.ditchoom.http.client.PoolConnections	Int (alpha11: PoolLimits.withMaxConnections(2); below 1 it throws HttpSettingOutOfRange)
+type	com.ditchoom.http.client.PoolIdle	kotlin.time.Duration (alpha11: PoolLimits.withIdleFor(30.seconds); below zero it throws HttpSettingOutOfRange)
+member	Lifetime.Bounded.of	Lifetime.Bounded(duration) (alpha11: zero or below throws HttpSettingOutOfRange)
 report	Backlog.AtMost(	Backlog.AtMost.of(connections): Made.Ok(backlog) or Made.BelowOne(given)
 type	com.ditchoom.address.BacklogOutOfRange	(deleted in alpha10: Backlog.AtMost.of answers Made.BelowOne)
 report	Dscp.Code(	Dscp.Code.of(value): Made.Ok(dscp) or Made.OutOfRange(given), 0..63
