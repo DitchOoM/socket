@@ -1,0 +1,99 @@
+package com.ditchoom.http.testkit
+
+import com.ditchoom.buffer.writeText
+import com.ditchoom.http.FieldNames
+import com.ditchoom.http.Origin
+import com.ditchoom.http.Status
+import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.client.Bodies
+import com.ditchoom.http.client.HttpClient
+import com.ditchoom.http.client.HttpContent
+import com.ditchoom.http.client.delete
+import com.ditchoom.http.client.get
+import com.ditchoom.http.client.post
+import com.ditchoom.http.textOr
+import com.ditchoom.io.write
+import com.ditchoom.sansio.TransferTotal
+import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.transport.ConnectionScope
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+
+/** A test's own HTTP server: every outcome an app has to handle can be made with it, on the test's clock. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class HttpFakeServerTests {
+    private val shop = Origin.Https("api.shop.test")
+
+    private fun TestScope.shop(answer: (RecordedHttpRequest) -> CannedAnswer): Pair<HttpClient, CannedServer> {
+        val net = FakeNetwork(this)
+        val server = net.serveHttp(shop, answer)
+        return net.httpClient(ConnectionScope(backgroundScope, net.config())) to server
+    }
+
+    @Test
+    fun anAnswerIsWhatTheTestSaysAndTheRequestIsSeenAsItCame() =
+        runTest {
+            val (http, server) =
+                shop {
+                    when (it.line()) {
+                        "GET /items?page=2" -> CannedAnswer.text("[]", contentType = "application/json").withField(FieldNames.ETag, "\"v2\"")
+                        "POST /items" -> CannedAnswer.text("made", Status.Created)
+                        "DELETE /items/1" -> CannedAnswer.of(Status.NoContent)
+                        else -> CannedAnswer.of(Status.NotFound)
+                    }
+                }
+            val kept = http.get("$shop/items?page=2") { head.toHead(http.buffers) }
+            val head = assertIs<HttpResult.Success<com.ditchoom.http.ResponseHead>>(kept).value
+            assertEquals("application/json", head.fields.textOr(FieldNames.ContentType, ""))
+            assertEquals("\"v2\"", head.fields.textOr(FieldNames.ETag, ""))
+            assertEquals("no such field", head.fields.textOr(FieldNames.Location, "no such field"))
+            val made = assertIs<HttpResult.Success<String>>(http.post("$shop/items", HttpContent.of(Bodies.PlainText, "tea"), Bodies.Text))
+            assertEquals("made" to Status.Created, made.value to made.status)
+            assertEquals(Status.NoContent, assertIs<HttpResult.Success<Unit>>(http.delete("$shop/items/1", Bodies.Discard)).status)
+            assertIs<HttpResult.ClientError.NotFound>(http.get("$shop/nowhere", Bodies.Text))
+            assertEquals(listOf("GET /items?page=2", "POST /items", "DELETE /items/1", "GET /nowhere"), server.requests.map { it.line() })
+            assertEquals("tea", assertIs<HttpBody.Held>(server.requests[1].body).text())
+        }
+
+    @Test
+    fun contentWrittenWhileTheCallRunsComesWhole() =
+        runTest {
+            val (http, server) = shop { CannedAnswer.of(Status.Ok) }
+            val content =
+                HttpContent.streamed("text/plain", TransferTotal.Unknown) {
+                    for (word in listOf("one ", "two ", "three")) write { writeText(word) }.let { }
+                }
+            assertIs<HttpResult.Success<Unit>>(http.post("$shop/notes", content, Bodies.Discard))
+            assertEquals("one two three", assertIs<HttpBody.Held>(server.requests.single().body).text())
+        }
+
+    @Test
+    fun aSlowASilentAndABrokenServerAreOneWordEach() =
+        runTest {
+            val (http, _) =
+                shop {
+                    when (it.path) {
+                        "/slow" -> CannedAnswer.text("late").after(3.seconds)
+                        "/silent" -> CannedAnswer.Silence
+                        "/gone" -> CannedAnswer.HangsUp
+                        else -> CannedAnswer.text("half of it").cutAfterHead()
+                    }
+                }
+            assertEquals("late", assertIs<HttpResult.Success<String>>(http.get("$shop/slow", Bodies.Text)).value)
+            assertEquals(3_000, currentTime)
+            assertFailsWith<TimeoutCancellationException> { withTimeout(5.seconds) { http.get("$shop/silent", Bodies.Text) } }.let { }
+            assertEquals(8_000, currentTime)
+            assertIs<HttpResult.NoResponse>(http.post("$shop/gone", HttpContent.None, Bodies.Text))
+            val cut = assertIs<HttpResult.Incomplete>(http.get("$shop/cut", Bodies.Text))
+            assertEquals(Status.Ok, cut.status)
+        }
+}
