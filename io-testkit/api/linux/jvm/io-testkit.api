@@ -523,6 +523,57 @@ public abstract class com/ditchoom/io/testkit/contract/UniStreamsContract {
 	public final fun theOpenerOnlyWritesAndTheAccepterOnlyReads ()V
 }
 
+public abstract interface class com/ditchoom/io/testkit/datagram/Fate {
+}
+
+public final class com/ditchoom/io/testkit/datagram/Fate$After : com/ditchoom/io/testkit/datagram/Fate {
+	public fun <init> (J)V
+	public final fun getNanos ()J
+}
+
+public final class com/ditchoom/io/testkit/datagram/Fate$Lost : com/ditchoom/io/testkit/datagram/Fate {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/datagram/Fate$Lost;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/datagram/Fate$Twice : com/ditchoom/io/testkit/datagram/Fate {
+	public fun <init> (JJ)V
+	public final fun getFirst ()J
+	public final fun getSecond ()J
+}
+
+public final class com/ditchoom/io/testkit/datagram/ImpairedLink : com/ditchoom/io/datagram/DatagramLink {
+	public fun <init> (Lcom/ditchoom/io/testkit/datagram/VirtualDatagramNet;Lcom/ditchoom/io/testkit/datagram/VirtualDatagramLink;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/io/testkit/datagram/Impairment;)V
+	public synthetic fun <init> (Lcom/ditchoom/io/testkit/datagram/VirtualDatagramNet;Lcom/ditchoom/io/testkit/datagram/VirtualDatagramLink;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/io/testkit/datagram/Impairment;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun close ()Lcom/ditchoom/io/datagram/LinkClosed;
+	public fun forget (Lcom/ditchoom/io/datagram/PeerKey;)V
+	public fun getCapability ()Lcom/ditchoom/io/datagram/LinkCapability;
+	public final fun getImpairment ()Lcom/ditchoom/io/testkit/datagram/Impairment;
+	public final fun getInner ()Lcom/ditchoom/io/testkit/datagram/VirtualDatagramLink;
+	public fun getPathEpoch-kroWggw ()I
+	public fun getRoomWake ()Lcom/ditchoom/io/datagram/RoomWake;
+	public fun getSendWait ()Lcom/ditchoom/io/datagram/SendWait;
+	public final fun getSent ()I
+	public fun getWaits ()Lcom/ditchoom/io/datagram/LinkWaits;
+	public fun maxPayload-3wCwBdA (Lcom/ditchoom/io/datagram/PeerKey;)I
+	public final fun nextRelease-o_BUS9c ()J
+	public fun receive (Lcom/ditchoom/io/datagram/ReceiveRecords;)Lcom/ditchoom/io/datagram/ReceiveResult;
+	public final fun release-H1eA7l0 (J)V
+	public fun send (Lcom/ditchoom/io/datagram/SendRecords;)Lcom/ditchoom/io/datagram/SendResult;
+	public final fun setImpairment (Lcom/ditchoom/io/testkit/datagram/Impairment;)V
+}
+
+public abstract interface class com/ditchoom/io/testkit/datagram/Impairment {
+	public static final field Companion Lcom/ditchoom/io/testkit/datagram/Impairment$Companion;
+	public abstract fun of (ILcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;I)Lcom/ditchoom/io/testkit/datagram/Fate;
+}
+
+public final class com/ditchoom/io/testkit/datagram/Impairment$Companion {
+	public final fun getClean ()Lcom/ditchoom/io/testkit/datagram/Impairment;
+}
+
 public final class com/ditchoom/io/testkit/datagram/VirtualDatagramLink : com/ditchoom/io/datagram/DatagramLink {
 	public final fun changeRoute (I)V
 	public fun close ()Lcom/ditchoom/io/datagram/LinkClosed;
@@ -539,6 +590,8 @@ public final class com/ditchoom/io/testkit/datagram/VirtualDatagramLink : com/di
 	public final fun lowerMtu (I)V
 	public fun maxPayload-3wCwBdA (Lcom/ditchoom/io/datagram/PeerKey;)I
 	public fun receive (Lcom/ditchoom/io/datagram/ReceiveRecords;)Lcom/ditchoom/io/datagram/ReceiveResult;
+	public final fun refusePeer (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramRefusal$PerPeer;)V
+	public static synthetic fun refusePeer$default (Lcom/ditchoom/io/testkit/datagram/VirtualDatagramLink;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramRefusal$PerPeer;ILjava/lang/Object;)V
 	public fun send (Lcom/ditchoom/io/datagram/SendRecords;)Lcom/ditchoom/io/datagram/SendResult;
 }
 
@@ -554,12 +607,19 @@ public final class com/ditchoom/io/testkit/datagram/VirtualDatagramNet {
 	public final fun getTakenCount ()I
 	public final fun link (Lcom/ditchoom/io/datagram/PeerKey;)Lcom/ditchoom/io/testkit/datagram/VirtualDatagramLink;
 	public final fun nextDelivery-o_BUS9c ()J
+	public final fun rebind (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;)V
 	public final fun setDropRule (Lcom/ditchoom/io/testkit/datagram/VirtualDatagramNet$DropRule;)V
 	public final fun setLatencyNanos (J)V
 }
 
 public abstract interface class com/ditchoom/io/testkit/datagram/VirtualDatagramNet$DropRule {
 	public abstract fun drops (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;I)Z
+}
+
+public final class com/ditchoom/io/testkit/datagram/VirtualDatagramRunKt {
+	public static final field MS J
+	public static final fun run-Cdbs8Qo (Lcom/ditchoom/io/testkit/datagram/VirtualDatagramNet;Ljava/util/List;JLjava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)Z
+	public static synthetic fun run-Cdbs8Qo$default (Lcom/ditchoom/io/testkit/datagram/VirtualDatagramNet;Ljava/util/List;JLjava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Z
 }
 
 public final class com/ditchoom/io/testkit/echo/DeviceSignals {

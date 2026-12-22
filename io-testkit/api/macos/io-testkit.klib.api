@@ -50,6 +50,15 @@ abstract fun interface <#A: out kotlin/Any?> com.ditchoom.io.testkit.contract/Co
     open suspend fun dispose() // com.ditchoom.io.testkit.contract/ContractFactory.dispose|dispose(){}[0]
 }
 
+abstract fun interface com.ditchoom.io.testkit.datagram/Impairment { // com.ditchoom.io.testkit.datagram/Impairment|null[0]
+    abstract fun of(kotlin/Int, com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/PeerKey, kotlin/Int): com.ditchoom.io.testkit.datagram/Fate // com.ditchoom.io.testkit.datagram/Impairment.of|of(kotlin.Int;com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.PeerKey;kotlin.Int){}[0]
+
+    final object Companion { // com.ditchoom.io.testkit.datagram/Impairment.Companion|null[0]
+        final val Clean // com.ditchoom.io.testkit.datagram/Impairment.Companion.Clean|{}Clean[0]
+            final fun <get-Clean>(): com.ditchoom.io.testkit.datagram/Impairment // com.ditchoom.io.testkit.datagram/Impairment.Companion.Clean.<get-Clean>|<get-Clean>(){}[0]
+    }
+}
+
 abstract interface com.ditchoom.io.testkit.contract/DatagramNegotiationRig { // com.ditchoom.io.testkit.contract/DatagramNegotiationRig|null[0]
     abstract val carrying // com.ditchoom.io.testkit.contract/DatagramNegotiationRig.carrying|{}carrying[0]
         abstract fun <get-carrying>(): com.ditchoom.io.datagram/DatagramNegotiation // com.ditchoom.io.testkit.contract/DatagramNegotiationRig.carrying.<get-carrying>|<get-carrying>(){}[0]
@@ -109,6 +118,30 @@ sealed interface com.ditchoom.io.testkit.contract/FullQueue { // com.ditchoom.io
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.contract/FullQueue.HostDecides.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.contract/FullQueue.HostDecides.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io.testkit.contract/FullQueue.HostDecides.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io.testkit.datagram/Fate { // com.ditchoom.io.testkit.datagram/Fate|null[0]
+    final class After : com.ditchoom.io.testkit.datagram/Fate { // com.ditchoom.io.testkit.datagram/Fate.After|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.io.testkit.datagram/Fate.After.<init>|<init>(kotlin.Long){}[0]
+
+        final val nanos // com.ditchoom.io.testkit.datagram/Fate.After.nanos|{}nanos[0]
+            final fun <get-nanos>(): kotlin/Long // com.ditchoom.io.testkit.datagram/Fate.After.nanos.<get-nanos>|<get-nanos>(){}[0]
+    }
+
+    final class Twice : com.ditchoom.io.testkit.datagram/Fate { // com.ditchoom.io.testkit.datagram/Fate.Twice|null[0]
+        constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.io.testkit.datagram/Fate.Twice.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+
+        final val first // com.ditchoom.io.testkit.datagram/Fate.Twice.first|{}first[0]
+            final fun <get-first>(): kotlin/Long // com.ditchoom.io.testkit.datagram/Fate.Twice.first.<get-first>|<get-first>(){}[0]
+        final val second // com.ditchoom.io.testkit.datagram/Fate.Twice.second|{}second[0]
+            final fun <get-second>(): kotlin/Long // com.ditchoom.io.testkit.datagram/Fate.Twice.second.<get-second>|<get-second>(){}[0]
+    }
+
+    final object Lost : com.ditchoom.io.testkit.datagram/Fate { // com.ditchoom.io.testkit.datagram/Fate.Lost|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.datagram/Fate.Lost.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.datagram/Fate.Lost.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.datagram/Fate.Lost.toString|toString(){}[0]
     }
 }
 
@@ -1579,6 +1612,33 @@ final class com.ditchoom.io.testkit.contract/LossyPair { // com.ditchoom.io.test
         final fun <get-sever>(): kotlin/Function0<kotlin/Unit> // com.ditchoom.io.testkit.contract/LossyPair.sever.<get-sever>|<get-sever>(){}[0]
 }
 
+final class com.ditchoom.io.testkit.datagram/ImpairedLink : com.ditchoom.io.datagram/DatagramLink { // com.ditchoom.io.testkit.datagram/ImpairedLink|null[0]
+    constructor <init>(com.ditchoom.io.testkit.datagram/VirtualDatagramNet, com.ditchoom.io.testkit.datagram/VirtualDatagramLink, com.ditchoom.buffer/BufferFactory, com.ditchoom.io.testkit.datagram/Impairment = ...) // com.ditchoom.io.testkit.datagram/ImpairedLink.<init>|<init>(com.ditchoom.io.testkit.datagram.VirtualDatagramNet;com.ditchoom.io.testkit.datagram.VirtualDatagramLink;com.ditchoom.buffer.BufferFactory;com.ditchoom.io.testkit.datagram.Impairment){}[0]
+
+    final val capability // com.ditchoom.io.testkit.datagram/ImpairedLink.capability|{}capability[0]
+        final fun <get-capability>(): com.ditchoom.io.datagram/LinkCapability // com.ditchoom.io.testkit.datagram/ImpairedLink.capability.<get-capability>|<get-capability>(){}[0]
+    final val inner // com.ditchoom.io.testkit.datagram/ImpairedLink.inner|{}inner[0]
+        final fun <get-inner>(): com.ditchoom.io.testkit.datagram/VirtualDatagramLink // com.ditchoom.io.testkit.datagram/ImpairedLink.inner.<get-inner>|<get-inner>(){}[0]
+    final val pathEpoch // com.ditchoom.io.testkit.datagram/ImpairedLink.pathEpoch|{}pathEpoch[0]
+        final fun <get-pathEpoch>(): com.ditchoom.io.datagram/PathEpoch // com.ditchoom.io.testkit.datagram/ImpairedLink.pathEpoch.<get-pathEpoch>|<get-pathEpoch>(){}[0]
+    final val sent // com.ditchoom.io.testkit.datagram/ImpairedLink.sent|{}sent[0]
+        final fun <get-sent>(): kotlin/Int // com.ditchoom.io.testkit.datagram/ImpairedLink.sent.<get-sent>|<get-sent>(){}[0]
+    final val waits // com.ditchoom.io.testkit.datagram/ImpairedLink.waits|{}waits[0]
+        final fun <get-waits>(): com.ditchoom.io.datagram/LinkWaits // com.ditchoom.io.testkit.datagram/ImpairedLink.waits.<get-waits>|<get-waits>(){}[0]
+
+    final var impairment // com.ditchoom.io.testkit.datagram/ImpairedLink.impairment|{}impairment[0]
+        final fun <get-impairment>(): com.ditchoom.io.testkit.datagram/Impairment // com.ditchoom.io.testkit.datagram/ImpairedLink.impairment.<get-impairment>|<get-impairment>(){}[0]
+        final fun <set-impairment>(com.ditchoom.io.testkit.datagram/Impairment) // com.ditchoom.io.testkit.datagram/ImpairedLink.impairment.<set-impairment>|<set-impairment>(com.ditchoom.io.testkit.datagram.Impairment){}[0]
+
+    final fun close(): com.ditchoom.io.datagram/LinkClosed // com.ditchoom.io.testkit.datagram/ImpairedLink.close|close(){}[0]
+    final fun forget(com.ditchoom.io.datagram/PeerKey) // com.ditchoom.io.testkit.datagram/ImpairedLink.forget|forget(com.ditchoom.io.datagram.PeerKey){}[0]
+    final fun maxPayload(com.ditchoom.io.datagram/PeerKey): com.ditchoom.io.datagram/PayloadLimit // com.ditchoom.io.testkit.datagram/ImpairedLink.maxPayload|maxPayload(com.ditchoom.io.datagram.PeerKey){}[0]
+    final fun nextRelease(): com.ditchoom.io.datagram/DatagramWake // com.ditchoom.io.testkit.datagram/ImpairedLink.nextRelease|nextRelease(){}[0]
+    final fun receive(com.ditchoom.io.datagram/ReceiveRecords): com.ditchoom.io.datagram/ReceiveResult // com.ditchoom.io.testkit.datagram/ImpairedLink.receive|receive(com.ditchoom.io.datagram.ReceiveRecords){}[0]
+    final fun release(com.ditchoom.sansio/Nanos) // com.ditchoom.io.testkit.datagram/ImpairedLink.release|release(com.ditchoom.sansio.Nanos){}[0]
+    final fun send(com.ditchoom.io.datagram/SendRecords): com.ditchoom.io.datagram/SendResult // com.ditchoom.io.testkit.datagram/ImpairedLink.send|send(com.ditchoom.io.datagram.SendRecords){}[0]
+}
+
 final class com.ditchoom.io.testkit.datagram/VirtualDatagramLink : com.ditchoom.io.datagram/DatagramLink { // com.ditchoom.io.testkit.datagram/VirtualDatagramLink|null[0]
     final val capability // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.capability|{}capability[0]
         final fun <get-capability>(): com.ditchoom.io.datagram/LinkCapability // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.capability.<get-capability>|<get-capability>(){}[0]
@@ -1602,6 +1662,7 @@ final class com.ditchoom.io.testkit.datagram/VirtualDatagramLink : com.ditchoom.
     final fun lowerMtu(kotlin/Int) // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.lowerMtu|lowerMtu(kotlin.Int){}[0]
     final fun maxPayload(com.ditchoom.io.datagram/PeerKey): com.ditchoom.io.datagram/PayloadLimit // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.maxPayload|maxPayload(com.ditchoom.io.datagram.PeerKey){}[0]
     final fun receive(com.ditchoom.io.datagram/ReceiveRecords): com.ditchoom.io.datagram/ReceiveResult // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.receive|receive(com.ditchoom.io.datagram.ReceiveRecords){}[0]
+    final fun refusePeer(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/DatagramRefusal.PerPeer = ...) // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.refusePeer|refusePeer(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.DatagramRefusal.PerPeer){}[0]
     final fun send(com.ditchoom.io.datagram/SendRecords): com.ditchoom.io.datagram/SendResult // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.send|send(com.ditchoom.io.datagram.SendRecords){}[0]
 }
 
@@ -1625,6 +1686,7 @@ final class com.ditchoom.io.testkit.datagram/VirtualDatagramNet { // com.ditchoo
     final fun close() // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.close|close(){}[0]
     final fun link(com.ditchoom.io.datagram/PeerKey): com.ditchoom.io.testkit.datagram/VirtualDatagramLink // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.link|link(com.ditchoom.io.datagram.PeerKey){}[0]
     final fun nextDelivery(): com.ditchoom.io.datagram/DatagramWake // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.nextDelivery|nextDelivery(){}[0]
+    final fun rebind(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/PeerKey) // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.rebind|rebind(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.PeerKey){}[0]
 
     abstract fun interface DropRule { // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.DropRule|null[0]
         abstract fun drops(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/PeerKey, kotlin/Int): kotlin/Boolean // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.DropRule.drops|drops(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.PeerKey;kotlin.Int){}[0]
@@ -2190,7 +2252,11 @@ final object com.ditchoom.io.testkit/TestStartMarker { // com.ditchoom.io.testki
     }
 }
 
+final const val com.ditchoom.io.testkit.datagram/MS // com.ditchoom.io.testkit.datagram/MS|{}MS[0]
+    final fun <get-MS>(): kotlin/Long // com.ditchoom.io.testkit.datagram/MS.<get-MS>|<get-MS>(){}[0]
+
 final fun (com.ditchoom.io.datagram/DatagramNegotiation).com.ditchoom.io.testkit.contract/negotiated(): com.ditchoom.io.datagram/Datagrams.OnePeer // com.ditchoom.io.testkit.contract/negotiated|negotiated@com.ditchoom.io.datagram.DatagramNegotiation(){}[0]
+final fun (com.ditchoom.io.testkit.datagram/VirtualDatagramNet).com.ditchoom.io.testkit.datagram/run(kotlin.collections/List<com.ditchoom.io.datagram/DatagramHost>, com.ditchoom.sansio/Nanos = ..., kotlin.collections/List<com.ditchoom.io.testkit.datagram/ImpairedLink> = ..., kotlin/Function1<com.ditchoom.sansio/Nanos, kotlin/Unit> = ..., kotlin/Function0<kotlin/Boolean>): kotlin/Boolean // com.ditchoom.io.testkit.datagram/run|run@com.ditchoom.io.testkit.datagram.VirtualDatagramNet(kotlin.collections.List<com.ditchoom.io.datagram.DatagramHost>;com.ditchoom.sansio.Nanos;kotlin.collections.List<com.ditchoom.io.testkit.datagram.ImpairedLink>;kotlin.Function1<com.ditchoom.sansio.Nanos,kotlin.Unit>;kotlin.Function0<kotlin.Boolean>){}[0]
 final fun (com.ditchoom.io/WriteResult).com.ditchoom.io.testkit/wroteBytes(): kotlin/Int // com.ditchoom.io.testkit/wroteBytes|wroteBytes@com.ditchoom.io.WriteResult(){}[0]
 final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.ditchoom.io.testkit/buffer(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.io.testkit/buffer|buffer@com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>(){}[0]
 final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.ditchoom.io.testkit/bufferOrNull(): com.ditchoom.buffer/ReadBuffer? // com.ditchoom.io.testkit/bufferOrNull|bufferOrNull@com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>(){}[0]
