@@ -1335,6 +1335,8 @@ listOf("file" to "com.ditchoom.file", "http-tunnel" to "com.ditchoom.http.tunnel
                 testClassesDirs = jvmTestTask.testClassesDirs
                 classpath = jvmTestTask.classpath
                 filter { includeTestsMatching("$pkg.*AllocationTest") }
+                // :udp's classpath carries this host's qnet library, which a copied classpath does not say it needs built.
+                if (module == "udp") dependsOn(":udp-natives:stageQnetNativeResources")
             }
             tasks.named("check") { dependsOn("jvmAllocationC1Test") }
         }

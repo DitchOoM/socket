@@ -1,4 +1,9 @@
-@file:OptIn(ExperimentalForeignApi::class, InternalIoApi::class, InternalDatagramLoopApi::class)
+@file:OptIn(
+    ExperimentalForeignApi::class,
+    InternalIoApi::class,
+    InternalDatagramLoopApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+)
 
 package com.ditchoom.udp
 
@@ -32,4 +37,10 @@ internal class DarwinGroupLinkTests : GroupLinkContract() {
 
 internal class DarwinLinkFactsTests : LinkFactsContract() {
     override val engine = DarwinDatagramEngine(linkTestFactory)
+}
+
+internal class DarwinSharedLoopTests : SharedLoopContract() {
+    override val engine = DarwinDatagramEngine(linkTestFactory)
+    override val clock =
+        com.ditchoom.transport.TransportConfig.Default.clocks.monotonic
 }

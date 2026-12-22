@@ -35,6 +35,13 @@ internal class NativeFirstDatagramEngine(
 
     private val told = AtomicBoolean(false)
 
+    override val linksWaitBy: LinksWaitBy
+        get() =
+            when (native) {
+                is QnetEngineLoad.Ready -> native.engine.linksWaitBy
+                is QnetEngineLoad.Absent -> fallback.linksWaitBy
+            }
+
     override fun open(spec: LinkSpec): Opened =
         when (native) {
             is QnetEngineLoad.Ready -> native.engine.open(spec)

@@ -101,12 +101,9 @@ internal class QnetDatagramLink(
 
     private var mtu: PayloadLimit = payloadLimitOf(first.local)
 
+    private val results = PassResults()
     private var sendRecords = Scratch.of(factory, MIN_RECORDS * Qn.SEND_RECORD)
     private var receiveRecords = Scratch.of(factory, MIN_RECORDS * Qn.RECV_RECORD)
-
-    private var gots = emptyArray<ReceiveResult>()
-    private var backlogs = emptyArray<ReceiveResult>()
-    private var tooks = emptyArray<SendResult>()
 
     init {
         chooseBatching()
@@ -162,7 +159,8 @@ internal class QnetDatagramLink(
 
     private fun sendAdmitted(records: SendRecords): SendResult {
         val count = records.count
-        if (count == 0) return took(0)
+        results.sending(count)
+        if (count == 0) return results.took(0)
         val memory =
             (
                 records.memory.nativeMemoryAccess ?: return SendResult.Refused(
@@ -228,23 +226,23 @@ internal class QnetDatagramLink(
                 DatagramRefusal.NotNow.WouldBlock -> {
                     sendWait = SendWait.SocketFull
                     records.settle(at, RecordOutcome.WouldBlock)
-                    return took(at)
+                    return results.took(at)
                 }
                 // The interface queue is full though the socket takes writes: a wait for writability would end at once, so the host's timer is the wait.
                 DatagramRefusal.NotNow.NoBuffers -> {
                     sendWait = SendWait.QueueFull
                     records.settle(at, RecordOutcome.NoBuffers)
-                    return took(at)
+                    return results.took(at)
                 }
                 is DatagramRefusal.PeerRefusal -> {
                     records.settle(at, RecordOutcome.Refused(refusal))
                     at++
                     sendWait = SendWait.Open
                 }
-                else -> return if (at == 0) SendResult.Refused(refusal.forPass()) else took(at)
+                else -> return if (at == 0) SendResult.Refused(refusal.forPass()) else results.took(at)
             }
         }
-        return took(count)
+        return results.took(count)
     }
 
     // An unconnected record is addressable when its key names an address this socket can reach: an IPv6 key is out of reach of a socket
@@ -328,11 +326,6 @@ internal class QnetDatagramLink(
         capability = capabilityNow(socket)
     }
 
-    private fun took(count: Int): SendResult {
-        if (count >= tooks.size) tooks = Array<SendResult>(maxOf(count + 1, tooks.size * 2)) { SendResult.Took(it) }
-        return tooks[count]
-    }
-
     // --------------------------------------------------------------------------------------------------------- receive
 
     override fun receive(into: ReceiveRecords): ReceiveResult {
@@ -350,6 +343,7 @@ internal class QnetDatagramLink(
                 )
             ).nativeAddress.toLong()
         val asked = minOf(into.capacity, MAX_BATCH)
+        results.receiving(asked)
         val slot = into.slotBytes
         var retried = false
         while (true) {
@@ -441,19 +435,7 @@ internal class QnetDatagramLink(
         }
         if (got + cut == 0) return ReceiveResult.Empty
         // A full read means the socket may hold more; a coalescing read says so itself.
-        return resultOf(got, backlogged || (!receiveCoalesced && received == asked))
-    }
-
-    private fun resultOf(
-        count: Int,
-        backlog: Boolean,
-    ): ReceiveResult {
-        if (count >= gots.size) {
-            val size = maxOf(count + 1, gots.size * 2)
-            gots = Array<ReceiveResult>(size) { ReceiveResult.Got(it) }
-            backlogs = Array<ReceiveResult>(size) { ReceiveResult.Backlog(it) }
-        }
-        return if (backlog) backlogs[count] else gots[count]
+        return if (backlogged || (!receiveCoalesced && received == asked)) results.backlog(got) else results.got(got)
     }
 
     override fun forget(peer: PeerKey) = Unit

@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class, InternalIoApi::class, InternalDatagramLoopApi::class)
+@file:OptIn(ExperimentalForeignApi::class, InternalIoApi::class, InternalDatagramLoopApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.udp
 
@@ -32,4 +32,10 @@ internal class PosixGroupLinkTests : GroupLinkContract() {
 
 internal class PosixLinkFactsTests : LinkFactsContract() {
     override val engine = PosixDatagramEngine(linkTestFactory)
+}
+
+internal class PosixSharedLoopTests : SharedLoopContract() {
+    override val engine = PosixDatagramEngine(linkTestFactory)
+    override val clock =
+        com.ditchoom.transport.TransportConfig.Default.clocks.monotonic
 }

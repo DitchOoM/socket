@@ -284,6 +284,8 @@ kotlin {
                 // The datagram engine over qnet's sockets, shared with Linux.
                 findByName(sourceSetName)?.kotlin?.srcDir(file("src/qnetNativeImpl/kotlin"))
                 findByName(sourceSetName)?.kotlin?.srcDir(qnetLinkDir)
+                // The port, deadlines and driver the shared datagram loop waits with.
+                findByName(sourceSetName)?.dependencies { implementation(project(":io-loop")) }
             }
         }
 

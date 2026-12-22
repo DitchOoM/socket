@@ -126,11 +126,8 @@ internal class JdkDatagramLink(
     // A slot's worth and a byte, for the last slot of a pass, which has no byte after it to tell a cut datagram by.
     // Taken from the factory, so given back to it: when a larger one replaces it, and by whichever party is last out of a closed link.
     private var tail: Tail = Tail.None
+    private val results = PassResults()
     private val handoff = LastOutHandoff()
-    private var gots = emptyArray<ReceiveResult>()
-    private var backlogs = emptyArray<ReceiveResult>()
-    private var tooks = emptyArray<SendResult>()
-
     private val targets = HashMap<PeerKey, InetSocketAddress>()
 
     private var mtu: PayloadLimit = limitOf(initial)
@@ -141,6 +138,7 @@ internal class JdkDatagramLink(
         if (closed) return SendResult.Refused(DatagramRefusal.LinkRefusal.Closed)
         val view = sendViewOf(records.memory) ?: return SendResult.Refused(DatagramRefusal.LinkRefusal.Broken.Invalid)
         val channel = channel
+        results.sending(records.count)
         val buffer: Buffer = view
         for (n in 0 until records.count) {
             val offset = records.offset(n)
@@ -183,7 +181,7 @@ internal class JdkDatagramLink(
             sendWait = SendWait.Open
             records.settle(n, outcome)
         }
-        return took(records.count)
+        return results.took(records.count)
     }
 
     /** Record [n] stays, and so do the ones after it: the link waits [why], and the call took the [n] before it. */
@@ -195,25 +193,20 @@ internal class JdkDatagramLink(
     ): SendResult {
         sendWait = why
         records.settle(n, outcome)
-        return took(n)
+        return results.took(n)
     }
 
     /** A refusal of the whole socket at record [n]: the records before it were settled and consumed, and the call says why it stopped. */
     private fun refusedAt(
         n: Int,
         refusal: DatagramRefusal,
-    ): SendResult = if (n == 0) SendResult.Refused(refusal.forPass()) else took(n)
+    ): SendResult = if (n == 0) SendResult.Refused(refusal.forPass()) else results.took(n)
 
     private val unaddressable = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.Unreachable.Host)
 
     private val noInterface = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.Unreachable.Interface)
 
     private val tooLarge = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.TooLarge.Over(MAX_UDP_PAYLOAD.bytes))
-
-    private fun took(count: Int): SendResult {
-        if (count >= tooks.size) tooks = Array<SendResult>(maxOf(count + 1, tooks.size * 2)) { SendResult.Took(it) }
-        return tooks[count]
-    }
 
     override fun receive(into: ReceiveRecords): ReceiveResult {
         if (closed) return ReceiveResult.Refused(DatagramRefusal.LinkRefusal.Closed)
@@ -231,6 +224,7 @@ internal class JdkDatagramLink(
         val channel = channel
         val slot = into.slotBytes
         val memoryCapacity = into.memory.capacity
+        results.receiving(into.capacity)
         var got = 0
         var cut = 0
         var strangers = 0
@@ -285,19 +279,7 @@ internal class JdkDatagramLink(
         }
         if (got + cut + strangers == 0) return ReceiveResult.Empty
         val atCapacity = got + cut + strangers == into.capacity
-        return resultOf(got, atCapacity)
-    }
-
-    private fun resultOf(
-        count: Int,
-        backlog: Boolean,
-    ): ReceiveResult {
-        if (count >= gots.size) {
-            val size = maxOf(count + 1, gots.size * 2)
-            gots = Array<ReceiveResult>(size) { ReceiveResult.Got(it) }
-            backlogs = Array<ReceiveResult>(size) { ReceiveResult.Backlog(it) }
-        }
-        return if (backlog) backlogs[count] else gots[count]
+        return if (atCapacity) results.backlog(got) else results.got(got)
     }
 
     override fun forget(peer: PeerKey) {

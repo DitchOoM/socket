@@ -22,20 +22,70 @@ import com.ditchoom.sansio.Put
  * outbox at a time.
  */
 @InternalIoApi
-class DatagramOutbox(
+class DatagramOutbox private constructor(
     private val link: DatagramLink,
-    factory: BufferFactory,
     val capacity: Int,
     val slotBytes: Int,
+    private val blocks: Blocks,
 ) : SendRecords,
     DatagramOutlet {
+    /** An outbox with a block of its own from [factory], for as long as it lives. */
+    constructor(link: DatagramLink, factory: BufferFactory, capacity: Int, slotBytes: Int) :
+        this(link, capacity, slotBytes, Blocks.Own(factory))
+
+    /** An outbox that takes a block of [memory] when a datagram is written and gives it back once none waits ([rest]). */
+    internal constructor(link: DatagramLink, memory: HostMemory) :
+        this(link, memory.slots.count, memory.slots.bytes, Blocks.Shared(memory))
+
+    private sealed interface Blocks {
+        class Own(
+            val factory: BufferFactory,
+        ) : Blocks
+
+        class Shared(
+            val memory: HostMemory,
+        ) : Blocks
+    }
+
     init {
         require(capacity >= 1) { "an outbox has at least one slot: $capacity" }
         require(slotBytes >= 1) { "a slot has at least one byte: $slotBytes" }
         require(capacity.toLong() * slotBytes <= Int.MAX_VALUE) { "an outbox of $capacity slots of $slotBytes bytes is over 2 GiB" }
     }
 
-    override val memory: PlatformBuffer = factory.allocate((capacity * slotBytes).bytes)
+    private var held: SendBlock =
+        when (blocks) {
+            is Blocks.Own -> SendBlock.Of(blocks.factory.allocate((capacity * slotBytes).bytes))
+            is Blocks.Shared -> SendBlock.None
+        }
+
+    override val memory: PlatformBuffer
+        get() =
+            when (val now = held) {
+                is SendBlock.Of -> now.memory
+                SendBlock.None -> taken()
+            }
+
+    private fun taken(): PlatformBuffer =
+        when (blocks) {
+            is Blocks.Shared ->
+                blocks.memory
+                    .take()
+                    .also { held = it }
+                    .memory
+            is Blocks.Own -> error("the outbox was freed")
+        }
+
+    /** Loop thread, after a send: an outbox with nothing waiting holds no shared block until something is written again. */
+    internal fun rest() {
+        val now = held
+        if (blocks !is Blocks.Shared || pending != 0 || now !is SendBlock.Of) return
+        lentAt = NONE
+        head = 0
+        held = SendBlock.None
+        blocks.memory.giveBack(now)
+    }
+
     private val targets = Array(capacity) { PeerKey.Unknown }
     private val sources = Array(capacity) { PeerKey.Unknown }
     private val lengths = IntArray(capacity)
@@ -178,7 +228,15 @@ class DatagramOutbox(
     override fun pathEpoch(from: PeerKey): PathEpoch = link.pathEpoch
 
     /** Frees the block. The outbox is not used afterwards. */
-    fun free() = memory.freeNativeMemory()
+    fun free() {
+        val now = held
+        held = SendBlock.None
+        if (now !is SendBlock.Of) return
+        when (blocks) {
+            is Blocks.Own -> now.memory.freeNativeMemory()
+            is Blocks.Shared -> blocks.memory.giveBack(now)
+        }
+    }
 
     private companion object {
         const val NONE = -1

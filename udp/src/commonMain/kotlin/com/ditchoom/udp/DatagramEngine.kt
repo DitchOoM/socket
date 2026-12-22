@@ -21,8 +21,21 @@ import com.ditchoom.transport.NetworkBinding
 @InternalDatagramLoopApi
 @OptIn(InternalIoApi::class, InternalSocketApi::class)
 interface DatagramEngine {
+    /** How the loop of many links waits for this engine's ([DatagramLoop]). */
+    val linksWaitBy: LinksWaitBy get() = LinksWaitBy.Descriptor
+
     /** Opens the socket [spec] describes, or says why it could not. */
     fun open(spec: LinkSpec): Opened
+}
+
+/** What a loop watches an engine's links by. A link that calls back (Network.framework) needs neither, and runs on either loop. Closed. */
+@InternalDatagramLoopApi
+enum class LinksWaitBy {
+    /** A descriptor, watched by qnet's own poller (kqueue, epoll). */
+    Descriptor,
+
+    /** A JDK channel, watched by a selector. */
+    Channel,
 }
 
 /** What a [DatagramEngine.open] did. */

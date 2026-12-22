@@ -45,6 +45,8 @@ class JdkDatagramEngine(
     /** How many peers' addresses each link keeps to send to, before it starts over: the JDK's own object, made of a [PeerKey] once. */
     private val maxCachedPeers: Int = 256,
 ) : DatagramEngine {
+    override val linksWaitBy: LinksWaitBy get() = LinksWaitBy.Channel
+
     override fun open(spec: LinkSpec): Opened = openSocket(spec).told(spec)
 
     private fun openSocket(spec: LinkSpec): Opened {
