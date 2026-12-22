@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.io.FileInputStream
@@ -26,7 +27,7 @@ object FullDescriptorTableChild {
             val server = PlatformTcpListener.allocate()
             val flow = server.bindLoopback()
             println("PORT ${server.port().number}")
-            val served = kotlinx.coroutines.async(kotlinx.coroutines.Dispatchers.Default) { flow.first() }
+            val served = this.async(kotlinx.coroutines.Dispatchers.Default) { flow.first() }
             val held = ArrayList<FileInputStream>()
             try {
                 while (true) held += FileInputStream("/dev/null")
