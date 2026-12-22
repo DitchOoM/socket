@@ -1266,6 +1266,10 @@ jobs:
         continue-on-error: true
         shell: bash
         run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
+      # Ubuntu 24.04's AppArmor refuses unprivileged user namespaces, which :udp:jvmTest's small-MTU test (UDP_NETNS_EXPECTED=1)
+      # and the rootless netns lanes need. The netns script lifts it only after the tests, so lift it before them too.
+      - name: Allow unprivileged user namespaces (the small-MTU netns test)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Run checks and tests
         id: checks
         # 55: the watchdog below fires at 42 minutes into the step at the latest (15 minutes of silence before that) and

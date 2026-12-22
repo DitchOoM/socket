@@ -1,12 +1,14 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.isElapsedBudget
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicBoolean
@@ -95,7 +97,7 @@ class NowWrite(
                 if (!progress.compareAndSet(Progress.InFlight, Progress.Awaited(cont))) cont.resumeWith(Result.success(Unit))
             }
         } catch (cancelled: CancellationException) {
-            leave(cancelled is TimeoutCancellationException)
+            leave(cancelled.isElapsedBudget())
             throw cancelled
         }
         val over = progress.load()

@@ -1,9 +1,13 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.NowWrite
 import com.ditchoom.io.chunk.PackingWriter
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import kotlin.time.Duration
 
 /** What [writeWithin] answers when the deadline passed and part of the write may be on the wire: the caller ends the link. */
@@ -29,6 +33,7 @@ internal fun PackingWriter.expiredSince(before: Int): Int = if (giveUpsWithBytes
 internal suspend inline fun PackingWriter.writeWithin(
     buffer: ReadBuffer,
     deadline: Duration,
+    clock: Clock,
 ): Int {
     val total = buffer.remaining()
     when (val now = if (total == 0) NotNow else writeNow(buffer)) {
@@ -40,7 +45,7 @@ internal suspend inline fun PackingWriter.writeWithin(
                 return total
             }
             val before = giveUpsWithBytesOut
-            return when (withinDeadline(deadline) { now.await() }) {
+            return when (withinDeadline(clock, deadline) { now.await() }) {
                 is WithinDeadline.Completed -> total
                 WithinDeadline.Expired -> expiredSince(before)
             }
@@ -48,7 +53,7 @@ internal suspend inline fun PackingWriter.writeWithin(
     }
     if (deadline.isInfinite()) return write(buffer)
     val before = giveUpsWithBytesOut
-    return when (val waited = withinDeadline(deadline) { write(buffer) }) {
+    return when (val waited = withinDeadline(clock, deadline) { write(buffer) }) {
         is WithinDeadline.Completed -> waited.value
         WithinDeadline.Expired -> expiredSince(before)
     }
@@ -64,6 +69,7 @@ internal suspend inline fun PackingWriter.writeWithin(
 internal suspend inline fun PackingWriter.writeGroupWithin(
     buffers: List<ReadBuffer>,
     deadline: Duration,
+    clock: Clock,
 ): Int {
     var total = 0
     for (i in 0 until buffers.size) total += buffers[i].remaining()
@@ -76,7 +82,7 @@ internal suspend inline fun PackingWriter.writeGroupWithin(
                 return total
             }
             val before = giveUpsWithBytesOut
-            return when (withinDeadline(deadline) { now.await() }) {
+            return when (withinDeadline(clock, deadline) { now.await() }) {
                 is WithinDeadline.Completed -> total
                 WithinDeadline.Expired -> expiredSince(before)
             }
@@ -84,7 +90,7 @@ internal suspend inline fun PackingWriter.writeGroupWithin(
     }
     if (deadline.isInfinite()) return writeGroup(buffers)
     val before = giveUpsWithBytesOut
-    return when (val waited = withinDeadline(deadline) { writeGroup(buffers) }) {
+    return when (val waited = withinDeadline(clock, deadline) { writeGroup(buffers) }) {
         is WithinDeadline.Completed -> waited.value
         WithinDeadline.Expired -> expiredSince(before)
     }

@@ -924,6 +924,8 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                 stream.send.write(asked + 1, Number).fold({ }, { })
                             }, { })
                             stream.send.closeWrite().fold({ }, { })
+                            // To the opener's end: a block that returns before it stops the opener, whose finish then answers that stop.
+                            stream.receive.read { skip() }.fold({ }, { })
                         }
                     }
                 },

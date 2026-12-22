@@ -1,5 +1,8 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.within
+import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
@@ -14,7 +17,6 @@ import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -25,7 +27,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -77,6 +78,11 @@ internal inline fun <T : Any> TcpConfig.preparingAccepted(
         null
     }
 
+/** A handshake that did not finish within its bound: the listener refuses its connection and goes on. */
+private object HandshakeTimedOut : RuntimeException("the handshake did not finish in time") {
+    private fun readResolve(): Any = HandshakeTimedOut
+}
+
 /**
  * Accepted connections as they finish their TLS handshakes, with the one rule about who owns what: **every connection is
  * closed by whoever fails to hand it on.**
@@ -90,10 +96,11 @@ internal inline fun <T : Any> TcpConfig.preparingAccepted(
  * - What a handshake produced is sent on a channel that closes every socket it did not deliver: one buffered when the
  *   collection is cancelled, one whose receive was cancelled as it resumed, one whose send was refused.
  */
-@OptIn(ExperimentalAtomicApi::class, InternalSocketApi::class)
+@OptIn(ExperimentalAtomicApi::class, InternalSocketApi::class, InternalIoApi::class, ExperimentalSansIoApi::class)
 internal fun <Raw> handshakenFlow(
     maxPending: Int,
     timeout: Duration,
+    clock: Clock,
     acceptEach: suspend (deliver: (Raw) -> Unit) -> Unit,
     closeRaw: (Raw) -> Unit,
     handshake: suspend (Raw) -> TcpConnection,
@@ -121,10 +128,10 @@ internal fun <Raw> handshakenFlow(
                                         try {
                                             // A cancel or the timeout as the handshake returns drops its socket: it is closed here.
                                             heldUntilReturned<TcpConnection, TcpConnection>({ it.close() }) { hold ->
-                                                withTimeout(timeout) { handshake(raw).also(hold) }
+                                                clock.within(timeout, { throw HandshakeTimedOut }) { handshake(raw).also(hold) }
                                             }
-                                        } catch (e: TimeoutCancellationException) {
-                                            refused(raw, TransportException(TlsFault.HandshakeTimedOut(timeout), e))
+                                        } catch (e: HandshakeTimedOut) {
+                                            refused(raw, TransportException(TlsFault.HandshakeTimedOut(timeout)))
                                             return@launch
                                         } catch (e: CancellationException) {
                                             throw e

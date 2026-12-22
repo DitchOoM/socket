@@ -456,7 +456,6 @@ tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/nio/util/NetworkChannelEx
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/nio/util/NetworkChannelExtensions.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/nio/util/SocketChannelExtensions.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/seat/NioSeatChannel.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
-tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/seat/SeatSockets.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/seat/SeatTcpConnection.kt|N|1|(b) super.close() ends the connection on its selector loop; the connection own write policy bounds the drain
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/seat/SeatTcpConnection.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/seat/SeatTcpConnection.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
@@ -476,7 +475,6 @@ tcp/src/commonJvmTest/kotlin/com/ditchoom/tcp/TlsResumptionTests.kt|RT|2|real in
 tcp/src/commonJvmTest/kotlin/com/ditchoom/tcp/WrapJvmExceptionTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 6
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/AcceptedHandOff.kt|N|2|(b) closing a connection nobody received: a close with the connection own policy, no owner waits
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/AcceptedHandOff.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-tcp/src/commonMain/kotlin/com/ditchoom/tcp/AcceptedHandOff.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/AdaptiveReadSize.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/Bind.kt|N|3|(b) server.close() closes the listening socket: local, no peer wait
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/Bind.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
@@ -503,7 +501,6 @@ tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpOwned.kt|Z:nullable|8|burn-down: p
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpReads.kt|Z:nullable|3|burn-down: moved from SocketReads (the unavailable-limit and owner slots), predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpReplyQueue.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TlsConfig.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
-tcp/src/commonMain/kotlin/com/ditchoom/tcp/WithinDeadline.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/AbPlatform.kt|S|2|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/AbortTests.kt|RT|4|real integration or CPU proof: real sockets / OS / foreign peer markers: 5
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/AcceptLogTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 6

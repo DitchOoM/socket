@@ -36,6 +36,7 @@ import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.pipe.PieceInbox
 import com.ditchoom.io.pipe.StreamEnder
 import com.ditchoom.io.pipe.TunnelPipe
+import com.ditchoom.io.within
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -44,7 +45,6 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Put
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
@@ -222,7 +222,7 @@ internal class StreamLane(
         val wait = core.options.readPolicy
         val got =
             if (wait is Deadline.Within) {
-                withTimeoutOrNull(wait.duration) { head.await() } ?: HeadResult.Failed(DeadlinePassed(0))
+                core.clock.within(wait.duration, { HeadResult.Failed(DeadlinePassed(0)) }) { head.await() }
             } else {
                 head.await()
             }

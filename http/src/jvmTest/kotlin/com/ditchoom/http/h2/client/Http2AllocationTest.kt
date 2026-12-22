@@ -14,7 +14,9 @@ import com.ditchoom.http.RequestTarget
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.testshared.AllocationWindows
@@ -30,6 +32,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
+
+/** The fake network on the process's own clock, which is what a user's connection has: no deadline fires here, so no virtual time is needed. */
+private class OnTheProcessClock(
+    private val inner: VirtualTransport,
+) : Transport by inner {
+    override val clock: Clock = TransportConfig.Default.clocks.monotonic
+}
 
 /**
  * What a DATA chunk costs the HTTP/2 client connection's io, on the thread that carries it, once warm, over a scripted server.
@@ -61,7 +70,7 @@ class Http2AllocationTest {
         val connecting = CoroutineScope(Dispatchers.Unconfined).launch { }
         connecting.join()
         val opened = kotlinx.coroutines.CompletableDeferred<Outcome<Http2Connection>>()
-        CoroutineScope(Dispatchers.Unconfined).launch { opened.complete(owner.connectHttp2(net, example, options)) }
+        CoroutineScope(Dispatchers.Unconfined).launch { opened.complete(owner.connectHttp2(OnTheProcessClock(net), example, options)) }
         val link = net.open()
         val peer = Http2Peer(link)
         peer.hello(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to window)
@@ -290,7 +299,9 @@ class Http2AllocationTest {
         val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
         val opened = kotlinx.coroutines.CompletableDeferred<Outcome<Http2Connection>>()
         CoroutineScope(Dispatchers.Unconfined).launch {
-            opened.complete(owner.connectHttp2(net, example, Http2Options.Default.withDispatcher(Dispatchers.Unconfined)))
+            opened.complete(
+                owner.connectHttp2(OnTheProcessClock(net), example, Http2Options.Default.withDispatcher(Dispatchers.Unconfined)),
+            )
         }
         val peer = Http2Peer(net.open())
         peer.hello(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to window)

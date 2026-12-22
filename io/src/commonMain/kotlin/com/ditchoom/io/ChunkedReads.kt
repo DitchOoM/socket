@@ -53,7 +53,7 @@ open class ChunkedReads(
     /** The most bytes held for a block that uses none of them. */
     var mostUnused: ByteCount = DEFAULT_MAX_FRAME_BYTES,
     /** The clock a bounded wait is measured on: the process's monotonic clock unless a simulation drives its own. */
-    private val clock: Clock = MonotonicClock,
+    @property:InternalIoApi val clock: Clock = MonotonicClock,
     /** Where the bytes this link stages, joins and keeps live: the transport's injected factory (`TransportConfig.bufferFactory`). */
     private val memory: BufferFactory = BufferPool.io,
 ) : ScopedReads(),

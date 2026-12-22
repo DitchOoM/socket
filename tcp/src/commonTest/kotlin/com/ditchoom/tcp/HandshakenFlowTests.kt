@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.io.MonotonicClock
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportException
@@ -13,7 +14,9 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
@@ -21,6 +24,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -46,6 +50,7 @@ class HandshakenFlowTests {
                 handshakenFlow<Raw>(
                     maxPending = 8,
                     timeout = 5.seconds,
+                    clock = MonotonicClock,
                     // The accept delivers the connection, then the collection is cancelled before any other coroutine had a turn.
                     acceptEach = { deliver ->
                         deliver(raw)
@@ -81,6 +86,7 @@ class HandshakenFlowTests {
                 handshakenFlow<Int>(
                     maxPending = 8,
                     timeout = 5.seconds,
+                    clock = MonotonicClock,
                     acceptEach = { deliver ->
                         // Three connections finish their handshakes in one step, then the collector is cancelled on the first.
                         repeat(3) { deliver(it) }
@@ -115,6 +121,7 @@ class HandshakenFlowTests {
                 handshakenFlow<Int>(
                     maxPending = 8,
                     timeout = 5.seconds,
+                    clock = MonotonicClock,
                     acceptEach = { deliver ->
                         deliver(1)
                         awaitCancellation()
@@ -138,6 +145,7 @@ class HandshakenFlowTests {
                 handshakenFlow<Int>(
                     maxPending = 8,
                     timeout = 5.seconds,
+                    clock = MonotonicClock,
                     acceptEach = { deliver ->
                         deliver(1)
                         deliver(2)
@@ -162,6 +170,7 @@ class HandshakenFlowTests {
                 handshakenFlow<Int>(
                     maxPending = 8,
                     timeout = 2.seconds,
+                    clock = MonotonicClock,
                     acceptEach = { deliver ->
                         deliver(7)
                         delay(3.seconds)
@@ -185,6 +194,36 @@ class HandshakenFlowTests {
         }
 
     @Test
+    fun aHandshakesTimeoutIsTheClocksNotTheDispatchers() =
+        runTest {
+            val refusals = ArrayList<Int>()
+            val clock = HandClock()
+            val flow =
+                handshakenFlow<Int>(
+                    maxPending = 8,
+                    timeout = 2.seconds,
+                    clock = clock,
+                    acceptEach = { deliver ->
+                        deliver(7)
+                        awaitCancellation()
+                    },
+                    closeRaw = { },
+                    handshake = { awaitCancellation() },
+                    refused = { n, _ -> refusals += n },
+                )
+            val collecting = launch { flow.collect { } }
+            clock.sleeps.receive()
+            // An hour of the dispatcher's time passes and the budget, which is the clock's, has not.
+            advanceTimeBy(1.hours)
+            runCurrent()
+            assertEquals(emptyList(), refusals)
+            clock.advance(2.seconds)
+            runCurrent()
+            assertEquals(listOf(7), refusals)
+            collecting.cancel()
+        }
+
+    @Test
     fun aConnectionPastTheLimitIsClosedUnread() =
         runTest {
             val over = Raw(2)
@@ -193,6 +232,7 @@ class HandshakenFlowTests {
                 handshakenFlow<Raw>(
                     maxPending = 1,
                     timeout = 5.seconds,
+                    clock = MonotonicClock,
                     acceptEach = { deliver ->
                         deliver(Raw(1))
                         deliver(over)
@@ -221,6 +261,7 @@ class HandshakenFlowTests {
                 handshakenFlow<Int>(
                     maxPending = 8,
                     timeout = 5.seconds,
+                    clock = MonotonicClock,
                     acceptEach = { deliver ->
                         deliver(1)
                         awaitCancellation()

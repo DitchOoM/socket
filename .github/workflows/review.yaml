@@ -468,13 +468,20 @@ jobs:
       # native library, an asset) in two aars (and none in two jars) of what is published.
       - name: No resource path shipped by two artifacts
         run: java scripts/ResourceClashCheck.java --repo /tmp/maven-local-merged
+      # Every published AAR carries the one compileSdk an app needs (minCompileSdkOfApps in the root build.gradle.kts): a module that
+      # forgot the shared setting would raise the floor for every app that uses it.
+      - name: Every AAR asks apps for the same compileSdk
+        run: |
+          floor=$(sed -n 's/^val minCompileSdkOfApps = \([0-9][0-9]*\).*/\1/p' build.gradle.kts)
+          java scripts/AarMetadataCheck.java --repo /tmp/maven-local-merged --expect "$floor"
       # The repo's wrapper with -p: the standalone build gets the same Gradle the library build uses,
-      # and its AGP version comes from gradle/libs.versions.toml (see its settings.gradle.kts).
+      # and its AGP version comes from gradle/libs.versions.toml (see its settings.gradle.kts). The app compiles with exactly that
+      # compileSdk, shrinks with R8 and lints.
       - name: Assemble the minSdk 28 consumer app
         run: |
           # Its own build resolves a plugin classpath the main build's warmed cache does not hold, so it fetches
           # from Central: a 429 there is retried (run 44965408142), anything else fails at once.
-          .github/scripts/gradle-retry.sh -p .ci/android-minsdk-consumer assembleDebug \
+          .github/scripts/gradle-retry.sh -p .ci/android-minsdk-consumer assembleDebug assembleRelease lintRelease \
             -PsocketVersion="${RESOLVED_VERSION}" \
             -PmavenRepoPath=/tmp/maven-local-merged \
             --no-daemon

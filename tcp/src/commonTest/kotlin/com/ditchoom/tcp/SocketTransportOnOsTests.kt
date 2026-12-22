@@ -69,11 +69,11 @@ class SocketTransportOnOsTests {
                 async(Dispatchers.Default) {
                     session.runOn(TcpConnection.transport(Dial("127.0.0.1", REFUSED_PORT), clock.config().leaked()))
                 }
-            assertEquals(Nanos(150_000_000L), withTimeout(10.seconds) { clock.sleeps.receive() }, "the first wait is the plan's 150 ms")
+            assertEquals(Nanos(150_000_000L), clock.nextWait(), "the first wait is the plan's 150 ms")
             clock.advance(150.milliseconds)
             assertEquals(
                 Nanos(300_000_000L),
-                withTimeout(10.seconds) { clock.sleeps.receive() },
+                clock.nextWait(),
                 "the second wait is 150 ms after the first",
             )
             clock.advance(150.milliseconds)
@@ -166,7 +166,7 @@ class SocketTransportOnOsTests {
                 ) { session.runOn(TcpConnection.transport(Dial("127.0.0.1", server.port()), clock.config().leaked())) }
             session.send(frames, body("wake"))
             // The flush is not run before the instant it asked for: the pump sleeps on the config's clock, which only the test moves.
-            assertEquals(Nanos(50_000_000L), withTimeout(10.seconds) { clock.sleeps.receive() }, "the machine asked to wake in 50 ms")
+            assertEquals(Nanos(50_000_000L), clock.nextWait(), "the machine asked to wake in 50 ms")
             clock.advance(50.milliseconds)
             while (withTimeout(10.seconds) { frames.events.receive() } != "woke") Unit
             session.close(Duration.ZERO, RawCode(1))
@@ -279,5 +279,17 @@ class SocketTransportOnOsTests {
         b.write(body)
         b.resetForRead()
         return b
+    }
+
+    /** The next instant something waited for, not counting the connect's own budget (the dial arms it on the clock too, and drops it): any instant that far away is it. */
+    private suspend fun HandClock.nextWait(): Nanos {
+        while (true) {
+            val at = withTimeout(10.seconds) { sleeps.receive() }
+            if (at.raw < CONNECT_BUDGET.raw) return at
+        }
+    }
+
+    private companion object {
+        val CONNECT_BUDGET = Nanos(15_000_000_000L)
     }
 }

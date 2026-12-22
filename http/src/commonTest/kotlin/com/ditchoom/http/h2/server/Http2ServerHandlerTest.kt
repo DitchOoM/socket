@@ -24,7 +24,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.coroutines.CoroutineContext
@@ -119,7 +118,8 @@ class Http2ServerHandlerTest {
     @Test
     fun aConnectionWithNoExchangeSaysGoodbyeAfterItsIdleWait() =
         runTest {
-            val net = VirtualTransport(VirtualClock())
+            val clock = VirtualClock()
+            val net = VirtualTransport(clock)
             val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
             val options =
                 Http2ServerOptions.Default
@@ -131,10 +131,10 @@ class Http2ServerHandlerTest {
             peer.hello()
             peer.frames()
             runCurrent()
-            advanceTimeBy(29.seconds)
+            clock.advance(29.seconds.inWholeNanoseconds)
             runCurrent()
             assertTrue(peer.frames().none { it.type == Http2Peer.GOAWAY }, "not yet idle for its whole wait")
-            advanceTimeBy(62.seconds)
+            clock.advance(62.seconds.inWholeNanoseconds)
             runCurrent()
             assertTrue(peer.frames().any { it.type == Http2Peer.GOAWAY }, "the idle connection said goodbye")
         }
