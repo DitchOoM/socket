@@ -12,7 +12,8 @@ import re
 import sys
 
 root = sys.argv[1] if len(sys.argv) > 1 else "."
-SCAN = ["http3", "testsuite", "webtransport-testkit", "webtransport", "quic-quiche/src", ".ci", "docs", "benchmarks", "http-testkit", "http"]
+# .ci is not scanned: the consumer smoke builds against the PUBLISHED artifacts, whose API is still the old one.
+SCAN = ["http3", "testsuite", "webtransport-testkit", "webtransport", "quic-quiche/src", "docs", "benchmarks", "http-testkit", "http"]
 OPENERS = re.compile(r"(onRequest\s*=\s*|Http3RequestHandler\s*=\s*|Http3RequestFilter\s*=\s*|->\s*Responded\s*=\s*)\{")
 
 
@@ -114,7 +115,7 @@ def next_region(text, i):
     return best
 
 
-def convert(text):
+def convert(text, path=""):
     out, i = "", 0
     while True:
         region = next_region(text, i)
@@ -125,6 +126,13 @@ def convert(text):
         out += text[i:start] + convert_handler(text[start:end])
         i = end
     out = out.replace("import com.ditchoom.http.h3.server.Responded\n", "import com.ditchoom.http.Responded\n")
+    if "h3Head(" in out and not path.startswith("http3/"):
+        # Outside :http3 there is no test helper: the head is written out.
+        out = re.sub(r"\bh3Head\(((?:[^(),]|\([^()]*\))+?)(?:, ((?:[^(),]|\([^()]*\))+))?\)",
+                     lambda m: f"ResponseHead({m.group(1)}, HttpVersion.Http3, {m.group(2) or 'Fields.Empty'})", out)
+        for imp in ["com.ditchoom.http.HttpVersion", "com.ditchoom.http.ResponseHead", "com.ditchoom.sansio.Fields"]:
+            if f"import {imp}\n" not in out:
+                out = re.sub(r"^(import [^\n]*\n)", f"import {imp}\n\\1", out, count=1, flags=re.M)
     if "h3Head(" in out:
         pkg = re.search(r"^package ([\w.]+)", out, re.M)
         imp = "com.ditchoom.http.h3.h3Head"
@@ -150,7 +158,7 @@ for top in SCAN:
             s = open(p).read()
             if not re.search(r"onRequest|Http3Request|h3\.server\.Responded|serveHttp3|serverOver|serveRequest", s):
                 continue
-            t = convert(s)
+            t = convert(s, os.path.relpath(p, root))
             if t != s:
                 open(p, "w").write(t)
                 changed += 1

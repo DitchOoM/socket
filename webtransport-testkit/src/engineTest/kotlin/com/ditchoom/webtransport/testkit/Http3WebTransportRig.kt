@@ -1,13 +1,15 @@
 
 package com.ditchoom.webtransport.testkit
 
+import com.ditchoom.sansio.Fields
+import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.HttpVersion
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Status
 import com.ditchoom.http.Url
-import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.http.h3.webtransport.connectWebTransport
@@ -100,7 +102,7 @@ internal class Http3WebTransportRig : WebTransportContractRig {
                             session.awaitEnd()
                         }
                     },
-                    onRequest = { respond(h3Head(Status.NotFound)) },
+                    onRequest = { respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)) },
                 ) {
                     port.complete(this.port.number)
                     stop.await()
@@ -141,7 +143,7 @@ internal class Http3WebTransportRig : WebTransportContractRig {
                     quicOptions = options,
                     webTransport = WebTransportUse.Off,
                     onWebTransport = { fail("a plain HTTP/3 server serves no WebTransport") },
-                    onRequest = { respond(h3Head(Status.NotFound)) },
+                    onRequest = { respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)) },
                 ) {
                     port.complete(this.port.number)
                     stop.await()
