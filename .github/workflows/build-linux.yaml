@@ -1381,6 +1381,28 @@ jobs:
           fi
           exit "$RC"
 
+      # The ES-module and CommonJS check programs the step above built, on the oldest Node the library's ES path supports (20.16: the first
+      # with process.getBuiltinModule in the 20 line) and on the newest. Each run takes seconds; the node package is a download of a few MB.
+      - name: JS check programs on Node 20.16 and the newest Node
+        if: always() && hashFiles('js-check/esm/build/compileSync/js/main/productionExecutable/kotlin/socket-js-check-esm.mjs') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          for version in 20.16.0 latest; do
+            dir="$RUNNER_TEMP/node-$version"
+            mkdir -p "$dir"
+            npm install --prefix "$dir" --no-audit --no-fund "node@$version" >/dev/null
+            NODE_BIN="$(find "$dir/node_modules" -path '*/bin/node' -type f | head -1)"
+            echo "== Node $("$NODE_BIN" --version)"
+            for m in esm cjs; do
+              out="js-check/$m/build/compileSync/js/main/productionExecutable/kotlin"
+              file="$(ls "$out"/socket-js-check-$m.* | grep -E '\.(mjs|js)$' | head -1)"
+              certs="$PWD/js-check/$m/build/check-certs"
+              (cd "$out" && NODE_EXTRA_CA_CERTS="$certs/ca.pem" JS_CHECK_CERT="$certs/leaf.pem" JS_CHECK_KEY="$certs/leaf.key" \
+                timeout 120 "$NODE_BIN" "$(basename "$file")")
+            done
+          done
+
       - name: Runner facts (end)
         if: always()
         continue-on-error: true
