@@ -3,23 +3,23 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.buffer.pool.runCountOf
 import com.ditchoom.http.BodySent
 import com.ditchoom.http.ContentOutlet
+import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.RetryHint
-import com.ditchoom.http.FieldList
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusClass
 import com.ditchoom.http.h1.ReceivedResponse
@@ -523,7 +523,11 @@ internal sealed interface HeadKept {
 }
 
 private fun copied(from: com.ditchoom.sansio.Fields): FieldList {
-    val list = FieldList(com.ditchoom.buffer.BufferFactory.managed())
+    val list =
+        FieldList(
+            com.ditchoom.buffer.BufferFactory
+                .managed(),
+        )
     for (i in 0 until from.size) list.addBinary(from.name(i), from.value(i))
     return list
 }

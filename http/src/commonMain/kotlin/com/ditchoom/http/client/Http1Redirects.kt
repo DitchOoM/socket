@@ -9,6 +9,7 @@ import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Later
+import com.ditchoom.http.valueText
 import com.ditchoom.http.RedirectContent
 import com.ditchoom.http.RedirectHop
 import com.ditchoom.http.RedirectReply
@@ -73,16 +74,32 @@ internal class Http1RedirectHop(
                 HeadKept.None -> FieldList(BufferFactory.managed())
             }
         return headed.outcome.fold(
-            ok = { body -> Outcome.ok(Http1Reply(ResponseHead(Status(headed.code), HttpVersion.Http11, fields), Http1Content.Whole(body as ReadBuffer), fields)) },
+            ok = { body ->
+                Outcome.ok(
+                    Http1Reply(
+                        ResponseHead(Status(headed.code), HttpVersion.Http11, fields),
+                        Http1Content.Whole(body as ReadBuffer),
+                        fields,
+                    ),
+                )
+            },
             no = { failure ->
                 when (failure) {
                     is Refused ->
                         Outcome.ok(
-                            Http1Reply(ResponseHead(failure.status, HttpVersion.Http11, fields), Http1Content.Kept(failure.evidence.copy()), fields),
+                            Http1Reply(
+                                ResponseHead(failure.status, HttpVersion.Http11, fields),
+                                Http1Content.Kept(failure.evidence.copy()),
+                                fields,
+                            ),
                         )
                     is Later ->
                         Outcome.ok(
-                            Http1Reply(ResponseHead(failure.status, HttpVersion.Http11, fields), Http1Content.Kept(failure.evidence.copy()), fields),
+                            Http1Reply(
+                                ResponseHead(failure.status, HttpVersion.Http11, fields),
+                                Http1Content.Kept(failure.evidence.copy()),
+                                fields,
+                            ),
                         )
                     else -> {
                         fields.release()

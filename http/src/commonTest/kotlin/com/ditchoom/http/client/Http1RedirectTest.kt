@@ -14,6 +14,7 @@ import com.ditchoom.http.RedirectReply
 import com.ditchoom.http.RedirectRequest
 import com.ditchoom.http.Redirects
 import com.ditchoom.http.Url
+import com.ditchoom.http.valueText
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.FieldName
 import kotlinx.coroutines.async
@@ -76,7 +77,7 @@ class Http1RedirectTest {
     fun aPost307KeepsItsContentAndSendsItAgain() =
         runTest {
             val o = Origin()
-            val content = "payload".encodeToByteArray().toReadBuffer()
+            val content = "payload".toReadBuffer()
             val call =
                 async {
                     follower(o).send(
