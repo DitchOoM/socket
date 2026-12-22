@@ -290,7 +290,6 @@ quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreObservatio
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CorePinnedRadioDeadlineTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreQlogBudgetDoorTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 4
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreQlogTests.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,latch.await
-quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreRouteAnswerTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreServerTraceFactoryOffLoopTests.kt|RT|2|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,delay,Dispatchers.IO/Default,latch.await
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreSetupLaneTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 4
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreStallEvidenceTests.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,delay,Dispatchers.IO/Default

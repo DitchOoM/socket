@@ -22,6 +22,8 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.UdpSocket
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -58,6 +60,47 @@ class RouteAnswersTests {
             answers.routeFor(PEER, route, RouteAsk(monitor, probe))
             answers.routeFor(PEER, route, RouteAsk(monitor, probe))
             assertEquals(2, probes)
+        }
+
+    /** One connect at each place around a probe, the order forced, and how many probes were made once it had its answer. */
+    @Test
+    fun theProbesMadeForAConnectAtEachPlaceAroundAnother() =
+        recordedBlocking<Unit> {
+            val answers = RouteAnswers(kept = 1)
+            val route = route()
+            val running = CompletableDeferred<Unit>()
+            val mayAnswer = CompletableDeferred<Unit>()
+            val held: suspend (UdpSocketChannelFactory) -> RouteSource = {
+                probes++
+                if (running.complete(Unit)) mayAnswer.await()
+                RouteSource.Resolved(LOOPBACK)
+            }
+
+            suspend fun probesAfter(
+                ask: RouteAsk,
+                peer: PathKey = PEER,
+            ): Int {
+                answers.routeFor(peer, route, ask)
+                return probes
+            }
+            val first = RouteAsk(monitor, held)
+            val askedBefore = RouteAsk(monitor, held)
+            val probing = async { answers.routeFor(PEER, route, first) }
+            running.await()
+            val askedDuring = RouteAsk(monitor, held)
+            mayAnswer.complete(Unit)
+            probing.await()
+            val askedAfter = RouteAsk(monitor, held)
+            assertEquals(1, probes, "the first connect's own")
+            assertEquals(1, probesAfter(askedBefore), "asked before the probe began: shares it")
+            assertEquals(2, probesAfter(askedDuring), "asked while the probe ran: its own")
+            assertEquals(2, probesAfter(askedAfter), "asked after that answer, before the second probe began: shares the second")
+            assertEquals(3, probesAfter(RouteAsk(monitor, held)), "asked after every probe: its own")
+            // Nothing expires by time: an answer goes when newer peers push it out.
+            val pushedOut = RouteAsk(monitor, held)
+            assertEquals(4, probesAfter(RouteAsk(monitor, held)))
+            assertEquals(5, probesAfter(RouteAsk(monitor, held), PEER.copy(port = PEER.port + 1)))
+            assertEquals(6, probesAfter(pushedOut), "asked before the fourth probe began, whose answer another peer's pushed out: its own")
         }
 
     @Test
