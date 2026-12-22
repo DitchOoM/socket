@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(com.ditchoom.http.client.HttpBindingApi::class, com.ditchoom.transport.InternalSocketApi::class)
 
 package com.ditchoom.http.testkit
@@ -8,7 +9,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.http
 import com.ditchoom.sansio.RunsWhere
 import com.ditchoom.sansio.testkit.recordingOf
