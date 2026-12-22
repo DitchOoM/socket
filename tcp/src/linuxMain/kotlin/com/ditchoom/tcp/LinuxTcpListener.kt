@@ -53,7 +53,6 @@ import platform.posix.EPERM
 import platform.posix.EPROTO
 import platform.posix.EWOULDBLOCK
 import platform.posix.SOCK_STREAM
-import platform.posix.SOMAXCONN
 import platform.posix.close
 import platform.posix.if_nametoindex
 import platform.posix.listen
@@ -111,11 +110,7 @@ class LinuxTcpListener internal constructor(
                 // With its zone: a link-local address is one interface's.
                 is BindAddress.At -> wanted.address.toString()
             }
-        val queued =
-            when (backlog) {
-                Backlog.OsDefault -> 0
-                is Backlog.AtMost -> backlog.connections
-            }
+        val queued = backlog.asked()
         bindTo(effectivePort, address, queued)
         // A bind that fails after the descriptor was adopted (the TLS identity cannot be used) is not bound: the listener goes with it,
         // or it would stay open and counted with nothing left that could close it. Cancellation included.
@@ -328,8 +323,7 @@ class LinuxTcpListener internal constructor(
                 boundPort = getLocalPort(serverFd)
 
                 // Listen
-                val effectiveBacklog = if (backlog <= 0) SOMAXCONN else backlog
-                val listenResult = listen(serverFd, effectiveBacklog)
+                val listenResult = listen(serverFd, backlog)
                 checkSocketResult(listenResult, "listen", binding)
 
                 listening.value = 1

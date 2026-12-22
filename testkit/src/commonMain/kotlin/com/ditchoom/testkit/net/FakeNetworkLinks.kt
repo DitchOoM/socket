@@ -24,6 +24,7 @@ import com.ditchoom.tcp.TcpClientConnection
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpException
 import com.ditchoom.tcp.TcpFailure
+import com.ditchoom.tcp.asked
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.testkit.fault.ImpairmentEngine
 import com.ditchoom.testkit.fault.UnitDecision
@@ -36,6 +37,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicReference
@@ -301,6 +303,8 @@ internal class NetSocket private constructor(
 
 internal class Listener(
     val accepted: Channel<TcpConnection>,
+    /** The places of the connections that wait in [accepted]. */
+    val queue: AcceptQueue,
     /** What the server that bound runs with: each connection it accepts is made over it, with a memory seat of its own when its memory is observed. */
     val serving: TransportConfig,
 )
@@ -324,7 +328,7 @@ internal class NetServer(
                 LocalPort.Ephemeral -> net.ephemeralPort()
                 is LocalPort.At -> wanted.port.number
             }
-        val made = Listener(Channel(Channel.UNLIMITED), config)
+        val made = Listener(Channel(Channel.UNLIMITED), AcceptQueue(net.system, backlog.asked()), config)
         if (!net.bound(here, chosen, made)) {
             throw TransportException(
                 TransportFailure.Connect.Unclassified(Dialed.Target(DialTo.loopback(Port(chosen))), PlatformDetail.Text("address in use")),
@@ -333,7 +337,7 @@ internal class NetServer(
         listener = made
         this.host = here
         this.at = chosen
-        return made.accepted.receiveAsFlow()
+        return made.accepted.receiveAsFlow().onEach { made.queue.left() }
     }
 
     override fun isListening(): Boolean = listener != null
@@ -344,6 +348,7 @@ internal class NetServer(
         val made = listener ?: return
         listener = null
         net.unbound(host, at)
+        made.queue.close()
         made.accepted.close()
     }
 }

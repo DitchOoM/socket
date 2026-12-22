@@ -13,6 +13,7 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.testkit.edge.HostSystem
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.MonitorMechanism
@@ -100,11 +101,16 @@ import com.ditchoom.address.Dial as DialTo
  * `resetAfter` resets the link. The network's state is the [monitor]'s, and its moves are the calls [offline],
  * [online], [changeNetwork], [partition] and [heal]. Dialing faults are [refuse], [noAnswer], [unknown], [untrusted].
  *
+ * Where systems differ, the hosts do as [system] does: `FakeNetwork(this, HostSystem.Windows)` runs a test under what is known of Windows
+ * ([NetworkEdge]).
+ *
  * TLS is not simulated: a config's TLS settings are accepted and the bytes are plaintext. Datagram sockets, for QUIC
  * and UDP, cross the same path ([udp]).
  */
 class FakeNetwork(
     private val test: TestScope,
+    /** The system whose behaviour the hosts have where systems differ ([NetworkEdge]). */
+    val system: HostSystem = HostSystem.Linux,
 ) : SocketNetwork {
     internal val scope: CoroutineScope =
         CoroutineScope(test.backgroundScope.coroutineContext + SupervisorJob(test.backgroundScope.coroutineContext[Job]))
@@ -362,6 +368,11 @@ class FakeNetwork(
                     TlsFault.CertificateInvalid(PlatformDetail.Text("The certificate of $host is not trusted.")),
                     null,
                 )
+            }
+            when (listener.queue.place()) {
+                Place.Taken -> Unit
+                Place.Resets -> throw TransportException(TransportFailure.Closed.ConnectionReset())
+                Place.Refuses -> throw TransportException(TransportFailure.Connect.Refused(dialed))
             }
             val server = NetSocket(TcpConfig.server(listener.serving).forAccepted().transport, this@FakeNetwork)
             val link = Link(this@FakeNetwork, client, server, from, host)

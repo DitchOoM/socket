@@ -30,3 +30,16 @@ interface PlatformTcpListener {
 
     companion object
 }
+
+/**
+ * The queue a listener asks its system for. Without a number it is the largest there is, which the system cuts to its own (Linux somaxconn, macOS
+ * 128, Windows 200): past the queue macOS resets a client and Windows refuses it, so a short one costs a burst of clients their connections.
+ */
+@InternalSocketApi
+fun Backlog.asked(): Int =
+    when (this) {
+        Backlog.OsDefault -> LARGEST_BACKLOG
+        is Backlog.AtMost -> connections
+    }
+
+private const val LARGEST_BACKLOG = 65535
