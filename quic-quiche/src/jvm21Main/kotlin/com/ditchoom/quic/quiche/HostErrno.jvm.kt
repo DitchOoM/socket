@@ -5,6 +5,7 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.JdkErrnoTable
+import com.ditchoom.io.PreparedErrnoTable
 import com.ditchoom.io.WindowsErrnoTable
 import java.lang.foreign.Arena
 import java.lang.foreign.FunctionDescriptor
@@ -14,8 +15,11 @@ import java.lang.foreign.SymbolLookup
 import java.lang.foreign.ValueLayout
 import java.nio.charset.Charset
 
-/** This process's [JdkErrnoTable], built once on first use: not on a hot path. */
-private val hostTable: JdkErrnoTable by lazy { buildHostErrnoTable() }
+/**
+ * This process's [JdkErrnoTable]. Finding libc's symbol loads a library of the JDK's, which a process with no descriptor left cannot
+ * do, so the table is built by [prepareHostErrnoTable] before a socket is opened and only read where a failure is mapped.
+ */
+private val hostTable = PreparedErrnoTable(build = ::buildHostErrnoTable)
 
 /**
  * JDK 21+ shadow of the base `hostErrnoTable`: on Linux, libc's own `strerror_r` for each errno of [JdkErrnoTable.LINUX_ERRNOS],
@@ -24,7 +28,9 @@ private val hostTable: JdkErrnoTable by lazy { buildHostErrnoTable() }
  * [WindowsErrnoTable] (the call `:tcp-natives` makes too; tried on an English Windows only). Darwin's libc is not localized, so it is
  * [JdkErrnoTable.NotLocalized].
  */
-internal fun hostErrnoTable(): JdkErrnoTable = hostTable
+internal fun hostErrnoTable(): JdkErrnoTable = hostTable.current
+
+internal fun prepareHostErrnoTable() = hostTable.prepare()
 
 private fun buildHostErrnoTable(): JdkErrnoTable {
     val os = System.getProperty("os.name").orEmpty()

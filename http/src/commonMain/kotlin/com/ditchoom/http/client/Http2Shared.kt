@@ -62,6 +62,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -90,6 +91,7 @@ internal class Http2Shared(
     private val asks = Channel<Ask>(Channel.UNLIMITED)
     private val up = CompletableDeferred<Outcome<Unit>>()
     private val pump = AtomicReference<Job>(Job().also { it.complete() })
+    private val machined = AtomicReference<Machined>(Machined.Never)
 
     // Lane only: the calls waiting for a stream, oldest first, and the requests whose head never left when the link ended.
     private val waiting = ArrayDeque<Call>()
@@ -115,12 +117,27 @@ internal class Http2Shared(
 
     override val standing: ConnectionStanding get() = now.load()
 
-    /** Runs the connection in [scope] until its link ends; answers once the link is up, or why it never was. */
+    /**
+     * Runs the connection in [scope] until its link ends; answers once the link is up, or why it never was.
+     *
+     * Its pump always runs, also when it was cancelled before it started: it is what gives back what the connection holds. A transport
+     * whose link is up already comes with [drop], which closes that link when no run took it (the session ended before its first run),
+     * for a cancelled pump as well.
+     */
     suspend fun open(
         scope: CoroutineScope,
         dispatcher: CoroutineDispatcher,
+        drop: suspend () -> Unit,
     ): Outcome<Unit> {
-        pump.store(scope.launch(pumpOf(dispatcher)) { run() })
+        pump.store(
+            scope.launch(pumpOf(dispatcher), CoroutineStart.ATOMIC) {
+                try {
+                    run()
+                } finally {
+                    drop()
+                }
+            },
+        )
         return up.await()
     }
 
@@ -133,6 +150,8 @@ internal class Http2Shared(
         } catch (t: Throwable) {
             end = End.Threw(t)
         } finally {
+            // A link that reached the machine ended it, and the machine gave its memory back then. No link did: it is given back here.
+            if (machined.load() === Machined.Never) client.onEnd(end, transport.clock.now())
             now.store(ConnectionStanding.Ended(end))
             up.complete(Outcome.failed(end))
             asks.close()
@@ -216,7 +235,17 @@ internal class Http2Shared(
         override fun machine(
             session: Session,
             link: LinkAttempt,
-        ): Machine = Lane(protocol.machine(session, link))
+        ): Machine {
+            machined.store(Machined.Once)
+            return Lane(protocol.machine(session, link))
+        }
+    }
+
+    /** Whether a link ever reached the connection's machine, which is made with its memory and gives it back at a link's end. */
+    private sealed interface Machined {
+        object Never : Machined
+
+        object Once : Machined
     }
 
     private inner class Lane(

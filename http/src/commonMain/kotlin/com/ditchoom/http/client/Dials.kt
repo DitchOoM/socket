@@ -38,11 +38,16 @@ internal sealed interface Learns {
     ) : Learns
 }
 
-/** What a dial whose server picks the version came to. */
+/**
+ * What a dial whose server picks the version came to. A link that is up is its dial's until a session's run takes it: `drop` closes it
+ * when none did (no session is to run on it, or the one that was to ended before its first run), also for a caller that was cancelled,
+ * and does nothing once one did.
+ */
 internal sealed interface Picked {
     /** The link is up and speaks HTTP/2: [transport]'s first run is on it. */
     class Http2(
         val transport: Transport,
+        val drop: suspend () -> Unit,
     ) : Picked
 
     /** The link is up and speaks HTTP/1.1: the server picked it, or picked nothing. */
@@ -196,7 +201,7 @@ internal class SocketDials(
                 if (agreed(it) ==
                     Http2Alpn
                 ) {
-                    Picked.Http2(it.transport)
+                    Picked.Http2(it.transport, it::drop)
                 } else {
                     Picked.Http11(it.transportHolding(held), it::drop)
                 }

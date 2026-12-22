@@ -8,6 +8,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.JdkErrnoTable
+import com.ditchoom.io.PreparedErrnoTable
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.QnetLoadRefusal
 import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
@@ -26,13 +27,20 @@ internal object UdpErrnos {
 }
 
 /**
- * This process's [JdkErrnoTable] for the send errnos, built once on first use from `qn_strerror` (qnet's own libc call, so `:udp`
- * does not lean on another transport's natives). Linux only: Darwin's and bionic's libc texts are English, and Windows words its
+ * This process's [JdkErrnoTable] for the send errnos, built from `qn_strerror` (qnet's own libc call, so `:udp` does not lean on
+ * another transport's natives). Building it may load qnet (a temporary file), so [prepare] builds it where a socket is opened and
+ * [current], which a failure's mapping reads, never does: the process may have no descriptor left by then. Linux only: Darwin's and bionic's libc texts are English, and Windows words its
  * errors its own way, so those hosts are [JdkErrnoTable.NotLocalized] and the English words are read there. A Linux JVM whose qnet
  * did not load is [JdkErrnoTable.Unavailable], which names why.
  */
 internal object HostErrnoTable {
-    val current: JdkErrnoTable by lazy { build() }
+    private val table = PreparedErrnoTable(build = ::build)
+
+    /** The table as it is now; [JdkErrnoTable.Unavailable] until [prepare] built it. Opens nothing. */
+    val current: JdkErrnoTable get() = table.current
+
+    /** Before a socket is opened: builds the table once per process; a build that failed for a passing reason is made again. */
+    fun prepare() = table.prepare()
 
     private fun build(): JdkErrnoTable {
         if (System.getProperty("os.name") != "Linux") return JdkErrnoTable.NotLocalized

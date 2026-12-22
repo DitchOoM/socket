@@ -1,6 +1,7 @@
 package com.ditchoom.tcp.internal.nio.util
 
 import com.ditchoom.tcp.WhileDialing
+import com.ditchoom.tcp.prepareFailureMapping
 import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.SocketOperation
 import java.net.SocketAddress
@@ -11,6 +12,8 @@ import kotlin.coroutines.suspendCoroutine
 
 internal suspend fun openSocketChannel(remote: SocketAddress? = null) =
     suspendCoroutine<SocketChannel> {
+        // Before the open: its refusal may be a full descriptor table, and mapping that must load nothing.
+        prepareFailureMapping()
         try {
             it.resume(
                 if (remote == null) {

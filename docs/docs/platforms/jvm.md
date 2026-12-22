@@ -21,6 +21,8 @@ An accept the system refuses for a shortage (no descriptor, no memory, no buffer
 - Linux and Android leave it in the listener's queue. It is accepted once the shortage has passed; its client waited.
 - macOS takes it off the queue and closes it. Its client sees a connection that opened and ended at once, and has to connect again; the listener serves the clients that come after.
 
+What reads such a failure is made ready before it can happen. On a Linux JVM the errno behind a JDK exception is read from the process's own libc texts, which needs the `tcp-natives` library (TCP), `udp-natives` (UDP) or a libc call (QUIC on JDK 21 and newer). That table is built when a socket or listener is opened, once per process and only while the process has descriptors to spare for it; mapping a failure reads it and opens nothing. Without a table the failure is read from the JDK's English words, as on macOS and Windows, and the table is built when a later socket is opened. Whatever ends a listener's accepting is told to the observer (`AcceptFailed`) before the flow fails with it.
+
 ## TLS
 
 TLS is implemented using Java's `SSLEngine`, which wraps the underlying NIO socket channels. `JvmTlsHandler` drives the TLS handshake and encrypt/decrypt pipeline.

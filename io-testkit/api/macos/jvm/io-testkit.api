@@ -43,6 +43,7 @@ public final class com/ditchoom/io/testkit/FakeFileSystem : com/ditchoom/file/Fi
 	public fun move-GPEkSv0 (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun openAppend-OE-M3js (Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun openRead-LgQ-22I (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun openReplacement-GPEkSv0 (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun openWrite-OE-M3js (Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun put (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun put (Ljava/lang/String;Ljava/lang/String;)V

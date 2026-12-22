@@ -15,3 +15,5 @@ internal actual fun platformRefusesOpen(thrown: Throwable): Boolean = thrown is 
  * English words only where there is no table (Darwin, Windows, Android, or a Linux JVM whose natives did not load).
  */
 internal actual fun platformDescriptorsOf(thrown: Throwable): DescriptorErrno = descriptorErrnoOf(thrown, hostErrnoTable())
+
+internal actual fun prepareOpenRefusals() = prepareHostErrnoTable()

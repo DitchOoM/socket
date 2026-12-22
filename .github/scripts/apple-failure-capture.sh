@@ -9,6 +9,8 @@
 #                                               mode, the timeline recorder
 #   rearm   <dir> <budget-minutes> <kill:0|1>   a later test step of the same job: its own watchdog, counted from now. The
 #                                               marker, the ring and the earlier watchdog's stacks (kept as hang-earlier) stay.
+#                                               start and rearm take [quiet-minutes] [log] at the end: the watchdog then waits
+#                                               for that long without output in the log instead of for the budget
 #   collect <dir> <out-dir> [simulator-udid]     gather everything since the marker
 #   watch   <dir> <budget-minutes> <kill:0|1>   (internal) the detached watchdog
 #   ring    <dir> <mode>                         (internal) the detached timeline recorder
@@ -195,8 +197,69 @@ dump_stacks() { # <outdir>
   echo "$n"
 }
 
-watch() { # <dir> <budget-minutes> <kill>
+# Seconds since anything happened in a test step, for the silence watchdog: since the step's log last grew, or since a test process was first
+# seen if that is later (a process that just started has not been silent). Prints nothing while no test process runs, or while the log does not
+# exist: a step whose output is not in the named file must never be stopped for being silent.
+silent_for() { # <log> <file holding when a test process was first seen>
+  local log="$1" seen="$2" now last alive
+  if ! pgrep -x "$NATIVE_NAME" >/dev/null 2>&1 && ! pgrep -f "$JVM_PATTERN" >/dev/null 2>&1; then rm -f "$seen"; return; fi
+  now=$(date +%s)
+  [ -s "$seen" ] || echo "$now" >"$seen"
+  [ -e "$log" ] || return
+  # GNU's form first: `stat -f` means something else there and succeeds.
+  last=$(stat -c %Y "$log" 2>/dev/null || stat -f %m "$log" 2>/dev/null) || return
+  alive=$(cat "$seen")
+  [ "$alive" -gt "$last" ] && last=$alive
+  echo $((now - last))
+}
+
+# Waits for `quiet` minutes without output while a test process runs, however long the step has been going, then takes the stacks and (kill=1)
+# stops the test processes. A clock stopped a macOS step whose tests were passing (job 158031824246: 20 minutes, the run before needed 19.5).
+# The step's and the job's own timeouts stay the limit for a run that is alive.
+watch_silence() { # <dir> <kill> <quiet-minutes> <log>
+  local dir="$1" kill="$2" quiet="$3" log="$4" limit silent stopped stop pid
+  limit=$((quiet * ${CAPTURE_MINUTE_SECONDS:-60}))
+  while :; do
+    while :; do
+      sleep "${CAPTURE_QUIET_POLL:-10}"
+      { [ -e "$dir/stop" ] || [ ! -d "$dir" ]; } && exit 0
+      silent=$(silent_for "$log" "$dir/alive-since")
+      [ -n "$silent" ] && [ "$silent" -ge "$limit" ] && break
+    done
+    echo "$(date -u) no output for ${silent} s with test processes alive; dumping stacks" >"$dir/watchdog.log"
+    stopped=""
+    for pid in $(pgrep -x "$NATIVE_NAME" 2>/dev/null); do stopped="$stopped$(ps -o args= -p "$pid" 2>/dev/null | cut -d' ' -f1) (pid $pid), "; done
+    for pid in $(pgrep -f "$JVM_PATTERN" 2>/dev/null); do stopped="${stopped}Gradle test worker (pid $pid), "; done
+    dump_stacks "$dir/hang" >>"$dir/watchdog.log" 2>&1
+    # Taking the stacks can last minutes: a step that went on meanwhile was slow and not stuck, and is left alone.
+    stop=$kill
+    if [ "$kill" = "1" ]; then
+      silent=$(silent_for "$log" "$dir/alive-since")
+      if [ -z "$silent" ] || [ "$silent" -lt "$limit" ]; then
+        echo "$(date -u) the step went on while its stacks were taken: nothing stopped" >>"$dir/watchdog.log"
+        stop=0
+      fi
+    fi
+    echo "kill=$stop budget=$quiet" >"$dir/watchdog-fired"
+    printf '%s\n%s\n%s\n' "${silent:-0}" "$limit" "${stopped%, }" >"$dir/watchdog-quiet"
+    grep -a . "$log" 2>/dev/null | tail -1 | cut -c1-200 >"$dir/watchdog-last-line"
+    if [ "$stop" = "1" ]; then stop_tests "$dir"; return 0; fi
+    [ "$kill" = "1" ] || return 0
+  done
+}
+
+stop_tests() { # <dir>
+  local pattern
+  # Only this job's own test processes: the K/N binary by exact name, then the Gradle worker and daemon by command line (KILL_PATTERNS; the
+  # daemon too, or `--continue` would start the next module's tests with this watchdog already spent).
+  pkill -x "$NATIVE_NAME" 2>/dev/null
+  for pattern in $KILL_PATTERNS; do pkill -f "$pattern" 2>/dev/null; done
+  echo "$(date -u) killed the test processes" >>"$1/watchdog.log"
+}
+
+watch() { # <dir> <budget-minutes> <kill> [quiet-minutes] [log]
   local dir="$1" budget="$2" kill="$3" start deadline
+  if [ "${4:-0}" -gt 0 ] 2>/dev/null; then watch_silence "$dir" "$kill" "$4" "${5:?log}"; return; fi
   start=$(cat "$dir/start.epoch")
   deadline=$((start + budget * ${CAPTURE_MINUTE_SECONDS:-60}))
   while [ "$(date +%s)" -lt "$deadline" ]; do
@@ -215,12 +278,7 @@ watch() { # <dir> <budget-minutes> <kill>
   if [ "$kill" = "1" ]; then
     # Now that the stacks exist, end the step so the job keeps time to run the capture and upload
     # steps. A job-level timeout would cancel it with neither.
-    # Only this job's own test processes: the K/N binary by exact name, then the Gradle worker and
-    # daemon by command line (KILL_PATTERNS; the daemon too, or `--continue` would start the next
-    # module's tests with the budget already spent).
-    pkill -x "$NATIVE_NAME" 2>/dev/null
-    for pattern in $KILL_PATTERNS; do pkill -f "$pattern" 2>/dev/null; done
-    echo "$(date -u) killed the test processes" >>"$dir/watchdog.log"
+    stop_tests "$dir"
   fi
 }
 
@@ -449,15 +507,15 @@ TXT
   echo "ring: $kept file(s), $total bytes compressed, $cut dropped"
 }
 
-start() { # <dir> <budget-minutes> <kill> [ring-mode]
-  local dir="$1" budget="$2" kill="$3" ringmode="${4:-none}"
+start() { # <dir> <budget-minutes> <kill> [ring-mode] [quiet-minutes] [log]
+  local dir="$1" budget="$2" kill="$3" ringmode="${4:-none}" quiet="${5:-0}" log="${6:-}"
   rm -rf "$dir"
   mkdir -p "$dir"
   date +%s >"$dir/start.epoch"
   touch "$dir/marker"
-  if [ "$budget" -gt 0 ] 2>/dev/null; then
+  if [ "$budget" -gt 0 ] 2>/dev/null || [ "$quiet" -gt 0 ] 2>/dev/null; then
     # Detached with every stdio closed so the step returns; the runner reaps it at job end.
-    nohup "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")" watch "$dir" "$budget" "$kill" </dev/null >/dev/null 2>&1 &
+    nohup "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")" watch "$dir" "$budget" "$kill" "$quiet" "$log" </dev/null >/dev/null 2>&1 &
     echo $! >"$dir/watchdog.pid"
     disown 2>/dev/null || true
   fi
@@ -469,15 +527,15 @@ start() { # <dir> <budget-minutes> <kill> [ring-mode]
     none) ;;
     *) echo "unknown ring mode '$ringmode' (none|sample|xctrace): no ring" ;;
   esac
-  echo "capture marker set at $(date -u) (hang watchdog: ${budget} min, kill=${kill}, timeline ring: ${ringmode})"
+  echo "capture marker set at $(date -u) (hang watchdog: $([ "$quiet" -gt 0 ] 2>/dev/null && echo "after ${quiet} min without output in $log" || echo "${budget} min"), kill=${kill}, timeline ring: ${ringmode})"
 }
 
 # A watchdog counts from the marker, which a job sets before its FIRST test step: a later step of the same job would meet a
 # watchdog that already fired (or spent most of its budget) in the step before it, and its own timeout would then kill it with
 # no stacks taken before the kill. `rearm` gives the later step a watchdog of its own: the earlier one is stopped by the pid
 # `start` kept, its stacks (if it fired) move to hang-earlier, and a new one counts from now. The marker and the ring are untouched.
-rearm() { # <dir> <budget-minutes> <kill>
-  local dir="$1" budget="$2" kill="$3" old
+rearm() { # <dir> <budget-minutes> <kill> [quiet-minutes] [log]
+  local dir="$1" budget="$2" kill="$3" quiet="${4:-0}" log="${5:-}" old
   if [ ! -d "$dir" ]; then
     echo "no capture was started at $dir: nothing to re-arm"
     return 0
@@ -493,14 +551,14 @@ rearm() { # <dir> <budget-minutes> <kill>
   fi
   [ -f "$dir/watchdog.log" ] && mv "$dir/watchdog.log" "$dir/watchdog-earlier.log"
   # The verdict collect words is the new watchdog's: the old one's firing must not stand for it.
-  rm -f "$dir/watchdog-fired"
+  rm -f "$dir/watchdog-fired" "$dir/watchdog-quiet" "$dir/watchdog-last-line" "$dir/alive-since"
   date +%s >"$dir/start.epoch"
-  if [ "$budget" -gt 0 ] 2>/dev/null; then
-    nohup "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")" watch "$dir" "$budget" "$kill" </dev/null >/dev/null 2>&1 &
+  if [ "$budget" -gt 0 ] 2>/dev/null || [ "$quiet" -gt 0 ] 2>/dev/null; then
+    nohup "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")" watch "$dir" "$budget" "$kill" "$quiet" "$log" </dev/null >/dev/null 2>&1 &
     echo $! >"$dir/watchdog.pid"
     disown 2>/dev/null || true
   fi
-  echo "hang watchdog re-armed at $(date -u): ${budget} min from now, kill=${kill}"
+  echo "hang watchdog re-armed at $(date -u): $([ "$quiet" -gt 0 ] 2>/dev/null && echo "after ${quiet} min without output in $log" || echo "${budget} min from now"), kill=${kill}"
 }
 
 # ── collect ──────────────────────────────────────────────────────────────────────────────────────
@@ -530,6 +588,17 @@ budget_message() { # <hang dir> <capture dir>
   fired="$(cat "$dir/watchdog-fired" 2>/dev/null)"
   kill="${fired#kill=}"; kill="${kill%% *}"
   budget="${fired#* budget=}"
+  if [ -s "$dir/watchdog-quiet" ]; then
+    local silent limit stopped lastline
+    { read -r silent; read -r limit; read -r stopped; } <"$dir/watchdog-quiet"
+    lastline="$(cat "$dir/watchdog-last-line" 2>/dev/null)"
+    if [ "$kill" = "1" ]; then
+      echo "::error title=Stopped by our hang watchdog::apple-failure-capture.sh stopped ${stopped}: the step had printed nothing for ${silent} s (the limit is ${limit} s); its last line: ${lastline}. The stacks are in $hang (sample-*.txt, jvm-threads-*.txt)"
+    else
+      echo "::warning title=Quiet for a while (nothing was stopped)::the step printed nothing for ${limit} s and then went on, or this lane's watchdog stops nothing; its last line then: ${lastline}. The stacks are in $hang (sample-*.txt, jvm-threads-*.txt)"
+    fi
+    return
+  fi
   # A job may have several test steps, each with a progress log of its own (gradle-test-step.log, gradle-root-test-step.log): the newest is the
   # one that was running. The first step's log called a step silent for 808 s that had just finished a test (run 51134408944, macOS FFM).
   log="${TEST_PROGRESS_LOG:-$(ls -t "$(dirname "$dir")"/gradle*test-step.log 2>/dev/null | head -1)}"
@@ -735,10 +804,10 @@ collect() { # <dir> <out> [udid]
 }
 
 case "${1:-}" in
-  start) start "${2:?dir}" "${3:-0}" "${4:-0}" "${5:-none}" ;;
-  rearm) rearm "${2:?dir}" "${3:?budget}" "${4:-0}" ;;
+  start) start "${2:?dir}" "${3:-0}" "${4:-0}" "${5:-none}" "${6:-0}" "${7:-}" ;;
+  rearm) rearm "${2:?dir}" "${3:?budget}" "${4:-0}" "${5:-0}" "${6:-}" ;;
   ring) ring "${2:?dir}" "${3:?mode}" ;;
-  watch) watch "${2:?dir}" "${3:?budget}" "${4:-0}" ;;
+  watch) watch "${2:?dir}" "${3:?budget}" "${4:-0}" "${5:-0}" "${6:-}" ;;
   collect) collect "${2:?dir}" "${3:?out}" "${4:-}" ;;
   summarize-ips) summarize_ips "${2:?file}" ;;
   *) echo "usage: $0 start|rearm|collect|watch|summarize-ips ..." >&2; exit 2 ;;

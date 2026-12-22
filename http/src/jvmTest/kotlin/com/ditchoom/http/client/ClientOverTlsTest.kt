@@ -26,22 +26,34 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.TlsServerConfig
 import com.ditchoom.tcp.bindTcp
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.TlsIdentity
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.io.File
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.minutes
 
 /** The public client over real TLS on loopback: the server picks the version in the handshake, and the client speaks it. */
 class ClientOverTlsTest {
@@ -101,6 +113,132 @@ class ClientOverTlsTest {
                 }
             }
         }
+
+    /**
+     * The server picks HTTP/1.1 for a call that takes HTTP/2 only, so the call is refused and the link, which is up, becomes the pool's.
+     * The client is shut down before that connection's pump first runs: its session ends without ever running on the link. The link is
+     * closed all the same, which the server sees as the end of its reads.
+     */
+    @Test
+    fun aLinkThePoolTookIsClosedWhenTheClientEndsBeforeItsPumpFirstRuns() =
+        runBlocking {
+            val pumps = HeldPumps()
+            val accepted = AtomicInteger()
+            val peerEnded = CompletableDeferred<Unit>()
+            connectionScope(config) {
+                val owner = this
+                coroutineScope {
+                    val listener = owner.listening(listOf(ApplicationProtocol("http/1.1")))
+                    val serving =
+                        launch {
+                            listener.serve {
+                                accepted.incrementAndGet()
+                                readEach { skip() }.also { peerEnded.complete(Unit) }.let { }
+                            }
+                        }
+                    val http = owner.httpClient(trusting.withDispatcher(pumps))
+                    val url = Url.Https(Origin.Https("127.0.0.1", listener.port.number), RequestTarget("/x"))
+                    val only2 = HttpRequest.of(Method.Get, url).withVersions(Versions.Only(HttpVersion.Http2))
+                    assertIs<Unsupported>(assertIs<HttpResult.NotSent>(http.send(only2, Bodies.Text)).why)
+                    pumps.firstHeld.await()
+                    // Runs up to its wait for the pumps: every session is closed when this line returns, and no pump has run.
+                    val shutdown = async(start = CoroutineStart.UNDISPATCHED) { http.shutdown() }
+                    pumps.release()
+                    shutdown.await().let { }
+                    withTimeout(1.minutes) { peerEnded.await() }
+                    serving.cancelAndJoin()
+                    assertEquals(1, accepted.get(), "the one link the test is about")
+                }
+            }
+        }
+
+    /**
+     * The same for a link the server picked HTTP/2 on. The client is cut while the connection's pump is held, so that pump is cancelled
+     * before it first runs: the link is closed all the same, and the connection's own memory, which no link reached, is given back.
+     */
+    @Test
+    fun aLinkPickedForHttp2IsClosedWhenTheClientEndsBeforeItsPumpFirstRuns() =
+        runBlocking {
+            val pumps = HeldPumps()
+            val accepted = AtomicInteger()
+            val peerEnded = CompletableDeferred<Unit>()
+            connectionScope(config) {
+                val owner = this
+                coroutineScope {
+                    val listener = owner.listening(listOf(ApplicationProtocol("h2")))
+                    val serving =
+                        launch {
+                            listener.serve {
+                                accepted.incrementAndGet()
+                                readEach { skip() }.also { peerEnded.complete(Unit) }.let { }
+                            }
+                        }
+                    val http = owner.httpClient(trusting.withDispatcher(pumps))
+                    val url = Url.Https(Origin.Https("127.0.0.1", listener.port.number), RequestTarget("/x"))
+                    val call = async { http.get(url, Bodies.Text) }
+                    pumps.firstHeld.await()
+                    // Returns once the dial is over: its connection was aborted and its pump, still held, cancelled.
+                    http.shutdown(Shutdown.Immediate).let { }
+                    pumps.release()
+                    assertIs<HttpResult.NotSent>(call.await())
+                    withTimeout(1.minutes) { peerEnded.await() }
+                    serving.cancelAndJoin()
+                    assertEquals(1, accepted.get(), "the one link the test is about")
+                }
+            }
+        }
+
+    private suspend fun ConnectionScope.listening(offered: List<ApplicationProtocol>) =
+        bindTcp(
+            BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+            config = config,
+            tls = TlsServerConfig.of(identity()).withApplicationProtocols(offered),
+        ).fold({ it }, { error("$it") })
+
+    /**
+     * The client's own tasks run as they come; every connection's pump (a one-at-a-time view of this, [pumpOf]) is held until [release],
+     * so a test decides what happens before a connection's pump first runs.
+     */
+    private class HeldPumps : CoroutineDispatcher() {
+        private val held = ConcurrentLinkedQueue<Pair<CoroutineContext, Runnable>>()
+        private val released = AtomicBoolean(false)
+        val firstHeld = CompletableDeferred<Unit>()
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) = Dispatchers.Default.dispatch(context, block)
+
+        override fun limitedParallelism(
+            parallelism: Int,
+            name: String?,
+        ): CoroutineDispatcher = Pump(Dispatchers.Default.limitedParallelism(parallelism, name))
+
+        fun release() {
+            released.set(true)
+            drain()
+        }
+
+        private fun drain() {
+            while (true) {
+                val (context, block) = held.poll() ?: return
+                Dispatchers.Default.dispatch(context, block)
+            }
+        }
+
+        private inner class Pump(
+            private val turns: CoroutineDispatcher,
+        ) : CoroutineDispatcher() {
+            override fun dispatch(
+                context: CoroutineContext,
+                block: Runnable,
+            ) {
+                held.add(context to Runnable { turns.dispatch(context, block) })
+                firstHeld.complete(Unit)
+                if (released.get()) drain()
+            }
+        }
+    }
 
     @Test
     fun aCertificateNobodyTrustsIsNotSent() =

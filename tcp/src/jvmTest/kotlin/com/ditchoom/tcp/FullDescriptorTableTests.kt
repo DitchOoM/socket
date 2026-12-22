@@ -5,6 +5,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -21,53 +22,91 @@ private enum class RefusedConnection {
  * A real listener in a process with no descriptor left. The order is forced: a client connects while the table is full, and the
  * descriptors are freed only after the child's observer heard the refused accept (`REFUSED`), so the accept met the full table on
  * every run. Then a second client connects and the listener serves it. What became of the first client is the system's doing
- * ([RefusedConnection]) and is asserted as such. The child JVM runs under a low `ulimit -n`, fills its own table, and ends by itself
- * (see [FullDescriptorTableChild]). Skipped where there is no `sh` (Windows).
+ * ([RefusedConnection]) and is asserted as such. The second row fills the table before the process opened any socket: its first
+ * open is refused, and after the descriptors are freed it opens a listener that serves. In both rows the process afterwards
+ * still asks the JDK's management bean and makes a TLS engine. The child JVM runs under a low `ulimit -n`, fills its own table,
+ * and ends by itself (see [FullDescriptorTableChild]). Skipped where there is no `sh` (Windows).
  */
 class FullDescriptorTableTests {
-    @Test
-    fun aListenerWhoseProcessRanOutOfDescriptorsServesTheNextClientOnceOneIsFree() {
-        val system = System.getProperty("os.name")
-        if (system.startsWith("Windows")) return
-        val refused = if (system.startsWith("Mac")) RefusedConnection.ClosedBySystem else RefusedConnection.StaysQueued
-        val java = File(System.getProperty("java.home"), "bin/java").path
-        val command = "ulimit -n 256 && exec \"\$0\" -cp \"\$1\" com.ditchoom.tcp.FullDescriptorTableChild 90000"
-        val builder = ProcessBuilder("sh", "-c", command, java, System.getProperty("java.class.path")).redirectErrorStream(true)
-        // A locale whose words are none of the JDK's English ones, where the host has one; the listener does not decide by words.
-        builder.environment()["LC_ALL"] = "de_DE.UTF-8"
-        val child = builder.start()
-        val lines = child.inputStream.bufferedReader()
-        try {
-            val seen = StringBuilder()
+    /** The child of one row, and the parent's side of their lines. */
+    private class Child(
+        row: String,
+    ) {
+        val system: String = System.getProperty("os.name")
+        private val process: Process
+        private val lines: java.io.BufferedReader
+        val seen = StringBuilder()
 
-            fun next(word: String): String {
-                while (true) {
-                    val line =
-                        lines.readLine() ?: run {
-                            // The pipe is closed: the child is gone, and its exit code and everything it said (its stderr is merged in) is the evidence.
-                            val code = if (child.waitFor(10, TimeUnit.SECONDS)) child.exitValue().toString() else "still running"
-                            val watchdog = FullDescriptorTableChild.WATCHDOG_EXIT
-                            error("the child ended before $word (exit code $code, $watchdog = its watchdog): $seen")
-                        }
-                    seen.appendLine(line)
-                    if (line.startsWith(word)) return line
-                    check(!line.startsWith("Exception")) { "the child failed: $seen" }
+        init {
+            val java = File(System.getProperty("java.home"), "bin/java").path
+            val command = "ulimit -n 256 && exec \"\$0\" -cp \"\$1\" com.ditchoom.tcp.FullDescriptorTableChild 90000 \"\$2\""
+            val builder = ProcessBuilder("sh", "-c", command, java, System.getProperty("java.class.path"), row).redirectErrorStream(true)
+            // A locale whose words are none of the JDK's English ones, where the host has one; the listener does not decide by words.
+            builder.environment()["LC_ALL"] = "de_DE.UTF-8"
+            process = builder.start()
+            lines = process.inputStream.bufferedReader()
+        }
+
+        fun next(word: String): String {
+            while (true) {
+                val line =
+                    lines.readLine() ?: run {
+                        // The pipe is closed: the child is gone, and its exit code and everything it said (its stderr is merged in) is the evidence.
+                        val code = if (process.waitFor(10, TimeUnit.SECONDS)) process.exitValue().toString() else "still running"
+                        val watchdog = FullDescriptorTableChild.WATCHDOG_EXIT
+                        error("the child ended before $word (exit code $code, $watchdog = its watchdog): $seen")
+                    }
+                seen.appendLine(line)
+                if (line.startsWith(word)) return line
+                if (line.startsWith("Exception")) {
+                    // The stack follows the line, and the child ends after it (or its watchdog ends it): all of it is the evidence.
+                    seen.append(lines.readText())
+                    error("the child failed: $seen")
                 }
             }
+        }
 
-            fun say(word: String) {
-                child.outputStream.write("$word\n".toByteArray())
-                child.outputStream.flush()
+        fun say(word: String) {
+            process.outputStream.write("$word\n".toByteArray())
+            process.outputStream.flush()
+        }
+
+        fun connect(port: Int) = Socket().also { it.connect(InetSocketAddress("127.0.0.1", port), 10_000) }
+
+        fun servedPort() = next("SERVED ").removePrefix("SERVED ").toInt()
+
+        fun port() = next("PORT ").removePrefix("PORT ").toInt()
+
+        /** The management bean answers and a TLS engine is made in the same process. */
+        fun assertTheJdkStillWorks() {
+            assertEquals("JMX true", next("JMX "), "$seen")
+            assertEquals("TLS true", next("TLS "), "$seen")
+        }
+
+        /** Linux reads a refusal by errno from a table built when a socket was opened; Darwin's libc has one language and no table. */
+        fun assertTheTableIsThere() = assertEquals(if (system == "Linux") "TABLE Built" else "TABLE NotLocalized", next("TABLE "), "$seen")
+
+        fun <T> use(block: Child.() -> T) {
+            try {
+                block()
+            } finally {
+                process.destroy()
             }
+            assertTrue(process.waitFor(30, TimeUnit.SECONDS), "the child ends by itself")
+        }
+    }
 
-            fun connect(port: Int) = Socket().also { it.connect(InetSocketAddress("127.0.0.1", port), 10_000) }
-
-            fun servedPort() = next("SERVED ").removePrefix("SERVED ").toInt()
-            val port = next("PORT ").removePrefix("PORT ").toInt()
+    @Test
+    fun aListenerWhoseProcessRanOutOfDescriptorsServesTheNextClientOnceOneIsFree() {
+        if (System.getProperty("os.name").startsWith("Windows")) return
+        Child(FullDescriptorTableChild.BOUND_FIRST).use {
+            val refused = if (system.startsWith("Mac")) RefusedConnection.ClosedBySystem else RefusedConnection.StaysQueued
+            val port = port()
             next("FULL")
             // The kernel completes this handshake; the child's accept has no descriptor for it.
             connect(port).use { first ->
-                next("REFUSED")
+                // The first refusal of this process: it is mapped (a full descriptor table, by errno or by its words) without loading anything.
+                assertContains(next("REFUSED"), "DescriptorsExhausted", message = "$seen")
                 when (refused) {
                     RefusedConnection.ClosedBySystem -> {
                         assertEquals(-1, first.getInputStream().read(), "the system closed the connection whose accept it refused: $seen")
@@ -84,10 +123,34 @@ class FullDescriptorTableTests {
                     assertEquals(second.localPort, servedPort(), "the client that came after the shortage is served: $seen")
                 }
             }
+            say("TLS")
+            assertTheTableIsThere()
+            assertTheJdkStillWorks()
             say("END")
-        } finally {
-            child.destroy()
         }
-        assertTrue(child.waitFor(30, TimeUnit.SECONDS), "the child ends by itself")
+    }
+
+    @Test
+    fun aProcessWhoseTableWasFullBeforeItsFirstSocketOpensOneOnceDescriptorsAreFree() {
+        if (System.getProperty("os.name").startsWith("Windows")) return
+        Child(FullDescriptorTableChild.FULL_FIRST).use {
+            next("FULL")
+            // The first open of this process meets the full table: it is refused, and nothing was loaded for it.
+            assertContains(next("OPEN"), "DescriptorsExhausted", message = "$seen")
+            say("FREE")
+            next("FREED")
+            say("TLS")
+            next("TABLE ")
+            assertTheJdkStillWorks()
+            say("OPEN")
+            val port = port()
+            // The table is built at this open, the first with descriptors to spare.
+            assertTheTableIsThere()
+            assertTheJdkStillWorks()
+            connect(port).use { client ->
+                assertEquals(client.localPort, servedPort(), "the listener opened after the shortage serves: $seen")
+            }
+            say("END")
+        }
     }
 }

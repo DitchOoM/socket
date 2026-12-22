@@ -69,6 +69,8 @@ class QnetDatagramEngine(
             }
 
     private fun openSocket(spec: LinkSpec): Opened {
+        // Before the socket: a later send's failure is mapped with this table, and mapping must load nothing.
+        HostErrnoTable.prepare()
         if (!pinnableByQnet(spec.binding)) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
         return openQnetLink(sockets, factory, spec, limits) {
             if (DualStackPorts.ofThisHost == DualStackPorts.HeldInIpv6Alone && spec.bind.isDualStack() && spec.peering == Peering.AnyPeer) {

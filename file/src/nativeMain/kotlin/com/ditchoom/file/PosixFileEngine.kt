@@ -54,6 +54,8 @@ import platform.posix.S_IFREG
 import platform.posix.close
 import platform.posix.closedir
 import platform.posix.errno
+import platform.posix.fchmod
+import platform.posix.fchown
 import platform.posix.fstat
 import platform.posix.ftruncate
 import platform.posix.lstat
@@ -97,6 +99,84 @@ internal class PosixFileEngine(
             ).fold({ Outcome.ok(PosixWriteScope(path, it, lane) as WriteScope) }, { Outcome.failed(it) })
         }
 
+    override suspend fun openReplacement(
+        path: FilePath,
+        of: FilePath,
+    ): Outcome<WriteScope> =
+        lane.run {
+            // The new file of a replace has the old file's access from its creation (see FileSystem.replace): made with its
+            // owner's and others' bits, then given its owner and group, then the group's bits, so it is never wider.
+            val old = keptAccess(of).fold({ it }, { return@run Outcome.failed(it) })
+            when (old) {
+                is OldFile.Absent -> openFd(path, O_RDWR or O_CREAT or O_EXCL)
+                is OldFile.Kept -> openFd(path, O_RDWR or O_CREAT or O_EXCL, old.permissions.mode and WITHOUT_GROUP)
+            }.fold({ fd ->
+                if (old is OldFile.Kept) {
+                    keepAccess(fd, old.permissions, of).fold({ }, { why ->
+                        close(fd)
+                        unlink(path.text)
+                        return@run Outcome.failed(why)
+                    })
+                }
+                Outcome.ok(PosixWriteScope(path, fd, lane) as WriteScope)
+            }, { Outcome.failed(it) })
+        }
+
+    /** The bits, owner and group of the file [old] leads to, to give its replacement; none when it is no plain file or not there. */
+    private fun keptAccess(old: FilePath): Outcome<OldFile<Access>> =
+        memScoped {
+            val st = alloc<stat>()
+            if (platform.posix.stat(old.text, st.ptr) != 0) {
+                val e = errno
+                return@memScoped if (e == ENOENT) Outcome.ok(OldFile.Absent) else Outcome.failed(failureOf(e, old))
+            }
+            if ((st.st_mode.toInt() and S_IFMT.toInt()) != S_IFREG.toInt()) return@memScoped Outcome.ok(OldFile.Absent)
+            Outcome.ok(OldFile.Kept(Access(st.st_mode.toInt() and PERMISSION_BITS, st.st_uid, st.st_gid)))
+        }
+
+    /**
+     * Gives the open new file [fd] the owner, group and bits of [old], asking for a change only where the file differs and
+     * judging the answer by what the file has afterwards, so a volume that keeps no real owners or bits (vfat, SMB, shared
+     * storage) works as long as the file is not wider than the old one was: an owner that cannot be kept, or bits wider than
+     * asked, are [FileFailure.AccessDenied]; a group that cannot be kept leaves the group's bits out.
+     */
+    private fun keepAccess(
+        fd: Int,
+        old: Access,
+        at: FilePath,
+    ): Outcome<Unit> {
+        var now = accessOf(fd, at).fold({ it }, { return Outcome.failed(it) })
+        if (now.uid != old.uid) {
+            fchown(fd, old.uid, old.gid)
+            now = accessOf(fd, at).fold({ it }, { return Outcome.failed(it) })
+            if (now.uid != old.uid) return Outcome.failed(FileFailure.AccessDenied(at))
+        } else if (now.gid != old.gid) {
+            fchown(fd, UInt.MAX_VALUE, old.gid)
+            now = accessOf(fd, at).fold({ it }, { return Outcome.failed(it) })
+        }
+        val want = if (now.gid == old.gid) old.mode else old.mode and WITHOUT_GROUP
+        if (now.mode != want) {
+            fchmod(fd, want.convert())
+            now = accessOf(fd, at).fold({ it }, { return Outcome.failed(it) })
+        }
+        // Narrower is fine, wider than the old file gave is not, whether the system refused or only did nothing.
+        if (now.mode and want.inv() != 0) return Outcome.failed(FileFailure.AccessDenied(at))
+        return Outcome.Ok
+    }
+
+    private fun accessOf(
+        fd: Int,
+        at: FilePath,
+    ): Outcome<Access> =
+        memScoped {
+            val st = alloc<stat>()
+            if (fstat(fd, st.ptr) != 0) {
+                Outcome.failed(failureOf(errno, at))
+            } else {
+                Outcome.ok(Access(st.st_mode.toInt() and PERMISSION_BITS, st.st_uid, st.st_gid))
+            }
+        }
+
     override suspend fun openAppend(
         path: FilePath,
         create: Create,
@@ -117,10 +197,11 @@ internal class PosixFileEngine(
     private fun openFd(
         path: FilePath,
         flags: Int,
+        mode: Int = DEFAULT_MODE,
     ): Outcome<Int> {
         var fd: Int
         do {
-            fd = open(path.text, flags or O_CLOEXEC, 420)
+            fd = open(path.text, flags or O_CLOEXEC, mode)
         } while (fd < 0 && errno == EINTR)
         if (fd < 0) return Outcome.failed(failureOf(errno, path))
         // open(2) on a directory succeeds for O_RDONLY, so the kind is read from the descriptor.
@@ -206,6 +287,22 @@ internal class PosixFileEngine(
             Outcome.Ok
         }
 }
+
+/** 0644, the mode a new file is made with. */
+private const val DEFAULT_MODE: Int = 420
+
+/** Read, write and execute of owner, group and others (0777); setuid, setgid and sticky are not carried to new content. */
+private const val PERMISSION_BITS: Int = 511
+
+/** Owner and others, no group (0707). */
+private const val WITHOUT_GROUP: Int = 455
+
+/** The mode, owner and group of the file a replace replaces. */
+private class Access(
+    val mode: Int,
+    val uid: UInt,
+    val gid: UInt,
+)
 
 private fun kindOf(mode: Int): FileKind =
     when (mode and S_IFMT.toInt()) {

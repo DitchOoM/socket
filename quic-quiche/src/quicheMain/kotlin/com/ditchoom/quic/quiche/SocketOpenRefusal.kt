@@ -77,5 +77,11 @@ internal fun unroutedEnd(reason: RouteProbeFailure): QuicConnectionEnd =
 /** Whether [thrown] is the platform's own socket refusal, beyond qnet's. */
 internal expect fun platformRefusesOpen(thrown: Throwable): Boolean
 
-/** What the platform's own refusal [thrown] says about descriptors. */
+/** What the platform's own refusal [thrown] says about descriptors. Opens nothing: the refusal may be a full descriptor table. */
 internal expect fun platformDescriptorsOf(thrown: Throwable): DescriptorErrno
+
+/**
+ * Called before a socket is opened: what [platformDescriptorsOf] reads is made now, while the process has descriptors. Once per
+ * process; one read of a reference afterwards.
+ */
+internal expect fun prepareOpenRefusals()

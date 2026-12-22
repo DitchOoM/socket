@@ -41,6 +41,12 @@ import java.nio.file.ReadOnlyFileSystemException
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.GroupPrincipal
+import java.nio.file.attribute.PosixFileAttributeView
+import java.nio.file.attribute.PosixFileAttributes
+import java.nio.file.attribute.PosixFilePermission
+import java.nio.file.attribute.PosixFilePermissions
+import java.nio.file.attribute.UserPrincipal
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.ThreadPoolExecutor
@@ -50,6 +56,15 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Instant
+
+private fun PosixFilePermission.isGroup(): Boolean = name.startsWith("GROUP")
+
+/** The permissions (rwx only), owner and group of the file a replace replaces. */
+private class Access(
+    val permissions: Set<PosixFilePermission>,
+    val owner: UserPrincipal,
+    val group: GroupPrincipal,
+)
 
 /**
  * The JVM and Android engine: `FileChannel` positioned calls on a [FileLane] of platform threads (never virtual threads, never
@@ -93,6 +108,107 @@ internal class JvmFileEngine(
                 )
             }
         }
+
+    override suspend fun openReplacement(
+        path: FilePath,
+        of: FilePath,
+    ): Outcome<WriteScope> =
+        lane.run {
+            guard(path) {
+                val p = path(path)
+                val old = keptAccess(of).fold({ it }, { return@guard Outcome.failed(it) })
+                when (old) {
+                    is OldFile.Absent ->
+                        Outcome.ok(
+                            JvmWriteScope(
+                                path,
+                                FileChannel.open(p, StandardOpenOption.READ, StandardOpenOption.WRITE, *Create.New.options()),
+                                lane,
+                            ) as WriteScope,
+                        )
+                    is OldFile.Kept -> createdLike(path, p, of, old.permissions)
+                }
+            }
+        }
+
+    /**
+     * Creates the new file of a replace with the old file's access (see FileSystem.replace): made with its owner's and others'
+     * bits (the creation's umask can only narrow them), then given its owner and group, then the exact bits, so it is never
+     * wider. The owner it cannot keep is [FileFailure.AccessDenied]; a group it cannot keep leaves the group's bits out.
+     */
+    private fun createdLike(
+        target: FilePath,
+        p: Path,
+        old: FilePath,
+        access: Access,
+    ): Outcome<WriteScope> {
+        val channel =
+            FileChannel.open(
+                p,
+                setOf(StandardOpenOption.READ, StandardOpenOption.WRITE, StandardOpenOption.CREATE_NEW),
+                PosixFilePermissions.asFileAttribute(access.permissions.filterNot { it.isGroup() }.toSet()),
+            )
+        try {
+            val view = Files.getFileAttributeView(p, PosixFileAttributeView::class.java)
+            // Ask for a change only where the file differs, and judge the answer by what the file has afterwards, so a volume
+            // that keeps no real owners or bits (vfat, SMB, shared storage) works as long as the file is not wider than the old
+            // one was: an owner that cannot be kept, or bits wider than asked, are AccessDenied; a group that cannot be kept
+            // leaves the group's bits out.
+            var now = view.readAttributes()
+            if (now.owner() != access.owner) {
+                try {
+                    view.setOwner(access.owner)
+                } catch (e: IOException) {
+                    // judged below
+                }
+                now = view.readAttributes()
+                if (now.owner() != access.owner) throw java.nio.file.AccessDeniedException(old.text)
+            }
+            if (now.group() != access.group) {
+                try {
+                    view.setGroup(access.group)
+                } catch (e: IOException) {
+                    // judged below
+                }
+                now = view.readAttributes()
+            }
+            val want = if (now.group() == access.group) access.permissions else access.permissions.filterNot { it.isGroup() }.toSet()
+            if (now.permissions() != want) {
+                try {
+                    view.setPermissions(want)
+                } catch (e: IOException) {
+                    // judged below
+                }
+                now = view.readAttributes()
+            }
+            if (!want.containsAll(now.permissions())) throw java.nio.file.AccessDeniedException(old.text)
+        } catch (e: Exception) {
+            channel.close()
+            Files.deleteIfExists(p)
+            return Outcome.failed(e.toFailure(target))
+        }
+        return Outcome.ok(JvmWriteScope(target, channel, lane) as WriteScope)
+    }
+
+    /**
+     * The bits (rwx only), owner and group of the file [old] leads to, to give its replacement; none when this file store has no
+     * POSIX permissions (Windows), there is no such file (or only a dangling link), or it is no plain file.
+     */
+    private fun keptAccess(old: FilePath): Outcome<OldFile<Access>> {
+        val p = path(old)
+        if (!p.fileSystem.supportedFileAttributeViews().contains("posix")) return Outcome.ok(OldFile.Absent)
+        val attributes =
+            try {
+                Files.readAttributes(p, PosixFileAttributes::class.java)
+            } catch (e: NoSuchFileException) {
+                return Outcome.ok(OldFile.Absent)
+            }
+        return if (attributes.isRegularFile) {
+            Outcome.ok(OldFile.Kept(Access(attributes.permissions(), attributes.owner(), attributes.group())))
+        } else {
+            Outcome.ok(OldFile.Absent)
+        }
+    }
 
     override suspend fun openAppend(
         path: FilePath,
