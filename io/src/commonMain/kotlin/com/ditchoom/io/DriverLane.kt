@@ -314,7 +314,7 @@ internal class DriverLane(
         // Stopped: read on, dropping what comes, to see the peer finish.
         val atLeast =
             when (input) {
-                Input.Open -> if (holding == Holding.Held || holding == Holding.Parked) return Grant.No else want.fold({ 1 }, { it.toIntClamped() }, { 1 }, { 1 })
+                Input.Open -> if (inputHeld()) return Grant.No else want.fold({ 1 }, { it.toIntClamped() }, { 1 }, { 1 })
                 Input.Stopped -> 1
                 else -> return Grant.No
             }
@@ -468,6 +468,9 @@ internal class DriverLane(
         head = tail
         link.stop(code)
     }
+
+    // Reading waits while the machine holds its input, whether a flush is yet to release it or the lane waits for an event.
+    private fun inputHeld(): Boolean = holding == Holding.Held || holding == Holding.Parked
 
     private fun outputWaitsOnLink(): Boolean = writing != Io.Idle || fill.pending() || batch.isNotEmpty()
 
