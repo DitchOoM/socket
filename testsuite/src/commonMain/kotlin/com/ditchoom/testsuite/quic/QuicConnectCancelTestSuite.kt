@@ -48,6 +48,9 @@ abstract class QuicConnectCancelTestSuite {
     /** Whether [openDescriptors] answers; where it does not, only the behaviour is checked. */
     protected open fun listsDescriptors(): Boolean = false
 
+    /** The sockets among [descriptors], where the platform can tell a socket from a poller; none where it cannot. */
+    protected open fun socketsAmong(descriptors: Set<Int>): Set<Int> = emptySet()
+
     /** The descriptors open in this process now; asked only where [listsDescriptors]. */
     protected open fun openDescriptors(): Set<Int> = emptySet()
 
@@ -87,39 +90,28 @@ abstract class QuicConnectCancelTestSuite {
                         val port = listener.port.number
                         // One whole connect first: the loops and pools it creates are the process's, not the sweep's.
                         assertEquals(Reached.BlockDone, attempt(port, Int.MAX_VALUE).reached)
-                        val before = if (listsDescriptors()) openDescriptors() else null
-                        val atPoint = HashMap<Reached, Int>()
-                        var points = 0
-                        var n = 1
-                        while (true) {
-                            val a = attempt(port, n)
-                            atPoint[a.reached] = (atPoint[a.reached] ?: 0) + 1
-                            if (a.reached == Reached.BlockDone && a.end == End.Completed) {
-                                points = a.resumes
-                                break
-                            }
-                            assertTrue(
-                                a.end == End.Cancelled || a.reached == Reached.BlockDone,
-                                "attempt $n: neither cancelled nor completed: $a",
+                        val baseline = if (listsDescriptors()) settledDescriptors() else emptySet()
+                        // The first sweep may start a loop of the process's shared client loop set (a fixed, small pool kept for
+                        // the process): that adds a poller descriptor, never a socket. A leak is a descriptor per cancelled
+                        // connect, which grows with every sweep, so the later sweeps must add none.
+                        val first = sweep(port)
+                        println("CONNECT-CANCEL points=${first.points} reached=${first.atPoint}")
+                        assertTrue(first.points >= 3, "only ${first.points} resumptions on the way: the sweep did not cover the chain")
+                        assertTrue((first.atPoint[Reached.NotStarted] ?: 0) >= 1, "no cancel before the connect started: ${first.atPoint}")
+                        assertTrue((first.atPoint[Reached.InConnect] ?: 0) >= 1, "no cancel inside the connect: ${first.atPoint}")
+                        val before = if (listsDescriptors()) settledDescriptors() else emptySet()
+                        val grown = before - baseline
+                        println("CONNECT-CANCEL descriptors the first sweep left: $grown, sockets among them: ${socketsAmong(grown)}")
+                        // What the first sweep started is a loop's poller, never a socket of a connect it cancelled.
+                        assertEquals(emptySet(), socketsAmong(grown), "sockets left open by cancelled connects")
+                        repeat(2) { sweep(port) }
+                        if (listsDescriptors()) {
+                            val after = settledDescriptors()
+                            assertEquals(
+                                emptySet(),
+                                after - before,
+                                "descriptors left open by cancelled connects, beyond the first sweep's",
                             )
-                            n++
-                            assertTrue(n < 2000, "the connect never completed uncancelled")
-                        }
-                        println("CONNECT-CANCEL points=$points reached=$atPoint")
-                        assertTrue(points >= 3, "only $points resumptions on the way: the sweep did not cover the chain")
-                        assertTrue((atPoint[Reached.NotStarted] ?: 0) >= 1, "no cancel before the connect started: $atPoint")
-                        assertTrue((atPoint[Reached.InConnect] ?: 0) >= 1, "no cancel inside the connect: $atPoint")
-                        if (before != null) {
-                            var left: Set<Int> = emptySet()
-                            val settled =
-                                withTimeoutOrFalse(10.seconds) {
-                                    while (true) {
-                                        left = openDescriptors() - before
-                                        if (left.isEmpty()) return@withTimeoutOrFalse
-                                        delay(50)
-                                    }
-                                }
-                            assertTrue(settled || left.isEmpty(), "descriptors left open by cancelled connects: $left")
                         }
                         // The listener and the engine are still sound.
                         assertEquals(Reached.BlockDone, attempt(port, Int.MAX_VALUE).reached)
@@ -172,6 +164,43 @@ abstract class QuicConnectCancelTestSuite {
                 }
             }
         }
+
+    private class Swept(
+        val points: Int,
+        val atPoint: Map<Reached, Int>,
+    )
+
+    /** Cancels the connect at resumption 1, 2, ... until one completes uncancelled. */
+    private suspend fun sweep(port: Int): Swept {
+        val atPoint = HashMap<Reached, Int>()
+        var n = 1
+        while (true) {
+            val a = attempt(port, n)
+            atPoint[a.reached] = (atPoint[a.reached] ?: 0) + 1
+            if (a.reached == Reached.BlockDone && a.end == End.Completed) return Swept(a.resumes, atPoint)
+            assertTrue(
+                a.end == End.Cancelled || a.reached == Reached.BlockDone,
+                "attempt $n: neither cancelled nor completed: $a",
+            )
+            n++
+            assertTrue(n < 2000, "the connect never completed uncancelled")
+        }
+    }
+
+    /** The open descriptors once they stopped changing for 300 ms (closes on the loops are asynchronous), within 10 s. */
+    private suspend fun settledDescriptors(): Set<Int> {
+        var last = openDescriptors()
+        var stable = 0
+        withTimeoutOrFalse(10.seconds) {
+            while (stable < 6) {
+                delay(50)
+                val now = openDescriptors()
+                if (now == last) stable++ else stable = 0
+                last = now
+            }
+        }
+        return last
+    }
 
     private class Attempt(
         val reached: Reached,
