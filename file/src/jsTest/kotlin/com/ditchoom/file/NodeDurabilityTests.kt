@@ -128,10 +128,15 @@ class NodeDurabilityTests {
                 // It saw number 1 dead and is about to become number 2.
                 val late = async { ask(dir) }
                 arrived.await()
+                val home = "$dir/.lock.node"
+                val fresh = (fs.readdirSync(home) as Array<String>).single { it.startsWith(".new-") }
+                fs.linkSync("$home/$fresh", "$home/kept")
                 // Meanwhile somebody is number 2 and leaves, and the next, number 3, clears 1 and 2 away.
                 assertIs<LockAnswer.Held>(ask(dir)).lock.release()
                 val owner = assertIs<LockAnswer.Held>(ask(dir)).lock
                 assertEquals(listOf("3"), (fs.readdirSync("$dir/.lock.node") as Array<String>).filter { it.toIntOrNull() != null })
+                // Number 3 cleared the late one's socket too. Put back, it is one the late one made only after that, and its link will succeed.
+                fs.renameSync("$home/kept", "$home/$fresh")
                 go.complete(Unit)
                 assertSame(LockAnswer.HeldByAnother, late.await(), "it must see number 3 and give up number 2")
                 assertSame(LockAnswer.HeldByAnother, ask(dir))
