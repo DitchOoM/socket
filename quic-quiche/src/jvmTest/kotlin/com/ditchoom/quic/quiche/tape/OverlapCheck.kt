@@ -36,7 +36,8 @@ internal object OverlapCheck {
         init {
             Runtime.getRuntime().addShutdownHook(
                 Thread {
-                    val line = "SUMMARY pid=${ProcessHandle.current().pid()} calls=${checked.get()} handles=${handles.size} overlaps=${overlaps.get()}"
+                    val pid = ProcessHandle.current().pid()
+                    val line = "SUMMARY pid=$pid calls=${checked.get()} handles=${handles.size} overlaps=${overlaps.get()}"
                     file?.appendText(line + "\n")
                     System.err.println("OVERLAPCHECK $line")
                 },
