@@ -281,6 +281,7 @@ public final class com/ditchoom/file/FileReader : com/ditchoom/io/ByteIn {
 }
 
 public final class com/ditchoom/file/FileReaderKt {
+	public static final fun plainChunk--R2LCRk (Lcom/ditchoom/file/ReadScope;JILcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun read-hIRRxhs (Lcom/ditchoom/file/ReadScope;JJLcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun read-hIRRxhs$default (Lcom/ditchoom/file/ReadScope;JJLcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun readOrFailure-jKyDcGM (Lcom/ditchoom/file/ReadScope;JLcom/ditchoom/buffer/WriteBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -383,7 +384,12 @@ public abstract interface class com/ditchoom/file/ReadScope {
 	public abstract fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getPath-5WqABvM ()Ljava/lang/String;
 	public abstract fun read-5pAoGfs (JLcom/ditchoom/buffer/WriteBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun readChunk-9ZoUFGk (JILcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun size-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/file/ReadScope$DefaultImpls {
+	public static fun readChunk-9ZoUFGk (Lcom/ditchoom/file/ReadScope;JILcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/file/ScratchChunks {
@@ -404,6 +410,7 @@ public abstract interface class com/ditchoom/file/WriteScope : com/ditchoom/file
 }
 
 public final class com/ditchoom/file/WriteScope$DefaultImpls {
+	public static fun readChunk-9ZoUFGk (Lcom/ditchoom/file/WriteScope;JILcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun write-5pAoGfs (Lcom/ditchoom/file/WriteScope;JLjava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

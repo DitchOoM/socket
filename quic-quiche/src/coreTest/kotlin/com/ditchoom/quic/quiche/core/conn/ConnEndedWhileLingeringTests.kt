@@ -27,12 +27,12 @@ class ConnEndedWhileLingeringTests {
         rig.pass(0)
         rig.conn.submit(CloseWork(QuicError.NoError))
         rig.pass(0)
-        assertEquals(0, rig.counts.endsLeftToLoop, "precondition: nothing asked the loop for an ended connection yet")
+        val before = rig.counts.servesQueuedOnLoop
 
         rig.conn.endWithLoop(ConnEnd.SocketFailed(SocketFault.Unnamed(Thrown(IllegalStateException("socket closed")))))
 
         assertIs<Life.Lingering>(rig.conn.life(), "precondition: the end left a close to send and a linger to keep")
-        assertEquals(1, rig.counts.endsLeftToLoop, "the loop was asked to serve the lingering connection once more")
+        assertEquals(before + 1, rig.counts.servesQueuedOnLoop, "the loop was asked to serve the lingering connection once more")
     }
 
     private companion object {

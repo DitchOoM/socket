@@ -164,6 +164,11 @@ internal class StreamLane(
     private val interim = AtomicReference(InterimHeads.Ignore)
     private val taken = AtomicReference<Taken>(Taken.Not)
     private val released = AtomicReference<Released>(Released.Live)
+
+    // Each copy of memory the lane made is freed once, by whichever of the caller's release and the lane's arrival comes second.
+    private val builtFreed = AtomicReference<Released>(Released.Live)
+    private val headFreed = AtomicReference<Released>(Released.Live)
+    private val trailersFreed = AtomicReference<Released>(Released.Live)
     private val trailers = AtomicReference<Trailers>(Trailers.NotReached)
     private val pendingTrailers = AtomicReference<Fields>(Fields.Empty)
     private val trailersTaken = CompletableDeferred<Outcome<Unit>>()
@@ -198,7 +203,7 @@ internal class StreamLane(
         opened.complete(OpenResult.Refused(why))
         head.complete(HeadResult.Failed(why))
         halves.store(Halves.Over)
-        built.release()
+        freeBuilt()
     }
 
     // ── the callers' side ────────────────────────────────────────────────────────────────────────────────────────────
@@ -259,12 +264,40 @@ internal class StreamLane(
         pipe.leave()
         core.pipes.streamClosed()
         if (!isOver()) askReset(H2Code.Cancel)
-        if (head.isCompleted) {
-            val got = head.getCompleted()
-            if (got is HeadResult.Arrived) got.head.fields.let { if (it is FieldList) it.release() }
+        freeHead()
+        freeTrailers()
+    }
+
+    // A copy the lane made after the caller's release is freed by the lane, as it arrives: release's sweep had already passed.
+    private fun freeHead() {
+        if (!head.isCompleted) return
+        val got = head.getCompleted()
+        if (got is HeadResult.Arrived && headFreed.compareAndSet(Released.Live, Released.Done)) {
+            got.head.fields.let { if (it is FieldList) it.release() }
         }
+    }
+
+    private fun freeTrailers() {
         val kept = trailers.load()
-        if (kept is Trailers.Received) kept.fields.let { if (it is FieldList) it.release() }
+        if (kept is Trailers.Received && trailersFreed.compareAndSet(Released.Live, Released.Done)) {
+            kept.fields.let { if (it is FieldList) it.release() }
+        }
+    }
+
+    private fun freeBuilt() {
+        if (builtFreed.compareAndSet(Released.Live, Released.Done)) built.release()
+    }
+
+    /**
+     * The stream left the connection with its request content not finished (the peer reset it after answering whole, the connection ended,
+     * a reset of ours was written, a piece passed the length): what the writer lent is closed, so the write waiting on it goes, and its
+     * writes fail with [end]. The stream is over on both halves.
+     */
+    override fun gone(end: End) {
+        pipe.endWrites(end)
+        dropHeld()
+        trailersTaken.complete(Outcome.failed(end))
+        halves.store(Halves.Over)
     }
 
     /** A tunnel's goodbye: the peer's end within [bound], or the stream reset with CANCEL and the reads ended `Lost(EndUnconfirmed)`; then released. */
@@ -312,6 +345,7 @@ internal class StreamLane(
             return
         }
         head.complete(HeadResult.Arrived(response.toHead(core.memory)))
+        if (released.load() === Released.Done) freeHead()
         // An error status stops a request's content (the connection's machine stops framing it too; a tunnel's refusal is let go of by its caller): what the writer still holds goes back,
         // and its next write ends with this side's reset, no error (RFC 9113 §8.1). The response is read on.
         if (start is Start.Plain && stopsRequestContent(response.status.code) && halves.load() === Halves.Open) {
@@ -331,12 +365,14 @@ internal class StreamLane(
             head.complete(HeadResult.Failed(refusalOf(end)))
         } else if (end === End.PeerFinished) {
             this.trailers.store(if (trailers.size == 0) Trailers.None else Trailers.Received(copyOf(trailers)))
+            if (released.load() === Released.Done) freeTrailers()
         }
-        dropHeld()
-        built.release()
+        freeBuilt()
         responseEnded()
         trailersTaken.complete(Outcome.failed(end))
+        // A response that ended whole leaves our direction open (the upload may go on); any other end ends it, then what was held goes.
         pipe.readsEnded(end)
+        if (end !== End.PeerFinished) dropHeld()
     }
 
     private fun copyOf(fields: Fields): FieldList {
@@ -385,9 +421,10 @@ internal class StreamLane(
         try {
             offer(out)
         } catch (_: ContentLengthMismatch) {
-            // The content is not the length its head declared: the stream ends, and the writer's next write fails with our reset.
-            dropHeld()
+            // The content is not the length its head declared: the stream ends, and the writer's write fails with our reset. The reset is
+            // asked first, so the writer let go of its piece finds our direction ended.
             askReset(H2Code.InternalError)
+            dropHeld()
         }
     }
 
@@ -408,9 +445,16 @@ internal class StreamLane(
                     }
                 // The caller's own bytes, framed where they lie: the connection lets go of them once the windows took them.
                 else ->
-                    if (out.piece(byteSegmentsOf(step)) == Put.Full) {
+                    // What the lane took from the writer is the lane's until then: a throw out of the outlet leaves it in [held]. It is stored
+                    // only when it stays, because storing every piece costs an object a write.
+                    try {
+                        if (out.piece(byteSegmentsOf(step)) == Put.Full) {
+                            held = step
+                            return
+                        }
+                    } catch (e: ContentLengthMismatch) {
                         held = step
-                        return
+                        throw e
                     }
             }
         }
@@ -431,7 +475,7 @@ private fun Built.release() {
 @ExperimentalHttpApi
 @ExperimentalIoApi
 internal open class CallHandle(
-    protected val lane: StreamLane,
+    internal val lane: StreamLane,
 ) : Http2Call {
     override val stream: H2Stream get() = lane.id
 

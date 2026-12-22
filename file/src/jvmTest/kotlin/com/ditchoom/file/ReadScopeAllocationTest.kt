@@ -14,7 +14,7 @@ import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
-import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * `ReadScope.read(at, length) { }` lends from a chunk it reuses: after the first call, one 48 B continuation a call on the calling thread, and no chunk. The
@@ -76,7 +76,8 @@ class ReadScopeAllocationTest {
             // reachable by folding the suspend call's value-class answer in the inline body, the shape Kotlin 2.4.21 and 2.5.0
             // mis-compile across modules (rule X of CoreDefaultsCheck), so 48 B is accepted. The chunk
             // (64 B here, 64 KiB in use) is never allocated per call, which is what this pins.
-            assertEquals(OPS * HELPER_CONTINUATION_BYTES, rounds.min(), "bytes per round of $OPS positioned reads: $rounds")
+            // C2 may also drop the continuation once it has inlined the helper (0 B a round): at most 48 B, never a chunk (64 B).
+            assertTrue(rounds.min() <= OPS * HELPER_CONTINUATION_BYTES, "bytes per round of $OPS positioned reads: $rounds")
         }
 
     private companion object {

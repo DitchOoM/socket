@@ -173,10 +173,7 @@ internal class Conn(
         }
         // An end that leaves a close to send or a linger to keep is served once more, so the loop writes or drops the close, arms
         // the linger and the endpoint can leave; with the loop out of passes, nothing else would ever serve the ended connection.
-        if (turn.life() is Life.Lingering) {
-            counts.endLeftToLoop()
-            scheduleServe()
-        }
+        if (turn.life() is Life.Lingering) scheduleServe()
     }
 
     /** Inside, as the loop, with nothing left to send: runs what is queued and leaves. */
@@ -312,7 +309,13 @@ internal class Conn(
         }
     }
 
-    private fun scheduleServe() = run { if (serveQueued.compareAndSet(IDLE, QUEUED)) port.submit(serve) }
+    private fun scheduleServe() =
+        run {
+            if (serveQueued.compareAndSet(IDLE, QUEUED)) {
+                counts.serveQueued()
+                port.submit(serve)
+            }
+        }
 
     /** Loop thread: the connection's deadline fell due; quiche's timeout runs inside, with the other work. */
     private fun timerFired() = run { if (timerQueued.compareAndSet(IDLE, QUEUED)) submit(timerWork) }
