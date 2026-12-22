@@ -51,7 +51,7 @@ class PumpMemoryTests {
             size: ByteCount,
             byteOrder: ByteOrder,
         ): PlatformBuffer {
-            if (size == TransportConfig.Default.io.readBufferSize) chunks.fetchAndIncrement()
+            if (size == TransportConfig.Default.io.readBufferSize) chunks.fetchAndIncrement().let { }
             return real.allocate(size, byteOrder)
         }
 
