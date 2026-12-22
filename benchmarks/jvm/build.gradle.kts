@@ -102,8 +102,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp-jvm:${providers.gradleProperty("okhttpCompareVersion").get()}")
 }
 
-// This library's HttpClient against OkHttp on the same calls (HttpClientCompare). The server is a process of its own: start
-// server/compare-server.mjs first and name its port. -PcompareArgs="<port> [rounds] [filter]".
+// This library's HttpClient against OkHttp on the same calls (HttpClientCompare). One command: it starts its server, refuses a busy machine
+// (exit 75) and measures for about ten minutes in all. -PcompareArgs="<minutes=8> [filter]".
 tasks.register<JavaExec>("httpClientCompare") {
     description = "Wall time, CPU and allocation per call: this library's HTTP client and OkHttp, interleaved."
     group = "benchmark"
@@ -118,6 +118,9 @@ tasks.register<JavaExec>("httpClientCompare") {
             .filter { it.isNotBlank() },
     )
     jvmArgs("--enable-native-access=ALL-UNNAMED")
+    systemProperty("compare.server", file("server/compare-server.mjs").path)
+    systemProperty("compare.key", rootDir.resolve("quic-quiche/testcerts/cert.key").path)
+    systemProperty("compare.cert", rootDir.resolve("quic-quiche/testcerts/cert.crt").path)
 }
 
 // The comparison benchmarks (other stacks, plus this library's own matching shapes as the reference) run in

@@ -9,6 +9,7 @@
 
 package com.ditchoom.benchmark.android
 
+import com.ditchoom.http.api.HttpResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.address.Dial
@@ -112,8 +113,8 @@ class NscChainRejection {
         try {
             val ex = http.begin(Route(Method.Get, ReplaySafety.Safe))
             ex.path("/1k")
-            val why = runBlocking { ex.readEach { }.fold({ "ok" }, { it }) }
-            assertTrue("$why", why is Untrusted)
+            val answer = runBlocking { ex.readLent { } }
+            assertTrue("$answer", (answer as? HttpResult.NotSent)?.why is Untrusted)
         } finally {
             runBlocking { http.shutdown(Shutdown.Immediate) }
         }

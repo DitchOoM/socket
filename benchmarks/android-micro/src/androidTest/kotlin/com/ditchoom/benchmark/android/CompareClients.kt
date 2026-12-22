@@ -8,6 +8,7 @@
 
 package com.ditchoom.benchmark.android
 
+import com.ditchoom.http.api.HttpResult
 import android.content.Context
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -236,8 +237,14 @@ internal class OursH1Client(
         var total = 0L
         val ex = http.begin(route)
         ex.path(path)
-        val result = ex.readEach { total += it.remaining() }
-        check(result == com.ditchoom.outcome.Outcome.Ok) { "h1 GET: $result" }
+        val result =
+            ex.readLent {
+                body.readEach {
+                    total += remaining
+                    skip()
+                }
+            }
+        check(result is HttpResult.Success) { "h1 GET: $result" }
         return total
     }
 
