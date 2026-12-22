@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every test task the build declares is run by some workflow job or named, with a reason, as run elsewhere.
 
-    test-coverage.py --tasks jvmTest,jvmAllocationTest,... --listing FILE [--listing FILE ...] --workflows DIR --elsewhere FILE [--report]
+    test-coverage.py --tasks jvmTest,jvmAllocationTest,... --listing FILE [--listing FILE ...] --workflows DIR --elsewhere FILE [--report] [--alias LISTED=NAME]
 
 --listing is what a host of that kind declares, in either format:
   * `task <project path> <task name>` (scripts/gate-graph.init.gradle, run with `help`), the Mac and the Linux listing alike;
@@ -21,19 +21,21 @@ import re
 import sys
 
 
-def declared(paths, names):
+def declared(paths, names, alias=None):
+    alias = alias or {}
     out = set()
     for path in paths:
         for line in open(path, errors="replace"):
             m = re.match(r"^task (\S+) (\S+)\s*$", line)
             if m:
                 mod, name = m.groups()
+                name = alias.get(name, name)
                 if name in names:
                     out.add((":" + name) if mod == ":" else mod + ":" + name)
                 continue
             m = re.match(r"^(:(?:[A-Za-z0-9_-]+:)*)([A-Za-z0-9_]+)(?=\s|$)", line)
-            if m and m.group(2) in names:
-                out.add(m.group(1) + m.group(2))
+            if m and alias.get(m.group(2), m.group(2)) in names:
+                out.add(m.group(1) + alias.get(m.group(2), m.group(2)))
     return out
 
 
@@ -138,9 +140,12 @@ def main():
     ap.add_argument("--workflows", required=True)
     ap.add_argument("--elsewhere", required=True)
     ap.add_argument("--report", action="store_true")
+    ap.add_argument("--alias", action="append", default=[],
+                    help="LISTED=NAME: a listing line for task LISTED declares task NAME (a host that cannot declare NAME lists "
+                         "what links it: linkDebugTestLinuxArm64=linuxArm64Test on an x64 host)")
     a = ap.parse_args()
     names = set(a.tasks.split(","))
-    kn = declared(a.listing, names)
+    kn = declared(a.listing, names, dict(x.split("=", 1) for x in a.alias))
     ran = run_set(a.workflows, names, kn)
     els, noreason, explicit = elsewhere(a.elsewhere, kn)
     wild = {t for t in els if t.startswith("*:")}

@@ -110,5 +110,13 @@ printf '%s\n' ':quic-quiche:jvmSimTest  # UNRUN: green on 2026-12-22, no job run
 runit --tasks jvmSimTest --listing "$tmp/qg" --workflows "$tmp/wf2" --elsewhere "$tmp/dated"
 check "an UNRUN entry with a date passes" "$([ "$RC" -eq 0 ] && echo 0 || echo 1)"
 
+# A host that cannot declare a task lists what links it: linkDebugTestLinuxArm64 stands for linuxArm64Test on an x64 host.
+printf '%s\n' ':a:linkDebugTestLinuxArm64 SKIPPED' ':b:linkDebugTestLinuxArm64 SKIPPED' >"$tmp/arm"
+cat >"$tmp/wf2/x.yaml" <<'Y'
+      - run: for t in :a:linuxArm64Test; do true; done
+Y
+runit --tasks linuxArm64Test --alias linkDebugTestLinuxArm64=linuxArm64Test --listing "$tmp/arm" --workflows "$tmp/wf2" --elsewhere "$tmp/none" --report
+check "--alias: the arm64 test of a module nobody runs is named, the one in the list is run" "$(printf '%s' "$OUT" | grep -qx ':b:linuxArm64Test' && ! printf '%s' "$OUT" | grep -qx ':a:linuxArm64Test' && echo 0 || echo 1)"
+
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]
