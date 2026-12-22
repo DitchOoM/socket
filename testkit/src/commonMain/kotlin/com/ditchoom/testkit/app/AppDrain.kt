@@ -39,8 +39,8 @@ internal class OwnersEnding : Observer {
 
     override fun seen(event: com.ditchoom.sansio.Observed) {
         when (event) {
-            is ScopeShutdownAsked -> asked.incrementAndFetch()
-            is ScopeShutdownEnded -> ended.incrementAndFetch()
+            is ScopeShutdownAsked -> asked.fetchAndAdd(1)
+            is ScopeShutdownEnded -> ended.fetchAndAdd(1)
             else -> Unit
         }
     }
