@@ -14,6 +14,9 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelAndJoin
+import kotlin.time.Duration.Companion.seconds
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -193,5 +196,48 @@ class FakeFileSystemFaultTests {
                     assertEquals(4.bytes, assertIs<FileFailure.NoSpace>(why).written)
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
+        }
+
+    @Test
+    fun aFileCutWhileItIsReadEndsTheStreamAtTheNewEnd() =
+        runTest {
+            val fake = FakeFileSystem()
+            val fs = fake.system
+            fake.put("/a", "0123456789")
+            val out =
+                com.ditchoom.io.testkit
+                    .MemoryByteOut()
+            fs
+                .read(path("/a")) {
+                    val into = BufferFactory.Default.allocate(4.bytes)
+                    assertEquals(4, read(FilePosition.Start, into).fold({ it.count }, { error("$it") }))
+                    fs.write(path("/a")) { truncate(6.bytes) }.fold({ }, { error("$it") })
+                    // 4 bytes were read before the cut; the stream from there finds only the 2 that remain.
+                    assertEquals(2.bytes, copy(reader(from = FilePosition.Start + 4.bytes), out).fold({ it }, { error("$it") }))
+                    Outcome.Ok
+                }.fold({ }, { error("$it") })
+            assertEquals("45", out.text)
+        }
+
+    @Test
+    fun aCallCancelledInTheMiddleLeavesNoHandleOpen() =
+        runTest {
+            val fake = FakeFileSystem()
+            val fs = fake.system
+            fake.put("/a", "abc")
+            fake.slow = 1.seconds
+            val reading =
+                launch {
+                    fs.read(path("/a")) {
+                        size().fold({ }, { error("$it") })
+                        Outcome.Ok
+                    }
+                }
+            // The open took its second; the size is waiting on the next one.
+            testScheduler.advanceTimeBy(1_500)
+            testScheduler.runCurrent()
+            assertEquals(1, fake.openHandles)
+            reading.cancelAndJoin()
+            assertEquals(0, fake.openHandles)
         }
 }
