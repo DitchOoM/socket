@@ -35,6 +35,7 @@ import platform.posix.EINVAL
 import platform.posix.EISCONN
 import platform.posix.EMSGSIZE
 import platform.posix.ENETUNREACH
+import platform.posix.ENODEV
 import platform.posix.ENONET
 import platform.posix.ENOPROTOOPT
 import platform.posix.ENOTCONN
@@ -278,6 +279,7 @@ class LinuxExceptionMappingTests {
         row("L20 bind", EADDRINUSE, "bind", binding) { assertEquals(at8080, assertIs<TransportFailure.Listen.AddressInUse>(it).port) }
         row("L20 listen", EADDRINUSE, "listen", binding) { assertIs<TransportFailure.Listen.AddressInUse>(it) }
         row("L21", EADDRNOTAVAIL, "bind", binding) { assertIs<TransportFailure.Listen.AddressNotLocal>(it) }
+        row("L21, a zone of no interface", ENODEV, "bind", binding) { assertIs<TransportFailure.Listen.AddressNotLocal>(it) }
         // L22: EADDRINUSE at a connect has no producing path.
         row(
             "L22 note",
