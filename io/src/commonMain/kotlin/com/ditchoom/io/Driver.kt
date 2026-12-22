@@ -57,8 +57,17 @@ suspend fun drive(
             stagingBytes = STAGING_BYTES,
             maxQueuedSendBytes = limits.maxQueuedSendBytes.inWholeBytes,
         )
+    try {
+        session.awaitOpen()
+    } catch (e: Throwable) {
+        uncancelled { link.close() }
+        throw e
+    }
     return Driver(link, session, clock, bounds, memory).run()
 }
+
+/** The end of a link is carried out whatever becomes of its session. */
+private suspend fun uncancelled(end: suspend () -> Unit) = withContext(NonCancellable) { end() }
 
 /** One staging buffer: small output of one flush; a larger body is linked by reference instead. */
 private const val STAGING_BYTES = 16 * 1024
@@ -121,7 +130,7 @@ private class Driver(
                 throw e
             } finally {
                 timers.coroutineContext[Job]!!.cancel()
-                withContext(NonCancellable) {
+                uncancelled {
                     if (lane.phase == LanePhase.Open) lane.linkEnded(stopped, clock.now())
                     if (lane.phase == LanePhase.Aborted) link.abort(lane.abortCode)
                     link.close()

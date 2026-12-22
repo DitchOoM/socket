@@ -708,6 +708,7 @@ public final class com/ditchoom/io/MonotonicClock : com/ditchoom/sansio/Clock {
 	public static final field INSTANCE Lcom/ditchoom/io/MonotonicClock;
 	public fun now-KZdvzcA ()J
 	public fun sleepUntil-BCEHIn4 (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun wakeAt-fv4YsJA (JLkotlin/coroutines/CoroutineContext;Lcom/ditchoom/sansio/LaneWake;)Lcom/ditchoom/sansio/OneShot;
 }
 
 public final class com/ditchoom/io/NoCode : com/ditchoom/io/StreamCode {
@@ -927,6 +928,7 @@ public final class com/ditchoom/io/StreamOpen$Opened : com/ditchoom/io/StreamOpe
 
 public final class com/ditchoom/io/SystemClocksKt {
 	public static final fun asTimeSource (Lcom/ditchoom/sansio/Clock;)Lkotlin/time/TimeSource$WithComparableMarks;
+	public static final fun droppableShot-1lqvQ-I (Lcom/ditchoom/sansio/Clock;JLkotlin/coroutines/CoroutineContext;Lcom/ditchoom/sansio/LaneWake;)Lcom/ditchoom/sansio/OneShot;
 }
 
 public abstract interface class com/ditchoom/io/ThrownFailures {

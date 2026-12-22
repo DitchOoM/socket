@@ -23,6 +23,16 @@ internal object FactKind {
     const val BYTES_SENT = 19
     const val UPLOAD_REFUSED = 20
     const val LAYER_EVENT = 21
+    const val QUEUED_CANCELLED = 22
+    const val STORE_ANSWERED = 23
+    const val OFFLINE_BEGAN = 24
+    const val OFFLINE_ENDED = 25
+}
+
+/** The cases of a [QueuedCancel]. */
+internal object CancelCase {
+    const val CANCELLED = 0
+    const val LANE_WAS_FASTER = 1
 }
 
 /** The cases of a [Want]. */
@@ -107,6 +117,24 @@ internal class Body(
                 sink.varint(f.seq)
                 sink.byte(f.settle.raw)
             }
+            is QueuedCancelled -> {
+                sink.varint(f.seq)
+                sink.byte(
+                    when (f.cancel) {
+                        QueuedCancel.Cancelled -> CancelCase.CANCELLED
+                        QueuedCancel.LaneWasFaster -> CancelCase.LANE_WAS_FASTER
+                    },
+                )
+            }
+            is StoreAnswered -> {
+                sink.varint(f.place)
+                sink.byte(f.how.raw)
+            }
+            is OfflinePassBegan -> {
+                moment(f.now)
+                sink.varint(f.taking.toLong())
+            }
+            is OfflinePassEnded -> sink.varint(f.settled.toLong())
             is CloseAsked -> {
                 sink.varint(f.within.inWholeNanoseconds)
                 sink.endCode(f.code)
@@ -225,6 +253,10 @@ internal class Body(
             is Reserved -> FactKind.RESERVED
             is Submitted -> FactKind.SUBMITTED
             is Abandoned -> FactKind.ABANDONED
+            is QueuedCancelled -> FactKind.QUEUED_CANCELLED
+            is StoreAnswered -> FactKind.STORE_ANSWERED
+            is OfflinePassBegan -> FactKind.OFFLINE_BEGAN
+            is OfflinePassEnded -> FactKind.OFFLINE_ENDED
             is CloseAsked -> FactKind.CLOSE_ASKED
             is Released -> FactKind.RELEASED
             is Wanted -> FactKind.WANTED

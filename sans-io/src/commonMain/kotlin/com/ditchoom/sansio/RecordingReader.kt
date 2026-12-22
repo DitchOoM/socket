@@ -419,6 +419,10 @@ internal class RecordingReader(
             FactKind.RANDOM_USED -> randomUsed(c, at)
             FactKind.BYTES_SENT -> bytesSent(c, at)
             FactKind.LAYER_EVENT -> LayerEvent(at, callParts(c))
+            FactKind.QUEUED_CANCELLED -> QueuedCancelled(at, c.varint(), queuedCancel(c.byte()))
+            FactKind.STORE_ANSWERED -> StoreAnswered(at, c.varint(), settlement(c.byte()))
+            FactKind.OFFLINE_BEGAN -> OfflinePassBegan(at, moment(c, stamp), c.int())
+            FactKind.OFFLINE_ENDED -> OfflinePassEnded(at, c.int())
             else -> throw Damage("a fact of kind $kind")
         }
     }
@@ -514,6 +518,13 @@ internal class RecordingReader(
             Settlement.Done.raw -> Settlement.Done
             Settlement.Abandoned.raw -> Settlement.Abandoned
             else -> throw Damage("a settlement of $raw")
+        }
+
+    private fun queuedCancel(raw: Int): QueuedCancel =
+        when (raw) {
+            CancelCase.CANCELLED -> QueuedCancel.Cancelled
+            CancelCase.LANE_WAS_FASTER -> QueuedCancel.LaneWasFaster
+            else -> throw Damage("the answer of a cancel of $raw")
         }
 
     private fun submitted(

@@ -4,8 +4,14 @@ package com.ditchoom.io
 
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.OneShot
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
@@ -42,6 +48,28 @@ object MonotonicClock : Clock {
         val wait = time.raw - now().raw
         if (wait > 0) delay(wait.nanoseconds)
     }
+
+    override fun wakeAt(
+        time: Nanos,
+        on: CoroutineContext,
+        wake: LaneWake,
+    ): OneShot = droppableShot(time, on, wake)
+}
+
+/** [Clock.wakeAt] for a clock whose sleep is a `delay`: a cancel ends the coroutine and its timer at once. */
+@InternalIoApi
+fun Clock.droppableShot(
+    time: Nanos,
+    on: CoroutineContext,
+    wake: LaneWake,
+): OneShot {
+    // Not a child of whoever asks: a timer that is still kept must not hold its end.
+    val sleeping =
+        CoroutineScope(on.minusKey(Job)).launch {
+            sleepUntil(time)
+            wake.wake()
+        }
+    return OneShot { sleeping.cancel() }
 }
 
 /** This clock as a `TimeSource`: marks for the code that measures an age or what is left of a bound. */

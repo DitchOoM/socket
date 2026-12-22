@@ -205,6 +205,48 @@ public class Abandoned internal constructor(
     }
 }
 
+/** The app gave up the queued operation at place [seq]; the session answered [cancel]. */
+@ExperimentalSansIoApi
+public class QueuedCancelled internal constructor(
+    at: Where.Session,
+    public val seq: Long,
+    public val cancel: QueuedCancel,
+) : ReplayInput(at) {
+    override fun write(out: FactWriter) {
+        out.put("seq", seq)
+        out.put("cancel", Shown(cancel.toString()))
+    }
+}
+
+/** The session's store settled the append at [place] ([StorePlace.raw]) as [how]. Any thread. */
+@ExperimentalSansIoApi
+public class StoreAnswered internal constructor(
+    at: Where.Session,
+    public val place: Long,
+    public val how: Settlement,
+) : ReplayInput(at) {
+    override fun write(out: FactWriter) {
+        out.put("place", place)
+        out.put("how", Shown(how.toString()))
+    }
+}
+
+/**
+ * With no link up, the lane began an offline pass at [now] ([Op.offline]) over the [taking] oldest operations it had not asked yet, and
+ * those whose store answered or whose time came. The pass a session makes as it ends is not kept: its end makes it.
+ */
+@ExperimentalSansIoApi
+public class OfflinePassBegan internal constructor(
+    at: Where.Session,
+    public val now: Nanos,
+    public val taking: Int,
+) : ReplayInput(at) {
+    override fun write(out: FactWriter) {
+        out.put("now", now.raw)
+        out.put("taking", taking)
+    }
+}
+
 /** The app asked the session to end within [within], aborting with [code] if the link is still up then. */
 @ExperimentalSansIoApi
 public class CloseAsked internal constructor(
@@ -307,6 +349,15 @@ public class FlushEnded internal constructor(
         out.put("hash", hash)
         out.put("next", Shown(next.toString()))
     }
+}
+
+/** An offline pass ended: [settled] operations settled in it, the others stay queued. */
+@ExperimentalSansIoApi
+public class OfflinePassEnded internal constructor(
+    at: Where.Session,
+    public val settled: Int,
+) : ReplayAnswer(at) {
+    override fun write(out: FactWriter): Unit = out.put("settled", settled)
 }
 
 /**
