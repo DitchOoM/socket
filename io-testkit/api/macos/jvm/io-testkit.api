@@ -292,6 +292,7 @@ public final class com/ditchoom/io/testkit/contract/BidiPair {
 
 public abstract class com/ditchoom/io/testkit/contract/BidiStreamContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt ()V
 	public final fun afterTheEndEveryReadSaysSoAgain ()V
 	public final fun closeWriteLetsThePeerReadEverythingThenFinish ()V
 	public final fun closeWriteTwiceIsHarmless ()V
