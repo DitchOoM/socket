@@ -191,10 +191,13 @@ class LinuxNetworkMonitor : NetworkMonitor {
         if (netlink < 0) return Listening.None
         return memScoped {
             val ends = allocArray<IntVar>(2)
-            if (pipe2(ends, O_CLOEXEC) < 0) {
+            // pipe2 is not in Kotlin/Native's Linux bindings: the flag is set on both ends right after.
+            if (pipe(ends) < 0) {
                 close(netlink)
                 Listening.None
             } else {
+                fcntl(ends[0], F_SETFD, FD_CLOEXEC)
+                fcntl(ends[1], F_SETFD, FD_CLOEXEC)
                 Listening.Open(NetlinkDescriptors(netlink, ends[0], ends[1]))
             }
         }
