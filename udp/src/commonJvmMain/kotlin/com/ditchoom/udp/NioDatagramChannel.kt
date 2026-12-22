@@ -27,6 +27,7 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.IOException
+import java.net.PortUnreachableException
 import java.net.InetSocketAddress
 import java.net.SocketOption
 import java.nio.channels.ClosedChannelException
@@ -189,7 +190,15 @@ internal abstract class NioDatagramChannelCore(
                 // one syscall and no wait. Only an empty socket waits for readiness. Both modes receive via
                 // channel.receive(): on a connected socket the reported sender IS the connected peer (value-equal via
                 // InternedJvmSocketAddress).
-                val sender = socketCalls.during { channel.receive(byteBuffer) } as InetSocketAddress?
+                val sender =
+                    try {
+                        socketCalls.during { channel.receive(byteBuffer) } as InetSocketAddress?
+                    } catch (_: PortUnreachableException) {
+                        // An earlier send to the connected peer drew an ICMP port unreachable, which Windows reports once, on this
+                        // read (Linux and Darwin report it on a send). It says nothing about what comes next: a peer that
+                        // restarted on the same port is still heard. The send side carries the news, so this read goes on.
+                        continue
+                    }
                 if (sender == null) {
                     // The buffer is the endpoint's own, so holding it across the wait costs nothing; retire at close frees it
                     // when this receive lets go.
