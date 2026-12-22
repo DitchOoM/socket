@@ -82,6 +82,15 @@ internal class MemoryUnderTest(
     /** Buffers of the pool handed out and not given back (a pool keeps the idle ones on purpose), or the factory's outstanding for a plain one. */
     fun held(): Long = pool?.stats()?.let { it.poolMisses - it.currentPoolSize } ?: counted.outstanding.toLong()
 
+    /** What the factory made and has not got back, less what lies idle in the pool: for a whole connection, whose odd sizes a pool frees and does not keep. */
+    private fun out(): Long = counted.outstanding.toLong() - (pool?.stats()?.currentPoolSize?.toLong() ?: 0L)
+
+    /** As [awaitHeld], for [out]. */
+    suspend fun awaitOut(atMost: Long): Long {
+        kotlinx.coroutines.withTimeoutOrNull(20.seconds) { while (out() > atMost) kotlinx.coroutines.yield() }
+        return out()
+    }
+
     /** Suspends until at most [atMost] are held: the give-back is the event, as other threads end the stream (no clock; a leak hangs until the test's own timeout). */
     suspend fun awaitHeld(atMost: Long): Long {
         // The bound only turns a leak into a failure message instead of the test's own timeout; it is not what the wait waits for.
