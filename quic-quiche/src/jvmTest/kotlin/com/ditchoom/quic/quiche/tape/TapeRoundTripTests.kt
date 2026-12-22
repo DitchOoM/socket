@@ -119,15 +119,14 @@ class TapeRoundTripTests {
 
     @Test
     fun theFileReadsBackAsWrittenAndTheDumpNamesTheCalls() {
-        val data = recorded(quiet = 100)
+        val data = recorded()
         val again = TapeData.decode(data.encode())
         assertEquals(data.header, again.header)
         assertTrue(data.words.contentEquals(again.words))
         val dump = TapeDump.render(again)
-        assertContains(dump, "connSend(")
-        assertContains(dump, "connRecv(")
-        assertContains(dump, "clock.now()")
-        assertContains(dump, "io.send(")
+        assertContains(dump, "#1 t1 connIsEstablished(conn=7)")
+        assertContains(dump, "connStreamCapacity(conn=7, streamId=4) -> 1048576")
+        assertContains(dump, "connIsClosed(conn=7)")
     }
 
     @Test
