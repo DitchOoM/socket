@@ -22,6 +22,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
+import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.channels.AsynchronousCloseException
@@ -188,10 +189,38 @@ internal class JvmFileEngine(
                 Outcome.Ok
             }
         }
+
+    override suspend fun syncDirectory(
+        dir: FilePath,
+        durability: Durability,
+    ): Outcome<Unit> {
+        if (durability == Durability.None) return Outcome.Ok
+        return lane.run {
+            guard(dir) {
+                val p = path(dir)
+                if (Files.exists(p) && !Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(dir, FileKind.File))
+                // Windows opens no directory as a file, and has no other call that syncs one.
+                if (File.separatorChar == '\\') return@guard Outcome.failed(FileFailure.Unsupported(FileFeature.DirectorySync))
+                FileChannel.open(p, StandardOpenOption.READ).use { channel ->
+                    try {
+                        // Always with the metadata: a directory is nothing else, and fdatasync may leave it out.
+                        channel.force(true)
+                        Outcome.Ok
+                    } catch (e: IOException) {
+                        Outcome.failed(FileFailure.SyncFailed(e.toFailure(dir)))
+                    }
+                }
+            }
+        }
+    }
+
+    private val locks = JvmLocks(lane.oneAtATime())
+
+    override suspend fun lock(path: FilePath): Outcome<LockAnswer> = locks.lock(path)
 }
 
 /** Runs [body], answering what it answers, or the typed failure of the exception it threw. */
-private inline fun <T> guard(
+internal inline fun <T> guard(
     at: FilePath,
     body: () -> Outcome<T>,
 ): Outcome<T> =
@@ -279,16 +308,26 @@ internal open class JvmHandle(
         }
     }
 
-    fun syncNow(durability: Durability): Outcome<Unit> =
-        openOr {
-            when (durability) {
-                Durability.None -> Unit
-                // The JDK's force(false) is fdatasync on Linux and F_FULLFSYNC on macOS (stronger than Ordered asks).
-                Durability.Ordered -> channel.force(false)
-                Durability.Flushed -> channel.force(true)
-            }
-            Outcome.Ok
-        }
+    protected val syncs = SyncRecord()
+
+    /** This file's calls that must come one after another: its appends and its syncs. */
+    protected val inOrder: FileLane = lane.oneAtATime()
+
+    protected fun syncNow(durability: Durability): Outcome<Unit> =
+        syncs.check().fold({
+            val answer =
+                openOr {
+                    when (durability) {
+                        Durability.None -> Unit
+                        // force(false) is fdatasync on Linux; on macOS both are F_FULLFSYNC, whatever the argument
+                        // (OpenJDK FileDispatcherImpl.force0, read in the JDK 25 binary: fcntl 51).
+                        Durability.Ordered -> channel.force(false)
+                        Durability.Flushed -> channel.force(true)
+                    }
+                    Outcome.Ok
+                }
+            syncs.settle(answer)
+        }, { Outcome.failed(it) })
 }
 
 internal open class JvmReadScope(
@@ -455,6 +494,7 @@ private class JvmWriteScope(
             var done = 0L
             try {
                 if (openOrClosed()) return@run Outcome.failed(FileFailure.Closed)
+                syncs.check().fold({ }, { return@run Outcome.failed(it) })
                 while (bytes.hasRemaining()) done += channel.write(bytes, at.fromStart + done)
                 Outcome.ok(done.bytes)
             } catch (e: Exception) {
@@ -468,6 +508,7 @@ private class JvmWriteScope(
     override suspend fun truncate(to: ByteCount): Outcome<Unit> =
         lane.run {
             openOr {
+                syncs.check().fold({ }, { return@openOr Outcome.failed(it) })
                 val size = channel.size()
                 if (to.inWholeBytes < size) {
                     channel.truncate(to.inWholeBytes)
@@ -479,35 +520,74 @@ private class JvmWriteScope(
             }
         }
 
-    override suspend fun sync(durability: Durability): Outcome<Unit> = lane.run { syncNow(durability) }
+    override suspend fun sync(durability: Durability): Outcome<Unit> = inOrder.run { syncNow(durability) }
 }
 
-private class JvmAppendScope(
+internal class JvmAppendScope(
     path: FilePath,
     channel: FileChannel,
     lane: FileLane,
 ) : JvmHandle(path, channel, lane),
     AppendScope {
+    // What the last gather held, reused by the next: only the ordered lane touches it, and it names no buffer between calls.
+    private var gather: Array<ByteBuffer> = emptyArray()
+
     override suspend fun append(
         from: ReadBuffer,
         durability: Durability,
     ): Outcome<FilePosition> =
-        lane.run {
+        inOrder.run {
             val bytes = from.jvmBytes()
-            var done = 0L
+            stored(durability, bytes.remaining().toLong()) { channel.write(bytes).toLong() }
+        }
+
+    override suspend fun append(
+        from: List<ReadBuffer>,
+        durability: Durability,
+    ): Outcome<FilePosition> =
+        inOrder.run {
+            val count = from.size
+            if (gather.size < count) gather = Array(count) { NOTHING }
+            val buffers = gather
+            var total = 0L
+            for (i in 0 until count) {
+                val bytes = from[i].jvmBytes()
+                buffers[i] = bytes
+                total += bytes.remaining()
+            }
             try {
-                if (!channel.isOpen) return@run Outcome.failed(FileFailure.Closed)
-                while (bytes.hasRemaining()) done += channel.write(bytes)
-                // An append channel's position is the end after the write; the bytes landed just before it.
-                val landed = FilePosition.endOf(channel.position().bytes).backBy(done.bytes)
-                syncNow(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(it) })
-            } catch (e: Exception) {
-                val f = e.toFailure(path)
-                Outcome.failed(if (f is FileFailure.NoSpace) FileFailure.NoSpace(done.bytes) else f)
+                // One writev for as many buffers as the system takes at once; what it left over goes in the next.
+                stored(durability, total) { channel.write(buffers, 0, count) }
+            } finally {
+                for (i in 0 until count) buffers[i] = NOTHING
             }
         }
 
-    override suspend fun sync(durability: Durability): Outcome<Unit> = lane.run { syncNow(durability) }
+    /** Calls [write] until [total] bytes are in the file, syncs, and answers where the first of them landed. */
+    private inline fun stored(
+        durability: Durability,
+        total: Long,
+        write: () -> Long,
+    ): Outcome<FilePosition> {
+        var done = 0L
+        try {
+            if (!channel.isOpen) return Outcome.failed(FileFailure.Closed)
+            syncs.check().fold({ }, { return Outcome.failed(it) })
+            while (done < total) done += write()
+            // An append channel's position is the end after the write; the bytes landed just before it.
+            val landed = FilePosition.endOf(channel.position().bytes).backBy(done.bytes)
+            return syncNow(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(it) })
+        } catch (e: Exception) {
+            val f = e.toFailure(path)
+            return Outcome.failed(if (f is FileFailure.NoSpace) FileFailure.NoSpace(done.bytes) else f)
+        }
+    }
+
+    override suspend fun sync(durability: Durability): Outcome<Unit> = inOrder.run { syncNow(durability) }
+
+    private companion object {
+        val NOTHING: ByteBuffer = ByteBuffer.allocate(0)
+    }
 }
 
 /** The lane the process's [FileSystem.System] uses: `min(cores, 8)` platform threads, 256 calls queued or running. */

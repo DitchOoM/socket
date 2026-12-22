@@ -4,6 +4,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.OsCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.outcome.Value
@@ -109,6 +110,21 @@ sealed interface FileFailure {
     }
 
     /**
+     * A sync failed, for [why]: what was written since the last sync that succeeded may never reach the disk, and nobody can say which
+     * bytes. Final for this open file: every later append, write and sync answers this same failure, because a system may drop the
+     * unwritten pages with the error and report success the next time (Linux does). Trying again is no way out: treat what was
+     * not yet synced as lost, and write what must last into a new file. Reading the file back proves nothing, since the bytes can
+     * still be in the system's memory and not on the disk.
+     */
+    @Value
+    class SyncFailed(
+        val why: Failure,
+    ) : FileFailure,
+        FileRejected {
+        override fun toString(): String = "Failure/Rejected/FileFailure.SyncFailed(why=$why)"
+    }
+
+    /**
      * The volume is full (`ENOSPC`, `EDQUOT`): [written] bytes of the failed write are stored, the rest are not, and a
      * write that follows once space is freed starts where those end.
      */
@@ -167,6 +183,7 @@ value class FileFeature(
         when (this) {
             FileSystem -> "FileSystem"
             Directories -> "Directories"
+            DirectorySync -> "DirectorySync"
             else -> "FileFeature($id)"
         }
 
@@ -176,5 +193,8 @@ value class FileFeature(
 
         /** Directories: listing, creating and moving them. */
         val Directories: FileFeature = FileFeature(2)
+
+        /** Syncing a directory ([FileSystem.syncDirectory]): Windows gives a program no way to. */
+        val DirectorySync: FileFeature = FileFeature(3)
     }
 }

@@ -82,7 +82,10 @@ interface WriteScope : ReadScope {
     /** Cuts the file to [to] bytes, or extends it with zeros. */
     suspend fun truncate(to: ByteCount): Outcome<Unit>
 
-    /** Makes what was written [durability] durable before it answers; [Durability.None] answers at once. */
+    /**
+     * Makes what was written [durability] durable before it answers; [Durability.None] answers at once. A sync that fails is
+     * [FileFailure.SyncFailed], and final for this open file.
+     */
     suspend fun sync(durability: Durability): Outcome<Unit>
 }
 
@@ -106,7 +109,22 @@ interface AppendScope {
         durability: Durability = Durability.None,
     ): Outcome<FilePosition>
 
-    /** Makes what was appended [durability] durable before it answers; [Durability.None] answers at once. */
+    /**
+     * Adds every remaining byte of each of [from], in order, at the end, as one gather write (`writev`): the buffers are not copied
+     * together, their positions move past what was stored, and one sync makes all of them [durability] durable before it answers.
+     * Answers where the first byte landed. A write the system cut short is finished here; a full volume is
+     * [FileFailure.NoSpace] with the bytes of the whole call that were stored. A crash in between can leave any beginning of the
+     * bytes in the file, so a reader must be able to tell a whole record from a cut one.
+     */
+    suspend fun append(
+        from: List<ReadBuffer>,
+        durability: Durability = Durability.None,
+    ): Outcome<FilePosition>
+
+    /**
+     * Makes what was appended [durability] durable before it answers; [Durability.None] answers at once. A sync that fails is
+     * [FileFailure.SyncFailed], and final for this open file.
+     */
     suspend fun sync(durability: Durability): Outcome<Unit>
 
     /** Releases the file once the block is over. Idempotent; the scope answers [FileFailure.Closed] after. */

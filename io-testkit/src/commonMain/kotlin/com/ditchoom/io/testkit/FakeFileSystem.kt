@@ -17,12 +17,14 @@ import com.ditchoom.file.Durability
 import com.ditchoom.file.FileEngine
 import com.ditchoom.file.FileFailure
 import com.ditchoom.file.FileKind
+import com.ditchoom.file.FileLock
 import com.ditchoom.file.FileMetadata
 import com.ditchoom.file.FilePath
 import com.ditchoom.file.FilePosition
 import com.ditchoom.file.FileRejected
 import com.ditchoom.file.FileSystem
 import com.ditchoom.file.FileUnavailable
+import com.ditchoom.file.LockAnswer
 import com.ditchoom.file.Missing
 import com.ditchoom.file.ReadAt
 import com.ditchoom.file.ReadScope
@@ -59,9 +61,15 @@ enum class FileCall {
     Append,
     Truncate,
     Sync,
+
+    /** [FileSystem.syncDirectory]. */
+    SyncDirectory,
+
+    /** [FileSystem.lock]. */
+    Lock,
 }
 
-/** One [Durability] sync a handle was asked for, in the order they came. */
+/** One [Durability] sync a handle or a directory was asked for, in the order they came. */
 @ExperimentalIoApi
 class FakeSync(
     val path: FilePath,
@@ -80,7 +88,8 @@ class FakeSync(
  * - [descriptorLimit]: at most that many handles open at once; one more is [FileFailure.OutOfDescriptors] (EMFILE).
  * - [shortReads]: a read returns at most that many bytes, however much room it has.
  * - [slow]: every call waits that long first, on the scheduler the test runs on (virtual under `runTest`).
- * - [failNext]: the next calls of one kind fail with any failure.
+ * - [failNext]: the next calls of one kind fail with any failure. A failed [FileCall.Sync], asked for by itself or by an append, is
+ *   [FileFailure.SyncFailed] and stays with the handle, as on a real disk.
  * - [readOnly]: every change is [FileFailure.ReadOnlyVolume].
  *
  * Every path is absolute whether or not it starts with `/`, and `.` and `..` segments are resolved in the path itself. The
@@ -328,7 +337,48 @@ class FakeFileSystem(
             Outcome.Ok
         }
 
+    override suspend fun syncDirectory(
+        dir: FilePath,
+        durability: Durability,
+    ): Outcome<Unit> {
+        if (durability == Durability.None) return Outcome.Ok
+        return step(FileCall.SyncDirectory) {
+            when (find(dir.segments)) {
+                null -> Outcome.failed(FileFailure.NotFound(dir))
+                is Node.Data -> Outcome.failed(FileFailure.WrongKind(dir, FileKind.File))
+                is Node.Dir -> {
+                    syncLog.add(FakeSync(dir, durability))
+                    Outcome.Ok
+                }
+            }
+        }
+    }
+
+    private val locked = HashSet<Node.Data>()
+
+    /** The lock files of the platform engines: `.lock` in a directory, `<name>.lock` beside a file. */
+    override suspend fun lock(path: FilePath): Outcome<LockAnswer> =
+        step(FileCall.Lock) {
+            val parts = path.segments
+            val node = find(parts) ?: return@step Outcome.failed(FileFailure.NotFound(path))
+            if (readOnly) return@step Outcome.failed(FileFailure.ReadOnlyVolume)
+            val dir = if (node is Node.Dir) node else find(parts.dropLast(1)) as Node.Dir
+            val name = if (node is Node.Dir) ".lock" else "${parts.last()}.lock"
+            val file = dir.children.getOrPut(name) { Node.Data(now()) }
+            when {
+                file !is Node.Data -> Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
+                !locked.add(file) -> Outcome.ok(LockAnswer.HeldByAnother)
+                else -> Outcome.ok(LockAnswer.Held(FileLock(path) { lock.withLock { locked.remove(file) } }))
+            }
+        }
+
     // --- the machinery ---
+
+    /** One call of a handle that takes its scripted failures itself. */
+    private suspend inline fun <R> stepOfHandle(crossinline body: () -> Outcome<R>): Outcome<R> {
+        if (slow > Duration.ZERO) delay(slow)
+        return lock.withLock { body() }
+    }
 
     /** One call: it waits [slow], then runs under the lock unless a scripted failure takes it. */
     private suspend inline fun <R> step(
@@ -454,6 +504,27 @@ class FakeFileSystem(
         file.bytes.position(0)
     }
 
+    /** A handle's syncs, until one fails: the engine's own rule, that a file with a failed sync takes nothing more. */
+    private inner class Syncs(
+        private val path: FilePath,
+    ) {
+        private var broken: Outcome<Unit> = Outcome.Ok
+
+        fun check(): Outcome<Unit> = broken
+
+        fun sync(durability: Durability): Outcome<Unit> {
+            broken.fold({ }, { return broken })
+            if (durability == Durability.None) return Outcome.Ok
+            val why = scriptedFailure(FileCall.Sync)
+            if (why != null) {
+                broken = Outcome.failed(FileFailure.SyncFailed(why))
+            } else {
+                syncLog.add(FakeSync(path, durability))
+            }
+            return broken
+        }
+    }
+
     private open inner class ReadHandle(
         final override val path: FilePath,
         protected val file: Node.Data,
@@ -500,6 +571,8 @@ class FakeFileSystem(
         file: Node.Data,
     ) : ReadHandle(path, file),
         WriteScope {
+        private val syncs = Syncs(path)
+
         override suspend fun write(
             at: FilePosition,
             from: ReadBuffer,
@@ -508,7 +581,7 @@ class FakeFileSystem(
                 when {
                     closed -> Outcome.failed(FileFailure.Closed)
                     readOnly -> Outcome.failed(FileFailure.ReadOnlyVolume)
-                    else -> store(file, at.fromStart, from)
+                    else -> syncs.check().fold({ store(file, at.fromStart, from) }, { Outcome.failed(it) })
                 }
             }
 
@@ -518,6 +591,7 @@ class FakeFileSystem(
                     closed -> Outcome.failed(FileFailure.Closed)
                     readOnly -> Outcome.failed(FileFailure.ReadOnlyVolume)
                     else -> {
+                        syncs.check().fold({ }, { return@step Outcome.failed(it) })
                         val size = to.toIntOrThrow()
                         if (size > file.size) zero(file, file.size, size)
                         file.size = size
@@ -528,14 +602,7 @@ class FakeFileSystem(
             }
 
         override suspend fun sync(durability: Durability): Outcome<Unit> =
-            step(FileCall.Sync) {
-                if (closed) {
-                    Outcome.failed(FileFailure.Closed)
-                } else {
-                    if (durability != Durability.None) syncLog.add(FakeSync(path, durability))
-                    Outcome.Ok
-                }
-            }
+            stepOfHandle { if (closed) Outcome.failed(FileFailure.Closed) else syncs.sync(durability) }
     }
 
     private inner class Appender(
@@ -544,8 +611,15 @@ class FakeFileSystem(
     ) : AppendScope {
         private var closed = false
 
+        private val syncs = Syncs(path)
+
         override suspend fun append(
             from: ReadBuffer,
+            durability: Durability,
+        ): Outcome<FilePosition> = append(listOf(from), durability)
+
+        override suspend fun append(
+            from: List<ReadBuffer>,
             durability: Durability,
         ): Outcome<FilePosition> =
             step(FileCall.Append) {
@@ -553,27 +627,23 @@ class FakeFileSystem(
                     closed -> Outcome.failed(FileFailure.Closed)
                     readOnly -> Outcome.failed(FileFailure.ReadOnlyVolume)
                     else -> {
+                        syncs.check().fold({ }, { return@step Outcome.failed(it) })
                         val landed = FilePosition.endOf(file.size.bytes)
-                        store(file, file.size.toLong(), from).fold(
-                            {
-                                if (durability != Durability.None) syncLog.add(FakeSync(path, durability))
-                                Outcome.ok(landed)
-                            },
-                            { Outcome.failed(it) },
-                        )
+                        var done = 0L
+                        for (buffer in from) {
+                            done +=
+                                store(file, file.size.toLong(), buffer).fold({ it.inWholeBytes }, { why ->
+                                    val fitted = if (why is FileFailure.NoSpace) why.written.inWholeBytes else 0L
+                                    return@step Outcome.failed(FileFailure.NoSpace((done + fitted).bytes))
+                                })
+                        }
+                        syncs.sync(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(it) })
                     }
                 }
             }
 
         override suspend fun sync(durability: Durability): Outcome<Unit> =
-            step(FileCall.Sync) {
-                if (closed) {
-                    Outcome.failed(FileFailure.Closed)
-                } else {
-                    if (durability != Durability.None) syncLog.add(FakeSync(path, durability))
-                    Outcome.Ok
-                }
-            }
+            stepOfHandle { if (closed) Outcome.failed(FileFailure.Closed) else syncs.sync(durability) }
 
         override suspend fun close() {
             lock.withLock {

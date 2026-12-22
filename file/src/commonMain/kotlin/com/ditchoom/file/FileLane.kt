@@ -2,6 +2,7 @@ package com.ditchoom.file
 
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicInt
@@ -16,12 +17,19 @@ import kotlin.coroutines.EmptyCoroutineContext
  * the buffer the call reads or writes is never freed under the kernel.
  */
 @OptIn(ExperimentalAtomicApi::class)
-internal class FileLane(
+internal class FileLane private constructor(
     @PublishedApi internal val dispatcher: CoroutineDispatcher,
     private val capacity: Int,
+    @PublishedApi internal val inFlight: AtomicInt,
 ) {
-    @PublishedApi
-    internal val inFlight = AtomicInt(0)
+    constructor(dispatcher: CoroutineDispatcher, capacity: Int) : this(dispatcher, capacity, AtomicInt(0))
+
+    /**
+     * A view of this lane that runs one call at a time, in the order they came, on the same threads and out of the same [capacity]:
+     * what appends to one file need, whose place in it is read after the write.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun oneAtATime(): FileLane = FileLane(dispatcher.limitedParallelism(1), capacity, inFlight)
 
     /** Calls queued or running now. */
     val busy: Int get() = inFlight.load()

@@ -61,6 +61,15 @@ interface FileEngine {
         dir: FilePath,
         block: (FilePath, FileKind) -> Unit,
     ): Outcome<Unit>
+
+    /** Makes the entries of the directory [dir] [durability] durable. */
+    suspend fun syncDirectory(
+        dir: FilePath,
+        durability: Durability,
+    ): Outcome<Unit>
+
+    /** Takes the lock of [path] if nobody has it, without waiting. */
+    suspend fun lock(path: FilePath): Outcome<LockAnswer>
 }
 
 /**
@@ -108,6 +117,33 @@ class FileSystem
             dir: FilePath,
             block: (FilePath, FileKind) -> Unit,
         ): Outcome<Unit> = engine.listEach(dir, block)
+
+        /**
+         * Makes the entries of the directory [dir] [durability] durable: which names are in it, after a [Create], a [move] or a
+         * [delete]. A file's own sync does not promise its name, so a file made and synced can be missing after a power loss until the
+         * directory that holds it is synced too; a new directory needs the one above it synced. It says nothing about the
+         * content of the files. A failed sync is [FileFailure.SyncFailed]. Windows has no such call:
+         * [FileFailure.Unsupported] with [FileFeature.DirectorySync].
+         */
+        suspend fun syncDirectory(
+            dir: FilePath,
+            durability: Durability,
+        ): Outcome<Unit> = engine.syncDirectory(dir, durability)
+
+        /**
+         * Takes the lock of the file or directory at [path], which one owner at a time can have, whether the others are in other
+         * processes or in this one; it never waits. See [FileLock] for what the lock is and what it is not. A [path] with nothing
+         * at it is [FileFailure.NotFound].
+         *
+         * ```
+         * when (val answer = fs.lock(dir).orReturn { why -> return why }) {
+         *     is LockAnswer.Held -> open(answer.lock)
+         *     LockAnswer.HeldByAnother -> inUse()
+         *     is LockAnswer.Unsupported -> refuse(answer.why)
+         * }
+         * ```
+         */
+        suspend fun lock(path: FilePath): Outcome<LockAnswer> = engine.lock(path)
 
         companion object
     }
@@ -219,8 +255,8 @@ suspend inline fun <R> FileSystem.append(
  * The one safe way to replace a file whole (a store's record, a cache entry): [block] writes a new file beside [path], and
  * only when it answers ok is that file made [durability] durable and renamed over [path], so a reader sees the old file or the
  * new one, never half of either. When [block] fails or throws, [path] is untouched and the new file is removed. One replace
- * of a path at a time: a second meets [FileFailure.AlreadyExists] on the new file's name. An engine that can also makes the
- * directory entry durable; this one does not.
+ * of a path at a time: a second meets [FileFailure.AlreadyExists] on the new file's name. The rename itself is not durable yet when
+ * this answers (a power loss may bring the old file back, whole): call [FileSystem.syncDirectory] on the parent for that.
  */
 @ExperimentalIoApi
 suspend inline fun <R> FileSystem.replace(

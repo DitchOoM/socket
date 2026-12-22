@@ -14,21 +14,25 @@ import com.ditchoom.io.OsCode
 import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.Job
 import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
 import kotlin.time.Instant
 
-private val fs: dynamic get() = nodeModule("fs")
+internal val fs: dynamic get() = nodeModule("fs")
 
 private fun isNode(): Boolean = js("typeof process !== 'undefined' && process.versions != null && process.versions.node != null") as Boolean
 
-/** Calls a Node callback-style `fs` function and answers its result, or the typed failure of its error. */
-private suspend fun call(
+/**
+ * Calls a Node callback-style `fs` function and answers its result, or the typed failure of its error. A cancelled caller waits
+ * for the answer: the call cannot be taken back, and until it is over it uses the descriptor and the buffer.
+ */
+internal suspend fun call(
     at: FilePath,
     written: ByteCount = ByteCount.ZERO,
     start: (cb: dynamic) -> Unit,
 ): Outcome<dynamic> =
-    suspendCancellableCoroutine { cont ->
+    suspendCoroutine { cont ->
         val cb: dynamic = { err: dynamic, result: dynamic ->
             if (err != null && err != undefined) {
                 cont.resume(Outcome.failed(nodeFailure(err, at, written)))
@@ -43,7 +47,7 @@ private suspend fun call(
         }
     }
 
-private fun errorName(err: dynamic): String = js("(err.code == null ? '' : String(err.code))") as String
+internal fun errorName(err: dynamic): String = js("(err.code == null ? '' : String(err.code))") as String
 
 private fun errorNumber(err: dynamic): Int = js("(err.errno == null ? 0 : Math.abs(err.errno))") as Int
 
@@ -68,7 +72,7 @@ internal fun nodeFailure(
         else -> FileFailure.Os(OsCode(errorNumber(err)))
     }
 
-private fun kindOf(stats: dynamic): FileKind =
+internal fun kindOf(stats: dynamic): FileKind =
     when {
         stats.isFile() as Boolean -> FileKind.File
         stats.isDirectory() as Boolean -> FileKind.Directory
@@ -187,6 +191,23 @@ internal class NodeFileEngine : FileEngine {
         }
         return Outcome.Ok
     }
+
+    override suspend fun syncDirectory(
+        dir: FilePath,
+        durability: Durability,
+    ): Outcome<Unit> {
+        if (durability == Durability.None) return Outcome.Ok
+        val stats = call(dir) { cb -> fs.stat(dir.text, cb) }.fold({ it }, { return Outcome.failed(it) })
+        if (kindOf(stats) != FileKind.Directory) return Outcome.failed(FileFailure.WrongKind(dir, FileKind.File))
+        if (platformName() == "win32") return Outcome.failed(FileFailure.Unsupported(FileFeature.DirectorySync))
+        val fd = call(dir) { cb -> fs.open(dir.text, fs.constants.O_RDONLY, cb) }.fold({ it as Int }, { return Outcome.failed(it) })
+        // fsync for both levels: fdatasync may leave out metadata, and a directory is nothing else.
+        val synced = call(dir) { cb -> fs.fsync(fd, cb) }.fold({ Outcome.Ok }, { Outcome.failed(FileFailure.SyncFailed(it)) })
+        fs.closeSync(fd)
+        return synced
+    }
+
+    override suspend fun lock(path: FilePath): Outcome<LockAnswer> = nodeLock(path)
 }
 
 /** An open descriptor, closed once no call is using it (a reused descriptor number would read another file). */
@@ -218,7 +239,28 @@ private open class NodeHandle(
         if (inFlight == 0) release()
     }
 
+    private var last: Job = Job().apply { complete() }
+
+    /** Runs [op] once every call given here before it is over: this file's appends and syncs, which must come one after another. */
+    suspend fun <T> inOrder(op: suspend () -> Outcome<T>): Outcome<T> {
+        val before = last
+        val mine = Job()
+        last = mine
+        try {
+            before.join()
+            return op()
+        } finally {
+            // Also when this caller was cancelled while it waited: the ones after it still wait for the ones before it.
+            before.invokeOnCompletion { mine.complete() }
+        }
+    }
+
+    val syncs = SyncRecord()
+
     suspend fun syncNow(durability: Durability): Outcome<Unit> =
+        syncs.check().fold({ syncs.settle(syncDescriptor(durability)) }, { Outcome.failed(it) })
+
+    private suspend fun syncDescriptor(durability: Durability): Outcome<Unit> =
         use {
             when (durability) {
                 Durability.None -> Outcome.Ok
@@ -269,6 +311,7 @@ private class NodeWriteScope(
         from: ReadBuffer,
     ): Outcome<ByteCount> =
         use {
+            syncs.check().fold({ }, { return@use Outcome.failed(it) })
             val total = from.remaining()
             var done = 0
             while (done < total) {
@@ -287,9 +330,12 @@ private class NodeWriteScope(
         }
 
     override suspend fun truncate(to: ByteCount): Outcome<Unit> =
-        use { call(path) { cb -> fs.ftruncate(fd, to.inWholeBytes.toDouble(), cb) }.fold({ Outcome.Ok }, { Outcome.failed(it) }) }
+        use {
+            syncs.check().fold({ }, { return@use Outcome.failed(it) })
+            call(path) { cb -> fs.ftruncate(fd, to.inWholeBytes.toDouble(), cb) }.fold({ Outcome.Ok }, { Outcome.failed(it) })
+        }
 
-    override suspend fun sync(durability: Durability): Outcome<Unit> = syncNow(durability)
+    override suspend fun sync(durability: Durability): Outcome<Unit> = inOrder { syncNow(durability) }
 }
 
 private class NodeAppendScope(
@@ -300,30 +346,43 @@ private class NodeAppendScope(
     override suspend fun append(
         from: ReadBuffer,
         durability: Durability,
+    ): Outcome<FilePosition> = append(listOf(from), durability)
+
+    override suspend fun append(
+        from: List<ReadBuffer>,
+        durability: Durability,
     ): Outcome<FilePosition> =
-        use {
-            val total = from.remaining()
-            var done = 0
-            while (done < total) {
-                val view = from.asUint8Array(from.position() + done, total - done)
-                // O_APPEND: the position is ignored, each write lands at the end.
-                val n =
-                    call(path, done.bytes) { cb -> fs.write(fd, view, 0, total - done, null, cb) }
-                        .fold({ r -> r as Int }, { why ->
-                            from.position(from.position() + done)
-                            return@use Outcome.failed(why)
-                        })
-                done += n
+        inOrder {
+            use {
+                syncs.check().fold({ }, { return@use Outcome.failed(it) })
+                var done = 0L
+                while (true) {
+                    val views = js("[]")
+                    for (buffer in from) if (buffer.hasRemaining()) views.push(buffer.asUint8Array())
+                    if (views.length as Int == 0) break
+                    // O_APPEND: no position, each write lands at the end. libuv hands the system IOV_MAX of them at a time.
+                    var left =
+                        call(path, done.bytes) { cb -> fs.writev(fd, views, cb) }
+                            .fold({ r -> r as Int }, { why -> return@use Outcome.failed(why) })
+                    done += left
+                    for (buffer in from) {
+                        val step = minOf(left, buffer.remaining())
+                        buffer.position(buffer.position() + step)
+                        left -= step
+                    }
+                }
+                val size = call(path) { cb -> fs.fstat(fd, cb) }.fold({ (it.size as Number).toLong() }, { return@use Outcome.failed(it) })
+                syncNow(durability).fold({ Outcome.ok(FilePosition.endOf(size.bytes).backBy(done.bytes)) }, { Outcome.failed(it) })
             }
-            from.position(from.position() + done)
-            val size = call(path) { cb -> fs.fstat(fd, cb) }.fold({ (it.size as Number).toLong() }, { return@use Outcome.failed(it) })
-            syncNow(durability).fold({ Outcome.ok(FilePosition.endOf(size.bytes).backBy(done.bytes)) }, { Outcome.failed(it) })
         }
 
-    override suspend fun sync(durability: Durability): Outcome<Unit> = syncNow(durability)
+    override suspend fun sync(durability: Durability): Outcome<Unit> = inOrder { syncNow(durability) }
 
     override suspend fun close() = closeHandle()
 }
+
+/** `process.platform`: `linux`, `darwin`, `win32`. */
+internal fun platformName(): String = js("process.platform") as String
 
 private val system: FileSystem by lazy { FileSystem(if (isNode()) NodeFileEngine() else UnsupportedFileEngine) }
 

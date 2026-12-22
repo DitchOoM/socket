@@ -44,6 +44,7 @@ import platform.posix.EXDEV
 import platform.posix.O_APPEND
 import platform.posix.O_CLOEXEC
 import platform.posix.O_CREAT
+import platform.posix.O_DIRECTORY
 import platform.posix.O_EXCL
 import platform.posix.O_RDONLY
 import platform.posix.O_RDWR
@@ -205,6 +206,31 @@ internal class PosixFileEngine(
             }
             Outcome.Ok
         }
+
+    override suspend fun syncDirectory(
+        dir: FilePath,
+        durability: Durability,
+    ): Outcome<Unit> {
+        if (durability == Durability.None) return Outcome.Ok
+        return lane.run {
+            val fd = open(dir.text, O_RDONLY or O_DIRECTORY or O_CLOEXEC)
+            if (fd < 0) return@run Outcome.failed(failureOf(errno, dir))
+            val failed = untilUninterrupted { syncDirectoryDescriptor(fd, durability) }
+            close(fd)
+            if (failed != 0) Outcome.failed(FileFailure.SyncFailed(failureOf(failed, dir))) else Outcome.Ok
+        }
+    }
+
+    override suspend fun lock(path: FilePath): Outcome<LockAnswer> = lane.run { posixLock(path) }
+}
+
+/** Runs [call], which answers -1 with `errno` when it fails, again for as long as a signal interrupts it: 0, or the error. */
+internal inline fun untilUninterrupted(call: () -> Int): Int {
+    while (true) {
+        if (call() >= 0) return 0
+        val e = errno
+        if (e != EINTR) return e
+    }
 }
 
 private fun kindOf(mode: Int): FileKind =
@@ -221,7 +247,7 @@ private fun kindOfFd(fd: Int): FileKind =
     }
 
 /** What [path] is; a symbolic link is what it points at when [follow], and [FileKind.Other] when not. */
-private fun kindOfPath(
+internal fun kindOfPath(
     path: String,
     follow: Boolean = false,
 ): FileKind =
@@ -298,10 +324,17 @@ private open class PosixHandle(
         }
     }
 
-    fun syncNow(durability: Durability): Outcome<Unit> =
+    protected val syncs = SyncRecord()
+
+    /** This file's calls that must come one after another: its appends and its syncs. */
+    protected val inOrder: FileLane = lane.oneAtATime()
+
+    protected fun syncNow(durability: Durability): Outcome<Unit> =
         use { fd ->
+            syncs.check().fold({ }, { return@use Outcome.failed(it) })
             if (durability == Durability.None) return@use Outcome.Ok
-            if (syncDescriptor(fd, durability) != 0) Outcome.failed(failureOf(errno, path)) else Outcome.Ok
+            val failed = untilUninterrupted { syncDescriptor(fd, durability) }
+            syncs.settle(if (failed != 0) Outcome.failed(failureOf(failed, path)) else Outcome.Ok)
         }
 
     private companion object {
@@ -367,6 +400,7 @@ private class PosixWriteScope(
     ): Outcome<ByteCount> =
         lane.run {
             use { fd ->
+                syncs.check().fold({ }, { return@use Outcome.failed(it) })
                 val total = from.remaining()
                 var done = 0
                 var failed = 0
@@ -388,9 +422,14 @@ private class PosixWriteScope(
         }
 
     override suspend fun truncate(to: ByteCount): Outcome<Unit> =
-        lane.run { use { fd -> if (ftruncate(fd, to.inWholeBytes) != 0) Outcome.failed(failureOf(errno, path)) else Outcome.Ok } }
+        lane.run {
+            use { fd ->
+                syncs.check().fold({ }, { return@use Outcome.failed(it) })
+                if (ftruncate(fd, to.inWholeBytes) != 0) Outcome.failed(failureOf(errno, path)) else Outcome.Ok
+            }
+        }
 
-    override suspend fun sync(durability: Durability): Outcome<Unit> = lane.run { syncNow(durability) }
+    override suspend fun sync(durability: Durability): Outcome<Unit> = inOrder.run { syncNow(durability) }
 }
 
 private class PosixAppendScope(
@@ -403,8 +442,9 @@ private class PosixAppendScope(
         from: ReadBuffer,
         durability: Durability,
     ): Outcome<FilePosition> =
-        lane.run {
+        inOrder.run {
             use { fd ->
+                syncs.check().fold({ }, { return@use Outcome.failed(it) })
                 val total = from.remaining()
                 var done = 0
                 var failed = 0
@@ -423,17 +463,39 @@ private class PosixAppendScope(
                 }
                 from.position(from.position() + done)
                 if (failed != 0) return@use Outcome.failed(failureOf(failed, path, done.bytes))
-                val end =
-                    memScoped {
-                        val st = alloc<stat>()
-                        if (fstat(fd, st.ptr) != 0) return@use Outcome.failed(failureOf(errno, path))
-                        st.st_size
-                    }
-                syncNow(durability).fold({ Outcome.ok(FilePosition.endOf(end.bytes).backBy(done.bytes)) }, { Outcome.failed(it) })
+                landed(fd, done.bytes, durability)
             }
         }
 
-    override suspend fun sync(durability: Durability): Outcome<Unit> = lane.run { syncNow(durability) }
+    override suspend fun append(
+        from: List<ReadBuffer>,
+        durability: Durability,
+    ): Outcome<FilePosition> =
+        inOrder.run {
+            use { fd ->
+                syncs.check().fold({ }, { return@use Outcome.failed(it) })
+                val written = gatherAll(fd, from)
+                if (written.failed != 0) return@use Outcome.failed(failureOf(written.failed, path, written.bytes))
+                landed(fd, written.bytes, durability)
+            }
+        }
+
+    /** Syncs what was written, the last [written] bytes of the file, and answers where they begin. */
+    private fun landed(
+        fd: Int,
+        written: ByteCount,
+        durability: Durability,
+    ): Outcome<FilePosition> {
+        val end =
+            memScoped {
+                val st = alloc<stat>()
+                if (fstat(fd, st.ptr) != 0) return Outcome.failed(failureOf(errno, path))
+                st.st_size
+            }
+        return syncNow(durability).fold({ Outcome.ok(FilePosition.endOf(end.bytes).backBy(written)) }, { Outcome.failed(it) })
+    }
+
+    override suspend fun sync(durability: Durability): Outcome<Unit> = inOrder.run { syncNow(durability) }
 
     override suspend fun close() = closeHandle()
 }
