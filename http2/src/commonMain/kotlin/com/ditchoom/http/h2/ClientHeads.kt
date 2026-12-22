@@ -118,15 +118,11 @@ internal fun requestList(
         }
         else -> {
             n += pseudoList(7, scheme.text.length)
-            for (i in 0 until fields.size) {
-                if (!fields.nameIs(i, FieldNames.Host)) continue
-                n += pseudoList(10, fields.valueBytes(i) { _, from, to -> to - from })
-                break
-            }
             n += pseudoList(5, target.length)
+            return n + fieldsList(fields, HostField.AsAuthority)
         }
     }
-    return n + fieldsList(fields, withoutHost = true)
+    return n + fieldsList(fields, HostField.Dropped)
 }
 
 internal fun extendedList(connect: ExtendedConnect): Long =
@@ -135,25 +131,36 @@ internal fun extendedList(connect: ExtendedConnect): Long =
         pseudoList(7, connect.scheme.text.length) +
         pseudoList(5, connect.path.text.length) +
         pseudoList(10, connect.authority.text.length) +
-        fieldsList(connect.fields, withoutHost = true)
+        fieldsList(connect.fields, HostField.Dropped)
 
 private fun pseudoList(
     name: Int,
     value: Int,
 ): Long = 32L + name + value
 
+/** How a Host field counts in a list: as a field, as the `:authority` the first one becomes (the others are dropped), or not at all. */
+internal enum class HostField { Counted, AsAuthority, Dropped }
+
 internal fun fieldsList(
     fields: Fields,
-    withoutHost: Boolean = false,
+    host: HostField = HostField.Counted,
 ): Long {
     var n = 0L
+    var authority = host == HostField.AsAuthority
     for (i in 0 until fields.size) {
-        if (withoutHost && fields.nameIs(i, FieldNames.Host)) continue
-        n += 32 + fields.name(i).text.length
+        var nameLength = fields.name(i).text.length
+        if (host != HostField.Counted && fields.nameIs(i, FieldNames.Host)) {
+            if (!authority) continue
+            authority = false
+            nameLength = AUTHORITY_NAME
+        }
+        n += 32 + nameLength
         n += fields.valueBytes(i) { _, from, to -> to - from }
     }
     return n
 }
+
+private const val AUTHORITY_NAME = 10
 
 internal fun fieldsBound(fields: Fields): Int {
     var n = 0
