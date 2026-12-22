@@ -37,6 +37,7 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
@@ -124,7 +125,7 @@ class Http3LaneEndsTest {
                 )
             val http3 = bootstrapClient(this, connection, TransportConfig.Default.leaked())
             // The lane's own scope: its two watches never end by themselves, so the test ends it.
-            val calls = CoroutineScope(SupervisorJob() + currentCoroutineContext())
+            val calls = CoroutineScope(currentCoroutineContext().minusKey(Job) + SupervisorJob())
             try {
                 block(Peer(wire, control, Http3Lane(http3, calls, com.ditchoom.http.Scheme.Https).watching(), http3))
             } finally {
