@@ -39,7 +39,9 @@ class DatagramOutbox(
     private val targets = Array(capacity) { PeerKey.Unknown }
     private val sources = Array(capacity) { PeerKey.Unknown }
     private val lengths = IntArray(capacity)
-    private val marks = Array(capacity) { Ecn.NotEct }
+
+    // SendOptions as the number it holds: an array of them would box each one stored.
+    private val options = LongArray(capacity)
 
     // A record not settled yet stays for the next pass, which is what WouldBlock says: so it is what a slot starts as.
     private val outcomes = Array<RecordOutcome>(capacity) { RecordOutcome.WouldBlock }
@@ -67,7 +69,7 @@ class DatagramOutbox(
 
     override fun source(index: Int): PeerKey = sources[slot(index)]
 
-    override fun options(index: Int): SendOptions = SendOptions.Plain.mark(marks[slot(index)].toSendMark())
+    override fun options(index: Int): SendOptions = SendOptions.fromRaw(options[slot(index)])
 
     override fun settle(
         index: Int,
@@ -113,14 +115,14 @@ class DatagramOutbox(
 
     override fun cut(
         to: PeerKey,
-        mark: Ecn,
+        with: SendOptions,
     ): Put {
         val start = lentAt
         if (start == NONE) return Put.Full
         val length = memory.position() - start
         lentAt = NONE
         if (length <= 0 || length > slotBytes) return Put.Full
-        place(to, lentFrom, mark, length)
+        place(to, lentFrom, with, length)
         return Put.Taken
     }
 
@@ -128,7 +130,7 @@ class DatagramOutbox(
         to: PeerKey,
         from: PeerKey,
         payload: ReadBuffer,
-        mark: Ecn,
+        with: SendOptions,
     ): Put {
         val length = payload.remaining()
         if (isFull || length <= 0 || length > slotBytes) return Put.Full
@@ -136,20 +138,20 @@ class DatagramOutbox(
         memory.setLimit(memory.capacity)
         memory.position(start)
         memory.write(payload)
-        place(to, from, mark, length)
+        place(to, from, with, length)
         return Put.Taken
     }
 
     private fun place(
         to: PeerKey,
         from: PeerKey,
-        mark: Ecn,
+        with: SendOptions,
         length: Int,
     ) {
         val at = (head + pending) % capacity
         targets[at] = to
         sources[at] = from
-        marks[at] = mark
+        options[at] = with.raw
         lengths[at] = length
         outcomes[at] = RecordOutcome.WouldBlock
         pending++

@@ -93,7 +93,7 @@ internal object SmallMtuProbe {
         dontFragment.queue(receiver.local, ByteArray(100) { 7 })
         val outcomes = dontFragment.flush()
         val refused = assertIs<RecordOutcome.Refused>(outcomes[0], "the over-large datagram on a don't-fragment link")
-        val over = assertIs<DatagramRefusal.TooLarge.Over>(refused.reason, "it names the limit")
+        val over = assertIs<DatagramRefusal.PeerRefusal.TooLarge.Over>(refused.reason, "it names the limit")
         assertEquals(real.toLong(), over.limit.inWholeBytes, "the limit named is the real one, not the one read at open ($before)")
         assertSame(RecordOutcome.Sent, outcomes[1], "the small one after it still goes")
         assertEquals(100, receiver.receive(1)[0].second.size)

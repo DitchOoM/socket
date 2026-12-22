@@ -5,7 +5,6 @@ package com.ditchoom.io.datagram
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
 import com.ditchoom.sansio.Clock
@@ -37,16 +36,13 @@ class DatagramHostAllocationTest {
         var echoed = 0L
 
         override fun onDatagram(
-            from: PeerKey,
-            on: PeerKey,
-            payload: ReadBuffer,
-            mark: Ecn,
+            d: Arrived,
             now: Nanos,
         ) {
             if (queued == CAPACITY) return
-            values[queued] = payload.readLong()
-            peers[queued] = from
-            ons[queued] = on
+            values[queued] = d.payload.readLong()
+            peers[queued] = d.from
+            ons[queued] = d.on
             queued++
         }
 
@@ -91,13 +87,10 @@ class DatagramHostAllocationTest {
         var asked = false
 
         override fun onDatagram(
-            from: PeerKey,
-            on: PeerKey,
-            payload: ReadBuffer,
-            mark: Ecn,
+            d: Arrived,
             now: Nanos,
         ) {
-            if (payload.readLong() >= 0) returned++
+            if (d.payload.readLong() >= 0) returned++
         }
 
         override fun onPeerRefused(

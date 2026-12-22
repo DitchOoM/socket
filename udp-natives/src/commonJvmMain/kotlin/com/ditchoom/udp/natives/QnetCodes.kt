@@ -30,6 +30,7 @@ object QnetCodes {
     const val QN_EPINREFUSED = 20
     const val QN_EMFILE = 21
     const val QN_ENFILE = 22
+    const val QN_ENODEV = 23
     const val QN_CAUSE_SHIFT = 8
 
     const val QN_WAIT_FOREVER = 0
@@ -46,8 +47,8 @@ object QnetCodes {
     const val QN_SOURCE_NAMED = 0
     const val QN_SOURCE_BOUND = 1
     const val QN_SOURCE_CONNECTED = 2
-    const val QN_SEND_ECN = 1 shl 16
-    const val QN_SEND_ECN_MAPPED = 1 shl 17
+    const val QN_SEND_OPTIONS = 1 shl 16
+    const val QN_SEND_MAPPED = 1 shl 17
     const val QN_RECV_OUTCOME_MASK = 0xff
     const val QN_RECV_ECN_SHIFT = 8
     const val QN_RECV_ECN_REPORTED = 1 shl 10
@@ -60,27 +61,57 @@ object QnetCodes {
     const val QN_CAP_SIBLINGS = 16
     const val QN_CAP_DARWIN = 32
 
+    const val QN_ADDRESS_BYTES = 28
+    const val QN_ADDRESS_SCOPE = 24
+
     const val QN_SPEC_BIND = 0
-    const val QN_SPEC_PEER = 24
-    const val QN_SPEC_RCVBUF = 48
-    const val QN_SPEC_SNDBUF = 52
-    const val QN_SPEC_GRANTED_RCV = 56
-    const val QN_SPEC_GRANTED_SND = 60
+    const val QN_SPEC_SHARE = 28
+    const val QN_SPEC_PEER = 32
+    const val QN_SPEC_STACK = 60
     const val QN_SPEC_LOCAL = 64
-    const val QN_SPEC_NET = 88
-    const val QN_SPEC_SHARE = 96
+    const val QN_SPEC_TELL = 92
+    const val QN_SPEC_NET = 96
+    const val QN_SPEC_RCVBUF = 104
+    const val QN_SPEC_SNDBUF = 108
+    const val QN_SPEC_GRANTED_RCV = 112
+    const val QN_SPEC_GRANTED_SND = 116
+    const val QN_SPEC_BYTES = 120
+
     const val QN_SHARE_NONE = 0
     const val QN_SHARE_ADDRESS = 1
-    const val QN_SPEC_BYTES = 104
+    const val QN_SHARE_GROUP = 2
+    const val QN_SHARE_GROUP_PORT = 3
+    const val QN_STACK_DUAL = 0
+    const val QN_STACK_ONLY = 1
+    const val QN_TELL_ARRIVAL = 1
+    const val QN_TELL_MARK = 2
+    const val QN_TELL_HOPS = 4
 
-    const val QN_SEND_RECORD = 56
-    const val QN_SEND_SOURCE = 32
-    const val QN_RECV_RECORD = 64
+    const val QN_SEND_RECORD = 72
+    const val QN_SEND_TOS = 4
+    const val QN_SEND_TARGET = 8
+    const val QN_SEND_VIA = 36
+    const val QN_SEND_SOURCE = 40
+    const val QN_SEND_ASKS = 68
+    const val QN_ASK_FRAGMENT_SHIFT = 16
+    const val QN_FRAGMENT_FORBIDDEN = 1
+    const val QN_FRAGMENT_ALLOWED = 2
+
+    const val QN_RECV_RECORD = 80
+    const val QN_RECV_LENGTH = 8
     const val QN_RECV_OUTCOME = 12
-    const val QN_RECV_DEST = 40
+    const val QN_RECV_FROM = 16
+    const val QN_RECV_VIA = 44
+    const val QN_RECV_DEST = 48
+    const val QN_RECV_HOPS = 76
     const val QN_RECV_TRUNCATED = 1
 
     const val QN_GRO_MAX_DATAGRAMS = 64
+
+    const val QN_OPTION_HOPS = 1
+    const val QN_OPTION_GROUP_LOOP = 2
+    const val QN_GROUP_LEAVE = 0
+    const val QN_GROUP_JOIN = 1
 
     const val QN_RESULT_SEGMENT_REFUSED = 1L shl 48
     const val QN_RESULT_BACKLOG = 1L shl 49

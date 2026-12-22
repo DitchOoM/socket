@@ -6,6 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.GrantedSocketBuffers
+import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.transport.InternalSocketApi
@@ -15,13 +16,21 @@ import java.net.InetSocketAddress
 import java.net.StandardProtocolFamily
 import java.net.StandardSocketOptions
 import java.nio.channels.DatagramChannel
+import java.nio.channels.UnsupportedAddressTypeException
 
 /**
  * The engine over the JDK's non-blocking [DatagramChannel]: JVM, Android and Windows, with no native library. It opens one
  * socket per [open], as a [JdkDatagramLink] one datagram per call, whose [com.ditchoom.io.datagram.DatagramLink.waits] is the
  * channel for the loop's selector.
  *
- * What it does not do, and says so when asked: [NetworkBinding] other than the default route ([DatagramRefusal.Pin.Unpinnable]),
+ * Multicast groups ([LinkBind.Group]) it joins per interface, any-source and source-specific, and shares a well-known group's port with
+ * what the system has on it. The channel does not tell which group or interface a datagram came by ([com.ditchoom.io.datagram.LinkTells] is
+ * empty): a link joined to one group on one interface knows both anyway. Interface and hop limit of a datagram to a group are socket
+ * options, set when they differ from the last one's; a datagram that names no interface goes by the one named last.
+ *
+ * What it does not do, and says so when asked: IPv6 without IPv4 ([DatagramRefusal.Address.DualStackOnly]; a group link of IPv6 drops
+ * what comes from IPv4 itself), a hop limit of its own for a link that joins no groups ([DatagramRefusal.LinkRefusal.Broken.Unsupported]: the JDK has no
+ * option for it), [NetworkBinding] other than the default route ([DatagramRefusal.Pin.Unpinnable]),
  * [PortShare.BesideWildcard] ([DatagramRefusal.LinkRefusal.Broken.Unsupported]: the kernel's choice among sockets of one port is not a thing
  * the JDK's channel promises), and a second socket beside the first ([Beside.Unsupported]). Batching is always one datagram per
  * call, whatever [UdpBatching] says. [Fragmentation.DontFragment] sets the JDK's `IP_DONTFRAGMENT` where the JDK has it and is otherwise
@@ -33,33 +42,74 @@ import java.nio.channels.DatagramChannel
 @OptIn(InternalIoApi::class, InternalSocketApi::class)
 class JdkDatagramEngine(
     private val factory: BufferFactory = BufferFactory.Default,
-    /** How many peers' addresses each link keeps, in each direction, before it starts over. */
+    /** How many peers' addresses each link keeps to send to, before it starts over: the JDK's own object, made of a [PeerKey] once. */
     private val maxCachedPeers: Int = 256,
 ) : DatagramEngine {
     override fun open(spec: LinkSpec): Opened = openSocket(spec).told(spec)
 
     private fun openSocket(spec: LinkSpec): Opened {
         if (spec.binding != NetworkBinding.DefaultRoute) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
-        if (spec.share != PortShare.Alone) return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
-        val bind = if (spec.local.family == PeerFamily.Unknown) null else spec.local.toInetSocketAddress()
-        val peer =
-            when (val peering = spec.peering) {
-                Peering.AnyPeer -> null
-                is Peering.OnePeer -> peering.peer.toInetSocketAddress() ?: return Opened.Refused(DatagramRefusal.Address.Unavailable)
-            }
-        val family = spec.local.family
+        val refused = refusedBeforeOpen(spec)
+        if (refused != null) return Opened.Refused(refused)
+        val bind = spec.bind
+        if (bind is LinkBind.Wildcard && bind.stack == WildcardStack.V6) return Opened.Refused(DatagramRefusal.Address.DualStackOnly)
+        if (bind !is LinkBind.Group && spec.hopLimit != HopLimit.Unknown) {
+            return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
+        }
+        val peer = (spec.peering as? Peering.OnePeer)?.peer?.toInetSocketAddress()
         val first =
-            try {
-                openChannel(spec, bind, peer, family)
-            } catch (e: IOException) {
-                return Opened.Refused(refusalOf(e, 0).forOpen())
+            when (val made = if (isDarwinHost && bind.isDualStack() && peer == null) dualStackOnDarwin(spec) else open(spec, bind, peer)) {
+                is MadeChannel.Failed -> return Opened.Refused(made.refusal.forOpen())
+                is MadeChannel.Ready -> made.channel
             }
         // A reopened socket holds the same address and port the first one was given, even when the first asked for any port.
-        val rebind = first.localAddress as? InetSocketAddress
-        return linkOver(first, connectedTo = peer, fragmentation = spec.fragmentation) { old ->
+        val again = bind.heldAt(localOf(first))
+        return linkOver(first, connectedTo = peer, spec) { old ->
             old.close()
-            openChannel(spec, rebind, peer, family)
+            openChannel(spec, again, peer)
         }
+    }
+
+    private fun open(
+        spec: LinkSpec,
+        bind: LinkBind,
+        peer: InetSocketAddress?,
+    ): MadeChannel =
+        try {
+            MadeChannel.Ready(openChannel(spec, bind, peer))
+        } catch (e: IOException) {
+            MadeChannel.Failed(refusalOf(e, 0))
+        } catch (e: UnsupportedAddressTypeException) {
+            MadeChannel.Failed(DatagramRefusal.Address.FamilyUnsupported)
+        } catch (e: UnsupportedOperationException) {
+            MadeChannel.Failed(DatagramRefusal.Address.FamilyUnsupported)
+        }
+
+    private fun dualStackOnDarwin(spec: LinkSpec): MadeChannel =
+        drawnFromIpv4Table(
+            spec.bind.address().port,
+            probe = { port ->
+                when (val probe = open(LinkSpecBuilder(spec.bind).build(), LinkBind.Wildcard(WildcardStack.V4, port), peer = null)) {
+                    is MadeChannel.Failed -> Ipv4Table.Refused(probe.refusal)
+                    is MadeChannel.Ready -> Ipv4Table.Free(localOf(probe.channel).port.also { probe.channel.close() })
+                }
+            },
+            refused = { MadeChannel.Failed(it) },
+            inUse = { it is MadeChannel.Failed && it.refusal == DatagramRefusal.Address.InUse },
+            bind = { open(spec, LinkBind.Wildcard(WildcardStack.Dual, it), peer = null) },
+        )
+
+    private fun localOf(channel: DatagramChannel): PeerKey = (channel.localAddress as? InetSocketAddress)?.toPeerKey() ?: PeerKey.Unknown
+
+    /** What opening one channel came to. */
+    private sealed interface MadeChannel {
+        class Ready(
+            val channel: DatagramChannel,
+        ) : MadeChannel
+
+        class Failed(
+            val refusal: DatagramRefusal,
+        ) : MadeChannel
     }
 
     /**
@@ -70,7 +120,7 @@ class JdkDatagramEngine(
     fun adopt(
         channel: DatagramChannel,
         reopening: (DatagramChannel) -> DatagramChannel,
-    ): Opened.Link = linkOver(channel, connectedTo = channel.remoteAddress as? InetSocketAddress, Fragmentation.Allowed, reopening)
+    ): Opened.Link = linkOver(channel, connectedTo = channel.remoteAddress as? InetSocketAddress, adoptedSpec(channel), reopening)
 
     /**
      * A link over [channel] as [adopt] makes it, for an owner that never has the link re-opened in place (it moves to a socket
@@ -79,14 +129,17 @@ class JdkDatagramEngine(
     fun adopt(channel: DatagramChannel): Opened.Link =
         adopt(channel) { throw IOException("this link is never re-opened in place: its owner moves to a new socket") }
 
+    /** What is known of a channel its owner opened: where it is bound. */
+    private fun adoptedSpec(channel: DatagramChannel): LinkSpec = LinkSpecBuilder(LinkBind.At(localOf(channel))).build()
+
     private fun linkOver(
         first: DatagramChannel,
         connectedTo: InetSocketAddress?,
-        fragmentation: Fragmentation,
+        spec: LinkSpec,
         reopening: (DatagramChannel) -> DatagramChannel,
     ): Opened.Link {
         val granted = grantedOf(first)
-        val local = (first.localAddress as? InetSocketAddress)?.toPeerKey() ?: PeerKey.Unknown
+        val local = localOf(first)
         val link =
             JdkDatagramLink(
                 initial = first,
@@ -94,22 +147,27 @@ class JdkDatagramEngine(
                 connected = connectedTo != null,
                 factory = factory,
                 maxCachedPeers = maxCachedPeers,
-                fragmentation = fragmentation,
+                spec = spec,
             )
-        return Opened.Link(link, JdkLinkPaths(link), local, granted)
+        return Opened.Link(link, JdkLinkPaths(link), link.groups, local, granted)
     }
 
+    /** The channel bound as [bind] says; a host without IPv6 has IPv4 for a bind of both. */
     private fun openChannel(
         spec: LinkSpec,
-        bind: InetSocketAddress?,
+        bind: LinkBind,
         peer: InetSocketAddress?,
-        family: PeerFamily,
     ): DatagramChannel {
         val channel =
-            when (family) {
-                PeerFamily.V4 -> DatagramChannel.open(StandardProtocolFamily.INET)
-                PeerFamily.V6 -> DatagramChannel.open(StandardProtocolFamily.INET6)
-                PeerFamily.Unknown -> DatagramChannel.open()
+            if (bind.address().family == PeerFamily.V4) {
+                DatagramChannel.open(StandardProtocolFamily.INET)
+            } else {
+                try {
+                    DatagramChannel.open(StandardProtocolFamily.INET6)
+                } catch (noIpv6: UnsupportedOperationException) {
+                    if (!bind.isDualStack()) throw noIpv6
+                    DatagramChannel.open(StandardProtocolFamily.INET)
+                }
             }
         var ready = false
         try {
@@ -119,7 +177,8 @@ class JdkDatagramEngine(
                 channel.setOption(StandardSocketOptions.SO_SNDBUF, sizes.send.inWholeBytes.toInt())
             }
             if (spec.fragmentation == Fragmentation.DontFragment) forbidFragmentation(channel)
-            channel.bind(bind)
+            if (bind is LinkBind.Group) setUpGroups(channel, bind, spec.hopLimit)
+            channel.bind(socketAddressOf(bind))
             if (peer != null) channel.connect(peer)
             channel.configureBlocking(false)
             ready = true
@@ -127,6 +186,27 @@ class JdkDatagramEngine(
         } finally {
             if (!ready) channel.close()
         }
+    }
+
+    // A wildcard is the JDK's own of the channel's family, whichever that turned out to be.
+    private fun socketAddressOf(bind: LinkBind): InetSocketAddress =
+        when (bind) {
+            is LinkBind.At -> bind.end.toInetSocketAddress() ?: InetSocketAddress(0)
+            is LinkBind.Wildcard, is LinkBind.Group -> InetSocketAddress(bind.address().port)
+        }
+
+    private fun setUpGroups(
+        channel: DatagramChannel,
+        bind: LinkBind.Group,
+        hops: HopLimit,
+    ) {
+        if (bind.sharing == GroupPort.Shared) {
+            enable(channel, StandardSocketOptions.SO_REUSEADDR)
+            // Windows has no such option: its SO_REUSEADDR alone shares the port.
+            if (StandardSocketOptions.SO_REUSEPORT in channel.supportedOptions()) enable(channel, StandardSocketOptions.SO_REUSEPORT)
+        }
+        channel.setOption(StandardSocketOptions.IP_MULTICAST_LOOP, bind.loop == GroupLoop.HearOwn)
+        hops.fold(known = { channel.setOption(StandardSocketOptions.IP_MULTICAST_TTL, it) }, unknown = {})
     }
 
     private fun grantedOf(channel: DatagramChannel): GrantedSocketBuffers =
@@ -182,6 +262,7 @@ internal class JdkLinkPaths(
     override fun reopen(): Reopened =
         when (val refusal = link.reopen()) {
             null -> Reopened.SameEndpoint
+            DatagramRefusal.LinkRefusal.Closed -> Reopened.LinkClosed
             else -> Reopened.Refused(refusal.forOpen())
         }
 

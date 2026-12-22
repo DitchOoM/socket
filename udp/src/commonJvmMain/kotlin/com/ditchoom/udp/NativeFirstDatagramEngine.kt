@@ -31,7 +31,7 @@ internal class NativeFirstDatagramEngine(
     private val fallback: DatagramEngine = JdkDatagramEngine(),
 ) : DatagramEngine {
     /** Over the library of this host, with [factory] giving the native memory the engine's records and blocks live in. */
-    constructor(factory: BufferFactory, maxCachedPeers: Int = 256) : this(QnetDatagramEngine.ofThisHost(factory, maxCachedPeers))
+    constructor(factory: BufferFactory) : this(QnetDatagramEngine.ofThisHost(factory))
 
     private val told = AtomicBoolean(false)
 

@@ -27,7 +27,7 @@ static int32_t udp_interface_mtu(const uint8_t *record) {
         struct sockaddr_storage s;
         memset(&s, 0, sizeof s);
         memcpy(&s, a->ifa_addr, a->ifa_addr->sa_family == AF_INET ? sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6));
-        uint8_t k[24];
+        uint8_t k[QN_ADDRESS_BYTES];
         qn_from_sockaddr(&s, k);
         if (memcmp(k, record, 4) != 0 || memcmp(k + 8, record + 8, 16) != 0) continue;
 #if defined(__APPLE__)

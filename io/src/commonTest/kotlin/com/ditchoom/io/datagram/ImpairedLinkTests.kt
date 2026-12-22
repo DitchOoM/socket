@@ -2,7 +2,6 @@
 
 package com.ditchoom.io.datagram
 
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.testkit.datagram.Fate
 import com.ditchoom.io.testkit.datagram.ImpairedLink
@@ -36,10 +35,7 @@ class ImpairedLinkTests {
         private var sent = 0
 
         override fun onDatagram(
-            from: PeerKey,
-            on: PeerKey,
-            payload: ReadBuffer,
-            mark: Ecn,
+            d: Arrived,
             now: Nanos,
         ) = Unit
 
@@ -62,13 +58,10 @@ class ImpairedLinkTests {
         val got = ArrayList<Pair<Int, Long>>()
 
         override fun onDatagram(
-            from: PeerKey,
-            on: PeerKey,
-            payload: ReadBuffer,
-            mark: Ecn,
+            d: Arrived,
             now: Nanos,
         ) {
-            got += payload.readByte().toInt() to now.raw
+            got += d.payload.readByte().toInt() to now.raw
         }
 
         override fun onFlush(

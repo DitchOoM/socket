@@ -248,8 +248,11 @@ kotlin {
 
         // Shared JVM/Android implementation (NIO DatagramChannel), mirroring root :socket's manually
         // created commonJvmMain — the default hierarchy template has no such intermediate set.
+        val qnetLinkDir = file("src/qnetLinkImpl/kotlin")
         val commonJvmMain by creating {
             dependsOn(commonMain.get())
+            // The datagram link over qnet's sockets, written once for the JVM, Android, Linux and Apple; what carries its calls is per platform.
+            kotlin.srcDir(qnetLinkDir)
             // The owned selector loops a channel waits for readiness on, shared with TCP (JVM and Android only).
             dependencies {
                 implementation(project(":io-loop"))
@@ -280,6 +283,7 @@ kotlin {
                 findByName(sourceSetName)?.kotlin?.srcDir(appleNativeImplDir)
                 // The datagram engine over qnet's sockets, shared with Linux.
                 findByName(sourceSetName)?.kotlin?.srcDir(file("src/qnetNativeImpl/kotlin"))
+                findByName(sourceSetName)?.kotlin?.srcDir(qnetLinkDir)
             }
         }
 
@@ -288,6 +292,7 @@ kotlin {
             named("linuxMain") {
                 // The datagram engine over qnet's sockets, shared with Apple.
                 kotlin.srcDir(file("src/qnetNativeImpl/kotlin"))
+                kotlin.srcDir(qnetLinkDir)
                 dependencies { implementation(project(":io-loop")) }
             }
         }

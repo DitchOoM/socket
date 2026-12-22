@@ -10,9 +10,13 @@ import com.ditchoom.io.datagram.ChannelWait
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.EarlyRefusal
+import com.ditchoom.io.datagram.EntrySet
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.LinkFacts
+import com.ditchoom.io.datagram.LinkFamilies
+import com.ditchoom.io.datagram.LinkGroupReach
+import com.ditchoom.io.datagram.LinkHonours
 import com.ditchoom.io.datagram.LinkInfo
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PathEpoch
@@ -27,9 +31,9 @@ import com.ditchoom.io.datagram.SendBatching
 import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.datagram.SendWait
-import com.ditchoom.io.datagram.from
 import com.ditchoom.io.datagram.receive
 import java.io.IOException
+import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.PortUnreachableException
@@ -49,8 +53,8 @@ import java.nio.channels.UnsupportedAddressTypeException
  * queue, not a full socket) is a [RecordOutcome.NoBuffers] and [SendWait.QueueFull]: the socket takes writes at once, so the host
  * asks again on its own timer.
  *
- * Per datagram this makes one `InetSocketAddress` (the JDK's, on receive), then a map lookup that returns the [PeerKey] made
- * when that sender was first heard: a sender's key is one object for as long as the link remembers it.
+ * Per datagram this makes the JDK's own sender address and nothing else; the address is handed on as bits, so what a datagram costs does not
+ * depend on how many peers a link hears.
  */
 @InternalDatagramLoopApi
 @OptIn(InternalIoApi::class)
@@ -61,7 +65,7 @@ internal class JdkDatagramLink(
     private val connected: Boolean,
     private val factory: BufferFactory,
     private val maxCachedPeers: Int,
-    private val fragmentation: Fragmentation = Fragmentation.Allowed,
+    private val spec: LinkSpec,
 ) : DatagramLink {
     // Windows reports a connected socket's ICMP port-unreachable only on a read; Linux, macOS and Android raise it on the next send.
     override val info: LinkInfo =
@@ -73,7 +77,29 @@ internal class JdkDatagramLink(
                     HostErrnos.Windows -> EarlyRefusal.OnARead
                     HostErrnos.Linux, HostErrnos.Darwin, HostErrnos.Unknown -> EarlyRefusal.OnALaterSend
                 },
-            ).build()
+            ).put(LinkFacts.Families, familiesOf(initial))
+            .put(
+                LinkFacts.Honours,
+                if (spec.bind is LinkBind.Group) EntrySet.of(LinkHonours.GroupVia, LinkHonours.GroupHopLimit) else EntrySet.none(),
+            ).put(LinkFacts.Groups, if (spec.bind is LinkBind.Group) platformGroupReach else LinkGroupReach.NotAGroupLink)
+            .build()
+
+    /** The groups this channel joined, and what its datagrams to them go out with: nothing on a link that joins none. */
+    private val multicast: JdkMulticast =
+        when (spec.bind) {
+            is LinkBind.Group -> JdkMulticast.Joins(initial, spec)
+            is LinkBind.At, is LinkBind.Wildcard -> JdkMulticast.None
+        }
+
+    val groups: LinkGroups
+        get() =
+            when (multicast) {
+                is JdkMulticast.Joins -> multicast.groups
+                JdkMulticast.None -> LinkGroups.None
+            }
+
+    // The JDK opens IPv6 with IPv4 or not at all, so what comes from IPv4 to a group link of IPv6 is dropped here.
+    private val ipv6Alone: Boolean = spec.bind is LinkBind.Group && spec.bind.stack == GroupStack.V6
 
     @Volatile private var channel: DatagramChannel = initial
 
@@ -102,7 +128,6 @@ internal class JdkDatagramLink(
     private var tooks = emptyArray<SendResult>()
 
     private val targets = HashMap<PeerKey, InetSocketAddress>()
-    private val senders = HashMap<InetSocketAddress, PeerKey>()
 
     private var mtu: PayloadLimit = limitOf(initial)
 
@@ -127,6 +152,11 @@ internal class JdkDatagramLink(
                 records.settle(n, unaddressable)
                 continue
             }
+            val toGroup = !connected && multicast is JdkMulticast.Joins && records.target(n).isGroup()
+            if (toGroup && !(multicast as JdkMulticast.Joins).prepare(records.options(n))) {
+                records.settle(n, noInterface)
+                continue
+            }
             val outcome: RecordOutcome =
                 try {
                     val written = if (to == null) channel.write(view) else channel.send(view, to)
@@ -140,7 +170,8 @@ internal class JdkDatagramLink(
                         DatagramRefusal.NotNow.WouldBlock -> return blocked(records, n, SendWait.SocketFull, RecordOutcome.WouldBlock)
                         DatagramRefusal.NotNow.NoBuffers -> return blocked(records, n, SendWait.QueueFull, RecordOutcome.NoBuffers)
                         is DatagramRefusal.PeerRefusal -> RecordOutcome.Refused(refusal)
-                        else -> return refusedAt(n, refusal)
+                        // One interface that has no address or route for a group is that datagram's trouble, not the socket's.
+                        else -> if (toGroup) noInterface else return refusedAt(n, refusal)
                     }
                 }
             sendWait = SendWait.Open
@@ -169,6 +200,8 @@ internal class JdkDatagramLink(
 
     private val unaddressable = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.Unreachable.Host)
 
+    private val noInterface = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.Unreachable.Interface)
+
     private val tooLarge = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.TooLarge.Over(MAX_UDP_PAYLOAD.bytes))
 
     private fun took(count: Int): SendResult {
@@ -194,8 +227,9 @@ internal class JdkDatagramLink(
         val memoryCapacity = into.memory.capacity
         var got = 0
         var cut = 0
+        var strangers = 0
         val buffer: Buffer = view
-        while (got + cut < into.capacity) {
+        while (got + cut + strangers < into.capacity) {
             val offset = got * slot
             // A slot is one byte longer than a datagram may be, so one that fills it was cut. The byte lands in the next
             // slot, which is written after this one is read; the last slot of the block has no next one, so it takes a tail.
@@ -217,12 +251,16 @@ internal class JdkDatagramLink(
                     if (got + cut > 0 || !connected) break
                     val peer = channel.remoteAddress
                     if (peer !is InetSocketAddress) break
-                    return ReceiveResult.PeerRefused(keyOf(peer), DatagramRefusal.PeerRefusal.Unreachable.Port)
+                    return ReceiveResult.PeerRefused(peer.toPeerKey(), DatagramRefusal.PeerRefusal.Unreachable.Port)
                 } catch (e: IOException) {
                     if (got + cut > 0) break
                     return ReceiveResult.Refused(refusalOf(e, 0).forPass())
                 }
             if (from !is InetSocketAddress) break
+            if (ipv6Alone && from.address is Inet4Address) {
+                strangers++
+                continue
+            }
             val length = if (roomy) (target as Buffer).position() - offset else (target as Buffer).position()
             if (length > slot) {
                 into.truncated()
@@ -236,11 +274,11 @@ internal class JdkDatagramLink(
                 view.put(target)
             }
             into.fill(got, offset, length)
-            into.from(got, keyOf(from))
+            into.from(got, from)
             got++
         }
-        if (got + cut == 0) return ReceiveResult.Empty
-        val atCapacity = got + cut == into.capacity
+        if (got + cut + strangers == 0) return ReceiveResult.Empty
+        val atCapacity = got + cut + strangers == into.capacity
         return resultOf(got, atCapacity)
     }
 
@@ -257,8 +295,7 @@ internal class JdkDatagramLink(
     }
 
     override fun forget(peer: PeerKey) {
-        val address = targets.remove(peer)
-        if (address != null) senders.remove(address)
+        targets.remove(peer)
     }
 
     override fun close(): LinkClosed {
@@ -301,6 +338,7 @@ internal class JdkDatagramLink(
                 return refusalOf(e, 0)
             }
         channel = fresh
+        multicast.moveTo(fresh)
         mtu = limitOf(fresh)
         pathEpoch = pathEpoch.next()
         sendWait = SendWait.Open
@@ -318,21 +356,11 @@ internal class JdkDatagramLink(
         return made
     }
 
-    /** The key of a sender heard before is the one made the first time; the lookup is by equality, as the JDK makes an address per datagram. */
-    private fun keyOf(from: InetSocketAddress): PeerKey {
-        val known = senders[from]
-        if (known != null) return known
-        if (senders.size >= maxCachedPeers) senders.clear()
-        val key = from.toPeerKey()
-        senders[from] = key
-        return key
-    }
-
     /** The system's "message too long" of a datagram of [attempted] bytes: the limit it may name, read now, and the link's limit stepped down to it. */
     private fun refusedLimit(attempted: Int): Int {
         val now = limitOf(channel)
         mtu = mtu.steppedDownTo(now)
-        return refusedLimitBytes(fragmentation, attempted, now)
+        return refusedLimitBytes(spec.fragmentation, attempted, now)
     }
 
     private fun sendViewOf(memory: PlatformBuffer): ByteBuffer? = viewOf(sendViews, memory)
@@ -388,6 +416,17 @@ internal class JdkDatagramLink(
     }
 
     private companion object {
+        /** What a channel bound where this one is hears: IPv6's wildcard is always both, as the JDK opens it. */
+        fun familiesOf(channel: DatagramChannel): LinkFamilies {
+            val address = (channel.localAddress as? InetSocketAddress)?.address
+            return when {
+                address is Inet4Address -> LinkFamilies.V4
+                address != null && address.isAnyLocalAddress -> LinkFamilies.Both
+                address != null -> LinkFamilies.V6
+                else -> LinkFamilies.Unsaid
+            }
+        }
+
         /** The payload the bound address's interface carries: its MTU less the IP and UDP headers; unknown for a wildcard or an unlisted interface. */
         fun limitOf(channel: DatagramChannel): PayloadLimit =
             try {

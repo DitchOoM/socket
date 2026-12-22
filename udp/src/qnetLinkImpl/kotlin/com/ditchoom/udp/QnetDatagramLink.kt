@@ -1,7 +1,8 @@
-@file:OptIn(InternalIoApi::class, InternalDatagramLoopApi::class, InternalQnetApi::class)
+@file:OptIn(InternalIoApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.InternalIoApi
@@ -10,9 +11,11 @@ import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.EarlyRefusal
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.EntrySet
+import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.LinkFacts
+import com.ditchoom.io.datagram.LinkGroupReach
 import com.ditchoom.io.datagram.LinkHonours
 import com.ditchoom.io.datagram.LinkInfo
 import com.ditchoom.io.datagram.LinkTells
@@ -27,40 +30,17 @@ import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.io.datagram.RoomWake
 import com.ditchoom.io.datagram.SendBatching
+import com.ditchoom.io.datagram.SendFragmentation
 import com.ditchoom.io.datagram.SendMark
+import com.ditchoom.io.datagram.SendOptions
 import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.datagram.SendWait
-import com.ditchoom.io.datagram.toEcn
-import com.ditchoom.udp.natives.InternalQnetApi
-import com.ditchoom.udp.natives.QnetCalls
-import com.ditchoom.udp.natives.QnetCodes.QN_ENOSYS
-import com.ditchoom.udp.natives.QnetCodes.QN_GRO_MAX_DATAGRAMS
-import com.ditchoom.udp.natives.QnetCodes.QN_IO_MULTI
-import com.ditchoom.udp.natives.QnetCodes.QN_IO_ONE
-import com.ditchoom.udp.natives.QnetCodes.QN_IO_SEGMENT
-import com.ditchoom.udp.natives.QnetCodes.QN_RECV_ECN_REPORTED
-import com.ditchoom.udp.natives.QnetCodes.QN_RECV_ECN_SHIFT
-import com.ditchoom.udp.natives.QnetCodes.QN_RECV_OUTCOME
-import com.ditchoom.udp.natives.QnetCodes.QN_RECV_OUTCOME_MASK
-import com.ditchoom.udp.natives.QnetCodes.QN_RECV_RECORD
-import com.ditchoom.udp.natives.QnetCodes.QN_RECV_TRUNCATED
-import com.ditchoom.udp.natives.QnetCodes.QN_RESULT_BACKLOG
-import com.ditchoom.udp.natives.QnetCodes.QN_RESULT_SEGMENT_REFUSED
-import com.ditchoom.udp.natives.QnetCodes.QN_SEND_ECN
-import com.ditchoom.udp.natives.QnetCodes.QN_SEND_ECN_MAPPED
-import com.ditchoom.udp.natives.QnetCodes.QN_SEND_RECORD
-import com.ditchoom.udp.natives.QnetCodes.QN_SEND_SOURCE
-import com.ditchoom.udp.natives.QnetCodes.QN_SOURCE_BOUND
-import com.ditchoom.udp.natives.QnetCodes.QN_SOURCE_CONNECTED
-import com.ditchoom.udp.natives.QnetCodes.QN_SOURCE_NAMED
-import com.ditchoom.udp.natives.QnetCodes.QN_SOURCE_SHIFT
-import java.io.IOException
-import java.net.NetworkInterface
+import com.ditchoom.io.datagram.Via
 import kotlin.concurrent.Volatile
 
 /**
- * One datagram socket as a [DatagramLink] on the JVM and Android, over qnet: up to a batch of datagrams per system call in each direction
+ * One datagram socket as a [DatagramLink] over qnet, on the JVM, Android, Linux and Apple: up to a batch of datagrams per system call in each direction
  * (`sendmmsg`, `UDP_SEGMENT`, `recvmmsg`, `UDP_GRO` on Linux and Android; `sendmsg_x` and `recvmsg_x` on macOS) as far as the kernel and [UdpBatching] allow, sent from and received into
  * the one block of memory the caller lends, with no copy.
  *
@@ -69,26 +49,19 @@ import kotlin.concurrent.Volatile
  * ([RoomWake.Signalled]). "No buffer space" from the interface queue is a [RecordOutcome.NoBuffers] and [SendWait.QueueFull]: the
  * socket takes writes at once, so the host asks again on its own timer.
  *
- * Per datagram this makes nothing: records are written into native memory made once, a sender's [PeerKey] is found in a table
- * of the keys made before, and the results are objects made once per count. A refusal of a peer makes the objects that say why.
+ * Per datagram this makes nothing: records are written into native memory made once, addresses are handed on as bits, and the
+ * results are objects made once per count. A refusal of a peer makes the objects that say why.
  *
  * Any thread may [close]; the descriptor is released by whichever party is last out ([LastOutHandoff]), so a call never meets
  * a descriptor number the process has reused. Everything else is one thread at a time, the loop's.
  */
 internal class QnetDatagramLink(
-    private val calls: QnetCalls,
+    private val calls: QnetSocketCalls,
     first: MadeSocket.Ready,
     private val spec: LinkSpec,
     private val factory: BufferFactory,
-    maxCachedPeers: Int,
 ) : DatagramLink {
-    override val info: LinkInfo =
-        LinkInfo
-            .Builder()
-            .put(LinkFacts.EarlyRefusal, EarlyRefusal.OnALaterSend)
-            .put(LinkFacts.Tells, EntrySet.of(LinkTells.ArrivalAddress, LinkTells.Mark))
-            .put(LinkFacts.Honours, EntrySet.of(LinkHonours.Source, LinkHonours.Mark))
-            .build()
+    override val info: LinkInfo = infoOf(first, spec)
 
     private var socket: MadeSocket.Ready = first
 
@@ -104,8 +77,8 @@ internal class QnetDatagramLink(
     // The kernel reaches an IPv4 peer over this IPv6 socket as IPv4-mapped: an ECN mark then rides IP_TOS, not IPV6_TCLASS.
     private val connectedMapped = (spec.peering as? Peering.OnePeer)?.peer?.family == PeerFamily.V4 && first.family == 6
 
-    private var sendMode = QN_IO_ONE
-    private var receiveMode = QN_IO_ONE
+    private var sendMode = Qn.IO_ONE
+    private var receiveMode = Qn.IO_ONE
     private var receiveCoalesced = false
 
     override var capability: LinkCapability = LinkCapability(SendBatching.OneByOne, ReceiveBatching.OneByOne)
@@ -122,10 +95,10 @@ internal class QnetDatagramLink(
     override var pathEpoch: PathEpoch = PathEpoch.First
         private set
 
-    private var mtu: PayloadLimit = limitOf(first.local)
+    private var mtu: PayloadLimit = payloadLimitOf(first.local)
 
-    private var sendRecords = Scratch.of(factory, MIN_RECORDS * QN_SEND_RECORD)
-    private var receiveRecords = Scratch.of(factory, MIN_RECORDS * QN_RECV_RECORD)
+    private var sendRecords = Scratch.of(factory, MIN_RECORDS * Qn.SEND_RECORD)
+    private var receiveRecords = Scratch.of(factory, MIN_RECORDS * Qn.RECV_RECORD)
 
     private var gots = emptyArray<ReceiveResult>()
     private var backlogs = emptyArray<ReceiveResult>()
@@ -145,28 +118,28 @@ internal class QnetDatagramLink(
         val segments = multi && s.hasSegments && allowed != UdpBatching.WithoutSegments
         sendMode =
             if (segments) {
-                QN_IO_SEGMENT
+                Qn.IO_SEGMENT
             } else if (multi) {
-                QN_IO_MULTI
+                Qn.IO_MULTI
             } else {
-                QN_IO_ONE
+                Qn.IO_ONE
             }
         receiveCoalesced = multi && s.groOn
-        receiveMode = if (multi) QN_IO_MULTI else QN_IO_ONE
+        receiveMode = if (multi) Qn.IO_MULTI else Qn.IO_ONE
         capability = capabilityNow(s)
     }
 
     private fun capabilityNow(s: MadeSocket.Ready): LinkCapability {
         val send =
             when (sendMode) {
-                QN_IO_SEGMENT -> SendBatching.Segmented(MAX_BATCH, s.segmentCeiling)
-                QN_IO_MULTI -> SendBatching.Multi(MAX_BATCH)
+                Qn.IO_SEGMENT -> SendBatching.Segmented(MAX_BATCH, s.segmentCeiling)
+                Qn.IO_MULTI -> SendBatching.Multi(MAX_BATCH)
                 else -> SendBatching.OneByOne
             }
         val receive =
             when {
-                receiveCoalesced -> ReceiveBatching.Coalesced(QN_GRO_MAX_DATAGRAMS)
-                receiveMode == QN_IO_MULTI -> ReceiveBatching.Multi(MAX_BATCH)
+                receiveCoalesced -> ReceiveBatching.Coalesced(Qn.GRO_MAX_DATAGRAMS)
+                receiveMode == Qn.IO_MULTI -> ReceiveBatching.Multi(MAX_BATCH)
                 else -> ReceiveBatching.OneByOne
             }
         return LinkCapability(send, receive)
@@ -192,8 +165,8 @@ internal class QnetDatagramLink(
                     DatagramRefusal.LinkRefusal.Broken.Invalid,
                 )
             ).nativeAddress.toLong()
-        var marked = false
-        for (i in 0 until count) if (records.options(i).mark() != SendMark.NotEct) marked = true
+        var asked = false
+        for (i in 0 until count) if (records.options(i) != SendOptions.Plain) asked = true
         var at = 0
         while (at < count) {
             if (!addressable(records, at)) {
@@ -220,14 +193,14 @@ internal class QnetDatagramLink(
                     stride = 0
                 }
             }
-            if (run * QN_SEND_RECORD > sendRecords.bytes) sendRecords = sendRecords.grown(factory, run * QN_SEND_RECORD)
+            if (run * Qn.SEND_RECORD > sendRecords.bytes) sendRecords = sendRecords.grown(factory, run * Qn.SEND_RECORD)
             val room = sendRecords.address
-            for (k in 0 until run) writeSendRecord(sendRecords, k * QN_SEND_RECORD, records, at + k, marked)
+            for (k in 0 until run) writeSendRecord(sendRecords, k * Qn.SEND_RECORD, records, at + k, asked)
             val result =
-                calls.udpSend(
+                calls.send(
                     socket.fd,
                     socket.family,
-                    sendModeWord(marked),
+                    sendModeWord(asked),
                     memory + first,
                     stride,
                     room,
@@ -236,18 +209,18 @@ internal class QnetDatagramLink(
                 )
             val taken = (result and 0xffffffffL).toInt()
             val code = ((result shr 32) and 0xffffL).toInt()
-            if (result and QN_RESULT_SEGMENT_REFUSED != 0L) stepSendDown(QN_IO_MULTI)
+            if (result and Qn.RESULT_SEGMENT_REFUSED != 0L) stepSendDown(Qn.IO_MULTI)
             if (taken > 0) sendWait = SendWait.Open
             for (k in 0 until taken) records.settle(at + k, RecordOutcome.Sent)
             at += taken
             if (code == 0) continue
             // The record at [at] is the one the kernel refused.
-            if (code == QN_ENOSYS && sendMode != QN_IO_ONE) {
+            if (code == Qn.ENOSYS && sendMode != Qn.IO_ONE) {
                 // The kernel (or a filter) has no batched send: one datagram per call from now on, and this record again.
-                stepSendDown(QN_IO_ONE)
+                stepSendDown(Qn.IO_ONE)
                 continue
             }
-            when (val refusal = refusalOfQnet(code, refusedLimit(records.length(at)))) {
+            when (val refusal = refusalOfSend(code, records, at)) {
                 DatagramRefusal.NotNow.WouldBlock -> {
                     sendWait = SendWait.SocketFull
                     records.settle(at, RecordOutcome.WouldBlock)
@@ -283,15 +256,15 @@ internal class QnetDatagramLink(
 
     private val unaddressable = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.Unreachable.Host)
 
-    private fun sendModeWord(marked: Boolean): Int {
+    private fun sendModeWord(asked: Boolean): Int {
         val source =
             when {
-                connected -> QN_SOURCE_CONNECTED
-                socket.local.isWildcard() -> QN_SOURCE_NAMED
-                else -> QN_SOURCE_BOUND
+                connected -> Qn.SOURCE_CONNECTED
+                socket.namesSource -> Qn.SOURCE_NAMED
+                else -> Qn.SOURCE_BOUND
             }
-        var word = sendMode or (source shl QN_SOURCE_SHIFT)
-        if (marked) word = word or QN_SEND_ECN or (if (connectedMapped) QN_SEND_ECN_MAPPED else 0)
+        var word = sendMode or (source shl Qn.SOURCE_SHIFT)
+        if (asked) word = word or Qn.SEND_OPTIONS or (if (connectedMapped) Qn.SEND_MAPPED else 0)
         return word
     }
 
@@ -300,20 +273,56 @@ internal class QnetDatagramLink(
         at: Int,
         records: SendRecords,
         index: Int,
-        marked: Boolean,
+        asked: Boolean,
     ) {
         room.putInt(at, records.length(index))
-        room.putInt(at + 4, if (marked) ecnCodepoint(records.options(index).mark().toEcn()) else 0)
-        if (connected) room.putKey(at + 8, PeerKey.Unknown) else room.putKey(at + 8, records.target(index))
-        room.putKey(at + QN_SEND_SOURCE, records.source(index))
+        room.putKey(at + Qn.SEND_TARGET, if (connected) PeerKey.Unknown else records.target(index))
+        room.putKey(at + Qn.SEND_SOURCE, records.source(index))
+        if (!asked) return
+        val options = records.options(index)
+        room.putInt(at + Qn.SEND_TOS, (options.dscp().codepoint shl DSCP_SHIFT) or ecnCodepoint(options.mark()))
+        room.putInt(at + Qn.SEND_VIA, options.via().fold(known = { it.value.toInt() }, unknown = { 0 }))
+        val hops = options.hopLimit().fold(known = { it }, unknown = { 0 })
+        // Where the kernel takes no word on it per datagram, the socket's own setting is what each one gets, as LinkInfo says.
+        val fragment = if (socket.variesFragmentation) fragmentAsk(options.fragmentation()) else 0
+        room.putInt(at + Qn.SEND_ASKS, hops or (fragment shl Qn.ASK_FRAGMENT_SHIFT))
     }
 
-    private fun ecnCodepoint(mark: Ecn): Int =
+    private fun fragmentAsk(mode: SendFragmentation): Int =
+        when (mode) {
+            SendFragmentation.LinkDefault -> 0
+            SendFragmentation.Forbidden -> Qn.FRAGMENT_FORBIDDEN
+            SendFragmentation.Allowed -> Qn.FRAGMENT_ALLOWED
+        }
+
+    /**
+     * What the kernel's refusal of record [at] is about. An interface the datagram named that is gone, or has no route or address, is that
+     * datagram's refusal: the socket and the other interfaces are as they were. So is a group that no interface routes now.
+     */
+    private fun refusalOfSend(
+        code: Int,
+        records: SendRecords,
+        at: Int,
+    ): DatagramRefusal {
+        val interfaceTrouble =
+            when (code) {
+                Qn.ENODEV -> true
+                Qn.ENETUNREACH, Qn.EHOSTUNREACH, Qn.EADDRNOTAVAIL ->
+                    records.options(at).via() != Via.Unknown || (!connected && records.target(at).isGroup())
+                else -> false
+            }
+        return if (interfaceTrouble) {
+            DatagramRefusal.PeerRefusal.Unreachable.Interface
+        } else {
+            refusalOfQnet(code, if (code == Qn.EMSGSIZE) refusedLimit(records.length(at)) else 0)
+        }
+    }
+
+    private fun ecnCodepoint(mark: SendMark): Int =
         when (mark) {
-            Ecn.NotEct, Ecn.Unknown -> 0
-            Ecn.Ect1 -> 1
-            Ecn.Ect0 -> 2
-            Ecn.Ce -> 3
+            SendMark.NotEct -> 0
+            SendMark.Ect1 -> 1
+            SendMark.Ect0 -> 2
         }
 
     private fun stepSendDown(to: Int) {
@@ -346,22 +355,22 @@ internal class QnetDatagramLink(
         val slot = into.slotBytes
         var retried = false
         while (true) {
-            if (asked * QN_RECV_RECORD > receiveRecords.bytes) receiveRecords = receiveRecords.grown(factory, asked * QN_RECV_RECORD)
+            if (asked * Qn.RECV_RECORD > receiveRecords.bytes) receiveRecords = receiveRecords.grown(factory, asked * Qn.RECV_RECORD)
             val room = receiveRecords.address
-            for (i in 0 until asked) receiveRecords.putLong(i * QN_RECV_RECORD, memory + i.toLong() * slot)
+            for (i in 0 until asked) receiveRecords.putLong(i * Qn.RECV_RECORD, memory + i.toLong() * slot)
             val result =
                 if (receiveCoalesced) {
-                    calls.udpRecvCoalesced(socket.fd, room, asked, slot)
+                    calls.receiveCoalesced(socket.fd, room, asked, slot)
                 } else {
-                    calls.udpRecv(socket.fd, receiveMode, room, asked, slot)
+                    calls.receive(socket.fd, receiveMode, room, asked, slot)
                 }
             val received = (result and 0xffffffffL).toInt()
             val code = ((result shr 32) and 0xffffL).toInt()
             if (received == 0 && code != 0) {
-                if (code == QN_ENOSYS && receiveMode != QN_IO_ONE && !retried) {
+                if (code == Qn.ENOSYS && receiveMode != Qn.IO_ONE && !retried) {
                     // No batched receive here: one datagram per call from now on.
                     retried = true
-                    receiveMode = QN_IO_ONE
+                    receiveMode = Qn.IO_ONE
                     receiveCoalesced = false
                     capability = capabilityNow(socket)
                     continue
@@ -376,7 +385,7 @@ internal class QnetDatagramLink(
                     else -> ReceiveResult.Refused(refusal.forPass())
                 }
             }
-            return filled(into, receiveRecords, received, slot, asked, result and QN_RESULT_BACKLOG != 0L)
+            return filled(into, receiveRecords, received, slot, asked, result and Qn.RESULT_BACKLOG != 0L)
         }
     }
 
@@ -398,35 +407,38 @@ internal class QnetDatagramLink(
         var cut = 0
         val port = socket.local.port
         for (i in 0 until received) {
-            val record = i * QN_RECV_RECORD
-            val word = scratch.getInt(record + QN_RECV_OUTCOME)
-            if (word and QN_RECV_OUTCOME_MASK == QN_RECV_TRUNCATED) {
+            val record = i * Qn.RECV_RECORD
+            val word = scratch.getInt(record + Qn.RECV_OUTCOME)
+            if (word and Qn.RECV_OUTCOME_MASK == Qn.RECV_TRUNCATED) {
                 into.truncated()
                 cut++
                 continue
             }
-            val length = scratch.getInt(record + 8)
-            into.fill(got, i * slot, length)
+            into.fill(got, i * slot, scratch.getInt(record + Qn.RECV_LENGTH))
             into.from(
                 got,
-                familyOf(scratch.getInt(record + 16)),
-                scratch.getInt(record + 20),
-                scratch.getLong(record + 24),
-                scratch.getLong(record + 32),
-                0,
+                familyOf(scratch.getInt(record + Qn.RECV_FROM)),
+                scratch.getInt(record + Qn.RECV_FROM + 4),
+                scratch.getLong(record + Qn.RECV_FROM + 8),
+                scratch.getLong(record + Qn.RECV_FROM + 16),
+                scratch.getInt(record + Qn.RECV_FROM + Qn.ADDRESS_SCOPE),
             )
-            val destinationFamily = scratch.getInt(record + RECORD_DESTINATION)
-            if (destinationFamily != 0) {
-                into.arrivedOn(
-                    got,
-                    familyOf(destinationFamily),
-                    port,
-                    scratch.getLong(record + RECORD_DESTINATION + 8),
-                    scratch.getLong(record + RECORD_DESTINATION + 16),
-                    0,
-                )
+            val family = familyOf(scratch.getInt(record + Qn.RECV_DEST))
+            if (family != PeerFamily.Unknown) {
+                val hi = scratch.getLong(record + Qn.RECV_DEST + 8)
+                val lo = scratch.getLong(record + Qn.RECV_DEST + 16)
+                val scope = scratch.getInt(record + Qn.RECV_DEST + Qn.ADDRESS_SCOPE)
+                if (isGroupAddress(family, hi, lo)) {
+                    into.group(got, family, port, hi, lo, scope)
+                } else {
+                    into.arrivedOn(got, family, port, hi, lo, scope)
+                }
             }
-            if (word and QN_RECV_ECN_REPORTED != 0) into.mark(got, Ecn.entries[(word shr QN_RECV_ECN_SHIFT) and 3])
+            val via = scratch.getInt(record + Qn.RECV_VIA)
+            if (via > 0) into.via(got, Via.of(InterfaceIndex(via.toLong())))
+            val hops = scratch.getInt(record + Qn.RECV_HOPS)
+            if (hops >= 0) into.hopLimit(got, HopLimit.of(hops))
+            if (word and Qn.RECV_ECN_REPORTED != 0) into.mark(got, Ecn.entries[(word shr Qn.RECV_ECN_SHIFT) and 3])
             got++
         }
         if (got + cut == 0) return ReceiveResult.Empty
@@ -484,7 +496,7 @@ internal class QnetDatagramLink(
         calls.close(socket.fd)
         descriptorOpen = false
         val refusal =
-            when (val made = makeSocket(calls, factory, spec, socket.local)) {
+            when (val made = makeSocket(calls, factory, spec, spec.bind.heldAt(socket.local))) {
                 is MadeSocket.Failed -> {
                     // No socket to carry on with: the link is closed, and whoever is last out frees the scratch.
                     if (held.close() === LastOutHandoff.Closing.Admitted) held.exit()
@@ -494,8 +506,9 @@ internal class QnetDatagramLink(
                     socket = made
                     descriptorOpen = true
                     waits = LinkWaits.Readiness(made.fd)
+                    memberships.rejoin()
                     chooseBatching()
-                    mtu = limitOf(made.local)
+                    mtu = payloadLimitOf(made.local)
                     pathEpoch = pathEpoch.next()
                     sendWait = SendWait.Open
                     null
@@ -507,9 +520,48 @@ internal class QnetDatagramLink(
 
     val isClosed: Boolean get() = handoff.closed
 
+    /** Joins and leaves of this link's socket: a party in the link like a send, so it never meets a descriptor that was closed. */
+    val groups: LinkGroups
+        get() = if (spec.bind is LinkBind.Group) memberships else LinkGroups.None
+
+    private val memberships =
+        Memberships(
+            spec.bind.address().family,
+            object : GroupSocket {
+                override fun join(membership: Membership) = changeGroup(Qn.GROUP_JOIN, membership)
+
+                override fun leave(membership: Membership) = changeGroup(Qn.GROUP_LEAVE, membership)
+            },
+        )
+
+    private fun changeGroup(
+        change: Int,
+        membership: Membership,
+    ): GroupChange {
+        if (handoff.enter() === LastOutHandoff.Admission.Refused) return GroupChange.NotAGroupLink
+        val block = Scratch.of(factory, 2 * GROUP_ADDRESS_ROOM)
+        try {
+            block.putKey(0, membership.group)
+            val from =
+                when (val source = membership.source) {
+                    GroupSource.Any -> 0L
+                    is GroupSource.Only -> {
+                        block.putKey(GROUP_ADDRESS_ROOM, source.sender)
+                        block.address + GROUP_ADDRESS_ROOM
+                    }
+                }
+            val index = membership.via.fold(known = { it.value.toInt() }, unknown = { 0 })
+            val answer = calls.group(socket.fd, change, block.address, from, index)
+            return if (answer == 0) GroupChange.Done else GroupChange.Refused(refusalOfGroup(-answer))
+        } finally {
+            block.free()
+            leave()
+        }
+    }
+
     /** The kernel's "message too long" of a datagram of [attempted] bytes: the limit it may name, read now, and the link's limit stepped down to it. */
     private fun refusedLimit(attempted: Int): Int {
-        val now = limitOf(socket.local)
+        val now = payloadLimitOf(socket.local)
         mtu = mtu.steppedDownTo(now)
         return refusedLimitBytes(spec.fragmentation, attempted, now)
     }
@@ -517,26 +569,39 @@ internal class QnetDatagramLink(
     private companion object {
         const val MIN_RECORDS = 16
         const val MAX_BATCH = 64
-        const val RECORD_DESTINATION = 40
+        const val DSCP_SHIFT = 2
 
-        const val IPV4_UDP_HEADER = 28
-        const val IPV6_UDP_HEADER = 48
-        const val MAX_UDP_PAYLOAD = 65_507
-
-        fun PeerKey.isWildcard(): Boolean = hi == 0L && lo == 0L
-
-        /** The payload the bound address's interface carries: its MTU less the IP and UDP headers; unknown for a wildcard or an unlisted interface. */
-        fun limitOf(local: PeerKey): PayloadLimit {
-            if (local.family == PeerFamily.Unknown || local.isWildcard()) return PayloadLimit.Unknown
-            val address = local.toInetSocketAddress()?.address ?: return PayloadLimit.Unknown
-            val mtu =
-                try {
-                    NetworkInterface.getByInetAddress(address)?.mtu ?: -1
-                } catch (unlisted: IOException) {
-                    -1
-                }
-            val header = if (local.family == PeerFamily.V6) IPV6_UDP_HEADER else IPV4_UDP_HEADER
-            return if (mtu > header) PayloadLimit.of(minOf(mtu - header, MAX_UDP_PAYLOAD)) else PayloadLimit.Unknown
-        }
+        /** Room for one address record, aligned for the next. */
+        const val GROUP_ADDRESS_ROOM = 32
     }
+}
+
+/** What a socket opened as [spec] tells and obeys, from what its kernel agreed to report and from what no kernel takes per datagram. */
+private fun infoOf(
+    socket: MadeSocket.Ready,
+    spec: LinkSpec,
+): LinkInfo {
+    var tells = EntrySet.none<LinkTells>()
+    if (socket.tells and Qn.TELL_ARRIVAL != 0) tells = tells + LinkTells.ArrivalAddress + LinkTells.ArrivalInterface + LinkTells.Group
+    if (socket.tells and Qn.TELL_MARK != 0) tells += LinkTells.Mark
+    if (socket.tells and Qn.TELL_HOPS != 0) tells += LinkTells.HopLimit
+    var honours =
+        EntrySet.of(
+            LinkHonours.Mark,
+            LinkHonours.HopLimit,
+            LinkHonours.Dscp,
+            LinkHonours.Via,
+            LinkHonours.GroupVia,
+            LinkHonours.GroupHopLimit,
+        )
+    if (socket.namesSource) honours += LinkHonours.Source
+    if (socket.variesFragmentation) honours += LinkHonours.Fragmentation
+    return LinkInfo
+        .Builder()
+        .put(LinkFacts.EarlyRefusal, EarlyRefusal.OnALaterSend)
+        .put(LinkFacts.Tells, tells)
+        .put(LinkFacts.Honours, honours)
+        .put(LinkFacts.Families, socket.families)
+        .put(LinkFacts.Groups, if (spec.bind is LinkBind.Group) platformGroupReach else LinkGroupReach.NotAGroupLink)
+        .build()
 }

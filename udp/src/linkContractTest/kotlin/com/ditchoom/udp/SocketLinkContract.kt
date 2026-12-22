@@ -24,8 +24,11 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.io.datagram.RoomWake
+import com.ditchoom.io.datagram.SendMark
+import com.ditchoom.io.datagram.SendOptions
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.datagram.receive
+import com.ditchoom.io.datagram.toEcn
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Level
@@ -347,15 +350,15 @@ internal abstract class SocketLinkContract {
         tidy {
             val a = rig()
             val b = rig()
-            val marks = listOf(Ecn.NotEct, Ecn.Ect0, Ecn.Ect1, Ecn.Ce)
+            val marks = SendMark.entries
             for (mark in marks) {
                 val buffer = a.outbox.buffer(PeerKey.Unknown)
                 buffer.writeByte(1)
-                a.outbox.cut(b.local, mark)
+                a.outbox.cut(b.local, SendOptions.Plain.mark(mark))
             }
             a.flush()
             val seen = b.receiveMarks(marks.size)
-            assertEquals(marks.map { reportedMark(it) }, seen)
+            assertEquals(marks.map { reportedMark(it.toEcn()) }, seen)
         }
 
     @Test
@@ -364,13 +367,13 @@ internal abstract class SocketLinkContract {
             withIpv6Loopback {
                 val a = rig(loopback6())
                 val b = rig(loopback6())
-                val marks = listOf(Ecn.Ect0, Ecn.Ce)
+                val marks = listOf(SendMark.Ect0, SendMark.Ect1)
                 for (mark in marks) {
                     a.outbox.buffer(PeerKey.Unknown).writeByte(1)
-                    a.outbox.cut(b.local, mark)
+                    a.outbox.cut(b.local, SendOptions.Plain.mark(mark))
                 }
                 a.flush()
-                assertEquals(marks.map { reportedMark(it) }, b.receiveMarks(marks.size))
+                assertEquals(marks.map { reportedMark(it.toEcn()) }, b.receiveMarks(marks.size))
             }
         }
 

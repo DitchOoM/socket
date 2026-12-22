@@ -107,7 +107,7 @@ private sealed interface Arming {
  * the reason it ended with.
  *
  * Where Darwin's `sendmsg_x` and `recvmsg_x` would plug in: not here (a connection has no descriptor to batch over) but in the any-peer
- * link, [PosixDatagramLink], by passing the spec's [UdpBatching] through [DarwinDatagramEngine].
+ * link, [QnetDatagramLink], by passing the spec's [UdpBatching] through [DarwinDatagramEngine].
  */
 internal class NwDatagramLink(
     private val connection: nw_connection_t,

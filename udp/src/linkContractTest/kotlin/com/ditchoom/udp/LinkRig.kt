@@ -13,6 +13,7 @@ import com.ditchoom.io.datagram.DatagramInbox
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramOutbox
 import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
@@ -32,6 +33,15 @@ internal fun loopback4(port: Int = 0): PeerKey = PeerKey.v4(port, 0x7F000001L)
 /** The loopback v6 address, on [port]. */
 internal fun loopback6(port: Int = 0): PeerKey = PeerKey.v6(port, 0L, 1L)
 
+/** The bind a test names by a key: no address is the dual-stack wildcard, an all-zero one its family's, anything else that address. */
+internal fun bindOf(local: PeerKey): LinkBind =
+    when {
+        local == PeerKey.Unknown -> LinkBind.Wildcard(WildcardStack.Dual)
+        local.hi != 0L || local.lo != 0L -> LinkBind.At(local)
+        local.family == PeerFamily.V4 -> LinkBind.Wildcard(WildcardStack.V4, local.port)
+        else -> LinkBind.Wildcard(WildcardStack.V6, local.port)
+    }
+
 internal fun specOf(
     local: PeerKey,
     peering: Peering = Peering.AnyPeer,
@@ -42,7 +52,7 @@ internal fun specOf(
     fragmentation: Fragmentation = Fragmentation.Allowed,
     watch: Watch = Watch.Off,
     at: Where.Link = Where.Link("udp"),
-) = LinkSpec(LinkBind.of(local), peering, binding, share, buffers, batching, fragmentation, watch, at)
+) = LinkSpec(bindOf(local), peering, binding, share, buffers, batching, fragmentation, watch, at)
 
 /** Opens a link on [engine] or fails the test with what the engine said. */
 internal fun openOn(
@@ -51,7 +61,7 @@ internal fun openOn(
 ): Opened.Link =
     when (val opened = engine.open(spec)) {
         is Opened.Link -> opened
-        is Opened.Refused -> fail("the engine refused ${spec.local}: ${opened.refusal}")
+        is Opened.Refused -> fail("the engine refused ${spec.bind}: ${opened.refusal}")
     }
 
 /**

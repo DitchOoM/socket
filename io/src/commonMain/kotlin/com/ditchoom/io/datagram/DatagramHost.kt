@@ -96,6 +96,7 @@ class DatagramHost(
     private val hosted = ArrayList<Hosted>()
     private val byLocal = HashMap<PeerKey, Hosted>()
     private val outlet = HostOutlet()
+    private val arrived = Arrived()
     private var closed = false
     private val observing = watch is Watch.On
     private val passes = PassCounter()
@@ -360,13 +361,17 @@ class DatagramHost(
         }
         for (n in 0 until count) {
             val arrived = inbox.arrivedOn(n)
-            machine.onDatagram(
-                inbox.peer(n),
-                if (arrived.family == PeerFamily.Unknown) entry.local else arrived,
-                inbox.view(n),
-                inbox.mark(n),
-                now,
+            this.arrived.lend(
+                wireFrom = inbox.peer(n),
+                wireOn = entry.local,
+                on = if (arrived.family == PeerFamily.Unknown) entry.local else arrived,
+                group = inbox.group(n),
+                via = inbox.via(n),
+                mark = inbox.mark(n),
+                hopLimit = inbox.hopLimit(n),
+                payload = inbox.view(n),
             )
+            machine.onDatagram(this.arrived, now)
         }
         datagramsIn += count
         inbox.release()
@@ -502,16 +507,18 @@ class DatagramHost(
         if (exact != null) return if (exact.lost) null else exact
         for (i in hosted.indices) {
             val entry = hosted[i]
-            if (!entry.lost && entry.wildcard && entry.local.port == from.port && carries(entry.local.family, from.family)) return entry
+            if (!entry.lost && entry.wildcard && entry.local.port == from.port && carries(entry, from.family)) return entry
         }
         return null
     }
 
-    /** A wildcard link of [link]'s family carries an end of that family, and an IPv4 end too when it is the dual-stack IPv6 one. */
+    /** A wildcard link carries every end of its family, and an IPv4 end too when it is IPv6's and does not say that it is IPv6 alone. */
     private fun carries(
-        link: PeerFamily,
+        entry: Hosted,
         end: PeerFamily,
-    ): Boolean = link == end || (link == PeerFamily.V6 && end == PeerFamily.V4)
+    ): Boolean =
+        entry.local.family == end ||
+            (entry.local.family == PeerFamily.V6 && end == PeerFamily.V4 && entry.link.info[LinkFacts.Families] != LinkFamilies.V6)
 
     private fun unroutable(
         to: PeerKey,
@@ -566,25 +573,25 @@ class DatagramHost(
 
         override fun cut(
             to: PeerKey,
-            mark: Ecn,
+            with: SendOptions,
         ): Put {
             val entry = lent ?: return Put.Full
             lent = null
-            return note(entry.outbox.cut(to, mark))
+            return note(entry.outbox.cut(to, with))
         }
 
         override fun put(
             to: PeerKey,
             from: PeerKey,
             payload: ReadBuffer,
-            mark: Ecn,
+            with: SendOptions,
         ): Put {
             val entry = route(from)
             if (entry == null) {
                 unroutable(to, from)
                 return Put.Taken
             }
-            return note(entry.outbox.put(to, from, payload, mark))
+            return note(entry.outbox.put(to, from, payload, with))
         }
 
         private fun note(put: Put): Put {
@@ -601,6 +608,8 @@ class DatagramHost(
         }
 
         override fun pathEpoch(from: PeerKey): PathEpoch = route(from)?.link?.pathEpoch ?: PathEpoch.First
+
+        override fun carries(end: PeerKey): EndCarried = if (route(end) == null) EndCarried.NoSuchEnd else EndCarried.Yes
 
         fun free() = none.freeNativeMemory()
     }

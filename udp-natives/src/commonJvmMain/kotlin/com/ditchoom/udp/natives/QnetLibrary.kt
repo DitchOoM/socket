@@ -20,7 +20,7 @@ object QnetLibrary {
     const val NAME = "ditchoom_qnet"
 
     /** The version of the exported surface the bindings are written for (`QN_ABI_VERSION` in `qnet.h`). */
-    const val ABI_VERSION = 1
+    const val ABI_VERSION = 2
 
     /** Every `qn_*` function the FFM binding calls, and `qn_abi_version`. */
     val EXPORTS: List<String> =
@@ -39,6 +39,8 @@ object QnetLibrary {
             "qn_udp_capabilities",
             "qn_udp_set_gro",
             "qn_udp_set_dont_fragment",
+            "qn_udp_set_option",
+            "qn_udp_group",
             "qn_udp_send",
             "qn_udp_recv",
             "qn_udp_recv_coalesced",

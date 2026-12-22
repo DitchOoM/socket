@@ -3,6 +3,7 @@ package com.ditchoom.udp
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveRecords
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -20,6 +21,25 @@ internal fun InetSocketAddress.toPeerKey(): PeerKey {
         PeerKey.v4(port, bigEndian(bytes, 0, 4))
     } else {
         PeerKey.v6(port, bigEndian(bytes, 0, 8), bigEndian(bytes, 8, 8), (ip as? Inet6Address)?.scopeId ?: 0)
+    }
+}
+
+/** [ReceiveRecords.from] for the JDK's sender [address]: its bits, and no key. */
+@OptIn(InternalIoApi::class)
+internal fun ReceiveRecords.from(
+    index: Int,
+    address: InetSocketAddress,
+) {
+    val ip = address.address
+
+    // java.net.InetAddress hands its bytes out only as a ByteArray.
+    @Suppress("NoByteArrayInProd")
+    val bytes = ip.address
+    if (ip is Inet4Address) {
+        from(index, PeerFamily.V4, address.port, 0L, bigEndian(bytes, 0, 4), 0)
+    } else {
+        val scope = (ip as? Inet6Address)?.scopeId ?: 0
+        from(index, PeerFamily.V6, address.port, bigEndian(bytes, 0, 8), bigEndian(bytes, 8, 8), scope)
     }
 }
 
