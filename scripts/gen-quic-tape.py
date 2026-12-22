@@ -115,7 +115,8 @@ def compared(name, typ):
     if typ == "String":
         return False
     return not (
-        name.endswith("Addr")
+        name == "addr"
+        or name.endswith("Addr")
         or name.endswith("Out")
         or name in ("buf", "out")
         or name.startswith("seqOut")
