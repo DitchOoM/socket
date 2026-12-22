@@ -277,6 +277,9 @@ internal class InFlightTable(
         }
     }
 
+    /** How many submitted places the lane ever took from the inbox. Lane only. */
+    val takenEver: Long get() = inboxHead
+
     /** The oldest submitted place, or [NOBODY]. */
     private fun takeInbox(): Long {
         val e = (inboxHead and mask).toInt()

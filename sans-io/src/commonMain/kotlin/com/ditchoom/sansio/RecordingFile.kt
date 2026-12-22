@@ -271,8 +271,8 @@ public class RecordingMiscounted(
 @ExperimentalSansIoApi
 public object RecordingFile {
     /**
-     * The format this build writes: v6, which is v5 with the facts of a session's offline passes, and with the number of its link in
-     * every fact about a link ([LinkFact]). It also reads [OLDEST] and later. A v5 file has one link at a time: each fact is
+     * The format this build writes: v6, which is v5 with the facts of a session's offline passes, with how many calls each turn took
+     * ([CallsTaken]), and with the number of its link in every fact about a link ([LinkFact]). It also reads [OLDEST] and later. A v5 file has one link at a time: each fact is
      * read as the link's that opened last. It counted credits over all links
      * of a session, not on each, so a [Released] after the second link opened can name another credit than the one released.
      */

@@ -77,6 +77,16 @@ public interface Inlet {
         length: Int,
         credit: Credit,
     ): ByteSegments
+
+    /**
+     * The lent bytes from index [from] until [to] of [bytes] are a secret (what a server sent to sign in with): a recording has `x` in
+     * their place, as many as they are. Say it in the call that reads them, before it returns; the machine reads them as they came.
+     */
+    public fun readSecret(
+        from: Int,
+        to: Int,
+    ) {
+    }
 }
 
 /** Where [Machine.onFlush] writes. */
@@ -97,6 +107,17 @@ public interface Outlet {
         body: ByteSegments,
         mark: Mark,
     ): Put
+
+    /**
+     * The bytes of [buffer] from index [from] until [to], just written there, are a secret (a password): a recording has `x` in their
+     * place, in what it keeps and in what it sums, so nothing in it depends on them. They are sent as written. Their number stays
+     * visible: it is in what the turn wrote, and in the length the protocol itself writes before them.
+     */
+    public fun wroteSecret(
+        from: Int,
+        to: Int,
+    ) {
+    }
 }
 
 /** A layer that carries another machine in its payload (WebSocket, later an HTTP tunnel body). A reusable value. */
