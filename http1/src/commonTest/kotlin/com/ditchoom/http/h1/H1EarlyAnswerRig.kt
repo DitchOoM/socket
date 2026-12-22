@@ -11,6 +11,10 @@ import com.ditchoom.http.h1.testkit.requestHead
 import com.ditchoom.http.h1.testkit.wire
 import com.ditchoom.http.testkit.client.AfterAnswer
 import com.ditchoom.http.testkit.client.AnswerAt
+import com.ditchoom.http.testkit.client.AnsweredWhile
+import com.ditchoom.http.testkit.client.AppHeard
+import com.ditchoom.http.testkit.client.ConnectionAfter
+import com.ditchoom.http.testkit.client.ContentEnd
 import com.ditchoom.http.testkit.client.EarlyAnswerRig
 import com.ditchoom.http.testkit.client.EarlyAnswerRun
 import com.ditchoom.http.testkit.client.EarlyAnswerScript
@@ -94,7 +98,7 @@ class H1EarlyAnswerRig : EarlyAnswerRig {
         val heardBeforeRoom = events.status != 0
         if (opening && script.after == AfterAnswer.Nothing) h.room(1 shl 16)
         take()
-        val mid = seen(closed, content.finished)
+        val mid = seen(closed, content.end == ContentEnd.Finished)
         val rest = wire(script.answer.substring(first))
         if (script.after == AfterAnswer.StopsReading) h.feed(rest, Mark.Finished) else h.feed(rest)
         if (opening && script.after == AfterAnswer.StopsReading && !h.isEnded) h.room(1 shl 16)
@@ -103,13 +107,13 @@ class H1EarlyAnswerRig : EarlyAnswerRig {
         h.assertNothingKept()
         val sent = out.toString().substringAfter("\r\n\r\n", "")
         return EarlyAnswerRun(
-            heard = if (events.status == 0) null else Heard.Answer(events.status, events.body.toString()),
-            heardBeforeRoomOpened = heardBeforeRoom,
+            heard = if (events.status == 0) AppHeard.Silent else AppHeard.Answered(Heard.Answer(events.status, events.body.toString())),
+            answeredWhile = if (heardBeforeRoom) AnsweredWhile.WritesHeld else AnsweredWhile.AfterRoomOpened,
             peerGot = sent,
-            contentFinished = content.finished,
-            peerSaw = seen(closed, content.finished),
+            contentEnd = content.end,
+            peerSaw = seen(closed, content.end == ContentEnd.Finished),
             peerSawMidAnswer = mid,
-            reusable = reusable,
+            connection = if (reusable) ConnectionAfter.CarriesNext else ConnectionAfter.Ended,
             buffersOut = tracked.out + tracked.freedTwice,
         )
     }

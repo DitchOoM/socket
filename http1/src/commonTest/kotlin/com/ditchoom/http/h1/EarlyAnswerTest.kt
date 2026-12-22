@@ -8,6 +8,7 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.h1.testkit.LoggedResponse
 import com.ditchoom.http.h1.testkit.requestHead
 import com.ditchoom.http.h1.testkit.wire
+import com.ditchoom.http.testkit.client.ContentEnd
 import com.ditchoom.http.testkit.client.GatedContent
 import com.ditchoom.http.testkit.client.TrackedPieces
 import com.ditchoom.sansio.testkit.EventLog
@@ -36,7 +37,7 @@ class EarlyAnswerTest {
         h.feed(wire(answer.substring(38)))
         val hex = h.writtenHex()
         assertTrue(hex.contains("|Finished|"), "closed once the answer was whole: $hex")
-        assertTrue(!content.finished, "no last chunk: the framing stays incomplete, so the connection cannot be reused")
+        assertTrue(content.end == ContentEnd.Open, "no last chunk: the framing stays incomplete, so the connection cannot be reused")
         assertEquals(Begun.Closed, client.readiness())
         assertEquals(0, tracked.out + tracked.freedTwice)
     }
@@ -57,7 +58,7 @@ class EarlyAnswerTest {
         h.feed(wire(answer))
         val hex = h.writtenHex()
         assertTrue(hex.contains("|Finished|"), hex)
-        assertTrue(!content.finished)
+        assertTrue(content.end == ContentEnd.Open)
         assertEquals(Begun.Closed, client.readiness())
         assertEquals(0, tracked.out + tracked.freedTwice)
     }

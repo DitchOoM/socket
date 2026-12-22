@@ -5,6 +5,9 @@ import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
 import com.ditchoom.http.testkit.client.AfterAnswer
 import com.ditchoom.http.testkit.client.AnswerAt
+import com.ditchoom.http.testkit.client.AnsweredWhile
+import com.ditchoom.http.testkit.client.AppHeard
+import com.ditchoom.http.testkit.client.ConnectionAfter
 import com.ditchoom.http.testkit.client.EarlyAnswerRig
 import com.ditchoom.http.testkit.client.EarlyAnswerRun
 import com.ditchoom.http.testkit.client.EarlyAnswerScript
@@ -53,15 +56,22 @@ class H2EarlyAnswerRig : EarlyAnswerRig {
                 { false },
             )
         val peerGot = written.filter { it.type == DATA && it.stream == 1 }.joinToString("") { it.payload.decodeToString() }
-        val heard = if (events.finalStatus == 0) null else Heard.Answer(events.finalStatus, events.body.toString())
+        val heard =
+            if (events.finalStatus ==
+                0
+            ) {
+                AppHeard.Silent
+            } else {
+                AppHeard.Answered(Heard.Answer(events.finalStatus, events.body.toString()))
+            }
         return EarlyAnswerRun(
             heard = heard,
-            heardBeforeRoomOpened = heardBeforeRoom,
+            answeredWhile = if (heardBeforeRoom) AnsweredWhile.WritesHeld else AnsweredWhile.AfterRoomOpened,
             peerGot = peerGot,
-            contentFinished = content.finished,
+            contentEnd = content.end,
             peerSaw = seen(written),
             peerSawMidAnswer = mid,
-            reusable = reusable,
+            connection = if (reusable) ConnectionAfter.CarriesNext else ConnectionAfter.Ended,
             buffersOut = tracked.out + tracked.freedTwice,
         )
     }

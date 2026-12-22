@@ -2,6 +2,7 @@ package com.ditchoom.http.testkit.client
 
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.testkit.server.Heard
+import com.ditchoom.outcome.Value
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
@@ -57,22 +58,42 @@ public sealed interface PeerSaw {
     public data object StillOpen : PeerSaw
 }
 
+/** What the app's call came to. */
+public sealed interface AppHeard {
+    @Value
+    public class Answered(
+        public val answer: Heard.Answer,
+    ) : AppHeard
+
+    /** The call gave no answer. */
+    public data object Silent : AppHeard
+}
+
+/** When the app had the answer. */
+public enum class AnsweredWhile { WritesHeld, AfterRoomOpened }
+
+/** Whether the sender's content reached its end. */
+public enum class ContentEnd { Open, Finished }
+
+/** What the connection can do after the exchange. */
+public enum class ConnectionAfter { CarriesNext, Ended }
+
 /** What one run of an [EarlyAnswerScript] came to, as the app and the server saw it. */
 public class EarlyAnswerRun(
-    /** What the app heard: the final status and the whole body. Null when the call gave no answer. */
-    public val heard: Heard.Answer?,
-    /** Whether the app already had the answer when the transport's room opened again (the writes were still held). */
-    public val heardBeforeRoomOpened: Boolean,
+    /** What the app heard: the final status and the whole body, or that the call gave no answer. */
+    public val heard: AppHeard,
+    /** When the app had the answer: while the writes were still held, or only after the transport's room opened again. */
+    public val answeredWhile: AnsweredWhile,
     /** The request content the server received, in order. */
     public val peerGot: String,
     /** Whether the sender's content reached its end (its finish was taken). */
-    public val contentFinished: Boolean,
+    public val contentEnd: ContentEnd,
     /** What the server saw of the client's end of the request, once the answer was whole. */
     public val peerSaw: PeerSaw,
     /** What the server saw while the answer was only part delivered: a client must read the answer whole before it closes or resets. */
     public val peerSawMidAnswer: PeerSaw,
     /** Whether the connection can carry the next exchange. */
-    public val reusable: Boolean,
+    public val connection: ConnectionAfter,
     /** Pooled buffers the exchange took and has not given back. */
     public val buffersOut: Int,
 )
@@ -108,7 +129,7 @@ public class EarlyAnswerContract(
     ) = EarlyAnswerScript(status, "the answer", at, after)
 
     private fun EarlyAnswerRun.answer(status: Int): EarlyAnswerRun {
-        val heard = assertIs<Heard.Answer>(heard, "the app has an answer")
+        val heard = assertIs<AppHeard.Answered>(heard, "the app has an answer").answer
         assertEquals(status, heard.status)
         assertEquals("the answer", heard.body, "the answer's body is read whole")
         assertEquals(0, buffersOut, "every pooled buffer went back")
@@ -117,42 +138,46 @@ public class EarlyAnswerContract(
 
     public suspend fun anErrorAnswerWhileAWriteWaitsIsTheAppsAtOnceAndNoMoreContentIsSent() {
         val run = rig.run(script(413, AnswerAt.WhileAWriteWaits)).answer(413)
-        assertTrue(run.heardBeforeRoomOpened, "the app had the answer while the write still waited")
+        assertEquals(AnsweredWhile.WritesHeld, run.answeredWhile, "the app had the answer while the write still waited")
         assertEquals("aaaa", run.peerGot, "only what went out before the answer: room opening later sends nothing")
-        assertTrue(!run.contentFinished, "the sender never reached the end of its content")
+        assertTrue(run.contentEnd == ContentEnd.Open, "the sender never reached the end of its content")
         assertEquals(stoppedBy(), run.peerSaw)
-        assertEquals(!http1, run.reusable, "HTTP/1.1 closes the connection, HTTP/2 and HTTP/3 end only that request")
+        assertEquals(
+            if (http1) ConnectionAfter.Ended else ConnectionAfter.CarriesNext,
+            run.connection,
+            "HTTP/1.1 closes the connection, HTTP/2 and HTTP/3 end only that request",
+        )
     }
 
     public suspend fun anErrorAnswerInTheSameTurnAsTheLastPieceStopsBeforeItIsFramed() {
         val run = rig.run(script(500, AnswerAt.WithTheLastPiece)).answer(500)
         assertEquals("aaaabbbb", run.peerGot, "the last piece was not framed")
-        assertTrue(!run.contentFinished)
+        assertTrue(run.contentEnd == ContentEnd.Open)
         assertEquals(stoppedBy(), run.peerSaw)
-        assertEquals(!http1, run.reusable)
+        assertEquals(if (http1) ConnectionAfter.Ended else ConnectionAfter.CarriesNext, run.connection)
     }
 
     public suspend fun anErrorAnswerAfterTheLastPieceChangesNothing() {
         val run = rig.run(script(500, AnswerAt.AfterTheLastPiece)).answer(500)
         assertEquals(everything, run.peerGot)
-        assertTrue(run.contentFinished)
+        assertTrue(run.contentEnd == ContentEnd.Finished)
         assertEquals(PeerSaw.Whole, run.peerSaw)
-        assertTrue(run.reusable, "nothing was left to stop: the connection is reused as for any answer")
+        assertTrue(run.connection == ConnectionAfter.CarriesNext, "nothing was left to stop: the connection is reused as for any answer")
     }
 
     public suspend fun aSuccessAnswerWhileAWriteWaitsKeepsSending() {
         val run = rig.run(script(200, AnswerAt.WhileAWriteWaits)).answer(200)
         assertEquals(everything, run.peerGot, "full duplex: the content went on after the head")
-        assertTrue(run.contentFinished)
+        assertTrue(run.contentEnd == ContentEnd.Finished)
         assertEquals(PeerSaw.Whole, run.peerSaw)
-        assertTrue(run.reusable)
+        assertTrue(run.connection == ConnectionAfter.CarriesNext)
     }
 
     public suspend fun aRedirectWhileAWriteWaitsKeepsSendingToo() {
         val run = rig.run(script(307, AnswerAt.WhileAWriteWaits)).answer(307)
         assertEquals(everything, run.peerGot)
-        assertTrue(run.contentFinished)
-        assertTrue(run.reusable)
+        assertTrue(run.contentEnd == ContentEnd.Finished)
+        assertTrue(run.connection == ConnectionAfter.CarriesNext)
     }
 
     public suspend fun theAnswerIsReadWholeBeforeTheStreamOrConnectionIsEnded() {
@@ -168,13 +193,13 @@ public class EarlyAnswerContract(
     public suspend fun aServerStopAfterACompleteErrorAnswerIsASuccessOfTheCall() {
         val run = rig.run(script(413, AnswerAt.WhileAWriteWaits, AfterAnswer.StopsReading)).answer(413)
         assertEquals("aaaa", run.peerGot)
-        assertTrue(!run.contentFinished)
-        assertEquals(!http1, run.reusable)
+        assertTrue(run.contentEnd == ContentEnd.Open)
+        assertEquals(if (http1) ConnectionAfter.Ended else ConnectionAfter.CarriesNext, run.connection)
     }
 
     public suspend fun aServerStopAfterACompleteSuccessAnswerIsASuccessOfTheCall() {
         val run = rig.run(script(200, AnswerAt.WhileAWriteWaits, AfterAnswer.StopsReading)).answer(200)
-        assertTrue(!run.contentFinished, "the server asked for no more content")
-        assertEquals(!http1, run.reusable)
+        assertTrue(run.contentEnd == ContentEnd.Open, "the server asked for no more content")
+        assertEquals(if (http1) ConnectionAfter.Ended else ConnectionAfter.CarriesNext, run.connection)
     }
 }

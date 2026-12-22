@@ -464,7 +464,7 @@ class Http3Connection private constructor(
         method: String,
         upload: suspend () -> Unit,
     ): Http3Response {
-        val failure = AtomicReference<Throwable?>(null)
+        val failure = AtomicReference<UploadEnd>(UploadEnd.Fine)
         val sent = AtomicInt(0)
         try {
             return coroutineScope {
@@ -480,7 +480,7 @@ class Http3Connection private constructor(
                             if (t.isNoErrorStop()) {
                                 sent.store(1)
                             } else {
-                                failure.store(t)
+                                failure.store(UploadEnd.Threw(t))
                                 scope.cancel(UploadFailed())
                             }
                         }
@@ -500,15 +500,16 @@ class Http3Connection private constructor(
                 response
             }
         } catch (t: Throwable) {
-            val cause = failure.load()
-            val cancelled = cause == null && t is CancellationException
+            val ended = failure.load()
             // Only a request whose content was still going out is reset: a head read that failed answers as it always did.
-            if (cause != null || (cancelled && sent.load() == 0)) {
-                val code = if (cancelled) Http3ErrorCode.REQUEST_CANCELLED else Http3ErrorCode.INTERNAL_ERROR
-                val why = if (cancelled) ResetWhy.Cancelled else ResetWhy.HandlerFailed
-                withContext(NonCancellable) { stream.resetQuietly(code, why) }
-            }
-            throw cause ?: t
+            val resetWith =
+                when {
+                    ended is UploadEnd.Threw -> Http3ErrorCode.INTERNAL_ERROR to ResetWhy.HandlerFailed
+                    t is CancellationException && sent.load() == 0 -> Http3ErrorCode.REQUEST_CANCELLED to ResetWhy.Cancelled
+                    else -> null
+                }
+            if (resetWith != null) withContext(NonCancellable) { stream.resetQuietly(resetWith.first, resetWith.second) }
+            throw if (ended is UploadEnd.Threw) ended.cause else t
         }
     }
 
@@ -517,6 +518,15 @@ class Http3Connection private constructor(
         if (this !is Http3TransportException) return false
         val why = this.failure
         return why is Http3TransportFailure.Gone.PeerStopped && why.code.value == Http3ErrorCode.NO_ERROR
+    }
+
+    /** How a request's upload ended, as the answering scope keeps it: nothing thrown, or what it threw. */
+    private sealed interface UploadEnd {
+        data object Fine : UploadEnd
+
+        class Threw(
+            val cause: Throwable,
+        ) : UploadEnd
     }
 
     /** The upload failed: the scope's reading of the response is cancelled with this, and the caller gets the upload's own failure. */

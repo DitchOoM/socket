@@ -72,7 +72,7 @@ public class GatedContent(
     private var next = 0
 
     /** Whether the content's end was taken. */
-    public var finished: Boolean = false
+    public var end: ContentEnd = ContentEnd.Open
         private set
 
     /** Makes every piece ready, as the sender producing the rest. */
@@ -89,6 +89,6 @@ public class GatedContent(
             }
             next++
         }
-        if (ready == pieces.size && !finished && out.finish(Fields.Empty) == Put.Taken) finished = true
+        if (ready == pieces.size && end == ContentEnd.Open && out.finish(Fields.Empty) == Put.Taken) end = ContentEnd.Finished
     }
 }

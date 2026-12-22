@@ -22,6 +22,10 @@ import com.ditchoom.http.h3.clientUniIds
 import com.ditchoom.http.h3.uniSinks
 import com.ditchoom.http.testkit.client.AfterAnswer
 import com.ditchoom.http.testkit.client.AnswerAt
+import com.ditchoom.http.testkit.client.AnsweredWhile
+import com.ditchoom.http.testkit.client.AppHeard
+import com.ditchoom.http.testkit.client.ConnectionAfter
+import com.ditchoom.http.testkit.client.ContentEnd
 import com.ditchoom.http.testkit.client.EarlyAnswerRig
 import com.ditchoom.http.testkit.client.EarlyAnswerRun
 import com.ditchoom.http.testkit.client.EarlyAnswerScript
@@ -194,13 +198,13 @@ class H3EarlyAnswerRig : EarlyAnswerRig {
                     false
                 }
             EarlyAnswerRun(
-                heard = Heard.Answer(status, body),
-                heardBeforeRoomOpened = heardBeforeRoom,
+                heard = AppHeard.Answered(Heard.Answer(status, body)),
+                answeredWhile = if (heardBeforeRoom) AnsweredWhile.WritesHeld else AnsweredWhile.AfterRoomOpened,
                 peerGot = wire.content(),
-                contentFinished = wire.finished,
+                contentEnd = if (wire.finished) ContentEnd.Finished else ContentEnd.Open,
                 peerSaw = seen(wire),
                 peerSawMidAnswer = mid,
-                reusable = reusable,
+                connection = if (reusable) ConnectionAfter.CarriesNext else ConnectionAfter.Ended,
                 buffersOut = 0,
             )
         }
