@@ -111,6 +111,7 @@ jobs:
       # The whole job's result, when an earlier run built it from the same inputs (off for alpha.yaml and merged.yaml).
       - name: Take the natives of an earlier run with the same inputs
         id: store
+        continue-on-error: true # without it the natives are built
         uses: ./.github/actions/natives-store
         with:
           host: apple
@@ -304,6 +305,7 @@ jobs:
       # entry never matched and every dispatch rebuilt them (run 47650379094: 7.6 min, every Apple job waiting).
       - name: Save quiche Apple native libs for this pull request
         if: ${{ steps.store.outputs.hit != 'true' && ((github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/integrate/')) && steps.restore_apple_natives.outputs.cache-hit != 'true') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
@@ -315,6 +317,7 @@ jobs:
 
       - name: Save Cargo registry
         if: ${{ steps.store.outputs.hit != 'true' && steps.restore_cargo_registry.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
@@ -440,6 +443,7 @@ jobs:
 
       - name: Save quiche simulation natives for this pull request
         if: ${{ steps.store.outputs.hit != 'true' && ((github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/integrate/')) && steps.restore_sim_natives.outputs.cache-hit != 'true') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche-sim/libs/quiche-sim/macos-arm64
@@ -483,6 +487,7 @@ jobs:
 
       - name: Save quiche diagnostic natives for this pull request
         if: ${{ steps.store.outputs.hit != 'true' && ((github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/integrate/')) && steps.restore_diag_natives.outputs.cache-hit != 'true') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche-diag/libs/quiche-diag/macos-arm64
@@ -695,6 +700,7 @@ jobs:
       - name: Restore the PR's Gradle build cache
         id: pr_bc
         if: ${{ env.BUILD_STORE == '' && matrix.shard.prCache != '' }}
+        continue-on-error: true # without it the job compiles cold
         uses: ./.github/actions/pr-build-cache
         with:
           mode: restore
@@ -702,6 +708,7 @@ jobs:
           lane: ${{ matrix.shard.prCache }}
 
       - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: restore
@@ -797,6 +804,7 @@ jobs:
 
       - name: Hand compile outputs on to later runs
         if: ${{ matrix.shard.linkFirst != '' && steps.link_first.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: save
@@ -851,6 +859,7 @@ jobs:
       # a push landed during the tests, so every run stayed cold.
       - name: Save the PR's Gradle build cache
         if: ${{ env.BUILD_STORE == '' && steps.link_first.outcome == 'success' && matrix.shard.prCacheSave == '1' }}
+        continue-on-error: true # a save never decides the job
         uses: ./.github/actions/pr-build-cache
         with:
           mode: save
@@ -901,6 +910,7 @@ jobs:
       # The two shards that run no test (ABI, ILP32) compile in the step above; the allow list keeps the ABI check itself out of the store.
       - name: Hand compile outputs on to later runs
         if: ${{ !cancelled() && matrix.shard.linkFirst == '' && matrix.shard.testResults == 'none' && steps.run_shard.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: save
@@ -1337,6 +1347,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: restore
@@ -1387,6 +1398,7 @@ jobs:
 
       - name: Hand compile outputs on to later runs
         if: ${{ !cancelled() && steps.store_compile.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: save
@@ -1476,6 +1488,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: restore
@@ -1503,6 +1516,7 @@ jobs:
 
       - name: Hand compile outputs on to later runs
         if: ${{ !cancelled() && steps.store_compile.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: save

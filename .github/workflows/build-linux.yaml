@@ -150,6 +150,7 @@ jobs:
       # The whole job's result, when an earlier run built it from the same inputs (off for alpha.yaml and merged.yaml).
       - name: Take the natives of an earlier run with the same inputs
         id: store
+        continue-on-error: true # without it the natives are built
         uses: ./.github/actions/natives-store
         with:
           host: linux
@@ -709,6 +710,7 @@ jobs:
       # before this point saves nothing.
       - name: Save quiche Linux x64
         if: ${{ steps.store.outputs.hit != 'true' && steps.restore_quiche_linux_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche/libs/quiche/linux-x64
@@ -716,6 +718,7 @@ jobs:
 
       - name: Save quiche Linux ARM64
         if: ${{ steps.store.outputs.hit != 'true' && steps.restore_quiche_linux_arm64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche/libs/quiche/linux-arm64
@@ -723,6 +726,7 @@ jobs:
 
       - name: Save liburing x64
         if: ${{ steps.store.outputs.hit != 'true' && steps.restore_liburing_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: libs/liburing/linux-x64
@@ -730,6 +734,7 @@ jobs:
 
       - name: Save liburing ARM64
         if: ${{ steps.store.outputs.hit != 'true' && steps.restore_liburing_arm64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: libs/liburing/linux-arm64
@@ -737,6 +742,7 @@ jobs:
 
       - name: Save Cargo registry
         if: ${{ steps.store.outputs.hit != 'true' && steps.restore_cargo_registry.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
@@ -863,6 +869,7 @@ jobs:
 
       - name: Save quiche simulation natives (Linux x64)
         if: ${{ steps.store.outputs.hit != 'true' && steps.restore_sim_linux_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche-sim/libs/quiche-sim/linux-x64
@@ -904,6 +911,7 @@ jobs:
 
       - name: Save quiche diagnostic natives (Linux x64)
         if: ${{ steps.store.outputs.hit != 'true' && steps.restore_diag_linux_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche-diag/libs/quiche-diag/linux-x64
@@ -1144,6 +1152,7 @@ jobs:
       - name: Restore the PR's Gradle build cache
         id: pr_bc
         if: ${{ env.BUILD_STORE == '' }}
+        continue-on-error: true # without it the job compiles cold
         uses: ./.github/actions/pr-build-cache
         with:
           mode: restore
@@ -1151,6 +1160,7 @@ jobs:
           lane: linux-checks-${{ matrix.shard.slug }}
 
       - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: restore
@@ -1368,6 +1378,7 @@ jobs:
 
       - name: Hand compile outputs on to later runs
         if: ${{ !cancelled() && steps.compile_checks.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: save
@@ -1376,6 +1387,7 @@ jobs:
       # The single Linux writer of the PR-scoped build cache, and only when its exact key missed.
       - name: Save the PR's Gradle build cache
         if: ${{ env.BUILD_STORE == '' && steps.compile_checks.outcome == 'success' }}
+        continue-on-error: true # a save never decides the job
         uses: ./.github/actions/pr-build-cache
         with:
           mode: save
@@ -1862,6 +1874,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: restore
@@ -1915,6 +1928,7 @@ jobs:
 
       - name: Hand compile outputs on to later runs
         if: ${{ steps.store_compile.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: save
@@ -2036,6 +2050,7 @@ jobs:
       - name: Restore the PR's Gradle build cache
         id: pr_bc
         if: ${{ env.BUILD_STORE == '' }}
+        continue-on-error: true # without it the job compiles cold
         uses: ./.github/actions/pr-build-cache
         with:
           mode: restore
@@ -2043,6 +2058,7 @@ jobs:
           lane: linux-checks-jvm
 
       - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: restore
@@ -2180,6 +2196,7 @@ jobs:
 
       - name: Hand compile outputs on to later runs
         if: ${{ steps.store_compile.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: save
@@ -2313,6 +2330,7 @@ jobs:
       - uses: ./.github/actions/linux-quiche-env
 
       - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: restore
@@ -2345,6 +2363,7 @@ jobs:
 
       - name: Hand compile outputs on to later runs
         if: ${{ !cancelled() && steps.check.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: save
@@ -2548,6 +2567,7 @@ jobs:
           simulation-natives: required
 
       - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: restore
@@ -2609,6 +2629,7 @@ jobs:
 
       - name: Hand compile outputs on to later runs
         if: ${{ !cancelled() && steps.store_compile.outcome == 'success' && matrix.leg.slug == 'ffm' }}
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: save
@@ -3060,6 +3081,7 @@ jobs:
           konan: "false"
 
       - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: restore
@@ -3164,6 +3186,7 @@ jobs:
           konan: "false"
 
       - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: restore
@@ -3293,6 +3316,7 @@ jobs:
           mode: start
 
       - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: restore
@@ -3477,6 +3501,7 @@ jobs:
       - uses: ./.github/actions/linux-quiche-env
 
       - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: restore
@@ -3543,6 +3568,7 @@ jobs:
 
       - name: Hand compile outputs on to later runs
         if: ${{ !cancelled() && steps.store_compile.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: save
@@ -3682,6 +3708,7 @@ jobs:
       - uses: ./.github/actions/linux-quiche-env
 
       - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: restore
@@ -3762,6 +3789,7 @@ jobs:
 
       - name: Hand compile outputs on to later runs
         if: ${{ !cancelled() && steps.store_compile.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: save
@@ -4292,6 +4320,7 @@ jobs:
           # :quic-quiche:jvmTest is finalized by jvmSimTest and jvmDiagTest, which load this run's simulation and diagnostic natives.
           simulation-natives: required
       - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: restore
@@ -4359,6 +4388,7 @@ jobs:
           simulation-natives: required
 
       - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: restore
@@ -4604,6 +4634,7 @@ jobs:
       # The run_id key never pre-exists, so a passing run always saves a fresh snapshot; a run on a ci/** branch saves none.
       - name: Save fuzz corpus (${{ matrix.lane }})
         if: ${{ !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ matrix.crash-dir }}/corpus
@@ -4737,6 +4768,7 @@ jobs:
       # The run_id key never pre-exists, so a passing run always saves a fresh snapshot; a run on a ci/** branch saves none.
       - name: Save fuzz corpus (${{ matrix.lane }})
         if: ${{ !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ matrix.corpus-dir }}

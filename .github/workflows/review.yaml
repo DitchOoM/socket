@@ -906,6 +906,7 @@ jobs:
         shell: bash
         run: echo "TEST_LAUNCHER_JDK_HOME=${{ steps.launcher_jdk.outputs.path }}" >> "$GITHUB_ENV"
       - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: restore
@@ -935,6 +936,7 @@ jobs:
 
       - name: Hand compile outputs on to later runs
         if: ${{ !cancelled() && steps.store_compile.outcome == 'success' && matrix.launcher == '' && matrix.jfr == 'false' }}
+        continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
           mode: save

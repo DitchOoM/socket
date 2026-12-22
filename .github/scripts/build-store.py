@@ -42,7 +42,8 @@ def key(host):
     digest = subprocess.run(["bash", os.path.join(ROOT, ".github/scripts/quiche-native-inputs.sh")], capture_output=True, text=True, env=env)
     if digest.returncode or not digest.stdout.strip():
         sys.exit("build-store: quiche-native-inputs.sh failed: " + digest.stderr)
-    code = "\n".join(l for l in job.group(0).split("\n") if not l.lstrip().startswith("#"))
+    # Comments, step names and what a failed save does change no byte that is built.
+    code = "\n".join(l for l in job.group(0).split("\n") if l.strip() and not re.match(r"\s*(#|- name:|continue-on-error:)", l))
     h = hashlib.sha256(f"build-store-v1 {host}\n{digest.stdout.strip()}\n{code}\n".encode())
     listed = subprocess.run(
         ["git", "-C", ROOT, "ls-files", "-z", "--", "udp-natives", "tcp-natives", "quic-quiche-sim", "quic-quiche-diag", "build-logic",

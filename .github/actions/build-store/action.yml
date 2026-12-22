@@ -108,3 +108,8 @@ runs:
         retention-days: 3
         overwrite: true
         if-no-files-found: warn
+
+    - name: Say that the build store failed
+      if: failure()
+      shell: bash
+      run: echo "::warning title=Build store::${{ inputs.mode }} of ${{ inputs.lane }} failed; the job goes on without it and compiles what is missing"
