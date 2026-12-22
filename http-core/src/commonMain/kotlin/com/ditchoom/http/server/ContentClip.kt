@@ -85,7 +85,7 @@ public class ClippedSends(
 
     override fun chain(): ChainedWriteBuffer = inner.chain()
 
-    override fun chainDone() = inner.chainDone()
+    override fun chainDone(): Unit = inner.chainDone()
 
     override fun sendNow(
         bytes: ReadBuffer,
@@ -125,7 +125,7 @@ public class ClippedSends(
         policy: Deadline,
     ): Any = if (clip === ContentClip.Drop) Unit else noContentFor(0L)
 
-    override fun sendDone(bytes: PlatformBuffer) = inner.sendDone(bytes)
+    override fun sendDone(bytes: PlatformBuffer): Unit = inner.sendDone(bytes)
 
-    override fun close() = inner.close()
+    override fun close(): Unit = inner.close()
 }
