@@ -1006,7 +1006,9 @@ jobs:
 
       # Last step, after the artifact uploads, so the summary can link what they stored.
       - name: Test summary
-        if: ${{ !cancelled() }}
+        # A shard that runs no test (ktlint, ABI, device compile) leaves one only when it fails: its "no results" made the run's summary red
+        # when everything was green (run 51166914391). A shard that should have tests and has none still says so.
+        if: ${{ !cancelled() && (matrix.shard.testResults != 'none' || failure()) }}
         uses: ./.github/actions/test-summary
         with:
           title: "K/N ${{ matrix.shard.name }}"

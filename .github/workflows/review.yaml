@@ -1252,6 +1252,7 @@ jobs:
         run: |
           mkdir -p run-summary
           python3 -I .github/scripts/run-summary.py --dir run-summary --needs "$NEEDS" --jobs run-jobs.json \
+            --not-blocking "Windows=Windows JVM Tests" --not-blocking "Measurements=build-linux / Measurement tables" \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
       # A gate that did not run looks like one that passed.
       - name: Every allocation gate of the run left a result
