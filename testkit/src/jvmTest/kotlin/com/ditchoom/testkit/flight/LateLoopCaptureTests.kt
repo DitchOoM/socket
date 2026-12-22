@@ -138,6 +138,27 @@ class LateLoopCaptureTests {
     }
 
     @Test
+    fun aLoopThatReportsItselfLateTakesNoStackBecauseItIsBackAndItsStackIsTheReport() {
+        val started = LateLoopCapture.captures
+        try {
+            TestFlights.begin(TestName("LateLoopCaptureTests", "selfreport"))
+            val reporter =
+                Thread({
+                    LateLoopCapture.late(LateLoop("self-reporting-loop", 9.seconds, LateLoops.BOUND, LoopWaitedOn.Deadline, 3L))
+                }, "self-reporting-loop")
+            reporter.start()
+            awaitCaptures(1, started)
+            reporter.join(10_000)
+            val files = filesOf("selfreport").map { it.name }
+            assertEquals(listOf("selfreport.late.txt"), files, "a loop's own report takes no stack: $files")
+            val summary = File(directory, "LateLoopCaptureTests/selfreport.late.txt").readText()
+            assertTrue("reported itself after its stall had ended" in summary, summary)
+        } finally {
+            TestFlights.passed()
+        }
+    }
+
+    @Test
     fun aTestWhoseLoopsAreNeverLateTakesNothing() {
         val started = LateLoopCapture.captures
         val calm = HeldLoop("calm-loop")

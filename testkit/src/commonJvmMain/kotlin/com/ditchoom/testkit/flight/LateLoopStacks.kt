@@ -52,6 +52,11 @@ internal actual fun startLateLoopWatch(report: LateLoopSink) {
 }
 
 internal actual fun takeLateStacks(late: LateLoop): LateStacks {
+    // A loop that reports itself has finished the stall: its stack shows the report, not the culprit, and sampling it would
+    // wait for another process on the loop's own thread. Only the watch, which sees a pass still running, takes stacks.
+    if (Thread.currentThread().name.startsWith(late.loop)) {
+        return LateStacks.Unavailable("the loop reported itself after its stall had ended; only the watch takes a stack, while a pass is held")
+    }
     val at =
         java.time.Instant
             .now()
