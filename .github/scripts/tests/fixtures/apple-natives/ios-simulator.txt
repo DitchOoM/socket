@@ -1,0 +1,16 @@
+needs :http3:compileTestKotlinIosSimulatorArm64
+needs :http3:kspTestKotlinIosSimulatorArm64
+needs :http3:linkDebugTestIosSimulatorArm64
+needs :ios-probe:compileKotlinIosSimulatorArm64
+needs :ios-probe:compileTestKotlinIosSimulatorArm64
+needs :ios-probe:iosSimulatorArm64MainKlibrary
+needs :ios-probe:linkDebugTestIosSimulatorArm64
+needs :quic-quiche:buildQuicheStaticIosSimulatorArm64
+needs :quic-quiche:cinteropQuicheIosSimulatorArm64
+needs :quic-quiche:compileKotlinIosSimulatorArm64
+needs :quic-quiche:generateQuicheEmbedDefIosSimulatorArm64
+needs :quic-quiche:kspKotlinIosSimulatorArm64
+needs :testsuite:compileKotlinIosSimulatorArm64
+needs :testsuite:compileTestKotlinIosSimulatorArm64
+needs :testsuite:iosSimulatorArm64MainKlibrary
+needs :testsuite:linkDebugTestIosSimulatorArm64
