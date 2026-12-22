@@ -53,7 +53,7 @@ done
 linux_ok='^(jvm[A-Za-z0-9]*Test|coreAllocationTest|timingSensitiveTest|handshakeSweepTest|releaseMeasureTest|retainedMemoryTest|mainThreadSafetyTest|pendingTest|compileTestKotlinJvm|jvmJar|netnsJvmProbeClasspath|help)$'
 harness_re='[Hh]arness|[Dd]ocker|h2spec|[Ii]nterop'
 # Only the tasks that RUN Linux native tests need Linux; a Mac cross-compiles and links linuxX64/linuxArm64 (compileKotlinLinuxX64, link*).
-linux_native_re='^(linux(X64|Arm64)[A-Za-z0-9]*(Tests?|TestBinaries)|(js|wasmJs)BrowserTest)$'
+linux_native_re='^linux(X64|Arm64)[A-Za-z0-9]*(Tests?|TestBinaries)$'
 linux_neutral_re='^(compile|link)[A-Za-z]*Linux(X64|Arm64)$'
 all_linux=1 lincheck=0 harness=0 timing=0 linux_native=0 any_mac=0 linux_names="" mac_names="" neutral_names=""
 for t in "${tasks[@]}"; do

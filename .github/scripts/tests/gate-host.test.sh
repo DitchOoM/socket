@@ -101,10 +101,6 @@ run linuxX64TestBinaries :tcp:linuxX64TestBinaries
 check "the Linux test-binaries aggregator is a Linux native task: alien" "$([ $rc -eq 0 ] && chose 'alien-.' && echo 0 || echo 1)"
 run :network-monitor:netnsJvmProbeClasspath :network-monitor:linuxX64Test
 check "the netns probe classpath dump is a JVM task: it rides with Linux native tests to alien" "$([ $rc -eq 0 ] && chose 'alien-.' && echo 0 || echo 1)"
-run :address:jsBrowserTest :address:wasmJsBrowserTest
-check "browser tests run only on alien (headless Chrome never on a Mac): alien even with the Macs idle" "$([ $rc -eq 0 ] && chose 'alien-.' && echo 0 || echo 1)"
-run :address:jsBrowserTest :address:macosArm64Test
-check "a browser test beside a Mac task asks for a split" "$([ $rc -ne 0 ] && printf '%s' "$ERR" | grep -q 'split the list' && echo 0 || echo 1)"
 run :tcp:compileKotlinLinuxX64 :tcp:linkDebugTestLinuxX64 :tcp:linuxX64Test
 check "Linux native compile, link and test together: alien" "$([ $rc -eq 0 ] && chose 'alien-.' && echo 0 || echo 1)"
 probe alien "cpu=3 free=0 laneA=busy laneB=busy laneC=busy"
