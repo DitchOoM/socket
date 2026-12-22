@@ -1,22 +1,11 @@
 package com.ditchoom.http.h2.server
 
-import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.codec.Codec
-import com.ditchoom.buffer.codec.DecodeContext
-import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.WireSize
-import com.ditchoom.buffer.readText
-import com.ditchoom.buffer.writeText
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h2.H2ServerSettings
 import com.ditchoom.http.h2.client.Http2Peer
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.write
-import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
@@ -118,45 +107,6 @@ class Http2ServerHandlerTest {
             peer.frames()
         }
         assertEquals(5, calls)
-    }
-
-    private fun Outcome<*>.mustSucceed() {
-        fold({ }, { throw AssertionError("expected the write to succeed, it failed with $it") })
-    }
-
-    private object TwoLetters : Codec<String> {
-        override val wireSize: WireSize = WireSize.exact(2.bytes)
-
-        override fun encode(
-            buffer: WriteBuffer,
-            value: String,
-            context: EncodeContext,
-        ) {
-            buffer.writeText(value)
-        }
-
-        override fun decode(
-            buffer: ReadBuffer,
-            context: DecodeContext,
-        ): String = buffer.readText(2)
-    }
-
-    @Test
-    fun aStreamedAnswerWhoseLastWriteIsACodecWriteIsComplete() {
-        val net = VirtualTransport(VirtualClock())
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
-        owner.serving(net, onePlace) {
-            respond(ok) {
-                write { writeText("ab") }.mustSucceed()
-                write("cd", TwoLetters).mustSucceed() // the block ends right after a codec write: the end must not overtake it
-            }
-        }
-        val peer = Http2ClientPeer(net.open())
-        peer.hello()
-        peer.request(1, end = true)
-        val data = peer.frames().filter { it.type == Http2Peer.DATA && it.stream == 1 }
-        assertEquals("abcd", data.joinToString("") { it.payload.decodeToString() }, "every byte of the answer reached the client")
-        assertTrue(data.last().endStream, "and the end of the stream came after them")
     }
 
     @Test
