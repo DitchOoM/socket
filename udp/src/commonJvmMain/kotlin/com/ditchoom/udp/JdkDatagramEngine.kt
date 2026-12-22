@@ -162,14 +162,18 @@ class JdkDatagramEngine(
         bind: LinkBind,
         peer: InetSocketAddress?,
     ): DatagramChannel {
+        val asked = bind.address()
+        // The address follows the channel that was opened: a dual-stack bind on a host without IPv6 ends in an IPv4 one.
+        var address = asked
         val channel =
-            if (bind.address().family == PeerFamily.V4) {
+            if (asked.family == PeerFamily.V4) {
                 DatagramChannel.open(StandardProtocolFamily.INET)
             } else {
                 try {
                     DatagramChannel.open(StandardProtocolFamily.INET6)
                 } catch (noIpv6: UnsupportedOperationException) {
                     if (!bind.isDualStack()) throw noIpv6
+                    address = PeerKey.v4(asked.port, 0L)
                     DatagramChannel.open(StandardProtocolFamily.INET)
                 }
             }
@@ -182,7 +186,8 @@ class JdkDatagramEngine(
             }
             if (spec.fragmentation == Fragmentation.DontFragment) forbidFragmentation(channel)
             if (bind is LinkBind.Group) setUpGroups(channel, bind, spec.hopLimit)
-            channel.bind(socketAddressOf(bind))
+            // Named in full, a wildcard too: `InetSocketAddress(port)` is the IPv6 wildcard on Android, which an IPv4 channel does not take.
+            channel.bind(address.toInetSocketAddress())
             if (peer != null) channel.connect(peer)
             channel.configureBlocking(false)
             ready = true
@@ -191,13 +196,6 @@ class JdkDatagramEngine(
             if (!ready) channel.close()
         }
     }
-
-    // A wildcard is the JDK's own of the channel's family, whichever that turned out to be.
-    private fun socketAddressOf(bind: LinkBind): InetSocketAddress =
-        when (bind) {
-            is LinkBind.At -> bind.end.toInetSocketAddress() ?: InetSocketAddress(0)
-            is LinkBind.Wildcard, is LinkBind.Group -> InetSocketAddress(bind.address().port)
-        }
 
     private fun setUpGroups(
         channel: DatagramChannel,
