@@ -73,7 +73,18 @@ internal class Busyness private constructor(
             counts: ServerCounts,
         ): Busyness =
             when (validation) {
-                is AddressValidation.WhenBusy -> Busyness(bound, Begins.At(maxOf(1, bound / BEGIN_DIVISOR).toLong(), maxOf(1, bound / SHARING_DENOMINATOR * SHARING_NUMERATOR).toLong()), counts)
+                is AddressValidation.WhenBusy ->
+                    Busyness(
+                        bound,
+                        Begins.At(
+                            maxOf(1, bound / BEGIN_DIVISOR).toLong(),
+                            maxOf(
+                                1,
+                                bound / SHARING_DENOMINATOR * SHARING_NUMERATOR,
+                            ).toLong(),
+                        ),
+                        counts,
+                    )
                 is AddressValidation.Off, is AddressValidation.Retry -> Busyness(bound, Begins.Never, counts)
             }
 
