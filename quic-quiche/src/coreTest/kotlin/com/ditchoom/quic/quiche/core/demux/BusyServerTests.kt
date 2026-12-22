@@ -38,7 +38,7 @@ class BusyServerTests {
         assertEquals(1, retried(rig, honest).size, "the honest client is told to come back with a token")
         answer(rig, honest)
         assertEquals(17L, rig.counts.accepted, "and with it, it gets in")
-        assertEquals(honest, rig.accepted.map { it.from }.last())
+        assertEquals(honest, rig.accepted.map { it.peer }.last())
     }
 
     @Test
@@ -53,13 +53,13 @@ class BusyServerTests {
         // It answers every Retry it got, as a client that owns its address does.
         tokens.forEach { rig.io.arrive(BusyKit.initial(it.newDcid, it.token), attacker) }
         rig.pass(1)
-        val held = rig.accepted.map { it.from }.count { it == attacker }
+        val held = rig.accepted.map { it.peer }.count { it == attacker }
         assertEquals(16, held, "it came in with the quarter taken before busy, which is already past an eighth: no more")
         assertEquals(84L, rig.counts.refusedByShare, "every Initial it answered a Retry with was refused for its address's share")
         val honest = host(9_000)
         hello(rig, honest, seed = 5, at = 2)
         answer(rig, honest, at = 3)
-        assertEquals(honest, rig.accepted.map { it.from }.last(), "an honest client still finds a slot")
+        assertEquals(honest, rig.accepted.map { it.peer }.last(), "an honest client still finds a slot")
     }
 
     @Test
@@ -73,7 +73,7 @@ class BusyServerTests {
             hello(rig, client, seed = n)
             answer(rig, client)
         }
-        val inNet = rig.accepted.map { it.from }.count { it.family == 6 }
+        val inNet = rig.accepted.map { it.peer }.count { it.family == 6 }
         assertEquals(8, inNet, "thirty hosts of one /64 share an eighth of the slots")
     }
 
@@ -88,15 +88,15 @@ class BusyServerTests {
             hello(rig, client, seed = 100 + n)
             answer(rig, client)
         }
-        val before = rig.accepted.map { it.from }.count { it == client }
+        val before = rig.accepted.map { it.peer }.count { it == client }
         assertEquals(8, before)
         // The eight finish their handshakes: the address holds none unfinished.
         stub.inner.established = true
-        rig.accepted.filter { it.from == client }.forEach { rig.io.arrive(ServerRig.short(it.c0, it.c1), client) }
+        rig.accepted.filter { it.peer == client }.forEach { rig.io.arrive(ServerRig.short(it.scid0, it.scid1), client) }
         rig.pass()
         hello(rig, client, seed = 200)
         answer(rig, client)
-        assertEquals(9, rig.accepted.map { it.from }.count { it == client }, "established connections do not count: a ninth gets in")
+        assertEquals(9, rig.accepted.map { it.peer }.count { it == client }, "established connections do not count: a ninth gets in")
     }
 
     @Test
