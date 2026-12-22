@@ -61,7 +61,19 @@ public interface Reply<in A : Any> {
 
     /** The call failed, for [why]. */
     public fun failed(why: Failure): Settle
+
+    /**
+     * The call is about to hand its store a record, as [Session.storing]: for a repeated call, which knows no session. In a replay the
+     * recording holds the store's answer, so a store that a replay plays with never settles.
+     *
+     * @throws NothingStored unless the one who made this reply keeps the call's appends, as a replay does.
+     */
+    public fun storing(): StorePlace = throw NothingStored()
 }
+
+/** [Reply.storing] was asked of a reply that keeps no appends. */
+@ExperimentalSansIoApi
+public class NothingStored : IllegalStateException()
 
 /** How the bytes a peer sends are written, as a [Protocol] says. */
 @ExperimentalSansIoApi

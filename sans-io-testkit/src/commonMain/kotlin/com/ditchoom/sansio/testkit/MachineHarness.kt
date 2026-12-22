@@ -42,6 +42,10 @@ import com.ditchoom.sansio.testkit.conformance.WorkMeter
  * - A [feed] is one turn: the bytes are appended, offered as the last [Want] allows, then [Machine.onFlush] runs.
  *   `Want.More` waits for new bytes; `Want.atLeast(n)` for `n` unread; `Want.Hold` for the next `onFlush`;
  *   `Want.stop(code)` ends input (later bytes are discarded and counted). A mark is offered once, at its position.
+ * - `Want.Hold`: after the flush that follows it the held bytes are offered again. A hold that this flush could not relieve (nothing was
+ *   read, nothing was written, and the outlet is closed, [room] is zero or output is not yet taken) is not offered again in a loop, as the
+ *   real lane does not: it waits for the next event ([feed], [room], [flush], a due [advance]) or the machine's own deadline, and reading
+ *   stays held. With room available and no progress it is still [ContractRule.Spin].
  * - `Next.Reoffer`: what is unread is offered again at once, as though it had just arrived, and `onFlush` runs again
  *   whether or not anything was offered. Answering `Next.Reoffer` to that flush when the re-offer read no byte and was
  *   handed no mark is [ContractRule.Spin].
@@ -68,6 +72,11 @@ public class MachineHarness(
     private val inBuf: PlatformBuffer = BufferFactory.managed().allocate(holdBound.bytes)
     private val inView: PlatformBuffer = wholeView(inBuf)
     private val inSeen = ExaminedBuffer(inView)
+
+    /** Which [Machine.onBytes] call is running, or ran last: a slice of the lent bytes is good only for the one that took it. */
+    internal var callNumber = 0
+    private val lentView = LentInBytes(this, inView)
+    private val lentSeen = LentInBytes(this, inSeen)
 
     /** What an offer is charged to the run's work meter: every byte shown, or the bytes the machine looked at. Set before the first call. */
     public var metering: Metering = Metering.Shown
@@ -100,6 +109,7 @@ public class MachineHarness(
     private val outBuf: PlatformBuffer = BufferFactory.managed().allocate(outputCapacity.bytes)
     private var outLen = 0
     private var roomNow = 0
+    private var flushWrote = false
     private val cutAt = IntArray(MARKS)
     private val cutOf = IntArray(MARKS)
     private var cuts = 0
@@ -111,6 +121,9 @@ public class MachineHarness(
     private var asked: Next = Next.Idle
     private var busy = 0
     private var wakePending = false
+
+    /** The thread that first ran this link's machine: the machine is not thread-safe, and a test drives it from one thread only. */
+    private var drivers: Drivers = Drivers.None
 
     /** Told the link's end once, after [Machine.onEnd]: how a [VirtualTransport] answers its dial. */
     internal var onEnded: (Failure) -> Unit = NoOne
@@ -150,7 +163,7 @@ public class MachineHarness(
 
     private val inlet =
         object : Inlet {
-            override val bytes: ReadBuffer get() = if (metering == Metering.Examined) inSeen else inView
+            override val bytes: ReadBuffer get() = if (metering == Metering.Examined) lentSeen else lentView
 
             override fun keep(length: Int): ByteSegments = keepSlice(length, Uncounted)
 
@@ -347,6 +360,7 @@ public class MachineHarness(
 
     /** Runs the host's turn, then one more for each lane wake that arrived during it. */
     private fun turn() {
+        oneThread()
         busy++
         try {
             turnOnce()
@@ -362,6 +376,7 @@ public class MachineHarness(
     /** A lane wake (an op submitted, a place settled): a turn now, or after the one running. Same thread only. */
     internal fun wakeTurn() {
         if (!opened || ended) return
+        oneThread()
         if (busy > 0) {
             wakePending = true
         } else {
@@ -369,9 +384,53 @@ public class MachineHarness(
         }
     }
 
+    /**
+     * A machine is driven by one thread. A second one (a real dispatcher or clock under a virtual-time test) would run it while the
+     * test does, and the failure would show as a contract violation of the machine, far from its cause.
+     */
+    private fun oneThread() {
+        val now = currentThreadKey()
+        val state = drivers
+        drivers =
+            when (state) {
+                Drivers.None -> Drivers.One(now)
+                is Drivers.One ->
+                    if (state.thread == now) {
+                        state
+                    } else {
+                        Drivers.Refused(
+                            IllegalStateException(
+                                "the machine of this link was driven from a second thread (first ${state.thread}, then $now): " +
+                                    "a test with a link runs it on one thread, so give what it opens the test's dispatcher and virtual clocks",
+                            ),
+                        )
+                    }
+                is Drivers.Refused -> state
+            }
+        // The second thread's own caller may swallow the throw (a shutdown reports it as unfinished): the driver's next call shows it.
+        val after = drivers
+        if (after is Drivers.Refused) throw after.why
+    }
+
+    /** Which threads drove the machine: none yet, one, or a second one too (the reason it was refused). */
+    private sealed interface Drivers {
+        object None : Drivers
+
+        class One(
+            val thread: Long,
+        ) : Drivers
+
+        class Refused(
+            val why: IllegalStateException,
+        ) : Drivers
+    }
+
     private fun turnOnce() {
         var rounds = 0
+        // An event reached the machine: what it holds is offered again, once.
+        if (holding == HoldState.Parked) holding = HoldState.Offering
         while (!ended) {
+            val before = progress
             offer()
             if (ended) return
             flushOnce()
@@ -380,6 +439,12 @@ public class MachineHarness(
             // A re-offer always gets its offer and the flush after it; the progress rule bounds a chain of them.
             if (reofferedAt != NO_REOFFER) continue
             if (!released || !hasOfferable()) return
+            // The lane's rule: a hold that no flush could relieve (nothing read, nothing written, the outlet closed or output not yet taken) waits for the next
+            // event, room or a deadline instead of being offered again; with room available it is a spin, as before.
+            if (before == progress && !flushWrote && (roomNow == 0 || outLen > 0)) {
+                holding = HoldState.Parked
+                return
+            }
             if (++rounds > MAX_ROUNDS) violation(ContractRule.Spin, "Want.Hold answered $MAX_ROUNDS times in one turn")
         }
     }
@@ -403,6 +468,7 @@ public class MachineHarness(
             if (metering == Metering.Shown) WorkMeter.offered(offered)
             inSeen.take()
             val answer = machine.onBytes(inlet, mark, clock.now())
+            callNumber++
             if (metering == Metering.Examined) WorkMeter.offeredExamined(inSeen.take())
             val at = inView.position()
             if (at < head || at > limit) {
@@ -445,6 +511,7 @@ public class MachineHarness(
         val at = outBuf.position()
         if (at < outLen || at > outLen + room) violation(ContractRule.WrotePastRoom, "wrote to $at with room [$outLen, ${outLen + room})")
         roomNow -= at - outLen
+        flushWrote = at > outLen
         outLen = at
         outBuf.setLimit(outBuf.capacity)
         lastNext = next
@@ -570,7 +637,7 @@ public class MachineHarness(
         detail: String,
     ): Nothing = throw ContractViolation(rule, detail)
 
-    private enum class HoldState { Offering, Held, Released }
+    private enum class HoldState { Offering, Held, Released, Parked }
 
     private enum class Phase { Open, Finished }
 

@@ -40,7 +40,7 @@ class H2SpecFixturesTest {
             assertEquals("v2.6.0", p.tool.version)
             assertEquals("70ac2294010887f48b18e2d64f5cccd48421fad1", p.tool.commit)
             assertEquals("MIT", p.licence.spdx)
-            assertEquals("META-INF/third-party/h2spec.md", p.licence.notice)
+            assertEquals("META-INF/third-party/http2-testkit/h2spec.md", p.licence.notice)
             assertEquals("h2-frames", p.playsAt)
         }
         assertTrue("Moto Ishizawa" in H2SpecFixtures.NOTICE && "MIT" in H2SpecFixtures.NOTICE)

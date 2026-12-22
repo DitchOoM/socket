@@ -24,6 +24,7 @@ import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
@@ -109,6 +110,9 @@ class MemorySendStream internal constructor(
         }
 
     override suspend fun closeWrite(): Outcome<Unit> {
+        // What a codec write still owes leaves before our direction ends, as every stream's closeWrite does.
+        val owed = scopedSends.flushed(Deadline.UntilClosed)
+        if (owed is Failure) return Outcome.failed(owed)
         when (val ended = pipe.writerEnd) {
             is Ending.Ended -> return if (ended.end === End.WeFinished) Outcome.Ok else Outcome.failed(ended.end)
             Ending.Open -> {

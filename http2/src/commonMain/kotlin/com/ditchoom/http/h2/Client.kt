@@ -272,6 +272,8 @@ public class H2Client(
         upload: com.ditchoom.sansio.TransferMeter = com.ditchoom.sansio.TransferMeter.Off,
     ): H2Open {
         if (link.conn != Conn.Preface && link.conn != Conn.Open) return H2Open.Closed
+        // The peer finished its direction: no answer will come, so nothing is written (the finish frees every place before the lane is told).
+        if (link.peerFinished == Owed.Yes) return H2Open.Closed
         if (nextId > MAX_STREAM_ID) return H2Open.Closed
         if (active >= settings.maxConcurrentStreams || active >= link.peerMaxStreams) return H2Open.Busy
         val slot = freeSlot()
@@ -317,12 +319,14 @@ public class H2Client(
      * with `End.WeReset(H2Code.Cancel)`. The connection and the other streams go on. (A body that throws is another end: RST_STREAM(INTERNAL_ERROR).)
      */
     public fun cancel(stream: H2Stream) {
+        if (stream.id == 0) return // the connection is no stream, and a free place has the id 0
         val slot = find(stream.id)
         if (slot === NoSlot || slot.reset == Owed.Yes) return
         if (slot.send == Send.Head) {
             // Nothing was sent for it: it ends here, and no frame names it.
             slot.send = Send.Done
             endExchange(slot, endCancelled)
+            dropContent(slot, endCancelled)
             release(slot)
             return
         }
@@ -338,11 +342,14 @@ public class H2Client(
         stream: H2Stream,
         code: H2Code,
     ) {
+        if (stream.id == 0) return // the connection is no stream, and a free place has the id 0
         val slot = find(stream.id)
         if (slot === NoSlot || slot.reset == Owed.Yes) return
         if (slot.send == Send.Head) {
             slot.send = Send.Done
-            endExchange(slot, End.WeReset(code))
+            val end = End.WeReset(code)
+            endExchange(slot, end)
+            dropContent(slot, end)
             release(slot)
             return
         }
@@ -462,6 +469,7 @@ public class H2Client(
         for (slot in slots) {
             if (slot.id > last) {
                 if (slot.receive != Receive.Done) endExchange(slot, refused)
+                dropContent(slot, refused)
                 release(slot)
                 cut++
             }
@@ -489,7 +497,7 @@ public class H2Client(
                 if (!writeReset(out, slot)) return false
                 continue
             }
-            if (slot.receive == Receive.Body && slot.consumed >= settings.streamWindow.inWholeBytes / 2) {
+            if (slot.receive == Receive.Body && slot.consumed > 0 && slot.consumed >= settings.streamWindow.inWholeBytes / 2) {
                 val w = out.buffer()
                 if (w.remaining() < FRAME_HEADER + 4) return false
                 frameHeader(w, 4, WINDOW_UPDATE, 0, slot.id)
@@ -506,9 +514,11 @@ public class H2Client(
         code: H2Code,
     ) {
         watch.tell(Http2, Level.Warning) { link -> H2StreamReset(Where.Stream(link, slot.id.toLong()), H2Side.Peer, code) }
-        if (slot.receive != Receive.Done) endExchange(slot, End.PeerReset(code))
+        val end = End.PeerReset(code)
+        if (slot.receive != Receive.Done) endExchange(slot, end)
         link.notePeerClosed(slot.id, reset = true)
-        // A reset after a whole response (NO_ERROR: §8.1) only stops the request's content.
+        // A reset after a whole response (NO_ERROR: §8.1) only stops the request's content: its writer is told, whatever the code.
+        dropContent(slot, end)
         slot.send = Send.Done
         slot.receive = Receive.Done
         slot.reset = Owed.No

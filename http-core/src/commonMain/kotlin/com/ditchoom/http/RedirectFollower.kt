@@ -4,10 +4,16 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.after
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** The content of a request a [RedirectHop] sends. */
 @InternalHttpApi
@@ -127,9 +133,12 @@ public fun interface RedirectHops {
  * Each redirect's reply is closed once, whatever the path: followed, answered, failed, or cancelled.
  */
 @InternalHttpApi
+@OptIn(ExperimentalSansIoApi::class)
 public class RedirectFollower(
     private val hops: RedirectHops,
     private val buffers: BufferFactory,
+    /** What a `Retry-After` is waited on: the transport config's clock. */
+    private val clock: Clock,
     private val redirects: Redirects = Redirects.Default,
 ) {
     /**
@@ -186,13 +195,22 @@ public class RedirectFollower(
                 if (decided is Next.Stop) return Outcome.ok(holding.handUp(RedirectChain.Stopped(done, decided.why)))
                 val next = decided as Next.Follow
                 val hopMade = Redirected(status, current.url, next.to, next.fragment)
-                if (done.size >= policy.maxHops) return Outcome.failed(TooManyRedirects(policy.maxHops, done.toList(), hopMade))
+                if (done.size >= policy.maxHops) {
+                    return Outcome.ok(holding.handUp(RedirectChain.Stopped(done, NotFollowed.LimitReached(policy.maxHops))))
+                }
                 for (seen in visited) {
-                    if (seen.method == next.method && seen.url == next.to) return Outcome.failed(RedirectLoop(done + hopMade))
+                    if (seen.method == next.method && seen.url == next.to) {
+                        return Outcome.ok(holding.handUp(RedirectChain.Stopped(done, NotFollowed.Loop)))
+                    }
+                }
+                val wait = retryAfter(held.head.fields)
+                if (wait > policy.retryAfterUpTo) {
+                    return Outcome.ok(holding.handUp(RedirectChain.Stopped(done, NotFollowed.RetryAfterTooLong)))
                 }
                 done.add(hopMade)
                 held.discardContent(DISCARD_BOUND)
                 holding.closeReply()
+                if (wait > Duration.ZERO) clock.sleepUntil(clock.now().after(wait))
                 val fields = rebuilt(current.fields, next)
                 holding.own(fields)
                 inherited = next.fragment
@@ -204,13 +222,26 @@ public class RedirectFollower(
                         if (next.content == ContentAfter.SentAgain) current.content else RedirectContent.None,
                     )
                 visited.add(current)
-                val hop = hops.hopTo(next.to.origin).orReturn { return Outcome.failed(it) }
-                holding.take(hop.send(current).orReturn { return Outcome.failed(it) })
+                val hop = hopOrFailure(next.to.origin)
+                if (hop is Failure) return Outcome.failed(hop)
+                val reply = replyOrFailure(hop as RedirectHop, current)
+                if (reply is Failure) return Outcome.failed(reply)
+                holding.take(reply as RedirectReply)
             }
         } finally {
             holding.giveBack()
         }
     }
+
+    // The suspensions below are in functions of their own that answer `Any` (the value or the Failure): folding a suspend call's
+    // value-class answer with a non-local return, in a function that goes on to a try or a loop, is mis-compiled when the call really
+    // switches threads (Kotlin 2.4.21 and 2.5.0; CoreDefaultsCheck rule X).
+    private suspend fun hopOrFailure(origin: Origin): Any = hops.hopTo(origin).fold({ it }, { it })
+
+    private suspend fun replyOrFailure(
+        hop: RedirectHop,
+        request: RedirectRequest,
+    ): Any = hop.send(request).fold({ it }, { it })
 
     private fun rebuilt(
         from: Fields,
@@ -227,6 +258,20 @@ public class RedirectFollower(
             throw e
         }
         return list
+    }
+
+    /** The `Retry-After` in seconds (RFC 9110 section 10.2.3), zero when there is none, a date (no wall clock here) or it is not a number. */
+    private fun retryAfter(fields: Fields): Duration {
+        var found = -1
+        for (i in 0 until fields.size) {
+            if (!fields.nameIs(i, FieldNames.RetryAfter)) continue
+            if (found >= 0) return Duration.ZERO
+            found = i
+        }
+        if (found < 0) return Duration.ZERO
+        val text = fields.valueText(found).trim()
+        if (text.isEmpty() || text.length > MAX_RETRY_AFTER_DIGITS || !text.all { it in '0'..'9' }) return Duration.ZERO
+        return text.toLong().seconds
     }
 
     /** The one `Location`; none, or more than one (which one is meant?), is [Location.Absent]. */
@@ -317,5 +362,6 @@ public class RedirectFollower(
     private companion object {
         /** A redirect's body is a few lines of text: more than this is not worth reading to reuse a connection. */
         val DISCARD_BOUND: ByteCount = 16_384.bytes
+        const val MAX_RETRY_AFTER_DIGITS = 9
     }
 }

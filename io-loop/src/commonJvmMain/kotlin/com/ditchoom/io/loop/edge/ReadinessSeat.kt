@@ -141,7 +141,7 @@ class ReadinessSeat(
                 Key.Unregistered -> key = Key.Registered(loop.attach(socket, interest, this))
                 is Key.Registered ->
                     when {
-                        !k.key.isValid -> closedUnderTheLoop()
+                        !k.key.isValid() -> closedUnderTheLoop()
                         k.key.interest != interest -> k.key.interest = interest
                     }
                 Key.Detached -> Unit

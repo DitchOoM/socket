@@ -2,17 +2,18 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
-import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.Fragmentation
 import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.LinkBind
 import com.ditchoom.udp.LinkSpec
 import com.ditchoom.udp.Opened
 import com.ditchoom.udp.Peering
 import com.ditchoom.udp.PortShare
 import com.ditchoom.udp.SocketBufferSizes
 import com.ditchoom.udp.UdpBatching
+import com.ditchoom.udp.WildcardStack
 
 /**
  * Where the IPv4 half of a dual-stack wildcard port stands, asked of an IPv4 wildcard link (the engine's) before the dual-stack bind. On
@@ -53,7 +54,7 @@ internal fun ipv4HalfOf(
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 private fun ipv4WildcardAt(port: Int): LinkSpec =
     LinkSpec(
-        local = PeerKey.v4(port, 0L),
+        bind = LinkBind.Wildcard(WildcardStack.V4, port),
         peering = Peering.AnyPeer,
         binding = NetworkBinding.DefaultRoute,
         share = PortShare.Alone,

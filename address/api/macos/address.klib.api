@@ -17,6 +17,24 @@ final enum class com.ditchoom.address/IpFamily : kotlin/Enum<com.ditchoom.addres
     final fun values(): kotlin/Array<com.ditchoom.address/IpFamily> // com.ditchoom.address/IpFamily.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.address/IpKind : kotlin/Enum<com.ditchoom.address/IpKind> { // com.ditchoom.address/IpKind|null[0]
+    enum entry CarrierNat // com.ditchoom.address/IpKind.CarrierNat|null[0]
+    enum entry Documentation // com.ditchoom.address/IpKind.Documentation|null[0]
+    enum entry LinkLocal // com.ditchoom.address/IpKind.LinkLocal|null[0]
+    enum entry Loopback // com.ditchoom.address/IpKind.Loopback|null[0]
+    enum entry Multicast // com.ditchoom.address/IpKind.Multicast|null[0]
+    enum entry Private // com.ditchoom.address/IpKind.Private|null[0]
+    enum entry Public // com.ditchoom.address/IpKind.Public|null[0]
+    enum entry Reserved // com.ditchoom.address/IpKind.Reserved|null[0]
+    enum entry Unspecified // com.ditchoom.address/IpKind.Unspecified|null[0]
+
+    final val entries // com.ditchoom.address/IpKind.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.address/IpKind> // com.ditchoom.address/IpKind.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.address/IpKind // com.ditchoom.address/IpKind.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.address/IpKind> // com.ditchoom.address/IpKind.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.address/PortProblem : kotlin/Enum<com.ditchoom.address/PortProblem> { // com.ditchoom.address/PortProblem|null[0]
     enum entry AboveMax // com.ditchoom.address/PortProblem.AboveMax|null[0]
     enum entry NotDecimal // com.ditchoom.address/PortProblem.NotDecimal|null[0]
@@ -775,3 +793,8 @@ final value class com.ditchoom.address/Port { // com.ditchoom.address/Port|null[
         final fun parse(kotlin/String): com.ditchoom.address/PortParse // com.ditchoom.address/Port.Companion.parse|parse(kotlin.String){}[0]
     }
 }
+
+final val com.ditchoom.address/kind // com.ditchoom.address/kind|@com.ditchoom.address.IpAddress{}kind[0]
+    final fun (com.ditchoom.address/IpAddress).<get-kind>(): com.ditchoom.address/IpKind // com.ditchoom.address/kind.<get-kind>|<get-kind>@com.ditchoom.address.IpAddress(){}[0]
+
+final fun (com.ditchoom.address/IpAddress).com.ditchoom.address/untranslated(): com.ditchoom.address/IpAddress // com.ditchoom.address/untranslated|untranslated@com.ditchoom.address.IpAddress(){}[0]

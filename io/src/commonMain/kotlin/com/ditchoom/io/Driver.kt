@@ -4,7 +4,6 @@ package com.ditchoom.io
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.chunk.FactoryChunkMemory
 import com.ditchoom.io.chunk.ReceiveChunkPool
@@ -57,8 +56,17 @@ suspend fun drive(
             stagingBytes = STAGING_BYTES,
             maxQueuedSendBytes = limits.maxQueuedSendBytes.inWholeBytes,
         )
+    try {
+        session.awaitOpen()
+    } catch (e: Throwable) {
+        uncancelled { link.close() }
+        throw e
+    }
     return Driver(link, session, clock, bounds, memory).run()
 }
+
+/** The end of a link is carried out whatever becomes of its session. */
+private suspend fun uncancelled(end: suspend () -> Unit) = withContext(NonCancellable) { end() }
 
 /** One staging buffer: small output of one flush; a larger body is linked by reference instead. */
 private const val STAGING_BYTES = 16 * 1024
@@ -78,10 +86,8 @@ private class Driver(
     private val memory = FactoryChunkMemory(factory)
     private val starved = StarveLatch(signal)
     private val pool = ReceiveChunkPool(bounds.chunkBytes, bounds.chunks, memory, starved::recycled)
-    private val stagingA = factory.allocate(bounds.stagingBytes.bytes)
-    private val stagingB = factory.allocate(bounds.stagingBytes.bytes)
     private val wake = LaneWake { signal.post(DriverLane.WAKE) }
-    private val lane = DriverLane(session, link, pool, memory, bounds, stagingA, stagingB, wake)
+    private val lane = DriverLane(session, link, pool, memory, bounds, wake)
 
     /** The time the running timer posts [DriverLane.TIMER] at, or [DriverLane.NEVER]. */
     private var armedAt = DriverLane.NEVER
@@ -121,7 +127,7 @@ private class Driver(
                 throw e
             } finally {
                 timers.coroutineContext[Job]!!.cancel()
-                withContext(NonCancellable) {
+                uncancelled {
                     if (lane.phase == LanePhase.Open) lane.linkEnded(stopped, clock.now())
                     if (lane.phase == LanePhase.Aborted) link.abort(lane.abortCode)
                     link.close()
@@ -129,8 +135,6 @@ private class Driver(
                     writer.cancelAndJoin()
                     lane.release()
                     pool.close()
-                    stagingA.freeNativeMemory()
-                    stagingB.freeNativeMemory()
                 }
             }
         }
@@ -144,7 +148,7 @@ private class Driver(
             val go = SignalWait(readGo)
             while (true) {
                 go.await()
-                link.read(lane.readInto, lane.reads)
+                link.read(lane.room, lane.reads)
                 signal.post(DriverLane.READ)
             }
         }

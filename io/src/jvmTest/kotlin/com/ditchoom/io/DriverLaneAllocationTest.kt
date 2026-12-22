@@ -88,7 +88,7 @@ class DriverLaneAllocationTest {
         override fun verdict(end: Failure): Failure = end
     }
 
-    private object NoLink : ByteLink {
+    private open class NoLink : ByteLink {
         override val info: LinkInfo get() = LinkInfo.ByteStream
 
         override suspend fun read(
@@ -110,8 +110,22 @@ class DriverLaneAllocationTest {
         override suspend fun close() = Unit
     }
 
+    /** A link that waits for bytes holding no buffer (a TCP link): the lane lends its chunk only once the bytes are there. */
+    private object LazyNoLink : NoLink() {
+        override val readsWithoutBuffer: Boolean get() = true
+    }
+
     @Test
-    fun aMessageReadOfferedEchoedAndWrittenAllocatesNothing() {
+    fun aMessageReadOfferedEchoedAndWrittenAllocatesNothing() = throughTheLane(NoLink()) { lane, arriving -> lane.readInto.write(arriving) }
+
+    @Test
+    fun aMessageReadIntoTheChunkATcpLinkTakesOnlyOnceItsBytesAreThereAllocatesNothing() =
+        throughTheLane(LazyNoLink) { lane, arriving -> lane.room.take().write(arriving) }
+
+    private fun throughTheLane(
+        link: ByteLink,
+        arrive: (DriverLane, ReadBuffer) -> Unit,
+    ) {
         val echoes = Echoes()
         val session = Session(echoes, Limits.Default, Reconnect.Never)
         val signal = LaneSignal()
@@ -129,12 +143,10 @@ class DriverLaneAllocationTest {
         val lane =
             DriverLane(
                 session.driven,
-                NoLink,
+                link,
                 pool,
                 memory,
                 bounds,
-                BufferFactory.Default.allocate(bounds.stagingBytes.bytes),
-                BufferFactory.Default.allocate(bounds.stagingBytes.bytes),
                 LaneWake { signal.post(DriverLane.WAKE) },
             )
         session.driven.opened(LinkInfo.ByteStream, LaneWake { signal.post(DriverLane.WAKE) }, Nanos(0))
@@ -149,7 +161,7 @@ class DriverLaneAllocationTest {
                     check(lane.grantRead(Nanos(now)) == DriverLane.Grant.Go)
                     arriving.position(0)
                     arriving.setLimit(FRAME * BURST)
-                    lane.readInto.write(arriving)
+                    arrive(lane, arriving)
                     lane.reads.bytes(FRAME * BURST)
                     lane.turn(DriverLane.READ, Nanos(now))
                     check(lane.grantWrite() == DriverLane.Grant.Go)

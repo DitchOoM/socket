@@ -13,4 +13,4 @@ import com.ditchoom.network.LinkQualityResolution
 internal val appleLinkQualityResolution: LinkQualityResolution = LinkQualityResolution.None
 
 /** No public RSSI source on this platform — there is never a measurement to report. */
-internal fun appleWifiRssiOrNull(): Int? = null
+internal fun appleWifiLinkQuality(): LinkQuality = LinkQuality.Unavailable

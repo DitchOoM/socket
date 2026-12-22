@@ -3,6 +3,7 @@ package com.ditchoom.sansio
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import kotlin.concurrent.Volatile
 import kotlin.jvm.JvmInline
 
 /**
@@ -74,6 +75,13 @@ public interface Transport : LinkMemory {
      * observer answers a turn that tells, and nothing is allocated when it has none.
      */
     public fun link(session: Driven): LinkTurn = LinkTurn.None
+
+    /**
+     * The session's protocol answered a time that had passed, [mistake]. A real transport does nothing: the session goes on, having told
+     * its observers. A simulated one throws it, which ends the session with it: a test must fail.
+     */
+    public fun misused(mistake: DueNotAhead) {
+    }
 }
 
 /**
@@ -88,7 +96,17 @@ public abstract class Driven internal constructor() : Machine {
     /** The dial under way, as the transport answered it ([Transport.link]); [LinkTurn.None] between dials. */
     public abstract val turn: LinkTurn
 
-    /** The link is up: [link] says what it offers, [wake] runs the pump's next turn. The first [onFlush] follows. */
+    /**
+     * The link is up, and the pump is about to call [opened]: returns once the session's lane is the link's. While there is no link
+     * the session runs offline passes ([Op.offline]); one that runs now ends first, which it does without waiting for anything.
+     */
+    public abstract suspend fun awaitOpen()
+
+    /**
+     * The link is up: [link] says what it offers, [wake] runs the pump's next turn. The first [onFlush] follows.
+     *
+     * @throws OfflinePassRunning when the pump did not [awaitOpen] and an offline pass runs.
+     */
     public abstract fun opened(
         link: LinkInfo,
         wake: LaneWake,
@@ -135,9 +153,38 @@ public class LinkInfo private constructor(
     }
 }
 
-/** One caller operation, pooled by its protocol client. Also the session's inbox node. */
+/**
+ * One caller operation, pooled by its protocol client. Also the session's inbox node.
+ *
+ * It holds a place from [Session.reserve] until exactly one of these ends it, whatever races what:
+ * - the protocol settles it ([Session.settle]): [released], then [settled];
+ * - the caller cancels it while it is queued ([Session.cancelQueued]): [released], and [cancelled] on the lane;
+ * - the caller abandons it before it was submitted ([Session.abandon]): [released];
+ * - the session ends: [released], then [ended].
+ *
+ * While no link is up the lane runs offline passes: it asks each queued operation once what becomes of it ([offline]), again when
+ * the time it named comes or its store answered ([stored]), and ends the pass at the session's store ([SessionStore.endOfPass]). An
+ * operation that does not settle itself runs on the next link, in the order submitted.
+ *
+ * What happens when things meet:
+ * - **A link comes up in the middle of a pass.** The pass finishes: every operation it took is asked and its commit is made. Then the
+ *   link's first turn runs what is still queued. What settled in the pass never reaches the link; what stayed queued reaches it once.
+ *   An operation whose append is not settled yet runs all the same: the link does not wait for the store, and [stored] is told later.
+ * - **An operation is cancelled while its append is not finished.** The cancel wins at once. Its memory is given back (the store
+ *   closes its own share when it is done), the store's answer is not told, and [cancelled] runs on the lane, after the append was
+ *   handed over: a removal appended there comes after the record it removes. A process that dies before that commit finds the
+ *   operation in its store again.
+ * - **The session closes, its plan gives up, or its scope is cancelled** (a cancel is a graceful end, not an abort). One last pass asks
+ *   what is new or due, then every place still held is [ended], cancelled ones are told, and the store commits once more. Appends the
+ *   store has not answered are not waited for; their answers are superseded. An operation that is [ended] with a record in the store
+ *   is still in the store. After a bug ([com.ditchoom.outcome.End.Threw]) there is no last pass.
+ */
 @ExperimentalSansIoApi
 public abstract class Op {
+    /** Whether it can hold a place (again). Written before [cancelled] and before [Session.cancelQueued] answers. */
+    @Volatile
+    internal var use: OpUse = OpUse.Free
+
     /** On the lane, inside the session. Library work only: step the machine, record what is owed. */
     public abstract fun run(now: Nanos)
 
@@ -159,11 +206,62 @@ public abstract class Op {
     }
 
     /**
+     * On the lane, while no link is up: what becomes of this queued operation? It settles itself ([Session.settle], which works here
+     * for this operation though it never ran), or stays queued and answers when it wants to be asked again ([Due.at]: its expiry, say).
+     * It may hand its store a record first ([Session.storing]). Library work only, no waiting.
+     *
+     * Also asked when the caller abandoned it: a message goes on when its caller stops waiting. A cancel that comes while this runs is
+     * carried out when it returns, so what it reads is not given back under its hands. Stays queued, with nothing due, unless overridden.
+     *
+     * Only for an operation no link has run: a message still in the queue. From [run] on it is the protocol's, also when that link is
+     * lost before it is settled (an MQTT publish that was written and not acknowledged): then [SessionStore.endOfPass] is where the
+     * protocol looks after it. No operation is asked in both places, and none in neither.
+     *
+     * What a pass costs follows what is new, answered or due in it, not what is queued: ten thousand queued operations of which one is
+     * due are one call of this.
+     */
+    public open fun offline(now: Nanos): Due = Due.Never
+
+    /**
+     * On the lane, offline or on a link: the store settled the append of this operation as [how]. Asked [offline] again after it in an
+     * offline pass, so a queued operation that cannot be kept can settle itself there. Also told when the caller abandoned it.
+     */
+    public open fun stored(
+        how: Settlement,
+        now: Nanos,
+    ) {
+    }
+
+    /**
+     * On the lane, once, after [Session.cancelQueued] answered [QueuedCancel.Cancelled]: append its removal, if it was appended. Its
+     * slot is still its own. The caller may be in [released] at the same time, so touch nothing that gives back. A cancelled operation
+     * is used up: [Session.reserve] refuses it ([CancelledOpReused]), so returning it to a pool shows at its next use, every time.
+     */
+    public open fun cancelled(now: Nanos) {
+    }
+
+    /**
+     * Once for each place it held, however that ended and whether or not the caller abandoned it: give back the memory held for the
+     * operation. Before [settled] and [ended], so a waiter they resume finds it done. On the lane, or on the thread of the caller that
+     * cancelled or abandoned it.
+     */
+    public open fun released() {
+    }
+
+    /**
      * Puts what was asked into [into]: the call as a recording keeps it, so a replay can make it again
      * ([ProtocolSession.replay]). Called on the caller's thread, only while the session records. An operation that asks
      * nothing a replay needs leaves [into] empty.
      */
     public abstract fun save(into: CallBuilder)
+}
+
+/** Whether an [Op] can be placed. */
+internal sealed interface OpUse {
+    object Free : OpUse
+
+    /** Cancelled while queued: never again. */
+    object Spent : OpUse
 }
 
 /** How an [Op] went, in the protocol's own encoding (a reason code, a milestone). */

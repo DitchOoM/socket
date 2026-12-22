@@ -21,6 +21,7 @@ import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.after
@@ -28,16 +29,19 @@ import com.ditchoom.tcp.internal.seat.goodbyeLimit
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.DialTarget
+import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.admitWithin
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
+import com.ditchoom.transport.linkEnd
 import com.ditchoom.transport.nodeModule
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
@@ -144,7 +148,9 @@ private fun pemCertificates(content: String): List<String> =
 
 /** The certificates of the file `NODE_EXTRA_CA_CERTS` names; none when it is unset or unreadable (Node itself only warns then). */
 private fun extraCaFromEnvironment(): Set<String> {
-    val path = js("process.env.NODE_EXTRA_CA_CERTS") as? String ?: return emptySet()
+    val raw: dynamic = js("process.env.NODE_EXTRA_CA_CERTS")
+    if (jsTypeOf(raw) != "string") return emptySet()
+    val path = raw as String
     if (path.isEmpty()) return emptySet()
     return try {
         pemCertificates(fsReadFileSync(path, "utf8")).toSet()
@@ -371,7 +377,19 @@ internal open class NodeSocket(
      * by the teardown that follows it.
      */
     internal fun endIncoming(cause: TransportException) {
+        if (incomingEnd === IncomingEnd.NotYet) incomingEnd = IncomingEnd.Ended(cause)
         incomingMessageChannel.close(cause)
+    }
+
+    /** What ended the incoming stream first, which no read need have seen: a closeWrite after a reset answers it. */
+    private var incomingEnd: IncomingEnd = IncomingEnd.NotYet
+
+    private sealed interface IncomingEnd {
+        data object NotYet : IncomingEnd
+
+        class Ended(
+            val cause: TransportException,
+        ) : IncomingEnd
     }
 
     /** Ends our direction (`end()`: close_notify under TLS, then a FIN) after what was written; reads go on. */
@@ -379,6 +397,9 @@ internal open class NodeSocket(
         endingOurDirection {
             val socket = netSocket
             if (socket == null || !isOpen) {
+                // A connection the peer reset ended with that reset, whether or not a read saw it: not with a close of ours.
+                val ended = incomingEnd
+                if (ended is IncomingEnd.Ended && linkEnd(ended.cause) is End.PeerReset) throw ended.cause
                 throw TransportException(nodeClosure(hadTransmissionError))
             }
             // The first call ends our direction; a second sends nothing.
@@ -546,6 +567,7 @@ internal class NodeTcpConnection internal constructor(
                 verdict = AttemptVerdict::of,
                 close = { it.destroy() },
             ) { endpoint ->
+                config.transport.admitWithin(endpoint.address, to, DialTransport.Stream)
                 // servername carries the name for SNI whichever endpoint the bytes go to; an IP literal carries none (RFC 6066 3).
                 val options =
                     Options(
@@ -659,7 +681,7 @@ private fun nodeHandshake(
 /** What one attempt of the race dials: one literal address, which an observed connect tells as its own attempt. */
 @OptIn(InternalSocketApi::class)
 private class NodeEndpoint(
-    private val address: SocketAddress,
+    val address: SocketAddress,
 ) : DialTarget {
     override val dialAddress: IpAddress get() = address.ip
     override val dialPort: Int get() = address.port.number

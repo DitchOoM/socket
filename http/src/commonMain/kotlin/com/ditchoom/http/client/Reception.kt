@@ -12,6 +12,7 @@ import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.buffer.pool.runCountOf
 import com.ditchoom.http.BodySent
 import com.ditchoom.http.ContentOutlet
+import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestHead
@@ -21,6 +22,7 @@ import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusClass
 import com.ditchoom.http.h1.ReceivedResponse
+import com.ditchoom.http.retryAfter
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Fields
@@ -79,6 +81,15 @@ internal class Reception(
 
     var hasContent = 0
         private set
+
+    /** Which answers keep their head's fields: a failure's always, a success's when the call asked. */
+    private var wanted: HeadWanted = HeadWanted.OnFailure
+
+    /** The fields of the answer's head, in managed memory, when [wanted] says to keep them. */
+    private var kept: HeadKept = HeadKept.None
+
+    /** What [head] kept of the last answer's fields; valid until the next [begin]. */
+    fun keptHead(): HeadKept = kept
 
     // ── written by the lane, read by the caller once resumed ─────────────────────────────────────────────────────
 
@@ -144,7 +155,9 @@ internal class Reception(
         head: RequestHead,
         content: ReadBuffer,
         hasContent: Int,
+        wanted: HeadWanted = HeadWanted.OnFailure,
     ) {
+        this.wanted = wanted
         this.head = head
         this.content = content
         contentFrom = content.position()
@@ -168,6 +181,7 @@ internal class Reception(
         this.onLane = onLane
         if (hasContent != 0) content.position(contentFrom)
         outcome = O_NONE
+        kept = HeadKept.None
         end = End.WeFinished
         offered = OFFER_NONE
         status = 0
@@ -261,8 +275,9 @@ internal class Reception(
         val code = response.status.code
         if (code < 200) return
         status = code
+        if (wanted === HeadWanted.Always || Status(code).statusClass != StatusClass.Successful) kept = HeadKept.Of(copied(response.fields))
         keepAlive = keepAliveTimeout(response.fields)
-        if (response.status.asksLater) hint = retryAfter(response.fields)
+        if (response.status.asksLater) hint = response.fields.retryAfter()
         if (handler === NoHandler || Status(code).statusClass != StatusClass.Successful) return
         // A caller that left before its head streams nothing: its pieces are released as they come.
         if (!handover.stream(turn)) return
@@ -493,4 +508,27 @@ internal sealed interface LaneHandled {
     class Threw(
         val error: Throwable,
     ) : LaneHandled
+}
+
+/** Which answers keep the fields of their head: a failure's always; a success's only when the call asked. */
+internal sealed interface HeadWanted {
+    object OnFailure : HeadWanted
+
+    object Always : HeadWanted
+}
+
+/** The fields of an answer's head, copied into managed memory so they outlive the connection's read buffer. */
+internal sealed interface HeadKept {
+    object None : HeadKept
+
+    class Of(
+        val fields: FieldList,
+    ) : HeadKept
+}
+
+@OptIn(com.ditchoom.io.InternalIoApi::class)
+private fun copied(from: com.ditchoom.sansio.Fields): FieldList {
+    val list = FieldList(com.ditchoom.io.keptMemory())
+    for (i in 0 until from.size) list.addBinary(from.name(i), from.value(i))
+    return list
 }

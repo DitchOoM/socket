@@ -23,7 +23,7 @@ object Ops {
 @InternalIoApi
 expect class SeatKey {
     /** False once the socket was closed or unseated: nothing will be ready again. */
-    val isValid: Boolean
+    fun isValid(): Boolean
 
     /** The [Ops] the poller watches the socket for. */
     var interest: Int
@@ -80,7 +80,7 @@ expect class LoopThread(
     fun start()
 
     /** Whether the calling thread is this one. */
-    val isCurrent: Boolean
+    fun isCurrent(): Boolean
 }
 
 /** The monotonic clock the loop times itself with, in nanoseconds. */

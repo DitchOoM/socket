@@ -54,11 +54,17 @@ kotlin {
     }
     // No sockets here (the TCP actuals throw, as in a JS browser): the loopback tests bind and dial a real listener.
     wasmJs {
-        browser { testTask { filter.excludeTestsMatching("com.ditchoom.http.h2.server.Http2ServerLoopbackTest") } }
+        browser {
+            testTask {
+                filter.excludeTestsMatching("com.ditchoom.http.h2.server.Http2ServerLoopbackTest")
+                filter.excludeTestsMatching("com.ditchoom.http.h2.server.Http2ServerContractTest")
+            }
+        }
         // WholeResponseSuite cuts responses at every byte: seconds a test on a slow runner, past Mocha's own 2.
         nodejs {
             testTask {
                 filter.excludeTestsMatching("com.ditchoom.http.h2.server.Http2ServerLoopbackTest")
+                filter.excludeTestsMatching("com.ditchoom.http.h2.server.Http2ServerContractTest")
                 useMocha { timeout = "60s" }
             }
         }
@@ -262,6 +268,14 @@ afterEvaluate {
     }
 }
 tasks.named("check") { dependsOn(jvmAllocationC1Test) }
+
+// The follower's gate (RedirectAllocationTest) pins what C2 leaves: the JIT compiles in the background, and on a machine busy with other
+// tasks the code under test is still in its C1 form, or between forms, when the window is read (measured: 104,000 and 128,000 B for the
+// 48,000 B it holds once compiled, after a short warm-up; 48,000 B every time with -Xbatch, which makes a compile finish before its
+// requester goes on). -Xbatch is also what AllocationWindows names as free of the compile request's own allocation.
+afterEvaluate {
+    tasks.named<Test>("jvmAllocationTest") { jvmArgs("-Xbatch") }
+}
 
 ktlint {
     verbose.set(true)

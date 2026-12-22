@@ -1,3 +1,42 @@
+public final class com/ditchoom/testkit/DeadlineMeter {
+	public static final field Companion Lcom/ditchoom/testkit/DeadlineMeter$Companion;
+	public static final field DEFAULT_MAX_SHARE D
+	public fun <init> ()V
+	public synthetic fun <init> (DJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (DJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun assertNoneRanOut (Ljava/lang/String;)V
+	public final fun assertWithin (Ljava/lang/String;)V
+	public final fun cancelled ()Ljava/util/List;
+	public final fun getMaxShare ()D
+	public final fun getShortest-UwyO8pc ()J
+	public final fun meter (Lcom/ditchoom/sansio/Clock;)Lcom/ditchoom/sansio/Clock;
+	public final fun overShare ()Ljava/util/List;
+	public final fun ranOut ()Ljava/util/List;
+}
+
+public final class com/ditchoom/testkit/DeadlineMeter$Cancelled {
+	public final fun getArmedAt-UwyO8pc ()J
+	public final fun getLength-UwyO8pc ()J
+	public final fun getShare ()D
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/DeadlineMeter$Companion {
+}
+
+public final class com/ditchoom/testkit/DeadlineMeter$RanOut {
+	public final fun getArmedAt-UwyO8pc ()J
+	public final fun getLength-UwyO8pc ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/DeadlineMeterKt {
+	public static final fun metered (Lcom/ditchoom/io/Clocks;Lcom/ditchoom/testkit/DeadlineMeter;)Lcom/ditchoom/io/Clocks;
+	public static final fun metered (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/testkit/DeadlineMeter;)Lcom/ditchoom/transport/TransportConfig;
+	public static final fun withDeadlineMeter (Ljava/lang/String;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/testkit/DeadlineMeter;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun withDeadlineMeter$default (Ljava/lang/String;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/testkit/DeadlineMeter;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
 public class com/ditchoom/testkit/FakeTcpConnection : com/ditchoom/tcp/TcpConnection {
 	public fun <init> (Lcom/ditchoom/io/Deadline;Lcom/ditchoom/io/Deadline;)V
 	public synthetic fun <init> (Lcom/ditchoom/io/Deadline;Lcom/ditchoom/io/Deadline;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -75,6 +114,10 @@ public final class com/ditchoom/testkit/TestTimeScaleKt {
 }
 
 public final class com/ditchoom/testkit/VirtualClocksKt {
+	public static final fun ownerOnTheTest (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/ConnectionScope;
+	public static synthetic fun ownerOnTheTest$default (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/transport/TransportConfig;ILjava/lang/Object;)Lcom/ditchoom/transport/ConnectionScope;
+	public static final fun testConfig (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/TransportConfig;
+	public static synthetic fun testConfig$default (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/transport/TransportConfig;ILjava/lang/Object;)Lcom/ditchoom/transport/TransportConfig;
 	public static final fun virtualClocks (Lkotlinx/coroutines/test/TestCoroutineScheduler;)Lcom/ditchoom/io/Clocks;
 }
 
@@ -86,6 +129,12 @@ public final class com/ditchoom/testkit/app/AppCalls {
 	public final fun getUnmade ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/app/AppDidNotEnd : java/lang/IllegalStateException {
+	public synthetic fun <init> (IJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getStillEnding ()I
+	public final fun getWaited-UwyO8pc ()J
 }
 
 public final class com/ditchoom/testkit/app/AppEndsKt {

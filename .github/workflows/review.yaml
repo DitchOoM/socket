@@ -77,7 +77,7 @@ jobs:
           failed=()
           for t in .github/scripts/tests/*.test.sh; do
             echo "== $t"
-            bash "$t" || { failed+=("$t"); echo "::error title=CI script test::$t failed"; }
+            bash "$t" || { failed+=("$t"); echo "::error title=CI script test::$t failed. Reproduce: bash $t"; echo "Reproduce locally: bash $t"; }
           done
           [ ${#failed[@]} -eq 0 ] || { printf 'failed: %s\n' "${failed[@]}"; exit 1; }
       # The source checks (real bytes, allocation-gate isolation, entry points, options growth, deleted 4.x names, HTTP3 codec isolation)
@@ -415,6 +415,10 @@ jobs:
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
+      # The same clash the assemble below would stop on, named at once and for every pair: no resource path (a notice, a
+      # native library, an asset) in two aars (and none in two jars) of what is published.
+      - name: No resource path shipped by two artifacts
+        run: java scripts/ResourceClashCheck.java --repo /tmp/maven-local-merged
       # The repo's wrapper with -p: the standalone build gets the same Gradle the library build uses,
       # and its AGP version comes from gradle/libs.versions.toml (see its settings.gradle.kts).
       - name: Assemble the minSdk 28 consumer app

@@ -11,13 +11,16 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
+import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.LinkLoss
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.after
 import com.ditchoom.tcp.CiphertextRoom
 import com.ditchoom.tcp.JvmTlsHandler
 import com.ditchoom.tcp.KernelBuffer
+import com.ditchoom.tcp.OurDirection
 import com.ditchoom.tcp.ReadBufferSource
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
@@ -256,10 +259,23 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
         endingOurDirection {
             offTheAndroidMainThread {
                 if (!isOpen) throw TransportException(ClosedFault.Closed)
-                tlsHandler?.sendCloseNotify(Duration.INFINITE)
-                socket.shutdownOutputNow()
+                // The JDK answers success to a shutdown of a socket the peer reset (it swallows ENOTCONN): ask the link first. Under TLS the
+                // close_notify below is a write, which a reset socket refuses.
+                val reads = scopedReads
+                if (tlsHandler == null && reads is ChunkedReads && reads.lookForLoss() is LinkLoss.Seen) {
+                    throw TransportException(TransportFailure.Closed.ConnectionReset())
+                }
+                // A goodbye that failed or was cancelled partway (a close_notify record half written) cannot be sent again, and a FIN after
+                // it would be read as truncation: the link is aborted, and a second call is not success.
+                ourDirection.endWith(abort = ::abort) {
+                    tlsHandler?.sendCloseNotify(Duration.INFINITE)
+                    socket.shutdownOutputNow()
+                }
             }
         }
+
+    /** Whether this side ended its own direction ([closeWrite]). */
+    private val ourDirection = OurDirection()
 
     /** Whether our goodbye is decided: said by [sayGoodbye], or given up by [abort]. Once. */
     private val goodbyeDecided = AtomicBoolean(false)
