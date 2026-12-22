@@ -1,0 +1,7 @@
+public final class com/ditchoom/http/quic/Http3SettingsKt {
+	public static final fun withHttp3 (Lcom/ditchoom/http/client/HttpSettings;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/QuicOptions;)Lcom/ditchoom/http/client/HttpSettings;
+	public static synthetic fun withHttp3$default (Lcom/ditchoom/http/client/HttpSettings;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/QuicOptions;ILjava/lang/Object;)Lcom/ditchoom/http/client/HttpSettings;
+	public static final fun withHttp3Only (Lcom/ditchoom/http/client/HttpSettings;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/QuicOptions;)Lcom/ditchoom/http/client/HttpSettings;
+	public static synthetic fun withHttp3Only$default (Lcom/ditchoom/http/client/HttpSettings;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/QuicOptions;ILjava/lang/Object;)Lcom/ditchoom/http/client/HttpSettings;
+}
+

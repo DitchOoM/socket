@@ -32,6 +32,13 @@ object LeakKitHooks {
      */
     @kotlin.concurrent.Volatile
     var fixturesGiveBack: (() -> Unit)? = null
+
+    /**
+     * Pool runs a module's library keeps on purpose and by a bound (QUIC's idle read bank, say), by name and count, read by the
+     * listener when it decides what the shared pool grew by that no tracked factory holds: they are reported as such and are not UNSEEN.
+     */
+    @kotlin.concurrent.Volatile
+    var keptOnPurpose: (() -> Map<String, Int>)? = null
 }
 
 /**

@@ -20,7 +20,12 @@ class PriorityValueGivenBackTest {
         val pool: BufferPool,
     ) {
         /** How many buffers the pool has back: the section's arena is one of them once it is given back whole. */
-        fun returned(): Int = pool.stats().currentPoolSize
+        fun returned(): Int {
+            val back = pool.stats().currentPoolSize
+            // What the pool holds idle is the platform's own memory (a wasm linear buffer), which nothing else frees.
+            pool.trim()
+            return back
+        }
     }
 
     /** A section of one field named `priority`, valued `u=1, i`, over an arena the pool lent. */
@@ -68,5 +73,6 @@ class PriorityValueGivenBackTest {
             priority,
         )
         made.fields.release()
+        made.returned()
     }
 }

@@ -238,7 +238,21 @@ internal class ServerSetup(
                 ledgers,
             )
         val admission =
-            Admission(api, config.admission, backlog, EarlyHold { chunkOf(EarlyHold.BYTES) }, parts, edge.hooks, hold, ids, resets, counts)
+            Admission(
+                api,
+                config.admission,
+                backlog,
+                EarlyHold {
+                    chunkOf(EarlyHold.BYTES)
+                },
+                parts,
+                edge.hooks,
+                hold,
+                ids,
+                resets,
+                counts,
+                config.addressValidation,
+            )
         val demux = Demux(admission, stateless, scratch, loop.port, clock, counts, parts.rules.close)
         val stopped = CompletableDeferred<Unit>()
         val finished =

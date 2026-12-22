@@ -95,7 +95,15 @@ class LentSliceTest {
                 if (lent.nativeMemoryAccess == null && lent.managedMemoryAccess == null) opaque += "${lent::class.simpleName}"
             }
             if (keeps) kept = input.bytes.slice()
-            input.bytes.position(input.bytes.limit())
+            val segments = input.keep(input.bytes.remaining())
+            segments.forEachRun {
+                if (it.nativeMemoryAccess == null &&
+                    it.managedMemoryAccess == null
+                ) {
+                    opaque += "kept ${it::class.simpleName}"
+                }
+            }
+            segments.close()
             return Want.More
         }
 

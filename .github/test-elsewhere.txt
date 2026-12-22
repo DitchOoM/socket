@@ -30,6 +30,5 @@
 :linuxArm64Test  # run as test.kexe by integration-linux-arm64 (it needs the Docker harness)
 :udp:linuxArm64Test  # run as test.kexe by integration-linux-arm64 (io_uring datagram suite on real arm64)
 :quic-quiche:linuxArm64Test  # run as test.kexe by integration-linux-arm64 against the Docker harness
-:benchmark-native:linuxArm64Test  # the benchmark is not gated by design (NOT_GATED in scripts/gate-tasks.py)
 :http1-testkit:linuxArm64Test  # no tests: no test binary is linked
 :http-tunnel-testkit:linuxArm64Test  # no tests: no test binary is linked

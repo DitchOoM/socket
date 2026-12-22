@@ -127,6 +127,7 @@ io/src/commonMain/kotlin/com/ditchoom/io/SystemClocks.kt|Z:message-exception|1|b
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/ChunkReads.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/ChunkReads.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/ChunkReads.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/GapZeroingWriter.kt|Z:buffer-hides-memory|1|writes only: it must see every write (it zeroes the gaps between them), so memory reached past it would be written unseen; nobody reads through it
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/GapZeroingWriter.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/HeldChunk.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/HeldFrames.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
@@ -363,6 +364,8 @@ quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/StreamSendResult.kt|Z
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/StreamSendStep.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/UdpSocketChannelFactory.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/CoreEntry.kt|N|1|(b) waits for the lent claim to let go: the failed connection closes its io, whose close cancels the pump receiver (a suspended receive ends at once) and its sender within DRAIN_BOUND, and the third leaver completes the claim
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/ChainWriter.kt|Z:buffer-hides-memory|1|writes only: it must see every write (a value lies over several links, so there is no one memory), so memory reached past it would be written unseen; nobody reads through it
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/PastEndWriter.kt|Z:buffer-hides-memory|1|writes only: it must see every write (it counts those past its room), so memory reached past it would be written unseen; nobody reads through it
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/link/LinkBatchIo.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/trace/QuicTraceRecorder.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/trace/QuicTraceRecorder.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
@@ -921,5 +924,7 @@ api-ksp/src/main/kotlin/com/ditchoom/api/ksp/Parts.kt|Z:boolean-property|4|burn-
 api-ksp/src/main/kotlin/com/ditchoom/api/ksp/Shapes.kt|Z:boolean-property|1|burn-down: the rules' scope grew to this folder (a JVM module's src/main, which only *Main sets were read before), no rule was weakened; predates the scope, not a measured performance exception
 http-ksp/src/main/kotlin/com/ditchoom/http/ksp/Analyzer.kt|Z:bare-exception|1|burn-down: the rules' scope grew to this folder (a JVM module's src/main, which only *Main sets were read before), no rule was weakened; predates the scope, not a measured performance exception
 http-ksp/src/main/kotlin/com/ditchoom/http/ksp/Model.kt|Z:boolean-property|4|burn-down: the rules' scope grew to this folder (a JVM module's src/main, which only *Main sets were read before), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleLinkLocalListenTests.kt|RT|3|real integration proof: real listening sockets on this machine's link-local addresses; no clock is waited on
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ListenAddressContractTests.kt|RT|9|real integration proof: real listening sockets read back from the operating system; no clock is waited on
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ListeningAddresses.kt|S|2|one reader of the system's own listening table per platform (lsof, ss, the runtime's tables): the question has no common implementation
+sans-io-testkit/src/commonMain/kotlin/com/ditchoom/sansio/testkit/conformance/ExaminedBuffer.kt|Z:buffer-hides-memory|1|it counts what a reader looks at, and what the platform reads is not seen: a machine that hands its input to native code is refused it, as its KDoc says

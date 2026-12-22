@@ -19,9 +19,11 @@ import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.tell
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ReplaySafe
 import com.ditchoom.io.Resettable
 import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.chunk.PoolBackedMemory
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NextFrame
@@ -81,16 +83,21 @@ internal class QuicLink(
             }
         }
 
-    /** Every buffer HTTP/3 allocates for this connection; shared by its concurrent readers and writers. */
-    val pool: BufferPool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = connection.bufferFactory)
+    /**
+     * Every buffer HTTP/3 allocates for this connection; shared by its concurrent readers and writers. A factory that is itself
+     * a pool, or a memory backed by one (what a managed factory is staged over), is used as it is: a pool made over a pool hands out
+     * the inner pool's buffers, which cannot then be released to the outer one.
+     */
+    val pool: BufferPool = poolOver(connection.bufferFactory)
 
     /**
      * Frees what the [pool] holds idle, once the connection's role has returned and no reader is left to release into it.
      * Pooled memory is the platform's own (a wasm linear buffer, a native allocation), which no collector reclaims.
      */
+    @OptIn(InternalIoApi::class)
     fun releasePool() {
-        // The connection's factory may itself be a pool, which a pool never nests: that one is the process's, not this link's to trim.
-        if (pool !== connection.bufferFactory) pool.trim()
+        // The connection's factory may itself be a pool, or sit over one, which is the process's or the application's, not this link's to trim.
+        if (pool !== connection.bufferFactory && !(connection.bufferFactory is PoolBackedMemory)) pool.trim()
     }
 
     /** The connection's factory, handed to applications that write request and response bodies. */
@@ -644,3 +651,11 @@ internal sealed interface H3Origin {
         val handle: Arrival.Early<*>,
     ) : H3Origin
 }
+
+@OptIn(InternalIoApi::class)
+private fun poolOver(factory: BufferFactory): BufferPool =
+    when (factory) {
+        is BufferPool -> factory
+        is PoolBackedMemory -> factory.pool
+        else -> BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = factory)
+    }

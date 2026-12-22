@@ -16,6 +16,20 @@ internal sealed interface AddressValidation {
     /** Accepts the first Initial it sees. */
     data object Off : AddressValidation
 
+    /**
+     * Accepts the first Initial it sees while few handshakes are unfinished, and answers one without a valid token with a
+     * Retry once the server is busy (RFC 9000 sections 8.1.2 and 21.3), so a made-up address never holds a slot: busy
+     * begins at a quarter of [AdmissionBounds.inProgress] (handshakes begun and held) and ends below an eighth of it.
+     * From three quarters of the bound on, a validated address that already holds an eighth of the slots with unfinished
+     * handshakes is refused more, so a quarter of the slots always stays for others; below that one address may use every
+     * slot nobody else needs. Many honest clients can sit behind one address (a carrier's NAT, a company, a layer-4 load
+     * balancer that hides its clients behind its own address), which is why the share is kept only under that pressure and
+     * Retry, not the share, keeps made-up addresses out. The token is good for [lifetime].
+     */
+    class WhenBusy(
+        val lifetime: Duration = 10.seconds,
+    ) : AddressValidation
+
     /** Answers a first Initial with a Retry carrying a stateless token that is good for [lifetime]. */
     class Retry(
         val lifetime: Duration = 10.seconds,
@@ -60,7 +74,7 @@ internal class AdmissionBounds(
 
 /** What a server is configured with besides its certificate and transport options. */
 internal class ServerConfig(
-    val addressValidation: AddressValidation = AddressValidation.Off,
+    val addressValidation: AddressValidation = AddressValidation.WhenBusy(),
     val futureTokens: FutureTokens = FutureTokens.NotIssued,
     /** The secret each connection id's stateless reset token is derived from. */
     val statelessReset: ResetKey = ResetKey.PerServer,

@@ -1047,6 +1047,8 @@ jobs:
       # The seven defaults on the run-to-completion core's production sources. The self-test plants one
       # violation of each kind first, so a checker that stopped catching one fails here.
       - name: Seven defaults in the QUIC core
+        id: pre_seven
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: |
           set -euo pipefail
           java scripts/CoreDefaultsCheck.java --selftest
@@ -1055,16 +1057,22 @@ jobs:
       # No Kotlin package is declared by the sources of two modules: one jar owns a package, so the module path can merge them.
       # The layering plugin's task (build-logic/conventions); it is also part of `check`.
       - name: No package split across modules
+        id: pre_split
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: ./gradlew checkSplitPackages --no-scan
 
       # The same rule on the built jars, plus what a JPMS consumer needs: every published jvm jar has a unique Automatic-Module-Name,
       # no package is in two jars, and a multi-release tier adds no package of its own (scripts/JarModulesCheck.java).
       - name: Every jar is a module-path citizen
+        id: pre_jars
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: ./gradlew checkJarModules --no-scan
 
       # No resource path (a notice, a native library) is in two published jars: Android refuses an app that uses two such
       # libraries, a jvm app silently takes one. The aars are read from the merged maven-local in the Android consumer job.
       - name: No resource path in two jars
+        id: pre_resources
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: ./gradlew checkResourceClashes --no-scan
 
       # Flight Recorder ring on every Gradle test worker of this job (JNI backend, JDK 25): dumped
@@ -1122,6 +1130,8 @@ jobs:
       # the JVM and throws NoSuchMethodError on an older Android, so every java.*/javax.* reference in its
       # compiled classes must exist in android-28's android.jar. The self-test plants a Path.of reference.
       - name: Core uses only APIs present on Android API 28
+        id: pre_android28
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: |
           set -euo pipefail
           printf 'y\n%.0s' $(seq 1 10) | sdkmanager "platforms;android-28"
@@ -1444,6 +1454,16 @@ jobs:
       - name: Evidence gap check (a failed test must leave a bundle)
         if: ${{ !cancelled() }}
         uses: ./.github/actions/evidence-gap
+
+      - name: Checks that run before the tests ended red
+        if: ${{ !cancelled() && (steps.pre_seven.outcome == 'failure' || steps.pre_split.outcome == 'failure' || steps.pre_jars.outcome == 'failure' || steps.pre_resources.outcome == 'failure' || steps.pre_android28.outcome == 'failure') }}
+        run: |
+          [ "${{ steps.pre_seven.outcome }}" != failure ] || echo "::error::the check 'pre_seven' failed (its own step has the log); the tests ran regardless"
+          [ "${{ steps.pre_split.outcome }}" != failure ] || echo "::error::the check 'pre_split' failed (its own step has the log); the tests ran regardless"
+          [ "${{ steps.pre_jars.outcome }}" != failure ] || echo "::error::the check 'pre_jars' failed (its own step has the log); the tests ran regardless"
+          [ "${{ steps.pre_resources.outcome }}" != failure ] || echo "::error::the check 'pre_resources' failed (its own step has the log); the tests ran regardless"
+          [ "${{ steps.pre_android28.outcome }}" != failure ] || echo "::error::the check 'pre_android28' failed (its own step has the log); the tests ran regardless"
+          exit 1
 
       - name: Flight recorder ring (on failure)
         if: ${{ failure() || cancelled() }}
@@ -2004,6 +2024,8 @@ jobs:
       # A new module with Linux tests must not be forgotten: every linuxX64Test the build declares is run by this job or named, with a
       # reason, in .github/test-elsewhere.txt (quic-quiche runs as a binary against the harness; two kits have no tests).
       - name: Every test task a Linux host declares is run by a workflow or listed with a reason
+        id: pre_coverage
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: |
           .github/scripts/gradle-retry.sh help --init-script scripts/gate-graph.init.gradle -Dgate.graph.out=/tmp/linux-test-tasks.txt --no-configuration-cache ${{ inputs.gradle-args }}
           python3 -I .github/scripts/test-coverage.py --tasks linuxX64Test,jvmTest,jvmAllocationTest,jvmAllocationC1Test,jsNodeTest,wasmJsNodeTest,testDebugUnitTest,coreAllocationTest,timingSensitiveTest,jvmSimTest,jvmDiagTest,mainThreadSafetyTest,retainedMemoryTest,pendingTest,replayKeptRecording,testReleaseUnitTest --listing /tmp/linux-test-tasks.txt --workflows .github/workflows --elsewhere .github/test-elsewhere.txt
@@ -2070,6 +2092,12 @@ jobs:
       - name: Evidence gap check (a failed test must leave a bundle)
         if: ${{ !cancelled() }}
         uses: ./.github/actions/evidence-gap
+
+      - name: A check that runs before the tests ended red
+        if: ${{ !cancelled() && (steps.pre_coverage.outcome == 'failure') }}
+        run: |
+          [ "${{ steps.pre_coverage.outcome }}" != failure ] || echo "::error::the check 'pre_coverage' failed (its own step has the log); the tests ran regardless"
+          exit 1
 
       - name: Native crash evidence (on failure)
         if: ${{ failure() || cancelled() }}
