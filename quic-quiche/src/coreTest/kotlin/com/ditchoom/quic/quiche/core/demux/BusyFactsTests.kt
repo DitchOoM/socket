@@ -42,6 +42,7 @@ class BusyFactsTests {
             hello(rig, one, seed = 10 + n)
             answer(rig, one)
         }
+        assertEquals(1L, rig.counts.refusedByShare, "the ninth Initial of one address is refused: ${rig.accepted.count { it.peer == one }} held, ${seen.map { it::class.simpleName }}")
         val refused = seen.filterIsInstance<Dropped>().filter { it.why == DropReason.AddressShareReached }
         assertEquals(1, refused.size, "the ninth Initial of one address is refused for its share, and told")
         assertEquals(1L, rig.counts.refusedByShare)
