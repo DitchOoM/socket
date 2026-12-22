@@ -1,0 +1,230 @@
+@file:OptIn(ExperimentalSansIoApi::class, InternalIoApi::class, InternalBufferApi::class)
+
+package com.ditchoom.http.client
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.InternalBufferApi
+import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.http.ContentOutlet
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.FieldNotAllowed
+import com.ditchoom.http.FieldRules
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.Unsupported
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.SendStream
+import com.ditchoom.io.pipe.StreamEnder
+import com.ditchoom.io.pipe.TunnelPipe
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.LaneWake
+import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.TransferProgress
+import com.ditchoom.sansio.TransferTotal
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * The content of a request, written while the response may already be read: every [SendStream] verb, each returning once the connection let
+ * go of the bytes, so a slow server holds the writer back and nothing is queued or copied. [closeWrite] ends it, and so does the return of
+ * the block it was lent to. A server that answers "no" (a 4xx or 5xx) part way ends it: the next write fails with the end.
+ */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+public interface RequestBody : SendStream {
+    /** How far this content has come. */
+    public val upload: TransferProgress
+
+    /**
+     * Ends the content with a trailing field section after every byte written, and answers when the connection took [trailers] (they are the
+     * caller's again then). A field a trailer may not carry is [FieldNotAllowed]. HTTP/1.1 carries trailers only after content whose size was
+     * not declared: with a known size this is [Unsupported], and the content is still to be ended with [closeWrite].
+     */
+    public suspend fun closeWrite(trailers: Fields): Outcome<Unit>
+}
+
+/** The way a streamed request's bytes take: what its writer lends, given to whichever connection carries the attempt. */
+internal class Outflow(
+    memory: BufferFactory,
+    clock: Clock,
+    private val tracking: CallTracking,
+    /** What the content's size was declared as. */
+    val total: TransferTotal,
+) : StreamEnder {
+    val pipe = TunnelPipe(memory, clock, PIECE)
+
+    /** Completed when a connection first asked for the content: until then nothing was written, and the call may move to another. */
+    private val asked = CompletableDeferred<Unit>()
+    private val on = AtomicReference<Placement>(NotPlaced)
+    private val lease = AtomicReference(0L)
+    private val trailers = AtomicReference<Fields>(Fields.Empty)
+    private val trailersTaken = CompletableDeferred<Outcome<Unit>>()
+
+    // Lane only: the handle of the piece the connection had no room for, offered again at its next flush.
+    private var held = TunnelPipe.NONE
+    private var finished = false
+
+    init {
+        pipe.wakeWith(LaneWake { on.load().contentReady() })
+        pipe.endWith(this)
+    }
+
+    /** Whether nothing was asked of the writer yet. */
+    val isUntouched: Boolean get() = !asked.isCompleted
+
+    /** The attempt on [placement] carries the content from here. */
+    fun carriedBy(
+        placement: Placement,
+        lease: Long,
+    ) {
+        this.lease.store(lease)
+        on.store(placement)
+    }
+
+    suspend fun awaitAsked() = asked.await()
+
+    // ── the lane ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /** Offers [out] what the writer lent; [took] hears the bytes the connection took. */
+    inline fun writeTo(
+        out: ContentOutlet,
+        took: (Long) -> Unit,
+    ) {
+        asked.complete(Unit)
+        while (!finished) {
+            val step = if (held != TunnelPipe.NONE) held else pipe.takeOutbound()
+            held = TunnelPipe.NONE
+            when (step) {
+                TunnelPipe.NONE -> return
+                TunnelPipe.FINISH -> {
+                    if (out.finish(trailers.load()) == Put.Full) {
+                        held = step
+                        return
+                    }
+                    finished = true
+                    trailersTaken.complete(Outcome.Ok)
+                }
+                else -> {
+                    // The connection may let go of the piece the moment it takes it: its size is read first.
+                    val piece = byteSegmentsOf(step)
+                    val size = piece.size.inWholeBytes
+                    if (out.piece(piece) == Put.Full) {
+                        held = step
+                        return
+                    }
+                    took(size)
+                }
+            }
+        }
+    }
+
+    /** No connection will take more of the content: what is held goes back, and the writer's next write fails with [end]. */
+    fun over(end: End) {
+        if (held > TunnelPipe.NONE) byteSegmentsOf(held).close()
+        held = TunnelPipe.NONE
+        trailersTaken.complete(Outcome.failed(end))
+        pipe.endWrites(end)
+    }
+
+    // ── the writer ───────────────────────────────────────────────────────────────────────────────────────────────
+
+    override fun closed() = Unit
+
+    /** A write that cannot be taken back ends the attempt, which makes the connection let go of its bytes. */
+    override fun aborted() = on.load().cut(lease.load())
+
+    suspend fun closeWrite(fields: Fields): Outcome<Unit> {
+        for (i in 0 until fields.size) {
+            val name = fields.name(i)
+            if (name.text.startsWith(':') || FieldRules.isConnectionSpecificName(name)) return Outcome.failed(FieldNotAllowed(name))
+        }
+        if (fields.size == 0) return pipe.closeWrite()
+        if (total is TransferTotal.Known && on.load() is Line) return Outcome.failed(Unsupported(HttpVersion.Http11))
+        trailers.store(fields)
+        return pipe.closeWrite().fold({ trailersTaken.await() }, { Outcome.failed(it) })
+    }
+
+    /** What the writer's block is given. */
+    val body: RequestBody =
+        object : RequestBody {
+            override val upload: TransferProgress get() = tracking.upload
+            override val writePolicy: Deadline get() = Deadline.UntilClosed
+            override val scopedSends: ScopedSends get() = pipe.sends
+
+            override suspend fun closeWrite(): Outcome<Unit> = pipe.closeWrite()
+
+            override suspend fun closeWrite(trailers: Fields): Outcome<Unit> = this@Outflow.closeWrite(trailers)
+        }
+
+    private companion object {
+        /** RFC 9113 section 4.2: no peer asks for less than this, so a piece of this size is never split by a frame. */
+        const val PIECE = 16384
+    }
+}
+
+/** How a streamed request's writer went: still at it, done, or it threw. */
+internal sealed interface Wrote {
+    object NotYet : Wrote
+
+    object All : Wrote
+
+    class Threw(
+        val error: Throwable,
+    ) : Wrote
+}
+
+/** The coroutine that runs a streamed request's [write] beside the call, in the caller's own context. It never outlives the call: [end]. */
+internal class Writer(
+    private val outflow: Outflow,
+    context: CoroutineContext,
+    write: suspend RequestBody.() -> Unit,
+) {
+    private val how = AtomicReference<Wrote>(Wrote.NotYet)
+
+    // Its own job, ended by the call and not by its caller's: a throw is the call's to rethrow, after the attempt was ended.
+    private val job: Job =
+        CoroutineScope(context + Job()).launch {
+            try {
+                outflow.awaitAsked()
+                outflow.body.write()
+                how.store(Wrote.All)
+                outflow.pipe.closeWrite().let { }
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                how.store(Wrote.Threw(e))
+                outflow.aborted()
+            }
+        }
+
+    val wrote: Wrote get() = how.load()
+
+    /** The call is over: the writer is cancelled where it still writes, and gone when this returns, unless its code refuses to stop. */
+    suspend fun end() {
+        outflow.pipe.endWrites(CALL_OVER)
+        withContext(NonCancellable) { withTimeoutOrNull(STOPS_WITHIN) { job.cancelAndJoin() } }.let { }
+    }
+
+    private companion object {
+        val CALL_OVER: End = End.WeClosed(EndCode.None)
+
+        /** How long a cancelled writer may take to stop before its call goes on without it. */
+        val STOPS_WITHIN = 5.seconds
+    }
+}

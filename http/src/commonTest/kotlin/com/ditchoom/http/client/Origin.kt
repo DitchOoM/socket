@@ -3,7 +3,6 @@ package com.ditchoom.http.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Failure
@@ -45,7 +44,7 @@ internal class Origin(
         httpOn(
             owner,
             net,
-            Authority("example.test"),
+            com.ditchoom.http.Origin.Http("example.test"),
             BufferFactory.managed(),
             settings(
                 HttpSettings.Default
@@ -60,7 +59,7 @@ internal class Origin(
             ),
             pause,
         )
-    val pool: Pool get() = http.core.pool
+    val pool: Pool get() = http.pool
 
     /** Error-body bytes lent out and not yet given back. */
     fun held(): Long = http.core.evidence.let { it.limits.totalBytes - it.remaining() }
@@ -105,6 +104,9 @@ internal class Origin(
     }
 }
 
+/** The HTTP/1.1 connections of this client's origin. */
+internal val Http.pool: Pool get() = core.sites.at(origin).own
+
 /** Ends this client's connections now, as an app's immediate shutdown does. */
 internal suspend fun Http.endNow() {
     shutdown(Shutdown.Immediate).let { }
@@ -113,11 +115,11 @@ internal suspend fun Http.endNow() {
 /** [httpOn] on an owner of its own, for a test that holds no owner. */
 internal fun httpForTest(
     transport: Transport,
-    authority: Authority,
+    origin: com.ditchoom.http.Origin,
     buffers: BufferFactory = transport.memory,
     settings: HttpSettings = HttpSettings.Default,
     pause: (Int) -> Unit = Pool.NoPause,
-): Http = httpOn(ConnectionScope(CoroutineScope(SupervisorJob())), transport, authority, buffers, settings, pause)
+): Http = httpOn(ConnectionScope(CoroutineScope(SupervisorJob())), transport, origin, buffers, settings, pause)
 
 internal fun <T> Outcome<T>.value(): T = fold({ it }, { fail("expected Ok, was $it") })
 

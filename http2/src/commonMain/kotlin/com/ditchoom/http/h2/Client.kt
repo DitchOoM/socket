@@ -365,6 +365,16 @@ public class H2Client(
         resetStream(slot, code, End.WeReset(code))
     }
 
+    /** What [start] would answer a request now, starting nothing: a pool asks it on the lane before it gives a waiting request a stream. */
+    @InternalHttpApi
+    public fun readiness(): LaneStart =
+        when {
+            link.conn != Conn.Preface && link.conn != Conn.Open -> LaneStart.Closed
+            nextId > MAX_STREAM_ID -> LaneStart.Closed
+            active >= settings.maxConcurrentStreams || active >= link.peerMaxStreams -> LaneStart.Busy
+            else -> LaneStart.Started
+        }
+
     /** Closes the connection in order: GOAWAY now, no new streams, the link finished once the streams in flight end. */
     public fun close(by: CloseAsker = CloseAsker.App): Unit = link.close(by)
 

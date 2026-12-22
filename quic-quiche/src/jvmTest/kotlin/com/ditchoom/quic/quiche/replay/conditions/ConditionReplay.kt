@@ -11,6 +11,7 @@ import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.clearThreadVirtualTime
+import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.edge.ClientFeed
 import com.ditchoom.quic.quiche.core.edge.ConnectionPhase
 import com.ditchoom.quic.quiche.core.edge.CoreServer
@@ -69,9 +70,12 @@ internal class ConditionReplay(
     private val strandOnPromote: Int = 0,
     /** Each datagram's fate, by its order within its direction, in place of the conditions' random loss ([FateScript]). */
     private val fates: FateScript? = null,
+    /** The server's configuration: a Retry server, for the handshakes that go through one. */
+    private val serverConfig: ServerConfig = ServerConfig(),
+    /** Where every buffer of the replay's two ends and its workload comes from. */
+    private val factory: BufferFactory = BufferFactory.Default,
 ) {
     private val clock = VirtualClock(Nanos(ORIGIN))
-    private val factory = BufferFactory.Default
     private val echoes = ArrayList<Echo>()
     private val sleep = Sleeper()
     private val marks = LinkedHashSet<PathMarkAt>()
@@ -107,7 +111,7 @@ internal class ConditionReplay(
     private suspend fun CoroutineScope.drive(api: com.ditchoom.quic.quiche.QuicheApi): Replayed {
         val options = replayOptions(conditions)
         val link = ConditionLink(conditions, seed, clock, loseToMoved, fates).also { it.strandOnPromote = strandOnPromote }
-        val server = replayServer(api, options, factory, link.serverIo, clock)
+        val server = replayServer(api, options, factory, link.serverIo, clock, config = serverConfig)
         link.server = InetSocketAddress(LOCALHOST, server.port).toPathKey()
         val monitor = ScriptMonitor(conditions.start)
         val client =

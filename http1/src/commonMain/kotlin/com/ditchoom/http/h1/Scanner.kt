@@ -1,6 +1,9 @@
 package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.http.FieldLengths
+import com.ditchoom.http.copyField
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HeadLimits
@@ -64,6 +67,27 @@ internal class FieldTable(
         if (text.length != nameEnds[index] - nameStarts[index]) return false
         for (i in text.indices) if (Syntax.lower(buffer[from + i].toInt() and 0xFF) != Syntax.lower(text[i].code)) return false
         return true
+    }
+
+    override fun octets(index: Int): Int {
+        val id = ids[index]
+        val name = if (id >= 0) FieldNames.byId(id).text.length else nameEnds[index] - nameStarts[index]
+        return name + valueEnds[index] - valueStarts[index]
+    }
+
+    override fun copyTo(
+        index: Int,
+        to: WriteBuffer,
+    ): FieldLengths {
+        requireIndex(index)
+        val id = ids[index]
+        val from = base + valueStarts[index]
+        val until = base + valueEnds[index]
+        return if (id >= 0) {
+            copyField(FieldNames.byId(id).text, buffer, from, until, to)
+        } else {
+            copyField(buffer, base + nameStarts[index], base + nameEnds[index], from, until, to)
+        }
     }
 
     fun id(index: Int): Int = ids[index]

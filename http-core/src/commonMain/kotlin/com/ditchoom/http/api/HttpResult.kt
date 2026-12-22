@@ -106,6 +106,9 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
                         is RedirectChain.Stopped -> chain.why
                         RedirectChain.None, is RedirectChain.Followed -> com.ditchoom.http.NotFollowed.TurnedOff
                     }
+
+            // Not the location: it may hold a token, and a result is logged.
+            override fun toString(): String = "NotFollowed(status=$status, why=$why, content=$content)"
         }
 
         /** Any other 3xx: 300, or a move with no `Location`. */
@@ -469,6 +472,17 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
             head: ResponseHead,
             content: Evidence = Evidence.None,
         ): HttpResult<Nothing> = unsuccessful(head, content)
+
+        /** As [answered], for a call that went through [chain]: what a [Redirection.NotFollowed] says of the way and of why it stopped. */
+        public fun answered(
+            head: ResponseHead,
+            content: Evidence,
+            chain: RedirectChain,
+        ): HttpResult<Nothing> =
+            when (val result = unsuccessful(head, content)) {
+                is Redirection.NotFollowed -> Redirection.NotFollowed(result.head, result.content, result.location, chain)
+                else -> result
+            }
 
         /** [Unreadable] for [head], with [why] holding the content that did not decode. */
         public fun unreadable(

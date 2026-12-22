@@ -145,6 +145,12 @@ public class NoCodecFor(
     override fun toString(): String = "Failure/Rejected/Http/NoCodecFor(type=$type)"
 }
 
+/** The call was given a tracking that already followed another call: one tracking follows one call. Nothing was sent. */
+@ExperimentalHttpApi
+public object TrackingUsed : HttpRejected {
+    override fun toString(): String = "Failure/Rejected/Http/TrackingUsed"
+}
+
 /** The connection's version cannot carry the request (a trailer to an HTTP/1.0 peer, CONNECT-UDP over HTTP/1.1). */
 @ExperimentalHttpApi
 public class Unsupported(

@@ -5,6 +5,7 @@ package com.ditchoom.file
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -73,8 +74,7 @@ interface FileEngine {
  * [FileFailure.Closed]. [read], [write], [append] and [replace] are the way in; a long-lived file is a block that runs long.
  * Open and body failures are one [Outcome]: a block answers an [Outcome], and so does the call.
  *
- * Made by this library's engines and `FakeFileSystem`; there is no `System` here yet, and none will exist on a platform whose
- * engine is missing.
+ * [FileSystem.System] is the platform's own files. Every other [FileSystem] is made by an engine (`FakeFileSystem` for tests).
  */
 @ExperimentalIoApi
 class FileSystem
@@ -108,6 +108,8 @@ class FileSystem
             dir: FilePath,
             block: (FilePath, FileKind) -> Unit,
         ): Outcome<Unit> = engine.listEach(dir, block)
+
+        companion object
     }
 
 /** What an open does when nothing is at the path. */
@@ -167,7 +169,9 @@ suspend inline fun <R> FileSystem.read(
     block: ReadScope.() -> Outcome<R>,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    val scope = engine.openRead(path).fold({ it }, { return Outcome.failed(it) })
+    val opened = openedRead(path)
+    if (opened is Failure) return Outcome.failed(opened)
+    val scope = opened as ReadScope
     try {
         return scope.block()
     } finally {
@@ -183,7 +187,9 @@ suspend inline fun <R> FileSystem.write(
     block: WriteScope.() -> Outcome<R>,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    val scope = engine.openWrite(path, create).fold({ it }, { return Outcome.failed(it) })
+    val opened = openedWrite(path, create)
+    if (opened is Failure) return Outcome.failed(opened)
+    val scope = opened as WriteScope
     try {
         return scope.block()
     } finally {
@@ -199,7 +205,9 @@ suspend inline fun <R> FileSystem.append(
     block: AppendScope.() -> Outcome<R>,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    val scope = engine.openAppend(path, create).fold({ it }, { return Outcome.failed(it) })
+    val opened = openedAppend(path, create)
+    if (opened is Failure) return Outcome.failed(opened)
+    val scope = opened as AppendScope
     try {
         return scope.block()
     } finally {
@@ -225,13 +233,20 @@ suspend inline fun <R> FileSystem.replace(
     val beside =
         (if (parent == null) FilePath.of("${path.name}$REPLACING_SUFFIX") else parent.resolve("${path.name}$REPLACING_SUFFIX"))
             .fold({ it }, { return Outcome.failed(it) })
-    val scope = engine.openWrite(beside, Create.New).fold({ it }, { return Outcome.failed(it) })
+    val opened = openedWrite(beside, Create.New)
+    if (opened is Failure) return Outcome.failed(opened)
+    val scope = opened as WriteScope
     var moved = false
     try {
         val made = scope.block().fold({ it }, { return Outcome.failed(it) })
-        if (durability != Durability.None) scope.sync(durability).fold({ }, { return Outcome.failed(it) })
+        if (durability != Durability.None) {
+            val synced = syncedScope(scope, durability)
+            if (synced is Failure) return Outcome.failed(synced)
+        }
         scope.close()
-        engine.move(beside, path).fold({ moved = true }, { return Outcome.failed(it) })
+        val renamed = movedFile(beside, path)
+        if (renamed is Failure) return Outcome.failed(renamed)
+        moved = true
         return Outcome.ok(made)
     } finally {
         withContext(NonCancellable) {
@@ -240,6 +255,38 @@ suspend inline fun <R> FileSystem.replace(
         }
     }
 }
+
+/*
+ * The suspending steps of the inline functions above answer `Any` (the scope, or the Failure), never a value-class Outcome that
+ * the inline body folds with a non-local return: Kotlin (2.4.21 and 2.5.0 alike) mis-compiles that when the inline function is
+ * inlined into another module and the call really suspends, reading the resumed answer back as an Outcome inside an Outcome.
+ */
+@PublishedApi
+internal suspend fun FileSystem.openedRead(path: FilePath): Any = engine.openRead(path).fold({ it }, { it })
+
+@PublishedApi
+internal suspend fun FileSystem.openedWrite(
+    path: FilePath,
+    create: Create,
+): Any = engine.openWrite(path, create).fold({ it }, { it })
+
+@PublishedApi
+internal suspend fun FileSystem.openedAppend(
+    path: FilePath,
+    create: Create,
+): Any = engine.openAppend(path, create).fold({ it }, { it })
+
+@PublishedApi
+internal suspend fun syncedScope(
+    scope: WriteScope,
+    durability: Durability,
+): Any = scope.sync(durability).fold({ Unit }, { it })
+
+@PublishedApi
+internal suspend fun FileSystem.movedFile(
+    from: FilePath,
+    to: FilePath,
+): Any = engine.move(from, to).fold({ Unit }, { it })
 
 /** The suffix of the file a [replace] writes beside its target. */
 @PublishedApi

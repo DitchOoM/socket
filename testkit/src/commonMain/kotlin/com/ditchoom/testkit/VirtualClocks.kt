@@ -7,8 +7,14 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.TestScope
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Instant
@@ -33,3 +39,27 @@ private class VirtualWall(
 ) : kotlin.time.Clock {
     override fun now(): Instant = Instant.fromEpochMilliseconds(scheduler.currentTime)
 }
+
+/**
+ * [base] on this test's time: the virtual clocks of its scheduler, and the dispatcher its scheduler steps for an owner's ending work.
+ * The plain default ends an owner on a real thread; with a virtual link that thread would wake a connection's machine while the test
+ * drives it, and the link refuses a second thread.
+ */
+fun TestScope.testConfig(base: TransportConfig = TransportConfig.Default): TransportConfig =
+    base.withClocks(testScheduler.virtualClocks()).withEndWork(StandardTestDispatcher(testScheduler))
+
+/**
+ * An owner for a test with a virtual link (`VirtualTransport`, `MachineHarness`), ending its connections on the test's scheduler and
+ * clocks ([testConfig]), so `owner.shutdown()` is driven by `runCurrent()` and `advanceTimeBy`, never by another thread:
+ *
+ * ```
+ * @Test fun shutdownEndsTheConnection() = runTest {
+ *     val owner = ownerOnTheTest()
+ *     val connection = owner.connectHttp2(VirtualTransport(VirtualClock()), origin)
+ *     val ending = async { owner.shutdown() }
+ *     runCurrent()
+ * }
+ * ```
+ */
+fun TestScope.ownerOnTheTest(base: TransportConfig = TransportConfig.Default): ConnectionScope =
+    ConnectionScope(CoroutineScope(SupervisorJob()), testConfig(base))

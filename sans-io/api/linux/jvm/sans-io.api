@@ -1230,8 +1230,13 @@ public abstract interface class com/ditchoom/sansio/Queued {
 }
 
 public abstract interface class com/ditchoom/sansio/RandomSource {
+	public static final field Companion Lcom/ditchoom/sansio/RandomSource$Companion;
 	public abstract fun fill (Lcom/ditchoom/buffer/WriteBuffer;)V
 	public abstract fun nextInt ()I
+}
+
+public final class com/ditchoom/sansio/RandomSource$Companion {
+	public final fun getSystem ()Lcom/ditchoom/sansio/RandomSource;
 }
 
 public final class com/ditchoom/sansio/RandomUsed : com/ditchoom/sansio/ReplayInput, com/ditchoom/sansio/HoldsBytes {
@@ -2114,6 +2119,11 @@ public final class com/ditchoom/sansio/Target {
 	public final fun getVerb-Nlr9PEE ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/TimeBridgeKt {
+	public static final fun toInstant-H1eA7l0 (J)Lkotlin/time/Instant;
+	public static final fun toNanos (Lkotlin/time/Instant;)J
 }
 
 public abstract interface class com/ditchoom/sansio/Tolerable {

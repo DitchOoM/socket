@@ -72,8 +72,20 @@ public class CallRun(
     public val buffersOut: Int,
 )
 
+/** Whether the side a rig hears a call from is told of interim (1xx) heads. */
+public enum class InterimsHeard {
+    /** Each as it comes: what a connection's lane says. */
+    EachOne,
+
+    /** Not at all: a client whose callers get final answers only. */
+    None,
+}
+
 /** A version's client and its scripted server: what [HttpClientContract] needs beyond [EarlyAnswerRig]. */
 public interface HttpClientRig : EarlyAnswerRig {
+    /** Whether [CallRun.interims] can hold any. */
+    public val interims: InterimsHeard get() = InterimsHeard.EachOne
+
     /** Runs [script] through the version's `ClientLane` and says what came of it. */
     public suspend fun call(script: CallScript): CallRun
 }
@@ -119,7 +131,7 @@ public class HttpClientContract(
 
     public suspend fun interimHeadsComeBeforeTheFinalOneAndAreNotIt() {
         val run = rig.call(CallScript(interim = listOf(103, 102)))
-        assertEquals(listOf(103, 102), run.interims)
+        assertEquals(if (rig.interims == InterimsHeard.EachOne) listOf(103, 102) else emptyList(), run.interims)
         assertEquals(200, run.final())
         assertEquals("hello", run.body)
     }

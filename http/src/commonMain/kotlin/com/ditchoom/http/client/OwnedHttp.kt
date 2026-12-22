@@ -35,9 +35,9 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
 
 /**
- * One origin's pool as its owner holds it: one place in the owner's table, however many connections the pool has (the pool is a
- * group of its owner). Every end may come twice or at once (the owner's, then [Http.shutdown]): the first to finish reports, a later
- * one answers [OwnedEnd.Clean].
+ * A client as its owner holds it: one place in the owner's table, however many origins and connections it has (it is a group of its
+ * owner). Every end may come twice or at once (the owner's, then [HttpClient.shutdown]): the first to finish reports, a later one answers
+ * [OwnedEnd.Clean].
  */
 @OptIn(ExperimentalAtomicApi::class)
 internal class OwnedHttp(
@@ -64,7 +64,7 @@ internal class OwnedHttp(
     fun takenOnto(owner: ConnectionScope) {
         val place = owner.admit(this)
         if (place == null) {
-            core.pool.stopLending()
+            core.stopLending()
             finish { UnfinishedWhy.Immediate }
         } else {
             held.store(Placement.Held(owner, place))
@@ -80,8 +80,8 @@ internal class OwnedHttp(
         asker: CloseAsker,
         within: Duration,
     ): OwnedEnd {
-        core.pool.stopLending(within, asker)
-        core.pool.awaitPumps()
+        core.stopLending(within, asker)
+        core.awaitPumps()
         return finish { UnfinishedWhy.PeerGone(it.end) }
     }
 
@@ -89,22 +89,22 @@ internal class OwnedHttp(
         by: ScopeEnd,
         why: UnfinishedWhy,
     ): OwnedEnd {
-        core.pool.cutAll()
-        core.pool.awaitPumps()
+        core.cutAll()
+        core.awaitPumps()
         return finish { why }
     }
 
     /** Over: the pool leaves its owner, its coroutines end, its error bodies are released. [why] says what cut what the pool still owed. */
-    private fun finish(why: (Pool.Owing) -> UnfinishedWhy): OwnedEnd {
+    private fun finish(why: (Owing) -> UnfinishedWhy): OwnedEnd {
         val was = held.exchange(Placement.Nowhere)
         val end = endOf(why)
         if (was is Placement.Held) was.owner.leave(was.place, end)
         return end
     }
 
-    private fun endOf(why: (Pool.Owing) -> UnfinishedWhy): OwnedEnd {
+    private fun endOf(why: (Owing) -> UnfinishedWhy): OwnedEnd {
         if (!finished.compareAndSet(expectedValue = false, newValue = true)) return OwnedEnd.Clean
-        val owing = core.pool.owing()
+        val owing = core.owing()
         core.scope.cancel()
         core.evidence.close()
         if (owing.requests.isEmpty()) return OwnedEnd.Clean

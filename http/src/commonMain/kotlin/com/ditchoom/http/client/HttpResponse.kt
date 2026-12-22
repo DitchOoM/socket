@@ -1,0 +1,39 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
+package com.ditchoom.http.client
+
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.ReceivedHead
+import com.ditchoom.http.RedirectChain
+import com.ditchoom.http.Trailers
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.ReceiveStream
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.TransferProgress
+
+/**
+ * A 2xx response as the block of a call reads it: lent, valid until the block returns. What the block returns is the call's value and all
+ * that leaves it; to keep a head use [ReceivedHead.toHead], to keep bytes `retain()` or `copy()` them.
+ */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+public interface HttpResponse {
+    /** The final head. */
+    public val head: ReceivedHead
+
+    /**
+     * The content, as it arrives: every [ReceiveStream] verb, read in the connection's own memory with no copy. A slow reader slows the
+     * server, not the memory. What the block leaves unread is not waited for: the response ends there (HTTP/2 and HTTP/3 reset its stream,
+     * HTTP/1.1 closes its connection).
+     */
+    public val body: ReceiveStream
+
+    /** The trailing field section: [Trailers.NotReached] until a read of [body] returned its end. */
+    public fun trailers(): Trailers
+
+    /** The redirects that led here. */
+    public val chain: RedirectChain
+
+    /** How far the content has come. */
+    public val download: TransferProgress
+}
