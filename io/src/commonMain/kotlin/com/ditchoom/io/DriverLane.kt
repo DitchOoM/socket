@@ -719,12 +719,18 @@ internal class DriverLane(
         val isHeld: Boolean get() = held != null
 
         /** Where the next byte is written; nothing is taken for asking. */
-        fun position(): Int = held?.position() ?: 0
+        fun position(): Int {
+            val h = held
+            return if (h == null) 0 else h.position()
+        }
 
         fun pending(): Boolean = position() > cutAt
 
         /** How many bytes fit: all of it while nothing is taken yet, so asking takes nothing. */
-        fun room(): Int = held?.remaining() ?: size
+        fun room(): Int {
+            val h = held
+            return if (h == null) size else h.remaining()
+        }
 
         /** Adds the bytes written since the last cut to [batch] as one segment. */
         fun cutInto(batch: MutableList<ReadBuffer>) {
