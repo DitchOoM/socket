@@ -155,8 +155,11 @@ public abstract class Driven internal constructor() : Machine {
      */
     public abstract fun whenAbandoned(abandon: LaneWake)
 
-    /** Whether the session was closed before a link of the dial under way reached its machine: no other rung is worth a try. */
-    internal abstract fun isAbandoned(): Boolean
+    /**
+     * Whether the session was closed while the dial under way has no link: a transport that makes several links in one dial (a chain's next
+     * rung, a second connection) makes no further one. Any thread.
+     */
+    public abstract fun isAbandoned(): Boolean
 
     /** Whether the link this driven last opened reached the session's own machine. */
     internal abstract fun reachedTop(): Boolean

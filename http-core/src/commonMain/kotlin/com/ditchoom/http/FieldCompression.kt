@@ -645,6 +645,9 @@ public object Huffman {
         return if (ACCEPTS[state] == 1) written else INVALID
     }
 
+    /** How many bits the code of [octet] has. */
+    internal fun bits(octet: Int): Int = LENGTHS[octet]
+
     /** The octets [encode] writes for the octets of [source] at `[from, to)`, read by index. */
     public fun encodedLength(
         source: ReadBuffer,

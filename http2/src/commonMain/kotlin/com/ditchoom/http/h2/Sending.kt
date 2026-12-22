@@ -325,7 +325,10 @@ internal fun H2Link.continueHead(out: Outlet): Boolean {
         val last = headAt + n == total
         val flags = (if (last) END_HEADERS else 0) or (if (first) headFlags else 0)
         frameHeader(w, n, if (first) HEADERS else CONTINUATION, flags, headStream)
+        val at = w.position()
         w.write(block, headAt, n)
+        val blocks = encoder.blocks
+        if (blocks is BlocksWritten.On) blocks.written(out, headAt, headAt + n, at)
         headAt += n
     }
     headOpen = Owed.No

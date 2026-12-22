@@ -1743,7 +1743,7 @@ final class <#A: com.ditchoom.http/ReceivedHead> com.ditchoom.http/AnsweredBy : 
 }
 
 final class <#A: com.ditchoom.http/ReceivedHead> com.ditchoom.http/HttpCall : com.ditchoom.sansio/Op { // com.ditchoom.http/HttpCall|null[0]
-    constructor <init>(kotlin/String, com.ditchoom.http/RequestHead, com.ditchoom.http/MessageContent, com.ditchoom.sansio/Reply<kotlin/Any>, kotlin/Function3<com.ditchoom.http/RequestHead, com.ditchoom.http/MessageContent, com.ditchoom.http/ResponseEvents<#A>, kotlin/Any>) // com.ditchoom.http/HttpCall.<init>|<init>(kotlin.String;com.ditchoom.http.RequestHead;com.ditchoom.http.MessageContent;com.ditchoom.sansio.Reply<kotlin.Any>;kotlin.Function3<com.ditchoom.http.RequestHead,com.ditchoom.http.MessageContent,com.ditchoom.http.ResponseEvents<1:0>,kotlin.Any>){}[0]
+    constructor <init>(kotlin/String, com.ditchoom.http/RequestHead, com.ditchoom.http/MessageContent, com.ditchoom.sansio/Reply<kotlin/Any>, kotlin/Function3<com.ditchoom.http/RequestHead, com.ditchoom.http/MessageContent, com.ditchoom.http/ResponseEvents<#A>, kotlin/Any>, com.ditchoom.http/FieldHiding = ...) // com.ditchoom.http/HttpCall.<init>|<init>(kotlin.String;com.ditchoom.http.RequestHead;com.ditchoom.http.MessageContent;com.ditchoom.sansio.Reply<kotlin.Any>;kotlin.Function3<com.ditchoom.http.RequestHead,com.ditchoom.http.MessageContent,com.ditchoom.http.ResponseEvents<1:0>,kotlin.Any>;com.ditchoom.http.FieldHiding){}[0]
 
     final fun ended(com.ditchoom.outcome/Failure) // com.ditchoom.http/HttpCall.ended|ended(com.ditchoom.outcome.Failure){}[0]
     final fun run(com.ditchoom.sansio/Nanos) // com.ditchoom.http/HttpCall.run|run(com.ditchoom.sansio.Nanos){}[0]
@@ -1847,6 +1847,15 @@ final class com.ditchoom.http/FieldNotAllowed : com.ditchoom.http/HttpRejected {
         final fun <get-name>(): com.ditchoom.sansio/FieldName // com.ditchoom.http/FieldNotAllowed.name.<get-name>|<get-name>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.http/FieldNotAllowed.toString|toString(){}[0]
+}
+
+final class com.ditchoom.http/FieldNotHideable : kotlin/IllegalArgumentException { // com.ditchoom.http/FieldNotHideable|null[0]
+    constructor <init>(com.ditchoom.sansio/FieldName) // com.ditchoom.http/FieldNotHideable.<init>|<init>(com.ditchoom.sansio.FieldName){}[0]
+
+    final val name // com.ditchoom.http/FieldNotHideable.name|{}name[0]
+        final fun <get-name>(): com.ditchoom.sansio/FieldName // com.ditchoom.http/FieldNotHideable.name.<get-name>|<get-name>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http/FieldNotHideable.toString|toString(){}[0]
 }
 
 final class com.ditchoom.http/HeadLimits { // com.ditchoom.http/HeadLimits|null[0]
@@ -1977,7 +1986,7 @@ final class com.ditchoom.http/NotProcessed : com.ditchoom.http/HttpUnavailable {
 }
 
 final class com.ditchoom.http/RecordedContent : com.ditchoom.http/MessageContent { // com.ditchoom.http/RecordedContent|null[0]
-    constructor <init>(com.ditchoom.sansio/Session, com.ditchoom.http/MessageContent) // com.ditchoom.http/RecordedContent.<init>|<init>(com.ditchoom.sansio.Session;com.ditchoom.http.MessageContent){}[0]
+    constructor <init>(com.ditchoom.sansio/Session, com.ditchoom.http/MessageContent, com.ditchoom.http/FieldHiding = ...) // com.ditchoom.http/RecordedContent.<init>|<init>(com.ditchoom.sansio.Session;com.ditchoom.http.MessageContent;com.ditchoom.http.FieldHiding){}[0]
 
     final fun gone(com.ditchoom.outcome/End) // com.ditchoom.http/RecordedContent.gone|gone(com.ditchoom.outcome.End){}[0]
     final fun placed(com.ditchoom.sansio/Seq) // com.ditchoom.http/RecordedContent.placed|placed(com.ditchoom.sansio.Seq){}[0]
@@ -2127,6 +2136,16 @@ final class com.ditchoom.http/ResponseTooLarge : com.ditchoom.http/ContentUnread
     final fun toString(): kotlin/String // com.ditchoom.http/ResponseTooLarge.toString|toString(){}[0]
 }
 
+final class com.ditchoom.http/SecretFields { // com.ditchoom.http/SecretFields|null[0]
+    final fun toString(): kotlin/String // com.ditchoom.http/SecretFields.toString|toString(){}[0]
+    final fun with(com.ditchoom.sansio/FieldName): com.ditchoom.http/SecretFields // com.ditchoom.http/SecretFields.with|with(com.ditchoom.sansio.FieldName){}[0]
+
+    final object Companion { // com.ditchoom.http/SecretFields.Companion|null[0]
+        final val Default // com.ditchoom.http/SecretFields.Companion.Default|{}Default[0]
+            final fun <get-Default>(): com.ditchoom.http/SecretFields // com.ditchoom.http/SecretFields.Companion.Default.<get-Default>|<get-Default>(){}[0]
+    }
+}
+
 final class com.ditchoom.http/StatusNotAllowedHere : com.ditchoom.http/HttpRejected { // com.ditchoom.http/StatusNotAllowedHere|null[0]
     constructor <init>(com.ditchoom.http/Status) // com.ditchoom.http/StatusNotAllowedHere.<init>|<init>(com.ditchoom.http.Status){}[0]
 
@@ -2177,7 +2196,7 @@ final class com.ditchoom.http/Unsupported : com.ditchoom.http/HttpRejected { // 
 }
 
 final class com.ditchoom.http/UploadTap : com.ditchoom.http/ContentOutlet { // com.ditchoom.http/UploadTap|null[0]
-    constructor <init>(com.ditchoom.sansio/Session) // com.ditchoom.http/UploadTap.<init>|<init>(com.ditchoom.sansio.Session){}[0]
+    constructor <init>(com.ditchoom.sansio/Session, com.ditchoom.http/FieldHiding = ...) // com.ditchoom.http/UploadTap.<init>|<init>(com.ditchoom.sansio.Session;com.ditchoom.http.FieldHiding){}[0]
 
     final fun finish(com.ditchoom.sansio/Fields): com.ditchoom.sansio/Put // com.ditchoom.http/UploadTap.finish|finish(com.ditchoom.sansio.Fields){}[0]
     final fun over(com.ditchoom.http/ContentOutlet, com.ditchoom.sansio/Seq): com.ditchoom.http/ContentOutlet // com.ditchoom.http/UploadTap.over|over(com.ditchoom.http.ContentOutlet;com.ditchoom.sansio.Seq){}[0]
@@ -2641,6 +2660,28 @@ sealed class com.ditchoom.http/ContentLengthMismatch : kotlin/IllegalStateExcept
     }
 }
 
+sealed class com.ditchoom.http/FieldHiding { // com.ditchoom.http/FieldHiding|null[0]
+    final class Compressed : com.ditchoom.http/FieldHiding.On { // com.ditchoom.http/FieldHiding.Compressed|null[0]
+        constructor <init>(com.ditchoom.http/SecretFields, com.ditchoom.buffer/BufferFactory) // com.ditchoom.http/FieldHiding.Compressed.<init>|<init>(com.ditchoom.http.SecretFields;com.ditchoom.buffer.BufferFactory){}[0]
+
+        final fun shown(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/String // com.ditchoom.http/FieldHiding.Compressed.shown|shown(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+    }
+
+    final class Plain : com.ditchoom.http/FieldHiding.On { // com.ditchoom.http/FieldHiding.Plain|null[0]
+        constructor <init>(com.ditchoom.http/SecretFields, com.ditchoom.buffer/BufferFactory) // com.ditchoom.http/FieldHiding.Plain.<init>|<init>(com.ditchoom.http.SecretFields;com.ditchoom.buffer.BufferFactory){}[0]
+
+        final fun shown(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/String // com.ditchoom.http/FieldHiding.Plain.shown|shown(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+    }
+
+    sealed class On : com.ditchoom.http/FieldHiding { // com.ditchoom.http/FieldHiding.On|null[0]
+        abstract fun shown(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/String // com.ditchoom.http/FieldHiding.On.shown|shown(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+        final fun hides(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Boolean // com.ditchoom.http/FieldHiding.On.hides|hides(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+        final fun hides(kotlin/String): kotlin/Boolean // com.ditchoom.http/FieldHiding.On.hides|hides(kotlin.String){}[0]
+    }
+
+    final object Off : com.ditchoom.http/FieldHiding // com.ditchoom.http/FieldHiding.Off|null[0]
+}
+
 sealed class com.ditchoom.http/HttpWatch { // com.ditchoom.http/HttpWatch|null[0]
     final class On : com.ditchoom.http/HttpWatch { // com.ditchoom.http/HttpWatch.On|null[0]
         final val at // com.ditchoom.http/HttpWatch.On.at|{}at[0]
@@ -2910,7 +2951,7 @@ final object com.ditchoom.http/FieldRules { // com.ditchoom.http/FieldRules|null
 }
 
 final object com.ditchoom.http/HttpCalls { // com.ditchoom.http/HttpCalls|null[0]
-    final fun describe(com.ditchoom.sansio/CallBuilder, kotlin/String, com.ditchoom.http/RequestHead, kotlin/Boolean = ...) // com.ditchoom.http/HttpCalls.describe|describe(com.ditchoom.sansio.CallBuilder;kotlin.String;com.ditchoom.http.RequestHead;kotlin.Boolean){}[0]
+    final fun describe(com.ditchoom.sansio/CallBuilder, kotlin/String, com.ditchoom.http/RequestHead, kotlin/Boolean = ..., com.ditchoom.http/FieldHiding = ...) // com.ditchoom.http/HttpCalls.describe|describe(com.ditchoom.sansio.CallBuilder;kotlin.String;com.ditchoom.http.RequestHead;kotlin.Boolean;com.ditchoom.http.FieldHiding){}[0]
     final fun read(com.ditchoom.sansio/CallParts, com.ditchoom.buffer/BufferFactory): com.ditchoom.http/RecordedRequest // com.ditchoom.http/HttpCalls.read|read(com.ditchoom.sansio.CallParts;com.ditchoom.buffer.BufferFactory){}[0]
 }
 
@@ -2948,6 +2989,12 @@ final object com.ditchoom.http/Huffman { // com.ditchoom.http/Huffman|null[0]
     final fun encodedLength(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Int // com.ditchoom.http/Huffman.encodedLength|encodedLength(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
     final fun encodedLength(kotlin/CharSequence): kotlin/Int // com.ditchoom.http/Huffman.encodedLength|encodedLength(kotlin.CharSequence){}[0]
     final fun pad(kotlin/Long, kotlin/Int, com.ditchoom.buffer/WriteBuffer) // com.ditchoom.http/Huffman.pad|pad(kotlin.Long;kotlin.Int;com.ditchoom.buffer.WriteBuffer){}[0]
+}
+
+final object com.ditchoom.http/HuffmanStandIn { // com.ditchoom.http/HuffmanStandIn|null[0]
+    final fun of(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, kotlin/Int): kotlin/String // com.ditchoom.http/HuffmanStandIn.of|of(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
+    final fun received(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, kotlin/Int): kotlin/String // com.ditchoom.http/HuffmanStandIn.received|received(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
+    final fun receivedPlain(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/String // com.ditchoom.http/HuffmanStandIn.receivedPlain|receivedPlain(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
 }
 
 final object com.ditchoom.http/PrefixedInteger { // com.ditchoom.http/PrefixedInteger|null[0]

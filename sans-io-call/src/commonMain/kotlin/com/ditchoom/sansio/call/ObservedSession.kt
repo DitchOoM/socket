@@ -9,6 +9,7 @@ import com.ditchoom.sansio.ObserverLane
 import com.ditchoom.sansio.PeerPolicy
 import com.ditchoom.sansio.PeerRules
 import com.ditchoom.sansio.Reconnect
+import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Violation
 import com.ditchoom.sansio.Where
@@ -71,3 +72,15 @@ public fun Session(
     states: SessionStates,
     observer: Observer = Observer.None,
 ): Session = Session(machines, limits, reconnect, observer, DefaultDrains, states)
+
+/** As the other, keeping its inputs in [replaying] from this moment ([Replaying]): the calls made before it runs are kept too. */
+@ExperimentalSansIoApi
+@Suppress("ktlint:standard:function-naming")
+public fun Session(
+    machines: MachineFactory,
+    limits: Limits,
+    reconnect: Reconnect,
+    states: SessionStates,
+    observer: Observer,
+    replaying: Replaying,
+): Session = Session(machines, limits, reconnect, observer, DefaultDrains, states, replaying)
