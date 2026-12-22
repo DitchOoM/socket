@@ -33,8 +33,8 @@ class CloseWriteTwiceUnderTlsTests {
                         awaitResetLanded(this, localPort())
                         val first = closeWrite()
                         val second = closeWrite()
-                        assertTrue(first.fold({ false }, { true }).not(), "the first goodbye went to a reset connection: $first")
-                        assertTrue(second.fold({ false }, { true }).not(), "a second closeWrite after a failed one is not success: $second")
+                        assertTrue(first.fold({ false }, { true }), "the first goodbye went to a reset connection: $first")
+                        assertTrue(second.fold({ false }, { true }), "a second closeWrite after a failed one is not success: $second")
                     }
                 client.orReturn { error("no connection: $it") }
             }

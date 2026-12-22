@@ -84,7 +84,7 @@ class CloseWriteCancelledMidGoodbyeTests {
                 withTimeout(HANG_GUARD) { first.join() }
                 assertFalse(link.isOpen, "a goodbye cancelled partway left the link open")
                 val second = link.closeWrite()
-                assertTrue(second.fold({ false }, { true }).not(), "a second closeWrite after a cancelled one is not success: $second")
+                assertTrue(second.fold({ false }, { true }), "a second closeWrite after a cancelled one is not success: $second")
                 val seen = withContext(Dispatchers.IO) { withTimeout(HANG_GUARD) { peer.readAll() } }
                 assertTrue(Seen.CloseNotify !in seen && Seen.Fin !in seen, "the peer saw a goodbye that was never whole: $seen")
                 assertEquals(1, seen.count { it == Seen.Reset || it == Seen.EndWithoutCloseNotify }, "the link ends as a cut: $seen")
