@@ -43,4 +43,33 @@ class LeakRegistryForgetsTests {
             runBlocking { LeakRegistry.settle(other, Duration.ZERO) }
         }
     }
+
+    @Test
+    fun aThousandCleanTestsLeaveNothingInTheRegistry() {
+        val running = LeakRegistry.scope
+        val before = LeakRegistry.kept
+        val sizes =
+            (1..CLEAN_TESTS).map { n ->
+                val scope = "LeakRegistryForgetsTests/clean-$n"
+                try {
+                    LeakRegistry.scope = scope
+                    LeakRegistry
+                        .open("tcp", BufferFactory.Default)
+                        .factory
+                        .allocate(16.bytes)
+                        .freeNativeMemory()
+                } finally {
+                    LeakRegistry.scope = running
+                }
+                val settled = runBlocking { LeakRegistry.settle(scope, Duration.ZERO) }
+                assertEquals(1, settled.checked, "factories checked for $scope")
+                assertEquals(0, settled.stillOut, "runs out after $scope")
+                LeakRegistry.kept
+            }
+        assertEquals(setOf(before), sizes.toSet(), "factories the registry keeps after each clean test")
+    }
+
+    private companion object {
+        const val CLEAN_TESTS = 1_000
+    }
 }
