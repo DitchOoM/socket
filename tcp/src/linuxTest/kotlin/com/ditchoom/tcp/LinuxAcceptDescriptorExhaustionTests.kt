@@ -8,11 +8,11 @@ import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.testkit.atDescriptorLimit
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
+import com.ditchoom.testkit.atDescriptorLimit
 import com.ditchoom.transport.AcceptFailed
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotAccepted
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
