@@ -32,11 +32,17 @@ internal fun H2Client.writeStreams(out: Outlet) {
             if (slot.id != 0 && slot.send == Send.Head && slot.reset == Owed.No && (next === NoSlot || slot.id < next.id)) next = slot
         }
         if (next === NoSlot || !writeRequestHead(out, next)) break
+        // A head that did not fit whole is still being written: no other frame may come before its block ends (§6.10).
+        if (link.headOpen == Owed.Yes) {
+            this.out = NoOutlet
+            return
+        }
     }
     val n = slots.size
     val first = turn
     turn = (turn + 1) % n
     for (k in 0 until n) {
+        if (link.headOpen == Owed.Yes) break // trailers of the stream before are being written
         val slot = slots[(first + k) % n]
         if (slot.id == 0 || slot.reset == Owed.Yes) continue
         if (slot.send == Send.Content) {
@@ -55,6 +61,7 @@ internal fun H2Client.writeReset(
     out: Outlet,
     slot: Slot,
 ): Boolean {
+    if (link.headOpen == Owed.Yes) return false // a header block half written takes no frame between its own (§6.10)
     val w = out.buffer()
     if (w.remaining() < FRAME_HEADER + 4) return false
     frameHeader(w, 4, RST_STREAM, 0, slot.id)
@@ -69,6 +76,9 @@ internal fun H2Client.writeReset(
 internal fun H2Client.writeContent(slot: Slot) {
     try {
         slot.content.writeTo(contentOutlet)
+    } catch (e: HeadTooLarge) {
+        resetStream(slot, H2Code.InternalError, e.end)
+        writeReset(out, slot) // else the next flush sends it
     } catch (e: Exception) {
         resetStream(slot, H2Code.InternalError, End.Threw(e))
         writeReset(out, slot) // else the next flush sends it
@@ -82,11 +92,24 @@ internal fun H2Client.writeRequestHead(
     val request = slot.request
     val extended = slot.extended
     val endStream = slot.content === MessageContent.None
-    if (!link.fitsBlock(out, if (extended === NoExtended) requestBound(request) else extendedBound(extended))) return false
+    val bound = if (extended === NoExtended) requestBound(request) else extendedBound(extended)
+    val list = if (extended === NoExtended) requestList(request) else extendedList(extended)
+    when (val fit = link.headFit(bound, list)) {
+        is HeadFit.Over -> {
+            // This request alone ends: nothing was written for it, and no id is owed.
+            slot.send = Send.Done
+            endExchange(slot, fit.end)
+            release(slot)
+            return true
+        }
+        HeadFit.Fits -> Unit
+    }
+    // The block is encoded once, and the encoder's table follows it: it is written whole, over as many flushes as it takes.
+    if (out.buffer().remaining() < FRAME_HEADER + 1) return false
     link.encoder.begin()
     if (extended === NoExtended) heads.encodeRequest(request) else heads.encodeExtended(extended)
     link.encoder.end()
-    link.writeBlock(out, slot.id, if (endStream) END_STREAM else 0)
+    link.startHead(out, slot.id, if (endStream) END_STREAM else 0)
     slot.send = if (endStream) Send.Done else Send.Content
     return true
 }

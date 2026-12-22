@@ -297,6 +297,7 @@ public class H2Client(
      * with `End.WeReset(H2Code.Cancel)`. The connection and the other streams go on. (A body that throws is another end: RST_STREAM(INTERNAL_ERROR).)
      */
     public fun cancel(stream: H2Stream) {
+        if (stream.id == 0) return // the connection is no stream, and a free place has the id 0
         val slot = find(stream.id)
         if (slot === NoSlot || slot.reset == Owed.Yes) return
         if (slot.send == Send.Head) {
@@ -318,6 +319,7 @@ public class H2Client(
         stream: H2Stream,
         code: H2Code,
     ) {
+        if (stream.id == 0) return // the connection is no stream, and a free place has the id 0
         val slot = find(stream.id)
         if (slot === NoSlot || slot.reset == Owed.Yes) return
         if (slot.send == Send.Head) {
@@ -469,7 +471,7 @@ public class H2Client(
                 if (!writeReset(out, slot)) return false
                 continue
             }
-            if (slot.receive == Receive.Body && slot.consumed >= settings.streamWindow.inWholeBytes / 2) {
+            if (slot.receive == Receive.Body && slot.consumed > 0 && slot.consumed >= settings.streamWindow.inWholeBytes / 2) {
                 val w = out.buffer()
                 if (w.remaining() < FRAME_HEADER + 4) return false
                 frameHeader(w, 4, WINDOW_UPDATE, 0, slot.id)

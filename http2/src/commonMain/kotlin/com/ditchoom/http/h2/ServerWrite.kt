@@ -34,11 +34,14 @@ internal fun H2Server.writeStreams(out: Outlet) {
     turn = (turn + 1) % n
     link.stallDue = Long.MAX_VALUE
     for (k in 0 until n) {
+        if (link.headOpen == Owed.Yes) break // a header block half written takes no frame between its own (§6.10)
         val slot = slots[(first + k) % n]
         if (slot.id == 0 || slot.reset == Owed.Yes || slot.retired == Owed.Yes) continue
         if (slot.interimOwed == Owed.Yes && !writeInterim(out, slot)) continue
+        if (link.headOpen == Owed.Yes) break
         if (slot.answered == Owed.Yes) {
             if (slot.send == Send.Head && !writeResponseHead(out, slot)) continue
+            if (link.headOpen == Owed.Yes) break
             if (slot.send == Send.Content) {
                 writing = slot
                 if (slot.hasPending == Owed.No || link.drainPending(out, slot)) writeContent(slot)
@@ -89,6 +92,7 @@ internal fun H2Server.writeReset(
     out: Outlet,
     slot: ServerSlot,
 ): Boolean {
+    if (link.headOpen == Owed.Yes) return false // a header block half written takes no frame between its own (§6.10)
     val w = out.buffer()
     if (w.remaining() < FRAME_HEADER + 4) return false
     frameHeader(w, 4, RST_STREAM, 0, slot.id)
@@ -119,7 +123,7 @@ internal fun H2Server.writeStreamControl(out: Outlet): Boolean {
             if (!writeReset(out, slot)) return false
             continue
         }
-        if (slot.receive == Receive.Body && slot.consumed >= settings.protocol.streamWindow.inWholeBytes / 2) {
+        if (slot.receive == Receive.Body && slot.consumed > 0 && slot.consumed >= settings.protocol.streamWindow.inWholeBytes / 2) {
             val w = out.buffer()
             if (w.remaining() < FRAME_HEADER + 4) return false
             frameHeader(w, 4, WINDOW_UPDATE, 0, slot.id)
@@ -159,6 +163,9 @@ internal fun H2Server.writeTooLarge(
 internal fun H2Server.writeContent(slot: ServerSlot) {
     try {
         slot.content.writeTo(contentOutlet)
+    } catch (e: HeadTooLarge) {
+        resetStream(slot, H2Code.InternalError, e.end)
+        writeReset(out, slot) // else the next flush sends it
     } catch (e: Exception) {
         resetStream(slot, H2Code.InternalError, End.Threw(e))
         writeReset(out, slot) // else the next flush sends it
@@ -169,11 +176,19 @@ internal fun H2Server.writeInterim(
     out: Outlet,
     slot: ServerSlot,
 ): Boolean {
-    if (!link.fitsBlock(out, responseBound(slot.interim))) return false
+    when (val fit = link.headFit(responseBound(slot.interim), responseList(slot.interim))) {
+        is HeadFit.Over -> {
+            resetStream(slot, H2Code.InternalError, fit.end)
+            writeReset(out, slot) // else the next flush sends it
+            return false
+        }
+        HeadFit.Fits -> Unit
+    }
+    if (out.buffer().remaining() < FRAME_HEADER + 1) return false
     link.encoder.begin()
     heads.encodeResponse(slot.interim)
     link.encoder.end()
-    link.writeBlock(out, slot.id, 0)
+    link.startHead(out, slot.id, 0)
     slot.interimOwed = Owed.No
     return true
 }
@@ -184,11 +199,19 @@ internal fun H2Server.writeResponseHead(
 ): Boolean {
     val head = slot.head
     val endStream = slot.content === MessageContent.None
-    if (!link.fitsBlock(out, responseBound(head))) return false
+    when (val fit = link.headFit(responseBound(head), responseList(head))) {
+        is HeadFit.Over -> {
+            resetStream(slot, H2Code.InternalError, fit.end)
+            writeReset(out, slot) // else the next flush sends it
+            return false
+        }
+        HeadFit.Fits -> Unit
+    }
+    if (out.buffer().remaining() < FRAME_HEADER + 1) return false
     link.encoder.begin()
     heads.encodeResponse(head)
     link.encoder.end()
-    link.writeBlock(out, slot.id, if (endStream) END_STREAM else 0)
+    link.startHead(out, slot.id, if (endStream) END_STREAM else 0)
     slot.send = if (endStream) Send.Done else Send.Content
     watch.tell(Http2, Level.Info) { link -> H2StreamAnswered(Where.Stream(link, slot.id.toLong()), head.status.code) }
     return true

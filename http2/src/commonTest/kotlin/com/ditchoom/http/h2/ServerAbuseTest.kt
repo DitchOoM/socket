@@ -148,15 +148,17 @@ class ServerAbuseTest {
     }
 
     @Test
-    fun refusalsPilingInOneTurnEndTheConnectionAtTheOwedBound() {
+    fun refusalsPilingInOneTurnAreWrittenOutAsReadingIsHeldAtTheOwedBound() {
+        // What was a connection error is now back-pressure (as PING and SETTINGS are): the peer that is read and answered is not an attacker,
+        // and the one that is not answered is not read. The rapid-reset bucket (resets, unlimited here) is what counts the attack.
         val rig = ServerRig(settings = limits { it.withResets(H2Rate.Unlimited) }, handlers = Handlers.Run, watch = watched())
         rig.frames()
         rig.feed(repeated(10_000) { get(2 * it + 1, flags = 0) + rst(2 * it + 1) })
-        assertGoAway(rig, rig.frames(), H2Code.EnhanceYourCalm)
+        val frames = rig.frames()
+        assertEquals(-1L, rig.goAwayCode(frames), "refusing for want of room is not the peer's abuse")
         assertEquals(100, rig.log.started())
         assertEquals(0, rig.server.active)
-        val fact = floods().single { it.row == H2Flood.ResetsOwed }
-        assertEquals(H2Server.OWED_RESETS.toLong(), fact.limit)
+        assertTrue(floods().all { it.row == H2Flood.ResetsOwed }, "the one fact told is the hold: ${floods()}")
         assertTrue(rig.server.owedCount <= H2Server.OWED_RESETS)
     }
 

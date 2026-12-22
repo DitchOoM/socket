@@ -84,6 +84,12 @@ internal interface H2Streams {
     /** Every stream ends with [end]. */
     fun endAll(end: End)
 
+    /**
+     * The RST_STREAMs this side owes for requests it refused or answered with 431, at most: the link holds reading at a HEADERS frame
+     * while that many wait, as it does for the PINGs and SETTINGS owed, so a burst of refusals in one read is written out, not fatal.
+     */
+    fun owedRefusals(): Int = 0
+
     /** The highest stream id this side accepted: a GOAWAY's last-stream-id (0 when it opened every stream itself). */
     fun lastStreamId(): Int
 }

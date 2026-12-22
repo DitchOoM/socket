@@ -257,7 +257,7 @@ internal class DynamicTable(
     }
 
     fun resize(newMax: Int) {
-        maxSize = newMax
+        maxSize = minOf(newMax, capacity) // the store and the rings are sized for [capacity]: never past it
         while (size > maxSize) evict()
     }
 
