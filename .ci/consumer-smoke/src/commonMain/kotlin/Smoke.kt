@@ -29,7 +29,7 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.scope.connectionScope
+import com.ditchoom.transport.connectionScope
 import kotlin.time.Duration.Companion.seconds
 
 /**
