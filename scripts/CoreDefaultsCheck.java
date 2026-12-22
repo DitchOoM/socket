@@ -3726,6 +3726,26 @@ public class CoreDefaultsCheck {
                 System.err.println("SELFTEST: a folder named only by a build file was not reported");
                 failures++;
             }
+            // The burn-down list holds old hits of a newly scoped folder, but a new hit there still fails.
+            String listed = "udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/Listed.kt";
+            plant(root, listed, "package com.ditchoom.udp\nval a: Int? = null\n");
+            String text = Files.readString(root.resolve(listed)) + "val b: Int? = null\n";
+            List<Finding> hits = new ArrayList<>();
+            for (Path file : mainSources(root, "udp")) {
+                String rel = root.relativize(file).toString().replace('\\', '/');
+                if (rel.equals(listed)) hits.addAll(ruleStrict(rel, text));
+            }
+            Map<String, Allowed> held = new LinkedHashMap<>();
+            held.put(listed + "|Z:nullable", new Allowed(listed, "Z:nullable", 1, "burn-down"));
+            List<Finding> left = allowListed(root, Set.of("Z:nullable"), hits, new ArrayList<>(), held, new int[1]);
+            if (left.size() != 1 || !left.get(0).text().contains("over the allow-listed 1")) {
+                System.err.println("SELFTEST: a new nullable in a listed appleNativeImpl file passed (hits " + hits.size() + "): " + left);
+                failures++;
+            }
+            if (allowListed(root, Set.of("Z:nullable"), hits.subList(0, 1), new ArrayList<>(), held, new int[1]).size() != 0) {
+                System.err.println("SELFTEST: a listed hit in appleNativeImpl failed");
+                failures++;
+            }
             plant(root, "build-logic/conventions/src/main/kotlin/com/ditchoom/conventions/SplitPackages.kt", "private val NOT_MAIN = setOf(\"image\")\n");
             List<Finding> registry = sourceSetFindings(root, true);
             if (registry.stream().noneMatch(f -> f.text().contains("disagree on handwrittenCodec"))
