@@ -178,13 +178,30 @@ internal class Http3Lane(
      */
     fun watching(): Http3Lane {
         scope.launch { connection.goAway.collect { changes.update { it + 1 } } }
-        scope.launch {
-            val why = connection.awaitEnd().asFailure()
-            finished.store(ConnectionStanding.Ended(why))
-            over.complete(why)
-            changes.update { it + 1 }
-        }
+        scope.launch { noteEnd() }
         return this
+    }
+
+    // The connection's end, once, as the pool's reads see it.
+    private suspend fun noteEnd() {
+        val why = connection.awaitEnd().asFailure()
+        finished.store(ConnectionStanding.Ended(why))
+        over.complete(why)
+        changes.update { it + 1 }
+    }
+
+    // A close the lane asks for runs although its scope was cancelled first (an app that cancels and then shuts down): it starts regardless,
+    // and the end is noted here too, since the watch that notes it lives in that scope.
+    private fun closing(how: Shutdown) {
+        scope.launch(start = CoroutineStart.ATOMIC) {
+            withContext(NonCancellable) {
+                try {
+                    connection.close(how)
+                } finally {
+                    noteEnd()
+                }
+            }
+        }
     }
 
     override val standing: ConnectionStanding
@@ -244,12 +261,12 @@ internal class Http3Lane(
     }
 
     override suspend fun drain() {
-        scope.launch { connection.close(Shutdown.Graceful()) }
+        closing(Shutdown.Graceful())
         awaitEnd()
     }
 
     override fun abort() {
-        scope.launch { connection.close(Shutdown.Immediate) }
+        closing(Shutdown.Immediate)
     }
 
     override suspend fun awaitEnd(): Failure {
