@@ -284,8 +284,8 @@ internal class DriverLane(
             ): Put {
                 if (ours != Ours.Open) throw WroteAfterFinished()
                 val size = body.size.inWholeBytes
-                val buffer = fill.buffer
-                if (size <= buffer.remaining()) {
+                if (size <= fill.room()) {
+                    val buffer = fill.buffer
                     body.forEachRun { buffer.write(it) }
                     body.close()
                 } else {
@@ -702,6 +702,9 @@ internal class DriverLane(
         fun position(): Int = held?.position() ?: 0
 
         fun pending(): Boolean = position() > cutAt
+
+        /** How many bytes fit: all of it while nothing is taken yet, so asking takes nothing. */
+        fun room(): Int = held?.remaining() ?: size
 
         /** Adds the bytes written since the last cut to [batch] as one segment. */
         fun cutInto(batch: MutableList<ReadBuffer>) {
