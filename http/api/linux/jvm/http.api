@@ -46,7 +46,7 @@ public final class com/ditchoom/http/client/Exchange : com/ditchoom/sansio/call/
 	public final fun readEach-ogkYw7w (Lcom/ditchoom/http/client/PieceDelivery;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun readEach-ogkYw7w (Lkotlinx/coroutines/flow/FlowCollector;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun readResult (Lcom/ditchoom/http/client/BodyDecoder;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun readResultOr (Lcom/ditchoom/http/client/BodyDecoder;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun readResultOr (Lcom/ditchoom/http/client/BodyDecoder;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun repeat-Qnvnw9c (Lcom/ditchoom/outcome/Failure;)I
 	public final fun requestLeft ()Z
 	public fun run (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -100,7 +100,7 @@ public final class com/ditchoom/http/client/HttpKt {
 }
 
 public final class com/ditchoom/http/client/HttpResultsKt {
-	public static final fun httpResultOf-hzEg9gc (Ljava/lang/Object;IZLkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public static final fun httpResultOf-hzEg9gc (Ljava/lang/Object;IZLjava/util/Map;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/http/client/HttpSettings {

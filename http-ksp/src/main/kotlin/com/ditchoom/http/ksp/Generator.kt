@@ -90,6 +90,7 @@ internal object Generator {
                 ).addProperty(PropertySpec.builder("http", Http, KModifier.PRIVATE).initializer("http").build())
 
         val declared = LinkedHashMap<String, Pair<String, ReturnShape.ResultOr>>()
+
         fun declaredMap(shape: ReturnShape.ResultOr): String {
             val key = shape.error.toTypeName().toString()
             return declared.getOrPut(key) { "declared${declared.size}" to shape }.first

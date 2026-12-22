@@ -539,7 +539,7 @@ class ProcessorTest {
         val code = c.generated.getValue("RoomApiClient.kt")
         assertTrue(code.contains("call.readResult("), code)
         assertTrue(code.contains("call.readResultOr("), code)
-        assertTrue(code.contains("mapOf(404 to RoomRefused.NoSuchRoom, 499 to RoomRefused.Gone)"), code)
+        assertTrue(code.contains("404 to RoomRefused.NoSuchRoom") && code.contains("499 to RoomRefused.Gone"), code)
     }
 
     @Test

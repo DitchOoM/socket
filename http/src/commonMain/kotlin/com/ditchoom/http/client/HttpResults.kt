@@ -41,12 +41,6 @@ private fun byStatus(
     hint: RetryHint,
     declared: Map<Int, Any>,
 ): Any {
-    val own = declared?.invoke(status)
-    return if (own !=
-        null
-    ) {
-        HttpResultOr.Refused(status, own)
-    } else {
-        HttpResult.of(status, retryAfter = hint) { error("an error status has no value") }
-    }
+    val own = declared[status.code]
+    return if (own == null) HttpResult.of(status, retryAfter = hint) { Unit } else HttpResultOr.Refused(status, own)
 }
