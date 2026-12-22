@@ -23,6 +23,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.Callable
+import org.gradle.process.CommandLineArgumentProvider
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -306,47 +307,61 @@ allprojects {
 val replayFile = providers.gradleProperty("file")
 val keptReplaySources = rootProject.layout.projectDirectory.dir("test-shared/replay-kept/kotlin")
 
-allprojects {
-    pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
-        val hasPlayer = file("src/jvmTest").walkTopDown().any { it.name == "KeptReplayTests.kt" }
-        if (!hasPlayer) return@withPlugin
-        // The Kotlin plugin's types are not visible to a script plugin: its source sets are reached through their getters.
-        val kotlinExtension = extensions.getByName("kotlin")
-        val sourceSets = kotlinExtension.javaClass.getMethod("getSourceSets").invoke(kotlinExtension) as NamedDomainObjectContainer<*>
-        sourceSets.matching { (it as Named).name == "jvmTest" }.configureEach {
-            val kotlinDirectories = javaClass.getMethod("getKotlin").invoke(this) as SourceDirectorySet
-            kotlinDirectories.srcDir(keptReplaySources)
-        }
-        afterEvaluate {
-            val jvmTestTask = tasks.findByName("jvmTest") as? org.gradle.api.tasks.testing.Test ?: return@afterEvaluate
-            val marker = layout.buildDirectory.file("replay-kept/played.txt").get().asFile
-            tasks.register<org.gradle.api.tasks.testing.Test>("replayKeptRecording") {
-                description = "Plays the recording given with -Pfile=<path> if this module plays its protocol (see gradle/failure-evidence.gradle.kts)"
-                group = "verification"
-                testClassesDirs = jvmTestTask.testClassesDirs
-                classpath = files(Callable { jvmTestTask.classpath })
-                javaLauncher.set(jvmTestTask.javaLauncher)
-                useJUnitPlatform()
-                filter {
-                    includeTestsMatching("*KeptReplayTests")
-                    isFailOnNoMatchingTests = false
-                }
-                outputs.upToDateWhen { false }
-                testLogging {
-                    showStandardStreams = true
-                    events("failed")
-                    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
-                }
-                doFirst {
-                    val given = replayFile.orNull ?: throw GradleException("replayRecording needs the recording: ./gradlew replayRecording -Pfile=<path>")
-                    val path = rootDir.resolve(given).takeIf { it.isFile } ?: File(given).takeIf { it.isFile }
-                        ?: throw GradleException("no recording at $given (a path from the repository root, or absolute)")
-                    marker.delete()
-                    systemProperty("core.replay.file", path.absolutePath)
-                    systemProperty("core.replay.marker", marker.absolutePath)
-                }
+fun Project.registerReplayTask() {
+    afterEvaluate {
+        val jvmTestTask = tasks.findByName("jvmTest") as? org.gradle.api.tasks.testing.Test ?: return@afterEvaluate
+        val marker = layout.buildDirectory.file("replay-kept/played.txt").get().asFile
+        tasks.register<org.gradle.api.tasks.testing.Test>("replayKeptRecording") {
+            description = "Plays the recording given with -Pfile=<path> if this module plays its protocol (see gradle/failure-evidence.gradle.kts)"
+            group = "verification"
+            testClassesDirs = jvmTestTask.testClassesDirs
+            classpath = files(Callable { jvmTestTask.classpath })
+            javaLauncher.set(jvmTestTask.javaLauncher)
+            // The module's own settings for its JVM tests (native libraries, backend, flags), as jvmTest has them when this task runs.
+            jvmArgumentProviders.add(
+                CommandLineArgumentProvider {
+                    jvmTestTask.jvmArgs.orEmpty() + jvmTestTask.systemProperties.filterKeys { !it.startsWith("core.flight.") }.map { (k, v) -> "-D$k=$v" }
+                },
+            )
+            doFirst { environment(jvmTestTask.environment) }
+            useJUnitPlatform()
+            filter {
+                includeTestsMatching("*KeptReplayTests")
+                isFailOnNoMatchingTests = false
+            }
+            outputs.upToDateWhen { false }
+            testLogging {
+                showStandardStreams = true
+                events("failed")
+                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            }
+            doFirst {
+                val given = replayFile.orNull ?: throw GradleException("replayRecording needs the recording: ./gradlew replayRecording -Pfile=<path>")
+                val path = rootDir.resolve(given).takeIf { it.isFile } ?: File(given).takeIf { it.isFile }
+                    ?: throw GradleException("no recording at $given (a path from the repository root, or absolute)")
+                marker.delete()
+                systemProperty("core.replay.file", path.absolutePath)
+                systemProperty("core.replay.marker", marker.absolutePath)
             }
         }
+    }
+}
+
+allprojects {
+    pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+        val players = file("src/jvmTest").walkTopDown().filter { it.name == "KeptReplayTests.kt" }.toList()
+        if (players.isEmpty()) return@withPlugin
+        // Only a module whose player calls KeptReplay.play (sans-io machine recordings) compiles that helper.
+        if (players.any { it.readText().contains("KeptReplay.play") }) {
+            // The Kotlin plugin's types are not visible to a script plugin: its source sets are reached through their getters.
+            val kotlinExtension = extensions.getByName("kotlin")
+            val sourceSets = kotlinExtension.javaClass.getMethod("getSourceSets").invoke(kotlinExtension) as NamedDomainObjectContainer<*>
+            sourceSets.matching { (it as Named).name == "jvmTest" }.configureEach {
+                val kotlinDirectories = javaClass.getMethod("getKotlin").invoke(this) as SourceDirectorySet
+                kotlinDirectories.srcDir(keptReplaySources)
+            }
+        }
+        registerReplayTask()
     }
 }
 
