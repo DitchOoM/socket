@@ -24,7 +24,9 @@ public fun HttpSettings.withHttp3(
     engine: QuicEngine,
     options: QuicOptions = QuicOptions.Default,
 ): HttpSettings =
-    withConnector(ConnectorOf(HttpVersion.Http3) { owner -> Http3Connector(owner, engine, options) }).withVersions(Versions.Http3First)
+    withConnector(
+        ConnectorOf(HttpVersion.Http3) { owner, config -> Http3Connector(owner, engine, options, config) },
+    ).withVersions(Versions.Http3First)
 
 /** As [withHttp3], but every call goes over HTTP/3 and none falls back: a server that cannot be reached over QUIC is `NotSent`. */
 @ExperimentalHttpApi
@@ -33,5 +35,5 @@ public fun HttpSettings.withHttp3Only(
     engine: QuicEngine,
     options: QuicOptions = QuicOptions.Default,
 ): HttpSettings =
-    withConnector(ConnectorOf(HttpVersion.Http3) { owner -> Http3Connector(owner, engine, options) })
+    withConnector(ConnectorOf(HttpVersion.Http3) { owner, config -> Http3Connector(owner, engine, options, config) })
         .withVersions(Versions.Only(HttpVersion.Http3))

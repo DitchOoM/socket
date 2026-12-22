@@ -60,6 +60,50 @@ public sealed interface Silence {
     }
 }
 
+/**
+ * How long connecting to an origin may take, as the HTTP client sees it; the same default as OkHttp's connect timeout. The limit covers one
+ * attempt to one address, TLS handshake included (stricter than OkHttp, where the handshake runs under the read timeout); QUIC races its
+ * addresses (RFC 8305), so there one limit covers the race. Precedence: [HttpSettings.withConnect], else the owner's
+ * `TransportConfig.withConnectTimeout` when the app set it, else 10 seconds. Plain TCP, TLS and QUIC connections made outside the HTTP
+ * client keep the transport's 15 seconds.
+ */
+@ExperimentalHttpApi
+public sealed interface ConnectLimit {
+    /** 10 seconds, unless the app set the connect timeout of its `TransportConfig`. */
+    public object Default : ConnectLimit {
+        override fun toString(): String = "ConnectLimit.Default"
+    }
+
+    /** [limit], whatever the `TransportConfig` says. */
+    public class After private constructor(
+        public val limit: Duration,
+    ) : ConnectLimit {
+        override fun equals(other: Any?): Boolean = other is After && other.limit == limit
+
+        override fun hashCode(): Int = limit.hashCode()
+
+        override fun toString(): String = "ConnectLimit.After($limit)"
+
+        public companion object {
+            /** @throws HttpSettingOutOfRange when [limit] is zero or below, or infinite. */
+            public fun of(limit: Duration): After {
+                if (!limit.isPositive() || limit == Duration.INFINITE) {
+                    throw HttpSettingOutOfRange("ConnectLimit.After", "$limit", "more than 0s and finite")
+                }
+                return After(limit)
+            }
+        }
+    }
+}
+
+/** [config] with the connect timeout the HTTP client dials with: the app's own, else the limit's, else 10 seconds. */
+@OptIn(com.ditchoom.transport.InternalSocketApi::class)
+internal fun ConnectLimit.applyTo(config: com.ditchoom.transport.TransportConfig): com.ditchoom.transport.TransportConfig =
+    when (this) {
+        is ConnectLimit.After -> config.withConnectTimeout(limit)
+        ConnectLimit.Default -> config.withConnectTimeout(config.connectTimeoutOr(10.seconds))
+    }
+
 /** The limit of [this] in nanoseconds; 0 for none. */
 internal fun Silence.nanos(): Long =
     when (this) {
