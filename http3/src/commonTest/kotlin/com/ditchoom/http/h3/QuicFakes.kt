@@ -79,6 +79,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -569,7 +570,22 @@ internal class FakeQuicConnection(
 
     override suspend fun awaitEnd(): QuicConnectionEnd = ended.await()
 
-    override suspend fun open(wait: Deadline): StreamOpen<QuicStream> =
+    private var bidiCredits = Semaphore(Int.MAX_VALUE)
+
+    /** The peer lets this side have [streams] bidirectional streams open until it grants more: an open waits for credit, as QUIC's does. */
+    fun limitBidiStreamsTo(streams: Int) {
+        bidiCredits = Semaphore(streams)
+    }
+
+    /** The peer's MAX_STREAMS: one more bidirectional stream may be opened. */
+    fun grantBidiStream() = bidiCredits.release()
+
+    override suspend fun open(wait: Deadline): StreamOpen<QuicStream> {
+        bidiCredits.acquire()
+        return openScripted()
+    }
+
+    private fun openScripted(): StreamOpen<QuicStream> =
         if (bidi.isEmpty()) {
             throw UnsupportedOperationException(
                 "no scripted bidirectional stream",

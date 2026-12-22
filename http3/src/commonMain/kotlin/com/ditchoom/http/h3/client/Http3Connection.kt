@@ -619,7 +619,6 @@ class Http3Connection private constructor(
             is WebTransportRouting.On -> WebTransportClient.On(this, wt.endpoint)
         }
 
-    /** Whether the server has sent GOAWAY. */
     /**
      * Calls [refused] once, when a GOAWAY refuses the request on stream [streamId] (its last accepted id is at or below it, RFC 9114
      * section 5.2): at once if one already did. Dispose the handle when the request is over.
@@ -661,6 +660,7 @@ class Http3Connection private constructor(
         override fun dispose() = Unit
     }
 
+    /** Whether the server has sent GOAWAY. */
     internal val goingAway: Boolean get() = _goAway.value != null || !flights.accepting
 
     /** The server's SETTINGS within the read deadline, or why there are none. */

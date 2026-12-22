@@ -5,11 +5,11 @@ package com.ditchoom.http.h3.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.http.Authority
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.LaneStart
 import com.ditchoom.http.MessageContent
-import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestHead
@@ -33,8 +33,8 @@ import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.job
-import kotlin.coroutines.coroutineContext
 import java.lang.management.ManagementFactory
+import kotlin.coroutines.coroutineContext
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -110,7 +110,14 @@ class Http3LaneAllocationTest {
                     val events = Counting()
                     val straight: suspend () -> Unit = {
                         val stream =
-                            connection.openRequestStream(head.method, Scheme.Https, Authority("h.test"), head.target, head.fields, SendEnd.Finish)
+                            connection.openRequestStream(
+                                head.method,
+                                Scheme.Https,
+                                Authority("h.test"),
+                                head.target,
+                                head.fields,
+                                SendEnd.Finish,
+                            )
                         val response = connection.readResponse(stream, head.method.token)
                         response.body.readEach { if (remaining > 0) events.bytes += remaining }
                         response.trailers()
@@ -140,7 +147,9 @@ class Http3LaneAllocationTest {
                 }
             }
         val share = viaLane - direct
-        println("ALLOC GET over HTTP/3 (${if (c1) "C1" else "C2"}): $direct B straight on the connection (with the QUIC fake), $viaLane B through the lane; the lane's share $share B. The public client holds 216 B (HTTP/1.1) and 360 B (HTTP/2) for its call layer, not the transport")
+        println(
+            "ALLOC GET over HTTP/3 (${if (c1) "C1" else "C2"}): $direct B straight on the connection (with the QUIC fake), $viaLane B through the lane; the lane's share $share B. The public client holds 216 B (HTTP/1.1) and 360 B (HTTP/2) for its call layer, not the transport",
+        )
         val ceiling = if (c1) LANE_SHARE_C1 else LANE_SHARE_C2
         assertTrue(share <= ceiling, "the lane's share is $share B, over its $ceiling B")
     }

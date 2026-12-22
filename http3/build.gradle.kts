@@ -624,6 +624,7 @@ val lincheckTest by tasks.registering(org.gradle.api.tasks.testing.Test::class) 
 // a call site that earlier tests' fakes reached in the same JVM is no longer inlined (HotSpot inlines the profile's
 // types), so jvmTest's other classes would set what a gate counts. `http3AllocationTest` runs them after jvmTest.
 val http3AllocationGates = "com.ditchoom.http.h3.*AllocationTest"
+
 fun org.gradle.api.tasks.testing.Test.configureHttp3Gate() {
     group = "verification"
     val jvmTestTask = tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest")
