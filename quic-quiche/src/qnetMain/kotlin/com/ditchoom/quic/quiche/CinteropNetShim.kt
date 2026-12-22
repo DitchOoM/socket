@@ -43,8 +43,8 @@ internal object CinteropNetShim : NetShim {
         poller: Long,
         fd: Int,
         token: Int,
-        writable: Int,
-    ): Int = qn_poller_modify(poller, fd, token, writable)
+        watch: Int,
+    ): Int = qn_poller_modify(poller, fd, token, watch)
 
     override fun pollerRemove(
         poller: Long,
