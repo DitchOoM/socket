@@ -64,7 +64,9 @@ class EphemeralListenerTests {
                         },
                     )
                 try {
-                    assertEquals(2, candidates.size, "the intercepted candidate was replaced by exactly one more")
+                    // The proof of a candidate times out on the real clock (LOOPBACK_PROOF_TIMEOUT), so on a loaded machine a good candidate can be
+                    // judged intercepted too and drawn past: the library promises a replacement, not that exactly one was needed.
+                    assertTrue(candidates.size >= 2, "the intercepted candidate was replaced by another draw")
                     assertFalse(candidates.first().isOpen, "the intercepted candidate was left open")
                     assertSame(candidates.last(), chosen)
                     assertTrue(chosen.isOpen)

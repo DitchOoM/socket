@@ -88,6 +88,25 @@ internal class DarwinConnectedLinkTests : DarwinContract() {
         }
 
     @Test
+    fun aPathUpdateThatChangesTheRouteIsANewEpochAndOneThatChangesNothingIsNot() =
+        tidy {
+            val b = rig()
+            val a = rig(peering = Peering.OnePeer(b.local))
+            val link = a.link as NwDatagramLink
+            val wifi = (1L shl 32) or 12L
+            val cellular = (1L shl 32) or 17L
+            // Network.framework may report the loopback path itself at any moment, so only what holds for any order is asserted.
+            link.pathChanged(wifi)
+            link.pathChanged(cellular)
+            val second = link.pathEpoch
+            assertTrue(second != PathEpoch.First, "a route change left the epoch at $second")
+            link.pathChanged(cellular)
+            assertEquals(second, link.pathEpoch)
+            // Read again on the new epoch, from the path the connection has now: never a value left over from before the change.
+            assertEquals(payloadLimitOf(link.localAddress()), link.maxPayload(PeerKey.Unknown))
+        }
+
+    @Test
     fun aConnectedLinkAnyPeerCannotBeAskedFor() =
         tidy {
             val refused = engine.open(spec(loopback4(0), peering = Peering.OnePeer(PeerKey.Unknown)))
@@ -99,7 +118,7 @@ internal class DarwinConnectedLinkTests : DarwinContract() {
         tidy {
             val b = rig()
             val refused = engine.open(spec(loopback4(40_000), peering = Peering.OnePeer(b.local)))
-            assertSame(DatagramRefusal.Unsupported, (refused as Opened.Refused).refusal)
+            assertSame(DatagramRefusal.LinkRefusal.Broken.Unsupported, (refused as Opened.Refused).refusal)
         }
 }
 

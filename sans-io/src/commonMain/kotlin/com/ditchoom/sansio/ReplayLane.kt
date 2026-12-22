@@ -57,6 +57,27 @@ internal abstract class ReplayLane {
         settle: Settle,
     )
 
+    /** The caller gave up the queued place [seq], or was too late. */
+    abstract fun queuedCancelled(
+        seq: Long,
+        cancel: QueuedCancel,
+    )
+
+    /** The store settled the append numbered [place] as [how]; any thread. */
+    abstract fun stored(
+        place: Long,
+        how: Settlement,
+    )
+
+    /** An offline pass begins at [now], over [taking] new operations. */
+    abstract fun offlineBegan(
+        now: Nanos,
+        taking: Int,
+    )
+
+    /** The offline pass is over: it settled [settled] operations. */
+    abstract fun offlineEnded(settled: Int)
+
     abstract fun closeAsked(
         within: Duration,
         code: EndCode,
@@ -143,6 +164,23 @@ internal abstract class ReplayLane {
             seq: Long,
             settle: Settle,
         ) = Unit
+
+        override fun queuedCancelled(
+            seq: Long,
+            cancel: QueuedCancel,
+        ) = Unit
+
+        override fun stored(
+            place: Long,
+            how: Settlement,
+        ) = Unit
+
+        override fun offlineBegan(
+            now: Nanos,
+            taking: Int,
+        ) = Unit
+
+        override fun offlineEnded(settled: Int) = Unit
 
         override fun closeAsked(
             within: Duration,
@@ -289,6 +327,23 @@ internal class Keeping(
         seq: Long,
         settle: Settle,
     ) = on.keep(Abandoned(at, seq, settle))
+
+    override fun queuedCancelled(
+        seq: Long,
+        cancel: QueuedCancel,
+    ) = on.keep(QueuedCancelled(at, seq, cancel))
+
+    override fun stored(
+        place: Long,
+        how: Settlement,
+    ) = on.keep(StoreAnswered(at, place, how))
+
+    override fun offlineBegan(
+        now: Nanos,
+        taking: Int,
+    ) = on.keep(OfflinePassBegan(at, now, taking))
+
+    override fun offlineEnded(settled: Int) = on.keep(OfflinePassEnded(at, settled))
 
     override fun closeAsked(
         within: Duration,

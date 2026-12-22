@@ -5,6 +5,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.Driven
+import com.ditchoom.sansio.DueNotAhead
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
@@ -69,6 +70,9 @@ public class VirtualTransport(
     public var watching: Watch = Watch.Off
 
     override fun watch(): Watch = watching
+
+    /** Throws [mistake]: the session ends with it, and so does the test that reads how it ended. */
+    override fun misused(mistake: DueNotAhead): Unit = throw mistake
 
     private val dialling = ArrayDeque<Dial>()
     private var opened: Opened = Opened.Never

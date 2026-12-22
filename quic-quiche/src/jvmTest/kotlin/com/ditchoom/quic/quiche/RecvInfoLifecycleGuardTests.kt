@@ -4,6 +4,7 @@ import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 
 /**
  * The recv_info lifecycle guard: what it catches, and that checking a use allocates nothing, so an allocation gate run
@@ -55,7 +56,36 @@ class RecvInfoLifecycleGuardTests {
         RecvInfoLifecycleGuard.onUse(handle)
     }
 
+    @Test
+    fun theStackIsKeptForTheNewestFreesAndEveryFreeIsStillKnown() {
+        val table = RecvInfoLiveness(stacks = NEWEST)
+        val handles = List(FREES) { FIRST_HANDLE + 2L * it }
+        handles.forEach { handle ->
+            table.alive(handle)
+            table.free(handle, HandleState.Freed.Recent("free of $handle", emptyArray()))
+        }
+        val (earlier, newest) = handles.map { table.stateOf(it) }.let { it.dropLast(NEWEST) to it.takeLast(NEWEST) }
+        assertEquals(List(FREES - NEWEST) { HandleState.Freed.Earlier }, earlier.toList(), "frees before the newest $NEWEST")
+        assertEquals(
+            handles.takeLast(NEWEST).map { "free of $it" },
+            newest.map { assertIs<HandleState.Freed.Recent>(it).thread },
+            "the newest $NEWEST frees",
+        )
+    }
+
+    @Test
+    fun anAddressLiveAgainStaysLiveWhenItsOldFreeLosesItsStack() {
+        val table = RecvInfoLiveness(stacks = NEWEST)
+        table.free(FIRST_HANDLE, HandleState.Freed.Recent("first", emptyArray()))
+        table.alive(FIRST_HANDLE)
+        repeat(FREES) { table.free(FIRST_HANDLE + 2L * (it + 1), HandleState.Freed.Recent("later", emptyArray())) }
+        assertEquals(HandleState.Alive, table.stateOf(FIRST_HANDLE))
+    }
+
     private companion object {
+        const val NEWEST = 4
+        const val FREES = 10
+
         /** Odd and far above the small-number cache, as a boxed key would not be. */
         const val FIRST_HANDLE = 0x7F00_0000_0001L
         const val HANDLES = 64
