@@ -122,11 +122,10 @@ suspend inline fun <R> ReadScope.read(
     val want = length.toIntOrThrow()
     val chunk = ScratchChunks.take(want, memory)
     try {
-        // The suspension is in a function of its own: an inline body that suspends and then reads a value-class answer is
-        // mis-compiled (Kotlin 2.5), so the answer is a failure or nothing, and the position says whether bytes came.
-        val failed = readOrFailure(at, chunk)
-        if (failed != null) return Outcome.failed(failed)
-        if (chunk.position() == 0) return Outcome.failed(End.PeerFinished)
+        // Only the end is read out of the answer: binding the value-class ReadAt itself across the suspension is mis-compiled
+        // here (Kotlin 2.5: the answer is read back as an Outcome inside an Outcome).
+        val ended = read(at, chunk).fold({ it.isEnd }, { return Outcome.failed(it) })
+        if (ended) return Outcome.failed(End.PeerFinished)
         chunk.resetForRead()
         val lease = Leases.lend(chunk, Leases.stripe())
         try {
@@ -138,13 +137,6 @@ suspend inline fun <R> ReadScope.read(
         ScratchChunks.giveBack(chunk)
     }
 }
-
-/** Reads into [into] at [at]: null when it read (see its position) or reached the end (position unmoved), else why not. */
-@PublishedApi
-internal suspend fun ReadScope.readOrFailure(
-    at: FilePosition,
-    into: WriteBuffer,
-): Failure? = read(at, into).fold({ null }, { it })
 
 /**
  * The one chunk a positioned read lends from, kept between reads. A read takes it (leaving the slot empty), so two reads at
