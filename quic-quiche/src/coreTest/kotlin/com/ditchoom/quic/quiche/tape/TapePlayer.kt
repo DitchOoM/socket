@@ -110,12 +110,20 @@ internal class TapePlayer(
         private var call: TapeCall? = null
         private var answers = 0
 
+        /** Calls made from within the call in progress (a clock read inside an io call): not on the tape, so not checked. */
+        private var nested = 0
+
         override fun open(op: Int) {
+            if (call != null) {
+                nested++
+                return
+            }
             call = next(op)
             answers = 0
         }
 
         override fun arg(v: Long) {
+            if (nested > 0) return
             call!!.arg(v)
         }
 
@@ -128,6 +136,7 @@ internal class TapePlayer(
         ) = Unit
 
         override fun answer(v: Long) {
+            if (nested > 0) return
             val c = call!!
             if (answers < c.record.answerCount && c.record.answer(answers) != v) {
                 diverge("${describe(c.record)} answered $v, the tape holds ${c.record.answer(answers)} (answer ${answers + 1})", c.no)
@@ -136,6 +145,10 @@ internal class TapePlayer(
         }
 
         override fun close(threw: Boolean) {
+            if (nested > 0) {
+                nested--
+                return
+            }
             call?.done()
             call = null
         }

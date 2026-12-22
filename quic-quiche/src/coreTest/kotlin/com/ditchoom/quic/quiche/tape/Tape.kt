@@ -35,6 +35,7 @@ internal const val DATAGRAM_HEAD_BYTES = 64
  * answers  one word each
  * ```
  *
+ * A call made from within a call of the same thread (the clock read an io call's fake makes) is not kept, on the tape or in a replay.
  * Writing a record allocates only when the array doubles, takes no lock, makes no system call and hops no thread: one thread is inside
  * a connection at a time, and a call that finds another thread inside marks the tape [overlapped] instead of waiting for it. Past
  * [capBytes] the tape stops recording and is [cut]; it keeps what it has.
@@ -51,6 +52,9 @@ internal class Tape(
     private var recording = false
 
     @Volatile private var inside = 0L
+
+    /** How many calls the thread inside made, in turn, from within that call (a clock read inside an io call): they are not kept. */
+    private var nested = 0
 
     /** How many calls were recorded. */
     var calls = 0
@@ -73,7 +77,13 @@ internal class Tape(
     /** Begins the record of call [op]. */
     override fun open(op: Int) {
         val tid = currentThreadId()
-        if (inside != 0L) overlapped = true
+        if (inside != 0L) {
+            if (inside == tid) {
+                nested++
+                return
+            }
+            overlapped = true
+        }
         inside = tid
         if (cut) {
             recording = false
@@ -92,7 +102,7 @@ internal class Tape(
     }
 
     override fun arg(v: Long) {
-        if (!recording) return
+        if (nested > 0 || !recording) return
         room(1)
         if (!recording) return
         words[pos++] = v
@@ -107,7 +117,7 @@ internal class Tape(
         len: Int,
         limit: Int,
     ) {
-        if (!recording || addr == 0L || len <= 0) return
+        if (nested > 0 || !recording || addr == 0L || len <= 0) return
         val n = minOf(len, limit)
         val w = (n + 7) ushr 3
         room(1 + w)
@@ -142,7 +152,7 @@ internal class Tape(
         lengthAddr: Long,
         limit: Int,
     ) {
-        if (!recording || lengthAddr == 0L) return
+        if (nested > 0 || !recording || lengthAddr == 0L) return
         val n = UnsafeMemory.getLong(lengthAddr)
         if (n in 1..limit) segment(kind, param, addr, n.toInt(), limit)
     }
@@ -155,13 +165,13 @@ internal class Tape(
         lengthAddr: Long,
         limit: Int,
     ) {
-        if (!recording || lengthAddr == 0L) return
+        if (nested > 0 || !recording || lengthAddr == 0L) return
         val n = UnsafeMemory.getInt(lengthAddr)
         if (n in 1..limit) segment(kind, param, addr, n, limit)
     }
 
     override fun answer(v: Long) {
-        if (!recording) return
+        if (nested > 0 || !recording) return
         room(1)
         if (!recording) return
         words[pos++] = v
@@ -174,6 +184,10 @@ internal class Tape(
 
     /** Ends the record: the call returned, or threw when [threw]. */
     override fun close(threw: Boolean) {
+        if (nested > 0) {
+            nested--
+            return
+        }
         inside = 0L
         if (!recording) return
         recording = false
