@@ -7,16 +7,17 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.connectQuic
+import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.connectionScope
-import kotlinx.coroutines.runBlocking
 import java.net.DatagramSocket
 import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -29,15 +30,16 @@ class ConnectToClosedPortTests {
 
     @Test
     fun aClosedPortAnswersARefusalOrAHandshakeTimeoutNotAnUnclassifiedClose() =
-        runBlocking {
+        recordedBlocking {
             val port = closedUdpPort()
             val failure: Failure? =
                 connectionScope(TransportConfig.Default.withConnectTimeout(3.seconds)) {
                     connectQuic(Quiche, Dial("127.0.0.1", port), Alpn("h3"), QuicOptions.Default).fold({ null }, { it })
                 }
             val why = assertIs<Unreachable>(assertNotNull(failure, "the connect must fail: nothing listens on port $port")).why
-            assert(why is TransportFailure.Connect.Refused || why is TransportFailure.Timeout) {
-                "a closed UDP port answered $why; want Connect.Refused (ICMP port unreachable) or a handshake Timeout"
-            }
+            assertTrue(
+                why is TransportFailure.Connect.Refused || why is TransportFailure.Timeout,
+                "a closed UDP port answered $why; want Connect.Refused (ICMP port unreachable) or a handshake Timeout",
+            )
         }
 }

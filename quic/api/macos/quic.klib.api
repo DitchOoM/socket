@@ -3356,6 +3356,17 @@ sealed interface com.ditchoom.quic/QuicRefusal { // com.ditchoom.quic/QuicRefusa
     }
 
     sealed interface Platform : com.ditchoom.quic/QuicRefusal { // com.ditchoom.quic/QuicRefusal.Platform|null[0]
+        final class NativeAccessClosed : com.ditchoom.quic/QuicRefusal.Platform { // com.ditchoom.quic/QuicRefusal.Platform.NativeAccessClosed|null[0]
+            constructor <init>(kotlin/String) // com.ditchoom.quic/QuicRefusal.Platform.NativeAccessClosed.<init>|<init>(kotlin.String){}[0]
+
+            final val flag // com.ditchoom.quic/QuicRefusal.Platform.NativeAccessClosed.flag|{}flag[0]
+                final fun <get-flag>(): kotlin/String // com.ditchoom.quic/QuicRefusal.Platform.NativeAccessClosed.flag.<get-flag>|<get-flag>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Platform.NativeAccessClosed.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Platform.NativeAccessClosed.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Platform.NativeAccessClosed.toString|toString(){}[0]
+        }
+
         final class RadioNotPinnable : com.ditchoom.quic/QuicRefusal.Platform { // com.ditchoom.quic/QuicRefusal.Platform.RadioNotPinnable|null[0]
             constructor <init>(com.ditchoom.network/NetworkKind.Radio, com.ditchoom.quic/PinnedRadioRefusal) // com.ditchoom.quic/QuicRefusal.Platform.RadioNotPinnable.<init>|<init>(com.ditchoom.network.NetworkKind.Radio;com.ditchoom.quic.PinnedRadioRefusal){}[0]
 

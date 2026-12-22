@@ -114,6 +114,15 @@ sealed interface QuicRefusal {
             final override fun toString(): String = "NativesMissing(add com.ditchoom:$artifact to the runtime classpath)"
         }
 
+        /**
+         * The JNI binding of a JDK before 21 reads a direct buffer's address through `java.nio`, which the JVM keeps closed until
+         * it is told otherwise: add [flag] to the JVM arguments. A JDK 21 or later binds through FFM and never needs it.
+         */
+        @Value
+        class NativeAccessClosed(
+            val flag: String,
+        ) : Platform
+
         /** A [MigrationPolicy.Pinned] connection cannot be pinned to [radio], for [reason]. */
         @Value
         class RadioNotPinnable(

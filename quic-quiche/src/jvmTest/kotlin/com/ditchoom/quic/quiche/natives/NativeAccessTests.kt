@@ -16,8 +16,7 @@ class NativeAccessTests {
     @Test
     fun aConnectWithoutTheOpensFlagIsRefusedWithTheFlagToAdd() {
         if (Runtime.version().feature() >= 21) return
-        val flag = "--add-opens java.base/java.nio=ALL-UNNAMED"
-        val refusal = "NativeAccessClosed(add $flag to the JVM arguments)"
+        val refusal = "NativeAccessClosed(flag=--add-opens java.base/java.nio=ALL-UNNAMED)"
         assertEquals(List(2) { refusal }, answersWithoutTheFlag())
     }
 
