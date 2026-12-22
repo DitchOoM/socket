@@ -46,8 +46,15 @@ import kotlin.time.Duration.Companion.nanoseconds
  */
 internal class FlightSize(
     val records: Int,
-    val ops: Int = opRecordsNow(),
-)
+    ops: Int = AUTO_OPS,
+) {
+    private val given = ops
+
+    /** The stages the trail holds: read when a connection's flight is made, so a size made early follows the evidence of its time. */
+    val ops: Int get() = if (given == AUTO_OPS) opRecordsNow() else given
+}
+
+private const val AUTO_OPS = -1
 
 /**
  * A connection's operation stages by default: 64, about six echoes' worth of reads and writes, enough to see what a connection did last

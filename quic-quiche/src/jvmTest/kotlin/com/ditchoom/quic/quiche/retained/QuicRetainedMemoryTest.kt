@@ -13,6 +13,7 @@ import com.ditchoom.quic.quiche.echoConnection
 import com.ditchoom.quic.quiche.serveQuic
 import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +41,16 @@ class QuicRetainedMemoryTest {
     private val few = Integer.getInteger("retained.few", FEW)
     private val many = Integer.getInteger("retained.many", MANY)
     private val gated = few == FEW && many == MANY
+
+    /**
+     * Runs [body] with the flight evidence the test harness keeps released: the gates are what a connection holds in an app, and a
+     * connection made while evidence is kept has a 256-stage operation trail (10 KB) where an app's has 64.
+     */
+    private fun <T> asAnApp(body: suspend CoroutineScope.() -> T): T =
+        recordedBlocking {
+            FlightEvidence.release()
+            body()
+        }
 
     private fun certPath(name: String): String =
         File(
@@ -91,7 +102,7 @@ class QuicRetainedMemoryTest {
 
     @Test
     fun quicClientIdle() =
-        recordedBlocking {
+        asAnApp {
             Peer("com.ditchoom.quic.quiche.retained.QuicRetainedPeer", "serve", certPath("cert.crt"), certPath("cert.key")).use { peer ->
                 val port =
                     peer
@@ -117,7 +128,7 @@ class QuicRetainedMemoryTest {
     /** The handshake alone: what a connection holds before any stream was opened, to tell the connection's state from a finished stream's. */
     @Test
     fun quicClientNoStream() =
-        recordedBlocking {
+        asAnApp {
             Peer("com.ditchoom.quic.quiche.retained.QuicRetainedPeer", "serve", certPath("cert.crt"), certPath("cert.key")).use { peer ->
                 val port =
                     peer
@@ -147,7 +158,7 @@ class QuicRetainedMemoryTest {
      */
     @Test
     fun quicManyFinishedStreamsOnOneConnection() =
-        recordedBlocking {
+        asAnApp {
             Peer("com.ditchoom.quic.quiche.retained.QuicRetainedPeer", "serve", certPath("cert.crt"), certPath("cert.key")).use { peer ->
                 val port =
                     peer
@@ -215,7 +226,7 @@ class QuicRetainedMemoryTest {
         gateHeap: Long,
         gateDirect: Long,
         mode: String,
-    ) = recordedBlocking {
+    ) = asAnApp {
         val scope = CoroutineScope(Dispatchers.Default)
         val options =
             QuicOptions.Default
