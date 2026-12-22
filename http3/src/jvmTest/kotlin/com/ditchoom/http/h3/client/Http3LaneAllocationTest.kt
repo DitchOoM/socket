@@ -29,6 +29,9 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.job
+import kotlin.coroutines.coroutineContext
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -87,8 +90,10 @@ class Http3LaneAllocationTest {
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         return recordedBlocking {
           kotlinx.coroutines.withTimeout(40_000) {
+            // The connection's own coroutines are children of this scope and the fake's control stream stays open for the connection's
+            // life, so the scope would never end by itself: the measurement runs in a scope of its own that ends them when it is done.
+            kotlinx.coroutines.coroutineScope {
             val connection = connectionOver((WARM_UP + ROUNDS) * PER_ROUND)
-            println("STEP connected $label")
             val head = head()
             val events = Counting()
             try {
@@ -105,7 +110,9 @@ class Http3LaneAllocationTest {
                     (threads.getThreadAllocatedBytes(Thread.currentThread().id) - before) / PER_ROUND
                 }
             println("ALLOC GET over HTTP/3, $label: $perCall B (min of $ROUNDS rounds of $PER_ROUND)")
+            coroutineContext.job.cancelChildren()
             perCall
+            }
           }
         }
     }
@@ -125,15 +132,12 @@ class Http3LaneAllocationTest {
             }
         val viaLane =
             measure("through Http3Lane") { connection, head, events ->
-                val l = lane ?: Http3Lane(connection, CoroutineScope(kotlin.coroutines.coroutineContext)).also { lane = it }
-                println("STEP start")
-                val before = events.ended
+                val l = lane ?: Http3Lane(connection, CoroutineScope(coroutineContext)).also { lane = it }
+                                val before = events.ended
                 check(l.start(head, MessageContent.None, events) == LaneStart.Started)
                 // The exchange's last step (its GOAWAY watch ending) is one hop on the dispatcher: yield lets it run.
-                println("STEP started ${events.ended}")
-                kotlinx.coroutines.yield()
-                println("STEP yielded ${events.ended}")
-                if (events.ended != before + 1) {
+                                kotlinx.coroutines.yield()
+                                if (events.ended != before + 1) {
                     kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]!!.cancel()
                     throw AssertionError("the exchange did not end: ended=${events.ended} bytes=${events.bytes}")
                 }
