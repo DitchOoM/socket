@@ -2,7 +2,6 @@ package com.ditchoom.http.client
 
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Later
-import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.RedirectChain
 import com.ditchoom.http.Refused
 import com.ditchoom.http.ResponseHead
@@ -90,12 +89,7 @@ public fun <R> CallInfo.answered(
 private fun notAnswered(
     failure: Failure,
     sent: Boolean,
-): HttpResult<Nothing> =
-    when {
-        failure is NotProcessed -> HttpResult.NotSent(failure)
-        sent -> HttpResult.NoResponse(failure)
-        else -> HttpResult.NotSent(failure)
-    }
+): HttpResult<Nothing> = if (sent) HttpResult.NoResponse(failure) else HttpResult.NotSent(failure)
 
 private fun byStatus(
     head: ResponseHead,

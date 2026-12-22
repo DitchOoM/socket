@@ -209,7 +209,7 @@ internal class SharedCall(
     private var bound: Job = NoWait
 
     override fun submit(seq: Seq) {
-        val content = if (reception.hasContent != 0) this else MessageContent.None
+        val content = if (reception.hasContent) this else MessageContent.None
         bound = on.boundWait(this)
         val call = on.connection.begin(reception.head, content, this)
         // The caller may have left while the call was being begun: it is told now.
@@ -274,12 +274,12 @@ internal class SharedCall(
     ) {
         unbound()
         reception.settle(turn, outcome, end)
-        val streaming = reception.streaming
+        val into = reception.begun
         val caller = reception.finish(turn)
         // The connection first, the caller last: its next call finds this stream free.
         on.giveBack()
         caller.resume(Unit)
-        if (end is End) reception.endStreaming(turn, streaming, end)
+        if (end is End) reception.endDelivery(turn, into, end)
     }
 
     // Cancelling a job that bounds nothing would still make the exception it is cancelled with.

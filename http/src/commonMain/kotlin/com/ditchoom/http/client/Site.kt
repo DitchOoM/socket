@@ -138,46 +138,51 @@ internal class Site(
 
     // ── taking a connection ──────────────────────────────────────────────────────────────────────────────────────
 
-    /** Lends [into] a connection without waiting, or says what to do: the answers of [Pool.tryAcquire]. Allocates nothing for a warm one. */
+    /** Lends [into] a connection without waiting, or says what to do. Allocates nothing for a warm one. */
     fun tryAcquire(
         into: Exchange,
         fresh: Boolean,
-    ): Int {
-        if (state.isClosed) return Pool.CLOSED
+    ): Acquired {
+        if (state.isClosed) return Acquired.Closed
         when (into.versions) {
             Versions.Auto -> return tryOverTcp(into, fresh)
             Versions.Http3First -> {
                 if (http3 !is Http3Seat.Is) return tryOverTcp(into, fresh)
-                if (http3.seat.tryTake(into) == Pool.GOT) return Pool.GOT
-                return if (http3.race.isOff()) tryOverTcp(into, fresh) else Pool.WAIT
+                if (http3.seat.tryTake(into)) return Acquired.Got
+                return if (http3.race.isOff()) tryOverTcp(into, fresh) else Acquired.MustWait
             }
-            is Versions.Only -> return Pool.WAIT
+            is Versions.Only -> return Acquired.MustWait
         }
     }
 
     private fun tryOverTcp(
         into: Exchange,
         fresh: Boolean,
-    ): Int = if (learns === Learns.ByAssumption || knowsHttp11()) own.tryAcquire(into, fresh) else picked.tryTake(into)
+    ): Acquired =
+        when {
+            learns === Learns.ByAssumption || knowsHttp11() -> Acquired.of(own.tryAcquire(into, fresh))
+            picked.tryTake(into) -> Acquired.Got
+            else -> Acquired.MustWait
+        }
 
     /** As [tryAcquire], waiting for a dial, or for an HTTP/1.1 connection to come free, as long as [PoolLimits.wait] allows. */
     suspend fun acquire(
         into: Exchange,
         fresh: Boolean,
-    ): Int {
+    ): Acquired {
         val versions = into.versions
         if (versions === Versions.Http3First && http3 is Http3Seat.Is && !http3.race.isOff()) {
             val got = raced(http3, into)
             // The race left the origin with a TCP connection: nothing of the request left yet.
-            if (got != Pool.OTHER) return got
+            if (got !== Acquired.Elsewhere) return got
         }
         return when (val lanes = lanesFor(versions)) {
-            Lanes.Own -> own.acquire(into, fresh)
+            Lanes.Own -> Acquired.of(own.acquire(into, fresh))
             is Lanes.Shared -> {
                 val got = takeShared(lanes.seat, into)
-                if (got == Pool.OTHER) own.acquire(into, fresh) else got
+                if (got === Acquired.Elsewhere) Acquired.of(own.acquire(into, fresh)) else got
             }
-            is Lanes.Never -> refused(into, lanes.why)
+            is Lanes.Never -> Acquired.Refused(lanes.why)
         }
     }
 
@@ -201,22 +206,14 @@ internal class Site(
         return false
     }
 
-    private fun refused(
-        into: Exchange,
-        why: Failure,
-    ): Int {
-        into.notConnected(why)
-        return Pool.REFUSED
-    }
-
-    /** A place on [seat]'s connection, dialled when there is none; [Pool.OTHER] when the server picked HTTP/1.1 and the call may use it. */
+    /** A place on [seat]'s connection, dialled when there is none; [Acquired.Elsewhere] when the server picked HTTP/1.1 and the call may use it. */
     private suspend fun takeShared(
         seat: SharedSeat,
         into: Exchange,
-    ): Int {
+    ): Acquired {
         repeat(DIALS) {
-            if (state.isClosed) return Pool.CLOSED
-            if (seat.tryTake(into) == Pool.GOT) return Pool.GOT
+            if (state.isClosed) return Acquired.Closed
+            if (seat.tryTake(into)) return Acquired.Got
             val call = into.id.raw
             state.waiting.add(call)
             val came =
@@ -226,27 +223,27 @@ internal class Site(
                     state.waiting.remove(call)
                 }
             when (came) {
-                Came.Up -> if (seat.tryTake(into) == Pool.GOT) return Pool.GOT
-                Came.Http11 -> return if (mayUse11(into.versions)) Pool.OTHER else refused(into, Unsupported(HttpVersion.Http2))
+                Came.Up -> if (seat.tryTake(into)) return Acquired.Got
+                Came.Http11 -> return if (mayUse11(into.versions)) Acquired.Elsewhere else Acquired.Refused(Unsupported(HttpVersion.Http2))
                 Came.Closed, Came.NotYet -> {
                     state.refused.add(call)
-                    return Pool.CLOSED
+                    return Acquired.Closed
                 }
-                is Came.Failed -> return refused(into, came.why)
+                is Came.Failed -> return Acquired.Refused(came.why)
             }
         }
         // Dialled twice, and each connection was over before the call could go on it.
-        return refused(into, NotProcessed(EndCode.None))
+        return Acquired.Refused(NotProcessed(EndCode.None))
     }
 
-    /** A place on the origin's HTTP/3 connection, or [Pool.OTHER] when TCP was up first. */
+    /** A place on the origin's HTTP/3 connection, or [Acquired.Elsewhere] when TCP was up first. */
     private suspend fun raced(
         http3: Http3Seat.Is,
         into: Exchange,
-    ): Int {
+    ): Acquired {
         repeat(DIALS) {
-            if (state.isClosed) return Pool.CLOSED
-            if (http3.seat.tryTake(into) == Pool.GOT) return Pool.GOT
+            if (state.isClosed) return Acquired.Closed
+            if (http3.seat.tryTake(into)) return Acquired.Got
             val call = into.id.raw
             state.waiting.add(call)
             val end =
@@ -256,17 +253,17 @@ internal class Site(
                     state.waiting.remove(call)
                 }
             when (end) {
-                RaceEnd.Http3 -> if (http3.seat.tryTake(into) == Pool.GOT) return Pool.GOT
-                RaceEnd.Tcp -> return Pool.OTHER
+                RaceEnd.Http3 -> if (http3.seat.tryTake(into)) return Acquired.Got
+                RaceEnd.Tcp -> return Acquired.Elsewhere
                 RaceEnd.Closed, RaceEnd.OneFailed -> {
-                    if (!state.isClosed) return Pool.OTHER
+                    if (!state.isClosed) return Acquired.Elsewhere
                     state.refused.add(call)
-                    return Pool.CLOSED
+                    return Acquired.Closed
                 }
-                is RaceEnd.Neither -> return refused(into, end.why)
+                is RaceEnd.Neither -> return Acquired.Refused(end.why)
             }
         }
-        return Pool.OTHER
+        return Acquired.Elsewhere
     }
 
     private fun mayUse11(versions: Versions): Boolean = versions !is Versions.Only
@@ -441,15 +438,16 @@ internal class SharedSeat(
 
     val isEmpty: Boolean get() = now.load() === Now.Vacant && alive.load().isEmpty()
 
-    fun tryTake(into: Exchange): Int {
+    /** A place on the connection there is. */
+    fun tryTake(into: Exchange): Boolean {
         val on = now.load()
-        if (on !is Now.On) return Pool.WAIT
+        if (on !is Now.On) return false
         if (!on.connection.take()) {
             now.compareAndSet(on, Now.Vacant).let { }
-            return Pool.WAIT
+            return false
         }
-        into.lent(on.connection, 0, on.connection.idleNanos())
-        return Pool.GOT
+        into.lease.given(on.connection, 0, on.connection.idleNanos())
+        return true
     }
 
     /** Waits for the connection: the dial under way, or one begun here; one that was given up is waited out, and dialled again. */

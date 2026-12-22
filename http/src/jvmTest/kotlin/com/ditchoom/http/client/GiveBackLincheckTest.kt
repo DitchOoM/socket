@@ -45,8 +45,8 @@ abstract class LentConnection {
         )
     internal val pool = http.pool
     private val first = http.begin(GET).also { check(pool.tryAcquire(it, false) == Pool.GOT) }
-    internal val conn = first.conn as Conn
-    private val lease = first.lease
+    internal val conn = first.lease.on as Conn
+    private val lease = first.lease.token
     private val next = http.begin(GET)
     private val ended = AtomicInteger(0)
     private val called = AtomicInteger(0)
@@ -73,7 +73,7 @@ abstract class LentConnection {
         if (resumed.get() == 0 || !called.compareAndSet(0, 1)) return "fine"
         check(pool.tryAcquire(next, false) == Pool.GOT)
         // Another connection, though nothing had ended this one.
-        return if (next.conn !== conn && conn.lease.load() != Conn.RETIRED) "dialled another" else "fine"
+        return if (next.lease.on !== conn && conn.lease.load() != Conn.RETIRED) "dialled another" else "fine"
     }
 
     /** The caller leaves. */

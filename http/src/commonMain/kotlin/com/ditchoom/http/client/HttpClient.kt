@@ -290,18 +290,20 @@ internal suspend fun Caller.open(
     val tracking = if (track === CallTracking.Off) CallTracking.create() else track
     val exchange = exchangeOf(method, to, target, asked, tracking)
     val writing = filled(exchange, asked.content, tracking)
-    val content = LentContent(core.buffers, core.dials.clock)
-    try {
-        exchange.lend(content)
-    } catch (e: Throwable) {
-        content.leave()
-        writing.end()
-        throw e
+    val lent =
+        try {
+            exchange.lend()
+        } catch (e: Throwable) {
+            writing.end()
+            throw e
+        }
+    return when (lent) {
+        is Lent.Open -> OpenedCall.Reading(LentResponse(exchange, lent.content, writing, tracking))
+        is Lent.Answered -> {
+            writing.end()
+            OpenedCall.Over(lent.result)
+        }
     }
-    if (exchange.isLent()) return OpenedCall.Reading(LentResponse(exchange, content, writing, tracking))
-    val result = exchange.notLent()
-    writing.end()
-    return OpenedCall.Over(result)
 }
 
 @PublishedApi
