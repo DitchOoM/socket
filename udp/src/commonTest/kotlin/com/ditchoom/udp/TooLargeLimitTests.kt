@@ -4,6 +4,7 @@ package com.ditchoom.udp
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.PayloadLimit
+import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
