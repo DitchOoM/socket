@@ -561,12 +561,12 @@ jobs:
           packages: libclang-dev
 
       - name: Install Rust + cargo-ndk
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          toolchain: stable
+        uses: ./.github/actions/rust-toolchain
       - run: |
           rustup target add x86_64-linux-android aarch64-linux-android armv7-linux-androideabi
-          cargo install cargo-ndk
+          cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Install the pinned Android NDK
+        uses: ./.github/actions/android-ndk
 
       - name: Build Android QUIC native libs
         timeout-minutes: 40
@@ -663,12 +663,12 @@ jobs:
           packages: libclang-dev
 
       - name: Install Rust + cargo-ndk
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          toolchain: stable
+        uses: ./.github/actions/rust-toolchain
       - run: |
           rustup target add x86_64-linux-android aarch64-linux-android armv7-linux-androideabi
-          cargo install cargo-ndk
+          cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Install the pinned Android NDK
+        uses: ./.github/actions/android-ndk
 
       - name: Build Android QUIC native libs
         timeout-minutes: 40

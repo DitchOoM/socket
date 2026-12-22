@@ -5,7 +5,7 @@ import java.io.File
 import kotlin.test.Test
 
 /**
- * Replays a schedule file from `scripts/interop-to-sim` without installing it: `INTEROP_SCHEDULE=<file> ./gradlew
+ * Replays a recording (`.rec`, `socket-recording v5`) from `scripts/interop-to-sim` without installing it: `INTEROP_SCHEDULE=<file> ./gradlew
  * :quic-quiche:jvmSimTest --tests '*InteropScheduleFileTests*'`. Without the variable it does nothing.
  */
 class InteropScheduleFileTests {

@@ -1,17 +1,20 @@
 package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.SegmentsGone
+import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LaneWake
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -103,6 +106,36 @@ class ReceiveChunkPoolTests {
         memory.lent -= a.buffer
         kept.close()
         assertEquals("lent 0", outcome())
+    }
+
+    /** A socket asks a buffer for the memory under it: one it cannot see through is copied before it is sent. */
+    @Test
+    fun aKeptSliceLeadsToTheChunksOwnMemoryAtItsOwnBytes() {
+        val a = take()
+        repeat(8) { a.buffer.writeByte(it.toByte()) }
+        val kept = a.keep(offset = 2, length = 3)
+        kept.forEachRun { run ->
+            val under = run.unwrapFully()
+            assertFalse(under is BufferWrapper || under === run, "the slice is opaque: $under")
+            assertEquals(2, under.position())
+            assertEquals(5, under.limit())
+            // What reads the memory moves the slice with it, as a write to a channel does.
+            assertEquals(2.toByte(), under.readByte())
+            assertEquals(3, run.position())
+        }
+        kept.close()
+        a.letGo()
+    }
+
+    @Test
+    fun aReleasedSliceDoesNotLeadToTheMemoryItGaveBack() {
+        val a = take()
+        val kept = a.keep(0, 4)
+        lateinit var run: ReadBuffer
+        kept.forEachRun { run = it }
+        kept.close()
+        assertFailsWith<HeldAfterRelease> { run.unwrapFully() }
+        a.letGo()
     }
 
     @Test

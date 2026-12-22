@@ -108,13 +108,16 @@ jobs:
           restore-keys: |
             android-bc-jvm-v1-${{ runner.os }}-
 
-      # The toolchain is pinned, not `stable`: the Android cache key below includes the compiler
-      # version, so a floating toolchain changed the key (and rebuilt every native) whenever a Rust
-      # release landed. Bump it here deliberately.
+      # The toolchain is the one pinned in rust-toolchain.toml (never `stable`): the Android cache key below
+      # includes the compiler version, so a floating toolchain changed the key (and rebuilt every native)
+      # whenever a Rust release landed. Bump it there deliberately (docs/docs/quic/cargo-lock.md).
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@fb72c7dba8678c49f2203198a77b99871dcab9f6 # 1.100.0
-        with:
-          toolchain: 1.100.0
+        id: rust
+        uses: ./.github/actions/rust-toolchain
+
+      # The NDK of native-toolchains.properties, not the runner image's default: the Android natives below are built with it.
+      - name: Install the pinned Android NDK
+        uses: ./.github/actions/android-ndk
 
       # One digest of the inputs of a quiche native binary, shared by every writer and reader of these
       # caches (see .github/scripts/quiche-native-inputs.sh). It used to hash all of
@@ -163,7 +166,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cargo/bin/cargo-ndk
-          key: cargo-ndk-4.1.2-rustc-1.100.0-${{ runner.os }}
+          key: cargo-ndk-4.1.2-rustc-${{ steps.rust.outputs.version }}-${{ runner.os }}
 
       # libclang is only needed when a native is actually compiled (boring-sys' bindgen), so a run whose
       # caches both hit installs nothing.

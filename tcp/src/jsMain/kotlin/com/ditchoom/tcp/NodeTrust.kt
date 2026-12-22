@@ -1,4 +1,9 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
+
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.nodeModule
 
 /** The certificates client connections trust, and the TLS sessions made under that trust. */
 internal class NodeTrust(
@@ -11,7 +16,7 @@ internal class NodeTrust(
     private val context: dynamic by lazy {
         val options: dynamic = js("({})")
         options.ca = roots
-        js("require('tls')").createSecureContext(options)
+        nodeModule("tls").createSecureContext(options)
     }
 
     private val unchecked = TlsSessions<Any> {}
@@ -45,7 +50,7 @@ internal class NodeTrust(
 
 /** Node's CA list: the same array until `tls.setDefaultCACertificates`, which came to Node after the getter did. */
 private fun nodesOwnRoots(): Any {
-    val tls: dynamic = js("require('tls')")
+    val tls: dynamic = nodeModule("tls")
     return if (tls.getCACertificates != null) tls.getCACertificates("default") else tls.rootCertificates
 }
 

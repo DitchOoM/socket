@@ -11,7 +11,7 @@ import com.ditchoom.http.ExperimentalHttpApi
 @MustBeDocumented
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.BINARY)
-public annotation class GET(
+public annotation class Get(
     public val path: String,
 )
 
@@ -20,7 +20,7 @@ public annotation class GET(
 @MustBeDocumented
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.BINARY)
-public annotation class POST(
+public annotation class Post(
     public val path: String,
 )
 
@@ -29,7 +29,7 @@ public annotation class POST(
 @MustBeDocumented
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.BINARY)
-public annotation class PUT(
+public annotation class Put(
     public val path: String,
 )
 
@@ -38,7 +38,7 @@ public annotation class PUT(
 @MustBeDocumented
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.BINARY)
-public annotation class DELETE(
+public annotation class Delete(
     public val path: String,
 )
 
@@ -47,7 +47,7 @@ public annotation class DELETE(
 @MustBeDocumented
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.BINARY)
-public annotation class PATCH(
+public annotation class Patch(
     public val path: String,
 )
 
@@ -56,7 +56,7 @@ public annotation class PATCH(
 @MustBeDocumented
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.BINARY)
-public annotation class HEAD(
+public annotation class Head(
     public val path: String,
 )
 
@@ -65,17 +65,7 @@ public annotation class HEAD(
 @MustBeDocumented
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.BINARY)
-public annotation class OPTIONS(
-    public val path: String,
-)
-
-/** A request with any registered or extension [method] token (`PROPFIND`, `REPORT`). Body-ness comes from a [Body]. */
-@ExperimentalHttpApi
-@MustBeDocumented
-@Target(AnnotationTarget.FUNCTION)
-@Retention(AnnotationRetention.BINARY)
-public annotation class HTTP(
-    public val method: String,
+public annotation class Options(
     public val path: String,
 )
 
@@ -159,3 +149,17 @@ public enum class ReplayAs {
     /** Sending it twice may act twice. */
     Unsafe,
 }
+
+/**
+ * The status [code] a case of a declared error type stands for: `@StatusCode(NotFound) data object NoSuchRoom : RoomRefused`.
+ * Write a named constant ([NotFound], [Conflict]; the list is in `StatusCodes.kt`) or a raw number such as `499`. Only error
+ * statuses, 400 to 599, can be declared: `http-ksp` refuses any other at the line, and two cases of one type with the same code.
+ * (`Status` is the status type of the client, so the annotation could not keep that name.)
+ */
+@ExperimentalHttpApi
+@MustBeDocumented
+@Target(AnnotationTarget.CLASS)
+@Retention(AnnotationRetention.BINARY)
+public annotation class StatusCode(
+    public val code: Int,
+)

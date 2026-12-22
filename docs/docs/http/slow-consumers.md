@@ -19,14 +19,14 @@ the connection's.
 
 ```kotlin
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.api.GET
+import com.ditchoom.http.api.Get
 import com.ditchoom.http.api.Path
 
 class Item(val id: Long)
 
 @OptIn(ExperimentalHttpApi::class)
 interface ItemApi {
-    @GET("items/{id}")
+    @Get("items/{id}")
     suspend fun item(@Path id: Long): Outcome<Item>
 }
 ```
@@ -50,12 +50,12 @@ or the call is cancelled). A handler that suspends is the backpressure, as with 
 
 ```kotlin
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.api.GET
+import com.ditchoom.http.api.Get
 import com.ditchoom.http.api.Query
 
 @OptIn(ExperimentalHttpApi::class)
 interface ExportApi {
-    @GET("export")
+    @Get("export")
     suspend fun export(@Query since: Long, each: FlowCollector<ReadBuffer>): Outcome<Unit>
 }
 ```

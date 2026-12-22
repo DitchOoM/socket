@@ -127,7 +127,14 @@ fun descriptorErrnoOf(
     if (errnos !is JdkErrnoTable.Built) return descriptorErrnoOf(thrown)
     for (cause in generateSequence(thrown) { it.cause }.take(MAX_CAUSE_DEPTH)) {
         val errno = errnos.errnoOf(cause.message.orEmpty())
-        if (errno != JdkErrnoTable.NO_ERRNO) return descriptorErrnoOf(errno)
+        // A Built table numbers its errnos the way Linux does (JdkErrnoTable.LINUX_ERRNOS), whatever host reads it: not the
+        // host's own Winsock numbering that descriptorErrnoOf(Int) reads.
+        when (errno) {
+            JdkErrnoTable.EMFILE -> return DescriptorErrno.Exhausted(descriptorExhaustion(DescriptorTable.Process))
+            JdkErrnoTable.ENFILE -> return DescriptorErrno.Exhausted(descriptorExhaustion(DescriptorTable.System))
+            JdkErrnoTable.NO_ERRNO -> Unit
+            else -> return DescriptorErrno.Other
+        }
     }
     return DescriptorErrno.Other
 }

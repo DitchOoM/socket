@@ -1,0 +1,23 @@
+# The one Rust version every build of a published native binary uses (libquiche, with the standard library linked into it).
+# rustup reads this file; CI installs from it (.github/actions/rust-toolchain); quic-quiche/build.gradle.kts refuses any other rustc;
+# .github/scripts/quiche-native-inputs.sh keys the native caches on it. To change it: docs/docs/quic/cargo-lock.md.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["rust-src"]
+# Every target any build of ours compiles std for, on every host. The CI action installs exactly these with the toolchain, and
+# rustup installs them when it fetches the toolchain by itself (a local checkout). .github/scripts/check-rust-targets.sh fails when the
+# build names a target this list lacks. tvOS and watchOS are Kotlin/Native only: no Rust is built for them.
+targets = [
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-pc-windows-gnu",
+  "x86_64-linux-android",
+  "aarch64-linux-android",
+  "armv7-linux-androideabi",
+  "i686-linux-android",
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "aarch64-apple-ios",
+  "aarch64-apple-ios-sim",
+]

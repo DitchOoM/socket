@@ -22,9 +22,11 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Authority
+import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
@@ -47,6 +49,7 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.read
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.quic.write
+import com.ditchoom.sansio.Fields
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TlsConfig
@@ -237,7 +240,7 @@ class AndroidMainThreadSafetyTests {
                 at = BindTo.Ephemeral,
                 quicOptions = h3Options,
                 config = transport,
-                onRequest = { response.send(Status(204)) },
+                onRequest = { respond(ResponseHead(Status(204), HttpVersion.Http3, Fields.Empty)) },
             ) {
                 val status =
                     connectHttp3(Quiche, Origin.Https("localhost", port), h3Options, transport.withConnectTimeout(10.seconds)) {

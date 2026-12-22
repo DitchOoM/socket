@@ -113,9 +113,7 @@ runs:
           libclang-dev
 
     - name: Install Rust toolchain
-      uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-      with:
-        toolchain: stable
+      uses: ./.github/actions/rust-toolchain
 
     # arm64 Rust target so a cache-miss arm64 quiche build can cross-compile.
     - name: Add Rust aarch64 target

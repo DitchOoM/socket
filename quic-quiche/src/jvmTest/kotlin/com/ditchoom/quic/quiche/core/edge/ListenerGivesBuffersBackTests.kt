@@ -63,7 +63,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.coroutineContext
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration
@@ -347,13 +349,18 @@ class ListenerGivesBuffersBackTests {
 
     private fun cancelledWhileBusy(loops: LoopSet) =
         scenario("lent-cancelled-socket-closed-loop-busy") { step ->
+            val tallies = coroutineContext[Ledgers] ?: fail("the scenario runs under its tallies")
             val silent = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val socket = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val entered = CountDownLatch(1)
             val open = CountDownLatch(1)
             try {
+                // Not a child of the scenario: a connect whose channel is never let go waits for it (a failure of what this test
+                // guards), and the failure must be told as runs out, not as a scope that never ends. It runs under the scenario's
+                // tallies, as a child would, so the scenario awaits the connection's release: its runs come back on its loop, after
+                // its linger, and only then are they counted.
                 val dialling =
-                    launch(Dispatchers.IO) {
+                    CoroutineScope(Dispatchers.IO + tallies).launch {
                         connectOverLent(
                             socket,
                             SocketAddress(IpAddress("127.0.0.1"), Port(silent.localAddress.port.number)),
@@ -367,18 +374,24 @@ class ListenerGivesBuffersBackTests {
                 // The connection is on its loop and its first flight is out.
                 val first = withTimeoutOrNull(10.seconds) { silent.receiveCopied() } as? CopiedReceive.Received ?: fail("no first flight")
                 first.datagram.payload.freeIfNeeded()
+                // The connection is counted in this scenario's tallies: its release is what the scenario awaits before it counts runs.
+                assertEquals(1, tallies.conns.unreleased.value, "the connect ran under the scenario's tallies, so its release is awaited")
                 val placed =
                     OnSetupLane.run { loops.place(BufferPool.io, quicheApi) as Placement.Placed }
                 placed.running.loop.port
                     .submit(HoldLoop(entered, open))
                 assertTrue(withContext(Dispatchers.IO) { entered.await(10, TimeUnit.SECONDS) }, "the loop was never held")
                 // Queued behind the held loop, in this order: the close the cancel hands to quiche, and the socket's end.
+                // The cancelled connect does not return until its channel is free (its cleanup waits for the claim to let go), and the
+                // claim is let go on the held loop: joining here would wait for the hold's own timeout, so both are issued, then
+                // the loop is opened, then the connect is joined. Which of the two the loop sees first is not forced here (no probe of a
+                // loop's inbox exists): the test does not fail with the connection's re-serve removed, see the commit message.
                 dialling.cancel()
-                dialling.join()
                 socket.close()
                 step("cancelledAndClosed")
                 placed.running.loop.seatGivenBack()
                 open.countDown()
+                withTimeoutOrNull(HANG_GUARD) { dialling.join() }
             } finally {
                 open.countDown()
                 silent.close()

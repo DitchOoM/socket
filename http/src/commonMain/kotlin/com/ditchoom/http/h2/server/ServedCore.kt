@@ -3,22 +3,29 @@
     com.ditchoom.io.InternalIoApi::class,
     com.ditchoom.transport.InternalSocketApi::class,
     kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
+    com.ditchoom.http.InternalHttpApi::class,
 )
 
 package com.ditchoom.http.h2.server
 
 import com.ditchoom.http.BodySent
+import com.ditchoom.http.Expectation
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpUnfinished
+import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.HttpWatch
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.RequestUnfinished
+import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.Status
 import com.ditchoom.http.client.pumpOf
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2ReceivedRequest
 import com.ditchoom.http.h2.H2Requests
 import com.ditchoom.http.h2.H2Server
 import com.ditchoom.http.h2.H2Stream
+import com.ditchoom.http.h2.pipe.PipeMemory
 import com.ditchoom.http.server.ServedConnection
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
@@ -26,6 +33,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
@@ -99,6 +107,7 @@ internal class ServedCore(
     H2Requests {
     override val at: Where.Link = LinkNames.next("h2s")
     val memory = transport.memory
+    val pipes = PipeMemory(memory)
     val clock = transport.clock
     val watch: HttpWatch = HttpWatch.of(transport.watch(), at)
     val session = Session(ServedMachines(this), Limits.Default, Reconnect.Never)
@@ -164,7 +173,9 @@ internal class ServedCore(
         val lane = ServerLane(this, stream, request.toHead(memory), request.kind)
         lanes.add(lane)
         // ATOMIC: the handler's `finally` runs (and tells the machine its handler returned) even when the scope ended first.
-        work.launch(start = CoroutineStart.ATOMIC) { runHandler(lane) }
+        work.launch(start = CoroutineStart.ATOMIC) {
+            if (lane.expectation === Expectation.Unknown) refuseExpectation(lane) else runHandler(lane)
+        }
         started.fetchAndAdd(1)
         active.fetchAndAdd(1)
         return lane
@@ -192,6 +203,16 @@ internal class ServedCore(
                     return@launch
                 }
             }
+        }
+    }
+
+    // RFC 9110 section 10.1.1: an expectation this server does not meet is answered 417 and the request is not run.
+    private suspend fun refuseExpectation(lane: ServerLane) {
+        try {
+            val head = ResponseHead(Status.ExpectationFailed, HttpVersion.Http2, Fields.Empty)
+            if (lane.answer(head, MessageContent.None)) lane.responded.await()
+        } finally {
+            lane.release()
         }
     }
 
@@ -260,6 +281,7 @@ internal class ServedCore(
         if (!finished.compareAndSet(expectedValue = false, newValue = true)) return OwnedEnd.Clean
         val owing = unfinished.load()
         work.cancel()
+        pipes.ended()
         if (owing.isEmpty()) return OwnedEnd.Clean
         return OwnedEnd.of(HttpUnfinished(at, why(owing), owing))
     }

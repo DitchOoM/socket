@@ -80,23 +80,22 @@ internal object InteropCellReplay {
         return InteropConnectionReplay(connection, replayed, script.shapes.mapValues { it.value.toList() }, script.beyond)
     }
 
-    /** The schedule file [path], or the reason it is not one. */
-    fun load(path: File): InteropSchedule =
-        when (val read = InteropSchedule.parse(path.readText())) {
+    /** The recording file [path], or the reason it is not one. */
+    fun load(path: File): InteropSchedule = InteropScheduleRecording.read(path.readBytes())
+
+    /** The text a schedule was written as before it was one recording: what the converter of `scripts/interop-to-sim` reads. */
+    fun parseText(text: String): InteropSchedule =
+        when (val read = InteropSchedule.parse(text)) {
             is ScheduleRead.Read -> read.schedule
-            is ScheduleRead.Refused -> throw AssertionError("${path.name} line ${read.line}: ${read.why}")
+            is ScheduleRead.Refused -> throw AssertionError("schedule line ${read.line}: ${read.why}")
         }
 
-    /** A schedule kept as a test resource under `interop-sim/`. */
+    /** A recording kept as a test resource under `interop-sim/`. */
     fun resource(name: String): InteropSchedule {
         val stream =
-            InteropCellReplay::class.java.getResourceAsStream("/interop-sim/$name.isched")
-                ?: throw AssertionError("no test resource interop-sim/$name.isched")
-        val text = stream.use { it.readBytes().decodeToString() }
-        return when (val read = InteropSchedule.parse(text)) {
-            is ScheduleRead.Read -> read.schedule
-            is ScheduleRead.Refused -> throw AssertionError("interop-sim/$name.isched line ${read.line}: ${read.why}")
-        }
+            InteropCellReplay::class.java.getResourceAsStream("/interop-sim/$name.rec")
+                ?: throw AssertionError("no test resource interop-sim/$name.rec")
+        return InteropScheduleRecording.read(stream.use { it.readBytes() })
     }
 
     /**

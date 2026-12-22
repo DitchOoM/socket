@@ -129,15 +129,15 @@ class Http3OwnerVirtualTest {
             launch {
                 server.serveHttp3(config) {
                     drain.handled++
-                    if (request.path.text == "/slow") {
+                    if (request.head.target.text == "/slow") {
                         drain.handlerStarted.complete(Unit)
                         drain.release.await()
-                        response.send(Status(200), Fields.Empty, chunk("finished"))
-                    } else if (request.path.text == "/stuck") {
+                        respond(h3Head(Status(200), Fields.Empty), chunk("finished"))
+                    } else if (request.head.target.text == "/stuck") {
                         drain.stuckStarted.complete(Unit)
                         awaitCancellation()
                     } else {
-                        response.send(Status(200))
+                        respond(h3Head(Status(200)))
                     }
                 }
             }
@@ -347,7 +347,7 @@ class Http3OwnerVirtualTest {
                                     .freeIfNeeded()
                             }.exceptionOrNull(),
                         )
-                        response.send(Status.Ok)
+                        respond(h3Head(Status.Ok))
                     }
                 }
             val partWritten = CompletableDeferred<Unit>()

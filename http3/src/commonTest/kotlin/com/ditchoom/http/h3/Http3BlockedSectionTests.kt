@@ -212,7 +212,7 @@ class Http3BlockedSectionTests {
                     )
                 Http3ServerConnection(this, QuicLink(connection, config), config, 4096.bytes, onRequest = {
                     reached = true
-                    response.send(Status.Ok)
+                    respond(h3Head(Status.Ok))
                 }).serve()
                 assertTrue(!connection.closeErrorCode.isCompleted, "a reset stream is the stream's end, not the connection's")
             }

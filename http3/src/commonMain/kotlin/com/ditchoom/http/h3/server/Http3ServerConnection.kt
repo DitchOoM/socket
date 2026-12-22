@@ -12,8 +12,11 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.Authority
+import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
+import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Responded
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.h3.ConnectionAborted
 import com.ditchoom.http.h3.CriticalStreamGuard
@@ -762,11 +765,12 @@ class Http3ServerConnection internal constructor(
             }
             val request =
                 section.releasingOnFailure {
+                    val method = typed(":method") { Method(pseudo(section.pseudo, ":method")) }
+                    val path = typed(":path") { RequestTarget(pseudo(section.pseudo, ":path")) }
                     Http3ServerRequest(
-                        method = typed(":method") { Method(pseudo(section.pseudo, ":method")) },
+                        head = typed(":path") { RequestHead(method, path, HttpVersion.Http3, section.fields) },
                         scheme = typed(":scheme") { Scheme(pseudo(section.pseudo, ":scheme")) },
                         authority = typed(":authority") { Authority(pseudo(section.pseudo, ":authority")) },
-                        path = typed(":path") { RequestTarget(pseudo(section.pseudo, ":path")) },
                         headerFields = section.fields,
                         reader = reader,
                         readTimeout = config.readPolicy.toDuration(),
@@ -778,9 +782,8 @@ class Http3ServerConnection internal constructor(
             try {
                 val response =
                     Http3ServerResponse(stream) { head, sectionFields -> encodeSection(head, sectionFields, streamId) }
-                val exchange =
-                    Http3ServerExchange(request, response)
-                if (!replaySafety.isReplaySafe(request)) awaitHandshakeConfirmed(stream)
+                val exchange = H3ServerExchange(request, response, config.writePolicy, link.bufferFactory)
+                if (!replaySafety.isReplaySafe(request.head)) awaitHandshakeConfirmed(stream)
                 val responded =
                     try {
                         exchange.onRequest()

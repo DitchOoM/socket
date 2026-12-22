@@ -65,6 +65,10 @@ internal class Slot : SendSide() {
     var noContent = Owed.No
     var expected = BodyBound.None
     var received = 0L
+
+    // The server answered "no" (an error status) while the request content was going out: the content stopped, and
+    // RST_STREAM(NO_ERROR) is owed once the response is whole (§8.1), so the response is read to its end first.
+    var stopped = Owed.No
 }
 
 internal const val NOT_STALLED = -1L

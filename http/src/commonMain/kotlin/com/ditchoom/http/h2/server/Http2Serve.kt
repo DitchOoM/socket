@@ -11,6 +11,7 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Responded
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.client.Http2Alpn
@@ -143,10 +144,18 @@ internal class ServerExchangeHandle(
     }
 
     override suspend fun interim(head: ResponseHead): Outcome<Unit> {
+        // 100 Continue is the connection's own (sent when the content is first read).
+        if (head.status == com.ditchoom.http.Status.Continue) return Outcome.failed(com.ditchoom.http.StatusNotAllowedHere(head.status))
         val answer = CompletableDeferred<Outcome<Unit>>()
         lane.interim.store(InterimAsk.Head(head, answer))
         lane.pipe.wake()
         return answer.await()
+    }
+
+    @InternalHttpApi
+    override suspend fun answerStreaming(head: ResponseHead): StreamedAnswer {
+        if (!lane.answer(head, lane)) return StreamedAnswer.Already(Responded.AlreadyAnswered(lane.responded.await()))
+        return StreamedAnswer.Begun(ServedStream(lane))
     }
 
     override fun reset(code: H2StreamCode): Responded {

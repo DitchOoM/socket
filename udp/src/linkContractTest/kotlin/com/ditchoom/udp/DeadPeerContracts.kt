@@ -91,11 +91,14 @@ internal class GivesUpAfter(
 }
 
 /** A link connected to a port nobody holds, over [engine]: what the early-refusal tests of an engine start from. */
-private fun deadConnected(engine: DatagramEngine): LinkRig {
+private fun deadConnected(engine: DatagramEngine): LinkRig = deadConnectedTo(engine).first
+
+/** [deadConnected] and the key of the dead peer it is connected to. */
+private fun deadConnectedTo(engine: DatagramEngine): Pair<LinkRig, PeerKey> {
     val dead = LinkRig(openOn(engine, specOf(loopback4())))
     val deadKey = dead.local
     dead.close()
-    return LinkRig(openOn(engine, specOf(loopback4(), Peering.OnePeer(deadKey))))
+    return LinkRig(openOn(engine, specOf(loopback4(), Peering.OnePeer(deadKey)))) to deadKey
 }
 
 /**
@@ -128,7 +131,8 @@ internal abstract class EarlyRefusalContract {
                     a.awaitReadable()
                     a.queue(PeerKey.Unknown, bytesOf(2))
                     assertSame(RecordOutcome.Sent, a.flush()[0])
-                    assertEquals(ReceiveResult.Empty, a.link.receive(a.inbox))
+                    val told = assertIs<ReceiveResult.PeerRefused>(a.link.receive(a.inbox))
+                    assertSame(DatagramRefusal.PortUnreachable, told.why)
                 }
                 // The platform keeps the error to itself while the link is open: every datagram is taken, none refused, a read has nothing.
                 EarlyRefusal.NotGiven -> {
@@ -139,6 +143,33 @@ internal abstract class EarlyRefusalContract {
                     assertEquals(ReceiveResult.Empty, a.link.receive(a.inbox))
                 }
             }
+        } finally {
+            a.close()
+        }
+    }
+
+    /**
+     * A closed loopback port answers with port unreachable. An engine whose socket raises that to a read tells the host which peer
+     * it was about ([ReceiveResult.PeerRefused]) and the link stays open: the next read is empty and the next send is taken. An
+     * engine that keeps the error to itself ([EarlyRefusal.NotGiven]) reads nothing.
+     */
+    @Test
+    fun aReadThatMeetsTheAnswerNamesThePeerAndLeavesTheLinkOpen() {
+        val (a, deadKey) = deadConnectedTo(engine)
+        try {
+            a.queue(PeerKey.Unknown, bytesOf(1))
+            assertSame(RecordOutcome.Sent, a.flush()[0])
+            if (assertIs<StatesEarlyRefusal>(a.link).earlyRefusal == EarlyRefusal.NotGiven) {
+                assertEquals(ReceiveResult.Empty, a.link.receive(a.inbox))
+                return
+            }
+            a.awaitReadable()
+            val told = assertIs<ReceiveResult.PeerRefused>(a.link.receive(a.inbox))
+            assertEquals(deadKey, told.peer)
+            assertSame(DatagramRefusal.PortUnreachable, told.why)
+            assertEquals(ReceiveResult.Empty, a.link.receive(a.inbox), "the error was consumed, nothing else waits")
+            a.queue(PeerKey.Unknown, bytesOf(2))
+            assertSame(RecordOutcome.Sent, a.flush()[0], "the link is as open as before")
         } finally {
             a.close()
         }

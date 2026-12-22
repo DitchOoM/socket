@@ -406,6 +406,8 @@ internal abstract class SeatTcpConnection(
             }
         }
 
+    final override fun staged(bytes: Int) = seat.writer.tally.copied(bytes.toLong())
+
     override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,

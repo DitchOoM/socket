@@ -213,7 +213,11 @@ class Recorded(
     var ended = 0
     val body = StringBuilder()
 
+    /** The final status the exchange heard, or 0 before it. */
+    var finalStatus = 0
+
     override fun head(response: ReceivedHead) {
+        if (response.status.code >= 200) finalStatus = response.status.code
         val f = response.fields
         val rendered = List(f.size) { i -> f.name(i).text + "=" + latin1(f.value(i)) }
         log.add("$name head ${response.status} $rendered")

@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.transport
 
 import com.ditchoom.address.Host
@@ -38,5 +40,5 @@ private fun lookupAll(
     host: String,
     callback: (dynamic, dynamic) -> Unit,
 ) {
-    js("require('dns').lookup(host, { all: true, verbatim: true }, callback)")
+    nodeModule("dns").lookup(host, js("({ all: true, verbatim: true })"), callback)
 }

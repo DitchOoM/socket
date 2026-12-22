@@ -10,6 +10,8 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.http.h3.client.overHttp3
+import com.ditchoom.http.h3.h3Head
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -94,7 +96,7 @@ class WebTransportStreamFinBeforeCloseVirtualTest {
             val serving =
                 launch {
                     server.serveHttp3(
-                        webTransport = WebTransportUse.On(),
+                        options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
                         onWebTransport = { offer ->
                             offer.accept {
                                 val session = this
@@ -113,7 +115,7 @@ class WebTransportStreamFinBeforeCloseVirtualTest {
                                 }
                             }
                         },
-                        onRequest = { response.send(Status.NotFound) },
+                        onRequest = { respond(h3Head(Status.NotFound)) },
                     )
                 }
             val clientRun =

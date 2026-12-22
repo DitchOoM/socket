@@ -32,7 +32,14 @@ public interface Http2Call {
     public fun reset(code: H2StreamCode)
 }
 
-/** An [Http2Call] whose request has content, written through [body] while the response is read (full duplex). */
+/**
+ * An [Http2Call] whose request has content, written through [body] while the response is read (full duplex).
+ *
+ * The sender is a separate coroutine from the one that reads the response, so a sender that waits on a slow source never delays the
+ * answer: the answer is the reader's at once. After an error status stops the content, [body]'s next write, and a write that waits,
+ * answer the end ([com.ditchoom.outcome.End.WeReset]); a sender that waits on a slow source should react to it, or it goes on
+ * producing content nobody reads.
+ */
 @ExperimentalHttpApi
 @ExperimentalIoApi
 public interface Http2Exchange : Http2Call {

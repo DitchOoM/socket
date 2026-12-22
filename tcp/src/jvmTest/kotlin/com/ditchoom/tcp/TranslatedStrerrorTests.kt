@@ -17,7 +17,9 @@ import kotlin.test.assertTrue
 
 /**
  * A real refused connect, in a child JVM started under a non-English locale: the JDK's message is then glibc's translated
- * `strerror` text, and [wrapJvmException] must still name the refusal. Linux only (the other hosts' libc is not localized).
+ * `strerror` text, and [wrapJvmException] must still name the refusal. Linux and Windows (on Windows the JDK's words are `FormatMessage`'s, in
+ * the language of the machine, and the child runs under it; the table is the one `FormatMessageW` gives the Winsock errors). Darwin's libc is not
+ * localized.
  *
  * The child runs under the first of de_DE, fr_FR, es_ES, ja_JP the host's `locale -a` lists; with none installed it runs under the
  * host's own locale and the message is the English one, so what the test proves then is the table path, and it says so.
@@ -25,7 +27,8 @@ import kotlin.test.assertTrue
 class TranslatedStrerrorTests {
     @Test
     fun aRefusedConnectIsRefusedUnderANonEnglishLocale() {
-        if (System.getProperty("os.name") != "Linux") return
+        val host = System.getProperty("os.name").orEmpty()
+        if (host != "Linux" && !host.startsWith("Windows")) return
         val locale = installedNonEnglishLocale()
         val java = File(System.getProperty("java.home"), "bin/java").path
         val command = listOf(java, "-cp", System.getProperty("java.class.path"), RefusedChild::class.java.name)

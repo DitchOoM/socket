@@ -446,6 +446,25 @@ internal class H3Stream private constructor(
         stopReading(errorCode, why)
     }
 
+    /**
+     * Resets only the sending direction with [errorCode] (RESET_STREAM), when it is not already left, because of [why]: what the peer
+     * answers on the other direction is still read. The request's content stops, and the peer never reads it as complete.
+     */
+    fun resetSending(
+        errorCode: Long,
+        why: ResetWhy,
+    ) {
+        val code = QuicAppErrorCode(errorCode)
+        when (sending) {
+            is Sending.To ->
+                if (sendSide.compareAndSet(OPEN, LEFT)) {
+                    sending.stream.reset(code)
+                    watch.tell { StreamResetByUs(Where.Stream(it, streamId.id), code, why) }
+                }
+            Sending.Absent -> Unit
+        }
+    }
+
     private fun stopReading(
         errorCode: Long,
         why: ResetWhy,

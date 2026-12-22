@@ -7,19 +7,19 @@ title: Interop Cell to Simulation
 
 The QUIC interop gate runs our endpoint against other implementations through the interop runner's network simulator
 (handshakeloss, handshakecorruption, ...). When a cell fails, `scripts/interop-to-sim` turns the cell's packet captures into a
-**schedule**: what the network did to each datagram. A test replays that schedule between our own client and our own server on
+**schedule**, written as one `socket-recording v5` file (the repository's one recording format, labelled SYNTHETIC: no payload, no address): what the network did to each datagram. A test replays that schedule between our own client and our own server on
 a virtual clock, with quiche's random draws pinned, so the same schedule gives the same run every time.
 
 ```
 scripts/interop-to-sim 50719209450 our-server/quiche/handshakeloss --install
-INTEROP_SCHEDULE=build/interop-to-sim/our-server-quiche-handshakeloss.isched \
+INTEROP_SCHEDULE=build/interop-to-sim/our-server-quiche-handshakeloss.rec \
   ./gradlew :quic-quiche:jvmSimTest --tests '*InteropScheduleFileTests*'
 ```
 
 `scripts/ci-red <run-id>` prints this command under every gating interop cell (REGRESSION, NEW, MISSING, STALE). The first form
 downloads the cell's `interop-logs-*` and `interop-results-*` artifacts with `gh`; the second form,
 `scripts/interop-to-sim <cell dir> <direction>/<peer>/<test> [--results DIR]`, converts a cell you already have. `--install`
-keeps the schedule as a test resource and writes the cell's test (`Interop<Name>Tests`, next to the other condition replays); both
+keeps the recording (`<name>.rec`) as a test resource and writes the cell's test (`Interop<Name>Tests`, next to the other condition replays); both
 are committed. The tests run in `:quic-quiche:jvmSimTest` (they are in the `replay.conditions` group of `seededTests`).
 
 ## What the converter reads
@@ -34,7 +34,16 @@ Corruption: the simulator applies it where neither capture sees it. In the hands
 ~1000 datagrams arrived changed; the corrupted ones are simply absent from the receiving capture, so they show as `dropped`. The
 `corrupted` fate (arrived with bytes changed) exists in the format for captures that do show it.
 
-## The schedule format, version 1
+## The recording
+
+The capture reader writes the schedule text below as the converter's input (`build/interop-to-sim/<name>.isched`, never committed). The
+Kotlin converter (`InteropScheduleToV5Test`, run by the script through Gradle) writes the recording, because only `recordConformance`
+writes the SYNTHETIC label, and its scrubber runs over the file. The recording holds a session `cell/1` (our end, the source, the runner's
+result) and a session `udp/<n>` per connection, whose facts are the datagrams in sending order, each stamped with its send time:
+`udp/sent-c2s` or `udp/sent-s2c` (the packet kinds as text, the size), then `udp/delivered` (the delay), `udp/dropped`, or
+`udp/corrupted` (the delay, the first changed offset) and `udp/corrupted-bytes` (the count). `--text-only` stops at the text (no Gradle).
+
+## The schedule text, version 1 (the converter's input)
 
 Plain text, UTF-8, one record per line, `#` starts a comment line. The first line is exactly `interop-sim-schedule 1`; a reader
 refuses any other version.

@@ -18,8 +18,8 @@ layer(LayerGroup.ClientsAndAdapters) {
 
 // :http-tunnel (com.ditchoom:http-tunnel, package com.ditchoom.http.tunnel): the byte tunnel HTTP opens, one interface over
 // HTTP/1.1 (Upgrade and CONNECT, RFC 9110) and HTTP/2 (extended CONNECT, RFC 8441): `TunnelOpener.open(request)` answers a
-// `TunnelStream` (an io BidiStream) or a typed `TunnelRefusal`. The sans-io halves live in :http1 and :http2, which stay pure
-// (`verifyNoCoroutines`); this module is where a suspend caller meets them, over any sans-io Transport.
+// `TunnelStream` (an io BidiStream) or a typed `TunnelRefusal`. The sans-io halves live in :http1 and :http2, which name no kotlinx-coroutines
+// (CoreDefaultsCheck `http-machine-coroutines`); this module is where a suspend caller meets them, over any sans-io Transport.
 // Everything public is @ExperimentalHttpApi until the HTTP family's 1.0 bar.
 
 val appleTargets =

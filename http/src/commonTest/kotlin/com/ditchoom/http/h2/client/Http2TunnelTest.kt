@@ -29,6 +29,7 @@ import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
+import com.ditchoom.testkit.ownerOnTheTest
 import com.ditchoom.transport.ConnectionScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

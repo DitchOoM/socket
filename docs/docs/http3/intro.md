@@ -80,38 +80,43 @@ response.close() // the response's reader holds buffers until you close it
 ## Server
 
 `bindHttp3` binds a QUIC server and routes each request to your `onRequest` handler, which
-receives an `Http3ServerExchange` (its `request` and `response`) and returns the `Responded` its answer gave. Only the response's
-`send`, `finish` and `reset` create one, so a handler that answers nothing does not compile, and there is no implicit `500`:
+receives an `Http3ServerExchange` (the shared `ServerExchange` every HTTP version's server hands out, plus this request's `scheme` and `authority`) and
+returns the `Responded` its answer gave. Only `respond` and `reset` create one, so a handler that answers nothing does not compile, and there is no implicit `500`:
 
 ```kotlin
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.FieldList
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Fields
 
 val contentTypeTextPlain = FieldList(BufferFactory.managed()).apply { add(FieldName("content-type"), "text/plain") }
+val ok = ResponseHead(Status.Ok, HttpVersion.Http3, contentTypeTextPlain)
+val notFound = ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)
 
 bindHttp3(
     Quiche,
     at = BindTo.Ephemeral, // ephemeral; read it back from `port`
     tls = QuicTlsConfig.of("cert.pem", "key.pem"),
     onRequest = {
-        when (request.path.text) {
+        when (request.head.target.text) {
             "/hello" -> {
-                // `send` writes the body but doesn't take ownership: free it in `finally`.
+                // `respond` writes the body but doesn't take ownership: free it in `finally`.
                 // QUIC buffers must be native memory; `BufferPool.io` guarantees that.
                 val body = BufferPool.io.allocate(64.bytes)
                 try {
                     body.writeText("hello from h3")
                     body.resetForRead()
-                    response.send(Status.Ok, contentTypeTextPlain, body)
+                    respond(ok, body)
                 } finally {
                     body.freeNativeMemory()
                 }
             }
-            else -> response.send(Status.NotFound)
+            else -> respond(notFound)
         }
     },
 ) {
@@ -143,11 +148,11 @@ ones in flight (close every `Http3Response`: an open one keeps its request in fl
 resets the request with `H3_REQUEST_CANCELLED`, and one that throws with `H3_INTERNAL_ERROR`, so the server never reads a cut upload
 as a whole one.
 
-`response.send(status, headers, content)` is the buffered convenience (headers + body + finish), and `send(status, headers)` answers
-with a head only. For streamed responses, call `sendHeaders(status, headers)`, then `writeBody(chunk)` per DATA frame, and finally
-`finish(trailers)`, which ends the response and returns the `Responded`. `reset(code)` answers with a stream reset instead (for
-example `H3_REQUEST_REJECTED`, which tells the client the request was not processed). A QUIC stream or connection that ended under the
-answer is `Responded.NotSent` or `Responded.SentNoAck`, not an exception. Read a request body with `request.body`, a `ByteIn`: `request.body.readEach { readInto(out) }`, or kept whole with
+`respond(head, content)` is the buffered answer (head + body + the end of the response), and `respond(head)` answers with a head only. For a streamed
+response, `respond(head) { write { … } }` writes the content under QUIC's flow control and the block's return ends the response; `closeWrite(trailers)`
+ends it with trailers. `reset(code)` answers with a stream reset instead, taking a `QuicAppErrorCode` (for example
+`QuicAppErrorCode(Http3ErrorCode.REQUEST_REJECTED)`, which tells the client the request was not processed). A QUIC stream or connection that ended under
+the answer is `Responded.NotSent` or `Responded.SentNoAck`, not an exception. Read a request body with `request.body`, a `ByteIn`: `request.body.readEach { readInto(out) }`, or kept whole with
 `request.body.retainAll(1.MiB)` (close the `KeptBytes`), or read whole in place with `request.body.readAll(1.MiB) { all -> ... }`.
 
 ### Server push

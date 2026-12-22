@@ -357,6 +357,13 @@ internal class FakeSend(
     /** Completed by a test to let the writes it holds go: until then every write waits, as one QUIC has no room for does. */
     var writeGate: CompletableDeferred<Unit>? = null
 
+    /** The number of encoded values ([writeValue]) taken before [writeGate] holds the next one: a request's head and its first pieces go, the rest wait. */
+    var gateAfterValues: Int = Int.MAX_VALUE
+    private var valueWrites = 0
+
+    /** Completed when a write first waits at [writeGate]: the moment a test may deliver what arrives while it waits. */
+    val gateReached = CompletableDeferred<Unit>()
+
     /** What the next write answers instead of taking the bytes, when a test makes the peer refuse them. */
     var refuseWith: StreamWrite.NotWritten? = null
     var finishRefusal: StreamWrite.NotWritten? = null
@@ -368,6 +375,7 @@ internal class FakeSend(
         policy: Deadline,
     ): StreamWrite {
         writeGate?.await()
+        if (resetByUs) return Gone.Finished
         // The real stream reads the caller's bytes in place; the fake reads them through and puts the position back.
         val at = bytes.position()
         return try {
@@ -400,8 +408,13 @@ internal class FakeSend(
         return StreamWrite.Written
     }
 
+    private var resetByUs = false
+
     override fun reset(code: QuicAppErrorCode) {
         (double as? PeerSees)?.reset(code.value)
+        // As a real stack does: a write parked for room has nothing left to wait for, and is woken (see writes below).
+        resetByUs = true
+        writeGate?.complete(Unit)
     }
 
     /** What the HTTP/3 layer asked of this stream's scheduling, in order: the fake has no scheduler, a test reads this. */
@@ -438,6 +451,11 @@ internal class FakeSend(
         end: SendEnd,
         policy: Deadline,
     ): StreamWrite {
+        if (++valueWrites > gateAfterValues && writeGate != null) {
+            gateReached.complete(Unit)
+            writeGate?.await()
+        }
+        if (resetByUs) return Gone.Finished
         refuseWith?.let { return it }
         val size = encoder.wireSize(value, EncodeContext.Empty).min
         val encoded = FixtureBuffers.allocate(size)

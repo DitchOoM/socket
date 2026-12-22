@@ -22,6 +22,7 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.H3
 import com.ditchoom.http.h3.client.forHttp3Client
 import com.ditchoom.http.h3.client.forHttp3Server
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -130,8 +131,8 @@ class JvmHttp3EarlyDataTest {
     fun replaySafetyOverridesTheMethodInBothDirections() =
         earlyDataTest(
             Http3ReplaySafety { request ->
-                request.path.text != "/logout" &&
-                    (Http3ReplaySafety.SafeMethods.isReplaySafe(request) || request.headers.text("idempotency-key") != null)
+                request.target.text != "/logout" &&
+                    (Http3ReplaySafety.SafeMethods.isReplaySafe(request) || request.fields.text("idempotency-key") != null)
             },
         ) { port, ticket, channel, handled ->
             val logout =
@@ -184,9 +185,11 @@ class JvmHttp3EarlyDataTest {
                         launch {
                             listener.serve {
                                 val connection = this
-                                connection.serveHttp3(replaySafety = replaySafety) {
-                                    handled.send(Handled(request.method.token, request.path.text, beforeConfirmation = channel.dropping))
-                                    response.send(Status(200))
+                                connection.serveHttp3(options = Http3ServerOptions.Default.withReplaySafety(replaySafety)) {
+                                    handled.send(
+                                        Handled(request.head.method.token, request.head.target.text, beforeConfirmation = channel.dropping),
+                                    )
+                                    respond(h3Head(Status(200)))
                                 }
                             }
                         }

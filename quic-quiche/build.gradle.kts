@@ -224,10 +224,14 @@ val RustToolchain.cargo: String get() = binDir.resolve("cargo").absolutePath
 
 fun RustToolchain.childPath(): String = binDir.absolutePath + File.pathSeparator + System.getenv("PATH").orEmpty()
 
-/** Trimmed stdout of [command], or why it did not exit 0 with output. */
+/** Trimmed stdout of [command], run in the repository root (so rustup reads `rust-toolchain.toml`), or why it did not exit 0 with output. */
 fun commandOutput(vararg command: String): Result<String> =
     runCatching {
-        val process = ProcessBuilder(*command).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val process =
+            ProcessBuilder(*command)
+                .directory(rootDir)
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start()
         val out =
             process.inputStream
                 .bufferedReader()
@@ -238,6 +242,17 @@ fun commandOutput(vararg command: String): Result<String> =
         out
     }
 
+/**
+ * The one Rust version every build of a published binary uses: the `channel` of `rust-toolchain.toml` at the repository root. CI installs it
+ * from the same file (`.github/actions/rust-toolchain`) and `quiche-native-inputs.sh` keys the native caches on it. Updating it:
+ * docs/docs/quic/cargo-lock.md.
+ */
+val pinnedRust: String by lazy {
+    val file = rootDir.resolve("rust-toolchain.toml")
+    Regex("""(?m)^\s*channel\s*=\s*"([^"]+)"""").find(file.readText())?.groupValues?.get(1)
+        ?: throw GradleException("$file has no `channel = \"<version>\"`: it names the one Rust version every native build uses")
+}
+
 val rustToolchain: RustToolchain by lazy {
     val home = System.getProperty("user.home")
     val toolchain: RustToolchain =
@@ -246,9 +261,28 @@ val rustToolchain: RustToolchain by lazy {
             .map<RustToolchain, String> { RustToolchain.Rustup(File(it).parentFile) }
             .recoverCatching { RustToolchain.Unmanaged(File(commandOutput("which", "cargo").getOrThrow()).parentFile) }
             .getOrElse {
-                throw GradleException("cargo not found. Install Rust: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh")
+                throw GradleException(
+                    "cargo not found. Install Rust $pinnedRust: " +
+                        "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- --default-toolchain $pinnedRust",
+                )
             }
-    logger.lifecycle("quiche cargo builds use $toolchain")
+    // rustup honours rust-toolchain.toml, but a cargo that rustup does not manage (Homebrew's, a distro's) ignores it, and so does a
+    // rustup whose override was changed by hand: whatever cargo this is, its rustc must be the pinned version, or the published bytes
+    // would depend on the machine.
+    val rustc = commandOutput(toolchain.binDir.resolve("rustc").absolutePath, "--version").getOrElse { "unknown (${it.message})" }
+    if (rustc.split(" ").getOrNull(1) != pinnedRust) {
+        throw GradleException(
+            "The Rust toolchain at ${toolchain.binDir} is `$rustc`, but rust-toolchain.toml pins $pinnedRust, " +
+                "and published native binaries are built with exactly that version. " +
+                when (toolchain) {
+                    is RustToolchain.Rustup -> "Run: rustup toolchain install $pinnedRust (run in this repository, rustup then selects it)."
+                    is RustToolchain.Unmanaged ->
+                        "This cargo is not managed by rustup, which is the only thing that reads rust-toolchain.toml: install rustup " +
+                            "(https://rustup.rs), then `rustup toolchain install $pinnedRust`, or install Rust $pinnedRust by other means and put it first on PATH."
+                },
+        )
+    }
+    logger.lifecycle("quiche cargo builds use $toolchain (rustc $pinnedRust)")
     toolchain
 }
 
@@ -726,6 +760,17 @@ fun downloadQuicheSource(
     // drift. See the KDoc.
     patchQuicheKeyUpdate(sourceDir)
     if (flavour is QuicheFlavour.Sim) patchQuicheKeyUpdateSimHooks(sourceDir)
+
+    // The Rust crates of every build come from ONE committed lock, `cargo/Cargo.lock`: quiche ships none, so cargo would resolve
+    // the newest compatible crate versions of the day, and a new (or hijacked) crate release would reach our binaries unseen.
+    // The lock covers the whole workspace, so it covers every target (macOS, iOS, Android, Linux, Windows) and every feature
+    // set (production, qlog, the simulation and diagnostic flavours). Every cargo call below passes `--locked`, so a patch
+    // that changes a dependency, or a lock that has drifted, fails the build. Updating it: see docs/docs/quic/cargo-lock.md.
+    val cargoLock = projectDir.resolve("cargo/Cargo.lock")
+    if (!cargoLock.isFile) {
+        throw GradleException("${cargoLock.absolutePath} is missing: the quiche crates are locked, see docs/docs/quic/cargo-lock.md")
+    }
+    cargoLock.copyTo(sourceDir.resolve("Cargo.lock"), overwrite = true)
 
     // Name the patch set this tree now carries. The tree outlives the run (CI caches it with a
     // prefix fallback), so a reader that compiles it outside these tasks checks this stamp rather
@@ -9762,6 +9807,7 @@ fun createBuildQuicheSharedTask(
         }
 
         doLast {
+            if (os == "macos") warnIfXcodeDiffers
             val sourceDir = downloadQuicheSource(flavour.cloneParent(), quicheVersion, quicheSha256, flavour)
 
             logger.lifecycle("Building ${flavour.stem} $quicheVersion (shared, $os-$arch)...")
@@ -9832,6 +9878,7 @@ fun createBuildQuicheSharedTask(
                 ProcessBuilder(
                     rustToolchain.cargo,
                     "build",
+                    "--locked",
                     "--release",
                     "--package",
                     "quiche",
@@ -10050,6 +10097,7 @@ fun createBuildQuicheAppleStaticTask(
         }
 
         doLast {
+            warnIfXcodeDiffers
             val buildDir = quicheBuildDir.get().asFile
             val sourceDir = downloadQuicheSource(buildDir, quicheVersion, quicheSha256)
             patchQuicheBuildRsForIosSim(sourceDir)
@@ -10068,6 +10116,7 @@ fun createBuildQuicheAppleStaticTask(
                 ProcessBuilder(
                     rustToolchain.cargo,
                     "rustc",
+                    "--locked",
                     "--release",
                     "--package",
                     "quiche",
@@ -10993,18 +11042,33 @@ registerNativeFuzz("quicConnRecvFuzzNative", "conn_recv", "conn-recv-corpus")
 //   rustup target add x86_64-linux-android aarch64-linux-android armv7-linux-androideabi
 //   cargo install cargo-ndk
 
-// Resolve Android NDK — checks env vars then common install locations
-val androidNdkDir: File? by lazy {
-    val envNdk = System.getenv("ANDROID_NDK_HOME")
-    if (envNdk != null && File(envNdk).exists()) return@lazy File(envNdk)
-    val sdkRoot = System.getenv("ANDROID_SDK_ROOT") ?: System.getenv("ANDROID_HOME")
-    if (sdkRoot != null) {
-        val ndkDir = File(sdkRoot, "ndk")
-        if (ndkDir.exists()) return@lazy ndkDir.listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name }
+// The one pinned NDK (native-toolchains.properties); see gradle/native-toolchains.gradle.kts
+apply(from = rootProject.file("gradle/native-toolchains.gradle.kts"))
+val androidNdkPin: String = extra["androidNdkPin"] as String
+val androidNdkDir: File? = extra["androidNdkDir"] as File?
+val androidNdkProblem: String? = extra["androidNdkProblem"] as String?
+
+/**
+ * CI builds the published Apple binaries with exactly the Xcode of native-toolchains.properties (`xcode=`); a developer Mac may carry
+ * another one, so here it is a warning (once per build), not a failure. The Xcode is part of the native cache keys.
+ */
+val warnIfXcodeDiffers: Unit by lazy {
+    val pinned = extra["xcodePin"] as String
+    val actual =
+        commandOutput("xcodebuild", "-version")
+            .map {
+                it
+                    .lineSequence()
+                    .first()
+                    .removePrefix("Xcode ")
+                    .trim()
+            }.getOrNull()
+    if (actual != pinned) {
+        logger.warn(
+            "Xcode ${actual ?: "(none found)"} builds these Apple natives; CI and the published binaries use Xcode $pinned " +
+                "(native-toolchains.properties). Fine for local work, but a result from this machine is not what CI will produce.",
+        )
     }
-    val homeNdk = File(System.getProperty("user.home"), "Android/ndk")
-    if (homeNdk.exists()) return@lazy homeNdk.listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name }
-    null
 }
 
 /**
@@ -11052,7 +11116,8 @@ val androidNativesPrebuilt =
     providers.gradleProperty("quicheAndroidNativesPrebuilt").map(String::toBooleanStrict).getOrElse(false)
 
 fun createBuildAndroidJniTask(abi: AndroidAbi): TaskProvider<Task>? {
-    val ndk = androidNdkDir ?: return null
+    val resolvedNdk = androidNdkDir
+    if (resolvedNdk == null && androidNdkProblem == null) return null
     val outputDir = projectDir.resolve("src/androidMain/jniLibs/${abi.abi}")
     val outputLib = outputDir.resolve("libquiche_jni.so")
 
@@ -11085,6 +11150,7 @@ fun createBuildAndroidJniTask(abi: AndroidAbi): TaskProvider<Task>? {
                 logger.lifecycle("Android ${abi.abi} natives restored from cache: ${outputLib.absolutePath}")
                 return@doLast
             }
+            val ndk = resolvedNdk ?: throw GradleException(androidNdkProblem ?: "Android NDK is not available")
             // 1. Get quiche source (reuses shared clone)
             val buildDir = quicheBuildDir.get().asFile
             val sourceDir = downloadQuicheSource(buildDir, quicheVersion, quicheSha256)
@@ -11108,6 +11174,7 @@ fun createBuildAndroidJniTask(abi: AndroidAbi): TaskProvider<Task>? {
                     "24",
                     "--",
                     "build",
+                    "--locked",
                     "--release",
                     "--package",
                     "quiche",
@@ -11993,6 +12060,36 @@ val generateMozillaCaRoots =
         }
     }
 
+// --- Third-party notices of the native code inside this module's artifacts ---
+// libquiche (quiche, BoringSSL, the Rust crates) is in the aar's libquiche.so and in the klibs' libquiche.a, and the Apple klibs embed the
+// Mozilla CA bundle. Their licences ask for the notice to travel with the binary: it ships as META-INF/third-party/<file> in the jvm jar and
+// the aar, and in the klibs as the klib resources (the same META-INF/third-party path). The text is THIRD_PARTY_NOTICES/<file>; the
+// natives' own jars (quic-quiche-natives-<host>) carry the same files.
+val thirdPartyNoticesDir = layout.buildDirectory.dir("generated/third-party-notices")
+val syncThirdPartyNotices by tasks.registering(Sync::class) {
+    from(rootProject.file("THIRD_PARTY_NOTICES")) {
+        include("quiche.md", "boringssl.md", "quiche-rust-crates.md", "mozilla-ca.md")
+        into("META-INF/third-party")
+    }
+    into(thirdPartyNoticesDir)
+}
+val thirdPartyNoticeFiles = files(thirdPartyNoticesDir).builtBy(syncThirdPartyNotices)
+// AGP's source set does not carry a file collection's task dependency, nor accept a Provider: the tasks that read Java resources wait for it.
+tasks.configureEach { if (name.contains("JavaRes")) dependsOn(syncThirdPartyNotices) }
+
+// A klib has no place for loose files (see GenerateThirdPartyNoticeHolder), so the klibs carry the same text as `ThirdPartyNotices.TEXTS`.
+val thirdPartyNoticeHolderDir = layout.buildDirectory.dir("generated/third-party-notice-holder/quicheNativeMain")
+val generateThirdPartyNoticeHolder by tasks.registering(com.ditchoom.conventions.GenerateThirdPartyNoticeHolder::class) {
+    notices.from(
+        rootProject.fileTree("THIRD_PARTY_NOTICES") {
+            include("quiche.md", "boringssl.md", "quiche-rust-crates.md", "mozilla-ca.md")
+        },
+    )
+    packageName.set("com.ditchoom.quic.quiche")
+    about.set("The licences of the native code inside this klib (libquiche.a: quiche, BoringSSL, the Rust crates; the Mozilla CA bundle).")
+    outputDir.set(thirdPartyNoticeHolderDir)
+}
+
 // --- QuicHarnessConfig codegen ---
 // quic's quicheTest is a separate source set from the root project's
 // commonTest (so the root's generated HarnessConfig isn't visible here).
@@ -12565,6 +12662,7 @@ kotlin {
             create("quicheNativeMain") {
                 dependsOn(quicheMain)
                 dependsOn(nativeMain.get())
+                kotlin.srcDir(generateThirdPartyNoticeHolder.map { thirdPartyNoticeHolderDir })
             }
             create("quicheNativeTest") {
                 dependsOn(quicheTest)
@@ -12592,6 +12690,7 @@ kotlin {
         }
         jvmMain.get().dependsOn(commonJvmMain)
         androidMain.get().dependsOn(commonJvmMain)
+        commonMain.get().resources.srcDir(thirdPartyNoticeFiles)
         // Apple targets register only when `appleTargets` (see the cinterop block above), so the
         // quicheAppleMain source set — and the embedded Mozilla-CA constant it consumes — exists only then.
         if (appleTargets) {
@@ -12796,11 +12895,14 @@ tasks.matching { it.name.startsWith("compileTestKotlin") || it.name.contains("Te
 
 android {
     compileSdk = 37
+    // The NDK AGP strips and packages the jniLibs with is the one the natives were built with.
+    ndkVersion = androidNdkPin
     // AGP 9 + legacy-DSL opt-out: the `sourceSets[...]` Kotlin accessor casts to the
     // removed old API. Reach the source set via the new DSL interface instead.
     (this as com.android.build.api.dsl.LibraryExtension).sourceSets.getByName("main").apply {
         manifest.srcFile("src/androidMain/AndroidManifest.xml")
         jniLibs.srcDirs("src/androidMain/jniLibs")
+        resources.srcDir(thirdPartyNoticeFiles)
         // The baseline profile this module's AAR ships (generated and split by benchmarks/android-app).
         baselineProfiles.srcDir("src/androidMain/baselineProfiles")
     }

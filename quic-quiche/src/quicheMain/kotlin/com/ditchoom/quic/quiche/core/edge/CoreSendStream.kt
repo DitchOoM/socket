@@ -54,7 +54,7 @@ internal class CoreSendStream(
     override fun chain(): ChainedWriteBuffer = outbox.chain()
 
     /** The stream's send queue; its receive direction listens to it for room. */
-    val outbox: SendOutbox = StreamOutbox(connection, half.id, SenderGate())
+    val outbox: SendOutbox = StreamOutbox(connection, half.id, SenderGate(connection.clocks))
 
     /** The stream's one sender: a sending call [SenderGate.claim]s it, and only that call queues and waits. */
     val gate: SenderGate get() = outbox.gate

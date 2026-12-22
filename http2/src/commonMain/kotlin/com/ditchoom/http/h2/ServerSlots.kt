@@ -33,6 +33,9 @@ internal class ServerSlot : SendSide() {
     var noContent = Owed.No
 
     var receive = Receive.Done
+
+    // A CONNECT or an extended CONNECT: each direction ends alone (RFC 9113 section 8.5), so a finished response does not stop the request.
+    var tunnel = Owed.No
     var resetCode: H2Code = H2Code.NoError
     var receiveWindow = 0L
     var consumed = 0L

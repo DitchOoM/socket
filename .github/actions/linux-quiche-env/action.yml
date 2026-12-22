@@ -253,9 +253,7 @@ runs:
           libclang-dev
 
     - name: Install Rust toolchain
-      uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-      with:
-        toolchain: stable
+      uses: ./.github/actions/rust-toolchain
 
     # arm64 Rust target so a marker-missing arm64 quiche build can still cross-compile rather than
     # failing on a bare `error: target may not be installed`.

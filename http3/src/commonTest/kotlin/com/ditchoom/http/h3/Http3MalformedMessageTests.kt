@@ -645,7 +645,7 @@ class Http3MalformedMessageTests {
                         Outcome.Failed(e)
                     }
                 // The handler saw the message; whatever it concluded, the server owns the stream's fate.
-                response.send(Status.Ok)
+                respond(h3Head(Status.Ok))
             }).serve()
             assertFalse(
                 connection.closeErrorCode.isCompleted && row.violation?.isStreamError() == true,

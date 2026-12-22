@@ -7,9 +7,11 @@ import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.Authority
+import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
@@ -22,6 +24,7 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.sansio.Fields
 import com.ditchoom.transport.TransportConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -46,7 +49,7 @@ class Http3MainThreadSafetyTest {
                 at = BindTo.Ephemeral,
                 quicOptions = options,
                 config = transport,
-                onRequest = { response.send(Status(204)) },
+                onRequest = { respond(ResponseHead(Status(204), HttpVersion.Http3, Fields.Empty)) },
             ) {
                 assertOnMainLike("bindHttp3 bind")
                 val status =

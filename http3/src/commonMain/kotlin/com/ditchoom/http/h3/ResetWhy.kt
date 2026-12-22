@@ -23,6 +23,9 @@ sealed interface ResetWhy {
     /** The application reset or stopped a WebTransport stream, with a code of its own. */
     data object ByApplication : ResetWhy
 
+    /** The server answered with an error status while the request's content was going out: the content stops, the answer is read on. */
+    data object AnsweredEarly : ResetWhy
+
     /** The stream was closed with part of what the peer sent unread. */
     data object LeftUnread : ResetWhy
 
@@ -86,7 +89,7 @@ internal fun FactWriter.put(
         ResetWhy.Cancelled, ResetWhy.ByApplication, ResetWhy.LeftUnread, ResetWhy.HeaderIncomplete,
         ResetWhy.HandlerFailed, ResetWhy.OverSessionLimit, ResetWhy.SettingsNotInTime, ResetWhy.PeerLacksWebTransport,
         ResetWhy.ConnectNotEstablished, ResetWhy.SubprotocolMismatch, ResetWhy.HoldsFull, ResetWhy.SessionGone,
-        ResetWhy.SessionNotEstablished, ResetWhy.RejectedAfterGoAway,
+        ResetWhy.SessionNotEstablished, ResetWhy.RejectedAfterGoAway, ResetWhy.AnsweredEarly,
         -> put(name, Shown(why::class.simpleName ?: "ResetWhy"))
         is ResetWhy.PeerStalled -> group(name, Shown("PeerStalled")) { put("deadline", why.deadline) }
         is ResetWhy.MessageMalformed -> group(name, Shown("MessageMalformed")) { put("violation", why.violation) }

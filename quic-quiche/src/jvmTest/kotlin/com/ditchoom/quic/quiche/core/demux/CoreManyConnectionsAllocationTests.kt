@@ -55,24 +55,29 @@ class CoreManyConnectionsAllocationTests {
         recordedBlocking {
             withDescriptorsAbove127 {
                 withCoreEchoServer(factory = BufferPool.io) { server ->
+                    // Started before the first connect, so the recorder's one-time start-up (class initialisation, its repository), which
+                    // takes seconds on a busy machine, never falls between the warm-up and the measured echoes, where every connection
+                    // sits idle against its 10 s idle timeout. The samples counted are the ones taken after the warm-up.
+                    val recording = jdk.jfr.Recording()
+                    recording.enable("jdk.ObjectAllocationSample").with("throttle", "1000000/s").withStackTrace()
+                    recording.start()
                     val clients = List(CONNECTIONS) { connectCore(server.port, loops = loops, factory = BufferPool.io) }
                     val streams = clients.map { it.connection.openStream() }
                     val payloads = List(CONNECTIONS) { payload() }
                     echoes(streams, payloads, WARM_UP)
                     val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
                     val loopIds = loopThreads().map { it.id }
-                    val recording = jdk.jfr.Recording()
-                    recording.enable("jdk.ObjectAllocationSample").with("throttle", "1000000/s").withStackTrace()
-                    recording.start()
                     val before = loopIds.sumOf { threads.getThreadAllocatedBytes(it) }
+                    val measuredFrom = java.time.Instant.now()
                     echoes(streams, payloads, MEASURED)
                     val perEcho = (loopIds.sumOf { threads.getThreadAllocatedBytes(it) } - before).toDouble() / (CONNECTIONS * MEASURED)
+                    // The connections end before the recording is read: reading it takes as long as the machine makes it.
+                    clients.forEach { it.connection.close(QuicError.NoError) }
                     recording.stop()
-                    val where = breakdown(recording)
+                    val where = breakdown(recording, measuredFrom)
                     println(
                         "[core many-connection allocation] loops %.1f B/echo over %d connections\n%s".format(perEcho, CONNECTIONS, where),
                     )
-                    clients.forEach { it.connection.close(QuicError.NoError) }
                     val gate = loopGateOfThisStack(LOOP_GATE, JDK_LOOP_GATE)
                     assertTrue(
                         perEcho <= gate,
@@ -103,13 +108,17 @@ class CoreManyConnectionsAllocationTests {
         Thread.getAllStackTraces().keys.filter { it.name.startsWith(LOOP_THREAD) || it.name == SERVER_LOOP_THREAD }
 
     /** The top allocation sites on the loop threads, in bytes per echo. */
-    private fun breakdown(recording: jdk.jfr.Recording): String {
+    private fun breakdown(
+        recording: jdk.jfr.Recording,
+        from: java.time.Instant,
+    ): String {
         val dump =
             java.nio.file.Files
                 .createTempFile("core-many", ".jfr")
         recording.dump(dump)
         val sites = HashMap<String, Long>()
         allocationSamples(dump) { it.startsWith(LOOP_THREAD) || it == SERVER_LOOP_THREAD }
+            .filter { it.startTime >= from }
             .forEach { e ->
                 val frames =
                     e.stackTrace?.frames.orEmpty().take(8).joinToString(" < ") {

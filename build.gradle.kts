@@ -6,6 +6,7 @@ import org.gradle.api.tasks.testing.TestOutputListener
 import org.gradle.api.tasks.testing.TestResult
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import java.lang.management.ManagementFactory
 import java.net.URI
 import java.security.MessageDigest
 import java.util.Base64
@@ -55,6 +56,9 @@ publishedLayers {
 }
 
 apply(from = "gradle/setup.gradle.kts")
+
+// What a red, crashed or hung test task leaves behind (REPRODUCE note, one folder per run, no-progress watchdog): one script, see its header.
+apply(from = "gradle/failure-evidence.gradle.kts")
 
 // The publishing configuration of the JVM natives modules (:udp-natives, :tcp-natives and their host artifacts), written once.
 // gradle/natives-artifacts.gradle.kts is a script plugin, which cannot see the publishing plugin's types; this build can.
@@ -685,12 +689,31 @@ mavenPublishing {
 
 // ─── Automatic-Module-Name on every published module's jvm jar ─────────────────────────────────
 //
-// A consumer that puts these jars on the JPMS module path needs a stable module name per jar. Stamp
-// the jvm target jar — `jvmJar` for the multiplatform modules, `jar` for the pure-JVM ones — of every
-// module that publishes with `com.ditchoom.<project name, '-' -> '.'>`. The attribute is additive, so
-// the multi-release jars keep `Multi-Release: true` and anything else already on the manifest.
+// A consumer that puts these jars on the JPMS module path needs a stable module name per jar. The name is the module's ARTIFACT id
+// (not its Gradle project name: the host projects of the three natives modules are all called `linux-x64`, `macos-arm64` ... and
+// would otherwise share one name), `com.ditchoom.` + the artifact id with '-' as '.', except where the jar's packages say better:
+// a module name should be the root package of the jar, so `sans-io` is `com.ditchoom.sansio` and `http1` is `com.ditchoom.http.h1`.
+// The attribute is additive, so the multi-release jars keep `Multi-Release: true` and anything else already on the manifest.
+// `checkJarModules` (below) fails when a jar has no name, two jars share one, or a package is in two jars.
+val automaticModuleNameOverrides =
+    mapOf(
+        "sans-io" to "com.ditchoom.sansio",
+        "sans-io-call" to "com.ditchoom.sansio.call",
+        "sans-io-testkit" to "com.ditchoom.sansio.testkit",
+        "http-core" to "com.ditchoom.http",
+        "http" to "com.ditchoom.http.client",
+        "http1" to "com.ditchoom.http.h1",
+        "http2" to "com.ditchoom.http.h2",
+        "http3" to "com.ditchoom.http.h3",
+        "http1-testkit" to "com.ditchoom.http.h1.testkit",
+        "http2-testkit" to "com.ditchoom.http.h2.testkit",
+        "network-monitor" to "com.ditchoom.network",
+    )
 allprojects {
-    val automaticModuleName = "com.ditchoom." + name.replace("-", ".")
+    // A project with no gradle.properties of its own would read the root's artifactName, so it only counts where it is its own.
+    val ownsArtifact = this == rootProject || file("gradle.properties").exists()
+    val artifact = (if (ownsArtifact) findProperty("artifactName")?.toString() else null) ?: name
+    val automaticModuleName = automaticModuleNameOverrides[artifact] ?: ("com.ditchoom." + artifact.replace("-", "."))
     plugins.withId("maven-publish") {
         tasks.withType(Jar::class).configureEach {
             if (name != "jvmJar" && name != "jar") return@configureEach
@@ -1318,6 +1341,25 @@ listOf("file" to "com.ditchoom.file", "http-tunnel" to "com.ditchoom.http.tunnel
     }
 }
 
+// :sans-io's transfer-progress gate again with C2 off: a pass that moved bytes costs 0 B with or without a callback, also without escape analysis.
+project(":sans-io") {
+    tasks.register<Test>("jvmAllocationC1Test") {
+        description = "Runs the transfer-progress allocation gate with -XX:TieredStopAtLevel=1 (no C2)"
+        group = "verification"
+        dependsOn("compileTestKotlinJvm")
+        jvmArgs("-XX:TieredStopAtLevel=1")
+    }
+    afterEvaluate {
+        val jvmTestTask = tasks.named<Test>("jvmTest").get()
+        tasks.named<Test>("jvmAllocationC1Test") {
+            testClassesDirs = jvmTestTask.testClassesDirs
+            classpath = jvmTestTask.classpath
+            filter { includeTestsMatching("com.ditchoom.sansio.TransferAllocationTest") }
+        }
+        tasks.named("check") { dependsOn("jvmAllocationC1Test") }
+    }
+}
+
 // :sans-io gets the same isolated task, for the ordered-completion ring: plain Kotlin state, no sockets.
 project(":sans-io") {
     tasks.register<Test>("lincheckTest") {
@@ -1424,6 +1466,34 @@ project(":quic-quiche") {
     }
 }
 
+// Test JVM forks. A fork is a separate process, so everything a suite keeps process-wide (the owned loops and read pools,
+// the pool-out and leak-kit counters, system properties a test sets and restores, native library extraction) is its own in each fork,
+// and classes spread over forks without any change to them. `-P<name>=N` sets N (1 = the old single process); the default is the
+// CPUs less one, capped at 4 and by 3 GB of RAM per fork, so a Mac gets 4; on GitHub's runners (GITHUB_ACTIONS) it is 1: the 4-core runners
+// showed no saving from forks (run 50959331362 against 50941305898: 921 s and 932 s, 1073 s and 1212 s per leg). The allocation,
+// timing, memory and Lincheck tasks keep a process of their own: they are other tasks and are not given forks here.
+fun testForks(property: String): Int {
+    val requested =
+        providers
+            .gradleProperty(property)
+            .orNull
+            ?.toIntOrNull()
+    if (requested != null) return requested.coerceAtLeast(1)
+    if (System.getenv("GITHUB_ACTIONS") == "true") return 1
+    val cpus = Runtime.getRuntime().availableProcessors()
+    val ramGb =
+        (ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean)
+            ?.totalMemorySize
+            ?.let { (it / (1L shl 30)).toInt() } ?: 8
+    return minOf(4, cpus - 1, ramGb / 3).coerceAtLeast(1)
+}
+
+project(":quic-quiche") {
+    afterEvaluate {
+        tasks.named<Test>("jvmTest") { maxParallelForks = testForks("quicheTestForks") }
+    }
+}
+
 // :quic-quiche gets the same isolated task, configured from here rather than in its own build
 // script: quic-quiche/build.gradle.kts is hashed into the quiche native cache keys
 // (quiche-*-v8, quiche-cargo-target-v3, quiche-apple-v3), so one test-dependency line there would make
@@ -1519,6 +1589,9 @@ project(":quic-quiche") {
             "com.ditchoom.quic.quiche.core.testing.ProcessCpuTests",
             "*Deadline*Tests",
             "*Wakeup*Tests",
+            // 32 concurrent connects whose setup queue waits a real 100 ms probe each against a 1.5 s connect bound: two of four
+            // 4-fork runs on a loaded Mac lost 10 of 32 to that bound (NeverSent, SetupQueued 1.5 s). Its pace is the assertion.
+            "com.ditchoom.quic.quiche.core.edge.CoreRouteAnswerTests",
             // The opt-in measurements (MEASURE_*): their CPU and allocation per MiB are the production path's, without the probes.
             "*Measurement",
         )
@@ -2267,7 +2340,8 @@ subprojects {
                 testClassesDirs = jvmTestTask.testClassesDirs
                 classpath = files(Callable { jvmTestTask.classpath })
                 javaLauncher.set(jvmTestTask.javaLauncher)
-                // jvmTest's flags and properties, but not its argument providers (JFR) nor its flight lane and coroutine probes.
+                // jvmTest's flags and properties, but not its argument providers (JFR) nor its flight lane, loop guard (a sampler thread that
+                // reads the loops' stacks every 2 ms) and coroutine probes.
                 jvmArgumentProviders.add(
                     CommandLineArgumentProvider {
                         jvmTestTask.jvmArgs.orEmpty() +
@@ -2275,6 +2349,7 @@ subprojects {
                                 .filterKeys {
                                     !it.startsWith("core.flight.") &&
                                         it != "core.coroutines.dump" &&
+                                        it != "core.loop.guard" &&
                                         it != "kotlinx.coroutines.debug"
                                 }.map { (key, value) -> "-D$key=$value" }
                     },
@@ -2731,7 +2806,15 @@ allprojects {
 val flightJob = providers.environmentVariable("GITHUB_JOB").orElse("local")
 // jvmAllocationC1Test is the same gates with C2 off: it runs with no ring, no probes and no coroutine debug mode, as jvmAllocationTest
 // does (with them on, kotlinx.coroutines' CoroutineId renamed the thread on every resume: ~88 B per echo on :tcp's loop thread).
-val probeFreeTasks = setOf("coreAllocationTest", "timingSensitiveTest", "http3AllocationTest", "jvmAllocationTest", "jvmAllocationC1Test")
+val probeFreeTasks =
+    setOf(
+        "coreAllocationTest",
+        "timingSensitiveTest",
+        "http3AllocationTest",
+        "jvmAllocationTest",
+        "jvmAllocationC1Test",
+        "jvmAllocationNarrowCacheTest",
+    )
 // -PcoroutineDump=off runs every test task without the probes, to time a suite with and without them.
 val coroutineDump = providers.gradleProperty("coroutineDump").getOrElse("on")
 allprojects {
@@ -2753,6 +2836,11 @@ allprojects {
             systemProperty("core.flight.spill", "off")
             // No failure ring either (testkit's FailureBundles): the facts it keeps are allocation on the path being measured.
             systemProperty("core.flight.ring", "off")
+            // The JDK's selector boxes each ready descriptor (Integer.valueOf, 16 B) and an Integer is cached only up to 127. A test JVM
+            // that already holds more than 127 descriptors (jars, earlier tests' sockets not yet closed: more of them under load) hands
+            // its loop thread a fresh box on every event, so an exact-zero gate would measure the host's load and not our code. A cache
+            // that covers every descriptor a test JVM holds (65,536) makes the selector allocate nothing, on every host and at any load.
+            if (name in probeFreeTasks && name != "jvmAllocationNarrowCacheTest") jvmArgs("-XX:AutoBoxCacheMax=65536")
             // Assertions turn coroutine debug mode on, which renames the resuming thread per step: not the production path.
             systemProperty("kotlinx.coroutines.debug", "off")
         }
@@ -3239,6 +3327,36 @@ gradle.projectsEvaluated {
                 if (jars.size > 1) logger.lifecycle("split: $pkg in ${jars.joinToString(", ")}")
             }
         }
+    }
+}
+
+// ─── checkJarModules ────────────────────────────────────────────────────────────────────────────
+//
+// What a JPMS consumer needs of the published jars, read from the jars themselves (the jvm jar of every module that publishes):
+// every jar names itself and no name is shared, no package is in two jars, a multi-release tier adds no package of its own.
+// `checkSplitPackages` reads the sources and runs in `check`; this reads what was built, so it sees what generated code and the
+// multi-release tiers add. The rules are scripts/JarModulesCheck.java (its self-test is .github/scripts/tests/jar-modules.test.sh).
+val checkJarModules =
+    tasks.register<Exec>("checkJarModules") {
+        group = "verification"
+        description = "Fails when a published jvm jar has no module name, shares one or a package, or a versioned tier adds a package"
+        outputs.upToDateWhen { false }
+        workingDir = layout.projectDirectory.asFile
+    }
+gradle.projectsEvaluated {
+    val jarTasks =
+        allprojects
+            .filter { it.plugins.hasPlugin("maven-publish") }
+            .mapNotNull { p -> (p.tasks.findByName("jvmJar") ?: p.tasks.findByName("jar")) as? Jar }
+    checkJarModules.configure {
+        dependsOn(jarTasks.map { "${it.project.path}:${it.name}" })
+        val jars =
+            jarTasks.map {
+                it.archiveFile
+                    .get()
+                    .asFile.path
+            }
+        commandLine(listOf("java", "scripts/JarModulesCheck.java") + jars)
     }
 }
 

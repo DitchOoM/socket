@@ -53,7 +53,7 @@ public final class OptionsGrowthCheck {
             "com/ditchoom/quic/tuning/Pacing$Limited", "com/ditchoom/quic/DatagramQueueLength",
             "com/ditchoom/quic/QuicOptions", "com/ditchoom/quic/trace/QuicTraceCapture"},
         new String[] {"http3/api/macos/jvm/http3.api", "com/ditchoom/http/h3/DatagramQueueBound",
-            "com/ditchoom/http/h3/webtransport/WebTransportLimits"},
+            "com/ditchoom/http/h3/webtransport/WebTransportLimits", "com/ditchoom/http/h3/server/Http3ServerOptions"},
         new String[] {"webtransport/api/macos/jvm/webtransport.api", "com/ditchoom/webtransport/WebTransportOptions"},
         new String[] {"http2/api/macos/jvm/http2.api", "com/ditchoom/http/h2/H2Settings", "com/ditchoom/http/h2/H2ServerSettings"},
         new String[] {"http/api/macos/jvm/http.api", "com/ditchoom/http/h2/client/Http2Options", "com/ditchoom/http/h2/server/Http2ServerOptions"},

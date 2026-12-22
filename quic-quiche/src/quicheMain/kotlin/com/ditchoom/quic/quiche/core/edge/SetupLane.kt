@@ -74,7 +74,7 @@ internal suspend fun traceCaptureWithin(
         is Tracing.Off -> Kept.Got(TraceCapture.Off)
         is Tracing.Captured -> {
             val made = applicationCode.async { traceRecorderFor(options, deadline.clocks.marks) }
-            keptWithin(deadline.remaining(), release = {}) { made.await() }.also { made.cancel() }
+            keptWithin(deadline.clocks, deadline.remaining(), release = {}) { made.await() }.also { made.cancel() }
         }
     }
 

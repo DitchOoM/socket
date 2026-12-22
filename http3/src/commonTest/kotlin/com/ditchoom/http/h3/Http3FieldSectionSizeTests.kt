@@ -7,12 +7,12 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Responded
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
-import com.ditchoom.http.h3.server.Responded
 import com.ditchoom.io.read
 import com.ditchoom.io.retainAll
 import com.ditchoom.leakkit.leaked
@@ -100,7 +100,7 @@ class Http3FieldSectionSizeTests {
                     ),
                     config,
                     0.bytes,
-                    onRequest = { response.send(Status.NotFound) },
+                    onRequest = { respond(h3Head(Status.NotFound)) },
                 ).serve()
             }
             assertEquals(limit, settingsIn(control.written).entries.single { it.identifier == Http3SettingId.MAX_FIELD_SECTION_SIZE }.value)
@@ -135,7 +135,7 @@ class Http3FieldSectionSizeTests {
                 val peer =
                     serveRequest(listOf(H3Wire.headers(sizedTo(size, requestHead))), {
                         ran = true
-                        response.send(Status(200))
+                        respond(h3Head(Status(200)))
                     })
                 assertEquals(served, ran, "a request head of $size bytes against the limit $limit")
                 if (!served) {
@@ -231,10 +231,10 @@ class Http3FieldSectionSizeTests {
                     listOf(H3Wire.headers(requestHead)),
                     {
                         try {
-                            response.send(Status(200), fieldsOf("x-big" to "b".repeat(300)))
+                            respond(h3Head(Status(200), fieldsOf("x-big" to "b".repeat(300))))
                         } catch (e: Http3StreamException) {
                             failure.complete(e)
-                            response.send(Status(204))
+                            respond(h3Head(Status(204)))
                         }
                     },
                     Http3Setting(Http3SettingId.MAX_FIELD_SECTION_SIZE, 200L),

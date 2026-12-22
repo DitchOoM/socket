@@ -4176,3 +4176,6 @@ final class com.ditchoom.transport/IoUringUnavailableException : kotlin/RuntimeE
 // Targets: [js]
 final val com.ditchoom.transport/isNodeJs // com.ditchoom.transport/isNodeJs|{}isNodeJs[0]
     final fun <get-isNodeJs>(): kotlin/Boolean // com.ditchoom.transport/isNodeJs.<get-isNodeJs>|<get-isNodeJs>(){}[0]
+
+// Targets: [js]
+final fun com.ditchoom.transport/nodeModule(kotlin/String): dynamic // com.ditchoom.transport/nodeModule|nodeModule(kotlin.String){}[0]

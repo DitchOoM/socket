@@ -46,7 +46,7 @@ class NodeCancelledWriteFinishesTests {
             val peerSocket = CompletableDeferred<Socket>()
             val portReady = CompletableDeferred<Int>()
             val server =
-                Net.createServer { socket ->
+                nodeNet().createServer { socket ->
                     socket.on("error") { _ -> }
                     peerSocket.complete(socket) // paused: no 'data' listener yet, so it does not drain
                 }

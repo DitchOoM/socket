@@ -36,7 +36,7 @@ class NodeWriteLeavesTheSourceTests {
             val arrived = CompletableDeferred<Unit>()
             val portReady = CompletableDeferred<Int>()
             val server =
-                Net.createServer { socket ->
+                nodeNet().createServer { socket ->
                     socket.on("error") { _ -> }
                     socket.on("data") { chunk ->
                         val bytes = chunk.unsafeCast<Uint8Array>()

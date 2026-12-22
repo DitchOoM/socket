@@ -9,6 +9,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Status
+import com.ditchoom.http.h3.h3Head
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.WireCode
@@ -57,14 +59,14 @@ class NativeWebTransportEndsTest {
                 tls = tls,
                 at = BindTo.Ephemeral,
                 quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped),
-                webTransport = WebTransportUse.On(),
+                options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
                 onWebTransport = { offer ->
                     offer.accept {
                         val made = WebTransportClose.of(9u, "server done")
                         close((made as WebTransportCloseOf.Made).close)
                     }
                 },
-                onRequest = { response.send(Status.NotFound) },
+                onRequest = { respond(h3Head(Status.NotFound)) },
             ) {
                 val session = sessions.connect("https://localhost:$port/wt", client)
                 val end = withTimeout(10.seconds) { session.awaitEnd() }

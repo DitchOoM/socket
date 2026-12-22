@@ -13,6 +13,7 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.overHttp3
+import com.ditchoom.http.h3.server.h3Response
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.orReturn
@@ -92,7 +93,7 @@ class Http3BodyAtCloseVirtualTest {
                                 .use { it.contiguous() }
                         got = body.readText(body.remaining())
                         body.freeIfNeeded()
-                        response.send(Status(200))
+                        respond(h3Head(Status(200)))
                     }
                 }
             val watching =
@@ -162,14 +163,14 @@ class Http3BodyAtCloseVirtualTest {
             val serving =
                 launch {
                     server.serveHttp3 {
-                        response.sendHeaders(Status(200))
+                        h3Response.sendHeaders(Status(200))
                         headSent = true
                         bodyGate.await()
                         val bytes = chunk()
-                        response.writeBody(bytes)
+                        h3Response.writeBody(bytes)
                         bytes.freeIfNeeded()
                         finished = true
-                        response.finish()
+                        h3Response.finish()
                     }
                 }
             val watching =

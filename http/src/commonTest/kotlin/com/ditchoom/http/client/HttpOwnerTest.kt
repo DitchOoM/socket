@@ -7,13 +7,12 @@ import com.ditchoom.http.HttpUnfinished
 import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.UnfinishedWhy
-import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.testkit.ownerOnTheTest
+import com.ditchoom.testkit.testConfig
 import com.ditchoom.transport.ScopeEnded
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -39,7 +38,7 @@ class HttpOwnerTest {
     @Test
     fun aGracefulShutdownLetsTheCallUnderWayFinishRefusesNewOnesAndReportsClean() =
         runTest {
-            val o = Origin()
+            val o = Origin(config = testConfig())
             val call = async { o.post("/a", "hello") }
             runCurrent()
             val link = o.open()
@@ -62,7 +61,7 @@ class HttpOwnerTest {
     @Test
     fun anIdleConnectionSaysItsGoodbyeInOrderWhenItsClientShutsDownGracefully() =
         runTest {
-            val o = Origin()
+            val o = Origin(config = testConfig())
             val first = async { o.get("/a") }
             runCurrent()
             val link = o.open()
@@ -80,7 +79,7 @@ class HttpOwnerTest {
     @Test
     fun anImmediateShutdownNamesARequestThatWasSentAndNotAnsweredAsSentNoAck() =
         runTest {
-            val o = Origin()
+            val o = Origin(config = testConfig())
             val call = async { o.post("/a", "hello") }
             runCurrent()
             val link = o.open()
@@ -98,7 +97,7 @@ class HttpOwnerTest {
     @Test
     fun aRequestWhoseConnectionNeverCameUpIsNotSent() =
         runTest {
-            val o = Origin()
+            val o = Origin(config = testConfig())
             val call = async { o.get("/a") }
             runCurrent()
             // The dial waits for the test: not one byte of the request can have left.
@@ -114,7 +113,7 @@ class HttpOwnerTest {
     @Test
     fun aRequestWhoseContentWaitsForRoomReportsTheHeadButNoContentSent() =
         runTest {
-            val o = Origin()
+            val o = Origin(config = testConfig())
             val call = async { o.post("/a", "x".repeat(4000)) }
             runCurrent()
             // Room for the head and a piece of the content only: the content is handed to the link whole or not at all.
@@ -128,7 +127,7 @@ class HttpOwnerTest {
     @Test
     fun aGracefulShutdownThatRunsOutOfTimeCutsTheCallAndSaysWhy() =
         runTest {
-            val o = Origin()
+            val o = Origin(config = testConfig())
             val call = async { o.post("/a", "hello") }
             runCurrent()
             o.open().requestLine()
@@ -148,7 +147,7 @@ class HttpOwnerTest {
     @Test
     fun anImmediateShutdownThatArrivesDuringAGracefulOneCutsTheIdleGoodbyesAtOnceAndSaysOvertaken() =
         runTest {
-            val o = Origin()
+            val o = Origin(config = testConfig())
             val first = async { o.get("/a") }
             val second = async { o.post("/b", "hello") }
             runCurrent()
@@ -180,7 +179,7 @@ class HttpOwnerTest {
     @Test
     fun aCallWaitingForAPermitWhenAnImmediateShutdownComesIsListedAsNotSent() =
         runTest {
-            val o = Origin(maxConnections = 1)
+            val o = Origin(maxConnections = 1, config = testConfig())
             val sent = async { o.post("/a", "hello") }
             runCurrent()
             o.open().requestLine()
@@ -199,7 +198,7 @@ class HttpOwnerTest {
     @Test
     fun aCallWaitingForAPermitWhenAGracefulLimitPassesIsListedAsNotSent() =
         runTest {
-            val o = Origin(maxConnections = 1)
+            val o = Origin(maxConnections = 1, config = testConfig())
             val sent = async { o.post("/a", "hello") }
             runCurrent()
             o.open().requestLine()
@@ -221,7 +220,7 @@ class HttpOwnerTest {
     @Test
     fun aCallerThatCancelsHalfWayThroughItsUploadClosesTheConnectionAndTheNextCallDialsAnother() =
         runTest {
-            val o = Origin()
+            val o = Origin(config = testConfig())
             val call = async { o.post("/up", "x".repeat(4000)) }
             runCurrent()
             val link = o.net.open(150)
@@ -242,7 +241,7 @@ class HttpOwnerTest {
     @Test
     fun anOwnersShutdownEndsItsClientsAndLaterCallsAnswerThatTheOwnerEnded() =
         runTest {
-            val o = Origin()
+            val o = Origin(config = testConfig())
             val first = async { o.get("/a") }
             runCurrent()
             val link = o.open()
@@ -259,7 +258,7 @@ class HttpOwnerTest {
     @Test
     fun aClientMadeOnAnOwnerThatAlreadyEndedFailsEveryCall() =
         runTest {
-            val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
+            val owner = ownerOnTheTest()
             owner.shutdown()
             val clock =
                 com.ditchoom.sansio.testkit
@@ -283,7 +282,7 @@ class HttpOwnerTest {
             val clock =
                 com.ditchoom.sansio.testkit
                     .VirtualClock()
-            val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
+            val owner = ownerOnTheTest()
             val net =
                 com.ditchoom.sansio.testkit
                     .VirtualTransport(clock)

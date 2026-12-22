@@ -8,6 +8,7 @@ name: "Build & Test (Linux)"
 #             ├── link ──┬── integration-linux-x64
 #             │          └── integration-linux-arm64
 #             ├── abi-linux      (checkKotlinAbi against the api/linux/ dumps)
+#             ├── lint           (ktlint on every source set Linux sees; needs nothing, so it is red in minutes)
 #             ├── publish        (publishToMavenLocal + the JDK-25 MR-jar link-check)
 #             ├── malloc-check
 #             ├── fuzz-jvm (matrix) / fuzz-native (matrix) / fuzz-boringssl-asan
@@ -54,6 +55,11 @@ on:
         required: false
         default: false
         type: boolean
+      carry:
+        description: "Space-separated job keys this run does not run because an earlier run's green result is carried (alpha.yaml reuse_from; keys in .github/ci-reuse.json). Empty = run everything. Only the iteration path sets it; review.yaml and the candidate never do."
+        required: false
+        default: ""
+        type: string
       gradle-args:
         description: "Extra Gradle arguments (e.g., -PincrementMinor=true)"
         required: false
@@ -265,9 +271,7 @@ jobs:
             libclang-dev
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          toolchain: stable
+        uses: ./.github/actions/rust-toolchain
 
       # Desktop cross targets + all four Android NDK targets. The Android targets
       # are needed by :quic-quiche:buildAndroidJni* (cargo-ndk), which Gradle
@@ -290,7 +294,9 @@ jobs:
         uses: ./.github/actions/quiche-native-key
 
       - name: Install cargo-ndk
-        run: cargo install cargo-ndk --quiet
+        run: cargo install cargo-ndk --version 4.1.2 --locked --quiet
+      - name: Install the pinned Android NDK
+        uses: ./.github/actions/android-ndk
 
       # libquiche.{so,a} per Linux triple, keyed on libquiche's inputs alone. The JNI shims built beside
       # it are NOT carried across runs: the scrub step deletes them from whatever was restored, and the
@@ -345,7 +351,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'quic-quiche/cargo/Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-
 
       - name: Show pinned version
@@ -690,7 +696,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'quic-quiche/cargo/Cargo.lock') }}
 
       # The datagram engine's library of :udp-natives, for the same fan-out: its own artifact, as it has its own sources and
       # no cargo build, so the quiche caches and the quiche natives artifact never carry it. The `.qnet-built-<digest>`
@@ -1033,6 +1039,11 @@ jobs:
       - name: No package split across modules
         run: ./gradlew checkSplitPackages --no-scan
 
+      # The same rule on the built jars, plus what a JPMS consumer needs: every published jvm jar has a unique Automatic-Module-Name,
+      # no package is in two jars, and a multi-release tier adds no package of its own (scripts/JarModulesCheck.java).
+      - name: Every jar is a module-path citizen
+        run: ./gradlew checkJarModules --no-scan
+
       # Flight Recorder ring on every Gradle test worker of this job (JNI backend, JDK 25): dumped
       # only if a test fails or a worker hangs, uploaded only on failure. Traced lanes on Linux:
       # this one and every quiche-jvm leg (owner, alpha09: every JVM lane has a ring).
@@ -1231,6 +1242,7 @@ jobs:
         shell: bash
         run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
       - name: Run checks and tests
+        id: checks
         # 55: the watchdog below fires at 42 minutes into the step at the latest (15 minutes of silence before that) and
         # its evidence takes at most 262 s (test-hang-evidence.sh), so the step ends by itself with room to spare.
         timeout-minutes: 55
@@ -1327,6 +1339,9 @@ jobs:
           # :testsuite:mainThreadSafetyTest is separate for the same reason: it runs under the
           # BlockHound agent (one fresh JVM per test class), and `check` does not depend on it either.
           #
+          # :js-check-esm:runCheck and :js-check-cjs:runCheck run the library's Node code from an ES-module build and a CommonJS build (an
+          # ES module has no `require`: the library read Node's modules with it until alpha11, and no test of ours built an ES module).
+          #
           # Every task here is project-qualified, so a module absent from this list has NO
           # test task run on this runner at all (the Apple lanes use unqualified task names and
           # cover every module; this one does not). That is how :quic-quiche:jvmTest
@@ -1337,7 +1352,7 @@ jobs:
           #
           # Through gradle-retry.sh: a transient repository answer (Central 429/5xx/403) re-runs the
           # build instead of failing it; anything else fails on the first attempt.
-          .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest :tcp:jvmAllocationC1Test :jsTest :tcp:jsTest :wasmJsNodeTest :tcp:wasmJsNodeTest :linuxX64Test :tcp:linuxX64Test :testDebugUnitTest :tcp:testDebugUnitTest :ktlintCheck :tcp:ktlintCheck \
+          .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest :tcp:jvmAllocationC1Test :tcp:jvmAllocationNarrowCacheTest :jsTest :tcp:jsTest :js-check-esm:runCheck :js-check-cjs:runCheck :wasmJsNodeTest :tcp:wasmJsNodeTest :linuxX64Test :tcp:linuxX64Test :testDebugUnitTest :tcp:testDebugUnitTest :ktlintCheck :tcp:ktlintCheck \
             :network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:linuxX64Test :network-monitor:ktlintCheck \
             :network-monitor:netnsJvmProbeClasspath \
             :quic-quiche:testDebugUnitTest :quic-quiche:jsNodeTest :quic-quiche:wasmJsNodeTest \
@@ -1358,12 +1373,12 @@ jobs:
             :sans-io:jvmTest :sans-io:testDebugUnitTest :sans-io:jsNodeTest :sans-io:wasmJsNodeTest :sans-io:linuxX64Test :sans-io:ktlintCheck :sans-io:verifyNoCoroutines \
             :sans-io-testkit:jvmTest :sans-io-testkit:testDebugUnitTest :sans-io-testkit:jsNodeTest :sans-io-testkit:wasmJsNodeTest :sans-io-testkit:linuxX64Test :sans-io-testkit:ktlintCheck \
             :sans-io-call:jvmTest :sans-io-call:jvmAllocationC1Test :sans-io-call:testDebugUnitTest :sans-io-call:jsNodeTest :sans-io-call:wasmJsNodeTest :sans-io-call:linuxX64Test :sans-io-call:ktlintCheck \
-            :http-core:jvmTest :http-core:testDebugUnitTest :http-core:jsNodeTest :http-core:wasmJsNodeTest :http-core:linuxX64Test :http-core:ktlintCheck :http-core:verifyNoCoroutines \
-            :http1:jvmTest :http1:testDebugUnitTest :http1:jsNodeTest :http1:wasmJsNodeTest :http1:linuxX64Test :http1:ktlintCheck :http1:verifyNoCoroutines \
+            :http-core:jvmTest :http-core:testDebugUnitTest :http-core:jsNodeTest :http-core:wasmJsNodeTest :http-core:linuxX64Test :http-core:ktlintCheck \
+            :http1:jvmTest :http1:testDebugUnitTest :http1:jsNodeTest :http1:wasmJsNodeTest :http1:linuxX64Test :http1:ktlintCheck \
             :http:jvmTest :http:testDebugUnitTest :http:jsNodeTest :http:wasmJsNodeTest :http:linuxX64Test :http:ktlintCheck \
             :http-json:jvmTest :http-json:jvmAllocationC1Test :http-json:testDebugUnitTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http-json:linuxX64Test :http-json:ktlintCheck \
             :http-ksp:test :http-ksp:ktlintCheck \
-            :http2:jvmTest :http2:jvmAllocationC1Test :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :http2:linuxX64Test :http2:ktlintCheck :http2:verifyNoCoroutines \
+            :http2:jvmTest :http2:jvmAllocationC1Test :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :http2:linuxX64Test :http2:ktlintCheck \
             :http3:jvmTest :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:linuxX64Test :http3:ktlintCheck \
             :docs-samples:checkDocSamples :docs-samples:ktlintCheck \
             -PquicEchoAllArches=true -PjfrEvidence \
@@ -1377,6 +1392,28 @@ jobs:
             echo "################ $(cat "$VERDICT") ################"
           fi
           exit "$RC"
+
+      # The ES-module and CommonJS check programs the step above built, on the oldest Node the library's ES path supports (20.16: the first
+      # with process.getBuiltinModule in the 20 line) and on the newest. Each run takes seconds; the node package is a download of a few MB.
+      - name: JS check programs on Node 20.16 and the newest Node
+        if: always() && hashFiles('js-check/esm/build/compileSync/js/main/productionExecutable/kotlin/socket-js-check-esm.mjs') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          for version in 20.16.0 latest; do
+            dir="$RUNNER_TEMP/node-$version"
+            mkdir -p "$dir"
+            npm install --prefix "$dir" --no-audit --no-fund "node@$version" >/dev/null
+            NODE_BIN="$(find "$dir/node_modules" -path '*node-bin-*/bin/node' -type f | head -1)"
+            echo "== Node $("$NODE_BIN" --version)"
+            for m in esm cjs; do
+              out="js-check/$m/build/compileSync/js/main/productionExecutable/kotlin"
+              file="$(ls "$out"/socket-js-check-$m.* | grep -E '\.(mjs|js)$' | head -1)"
+              certs="$PWD/js-check/$m/build/check-certs"
+              (cd "$out" && NODE_EXTRA_CA_CERTS="$certs/ca.pem" JS_CHECK_CERT="$certs/leaf.pem" JS_CHECK_KEY="$certs/leaf.key" \
+                timeout 120 "$NODE_BIN" "$(basename "$file")")
+            done
+          done
 
       - name: Runner facts (end)
         if: always()
@@ -1422,6 +1459,7 @@ jobs:
       # de_DE locale. Only these classes run, in the classes the step above compiled. SOCKET_EXPECT_TRANSLATED_LOCALE=1 makes
       # the tests fail when the JDK's words are still English, so a runner that lost the catalog is red, not a silent English pass.
       - name: OS error phrase tables under a translated locale (de_DE)
+        if: ${{ !cancelled() && steps.checks.outcome != 'skipped' }}
         run: |
           set -euo pipefail
           sudo apt-get install -y --no-install-recommends language-pack-de-base
@@ -1447,6 +1485,7 @@ jobs:
       # (Both netns steps therefore MUST stay in this job — they read a build output of the gradle
       # call above, and nothing uploads that .kexe.)
       - name: NetworkMonitor route resolution — netns integration (Linux)
+        if: ${{ !cancelled() && steps.checks.outcome != 'skipped' && hashFiles('network-monitor/build/bin/linuxX64/debugTest/test.kexe') != '' }}
         run: |
           chmod +x test-harness/netns/run-netns-tests.sh
           ./test-harness/netns/run-netns-tests.sh \
@@ -1457,6 +1496,7 @@ jobs:
       # wlan and assert it classifies as Wifi. Privileged (kernel module) + best-effort: skips (exit 0) if
       # the module isn't available on the runner — the Wi-Fi branch is also covered by unit tests.
       - name: Wi-Fi link-kind classification — mac80211_hwsim (Linux, best-effort)
+        if: ${{ !cancelled() && steps.checks.outcome != 'skipped' }}
         run: |
           chmod +x test-harness/netns/run-wifi-classify.sh
           ./test-harness/netns/run-wifi-classify.sh \
@@ -1478,7 +1518,7 @@ jobs:
       # to: master has since changed only a tls bound), pinned by sha256, so the lane no longer builds Haskell from
       # source (about 10 minutes cold). The Dockerfile stays the local-development and fallback path.
       - name: HTTP/3 conformance (h3spec vs withHttp3Server)
-        if: ${{ inputs.run-h3spec }}
+        if: ${{ !cancelled() && steps.checks.outcome != 'skipped' && inputs.run-h3spec }}
         env:
           H3SPEC_VERSION: v0.1.15
           H3SPEC_SHA256: c3c5f497153f4ba81f82023791ba7f9a4bc46d4141211e614196f141c5996830
@@ -1507,6 +1547,7 @@ jobs:
       # each passes, except the two RFC 7540 priority-tree cases the ledger records as Deviates (RFC 9113 section 5.3).
       # The earlier :http2:jvmTest skips it (no H2SPEC_BIN), and the env var is not a task input, so the test task is cleaned.
       - name: HTTP/2 conformance (h2spec vs H2Server)
+        if: ${{ !cancelled() && steps.checks.outcome != 'skipped' }}
         env:
           H2SPEC_VERSION: v2.6.0
           H2SPEC_SHA256: 157ee0de702e01ad40e752dbf074b366027e550c8e7504f9450da2809e279318
@@ -1760,7 +1801,7 @@ jobs:
   quiche-jvm:
     name: "QUIC quiche JVM (${{ matrix.leg.name }})"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/quiche-jvm ') }}
     runs-on: ubuntu-24.04
     # The steps before the tests have lids of 5 and 12 minutes, 10 more for the rest of the setup, the test step's lid is 28
     # and 10 are left after it for the evidence and the uploads: a job timeout that arrives first keeps no log and runs no
@@ -2332,7 +2373,7 @@ jobs:
   lincheck-quiche:
     name: "Lincheck quiche (${{ matrix.shard.name }})"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/lincheck-quiche ') }}
     runs-on: ubuntu-24.04
     # 20 for the setup and compile before the test step (no lids of their own), its lid 45, 10 for the evidence and uploads.
     timeout-minutes: 75
@@ -2904,7 +2945,9 @@ jobs:
               x86_64-linux-android i686-linux-android
 
       - name: Install cargo-ndk
-        run: cargo install cargo-ndk --quiet
+        run: cargo install cargo-ndk --version 4.1.2 --locked --quiet
+      - name: Install the pinned Android NDK
+        uses: ./.github/actions/android-ndk
 
       # cargo-ndk compiles quiche for three ABIs here; the registry cache is what keeps that from
       # re-downloading every crate. Restore-only: `natives` is the single writer for this key.
@@ -2914,7 +2957,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'quic-quiche/cargo/Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-
 
       # Retried on a transient repository failure only — see .github/scripts/gradle-retry.sh for
@@ -3467,7 +3510,7 @@ jobs:
           .github/scripts/gradle-retry.sh :quic-quiche:linuxX64MeasureTest --no-configuration-cache ${{ inputs.gradle-args }} \
             2>&1 | tee build/measure/linuxX64.log
       - name: Upload the printed tables
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -3483,7 +3526,7 @@ jobs:
   malloc-check:
     name: "QUIC malloc-check (Linux x64)"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/malloc-check ') }}
     runs-on: ubuntu-24.04
     # 40, not 20: the step lid below is now 24 (QUIC_TEST_TIME_SCALE=3 — see its note). A job
     # timeout at or below the step lid fires first and takes the core-dump post-mortem steps with
@@ -3826,7 +3869,7 @@ jobs:
   fuzz-native:
     name: "Fuzz native ASAN (${{ matrix.lane }})"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/fuzz-native ') }}
     runs-on: ubuntu-24.04
     # The build before the fuzz step is cached; its lid is 12, 10 for the uploads, 8 for the setup: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 30
@@ -3906,7 +3949,7 @@ jobs:
   fuzz-boringssl-asan:
     name: "Fuzz BoringSSL-C ASAN proof (Linux x64)"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/fuzz-boringssl-asan ') }}
     runs-on: ubuntu-24.04
     # 5 for the setup, the step's lid is 15, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 30
@@ -3967,9 +4010,7 @@ jobs:
       - uses: ./.github/actions/setup-jdk
         with:
           java-version: '25'
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          toolchain: stable
+      - uses: ./.github/actions/rust-toolchain
       - name: Install the native toolchain
         run: |
           set -euo pipefail
@@ -3997,3 +4038,40 @@ jobs:
           grep "META-INF/native" <<<"$listing"
           unzip -p "$jar" META-INF/native/linux-arm64/libquiche_diag.so > /tmp/libquiche_diag.so
           file /tmp/libquiche_diag.so | tee /dev/stderr | grep -q "ARM aarch64"
+
+  # ── Lint, on its own ───────────────────────────────────────────────────────────────────
+  # One ktlint line in a module's linuxMain used to fail "Run checks and tests" after its 12 minutes of compiling, and the steps
+  # behind it never ran (run 50941305898). Lint needs no native library and no earlier job, so it fails here, alone, in minutes.
+  # It runs every ktlint task the build registers on Linux, which includes the linux and mingw source sets a Mac cannot lint.
+  lint:
+    name: "Lint (ktlint, every source set Linux sees)"
+    if: ${{ !inputs.natives-only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Set up JDK 25
+        uses: ./.github/actions/setup-jdk
+        with:
+          java-version: '25'
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          accept-android-sdk-licenses: false
+      - name: Accept Android SDK licenses (retry transient package prep)
+        run: |
+          attempts=3
+          for i in $(seq 1 "$attempts"); do
+            if printf 'y\n%.0s' $(seq 1 50) | sdkmanager --licenses; then
+              exit 0
+            fi
+            if [ "$i" -lt "$attempts" ]; then
+              sleep $((i * 15))
+            fi
+          done
+          echo "::error::Android SDK license acceptance failed after $attempts attempts"
+          exit 1
+      - name: ktlintCheck and ktlintKotlinScriptCheck
+        run: .github/scripts/gradle-retry.sh ktlintCheck ktlintKotlinScriptCheck --continue --no-configuration-cache --no-scan ${{ inputs.gradle-args }}

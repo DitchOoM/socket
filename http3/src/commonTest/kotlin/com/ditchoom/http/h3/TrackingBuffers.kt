@@ -41,6 +41,11 @@ internal class TrackingBuffers(
     }
 
     val allocations: Int get() = entries.size
+
+    private val twice = AtomicInt(0)
+
+    /** Buffers freed more than once: a pooled buffer given back twice is handed to two owners. */
+    val freedTwice: Int get() = twice.load()
     val live: List<Entry> get() = entries.filter { !it.freed }
 
     /** The allocations of exactly [size] bytes: a test that sizes its pieces uniquely counts what a piece cost. */
@@ -52,7 +57,7 @@ internal class TrackingBuffers(
     ): PlatformBuffer {
         val entry = Entry(size.toIntClamped(), Throwable("allocated $size.toIntClamped()"))
         entries.addLast(entry)
-        return Tracked(delegate.allocate(size, byteOrder), entry).also { entry.buffer = it }
+        return Tracked(delegate.allocate(size, byteOrder), entry, twice).also { entry.buffer = it }
     }
 
     /**
@@ -87,6 +92,7 @@ internal class TrackingBuffers(
     private class Tracked(
         private val inner: PlatformBuffer,
         private val entry: Entry,
+        private val twice: AtomicInt,
     ) : PlatformBuffer by inner,
         CloseableBuffer,
         BufferWrapper {
@@ -95,7 +101,7 @@ internal class TrackingBuffers(
         override val isFreed: Boolean get() = entry.freed
 
         override fun freeNativeMemory() {
-            if (entry.free()) inner.freeNativeMemory()
+            if (entry.free()) inner.freeNativeMemory() else twice.addAndFetch(1)
         }
     }
 }

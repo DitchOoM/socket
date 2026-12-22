@@ -5,8 +5,11 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.Url
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.http.h3.webtransport.connectWebTransport
@@ -24,6 +27,7 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.webtransport.WebTransportAppErrorCode
@@ -90,7 +94,7 @@ internal class Http3WebTransportRig : WebTransportContractRig {
                     tls = tls,
                     at = BindTo.at(loopback, LocalPort.Ephemeral),
                     quicOptions = options,
-                    webTransport = WebTransportUse.On(),
+                    options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
                     onWebTransport = { offer ->
                         offer.accept {
                             val session = neutral()
@@ -99,7 +103,7 @@ internal class Http3WebTransportRig : WebTransportContractRig {
                             session.awaitEnd()
                         }
                     },
-                    onRequest = { response.send(Status.NotFound) },
+                    onRequest = { respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)) },
                 ) {
                     port.complete(this.port.number)
                     stop.await()
@@ -138,9 +142,9 @@ internal class Http3WebTransportRig : WebTransportContractRig {
                     tls = tls,
                     at = BindTo.at(loopback, LocalPort.Ephemeral),
                     quicOptions = options,
-                    webTransport = WebTransportUse.Off,
+                    options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.Off),
                     onWebTransport = { fail("a plain HTTP/3 server serves no WebTransport") },
-                    onRequest = { response.send(Status.NotFound) },
+                    onRequest = { respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)) },
                 ) {
                     port.complete(this.port.number)
                     stop.await()

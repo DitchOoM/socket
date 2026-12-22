@@ -124,7 +124,8 @@ class FlightSpillTests {
         )
         assertEquals(listOf("error-first", "error-middle"), files.filter { it.errored }.map { it.end }, "every error stays")
         assertEquals(files.size, filesOf("many").size, "files left are exactly the ones kept: ${filesOf("many").map { it.name }}")
-        assertEquals(files.map { it.path }.sorted(), filesOf("many").map { it.path }.sorted())
+        // File.path spells every separator the host's way; the spill's own path joins with a slash, which Windows keeps as it was given.
+        assertEquals(files.map { File(it.path).path }.sorted(), filesOf("many").map { it.path }.sorted())
         assertEquals("client-${files.maxOf { it.label.substringAfter('-').toLong() }}", files.last().label, "the newest end stays")
         assertTrue(File(files.first().path).readText().contains("xxxx"), "a file holds the recording")
     }

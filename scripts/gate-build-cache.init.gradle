@@ -1,0 +1,19 @@
+// Init script of scripts/gate-snapshot.sh: lets a gate use the Gradle build cache for compile, cinterop, link and
+// code-generation tasks ONLY. A result that is evidence is never taken from the cache or stored in it:
+//   * every test task (any AbstractTestTask: JVM, JS, Kotlin/Native, simulator), so a green run always means the
+//     tests ran in this gate (the 11-27 mutation run read green because a test result was reused);
+//   * every task whose name says lint, ABI, API or check (ktlint*, checkKotlinAbi*, apiCheck*, *Check): their output is
+//     a report that names paths of the checkout it was made in (the ktlint report that named another worktree);
+//   * everything not on the allow-list below.
+// A cache hit for the allowed tasks is keyed by Gradle on the task's inputs (sources, classpath, compiler, options), so
+// a changed source, option or tool version is a miss.
+gradle.allprojects { project ->
+    project.tasks.configureEach { task ->
+        def allowed = task.name ==~ /^(compile|cinterop|link|ksp|kspCommon|generate|transform|commonize).*/
+        def evidence = task instanceof org.gradle.api.tasks.testing.AbstractTestTask ||
+            task.name ==~ /(?i).*(ktlint|abi|api(check|dump)|check|verify|measure|footprint).*/
+        if (!allowed || evidence) {
+            task.outputs.doNotCacheIf('gate-snapshot: only compile, cinterop, link and generation results are reused') { true }
+        }
+    }
+}

@@ -107,7 +107,7 @@ private class UserApiImpl(
 
     public val route3_upload: Route = Route(Method.Put, ReplaySafety.Safe)
 
-    public val route4_props: Route = Route(Method("PROPFIND"), ReplaySafety.Unsafe)
+    public val route4_props: Route = Route(Method.Options, ReplaySafety.Safe)
 
     public val route5_delete: Route = Route(Method.Delete, ReplaySafety.Unsafe)
   }

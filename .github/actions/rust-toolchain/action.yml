@@ -1,0 +1,40 @@
+name: "Rust toolchain"
+description: >-
+  Installs the one Rust version of rust-toolchain.toml (the `channel` there), with its rust-src component, and fails if
+  `rustc` is another version. Every CI step that installs Rust uses this action, never a version of its own: a
+  published libquiche must not depend on which Rust was `stable` that day. Needs the repository checked out.
+inputs:
+  targets:
+    description: "Comma-separated extra rustup targets."
+    required: false
+    default: ""
+outputs:
+  version:
+    description: "The installed Rust version (the channel of rust-toolchain.toml)."
+    value: ${{ steps.pin.outputs.version }}
+runs:
+  using: "composite"
+  steps:
+    - id: pin
+      shell: bash
+      run: |
+        set -euo pipefail
+        version=$(sed -n 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "${GITHUB_WORKSPACE}/rust-toolchain.toml")
+        [ -n "$version" ] || { echo "::error::rust-toolchain.toml has no channel"; exit 1; }
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        # The targets of rust-toolchain.toml (all the build compiles std for), then the caller's extras.
+        listed=$(tr -d '\n' < "${GITHUB_WORKSPACE}/rust-toolchain.toml" | sed -n 's/.*targets[[:space:]]*=[[:space:]]*\[\([^]]*\)\].*/\1/p' | tr -d '" ' )
+        echo "targets=${listed}" >> "$GITHUB_OUTPUT"
+    - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master: it has the `toolchain` input; a pinned revision branch (1.100.0) ignored it and installed its own version
+      with:
+        toolchain: ${{ steps.pin.outputs.version }}
+        components: rust-src
+        targets: ${{ steps.pin.outputs.targets }}${{ inputs.targets != '' && format(',{0}', inputs.targets) || '' }}
+    - shell: bash
+      env:
+        WANT: ${{ steps.pin.outputs.version }}
+      run: |
+        set -euo pipefail
+        have=$(rustc --version | cut -d' ' -f2)
+        [ "$have" = "$WANT" ] || { echo "::error::rustc is $have, rust-toolchain.toml pins $WANT"; exit 1; }
+        echo "rustc $have"

@@ -53,6 +53,13 @@ class Staging private constructor(
             override val pool: BufferPool,
         ) : Life
 
+        /** A pool [memory] names when staging first takes from it, not when staging is made: a connection's pool is not made for streams that never join. */
+        class Backed(
+            private val memory: PoolBackedMemory,
+        ) : Life {
+            override val pool: BufferPool get() = memory.pool
+        }
+
         class OwnOpen(
             override val pool: BufferPool,
         ) : Life
@@ -65,14 +72,14 @@ class Staging private constructor(
             fun opened(memory: BufferFactory): Life =
                 when (memory) {
                     is BufferPool -> Lent(memory)
-                    is PoolBackedMemory -> Lent(memory.pool)
+                    is PoolBackedMemory -> Backed(memory)
                     else -> OwnOpen(ownPoolOver(memory))
                 }
 
             fun ended(memory: BufferFactory): Life =
                 when (memory) {
                     is BufferPool -> Lent(memory)
-                    is PoolBackedMemory -> Lent(memory.pool)
+                    is PoolBackedMemory -> Backed(memory)
                     else -> OwnClosed(ownPoolOver(memory))
                 }
 

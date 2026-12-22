@@ -2,6 +2,7 @@ package com.ditchoom.network
 
 import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.network.internal.isNodeJsRuntime
+import com.ditchoom.network.internal.nodeModule
 
 /**
  * JS actual for [platformNetworkInterfaces].
@@ -14,7 +15,7 @@ import com.ditchoom.network.internal.isNodeJsRuntime
 internal actual fun platformNetworkInterfaces(): List<NetworkInterfaceInfo> {
     if (!isNodeJsRuntime) return emptyList()
     return try {
-        val interfaces = js("require('os').networkInterfaces()")
+        val interfaces = nodeModule("os").networkInterfaces()
         val names: Array<String> = js("Object.keys")(interfaces) as Array<String>
         names.map { name ->
             val records = interfaces[name]

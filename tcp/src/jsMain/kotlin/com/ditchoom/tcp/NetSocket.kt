@@ -1,30 +1,32 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.nodeModule
 import org.khronos.webgl.Uint8Array
 
-@JsModule("net")
-@JsNonModule
-internal external class Net {
-    companion object {
-        fun connect(
-            options: Options,
-            connectListener: () -> Unit,
-        ): Socket
+/** Node's `net`, loaded by [nodeNet] when first asked for: a static `@JsModule` import would make a browser bundle resolve `net`. */
+internal external interface NodeNet {
+    fun connect(
+        options: Options,
+        connectListener: () -> Unit,
+    ): Socket
 
-        fun createServer(connectionListener: (Socket) -> Unit = definedExternally): Server
-    }
+    fun createServer(connectionListener: (Socket) -> Unit = definedExternally): Server
 }
 
-@JsModule("tls")
-@JsNonModule
-internal external class NodeTlsModule {
-    companion object {
-        fun connect(
-            tcpOptions: Options,
-            connectListener: () -> Unit,
-        ): Socket
-    }
+/** Node's `tls`, loaded by [nodeTls] when first asked for. */
+internal external interface NodeTlsApi {
+    fun connect(
+        tcpOptions: Options,
+        connectListener: () -> Unit,
+    ): Socket
 }
+
+internal fun nodeNet(): NodeNet = nodeModule("net").unsafeCast<NodeNet>()
+
+internal fun nodeTls(): NodeTlsApi = nodeModule("tls").unsafeCast<NodeTlsApi>()
 
 internal external class Server {
     fun address(): IpAddress?

@@ -3,6 +3,11 @@ package com.ditchoom.http.h2
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.MessageContent
+import com.ditchoom.http.Method
+import com.ditchoom.http.ProtocolName
+import com.ditchoom.http.RequestHead
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Scheme
 import com.ditchoom.http.Status
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -70,6 +75,22 @@ internal class ServerTest {
     }
 
     @Test
+    fun aTunnelWhoseResponseEndedFirstStaysOpenForTheRequestInsteadOfBeingResetWithNoError() {
+        val rig = ServerRig(settings = H2ServerSettings.Default.withExtendedConnect(ExtendedConnectUse.On), respond = Respond.With("done"))
+        val block = method("CONNECT") + bytes(0x86, 0x84) + literal(":protocol", "websocket") + bytes(0x01, 1) + ascii("h")
+        rig.feed(headers(1, END_HEADERS, block))
+        val first = rig.frames()
+        assertEquals(listOf("1:200"), heads(rig, first))
+        // RFC 9113 section 8.5: each direction of a tunnel ends alone; section 8.1's RST_STREAM(NO_ERROR) is for a request that is not a tunnel.
+        assertEquals(-1L, rig.resetCode(first, 1), "the request of a tunnel is not stopped when the response ended")
+        rig.feed(data(1, "late"))
+        assertTrue(rig.log.none { it.startsWith("ended") }, "the exchange is over only when both directions are: ${rig.log}")
+        rig.feed(data(1, "", END_STREAM))
+        assertTrue(rig.log.contains("ended 1 WeFinished"), rig.log.toString())
+        assertEquals("late", rig.bodies[1].toString())
+    }
+
+    @Test
     fun aRequestPastTheConcurrencyLimitIsRefusedAndTheOthersCarryOn() {
         val rig = ServerRig(settings = H2ServerSettings.Default.withMaxConcurrentStreams(1))
         rig.feed(post(1) + post(3) + data(1, "x", END_STREAM))
@@ -126,6 +147,17 @@ internal class ServerTest {
         assertEquals(listOf("1:100", "1:204"), heads(rig, rig.frames()))
     }
 
+    // The forced interleaving: the final answer is taken first and the 100 is asked for in the same window, before any flush. The machine
+    // refuses the 100 (the stream is answered), so only the final head is written; and an interim taken before the answer is written before it.
+    @Test
+    fun aHundredAskedForAfterTheFinalAnswerWasTakenIsRefusedAndNeverWritten() {
+        val rig = ServerRig()
+        rig.feed(post(1))
+        assertEquals(H2Answer.Taken, rig.server.respond(H2Stream(1), responseHead(Status.NoContent), MessageContent.None))
+        assertEquals(H2Answer.StreamGone, rig.server.interim(H2Stream(1), responseHead(Status.Continue)))
+        assertEquals(listOf("1:204"), heads(rig, rig.frames()))
+    }
+
     @Test
     fun aHeadResponseCarriesNoContentWhateverTheHandlerOffers() {
         val rig = ServerRig()
@@ -145,6 +177,48 @@ internal class ServerTest {
         assertEquals(H2Answer.StreamGone, rig.server.respond(H2Stream(1), responseHead(), MessageContent.None))
         assertEquals(H2Answer.StreamGone, rig.server.respond(H2Stream(9), responseHead(), MessageContent.None))
         assertEquals(H2Answer.WrongStatus, rig.server.respond(H2Stream(1), responseHead(Status.Continue), MessageContent.None))
+    }
+
+    @Test
+    fun anExtendedConnectKeepsItsMethodConnectAndItsPathAndSchemeAreInItsKind() {
+        var head: RequestHead? = null
+        var kind: RequestKind = RequestKind.Plain
+        val server =
+            H2Server(H2ServerSettings.Default.withExtendedConnect(ExtendedConnectUse.On), BufferFactory.managed()) { request, _ ->
+                head = request.toHead(BufferFactory.managed())
+                kind = request.kind
+                NoRequestEvents
+            }
+        val h =
+            com.ditchoom.sansio.testkit
+                .MachineHarness(
+                    server,
+                    com.ditchoom.sansio.testkit
+                        .VirtualClock(),
+                    1 shl 20,
+                    1 shl 20,
+                )
+        h.room(1 shl 20)
+        val block =
+            method("CONNECT") + bytes(0x86) + literal(":path", "/chat") + literal(":protocol", "websocket") + literal(":authority", "h")
+        h.feed(buffer(clientHello + headers(1, END_HEADERS, block)))
+        h.flush()
+        val seen = head ?: error("the handler never got the request")
+        // The method is what the client sent: a handler that routes, logs or authorises on it never mistakes a tunnel for a GET.
+        assertEquals(Method.Connect, seen.method)
+        assertTrue(seen.method != Method.Get)
+        // RFC 8441 section 4: the path travels beside the head, in the kind; an authority with no port takes its scheme's default.
+        assertEquals("h:80", seen.target.text)
+        assertEquals(RequestKind.ExtendedConnect(ProtocolName("websocket"), Scheme.Http, RequestTarget("/chat")), kind)
+    }
+
+    @Test
+    fun anExtendedConnectWithAnAuthorityTheTargetFormRefusesIsAStreamErrorNotAConnectionError() {
+        val rig = ServerRig(settings = H2ServerSettings.Default.withExtendedConnect(ExtendedConnectUse.On))
+        val block = method("CONNECT") + bytes(0x86, 0x84) + literal(":protocol", "websocket") + literal(":authority", "bad host")
+        rig.feed(headers(1, END_HEADERS, block))
+        assertEquals(H2Code.ProtocolError.wire, rig.resetCode(rig.frames(), 1))
+        assertTrue(rig.log.isEmpty(), "the handler never sees it")
     }
 
     @Test

@@ -11,10 +11,11 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Responded
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.overHttp3
-import com.ditchoom.http.h3.server.Responded
+import com.ditchoom.http.h3.server.h3Response
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.End
@@ -88,14 +89,14 @@ class Http3CutBodyVirtualTest {
             val serving =
                 launch {
                     server.serveHttp3 {
-                        if (request.path.text == "/ok") {
-                            val answered = response.send(Status(200), Fields.Empty, chunk("fine"))
+                        if (request.head.target.text == "/ok") {
+                            val answered = respond(h3Head(Status(200), Fields.Empty), chunk("fine"))
                             okServed = true
                             return@serveHttp3 answered
                         }
-                        response.sendHeaders(Status(200))
+                        h3Response.sendHeaders(Status(200))
                         val part = chunk("half of a bo")
-                        response.writeBody(part)
+                        h3Response.writeBody(part)
                         part.freeIfNeeded()
                         partWritten.complete(Unit)
                         try {
@@ -183,8 +184,8 @@ class Http3CutBodyVirtualTest {
             val serving =
                 launch {
                     server.serveHttp3 {
-                        if (request.path.text == "/ok") {
-                            return@serveHttp3 response.send(Status(200), Fields.Empty, chunk("fine"))
+                        if (request.head.target.text == "/ok") {
+                            return@serveHttp3 respond(h3Head(Status(200), Fields.Empty), chunk("fine"))
                         }
                         handlerStarted.complete(Unit)
                         val result =
@@ -200,7 +201,7 @@ class Http3CutBodyVirtualTest {
                                 BodyEnd.Failed(t)
                             }
                         serverSaw.complete(result)
-                        val answered = response.send(Status(200))
+                        val answered = respond(h3Head(Status(200)))
                         responseRefusal.complete(answered)
                         answered
                     }

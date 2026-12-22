@@ -18,6 +18,7 @@ import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.ScriptedPeer
 import com.ditchoom.http.h3.bootstrapClient
 import com.ditchoom.http.h3.clientUniIds
+import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.serverUniIds
@@ -142,7 +143,7 @@ class Http3BrokenFramesAndConnectTests {
                 )
             Http3ServerConnection(this, QuicLink(connection, config), config, 0.bytes, onRequest = {
                 ran = true
-                response.send(Status.Ok)
+                respond(h3Head(Status.Ok))
             }).serve()
             assertFalse(connection.closeErrorCode.isCompleted, "a CONNECT is never a connection error")
         }

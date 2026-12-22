@@ -105,6 +105,10 @@ for (host in hosts) {
         val libraries = property("natives").toString().split(',').map(libDir::resolve)
         tasks.named<Jar>("jar") {
             into("META-INF/native/$host") { from(libraries) }
+            // The licences of the code inside libquiche (quiche, BoringSSL, the Rust crates), which the binary must carry.
+            into("META-INF/third-party") {
+                from(rootProject.file("THIRD_PARTY_NOTICES")) { include("quiche.md", "boringssl.md", "quiche-rust-crates.md") }
+            }
             // This machine's own libraries are built on demand; any other host's are packaged if they are there.
             if (host == thisHost) dependsOn(quic.tasks.named("prepareQuicheNativeLib"))
             mustRunAfter(

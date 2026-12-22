@@ -54,6 +54,15 @@ public interface ResponseEvents<in H : ReceivedHead> {
 }
 
 /**
+ * Whether a final response with status [code] answers "no" to the request content still being sent: an error status (4xx, 5xx).
+ * A client that reads one while its content is going out stops sending it (RFC 9112 §9.5, RFC 9113 §8.1, RFC 9114 §4.1) and keeps
+ * reading the response. A 2xx or 3xx head ends nothing: the exchange is full duplex and the content goes on. One rule for every
+ * version's machine and for the call layers above them.
+ */
+@InternalHttpApi
+public fun stopsRequestContent(code: Int): Boolean = code >= 400
+
+/**
  * The content of one message, a request's or a response's, pulled when the connection can write it, framed as its version does
  * (HTTP/1.1: by the head's Content-Length, chunked, or for an HTTP/1.0 client with neither by closing the connection; HTTP/2:
  * DATA frames, then END_STREAM). Implemented by the call layer for a request, whose operations record the sealed pieces a caller

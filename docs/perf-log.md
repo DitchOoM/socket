@@ -37,6 +37,167 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-21 b5/alloc-load-flakes: the JDK selector's 16 B box per ready event above descriptor 127 is a known cost; the allocation gates no longer measure how many descriptors their JVM holds (6b99a7c09 -> this branch)
+
+`TcpSuspendHandlerAllocationTest` failed once under load with 31,648 B over 2,000 echoes on the loop thread, 0 expected: 16 B an echo in every window, `Integer.valueOf` from `KQueueSelectorImpl.processEvents` (JFR allocation samples, 1,567 on the io-loop threads). The JDK's selector (epoll, kqueue, wepoll alike) keys its channels by `Map<Integer, SelectionKeyImpl>` and boxes the descriptor on each ready event; `Integer` caches only up to 127. A test JVM holding more descriptors than that (more of them while earlier tests' sockets are still closing, as under load) paid it on every echo. The allocation tasks now run with `-XX:AutoBoxCacheMax=65536` so a gate measures our code; `jvmAllocationTest` also no longer inherits jvmTest's `core.loop.guard` sampler thread.
+
+Known cost, not removed: a server with more than 127 open descriptors pays 16 B (a wait's box) to 48 B (a write ready's three boxes) per event inside the JDK selector. It is pinned in CI without the flag by `:tcp:jvmAllocationNarrowCacheTest` (SeatAllocationTest's two high-descriptor tests: 8,192 B a round of 512 read waits, 48 B a write ready). What removes it: our own readiness calls (epoll / kqueue through tcp-natives, see tcp-natives-own-library), which never box a descriptor; or running below descriptor 128, which a server cannot promise.
+
+Perf: `Http2AllocationTest.aWriteThatWaitsForTheWindowCostsOnlyWhatASuspendedCallCosts` is 240 B a write that waits in every window (7 objects, listed in the test), not 216: the 216 was the last window, where the writer ended and its final write did not wait again. The writer now outlives the windows. 30 runs in a row green under load for both gates.
+Rig: laptop-class Mac Studio (Apple silicon, 36 CPUs, other builds running), JDK 25 (Zulu) for :tcp and JDK 21 (Temurin) for :http. Not measured: Linux and Windows (Windows boxes on every event by itself, as `AllocationWindows.selectorBoxing` says).
+
+## 2026-12-21 a11/h2-exchange-memory: one staging pool for all the stream pipes of an HTTP/2 connection, not one per stream (a10/assemble 6b99a7c09 -> this branch)
+
+Every stream's pipe made a `ChunkedReads`, whose `Staging` made a `BufferPool` over the transport's factory whenever that factory is not itself a pool (a test's `managed()` memory, any user-injected plain factory, the buffer-seat wrapper an observed connection puts around the factory). A `BufferPool` is 64 slots, each a `Slot` and an `AtomicLong`, plus two stacks of atomics for each size class: about 4.7 KB made and dropped for each exchange. It was the "body pipe" cost; the header arena is the smaller part. When the factory is `BufferPool.io` (the default) none of it was made, so a default-configured connection never paid it.
+
+`PipeMemory` (internal, one a connection, owned by `ServedCore` / `Http2Core`) hands the pipes a `PoolBackedMemory` over the injected factory: its pool is made when a stream first takes a joined-frame buffer (`Staging` now names the pool at its first take, `Staging.Life.Backed`), is shared by every stream of the connection, keeps at most 4 idle buffers, and is trimmed when the connection ends. A pool or `PoolBackedMemory` factory is used as it is.
+
+Allocation of one exchange, JFR `ObjectAllocationSample` (throttle 1,000,000/s, 16,400 exchanges, shares of the samples scaled to the measured total; sampled, so each line is about +-100 B), server, base: 8,226 B
+- stream's staging `BufferPool`: `BufferSlots$Slot` 1,972, `AtomicLong` 1,985, `Slot[]` 567, `BufferSlots` 142, pool object ~90 = ~4,750 (`BufferSlots.<init>` via `Staging.ownPoolOver` via `ChunkedReads.<init>`)
+- request head's `FieldList` (arena `byte[]` + `HeapJvmBuffer` + `HeapByteBuffer` wrapper + start/end `int[]`s + names list): ~700 (`ServerRequestView.toHead`)
+- `OutcomeWrites` (`Semaphore` segment + `Object[]` of the sends) ~330; `Signal` (`AtomicReference` + 2 lambdas, 3 per pipe) ~430; `PieceQueue` first chunk `long[32]` + spares ~250; `PieceSource` arrays + object ~270; the rest of the lane, pipe and handler objects ~1,500
+Client base 7,994 B: the same pool ~4,750, `FieldList` of the response head ~700, `Ask.Open`, `StreamLane`, `Ref$ObjectRef`, response and call objects.
+
+After, server 3,739 B (JFR run) / 3,832 B (gate, C2) / 3,888 B (C1); client 3,523 B (JFR run) / 3,600 B (gate, C1 and C2). Left, server: `FieldList` ~700, pipe objects (`TunnelPipe`, `PieceSource`, `ChunkedReads`, `ReadTurn`, `HeldChunk`, `PieceInbox`, `PieceQueue`) and their ~35 atomics ~1,900, handler coroutine and head objects ~1,100.
+
+Not reused, and why: the `FieldList` and the pipe objects are handed to the handler (`request.head.fields`, `request.body`), which may keep them past its return; a reused list or pipe would show a late reader the next exchange's fields or bytes, and no check short of a per-exchange handle (which allocates what it saves) tells them apart. With a pooled factory the arena already goes back to the pool at `release()`. The pipe is left per stream.
+
+Idle connection: the connection's last stream to close (handler returned, response closed) empties the pool of its buffers, and the connection's end does too; the pool object stays. A connection whose streams never joined holds 125 B (the `PipeMemory` and its stream counter) more than before; one that joined holds 3,526 B (the pool's slot and counter structure), and 14,059 B before this follow-up (its 8 KiB buffer was kept); on `BufferPool.io` it holds about 40 B. Before the branch it was 0 B, each stream's pool dying with the stream. Pinned in `Http2PipeMemoryTest` (160 B and 3,700 B). Dropping the pool object too is not done: a raw buffer must go back to the pool it came from (the pool counts raw takes and releases and throws on a foreign release), and a reader that outlives its stream's release can give back after the last stream closed, so swapping the pool at zero streams would make that give-back foreign; making it safe needs a take/give hook on `PoolBackedMemory` so the connection knows nothing is out, which is an internal API change not made here.
+
+Sequential exchanges that each join (`Http2ServerJoinAllocationTest`, a request after a request, 2 pieces of 64 B read with `atLeast` 128): base 12,768 B (the stream's pool plus its 4 KiB buffer), this branch 8,384 B; the joined buffer (about 4.1 KB) is allocated again for each, because the last stream's close freed it. Keeping it between requests would make the case about 4.3 KB but leaves 8 KiB-class buffers on every idle connection that ever joined; idle memory decides, so it is freed.
+
+Perf: `Http2ServerAllocationTest.anExchange...` 8,226 -> 3,832 B C2, 8,248 -> 3,888 B C1 (pinned 8,704 -> 3,920); `Http2AllocationTest.anExchange...` 7,994 -> 3,600 B C2 and C1 (pinned 8,192 -> 3,632); clear (deterministic byte counts).
+Rig: Apple silicon desktop Mac, JDK 25 (Zulu), 464 exchanges a window, best of the windows; base a10/assemble 6b99a7c09. Not measured: time per exchange (no throughput A/B for an allocation change), native targets (the pipes are common code; the K/N allocation count was not taken), a real socket.
+
+
+## 2026-12-21 a11/accepted-one-pump: an accepted connection's pump takes turns on one view of the shared pool (b273dd2b7 -> 35976d527)
+
+**Change.** `AcceptedTransport` runs its pump through `onOnePumpThread`, as `SocketTransport` has since 1d8ef0e0c. That commit measured an HTTP client and changed the
+dialled side only; no decision kept the accepted side apart. One line in common code, so every platform has it (Node and wasm have one thread and
+change nothing). It reaches sessions run on `accepted.transport(config)` on `Dispatchers.Default` or `IO`. HTTP/2's server is not affected: it already pumps on such
+a view (`pumpOf`).
+
+**Threads.** A view is not a thread: the server had 24 live threads at most (plain) with 1000 connections pumped this way and 22 before; TLS 33 and 37. Heap a
+connection, median: 48.7 KB against 47.9 and 48.3 (plain, 1000), 53.6 KB against 53.2 and 53.9 (TLS). A machine's code runs on a worker of the shared pool before and after;
+steps of one pump no longer run at once, and may still move to another worker between turns. A pump that blocks holds one worker, before and after.
+
+**Harness.** `PumpLoadBench` (tcp, jvmTest): server in a process of its own on 4 pinned CPUs of a Linux x86 desktop, loopback, JDK 25; client on 4 others, one virtual thread
+a connection, one message out at a time, every connection open before timing. `mixed`: every tenth message holds the pump for 1 ms (`mixedwork` are those messages,
+`mixed` the others; CPU over both). 8 rounds, order rotated and reversed, 3 s a cell after 1.5 s of warm-up. `spread` (before) ran twice a round: its columns are
+the median [min-max] of all 16, and the change is one pump against the mean of the round's two, median over rounds; in brackets the second `spread` run against the first (A/A).
+A bulk latency is how long a write waited for room.
+
+| cell | CPU ns/B spread | one pump | change (A/A) | p50 us spread | one pump | p99 us spread | one pump | change (A/A) | p99.9 us spread | one pump |
+|---|---|---|---|---|---|---|---|---|---|---|
+| plain 1 conn echo 128 | 592 [377-781] | 255 [179-327] | -62% (-17%) | 205 [146-261] | 189 [133-250] | 416 [297-926] | 356 [294-724] | -14% (-5%) | 644 [585-5410] | 793 [617-1552] |
+| plain 1 conn echo 4096 | 19.8 [12.8-26.7] | 8.79 [6.4-11.9] | -56% (-9%) | 220 [149-290] | 211 [165-277] | 426 [298-1178] | 405 [343-597] | -3% (-8%) | 649 [593-4199] | 693 [629-1080] |
+| plain 1 conn echo 65536 | 2.37 [1.83-3.01] | 1.05 [0.886-1.39] | -53% (-12%) | 343 [284-432] | 328 [285-415] | 604 [528-1566] | 612 [498-704] | -4% (-1%) | 1034 [841-5552] | 1239 [951-1368] |
+| plain 1 conn bulk 128 | 2.42 [2.12-3.74] | 1.38 [1.16-1.75] | -42% (-8%) | 0.2 [0.2-0.3] | 0.2 [0.2-0.2] | 2.1 [1.7-3.2] | 2.4 [1.7-2.8] | +3% (-15%) | 8.8 [6.4-12.8] | 9.9 [6.1-13.2] |
+| plain 1 conn bulk 4096 | 0.424 [0.379-0.535] | 0.26 [0.239-0.328] | -37% (+1%) | 0.3 [0.3-0.4] | 0.3 [0.3-0.4] | 5.85 [3.7-9.9] | 5.1 [3.4-8] | -15% (-27%) | 569 [462-725] | 583 [560-717] |
+| plain 1 conn bulk 65536 | 0.431 [0.375-0.505] | 0.272 [0.234-0.321] | -34% (-4%) | 6.45 [5.6-7.8] | 6.85 [5.7-8.7] | 645 [604-1582] | 682 [608-1647] | +4% (-2%) | 951 [782-2111] | 987 [832-2281] |
+| plain 100 conn echo 128 | 95.5 [88.7-137] | 95.4 [85.0-120] | -2% (-3%) | 426 [386-628] | 454 [386-574] | 1055 [873-3811] | 1250 [861-1820] | +6% (-3%) | 1836 [1528-6647] | 1932 [1496-5186] |
+| plain 100 conn echo 4096 | 5.07 [4.74-6.84] | 5.03 [4.47-6.83] | -3% (-4%) | 684 [625-1382] | 708 [630-1033] | 2244 [2142-5121] | 2323 [2060-2861] | -1% (-3%) | 3811 [3255-9722] | 3817 [3373-4511] |
+| plain 100 conn echo 65536 | 1.49 [1.35-1.86] | 1.33 [1.2-1.73] | -12% (+4%) | 2355 [2065-4829] | 2433 [2229-3331] | 9623 [8477-19000] | 6749 [5928-8614] | -32% (+7%) | 14010 [12732-28973] | 11207 [9590-12475] |
+| plain 100 conn bulk 128 | 1.59 [0.806-1.83] | 1.35 [1.06-1.67] | -12% (-2%) | 0.3 [0.2-0.3] | 0.3 [0.2-0.3] | 2.7 [1.4-3] | 2.5 [2.1-4.2] | +2% (-2%) | 16.6 [12.0-22.1] | 15.4 [12.1-26.2] |
+| plain 100 conn bulk 4096 | 0.565 [0.516-0.831] | 0.605 [0.509-0.693] | +4% (-3%) | 0.5 [0.4-0.5] | 0.5 [0.4-0.5] | 15.6 [13.3-22.9] | 17.4 [14.2-21.9] | +9% (-11%) | 21046 [6988-53085] | 15618 [9310-24707] |
+| plain 100 conn bulk 65536 | 0.558 [0.517-0.719] | 0.548 [0.522-0.986] | -4% (-3%) | 11.3 [10.2-13.8] | 12.6 [11.7-14.5] | 33367 [28357-52658] | 32968 [27189-58880] | -9% (-1%) | 75275 [64679-126233] | 103211 [64964-130058] |
+| plain 100 conn mixed 4096 | 29.5 [28.1-33.2] | 27.5 [26.7-31.0] | -5% (-4%) | 2117 [1862-3452] | 2716 [2441-3397] | 14205 [12973-16664] | 7662 [6870-11401] | -46% (-3%) | 21032 [19144-24596] | 11036 [9926-20604] |
+| plain 100 conn mixedwork 4096 | 29.5 [28.1-33.2] | 27.5 [26.7-31.0] | -5% (-4%) | 3185 [2909-4706] | 3792 [3416-4432] | 15626 [14164-17753] | 9156 [8426-12803] | -42% (-1%) | 22630 [20019-25094] | 12092 [11095-20968] |
+| plain 1000 conn echo 128 | 224 [189-396] | 141 [119-169] | -36% (-6%) | 6613 [5875-15017] | 4754 [3964-5925] | 22093 [19438-46537] | 11073 [9090-12121] | -51% (-6%) | 29618 [26044-63288] | 16373 [14051-19959] |
+| plain 1000 conn echo 4096 | 9.54 [8.67-13.5] | 6.9 [6.15-8.05] | -31% (-3%) | 9717 [9011-17675] | 7502 [6541-8813] | 28872 [26816-45304] | 17514 [13514-22793] | -43% (+1%) | 40119 [36412-63939] | 23662 [17748-42032] |
+| plain 1000 conn echo 65536 | 2.15 [2.01-3.08] | 1.69 [1.51-2.11] | -28% (-2%) | 31954 [29846-57147] | 28859 [24671-34147] | 91564 [85934-159599] | 57584 [46086-69106] | -41% (-1%) | 114956 [107203-195821] | 71902 [55110-94614] |
+| plain 1000 conn bulk 128 | 1.75 [1.21-2.01] | 1.38 [1.22-1.57] | -22% (+8%) | 0.3 [0.2-0.3] | 0.3 [0.2-0.3] | 2.5 [2-3] | 2.75 [2.2-3.1] | +13% (+13%) | 16.0 [10.7-20.0] | 17.6 [13.2-18.9] |
+| plain 1000 conn bulk 4096 | 1.32 [0.893-1.63] | 0.76 [0.656-0.804] | -43% (+23%) | 0.5 [0.5-0.5] | 0.4 [0.4-0.5] | 46.0 [24.8-54.7] | 27.6 [22.6-36.0] | -35% (+13%) | 300044 [242282-570721] | 288551 [197005-346725] |
+| plain 1000 conn bulk 65536 | 1.37 [0.903-1.54] | 0.785 [0.742-0.884] | -41% (+10%) | 11.2 [10.9-14.6] | 11.6 [11.2-13.6] | 372772 [327602-702561] | 311487 [286397-339833] | -17% (+1%) | 2291917 [739287-2756893] | 776983 [717374-824860] |
+| plain 1000 conn mixed 4096 | 32.9 [31.8-38.2] | 28.8 [27.8-30.1] | -13% (+1%) | 30212 [28567-35871] | 28937 [23228-31790] | 94758 [88335-111643] | 51943 [46556-77617] | -44% (-3%) | 131516 [125519-157992] | 59677 [52453-136539] |
+| plain 1000 conn mixedwork 4096 | 32.9 [31.8-38.2] | 28.8 [27.8-30.1] | -13% (+1%) | 31310 [29376-36692] | 37258 [32399-42726] | 97543 [89194-113643] | 53236 [44441-81314] | -43% (-2%) | 132901 [125894-159215] | 66778 [46510-136867] |
+| tls 1 conn echo 128 | 655 [465-1119] | 311 [233-540] | -45% (-12%) | 205 [180-290] | 199 [170-266] | 438 [326-574] | 468 [351-757] | +13% (-0%) | 782 [649-1511] | 970 [655-1691] |
+| tls 1 conn echo 4096 | 21.4 [16.9-28.9] | 10.3 [7.45-16.6] | -51% (+2%) | 212 [181-299] | 193 [172-306] | 458 [335-677] | 468 [320-705] | +15% (-5%) | 769 [673-3570] | 771 [673-2553] |
+| tls 1 conn echo 65536 | 4.5 [3.6-5.95] | 1.92 [1.79-2.68] | -53% (-2%) | 403 [325-513] | 351 [316-450] | 747 [617-1123] | 665 [568-2424] | -12% (+10%) | 1434 [1082-3492] | 1311 [1100-6501] |
+| tls 1 conn bulk 128 | 6.5 [5.85-7.28] | 4.96 [4.74-5.28] | -24% (-2%) | 0.5 [0.5-0.6] | 0.5 [0.5-0.5] | 4 [3.4-5.6] | 3.85 [3.6-4.4] | -8% (-12%) | 12.2 [8.2-24.4] | 9.9 [7-13.3] |
+| tls 1 conn bulk 4096 | 1.11 [0.872-1.47] | 0.524 [0.494-0.75] | -46% (-3%) | 1.1 [1.1-1.6] | 1.1 [1.1-1.3] | 10.4 [6.2-30.2] | 8.1 [5.5-26.9] | -24% (-13%) | 509 [46.8-986] | 28.0 [20.8-79.1] |
+| tls 1 conn bulk 65536 | 0.954 [0.801-1.33] | 0.469 [0.425-0.67] | -49% (+4%) | 17.6 [14.8-30.6] | 17.0 [15.1-29.9] | 891 [115-1366] | 589 [126-919] | -29% (+12%) | 1499 [788-2152] | 917 [351-1461] |
+| tls 100 conn echo 128 | 145 [122-219] | 112 [104-156] | -18% (+13%) | 532 [446-754] | 453 [419-628] | 1524 [1094-3865] | 1074 [961-1599] | -19% (+25%) | 4089 [2224-6654] | 2187 [1718-4283] |
+| tls 100 conn echo 4096 | 7.79 [6.36-11.2] | 6.19 [5.76-7.96] | -15% (+8%) | 879 [725-1223] | 735 [672-1028] | 2686 [2180-5444] | 2343 [2066-3375] | -14% (+3%) | 4810 [3999-9750] | 3934 [3554-6567] |
+| tls 100 conn echo 65536 | 3.06 [2.64-4.16] | 2.11 [2.05-2.55] | -29% (+8%) | 3307 [2512-5456] | 3732 [3447-4403] | 20873 [16434-26698] | 10776 [9118-11852] | -49% (+6%) | 28574 [20517-35454] | 14483 [12144-18984] |
+| tls 100 conn bulk 128 | 5.66 [5.25-6.67] | 5.28 [4.85-5.94] | -6% (+4%) | 0.65 [0.6-0.7] | 0.6 [0.6-0.7] | 4.25 [3.3-6.2] | 4.4 [3.9-5.5] | +7% (+5%) | 20.9 [13.5-29.1] | 18.3 [15.4-25.1] |
+| tls 100 conn bulk 4096 | 1.03 [0.966-1.82] | 0.835 [0.793-1.92] | -19% (+4%) | 1.4 [1.2-1.7] | 1.6 [1.6-1.7] | 16.8 [12.8-32.9] | 18.1 [14.8-68.4] | +18% (+2%) | 1296 [1082-7693] | 869 [600-99780] |
+| tls 100 conn bulk 65536 | 0.975 [0.864-1.22] | 0.745 [0.717-0.991] | -23% (+7%) | 23.7 [20.5-26.4] | 24.6 [23.9-26.3] | 2061 [1586-22990] | 1434 [1151-70490] | -35% (+10%) | 452994 [131176-673891] | 220379 [80216-386098] |
+| tls 100 conn mixed 4096 | 34.1 [31.9-38.9] | 29.0 [28.0-29.7] | -14% (-0%) | 1697 [1427-2760] | 2760 [2586-3350] | 18090 [15125-20464] | 8287 [7497-8764] | -55% (-1%) | 26266 [22416-34053] | 11272 [10195-15610] |
+| tls 100 conn mixedwork 4096 | 34.1 [31.9-38.9] | 29.0 [28.0-29.7] | -14% (-0%) | 2736 [2521-3954] | 3795 [3641-4457] | 19726 [17625-22527] | 9473 [9229-11255] | -52% (-5%) | 27618 [24379-37427] | 12637 [11291-16848] |
+| tls 1000 conn echo 128 | 305 [239-582] | 172 [154-182] | -45% (+3%) | 8927 [7989-17165] | 5858 [5187-6328] | 30157 [24736-65785] | 12545 [10847-15654] | -59% (+3%) | 41418 [33382-98646] | 18268 [13948-23397] |
+| tls 1000 conn echo 4096 | 12.8 [11.3-22.0] | 8.08 [7.48-8.72] | -36% (+0%) | 12226 [10957-21601] | 8522 [7903-9808] | 41839 [34797-75520] | 18625 [17094-20358] | -55% (+1%) | 58014 [48227-100402] | 25244 [23946-28455] |
+| tls 1000 conn echo 65536 | 3.64 [3.41-5.75] | 2.4 [2.29-2.7] | -35% (+4%) | 55930 [51189-91734] | 40379 [37648-44313] | 125826 [113474-221122] | 66242 [52522-78184] | -51% (+4%) | 152282 [134477-270233] | 88012 [64308-106477] |
+| tls 1000 conn bulk 128 | 5.73 [5.26-8.27] | 5.27 [4.92-5.65] | -8% (+3%) | 0.7 [0.6-0.7] | 0.6 [0.6-0.6] | 4.55 [3.8-5.3] | 4.65 [3.6-5.5] | +3% (+16%) | 19.5 [13.4-49.8] | 19.8 [15.7-23.9] |
+| tls 1000 conn bulk 4096 | 2.07 [1.75-2.59] | 1.12 [1.08-1.39] | -45% (+4%) | 1.65 [1.5-1.9] | 1.6 [1.6-1.7] | 67.0 [44.4-90.4] | 39.8 [39.0-50.4] | -38% (+9%) | 304315 [243734-849656] | 329636 [306911-519706] |
+| tls 1000 conn bulk 65536 | 2.13 [1.88-2.98] | 1.14 [1.1-1.35] | -45% (+2%) | 28.1 [26.7-30.7] | 26.6 [25.9-29.1] | 312608 [276192-882645] | 349993 [320852-701298] | +7% (+10%) | 3558028 [2605322-3743972] | 1468242 [938807-1792756] |
+| tls 1000 conn mixed 4096 | 36.4 [34.0-42.5] | 30.6 [30.0-32.4] | -15% (-0%) | 33660 [31306-39337] | 24138 [18507-31176] | 106349 [96366-129905] | 69462 [50131-103380] | -31% (-2%) | 145445 [135023-179028] | 77631 [54927-114208] |
+| tls 1000 conn mixedwork 4096 | 36.4 [34.0-42.5] | 30.6 [30.0-32.4] | -15% (-0%) | 34763 [31795-40232] | 45828 [32610-54152] | 108240 [98038-130614] | 72546 [51852-112510] | -29% (-3%) | 147944 [134481-178428] | 78778 [55598-117056] |
+
+Throughput, change (A/A): 1000 connections plain echo +54% / +39% / +31% for 128 B / 4 KiB / 64 KiB (+6 / +1 / +2), bulk -3% / +109% / +123% (-2 / -19 / -9); TLS echo +79% / +57% / +55%
+(-3 / 0 / -3), bulk +4% / +70% / +110% (-5 / -4 / +12). 100 connections: plain -4% to +11%, TLS +5% to +35%.
+
+**Better beyond every `spread` round:** CPU per byte in all 12 one-connection cells; p99, p99.9 and CPU in every 1000-connection echo and mixed cell; p99 in both 100-connection mixed cells.
+Flat: plain 100 connections at 128 B and 4 KiB.
+
+**Worse:** the MEDIAN of the mixed run, in every round or all but one. 100 connections: messages with no work 2.12 -> 2.72 ms plain (+29%) and 1.70 -> 2.76 ms TLS (+60%), messages with work
++17% and +40%; 1000 connections: messages with work 31.3 -> 37.3 ms (+17%) and 34.8 -> 45.8 ms (+36%), the others -6% and -26%. In the same runs p99 falls 29-55% and p99.9
+44-57%. A likely reason, not measured: spread over the pool, short steps get ahead of waiting pumps, which gives a low median and a long tail; a view queues them in turn. Also
+leaning up inside the range: p50 of a TLS bulk write at 100 connections (1.4 -> 1.6 us, 23.7 -> 24.6 us), and p99 of one TLS connection's 128 B and 4 KiB echo (+13%, +15%; higher in 6 of 8 rounds).
+
+**Client.** The 8 rounds ran with a virtual thread a connection; the committed client uses an executor's plain threads, as the test sources also run on JDK 17. Checked with it, 3
+rounds plain at 4 KiB: 1000 connections echo p99 -43%, CPU -38%, throughput +38%; mixed p99 -51%, its worked messages' median +17%; 100 connections mixed p99 -53%, median +16%.
+
+**Tests.** `AcceptedPumpTests` (common) forces a read step and a write step to be runnable together, each holding its thread until the other is inside: 2 inside at once before, 1 after.
+
+## 2026-12-21 a11/tcp-bytelink: the copy between a TCP seat and the session pump: REJECTED as a step of its own; what costs is the accepted pump's thread hand-offs (a11/assemble 358d404f6)
+
+**Question.** `ByteStreamLink` (`SocketTransport.kt`) copies each scoped read into the pump's chunk. Is that copy worth a link that has the
+seat's channel read straight into the chunk (and TLS unwrap into it), on every engine?
+
+**Harness.** `LinkReadBench` (tcp, jvmTest): the server is a process of its own, so CPU, allocation and samples are its alone; one connection,
+a blocking client, an echo (the body kept and linked on) and a sink. Linux x86 desktop, loopback, JDK 25, client on 4 pinned CPUs and server on 4 others.
+Arms: `base` as shipped; `copyN` with N more copies of every read; on a bare seat `seatcopy` (read, copy) and `direct` (the channel
+reads into the pump's chunk): the same code but for the copy. `onepump` is `base` with the pump's coroutines on one thread at a time.
+
+**Expected before the A/B, from CPU-time samples of the server** (copy into the chunk, share of all its CPU): plain bulk 9.7% (4 KiB writes) and 10.0%
+(64 KiB); plain echo 0.6% (128 B), 1.9% (4 KiB), 4.5% (64 KiB); TLS bulk 0.1-0.3% plus 3.0-3.2% for the seat's bytes copied to the ciphertext
+buffer; TLS echo 0.2-1.7% plus 1.2-2.1%. So at most a tenth of a plain bulk receiver's CPU, and nothing at 128 B. The system call of the read is half of bulk. (The
+128 B bulk recording came out empty: its reads are the 64 KiB ones of the 4 KiB cell.)
+
+**A/B, plain, server CPU per byte (ns), median [min-max] of 12 interleaved rounds, 3 s a cell after 2 s of warm-up:**
+
+| cell | base | seatcopy | direct | onepump |
+|---|---|---|---|---|
+| bulk 4 KiB | 0.484 [0.399-0.639] | 0.481 [0.409-0.597] | 0.447 [0.390-0.641] | **0.353** [0.306-0.473] |
+| bulk 64 KiB | 0.442 [0.379-0.588] | 0.402 [0.364-0.527] | 0.381 [0.357-0.478] | **0.280** [0.261-0.379] |
+| echo 4 KiB | 23.6 [14.4-42.0] | 17.9 [12.0-32.4] | 17.1 [13.1-26.8] | **9.98** [8.15-17.1] |
+| echo 64 KiB | 2.12 [1.70-4.13] | 1.93 [1.46-3.18] | 2.11 [1.84-2.91] | **1.04** [0.87-1.67] |
+
+Paired by round, median change of CPU per byte:
+
+| change | bulk 4 KiB | bulk 64 KiB | echo 4 KiB | echo 64 KiB |
+|---|---|---|---|---|
+| no copy (seatcopy -> direct) | -1.0% (6 of 12 lower) | -3.8% (10 of 12) | +1.1% (6 of 12) | +8.0% (3 of 12) |
+| one thread (base -> onepump) | -23.4% (12 of 12) | -34.1% (12 of 12) | -53.5% (12 of 12) | -50.8% (12 of 12) |
+
+Throughput, base -> onepump: +2.7%, -2.5%, +13.3%, +3.3% (paired medians, all inside base's range); p50 of the 4 KiB echo 200.8 -> 173.6 us.
+128 B, and one or two more copies plain and TLS (5 rounds): every cell inside base's range except bulk 64 KiB with two more (0.470 -> 0.574 ns/B) and
+4 KiB with one or two more (0.499 -> 0.542 / 0.547, inside).
+
+**Verdict: the direct link is not built.** Without the copy nothing clears base's range; the one cell that leans is 64 KiB bulk. Less is won than the
+samples promise; a likely reason, not measured, is that the kernel then writes to the chunk's colder memory. `direct` was a prototype with a
+view made per read and no cancellation rules; a real one does more work. TLS was not prototyped: its two copies are 2-4% of the
+server's CPU, where the TLS engine is 18-49%.
+
+**What to do instead (done in a11/accepted-one-pump, above).** `SocketTransport` pumps a dialled connection on one thread (`onOnePumpThread`); `AcceptedTransport` does not, so
+each read of a served connection crosses threads several times. Measured on one connection only: many connections and a p99 under load are owed first.
+
+**Kept from this work: a kept body is written from its own memory** (`KeptSlice` is a `BufferWrapper`). `unwrapFully` stopped at the slice, so an echoed or
+proxied body was copied to a staging buffer and lost its gather with the header. Old -> new, 5 rounds: echo 64 KiB 3.282 [3.177-3.762] -> 2.850
+[2.599-3.916] ns/B and 148.2 [137.1-157.1] -> 162.8 [125.0-171.2] MiB/s; B/op, echo 4 KiB 6516 -> 2403 plain and 11996 -> 7883 TLS. Gate: `KeptBodyWriteTests`
+(0 bytes copied, 0 gathers split; 32768 bytes copied before).
+
 ## 2026-12-21 b5/quic-read-alloc: a plain read on a session stream makes one 56 B suspend frame, not 72 B plus the stream's own (a10/assemble 609c7bb70 -> this branch)
 
 A session stream's read (`CoreReadSeam.readNext` and `readNextKeeping`) made `CoreReadSeam$next$1`, 72 B: the seam's `next` was one function holding the first-read wait (`openedNow`, a suspend call), the closed-stream check, the place, the park and the answer's mapping, so its continuation carried the locals of all of them (L$0..L$6, I$0, I$1). `next` now looks at the stream without waiting (`openedWithoutWaiting`): an inbox goes by a tail call to `inboxRead`, which has only the park and the answer, so `next` makes no frame at all and `inboxRead`'s is L$0..L$2 and I$0 (56 B). Only an early stream's first read (a handshake to wait for) or a receiver's stream makes the old frame, in `waitedNext`. No local or operand-stack value is held across the park (the call is `val parked = inbox.next(..)` then the answer), which an inline form of the same line was not (it spilled 4 L$ and cost 8 B more). The park itself is unchanged: the same `ReadLend.parked`, watch, epoch and `took`.
@@ -3001,3 +3162,7 @@ Median echo 64: p1 2745, a10 2801, f1 2734 (-67 B, -2.4%); burst: a10 828, f1 80
 Neither is a speed regression, and neither exceeds a gate. Not fixed here (measurement only). Whether the 47 B and 116 B are real objects or a C2 escape-analysis flip (the alloc gates depend on C2, see the 2026-12-07 entry) needs an allocation profile at `60ae72ae6^` and `60ae72ae6`.
 
 **Not measured:** Android, Apple native / Network.framework, Kotlin/Native Linux (knbench), Windows, JS, TCP server CPU against Netty, many-connection scaling, wire links (TB5, 2.5 GbE), netem delay tests, 0-RTT / resumption. HTTP/3 and UDP numbers come from scratch harnesses written for this comparison, one per API era, and compare the two trees only against each other.
+
+## File stream read-ahead (a11, JVM)
+
+100 MB stream, page cache, Studio: 4087 -> 7415 MiB/s with one chunk read ahead after two reads in sequence (`withContext(IO)` around the whole file: 18,766). The 2x target was dropped: 7.4 GiB/s is faster than the disk or network behind it. Cost: one more chunk of memory per open file being streamed. The POSIX and Node engines keep plain reads (one chunk per hop) for now.

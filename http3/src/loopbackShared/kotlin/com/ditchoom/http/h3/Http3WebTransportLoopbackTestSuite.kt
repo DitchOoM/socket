@@ -11,6 +11,7 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.forHttp3Server
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.http.h3.webtransport.DrainBy
 import com.ditchoom.http.h3.webtransport.SessionDatagrams
@@ -109,7 +110,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
             connectionOptions = connectionOptions,
             webTransport = serverUse,
             onWebTransport = onWebTransport,
-            onRequest = { response.send(Status(404)) },
+            onRequest = { respond(h3Head(Status(404))) },
         ) {
             val result =
                 connectHttp3(
@@ -703,7 +704,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                         events.send("h3-connection")
                                         serveHttp3(
                                             connectionOptions = connectionOptions,
-                                            webTransport = on,
+                                            options = Http3ServerOptions.Default.withWebTransport(on),
                                             onWebTransport = { offer ->
                                                 events.send("wt-connect:${offer.path}")
                                                 offer.accept {
@@ -712,10 +713,10 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                                 }
                                             },
                                         ) {
-                                            events.send("h3-request:${request.path.text}")
-                                            val body = textBuffer("h3:${request.path.text}")
+                                            events.send("h3-request:${request.head.target.text}")
+                                            val body = textBuffer("h3:${request.head.target.text}")
                                             try {
-                                                response.send(Status(200), Fields.Empty, body)
+                                                respond(h3Head(Status(200), Fields.Empty), body)
                                             } finally {
                                                 body.freeIfNeeded()
                                             }

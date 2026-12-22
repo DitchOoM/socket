@@ -1,3 +1,6 @@
+// Third-party notice: THIRD_PARTY_NOTICES/ietf-rfc.md
+// Copied by hand from the IETF RFC code components named here: RFC 9000 Appendix A.1 (variable-length integer decoding examples).
+// Code components of an RFC are under the Revised BSD licence (IETF Trust Legal Provisions s.4); the RFC text around them is not copied.
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ByteOrder

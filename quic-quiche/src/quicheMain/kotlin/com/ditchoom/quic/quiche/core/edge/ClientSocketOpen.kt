@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.transport.ExperimentalDatagramApi::class)
+@file:OptIn(com.ditchoom.transport.ExperimentalDatagramApi::class, com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -6,6 +6,7 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteSource
@@ -18,7 +19,6 @@ import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.pathKeyAt
 import com.ditchoom.quic.tuning.UdpBatching
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 
 /** Where a client's first socket goes: the peer, the route to it, and what bounds the open. */
@@ -80,13 +80,14 @@ internal sealed interface Kept<out T> {
  * cancellation as it returns never drops it: it is the caller's, or [release]d when the caller is cancelled.
  */
 internal suspend fun <T> keptWithin(
+    clocks: Clocks,
     bound: Duration,
     release: (T) -> Unit,
     open: suspend () -> T,
 ): Kept<T> {
     var held: Kept<T> = Kept.Late
     try {
-        withTimeoutOrNull(bound) { held = Kept.Got(open()) }
+        boundedOn(clocks, bound) { held = Kept.Got(open()) }
         return held.also { held = Kept.Late }
     } finally {
         when (val left = held) {

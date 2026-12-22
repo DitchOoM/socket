@@ -2,6 +2,7 @@
     com.ditchoom.buffer.InternalBufferApi::class,
     InternalHttpApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.sansio.InternalSansIoApi::class,
     ExperimentalHttpApi::class,
 )
 
@@ -57,6 +58,15 @@ internal open class SendSide {
 
     // Content is waiting for a window of a useful size (the offer was turned away): what the server resets after [H2AbuseLimits.windowStallWait].
     var starved = Owed.No
+
+    // Where the bytes that go into DATA frames are counted for the app (a call that asked for progress); [TransferMeter.Off] otherwise.
+    var upload: com.ditchoom.sansio.TransferMeter = com.ditchoom.sansio.TransferMeter.Off
+}
+
+// [n] content bytes went into the output handed to the link: sent. A piece the windows hold back is still queued.
+internal fun SendSide.wrote(n: Int) {
+    val meter = upload
+    if (meter !== com.ditchoom.sansio.TransferMeter.Off) meter.sent(n.toLong())
 }
 
 // Tells when [slot] begins to wait for a window to open, and when it may send again: told only for a watched connection.
@@ -115,6 +125,7 @@ internal fun H2Link.linkData(
         return false
     }
     spend(slot, n)
+    slot.wrote(n)
     return true
 }
 
@@ -142,6 +153,7 @@ internal fun H2Link.drainPending(
         copyRange(piece, slot.pendingSent, take, w)
         slot.pendingSent += take
         spend(slot, take)
+        slot.wrote(take)
     }
     dropPending(slot)
     return true

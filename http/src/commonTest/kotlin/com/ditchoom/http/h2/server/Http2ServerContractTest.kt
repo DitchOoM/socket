@@ -1,0 +1,148 @@
+package com.ditchoom.http.h2.server
+
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
+import com.ditchoom.http.FieldList
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.Method
+import com.ditchoom.http.Origin
+import com.ditchoom.http.RequestHead
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Responded
+import com.ditchoom.http.Trailers
+import com.ditchoom.http.h2.H2Code
+import com.ditchoom.http.h2.client.Http2Connection
+import com.ditchoom.http.h2.client.Http2Response
+import com.ditchoom.http.h2.client.connectHttp2
+import com.ditchoom.http.server.ServerExchange
+import com.ditchoom.http.testkit.server.Heard
+import com.ditchoom.http.testkit.server.HttpServerContract
+import com.ditchoom.http.testkit.server.ServerClient
+import com.ditchoom.http.testkit.server.ServerRig
+import com.ditchoom.io.readEach
+import com.ditchoom.io.write
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.WireCode
+import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.transport
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.fail
+import kotlin.time.Duration.Companion.seconds
+
+/** The server contract every HTTP version answers ([HttpServerContract]), run against the HTTP/2 server over loopback TCP and this library's own client. */
+class Http2ServerContractTest {
+    private object Rig : ServerRig {
+        override val version: HttpVersion = HttpVersion.Http2
+        override val internalErrorCode: Long = H2Code.InternalError.wire
+        override val memory: BufferFactory = BufferFactory.managed()
+
+        override suspend fun <T> serving(
+            onRequest: suspend ServerExchange.() -> Responded,
+            block: suspend ServerClient.() -> T,
+        ): T {
+            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+            val server =
+                owner
+                    .bindHttp2(
+                        Http2Security.Cleartext,
+                        BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                        onRequest = { onRequest() },
+                    ).fold({ it }, { fail("bind failed: $it") })
+            val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), TransportConfig.Default)
+            val connection =
+                owner
+                    .connectHttp2(
+                        transport,
+                        Origin.Http("127.0.0.1", server.port),
+                    ).fold({ it }, { fail("connect failed: $it") })
+            try {
+                return Client(connection).block()
+            } finally {
+                owner.shutdown()
+            }
+        }
+    }
+
+    private class Client(
+        private val connection: Http2Connection,
+    ) : ServerClient {
+        override suspend fun call(
+            method: Method,
+            path: String,
+            body: String,
+        ): Heard {
+            val content = body
+            val head = RequestHead(method, RequestTarget(path), HttpVersion.Http2, FieldList(BufferFactory.managed()))
+            val response: Outcome<Http2Response> =
+                if (body.isEmpty()) {
+                    connection.send(head).fold({ it }, { fail("send failed: $it") }).response()
+                } else {
+                    connection
+                        .exchange(head) {
+                            this.body.write { writeText(content) }.fold({}, { fail("write failed: $it") })
+                            this.body.closeWrite().fold({}, { fail("close failed: $it") })
+                            response().fold({ read(it) }, { Heard.Cut(cutCode(it)) })
+                        }.fold({ return it }, { fail("exchange failed: $it") })
+                }
+            return response.fold({ read(it) }, { Heard.Cut(cutCode(it)) })
+        }
+
+        private suspend fun read(answered: Http2Response): Heard {
+            val text = StringBuilder()
+            answered.body.readEach { text.append(readString()) }
+            val trailers =
+                (answered.trailers() as? Trailers.Received)?.fields?.let { f ->
+                    (0 until f.size).map { f.name(it).text to f.value(it).let { v -> v.readText(v.remaining()) } }
+                }
+            answered.close()
+            return Heard.Answer(answered.head.status.code, text.toString(), trailers ?: emptyList())
+        }
+
+        private fun cutCode(failure: Failure): Long =
+            (
+                ((failure as? End.PeerReset)?.code as? WireCode)
+                    ?: fail("neither an answer nor a reset: $failure")
+            ).wire
+    }
+
+    private fun contract(block: suspend HttpServerContract.() -> Unit) =
+        runTest {
+            withContext(Dispatchers.Default) { withTimeout(30.seconds) { HttpServerContract(Rig).block() } }
+        }
+
+    @Test fun aWholeAnswerIsSentAndSaysHowManyBytesWentOut() = contract { aWholeAnswerIsSentAndSaysHowManyBytesWentOut() }
+
+    @Test fun aHeadOnlyAnswerEndsTheResponseWithItsHead() = contract { aHeadOnlyAnswerEndsTheResponseWithItsHead() }
+
+    @Test fun aStreamedAnswerIsEndedByTheReturnOfItsBlock() = contract { aStreamedAnswerIsEndedByTheReturnOfItsBlock() }
+
+    @Test fun aRequestsContentReachesItsHandler() = contract { aRequestsContentReachesItsHandler() }
+
+    @Test fun theRequestsHeadIsWhatTheClientSent() = contract { theRequestsHeadIsWhatTheClientSent() }
+
+    @Test fun aSecondAnswerIsRefusedAndTheFirstOneStands() = contract { aSecondAnswerIsRefusedAndTheFirstOneStands() }
+
+    @Test fun trailersEndTheResponseAfterItsBody() = contract { trailersEndTheResponseAfterItsBody() }
+
+    @Test fun aHandlerThatThrewEndsOnlyItsOwnExchange() = contract { aHandlerThatThrewEndsOnlyItsOwnExchange() }
+
+    @Test fun anInterimHeadIsWrittenBeforeTheFinalAnswer() = contract { anInterimHeadIsWrittenBeforeTheFinalAnswer() }
+
+    @Test fun aFinalStatusIsNotAnInterimHead() = contract { aFinalStatusIsNotAnInterimHead() }
+}

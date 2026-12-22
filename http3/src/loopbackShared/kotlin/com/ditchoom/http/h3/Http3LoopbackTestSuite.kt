@@ -22,6 +22,9 @@ import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.http.h3.webtransport.trySend
 import com.ditchoom.io.retainAll
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
@@ -45,7 +48,11 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -53,7 +60,9 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -188,7 +197,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     quicOptions = serverQuicOptions,
                     connectionOptions = connectionOptions,
                     qpackCapacity = 4096,
-                    onRequest = { response.send(Status(200)) },
+                    onRequest = { respond(h3Head(Status(200))) },
                 ) {
                     val connection =
                         connectHttp3(
@@ -601,6 +610,95 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
         }
 
     @Test
+    fun anErrorAnswerWakesAnUploadWriteParkedOnTheStreamWindowAndTheConnectionGoesOn() =
+        runHttp3LoopbackTest {
+            wrapTestBody {
+                // The server grants the client's request stream a window of 16 KiB and never reads the body. The lambda fills that
+                // window with its first piece, so its second write has no credit at all and parks on flow control. Only then does the
+                // server answer 413. The client must reset its sending direction, and the reset must wake the parked write with
+                // the typed end (not a cancellation); the answer is read whole, and the connection serves the next request.
+                val window = 16 * 1024L
+                val parked = CompletableDeferred<Unit>()
+                bindHttp3(
+                    port = 0,
+                    tlsConfig = testTlsConfig(),
+                    quicOptions =
+                        serverQuicOptions.withFlowControl(
+                            FlowControl.Default
+                                .withInitialMaxData((1024 * 1024L).bytes)
+                                .withInitialMaxStreamDataBidiRemote(window.bytes)
+                                // Pinned: quiche grows a stream's window as the receiver consumes it; nothing is consumed here, and a
+                                // pinned window keeps it so.
+                                .withMaxStreamWindow((FlowWindow.of(window.bytes) as FlowWindow.Made.Ok).window),
+                        ),
+                    connectionOptions = connectionOptions,
+                    onRequest = {
+                        when (request.head.method.token) {
+                            "POST" -> {
+                                // The answer waits for the client's second write to be parked: the order is forced by this signal.
+                                parked.await()
+                                val no = textBuffer("no")
+                                try {
+                                    respond(h3Head(Status(413), Fields.Empty), no)
+                                } finally {
+                                    no.freeIfNeeded()
+                                }
+                            }
+                            else -> {
+                                val ok = textBuffer("next")
+                                try {
+                                    respond(h3Head(Status(200), Fields.Empty), ok)
+                                } finally {
+                                    ok.freeIfNeeded()
+                                }
+                            }
+                        }
+                    },
+                ) {
+                    connectHttp3("localhost", port.number, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
+                        var told: Outcome<Unit>? = null
+                        val answer =
+                            request(Method.Post, Authority("localhost"), RequestTarget("/up")) {
+                                val first = textBuffer("f".repeat(window.toInt()))
+                                val second = textBuffer("s".repeat(256 * 1024))
+                                try {
+                                    write(first).fold({ }, { fail("the first piece fits the window: $it") })
+                                    coroutineScope {
+                                        // UNDISPATCHED: when this returns the write has run as far as it can, and it cannot have finished
+                                        // (no credit, and the piece is far past what the send queue holds), so it is parked.
+                                        val writing = async(start = CoroutineStart.UNDISPATCHED) { write(second) }
+                                        assertTrue(writing.isActive, "the second write is parked on the stream's window")
+                                        parked.complete(Unit)
+                                        told = writing.await()
+                                    }
+                                } finally {
+                                    first.freeIfNeeded()
+                                    second.freeIfNeeded()
+                                }
+                            }
+                        val body =
+                            answer.body
+                                .retainAll(64.MiB)
+                                .orReturn { throw AssertionError("body: $it") }
+                                .use { it.contiguous() }
+                        val text = body.readText(body.remaining())
+                        body.freeIfNeeded()
+                        val status = answer.status.code
+                        answer.close()
+                        assertEquals(413, status)
+                        assertEquals("no", text, "the answer was read whole")
+                        val end = told?.fold({ fail("the parked write was not woken with an end") }, { it })
+                        val weReset = assertIs<End.WeReset>(end, "the parked write woke with our stop, not a cancellation")
+                        assertEquals(Http3ErrorCode.NO_ERROR, (weReset.code as WireCode).wire)
+                        val next = request(Http3Request(Method.Get, Authority("localhost"), RequestTarget("/next")))
+                        assertEquals(200, next.status.code)
+                        next.close()
+                    }
+                }
+            }
+        }
+
+    @Test
     fun productionServerRole_getAndPostRoundTrip() =
         runHttp3LoopbackTest {
             wrapTestBody {
@@ -613,11 +711,11 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     quicOptions = serverQuicOptions,
                     connectionOptions = connectionOptions,
                     onRequest = {
-                        when (request.method.token) {
+                        when (request.head.method.token) {
                             "GET" -> {
                                 val body = textBuffer("hi from the h3 server")
                                 try {
-                                    response.send(Status(200), fieldsOf("content-type" to "text/plain"), body)
+                                    respond(h3Head(Status(200), fieldsOf("content-type" to "text/plain")), body)
                                 } finally {
                                     body.freeIfNeeded()
                                 }
@@ -633,12 +731,12 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 reqBody.freeIfNeeded()
                                 val out = textBuffer(echo)
                                 try {
-                                    response.send(Status(201), Fields.Empty, out)
+                                    respond(h3Head(Status(201), Fields.Empty), out)
                                 } finally {
                                     out.freeIfNeeded()
                                 }
                             }
-                            else -> response.send(Status(404))
+                            else -> respond(h3Head(Status(404)))
                         }
                     },
                 ) {
@@ -704,10 +802,10 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     connectionOptions = connectionOptions,
                     qpackCapacity = 4096,
                     onRequest = {
-                        val echoed = request.headers.text("x-client")
+                        val echoed = request.head.fields.text("x-client")
                         val out = textBuffer("echo:$echoed")
                         try {
-                            response.send(Status(200), fieldsOf("x-server" to "server-token"), out)
+                            respond(h3Head(Status(200), fieldsOf("x-server" to "server-token")), out)
                         } finally {
                             out.freeIfNeeded()
                         }
@@ -813,23 +911,23 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                 val observed = Channel<String>(Channel.UNLIMITED)
                 val observe: Http3RequestFilter = { next ->
                     {
-                        observed.trySend(request.path.text)
+                        observed.trySend(request.head.target.text)
                         next(this)
                     }
                 }
                 val requireToken: Http3RequestFilter = { next ->
                     {
-                        if (request.headers.text("x-token") != null) {
+                        if (request.head.fields.text("x-token") != null) {
                             next(this)
                         } else {
-                            response.send(Status(401)) // short-circuit: inner handler never runs
+                            respond(h3Head(Status(401))) // short-circuit: inner handler never runs
                         }
                     }
                 }
                 val handler: Http3RequestHandler = {
-                    val body = textBuffer("ok:${request.path.text}")
+                    val body = textBuffer("ok:${request.head.target.text}")
                     try {
-                        response.send(Status(200), Fields.Empty, body)
+                        respond(h3Head(Status(200), Fields.Empty), body)
                     } finally {
                         body.freeIfNeeded()
                     }
@@ -922,9 +1020,9 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 when (handshake.applicationProtocol) {
                                     Http3Alpn ->
                                         serveHttp3(connectionOptions = connectionOptions) {
-                                            val body = textBuffer("h3:${request.path.text}")
+                                            val body = textBuffer("h3:${request.head.target.text}")
                                             try {
-                                                response.send(Status(200), Fields.Empty, body)
+                                                respond(h3Head(Status(200), Fields.Empty), body)
                                             } finally {
                                                 body.freeIfNeeded()
                                             }

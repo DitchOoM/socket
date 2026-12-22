@@ -2,28 +2,20 @@ package com.ditchoom.http.h3.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.Status
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.h3.BodyBound
-import com.ditchoom.http.h3.H3Body
 import com.ditchoom.http.h3.H3Fields
+import com.ditchoom.http.h3.H3MessageReader
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3ErrorCode
-import com.ditchoom.http.h3.Http3Frame
 import com.ditchoom.http.h3.Http3FrameContext
-import com.ditchoom.http.h3.Http3MessageRules
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamReader
-import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.ReceivedSection
-import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
-import com.ditchoom.http.h3.wireType
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
-import com.ditchoom.io.chunk.ChunkReads
-import com.ditchoom.outcome.End
 import com.ditchoom.quic.StreamPriority
 import com.ditchoom.sansio.Fields
 import kotlin.time.Duration
@@ -69,19 +61,14 @@ class Http3Response internal constructor(
     /** The response's fields other than its pseudo-header fields, valid until [close]. */
     val headers: Fields get() = headerFields
 
-    private var trailers: Trailers = Trailers.NotReached
-    private var trailerFields: H3Fields = H3Fields.None
+    private val content =
+        H3MessageReader(reader, readTimeout, decodeFields, bound, Http3FrameContext.RESPONSE_BODY, onViolation, memory)
 
     /**
      * The trailing field section (RFC 9114 §4.1): [Trailers.NotReached] until the body has been read to its end, then
      * [Trailers.Received] when a trailing HEADERS frame ended it and [Trailers.None] when the stream's last DATA did. Valid until [close].
      */
-    fun trailers(): Trailers = trailers
-
-    private var bodyDone = false
-
-    // The failure that ended the body, kept: every later read fails with it, so a body that failed never reads as complete.
-    private var failure: Http3StreamException? = null
+    fun trailers(): Trailers = content.trailers()
 
     /**
      * The body, with every [ByteIn] verb: each read lends the next piece as it arrived, a DATA frame's payload or part
@@ -90,80 +77,13 @@ class Http3Response internal constructor(
      * §4.1.2) fails its read with the [Http3StreamException], again on every later read, so a body that failed never
      * reads as complete.
      */
-    val body: ByteIn = H3Body(BodyChunks(), memory)
-
-    private inner class BodyChunks : ChunkReads {
-        override suspend fun next(deadline: Duration): Any = pullChunk() ?: End.PeerFinished
-
-        // The payload is the reader's, not ours to free.
-        override fun giveBack(bytes: ReadBuffer) = Unit
-
-        // The stream's own bytes, reused for its next piece: a reader that keeps them copies them.
-        override fun handOver(bytes: ReadBuffer): ByteSegments? = null
-    }
-
-    /** The next piece of the body, or null at its end: the stream's own bytes (borrowed), valid until the next call. */
-    private suspend fun pullChunk(): ReadBuffer? {
-        failure?.let { throw it }
-        if (bodyDone) return null
-        try {
-            return readChunk()
-        } catch (e: Http3StreamException) {
-            bodyDone = true
-            failure = e
-            onViolation(e)
-            throw e
-        }
-    }
-
-    private suspend fun readChunk(): ReadBuffer? {
-        while (true) {
-            when (val frame = reader.nextFrame(readTimeout)) {
-                null -> {
-                    bound.end()
-                    trailers = Trailers.None
-                    bodyDone = true
-                    return null
-                }
-                is Http3Frame.Data -> {
-                    bound.accept(frame.payload.remaining())
-                    return frame.payload
-                }
-                is Http3Frame.Headers -> {
-                    val section = decodeFields(frame.encodedFieldSection)
-                    Http3MessageRules.trailers(section)
-                    val received = section.fields
-                    try {
-                        bound.end()
-                    } catch (t: Throwable) {
-                        received.release()
-                        throw t
-                    }
-                    trailerFields = received
-                    trailers = Trailers.Received(received)
-                    bodyDone = true
-                    return null
-                }
-                // A PUSH_PROMISE names a push id above the maximum granted; none was (RFC 9114 §7.2.5).
-                is Http3Frame.PushPromise -> throw Http3StreamException(Http3Violation.PushDisabled)
-                // GREASE/unknown frame types are ignored (RFC 9114 §9); a reserved HTTP/2 type is
-                // FRAME_UNEXPECTED.
-                is Http3Frame.Unknown -> frame.rejectIfReservedHttp2Frame()
-                // Only DATA and a trailing HEADERS section are valid in a response body; anything
-                // else (SETTINGS, GOAWAY, …) on a request stream is H3_FRAME_UNEXPECTED (§4.1).
-                else ->
-                    throw Http3StreamException(
-                        Http3Violation.UnexpectedFrame(frame.wireType, Http3FrameContext.RESPONSE_BODY),
-                    )
-            }
-        }
-    }
+    val body: ByteIn get() = content.body
 
     /** Release the underlying reader's buffers. Idempotent at the [Http3StreamReader] level. */
     fun close() {
         reader.release()
         headerFields.release()
-        trailerFields.release()
+        content.release()
         stream.leaveFlight()
     }
 
@@ -177,7 +97,7 @@ class Http3Response internal constructor(
         // The reader gives the stream back what it holds before the stream is stopped.
         reader.release()
         headerFields.release()
-        trailerFields.release()
+        content.release()
         stream.reset(Http3ErrorCode.REQUEST_CANCELLED)
         stream.leaveFlight()
     }

@@ -118,6 +118,7 @@ public final class com/ditchoom/http/h2/H2Client : com/ditchoom/sansio/Machine, 
 	public fun onFlush-Qtm7MI8 (Lcom/ditchoom/sansio/Outlet;J)J
 	public fun probe-H1eA7l0 (J)V
 	public final fun reset-JnodIo8 (ILcom/ditchoom/http/h2/H2Code;)V
+	public final fun send-JWzSC_U (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;Lcom/ditchoom/sansio/TransferMeter;)I
 	public final fun send-hfqGVj4 (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;)I
 	public fun toString ()Ljava/lang/String;
 	public final fun tunnel (Lcom/ditchoom/http/h2/ExtendedConnect;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;)Lcom/ditchoom/http/h2/H2TunnelOpen;
@@ -861,9 +862,11 @@ public final class com/ditchoom/http/h2/RequestKind$Connect : com/ditchoom/http/
 }
 
 public final class com/ditchoom/http/h2/RequestKind$ExtendedConnect : com/ditchoom/http/h2/RequestKind {
-	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPath-gQ8cwuM ()Ljava/lang/String;
 	public final fun getProtocol-Q60I6aE ()Ljava/lang/String;
+	public final fun getScheme-Dap4Ng8 ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

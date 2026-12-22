@@ -8,6 +8,8 @@ import com.ditchoom.http.NamedFields
 import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.RequestHead
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Scheme
 import com.ditchoom.sansio.LimitOutOfRange
 import kotlin.time.Duration
 
@@ -43,15 +45,21 @@ public sealed interface RequestKind {
         override fun toString(): String = "RequestKind.Connect"
     }
 
-    /** An extended CONNECT (RFC 8441 §4): the stream is a tunnel carrying [protocol]. Only when the server enabled it ([ExtendedConnectUse.On]). */
+    /**
+     * An extended CONNECT (RFC 8441 §4): the stream is a tunnel carrying [protocol], asked for at [path] with [scheme]. Only when the server
+     * enabled it ([ExtendedConnectUse.On]). The head's method stays CONNECT and its target is the authority; the path is here.
+     */
     public class ExtendedConnect(
         public val protocol: ProtocolName,
+        public val scheme: Scheme,
+        public val path: RequestTarget,
     ) : RequestKind {
-        override fun equals(other: Any?): Boolean = other is ExtendedConnect && other.protocol == protocol
+        override fun equals(other: Any?): Boolean =
+            other is ExtendedConnect && other.protocol == protocol && other.scheme == scheme && other.path == path
 
-        override fun hashCode(): Int = protocol.hashCode()
+        override fun hashCode(): Int = (protocol.hashCode() * 31 + scheme.hashCode()) * 31 + path.hashCode()
 
-        override fun toString(): String = "RequestKind.ExtendedConnect(${protocol.text})"
+        override fun toString(): String = "RequestKind.ExtendedConnect(${protocol.text} ${scheme.text} ${path.text})"
     }
 }
 

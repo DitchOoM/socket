@@ -481,6 +481,8 @@ kotlin {
             dependsOn(seatSharedTest)
         }
         jvmTest.get().dependsOn(commonJvmTest)
+        // The seat tapes (one folder for each operating system they were recorded on) play on the JVM and on Android's unit tests.
+        jvmTest.get().resources.srcDir("src/commonJvmTest/resources")
         jvmTest.dependencies {
             implementation(libs.kotlinx.coroutines.debug)
             implementation(libs.lincheck)
@@ -490,6 +492,7 @@ kotlin {
             implementation("org.jetbrains.kotlin:kotlin-compiler-embeddable:${libs.versions.kotlin.get()}")
         }
         androidUnitTest.dependsOn(commonJvmTest)
+        androidUnitTest.resources.srcDir("src/commonJvmTest/resources")
         androidUnitTest.dependencies {
             implementation(libs.kotlinx.coroutines.debug)
         }
@@ -563,6 +566,13 @@ android {
         .getByName("main")
         .manifest
         .srcFile("src/androidMain/AndroidManifest.xml")
+    // The seat tapes (src/commonJvmTest/resources) are read as class-path resources by the host unit tests: AGP takes only the
+    // `test` source set's own resource folders, not the ones Kotlin's androidUnitTest names.
+    (this as com.android.build.api.dsl.LibraryExtension)
+        .sourceSets
+        .getByName("test")
+        .resources
+        .srcDir("src/commonJvmTest/resources")
     defaultConfig {
         // Same floor as :socket and :network-monitor.
         minSdk = 28
@@ -666,9 +676,14 @@ afterEvaluate {
         classpath += files(project(":tcp-natives").layout.buildDirectory.dir("generated-native-resources/jvmMain"))
     }
     // The other JVM test tasks (allocation gates, lanes) copy that classpath, so each one waits for the staging too.
-    tasks.withType<Test>().matching { it.name.startsWith("jvm") }.configureEach {
-        dependsOn(":tcp-natives:stageTcpnatNativeResources")
-    }
+    // (The model-checking and retained-memory tasks copy it too.)
+    val copiesTheClasspath = setOf("lincheckTest", "retainedMemoryTest")
+    tasks
+        .withType<Test>()
+        .matching { it.name.startsWith("jvm") || it.name in copiesTheClasspath }
+        .configureEach {
+            dependsOn(":tcp-natives:stageTcpnatNativeResources")
+        }
 }
 
 // Lincheck model checking runs in its own task, isolated from the rest of the JVM suite.
@@ -750,6 +765,30 @@ afterEvaluate {
     }
 }
 tasks.named("check") { dependsOn("jvmAllocationC1Test") }
+
+// The JDK's selector boxes every ready descriptor past Integer's cache (above 127) into a 16 B Integer, which no code of ours can
+// remove. The other allocation tasks widen that cache (-XX:AutoBoxCacheMax, root build.gradle.kts) so a gate measures our code and not
+// how many descriptors its JVM holds; this one leaves the JVM's cache as a server runs it and pins the 16 B (a wait's and a write
+// ready's box, SeatAllocationTest's high-descriptor tests): the cost a server with over 127 open descriptors pays on every event.
+tasks.register<Test>("jvmAllocationNarrowCacheTest") {
+    description = "Pins the JDK selector's 16 B Integer box on a descriptor past Integer's cache, with the cache at its default"
+    group = "verification"
+    dependsOn("compileTestKotlinJvm")
+}
+
+afterEvaluate {
+    val jvmTestTask = tasks.named<Test>("jvmTest").get()
+    tasks.named<Test>("jvmAllocationNarrowCacheTest") {
+        testClassesDirs = jvmTestTask.testClassesDirs
+        classpath = jvmTestTask.classpath
+        filter {
+            val seat = "com.ditchoom.tcp.internal.seat.SeatAllocationTest"
+            includeTestsMatching("$seat.aReadThatWaitsOnAHighDescriptorCostsTheLoopOnlyTheJdkSelectorsBoxes")
+            includeTestsMatching("$seat.aWriteParkedOnAHighDescriptorCostsTheLoopOnlyTheJdkSelectorsBoxes")
+        }
+    }
+}
+tasks.named("check") { dependsOn("jvmAllocationNarrowCacheTest") }
 
 // Test helpers that commonTest and androidInstrumentedTest both need: the instrumented tests share commonTest's
 // source-set tree (root build.gradle.kts), so one srcDir on commonTest reaches both. Kept one internal copy, unpublished.

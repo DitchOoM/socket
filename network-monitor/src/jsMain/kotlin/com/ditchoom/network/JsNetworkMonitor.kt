@@ -1,6 +1,7 @@
 package com.ditchoom.network
 
 import com.ditchoom.network.internal.isNodeJsRuntime
+import com.ditchoom.network.internal.nodeModule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -105,7 +106,7 @@ class JsNetworkMonitor(
      */
     private fun checkNodeNetwork(): NetworkState =
         try {
-            val interfaces = js("require('os').networkInterfaces()")
+            val interfaces = nodeModule("os").networkInterfaces()
             val keys: Array<String> = js("Object.keys")(interfaces) as Array<String>
             val hasNonLoopback = keys.any { name -> name != "lo" && name != "lo0" }
             jsNetworkState(hasLink = hasNonLoopback, id = NetworkId.Unidentified)

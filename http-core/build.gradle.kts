@@ -15,7 +15,8 @@ layer(LayerGroup.Protocols)
 // :http-core (com.ditchoom:http-core, package com.ditchoom.http): what every HTTP version shares. Method, Status and
 // HttpVersion as value classes with the registries' constants, well-known field names, request and response heads,
 // the field-value grammar (tokens, quoted strings, lists, Content-Length, media types), content codings, head limits
-// and the HTTP failures. Pure: no I/O and no kotlinx-coroutines (`verifyNoCoroutines`, part of `check`). Everything public is
+// and the HTTP failures. The machine side (everything outside `server`) is pure: no I/O and no kotlinx-coroutines in its sources (CoreDefaultsCheck rule `http-machine-coroutines`);
+// `server` names the :io stream types, which bring the library. Everything public is
 // @ExperimentalHttpApi until the family's 1.0 bar.
 
 val appleTargets =
@@ -95,6 +96,9 @@ kotlin {
             api(project(":sans-io"))
             // api: Host, Port and Dial are in Origin's and Url's signatures.
             api(project(":address"))
+            // api: the server types (ServerExchange and friends) name SendStream and ReceiveStream. :io brings kotlinx-coroutines, so the
+            // machine side stays free of it by a SOURCE rule (CoreDefaultsCheck `http-machine-coroutines`), not by the classpath.
+            api(project(":io"))
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
@@ -106,67 +110,27 @@ kotlin {
     }
 }
 
-// The promise of the pure HTTP modules: no kotlinx-coroutines (the check sans-io has). Every main compile classpath
-// must be free of it, and on every main runtime classpath it may appear only through com.ditchoom:buffer, which brings
-// it at runtime on Android (buffer-android) and JS/Wasm (kotlin-wrappers) as of 6.30.9; those paths are printed so the
-// exception stays visible. Test classpaths may use it. A violation names the configuration and the path.
-val verifyNoCoroutines by tasks.registering {
-    description = "Fails when kotlinx-coroutines reaches a main classpath of http-core other than through buffer at runtime"
-    group = "verification"
-    val roots =
-        provider {
-            kotlin.targets
-                .flatMap { it.compilations }
-                .filter { !it.name.contains("test", ignoreCase = true) }
-                .flatMap { c ->
-                    listOf(c.compileDependencyConfigurationName to true) +
-                        listOfNotNull(c.runtimeDependencyConfigurationName).map { it to false }
-                }.distinct()
-                .filter { (name, _) -> configurations.findByName(name)?.isCanBeResolved == true }
-                .map { (name, compile) ->
-                    Triple(
-                        name,
-                        compile,
-                        configurations
-                            .getByName(name)
-                            .incoming.resolutionResult.rootComponent,
-                    )
-                }
-        }
-    doLast {
-        val found = mutableListOf<String>()
-        val viaBuffer = sortedSetOf<String>()
-        val checked = mutableListOf<String>()
-        roots.get().forEach { (name, compile, root) ->
-            checked += name
-            val seen = HashSet<Pair<String, Boolean>>()
-            val pending = ArrayDeque(listOf(Triple(root.get(), false, name)))
-            while (pending.isNotEmpty()) {
-                val (c, throughBuffer, path) = pending.removeFirst()
-                val id = c.moduleVersion
-                val key = "${id?.group}:${id?.name}" to throughBuffer
-                if (!seen.add(key)) continue
-                val here = if (id == null) path else "$path -> ${id.group}:${id.name}:${id.version}"
-                if (id != null && id.group == "org.jetbrains.kotlinx" && id.name.startsWith("kotlinx-coroutines")) {
-                    if (compile || !throughBuffer) found += here else viaBuffer += "$name: $here"
-                }
-                val buffer = throughBuffer || (id != null && id.group == "com.ditchoom" && id.name.startsWith("buffer"))
-                c.dependencies
-                    .filterIsInstance<org.gradle.api.artifacts.result.ResolvedDependencyResult>()
-                    .forEach { pending.add(Triple(it.selected, buffer, here)) }
-            }
-        }
-        if (checked.isEmpty()) throw GradleException("verifyNoCoroutines resolved no main classpath; refusing to pass an empty check")
-        if (found.isNotEmpty()) {
-            throw GradleException(
-                "http-core must not bring kotlinx-coroutines (a pure HTTP module). Found:\n  " + found.joinToString("\n  "),
-            )
-        }
-        logger.lifecycle("verifyNoCoroutines: ${checked.size} main classpaths, no kotlinx-coroutines from http-core")
-        viaBuffer.forEach { logger.lifecycle("  at runtime through buffer only: $it") }
-    }
+// Third-party notice: the HPACK Huffman code table (RFC 7541 Appendix B) is copied from an IETF RFC (code components, Revised BSD), and its licence travels with the artifact:
+// META-INF/third-party/ietf-rfc.md in the jar and the aar, and `ThirdPartyNotices.TEXTS` in the klibs (see GenerateThirdPartyNoticeHolder).
+val thirdPartyNoticesDir = layout.buildDirectory.dir("generated/third-party-notices")
+val syncThirdPartyNotices by tasks.registering(Sync::class) {
+    from(rootProject.file("THIRD_PARTY_NOTICES/ietf-rfc.md")) { into("META-INF/third-party") }
+    into(thirdPartyNoticesDir)
 }
-tasks.named("check") { dependsOn(verifyNoCoroutines) }
+val thirdPartyNoticeFiles = files(thirdPartyNoticesDir).builtBy(syncThirdPartyNotices)
+// AGP's source set does not carry a file collection's task dependency: the tasks that read Java resources wait for it.
+tasks.configureEach { if (name.contains("JavaRes")) dependsOn(syncThirdPartyNotices) }
+val thirdPartyNoticeHolderDir = layout.buildDirectory.dir("generated/third-party-notice-holder/nativeMain")
+val generateThirdPartyNoticeHolder by tasks.registering(com.ditchoom.conventions.GenerateThirdPartyNoticeHolder::class) {
+    notices.from(rootProject.file("THIRD_PARTY_NOTICES/ietf-rfc.md"))
+    packageName.set("com.ditchoom.http")
+    about.set("The licence of the HPACK Huffman code table (RFC 7541 Appendix B).")
+    outputDir.set(thirdPartyNoticeHolderDir)
+}
+kotlin.sourceSets.named("commonMain") { resources.srcDir(thirdPartyNoticeFiles) }
+kotlin.sourceSets.matching { it.name == "nativeMain" }.configureEach {
+    kotlin.srcDir(generateThirdPartyNoticeHolder.map { thirdPartyNoticeHolderDir })
+}
 
 android {
     compileSdk = 37
@@ -175,6 +139,11 @@ android {
         .getByName("main")
         .manifest
         .srcFile("src/androidMain/AndroidManifest.xml")
+    (this as com.android.build.api.dsl.LibraryExtension)
+        .sourceSets
+        .getByName("main")
+        .resources
+        .srcDir(thirdPartyNoticeFiles)
     defaultConfig {
         minSdk = 28
     }
