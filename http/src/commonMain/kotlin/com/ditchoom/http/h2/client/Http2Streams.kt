@@ -420,25 +420,30 @@ internal class StreamLane(
     private fun offer(out: ContentOutlet) {
         while (!finished) {
             val step = if (held != TunnelPipe.NONE) held else pipe.takeOutbound()
-            // What the lane took from the writer is the lane's until the connection takes it: a throw out of the outlet leaves it in [held].
-            held = step
+            held = TunnelPipe.NONE
             when (step) {
                 TunnelPipe.NONE -> return
                 TunnelPipe.FINISH ->
                     if (out.finish(pendingTrailers.load()) == Put.Full) {
+                        held = step
                         return
                     } else {
-                        held = TunnelPipe.NONE
                         finished = true
                         requestEnded()
                         trailersTaken.complete(Outcome.Ok)
                     }
                 // The caller's own bytes, framed where they lie: the connection lets go of them once the windows took them.
                 else ->
-                    if (out.piece(byteSegmentsOf(step)) == Put.Full) {
-                        return
-                    } else {
-                        held = TunnelPipe.NONE
+                    // What the lane took from the writer is the lane's until then: a throw out of the outlet leaves it in [held]. It is stored
+                    // only when it stays, because storing every piece costs an object a write.
+                    try {
+                        if (out.piece(byteSegmentsOf(step)) == Put.Full) {
+                            held = step
+                            return
+                        }
+                    } catch (e: ContentLengthMismatch) {
+                        held = step
+                        throw e
                     }
             }
         }
