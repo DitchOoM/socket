@@ -22,6 +22,10 @@ description: >-
 # watchdog counts from the job's own marker. The JVM job already has a step-level
 # `timeout-minutes` that leaves the job time, so there the watchdog only dumps
 # (`kill-after-dump: "false"`) and the step timeout stays the one thing that ends the step.
+# SILENCE INSTEAD OF A CLOCK (2026-12-22): every step here now sets `quiet-minutes`. The budget ended a macOS step whose tests
+# were passing one after another (job 158031824246: 20 minutes; the run before had needed 19.5). The watchdog then waits for
+# that long without output while a test process runs, samples, ends the processes if they are still silent, and names what it
+# stopped. The step's or the job's own timeout is the limit for a run that is alive, and leaves room for the silence.
 # Neither lengthens any timeout; `kill-after-dump` shortens only the last minutes of a job that
 # the job-level timeout would have cancelled anyway.
 #
@@ -45,6 +49,14 @@ inputs:
     description: "start: minutes after the marker (rearm: after this step) at which live test processes are sampled; 0 disables"
     required: false
     default: "0"
+  quiet-minutes:
+    description: "start, rearm: instead of the budget, the minutes a live test process may go without any output in `quiet-log` before it is sampled; 0 means the budget counts"
+    required: false
+    default: "0"
+  quiet-log:
+    description: "start, rearm: the file the test step writes its output to as it runs; while it does not exist nothing is sampled or ended"
+    required: false
+    default: ""
   kill-after-dump:
     description: "start: `true` ends the test processes once their stacks are written"
     required: false
@@ -71,7 +83,8 @@ runs:
       run: |
         "${{ github.action_path }}/../../scripts/apple-failure-capture.sh" start \
           "${{ runner.temp }}/apple-failure-capture" "${{ inputs.hang-budget-minutes }}" \
-          "$([ "${{ inputs.kill-after-dump }}" = "true" ] && echo 1 || echo 0)" "${{ inputs.trace-ring }}"
+          "$([ "${{ inputs.kill-after-dump }}" = "true" ] && echo 1 || echo 0)" "${{ inputs.trace-ring }}" \
+          "${{ inputs.quiet-minutes }}" "${{ inputs.quiet-log }}"
 
     # A job with more than one test step: the watchdog `start` armed counts from the job's marker, so it fires (or is spent)
     # in the first step and the later one's own timeout would end it with no stacks taken before the kill.
@@ -81,7 +94,8 @@ runs:
       run: |
         "${{ github.action_path }}/../../scripts/apple-failure-capture.sh" rearm \
           "${{ runner.temp }}/apple-failure-capture" "${{ inputs.hang-budget-minutes }}" \
-          "$([ "${{ inputs.kill-after-dump }}" = "true" ] && echo 1 || echo 0)"
+          "$([ "${{ inputs.kill-after-dump }}" = "true" ] && echo 1 || echo 0)" \
+          "${{ inputs.quiet-minutes }}" "${{ inputs.quiet-log }}"
 
     # `|| true`: this step must never fail the job even if the script itself is broken.
     - name: Collect crash reports, logs, stacks and network state
