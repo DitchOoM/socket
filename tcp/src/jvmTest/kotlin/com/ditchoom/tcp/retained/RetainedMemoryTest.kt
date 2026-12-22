@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class)
+@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.tcp.retained
 
@@ -17,9 +17,15 @@ import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.TlsServerConfig
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.Reconnect
+import com.ditchoom.sansio.Session
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.testServerIdentity
+import com.ditchoom.tcp.transport
+import com.ditchoom.transport.sansio.Frames
 import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
@@ -149,6 +155,12 @@ class RetainedMemoryTest {
     fun tlsServerAcceptedParkedRead() =
         serverCase(Case("tls-server-parked-read", GATE_TLS_SERVER_PARKED_HEAP, GATE_TLS_PARKED_DIRECT), parkedRead = true, tls = true)
 
+    @Test
+    fun sessionClientIdle() = sessionCase(Case("session-client-idle", GATE_SESSION_HEAP, GATE_SESSION_DIRECT), tls = false)
+
+    @Test
+    fun sessionTlsClientIdle() = sessionCase(Case("session-tls-client-idle", GATE_SESSION_TLS_HEAP, GATE_SESSION_DIRECT), tls = true)
+
     // ---- the measurement -------------------------------------------------------------------------------------------
 
     private fun clientCase(
@@ -187,6 +199,45 @@ class RetainedMemoryTest {
             } finally {
                 reads.forEach { it.cancelAndJoin() }
                 held.forEach { runCatching { it.close() } }
+            }
+        }
+    }
+
+    /**
+     * A sans-io session over the pump ([com.ditchoom.io.drive]), as every protocol on this library runs: dialled, nothing sent, nothing read.
+     * What a WebSocket, an MQTT or an HTTP/2 connection holds at rest is this plus its own machine's state.
+     */
+    private fun sessionCase(
+        case: Case,
+        tls: Boolean,
+    ) = runBlocking {
+        Peer("serve", if (tls) "tls" else "plain").use { peer ->
+            val port = peer.line().removePrefix("PORT ").toInt()
+            val config = TransportConfig.Default.leaked()
+            val clientTls: ClientTls = if (tls) TlsConfig.Insecure else ClientTls.Plaintext
+            val scope = CoroutineScope(Dispatchers.Default)
+            val running = ArrayList<Job>()
+
+            fun open(count: Int) {
+                repeat(count) {
+                    running +=
+                        scope.launch {
+                            val session = Session(Frames(), Limits.Default, Reconnect.Never)
+                            session.runOn(TcpConnection.transport(Dial("127.0.0.1", port), config, clientTls))
+                        }
+                }
+            }
+            try {
+                open(WARM_UP)
+                Thread.sleep(3_000)
+                running.forEach { it.cancelAndJoin() }
+                running.clear()
+                measure(case, peer.pid, open = { count ->
+                    open(count)
+                    Thread.sleep(2_000L + count * 3L)
+                })
+            } finally {
+                running.forEach { it.cancelAndJoin() }
             }
         }
     }
@@ -344,6 +395,9 @@ class RetainedMemoryTest {
         private const val GATE_TLS_CLIENT_PARKED_HEAP = 10_000L // measured 9,050 (12-15, was 9,520 - 9,663)
         private const val GATE_TLS_SERVER_NO_READ_HEAP = 9_900L // measured 8,978
         private const val GATE_TLS_SERVER_PARKED_HEAP = 10_600L // measured 9,637
+        private const val GATE_SESSION_HEAP = 100_000L // not yet gated: measured on 2026-12-22
+        private const val GATE_SESSION_TLS_HEAP = 100_000L
+        private const val GATE_SESSION_DIRECT = 1_000_000L
         private const val GATE_PLAIN_DIRECT = 1_024L // measured 0: a plain connection holds no read buffer
         private const val GATE_TLS_IDLE_DIRECT = 4_096L // measured 0 (was 65,536: the ciphertext buffer, now borrowed from the pool)
         private const val GATE_TLS_PARKED_DIRECT = 4_096L // measured 0 (was 131,072: a waiting read now takes no chunk)
