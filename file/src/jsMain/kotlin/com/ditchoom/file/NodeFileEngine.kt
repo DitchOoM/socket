@@ -24,7 +24,8 @@ import kotlin.time.Instant
 
 internal val fs: dynamic get() = nodeModule("fs")
 
-private fun isNode(): Boolean = js("typeof process !== 'undefined' && process.versions != null && process.versions.node != null") as Boolean
+internal fun isNode(): Boolean =
+    js("typeof process !== 'undefined' && process.versions != null && process.versions.node != null") as Boolean
 
 /**
  * Calls a Node callback-style `fs` function and answers its result, or the typed failure of its error. A cancelled caller waits

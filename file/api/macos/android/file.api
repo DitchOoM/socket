@@ -31,6 +31,49 @@ public final class com/ditchoom/file/Durability : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/file/Durability;
 }
 
+public final class com/ditchoom/file/DurabilityFollower {
+	public fun <init> ()V
+	public synthetic fun <init> (Lcom/ditchoom/file/DurabilityPolicy;Lcom/ditchoom/file/PowerSource;JLcom/ditchoom/sansio/Clock;Lkotlin/jvm/functions/Function2;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/file/DurabilityPolicy;Lcom/ditchoom/file/PowerSource;JLcom/ditchoom/sansio/Clock;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun covering (Lcom/ditchoom/file/AppendScope;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun covering (Lcom/ditchoom/file/WriteScope;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun follow (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getState ()Lcom/ditchoom/file/DurabilityState;
+}
+
+public final class com/ditchoom/file/DurabilityFollowerKt {
+	public static final fun append (Lcom/ditchoom/file/AppendScope;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/file/DurabilityFollower;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun append (Lcom/ditchoom/file/AppendScope;Ljava/util/List;Lcom/ditchoom/file/DurabilityFollower;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/file/DurabilityPolicy {
+	public abstract fun durability (Lcom/ditchoom/file/Power;)Lcom/ditchoom/file/Durability;
+}
+
+public final class com/ditchoom/file/DurabilityPolicy$ByPower : com/ditchoom/file/DurabilityPolicy {
+	public static final field INSTANCE Lcom/ditchoom/file/DurabilityPolicy$ByPower;
+	public fun durability (Lcom/ditchoom/file/Power;)Lcom/ditchoom/file/Durability;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/file/DurabilityPolicy$Fixed : com/ditchoom/file/DurabilityPolicy {
+	public fun <init> (Lcom/ditchoom/file/Durability;)V
+	public fun durability (Lcom/ditchoom/file/Power;)Lcom/ditchoom/file/Durability;
+	public final fun getLevel ()Lcom/ditchoom/file/Durability;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/file/DurabilityState {
+	public fun <init> (Lcom/ditchoom/file/Power;Lcom/ditchoom/file/Durability;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDurability ()Lcom/ditchoom/file/Durability;
+	public final fun getPower ()Lcom/ditchoom/file/Power;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/file/FileEngine {
 	public abstract fun createDirectories-LgQ-22I (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun delete-OE-M3js (Ljava/lang/String;Lcom/ditchoom/file/Missing;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -224,6 +267,13 @@ public final class com/ditchoom/file/FileFeature$Companion {
 	public final fun getFileSystem-CYKNmRo ()I
 }
 
+public final class com/ditchoom/file/FileInitializer : androidx/startup/Initializer {
+	public fun <init> ()V
+	public fun create (Landroid/content/Context;)Landroid/content/Context;
+	public synthetic fun create (Landroid/content/Context;)Ljava/lang/Object;
+	public fun dependencies ()Ljava/util/List;
+}
+
 public final class com/ditchoom/file/FileKind : java/lang/Enum {
 	public static final field Directory Lcom/ditchoom/file/FileKind;
 	public static final field File Lcom/ditchoom/file/FileKind;
@@ -387,6 +437,12 @@ public final class com/ditchoom/file/FileWriterKt {
 	public static synthetic fun writer-6ffHDxw$default (Lcom/ditchoom/file/WriteScope;JILjava/lang/Object;)Lcom/ditchoom/file/FileWriter;
 }
 
+public final class com/ditchoom/file/LentChunks {
+	public static final field INSTANCE Lcom/ditchoom/file/LentChunks;
+	public final fun giveBack (Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/buffer/BufferFactory;)V
+	public final fun take (ILcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/PlatformBuffer;
+}
+
 public abstract interface class com/ditchoom/file/LockAnswer {
 }
 
@@ -439,6 +495,28 @@ public final class com/ditchoom/file/PathProblem : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/file/PathProblem;
 }
 
+public final class com/ditchoom/file/Power : java/lang/Enum {
+	public static final field BatteryLow Lcom/ditchoom/file/Power;
+	public static final field BatteryNotLow Lcom/ditchoom/file/Power;
+	public static final field NoBattery Lcom/ditchoom/file/Power;
+	public static final field Unknown Lcom/ditchoom/file/Power;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/file/Power;
+	public static fun values ()[Lcom/ditchoom/file/Power;
+}
+
+public abstract interface class com/ditchoom/file/PowerSource {
+	public static final field Companion Lcom/ditchoom/file/PowerSource$Companion;
+	public abstract fun read (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/file/PowerSource$Companion {
+}
+
+public final class com/ditchoom/file/PowerSource_androidKt {
+	public static final fun getSystem (Lcom/ditchoom/file/PowerSource$Companion;)Lcom/ditchoom/file/PowerSource;
+}
+
 public final class com/ditchoom/file/ReadAt {
 	public static final field Companion Lcom/ditchoom/file/ReadAt$Companion;
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/file/ReadAt;
@@ -473,6 +551,15 @@ public abstract interface class com/ditchoom/file/ReadScope {
 
 public final class com/ditchoom/file/ReadScope$DefaultImpls {
 	public static fun readChunk-9ZoUFGk (Lcom/ditchoom/file/ReadScope;JILcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/file/Saved {
+	public synthetic fun <init> (JLcom/ditchoom/file/Durability;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt-6waQE_Y ()J
+	public final fun getDurability ()Lcom/ditchoom/file/Durability;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/file/SyncRecordKt {

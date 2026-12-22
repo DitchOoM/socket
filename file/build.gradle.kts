@@ -55,6 +55,11 @@ kotlin {
     }
     jvm {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
+        // The battery of a Mac or a Windows machine by foreign calls, under META-INF/versions/21; the base class does not know it.
+        compilations.create("java21") {
+            compilerOptions.configure { jvmTarget.set(JvmTarget.JVM_21) }
+            defaultSourceSet { kotlin.srcDir("src/jvm21Main/kotlin") }
+        }
     }
     js {
         browser()
@@ -93,6 +98,13 @@ kotlin {
         }
     }
 
+    // The power sources of a Mac: Kotlin's own IOKit bindings leave them out.
+    if (appleTargets) {
+        macosArm64().compilations.getByName("main").cinterops.create("MacPower") {
+            defFile(project.file("src/nativeInterop/cinterop/MacPower.def"))
+        }
+    }
+
     applyDefaultHierarchyTemplate()
     sourceSets {
         all {
@@ -119,6 +131,8 @@ kotlin {
         if (linuxTargets) named("linuxMain") { dependencies { implementation(project(":io-loop")) } }
         jvmMain.get().dependsOn(commonJvmMain)
         androidMain.get().dependsOn(commonJvmMain)
+        // FileInitializer gets the application's Context, which the battery is asked through.
+        androidMain.dependencies { implementation(libs.androidx.startup.runtime) }
     }
 }
 
@@ -145,6 +159,20 @@ android {
             withJavadocJar()
         }
     }
+}
+
+afterEvaluate {
+    val java21 =
+        kotlin
+            .jvm()
+            .compilations["java21"]
+            .output.allOutputs
+    tasks.named<Jar>("jvmJar") {
+        manifest { attributes("Multi-Release" to "true") }
+        into("META-INF/versions/21") { from(java21) }
+    }
+    // Class folders have no versions, so the tests get the newer class first, as a JDK 21 gets it out of the jar.
+    tasks.withType<Test>().matching { it.name.startsWith("jvm") }.configureEach { classpath = files(java21) + classpath }
 }
 
 // --- Publishing --- (coordinates from io/gradle.properties; signing as for the sibling modules)
