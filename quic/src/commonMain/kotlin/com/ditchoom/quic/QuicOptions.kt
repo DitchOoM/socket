@@ -844,6 +844,3 @@ class QuicOptions
                 )
         }
     }
-
-/** The per-call deadline a request/response-shaped stream used to default to; no stream default uses it now (a caller may). */
-@InternalQuicApi val DEFAULT_STREAM_DEADLINE: Duration = 15.seconds
