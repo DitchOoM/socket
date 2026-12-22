@@ -35,7 +35,9 @@ internal object OverlapCheck {
         init {
             Runtime.getRuntime().addShutdownHook(
                 Thread {
-                    file?.appendText("SUMMARY pid=${ProcessHandle.current().pid()} calls=${checked.get()} handles=${handles.size} overlaps=${overlaps.get()}\n")
+                    val line = "SUMMARY pid=${ProcessHandle.current().pid()} calls=${checked.get()} handles=${handles.size} overlaps=${overlaps.get()}"
+                    file?.appendText(line + "\n")
+                    System.err.println("OVERLAPCHECK $line")
                 },
             )
         }
@@ -50,7 +52,9 @@ internal object OverlapCheck {
             val prior = inside.putIfAbsent(key, Held(me, op)) ?: return true
             if (prior.thread === me) return false
             overlaps.incrementAndGet()
-            file?.appendText("OVERLAP handle=$key ${me.name} in $op while ${prior.thread.name} in ${prior.op}\n")
+            val line = "OVERLAP handle=$key ${me.name} in $op while ${prior.thread.name} in ${prior.op}"
+            file?.appendText(line + "\n")
+            System.err.println("OVERLAPCHECK $line")
             return false
         }
 

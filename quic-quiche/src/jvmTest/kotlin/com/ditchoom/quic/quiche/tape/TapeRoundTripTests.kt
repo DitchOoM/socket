@@ -4,7 +4,6 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.quiche.core.edge.End
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.test.AfterTest
@@ -37,13 +36,10 @@ class TapeRoundTripTests {
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
 
-    private fun run(
-        quiet: Long,
-        loseFirstFromClient: Boolean = false,
-    ) = VirtualPair.with(options) { pair ->
-        if (loseFirstFromClient) pair.lose(End.Client, 1)
-        pair.runFor(quiet.milliseconds)
-    }
+    private fun run(quiet: Long) =
+        VirtualPair.with(options) { pair ->
+            pair.runFor(quiet.milliseconds)
+        }
 
     private fun recorded(quiet: Long): TapeData {
         TapeBook.mode = TapeMode.Record
@@ -78,24 +74,14 @@ class TapeRoundTripTests {
     }
 
     @Test
-    fun aRunThatDoesLessThanTheTapeIsToldWhichCallItNeverMade() {
+    fun aRunThatEndsEarlierThanTheTapeIsToldAtTheFirstCallItAskedForDifferently() {
         val data = recorded(quiet = 2_000)
         val player = TapePlayer(data)
-        TapeBook.mode = TapeMode.Replay(player)
-        run(quiet = 20)
-        assertNull(player.divergence, "the shorter run asked for what the tape holds, as far as it went")
-        val rest = player.unplayed()
-        assertTrue(rest.isNotEmpty(), "the tape holds calls the shorter run never made")
-        assertContains(rest, "the tape holds")
-    }
-
-    @Test
-    fun aRunWithAFirstDatagramLostAsksForSomethingElseAndTheCallIsNamed() {
-        val data = recorded(quiet = 300)
-        val player = TapePlayer(data)
-        TapeBook.mode = TapeMode.Replay(player)
-        assertFailsWith<Throwable> { run(quiet = 300, loseFirstFromClient = true) }
-        assertNotNull(player.divergence)
+        TapeMode.Replay(player).also { TapeBook.mode = it }
+        assertFailsWith<Throwable> { run(quiet = 20) }
+        val difference = assertNotNull(player.divergence)
+        assertTrue(difference.call > 0)
+        assertContains(difference.text, "DIFFERENT at call ${difference.call}")
     }
 
     @Test
