@@ -11,6 +11,7 @@ import com.ditchoom.io.write
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 
 /**
@@ -65,9 +66,10 @@ abstract class BufferKindsContract(
     ) = coroutineScope {
         val arrived =
             async {
-                val all = ArrayList<Byte>()
-                to.readEach { while (remaining > 0) all += readByte() }
-                all
+                val all = ByteArray(PayloadKind.entries.size * SIZES.sum() + BUILT.length + 1)
+                var at = 0
+                to.readEach { while (remaining > 0) all[at++] = readByte() }
+                all.copyOf(at)
             }
         for (kind in PayloadKind.entries) {
             for (size in SIZES) {
@@ -84,13 +86,17 @@ abstract class BufferKindsContract(
         var at = 0
         for (kind in PayloadKind.entries) {
             for (size in SIZES) {
-                assertEquals(content(kind, size).toList(), got.drop(at).take(size), "$size bytes of $kind on $memory")
+                assertContentEquals(
+                    content(kind, size),
+                    got.copyOfRange(minOf(at, got.size), minOf(at + size, got.size)),
+                    "$size bytes of $kind on $memory",
+                )
                 at += size
             }
         }
         assertEquals(
             BUILT,
-            got.drop(at).toByteArray().decodeToString(),
+            got.decodeToString(minOf(at, got.size)),
             "what was built in the transport's own memory on $memory, and nothing after it",
         )
     }
