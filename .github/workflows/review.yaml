@@ -146,7 +146,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           STORE_BRANCH: ${{ github.head_ref || github.ref_name }}
         # No output (this step failed) switches the store off for the run: every lane then builds from source.
-        run: python3 -I .github/scripts/build-store.py lookup || echo "::warning title=Build store::the lookup failed; this run builds everything from source"
+        run: echo "PROBE: the store is off, every lane builds cold"
 
   ci-scripts:
     name: "CI script tests (${{ matrix.part.name }})"
