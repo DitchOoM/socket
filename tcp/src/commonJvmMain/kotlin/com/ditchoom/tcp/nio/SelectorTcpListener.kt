@@ -15,8 +15,8 @@ import com.ditchoom.io.loop.edge.ReadinessSeat
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
+import com.ditchoom.tcp.AcceptLoop
 import com.ditchoom.tcp.AcceptPause
-import com.ditchoom.tcp.AcceptRefusal
 import com.ditchoom.tcp.JvmServerTls
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpConfig
@@ -26,7 +26,6 @@ import com.ditchoom.tcp.TcpFailure
 import com.ditchoom.tcp.TlsServerContexts
 import com.ditchoom.tcp.TlsTerminatingServer
 import com.ditchoom.tcp.WhileDialing
-import com.ditchoom.tcp.acceptRefusal
 import com.ditchoom.tcp.forAccepted
 import com.ditchoom.tcp.handOff
 import com.ditchoom.tcp.handshakenFlow
@@ -55,7 +54,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import java.net.InetSocketAddress
-import java.nio.channels.ClosedChannelException
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
 import java.util.concurrent.atomic.AtomicReference
@@ -216,39 +214,19 @@ class SelectorTcpListener(
         bound: Listener.Bound,
         deliver: suspend (SocketChannel) -> Unit,
     ) {
-        while (isListening()) {
-            val connection =
-                try {
-                    acceptOrWait(bound)
-                } catch (e: ClosedChannelException) {
-                    break
-                } catch (e: TransportException) {
-                    if (e.failure !is TransportFailure.Closed) throw e
-                    // A close() ends the flow; a collector cancelled from outside ends it as it always has.
-                    currentCoroutineContext().ensureActive()
-                    break
-                } catch (e: CancellationException) {
-                    // A cancelled collector closes the listener; its key is dropped too, or the port stays open.
-                    withContext(NonCancellable) { closeBound(bound) }
-                    throw e
-                } catch (e: java.io.IOException) {
-                    // What the system refused this one accept for: told, and the listener goes on; anything else is the listening socket's own.
-                    when (acceptRefusal(e)) {
-                        is AcceptRefusal.Shortage -> {
-                            config.watch.tell { acceptFailedFact(e) }
-                            acceptPause.shortage()
-                        }
-                        is AcceptRefusal.Dropped -> config.watch.tell { acceptFailedFact(e) }
-                        is AcceptRefusal.ListenerFailed -> throw wrapJvmException(e, WhileDialing.Not(SocketOperation.Accept))
-                    }
-                    continue
-                }
-            acceptPause.recovered()
-            when (connection) {
-                Accepted.NoneQueued -> continue
-                is Accepted.Connection -> deliver(connection.channel)
-            }
-        }
+        val loop =
+            AcceptLoop(
+                pause = acceptPause,
+                told = { e -> config.watch.tell { acceptFailedFact(e) } },
+                typed = { e -> wrapJvmException(e, WhileDialing.Not(SocketOperation.Accept)) },
+                // A cancelled collector closes the listener; its key is dropped too, or the port stays open.
+                closeBound = { withContext(NonCancellable) { closeBound(bound) } },
+            )
+        loop.run(
+            isListening = ::isListening,
+            accept = { (acceptOrWait(bound) as? Accepted.Connection)?.channel },
+            deliver = deliver,
+        )
     }
 
     private suspend fun acceptOrWait(bound: Listener.Bound): Accepted {
