@@ -3278,3 +3278,18 @@ array but is not promised by the JDK. Found on the way: the JVM specialises the 
 (47 KB under `Invokers.maybeCustomize`), so an allocation gate over FFM judges the cheapest warmed round and not the last one.
 
 **Not measured:** Linux, Android, Kotlin/Native, Windows, a real network, thousands of machines that are busy at once.
+
+## Library waits on the clock they are given (`Clock.within`, a11/clock-deadlines)
+
+**HTTP/2 client exchange on a warm connection** (`Http2AllocationTest`, JVM, process clock, fake network): 3616 B on the newest a11/assemble, 3632 B with
+`Clock.within`: +16 B per exchange, the pin stays at 3632 B. The cause is one spilled field in each of two continuations (`awaited` and the head wait); the
+timer itself is the same `withTimeoutOrNull` as before on the process clock, written into the inline function so nothing wraps the block. The late branch of
+the slot wait is its own function (it had added 16 B more while it sat inside `awaited`).
+
+Found on the way: the gate had measured on a `VirtualClock`, which no user has. On a clock other than the process's the wait costs about 190 B more per exchange
+(`coroutineScope`, the claim and the clock's one-shot instead of the dispatcher's timer), so the gate now measures on the process clock; the other allocation gates
+of http, http2, http-json and tcp pass at their pins on both.
+
+Rejected: raising the pin; a nullable answer for an elapsed budget (a block that returns null is a block that returned null).
+
+**Not measured:** a real timer firing under load, Linux and Android.
