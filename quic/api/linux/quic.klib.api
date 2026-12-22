@@ -6306,8 +6306,6 @@ final val com.ditchoom.quic.trust/PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE // com.d
     final fun <get-PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE>(): kotlin.time/Duration // com.ditchoom.quic.trust/PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE.<get-PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE>|<get-PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE>(){}[0]
 final val com.ditchoom.quic/DEFAULT_CONNECT_TIMEOUT // com.ditchoom.quic/DEFAULT_CONNECT_TIMEOUT|{}DEFAULT_CONNECT_TIMEOUT[0]
     final fun <get-DEFAULT_CONNECT_TIMEOUT>(): kotlin.time/Duration // com.ditchoom.quic/DEFAULT_CONNECT_TIMEOUT.<get-DEFAULT_CONNECT_TIMEOUT>|<get-DEFAULT_CONNECT_TIMEOUT>(){}[0]
-final val com.ditchoom.quic/DEFAULT_STREAM_DEADLINE // com.ditchoom.quic/DEFAULT_STREAM_DEADLINE|{}DEFAULT_STREAM_DEADLINE[0]
-    final fun <get-DEFAULT_STREAM_DEADLINE>(): kotlin.time/Duration // com.ditchoom.quic/DEFAULT_STREAM_DEADLINE.<get-DEFAULT_STREAM_DEADLINE>|<get-DEFAULT_STREAM_DEADLINE>(){}[0]
 final val com.ditchoom.quic/quicError // com.ditchoom.quic/quicError|@com.ditchoom.quic.QuicConnectionEnd{}quicError[0]
     final fun (com.ditchoom.quic/QuicConnectionEnd).<get-quicError>(): com.ditchoom.quic/QuicError // com.ditchoom.quic/quicError.<get-quicError>|<get-quicError>@com.ditchoom.quic.QuicConnectionEnd(){}[0]
 final val com.ditchoom.quic/serverCertificateConstraintSupport // com.ditchoom.quic/serverCertificateConstraintSupport|{}serverCertificateConstraintSupport[0]

@@ -89,7 +89,8 @@ import com.ditchoom.address.Dial as DialTo
  * ```
  *
  * The network's own work (crossings in flight, hosts) runs in the test's `backgroundScope`, so it ends with the test and is
- * driven by `advanceTimeBy` and `runCurrent`, never by `advanceUntilIdle`, which waits for nothing in the background.
+ * driven by `advanceTimeBy` and `runCurrent`, never by `advanceUntilIdle`, which waits for nothing in the background: it returns while bytes
+ * are still on their way. Best is to await the event itself (`CompletableDeferred.await()`): the test then runs the network until it comes.
  *
  * Every machine is a [host]: the code it starts, and the servers that code binds, answer to its name. A connect from a
  * coroutine started by no host comes from an anonymous client. What a link does is the [path]: the one-way delay of a
