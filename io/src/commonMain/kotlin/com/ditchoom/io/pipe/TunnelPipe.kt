@@ -76,10 +76,11 @@ class TunnelPipe(
      * (a reset, a loss, a release) ends our direction first, so a piece let go of while it was open went out; the writer's answer is
      * decided here, not when it runs again, because a reset can arrive in between and must not turn a written piece into a failed write.
      */
-    private val endAtLetGo = AtomicReference<WriteEnd>(WriteEnd.Open)
+    @kotlin.concurrent.Volatile
+    private var endAtLetGo: WriteEnd = WriteEnd.Open
     private val lent =
         RunRelease {
-            endAtLetGo.store(writeEnd.load())
+            endAtLetGo = writeEnd.load()
             letGo.raise()
         }
 
@@ -280,7 +281,7 @@ class TunnelPipe(
 
     /** The lane let go of the piece in flight: the caller's buffer is as it was, past the piece; [Unit], or the failure our direction ended with. */
     private fun pieceLetGo(bytes: ReadBuffer): Any {
-        val after = endAtLetGo.load()
+        val after = endAtLetGo
         pieceDone(bytes)
         return if (after is WriteEnd.Ended && after.end !== End.WeFinished) after.end else Unit
     }
