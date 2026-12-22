@@ -728,28 +728,7 @@ int32_t nw_helper_listener_port(nw_listener_t _Nonnull listener)
     return (int32_t)nw_listener_get_port(listener);
 }
 
-// Binds a throwaway socket of [family] to [address] with SO_REUSEADDR, as a listener's own bind sets it, and closes it again: the port, or -errno.
-static int32_t probe_bind(int family, const struct sockaddr_storage * _Nonnull address, socklen_t length)
-{
-    int fd = socket(family, SOCK_STREAM, IPPROTO_TCP);
-    if (fd < 0) return -errno;
-    int one = 1;
-    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-    if (family == AF_INET6) setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &one, sizeof(one));
-    struct sockaddr_storage bound;
-    socklen_t boundLength = sizeof(bound);
-    if (bind(fd, (const struct sockaddr *)address, length) != 0
-        || getsockname(fd, (struct sockaddr *)&bound, &boundLength) != 0) {
-        int error = errno;
-        close(fd);
-        return -error;
-    }
-    close(fd);
-    return ntohs(family == AF_INET ? ((struct sockaddr_in *)&bound)->sin_port : ((struct sockaddr_in6 *)&bound)->sin6_port);
-}
-
-// One family, one address: the port is drawn from, or proven free on, that address. With SO_REUSEADDR an address binds beside a listener on
-// every address of its family, which is then asked for by a second bind: the wildcard of the family is refused where such a listener is.
+// One family, one address: the port is drawn from, or proven free on, that address alone (SO_REUSEADDR as a listener's own bind sets it).
 // The literal may carry a zone (fe80::1%en0); one whose zone names no interface of this machine is no address of it.
 static int32_t probe_one_address(int32_t port, const char * _Nonnull host, int32_t * _Nonnull drawn, int32_t * _Nonnull step)
 {
@@ -760,29 +739,35 @@ static int32_t probe_one_address(int32_t port, const char * _Nonnull host, int32
     hints.ai_flags = AI_NUMERICHOST;
     struct addrinfo *found = NULL;
     if (getaddrinfo(host, NULL, &hints, &found) != 0 || found == NULL) return -EADDRNOTAVAIL;
-    struct sockaddr_storage address;
-    memset(&address, 0, sizeof(address));
-    memcpy(&address, found->ai_addr, found->ai_addrlen);
+    struct sockaddr_storage storage;
+    memset(&storage, 0, sizeof(storage));
+    memcpy(&storage, found->ai_addr, found->ai_addrlen);
     int family = found->ai_family;
     socklen_t length = found->ai_addrlen;
     freeaddrinfo(found);
-    struct sockaddr_in *v4 = (struct sockaddr_in *)&address;
-    struct sockaddr_in6 *v6 = (struct sockaddr_in6 *)&address;
-    if (family == AF_INET6) v6->sin6_port = htons((uint16_t)port); else v4->sin_port = htons((uint16_t)port);
-    *step = 2;
-    int32_t candidate = probe_bind(family, &address, length);
-    if (candidate <= 0) return candidate;
-    *drawn = candidate;
     if (family == AF_INET6) {
-        v6->sin6_port = htons((uint16_t)candidate);
-        v6->sin6_addr = in6addr_any;
-        v6->sin6_scope_id = 0;
+        ((struct sockaddr_in6 *)&storage)->sin6_port = htons((uint16_t)port);
     } else {
-        v4->sin_port = htons((uint16_t)candidate);
-        v4->sin_addr.s_addr = htonl(INADDR_ANY);
+        ((struct sockaddr_in *)&storage)->sin_port = htons((uint16_t)port);
     }
-    candidate = probe_bind(family, &address, length);
-    if (candidate > 0) *step = 0;
+    *step = 2;
+    int fd = socket(family, SOCK_STREAM, IPPROTO_TCP);
+    if (fd < 0) return -errno;
+    int one = 1;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    if (family == AF_INET6) setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &one, sizeof(one));
+    struct sockaddr_storage bound;
+    socklen_t boundLength = sizeof(bound);
+    if (bind(fd, (struct sockaddr *)&storage, length) != 0
+        || getsockname(fd, (struct sockaddr *)&bound, &boundLength) != 0) {
+        int error = errno;
+        close(fd);
+        return -error;
+    }
+    int32_t candidate = ntohs(family == AF_INET ? ((struct sockaddr_in *)&bound)->sin_port : ((struct sockaddr_in6 *)&bound)->sin6_port);
+    close(fd);
+    *drawn = candidate;
+    *step = 0;
     return candidate;
 }
 
