@@ -639,12 +639,13 @@ private fun nodeHandshake(
     val picked = socket.asDynamic().alpnProtocol as? String
     val negotiation = if (picked.isNullOrEmpty()) tls.noneAgreed() else tls.agreedOn(picked, ApplicationProtocol::octetString)
     val version =
-        when (val protocol = socket.asDynamic().getProtocol() as? String) {
+        // Concatenated, not cast: a missing protocol (null, undefined) reads "null" or "undefined" and reaches the same fault below.
+        when (val protocol = "" + socket.asDynamic().getProtocol()) {
             "TLSv1" -> TlsVersion.Tls10
             "TLSv1.1" -> TlsVersion.Tls11
             "TLSv1.2" -> TlsVersion.Tls12
             "TLSv1.3" -> TlsVersion.Tls13
-            else -> throw TransportException(TlsFault.NotATlsVersion(protocol.toString()))
+            else -> throw TransportException(TlsFault.NotATlsVersion(protocol))
         }
     val resumption =
         when {
