@@ -116,6 +116,8 @@ class ProcessorTest {
             )
         assertEquals(KotlinCompilation.ExitCode.OK, c.result.exitCode, c.result.messages)
         golden("UserApiClient.kt.txt", c.generated.getValue("UserApiClient.kt"))
+        // A raw path value is written once, where its hole is.
+        assertEquals(1, Regex("call\\.rawPath\\(path\\)").findAll(c.generated.getValue("UserApiClient.kt")).count())
     }
 
     @Test
