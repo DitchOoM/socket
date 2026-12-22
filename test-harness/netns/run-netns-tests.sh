@@ -42,6 +42,8 @@ if [ ! -x "$KEXE" ]; then
     exit 2
 fi
 KEXE="$(cd "$(dirname "$KEXE")" && pwd)/$(basename "$KEXE")" # absolutize (cwd changes under unshare)
+# Every start of the binary goes through the launcher: it gives SIGPIPE its default back (the runner starts steps with it ignored).
+LAUNCHER="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.github/scripts" && pwd)/native-test-launcher.sh"
 
 # ── Optional JVM leg ─────────────────────────────────────────────────────────
 # Alongside the native .kexe, exercise the desktop-JVM Linux route resolution in the SAME namespace:
@@ -114,7 +116,7 @@ run_scenario() {
             ip link set lo up
             $daemon_cmd
             $setup
-            '$KEXE' --ktest_filter='$FILTER'
+            '$LAUNCHER' --exec '$KEXE' --ktest_filter='$FILTER'
             $jvm_cmd
         " >/tmp/netns-$name.log 2>&1; then
         echo "   ✓ PASS"
@@ -148,7 +150,7 @@ run_reactive_scenario() {
         ip addr add 198.51.100.2/24 dev $after; ip route add default via 198.51.100.1 dev $after metric 200"
     local ok=1
     unshare -rnm sh -c "set -e; $setup
-            '$KEXE' --ktest_filter='*NetnsReactiveChangeTest*'" >/tmp/netns-$name-native.log 2>&1 || ok=0
+            '$LAUNCHER' --exec '$KEXE' --ktest_filter='*NetnsReactiveChangeTest*'" >/tmp/netns-$name-native.log 2>&1 || ok=0
     if [ -n "$JVM_JAVA" ]; then
         unshare -rnm sh -c "set -e; $setup
             '$JVM_JAVA' --enable-native-access=ALL-UNNAMED -cp '$JVM_CP' com.ditchoom.network.NetnsReactiveProbeKt" \
