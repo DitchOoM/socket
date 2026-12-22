@@ -11,6 +11,7 @@ import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.api.HttpResultOr
 import com.ditchoom.http.api.WithHead
 import com.ditchoom.http.client.answered
+import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.http
 import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
@@ -50,11 +51,15 @@ class GeneratedResultTest {
             createContext("/") { ex -> answer(ex) }
             start()
         }
-    private val http =
-        ConnectionScope(CoroutineScope(SupervisorJob())).http(
+    private val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
+    private val http = client(HttpSettings.Default)
+
+    private fun client(settings: HttpSettings) =
+        owner.http(
             TcpConnection.transport(Dial("127.0.0.1", server.address.port), TransportConfig.Default),
             Origin.Http("127.0.0.1", server.address.port),
             BufferFactory.managed(),
+            settings,
         )
     private val api = ResultApi(http, Json)
 
@@ -92,7 +97,7 @@ class GeneratedResultTest {
 
     @AfterTest
     fun stop() {
-        runBlocking { http.shutdown(Shutdown.Immediate) }
+        runBlocking { owner.shutdown(Shutdown.Immediate) }
         server.stop(0)
         pool.shutdownNow()
     }
@@ -132,9 +137,10 @@ class GeneratedResultTest {
         }
 
     @Test
-    fun theUnreadableCapIsSetOnTheFactory() =
+    fun theClientsEvidenceLimitCutsWhatAnUnreadableAnswerKeeps() =
         runBlocking {
-            val small = ResultApi(http, Json, unreadableCapBytes = 5)
+            val five = HttpSettings.Default.withEvidence(HttpSettings.Default.evidence.withPerFailureBytes(5))
+            val small = ResultApi(client(five), Json)
             val bad = small.item(14)
             assertIs<HttpResult.Unreadable>(bad)
             assertEquals(5, bad.content.size)
@@ -197,7 +203,7 @@ class GeneratedResultTest {
         runBlocking {
             val hungUp = api.item(16)
             assertIs<HttpResult.NoResponse>(hungUp)
-            http.shutdown(Shutdown.Immediate)
+            owner.shutdown(Shutdown.Immediate)
             val closed = api.item(7)
             assertIs<HttpResult.NotSent>(closed)
             assertFalse(closed is HttpAnswered)

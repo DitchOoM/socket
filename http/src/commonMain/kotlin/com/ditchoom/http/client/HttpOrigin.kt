@@ -50,7 +50,7 @@ public annotation class HttpBindingApi
 
 /**
  * One origin of an [HttpClient], with its own interceptors and steps (its credentials): the target a generated `XApi(http, …)` runs on.
- * Made with [HttpClient.at]; it owns nothing, its calls run on the client's connections and end with the client.
+ * Made with [HttpClient.at]; it owns nothing: its calls run on the client's connections, and [HttpClient.shutdown] ends them.
  *
  * ```
  * val users = client.at(Origin.Https("users.example.com")).step { head, _ -> head.add(FieldNames.Authorization, "Bearer $token") }
@@ -65,12 +65,12 @@ public annotation class HttpBindingApi
  * Linux it succeeds only when the server ended it with `close_notify`, and fails [End.Lost] (`EndUnconfirmed`) otherwise; on Apple and Node,
  * whose TLS does not tell, it looks whole there too. Check such content yourself.
  *
- * A value: [intercept] and [step] answer a new [Http] on the same connections. Main-thread safe: nothing blocks, and the
+ * A value: [intercept] and [step] answer a new [HttpOrigin] on the same connections. Main-thread safe: nothing blocks, and the
  * connections are pumped on [HttpSettings.dispatcher]. A call after the client's end fails [End.WeClosed] (the owner's [ScopeEnded] once the owner ended), and
  * an error body not yet read is released.
  */
 @ExperimentalHttpApi
-public class Http internal constructor(
+public class HttpOrigin internal constructor(
     @PublishedApi internal val caller: Caller,
     /** Where its calls go. */
     public val origin: Origin,
@@ -84,25 +84,16 @@ public class Http internal constructor(
     public val clock: com.ditchoom.sansio.Clock get() = core.dials.clock
 
     /** This client with [interceptor] outside every interceptor it has: `http.intercept(a).intercept(b)` runs `b` first. */
-    public fun intercept(interceptor: Interceptor): Http = Http(caller.within(interceptor), origin)
+    public fun intercept(interceptor: Interceptor): HttpOrigin = HttpOrigin(caller.within(interceptor), origin)
 
     /** This client with [step] editing every request's fields after the method's own, with no coroutine and no allocation. */
-    public fun step(step: Step<FieldsWriter>): Http = Http(caller.after(step), origin)
-
-    /**
-     * Ends the client's connections on their own, for every [Http] made from it, and leaves the owner that holds them. [Shutdown.Graceful]
-     * refuses new calls (they fail as a call on a closed client does), lets the calls under way finish, and closes each connection as it
-     * goes idle, within its limit; what is left at the limit ends as with [Shutdown.Immediate], which cuts every link now. The answer is
-     * [ShutdownReport.Clean], or an [HttpUnfinished] naming each request the end cut before its response came: [RequestUnfinished.NotSent]
-     * is safe to send again, [RequestUnfinished.SentNoAck] may have been acted on. An error body not yet read is released. Safe to call twice.
-     */
-    public suspend fun shutdown(how: Shutdown = Shutdown.Graceful()): ShutdownReport = core.owned.closeAlone(how)
+    public fun step(step: Step<FieldsWriter>): HttpOrigin = HttpOrigin(caller.after(step), origin)
 
     /** Begins a call of [route]: a pooled exchange the generated method fills, then [Exchange.receive]s. */
     @HttpBindingApi
     public fun begin(route: Route): Exchange = caller.begin(route, origin)
 
-    override fun toString(): String = "Http($origin, ${caller.layers.size} interceptors)"
+    override fun toString(): String = "HttpOrigin($origin, ${caller.layers.size} interceptors)"
 }
 
 /** Who makes calls on a client: its interceptors and steps, and the exchanges its calls use again. */
@@ -262,7 +253,7 @@ public fun ConnectionScope.http(
     origin: Origin,
     buffers: BufferFactory = transport.memory,
     settings: HttpSettings = HttpSettings.Default,
-): Http = httpOn(this, transport, origin, buffers, settings, Pool.NoPause)
+): HttpOrigin = httpOn(this, transport, origin, buffers, settings, Pool.NoPause)
 
 /** As [http], with a hook at the pool's race points (tests). */
 internal fun httpOn(
@@ -272,10 +263,10 @@ internal fun httpOn(
     buffers: BufferFactory,
     settings: HttpSettings,
     pause: (Int) -> Unit,
-): Http {
+): HttpOrigin {
     val core = HttpCore(TransportDials(transport), buffers, settings.withRedirects(Redirects.Off), owner, pause, Resending.ReplaySafe)
     core.owned.takenOnto(owner)
-    return Http(Caller(core, emptyList(), emptyArray()), origin)
+    return HttpOrigin(Caller(core, emptyList(), emptyArray()), origin)
 }
 
 /**

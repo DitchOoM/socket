@@ -89,12 +89,12 @@ public class HeadTooLarge(
     override fun toString(): String = "Failure/Rejected/Http/HeadTooLarge(which=$which, asked=$asked, allowed=$allowed)"
 }
 
-/** The response's content passed [allowed] bytes, the most the call holds. */
+/** The response's content passed [allowed] bytes, the most the call holds for a decoder: the client stopped reading it there. Not the server's 413. */
 @ExperimentalHttpApi
-public class ContentTooLarge(
+public class ResponseTooLarge(
     public val allowed: ByteCount,
 ) : HttpRejected {
-    override fun toString(): String = "Failure/Rejected/Http/ContentTooLarge(allowed=$allowed)"
+    override fun toString(): String = "Failure/Rejected/Http/ResponseTooLarge(allowed=$allowed)"
 }
 
 /**

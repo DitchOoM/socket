@@ -5,7 +5,7 @@ package com.ditchoom.http.client
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.BadUrl
-import com.ditchoom.http.ContentTooLarge
+import com.ditchoom.http.ResponseTooLarge
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.Method
@@ -428,7 +428,7 @@ class HttpClientCallTest {
             val link = rig.link(PLAIN)
             link.feed("HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n6\r\nabcdef\r\n6\r\nghijkl\r\n")
             runCurrent()
-            assertIs<ContentTooLarge>(assertIs<HttpResult.NoResponse>(one.await()).why)
+            assertIs<ResponseTooLarge>(assertIs<HttpResult.NoResponse>(one.await()).why)
             assertTrue(link.isEnded)
             assertEquals(0, link.keptOutstanding)
 
@@ -439,7 +439,7 @@ class HttpClientCallTest {
             peer.data(1, 6)
             peer.data(1, 6)
             runCurrent()
-            assertIs<ContentTooLarge>(assertIs<HttpResult.NoResponse>(two.await()).why)
+            assertIs<ResponseTooLarge>(assertIs<HttpResult.NoResponse>(two.await()).why)
             assertEquals(1, peer.wrote(Http2Peer.RST_STREAM).size)
 
             // A "no" is still that answer, with the start of its content.

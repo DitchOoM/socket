@@ -59,7 +59,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * One call of a generated method, staged: the request target and fields ([path], [segment], [query], [header]), the
  * content ([body]), then [read] or [readResult] (the content decoded whole) or [readLent] (the content lent to a block),
- * which run the call through the client's interceptors and answer. Pooled by its [Http] and valid from [Http.begin]
+ * which run the call through the client's interceptors and answer. Pooled by its [HttpOrigin] and valid from [HttpOrigin.begin]
  * until that call returns; generated code is its only caller.
  *
  * It is also the call's [CallInfo] and terminal [Attempt]: one object per call in flight, reused, so a call allocates
@@ -261,7 +261,7 @@ public class Exchange internal constructor(
 
     /**
      * Runs the call through the client's interceptors and answers: the content decoded by [decoder] for a 2xx, else
-     * why not. A response with no length is whole when the server closes (see [Http]). The exchange goes back to its pool
+     * why not. A response with no length is whole when the server closes (see [HttpOrigin]). The exchange goes back to its pool
      * when this returns, and is dropped when the caller is cancelled.
      */
     @Suppress("UNCHECKED_CAST")
@@ -275,15 +275,14 @@ public class Exchange internal constructor(
 
     /**
      * [read], answered as an [HttpResult]: the exact status of a success, every other status as its case with the response's head
-     * and the start of its content, content that does not decode as `Unreadable` (a copy of up to [unreadableCapBytes] bytes), a
+     * and the start of its content, content that does not decode as `Unreadable` (a copy of its start, as far as [HttpSettings.evidence] keeps it for one failure), a
      * request that never left as `NotSent` and one that left without a usable response as `NoResponse`. Never throws for the
      * network; a cancelled caller still gets its `CancellationException`.
      */
     public suspend inline fun <T : Any> readResult(
         decoder: BodyDecoder<T>,
-        unreadableCapBytes: Int = HttpResult.Unreadable.DEFAULT_CAP_BYTES,
     ): HttpResult<T> {
-        asResult(unreadableCapBytes)
+        asResult()
         if (start(decoder)) suspendCancellableCoroutine { submit(it) }
         if (!settle(currentCoroutineContext())) finish()
         return resulted(false, emptyMap()) as HttpResult<T>
@@ -296,9 +295,8 @@ public class Exchange internal constructor(
     public suspend inline fun <T : Any, E : Any> readResultOr(
         decoder: BodyDecoder<T>,
         declared: Map<Int, DeclaredStatus<E>>,
-        unreadableCapBytes: Int = HttpResult.Unreadable.DEFAULT_CAP_BYTES,
     ): HttpResultOr<T, E> {
-        asResult(unreadableCapBytes)
+        asResult()
         declares(declared)
         if (start(decoder)) suspendCancellableCoroutine { submit(it) }
         if (!settle(currentCoroutineContext())) finish()
@@ -308,9 +306,8 @@ public class Exchange internal constructor(
     /** [readResult] whose success also holds the response's head. */
     public suspend inline fun <T : Any> readResultWithHead(
         decoder: BodyDecoder<T>,
-        unreadableCapBytes: Int = HttpResult.Unreadable.DEFAULT_CAP_BYTES,
     ): HttpResult<WithHead<T>> {
-        asResult(unreadableCapBytes)
+        asResult()
         asksHead()
         if (start(decoder)) suspendCancellableCoroutine { submit(it) }
         if (!settle(currentCoroutineContext())) finish()
@@ -321,9 +318,8 @@ public class Exchange internal constructor(
     public suspend inline fun <T : Any, E : Any> readResultOrWithHead(
         decoder: BodyDecoder<T>,
         declared: Map<Int, DeclaredStatus<E>>,
-        unreadableCapBytes: Int = HttpResult.Unreadable.DEFAULT_CAP_BYTES,
     ): HttpResultOr<WithHead<T>, E> {
-        asResult(unreadableCapBytes)
+        asResult()
         asksHead()
         declares(declared)
         if (start(decoder)) suspendCancellableCoroutine { submit(it) }
@@ -347,7 +343,7 @@ public class Exchange internal constructor(
     /** As [start], for a call whose 2xx goes to a block. */
     @PublishedApi
     internal fun startLent(): Boolean {
-        answers.asResult(settings.evidence.perFailureBytes)
+        asResult()
         lendAnew()
         return start(Bodies.Discard)
     }
@@ -389,7 +385,7 @@ public class Exchange internal constructor(
 
     /** The call is read as a result: what a failure keeps of its content, and that a success cut short has its head. */
     @PublishedApi
-    internal fun asResult(cap: Int): Unit = answers.asResult(cap)
+    internal fun asResult(): Unit = answers.asResult(settings.evidence.perFailureBytes)
 
     /** The statuses the call's own error type names, and how each is read. */
     @PublishedApi

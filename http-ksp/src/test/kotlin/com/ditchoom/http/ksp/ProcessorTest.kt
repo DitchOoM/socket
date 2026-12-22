@@ -145,11 +145,11 @@ class ProcessorTest {
                     package sample
 
                     import com.ditchoom.http.api.HttpResult
-                    import com.ditchoom.http.client.Http
+                    import com.ditchoom.http.client.HttpOrigin
 
                     @OptIn(com.ditchoom.http.ExperimentalHttpApi::class, com.ditchoom.io.ExperimentalIoApi::class)
                     // What an application writes: the block runs on a 2xx only, and reads the content in place.
-                    suspend fun size(http: Http): HttpResult<Int> = FeedApi(http).logs(7) { head.status.code }
+                    suspend fun size(http: HttpOrigin): HttpResult<Int> = FeedApi(http).logs(7) { head.status.code }
                     """.trimIndent(),
             )
         assertEquals(KotlinCompilation.ExitCode.OK, c.result.exitCode, c.result.messages)

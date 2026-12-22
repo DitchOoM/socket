@@ -53,8 +53,9 @@ class MainThreadSafetyTest {
             }
         val mainExecutor = Executors.newSingleThreadExecutor { Thread(it, "fake-main") }
         Dispatchers.setMain(mainExecutor.asCoroutineDispatcher())
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
         val http =
-            ConnectionScope(CoroutineScope(SupervisorJob())).http(
+            owner.http(
                 TcpConnection.transport(Dial("127.0.0.1", server.address.port), TransportConfig.Default),
                 Origin.Http("127.0.0.1", server.address.port),
                 BufferFactory.managed(),
@@ -88,7 +89,7 @@ class MainThreadSafetyTest {
             assertFalse(encodedOn.startsWith("fake-main"), "a large request body was encoded on the main thread: $encodedOn")
             assertNotEquals("", encodedOn, "the encoder ran")
         } finally {
-            runBlocking { http.shutdown(Shutdown.Immediate) }
+            runBlocking { owner.shutdown(Shutdown.Immediate) }
             Dispatchers.resetMain()
             mainExecutor.shutdownNow()
             server.stop(0)

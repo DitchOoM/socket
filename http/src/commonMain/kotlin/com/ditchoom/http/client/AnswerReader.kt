@@ -5,7 +5,6 @@ package com.ditchoom.http.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.http.ContentTooLarge
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
@@ -13,6 +12,7 @@ import com.ditchoom.http.Later
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Refused
 import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.ResponseTooLarge
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusClass
@@ -88,7 +88,7 @@ internal class AnswerReader(
             // A "no" cut after its head is still that answer, read as a result: its evidence says it is not all of it.
             val evenCut = reads is Reads.Result && r.status >= 300
             // This side cut it at the bound: that is why it is not whole.
-            if (r.tooLarge != 0 && !evenCut) return CallResult.failed(ContentTooLarge(maxContent.bytes))
+            if (r.tooLarge != 0 && !evenCut) return CallResult.failed(ResponseTooLarge(maxContent.bytes))
             if (r.outcome != Reception.O_ANSWERED && !(evenCut && r.outcome == Reception.O_ENDED)) return CallResult.failed(unanswered(r))
             val status = Status(r.status)
             return if (status.statusClass == StatusClass.Successful) decoded(r, decoder) else refused(r, status)
