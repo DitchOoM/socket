@@ -184,7 +184,9 @@ class CoreServerStartupHerdTests {
                 var sent = 0
                 do {
                     for (client in clients) {
-                        if (client.state != State.Handshaking) continue
+                        // An established client still owes the server its Finished: until the server has it, the server counts the
+                        // handshake as unfinished. Only a closed client is left alone.
+                        if (client.state == State.Closed) continue
                         val due = api.connTimeoutNanos(client.conn)
                         if (due == 0L) api.connOnTimeout(client.conn)
                         while (true) {

@@ -212,4 +212,36 @@ class BusyServerTests {
         hello(rig, stranger, seed = 2)
         assertEquals(1, retried(rig, stranger).size, "a client with none is asked to prove its address")
     }
+
+    @Test
+    fun aClientRefusedForItsAddressesShareGetsInOnceTheOthersOfItsAddressHaveFinishedAndItsTokenIsStillGood() {
+        val stub = RetryingStub()
+        val rig = BusyKit.rig(stub = stub)
+        fill(rig, base = 1, count = 40)
+        val crowd = host(500)
+        repeat(8) { n ->
+            hello(rig, crowd, seed = 300 + n)
+            answer(rig, crowd)
+        }
+        // The ninth of the crowd's address: its Initial came with a token and was refused, at 48 of 64 taken.
+        hello(rig, crowd, seed = 399)
+        val retry = retried(rig, crowd).last()
+        rig.io.arrive(BusyKit.initial(retry.newDcid, retry.token), crowd)
+        rig.pass()
+        assertEquals(1L, rig.counts.refusedByShare, "refused above the edge")
+        // It sends the same Initial again (its timer): nothing changed, nothing is taken.
+        rig.io.arrive(BusyKit.initial(retry.newDcid, retry.token), crowd)
+        rig.pass()
+        assertEquals(2L, rig.counts.refusedByShare)
+        // The crowd's eight finish their handshakes.
+        stub.inner.established = true
+        rig.accepted.filter { it.peer == crowd }.forEach { rig.io.arrive(ServerRig.short(it.scid0, it.scid1), crowd) }
+        rig.pass()
+        stub.inner.established = false
+        // Its next retransmission gets in: the slots its address held are free.
+        rig.io.arrive(BusyKit.initial(retry.newDcid, retry.token), crowd)
+        rig.pass()
+        assertEquals(9, rig.accepted.map { it.peer }.count { it == crowd }, "the refused client is taken once the others finished")
+        assertEquals(2L, rig.counts.refusedByShare)
+    }
 }
