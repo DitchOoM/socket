@@ -834,6 +834,17 @@ sealed interface com.ditchoom.io.datagram/DatagramRefusal { // com.ditchoom.io.d
             final fun <get-call>(): com.ditchoom.io.datagram/BatchCall // com.ditchoom.io.datagram/DatagramRefusal.CallRefused.call.<get-call>|<get-call>(){}[0]
     }
 
+    final class NativeAccessClosed : com.ditchoom.io.datagram/DatagramRefusal { // com.ditchoom.io.datagram/DatagramRefusal.NativeAccessClosed|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.io.datagram/DatagramRefusal.NativeAccessClosed.<init>|<init>(kotlin.String){}[0]
+
+        final val flag // com.ditchoom.io.datagram/DatagramRefusal.NativeAccessClosed.flag|{}flag[0]
+            final fun <get-flag>(): kotlin/String // com.ditchoom.io.datagram/DatagramRefusal.NativeAccessClosed.flag.<get-flag>|<get-flag>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramRefusal.NativeAccessClosed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramRefusal.NativeAccessClosed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramRefusal.NativeAccessClosed.toString|toString(){}[0]
+    }
+
     final class Os : com.ditchoom.io.datagram/DatagramRefusal { // com.ditchoom.io.datagram/DatagramRefusal.Os|null[0]
         constructor <init>(kotlin/Int) // com.ditchoom.io.datagram/DatagramRefusal.Os.<init>|<init>(kotlin.Int){}[0]
 

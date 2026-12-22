@@ -1607,6 +1607,14 @@ public final class com/ditchoom/io/datagram/DatagramRefusal$IoUringUnavailable :
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/io/datagram/DatagramRefusal$NativeAccessClosed : com/ditchoom/io/datagram/DatagramRefusal {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFlag ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/io/datagram/DatagramRefusal$NoBuffers : com/ditchoom/io/datagram/DatagramRefusal {
 	public static final field INSTANCE Lcom/ditchoom/io/datagram/DatagramRefusal$NoBuffers;
 	public fun equals (Ljava/lang/Object;)Z
@@ -2069,6 +2077,26 @@ public final class com/ditchoom/io/datagram/Membership$HostClosed : com/ditchoom
 
 public final class com/ditchoom/io/datagram/Membership$Removed : com/ditchoom/io/datagram/Membership {
 	public static final field INSTANCE Lcom/ditchoom/io/datagram/Membership$Removed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/io/datagram/NativeAddressAccess {
+	public static final field Companion Lcom/ditchoom/io/datagram/NativeAddressAccess$Companion;
+}
+
+public final class com/ditchoom/io/datagram/NativeAddressAccess$Closed : com/ditchoom/io/datagram/NativeAddressAccess {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getFlag ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/datagram/NativeAddressAccess$Companion {
+	public final fun probe ()Lcom/ditchoom/io/datagram/NativeAddressAccess;
+}
+
+public final class com/ditchoom/io/datagram/NativeAddressAccess$Open : com/ditchoom/io/datagram/NativeAddressAccess {
+	public static final field INSTANCE Lcom/ditchoom/io/datagram/NativeAddressAccess$Open;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

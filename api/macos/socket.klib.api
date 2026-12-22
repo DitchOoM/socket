@@ -3225,6 +3225,12 @@ final class com.ditchoom.transport/Accepted : com.ditchoom.sansio/Fact, com.ditc
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/Accepted.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
+final class com.ditchoom.transport/AttemptHint : kotlin.coroutines/AbstractCoroutineContextElement { // com.ditchoom.transport/AttemptHint|null[0]
+    final fun portUnreachable() // com.ditchoom.transport/AttemptHint.portUnreachable|portUnreachable(){}[0]
+
+    final object Key : kotlin.coroutines/CoroutineContext.Key<com.ditchoom.transport/AttemptHint> // com.ditchoom.transport/AttemptHint.Key|null[0]
+}
+
 final class com.ditchoom.transport/BufferCounts { // com.ditchoom.transport/BufferCounts|null[0]
     final val bytes // com.ditchoom.transport/BufferCounts.bytes|{}bytes[0]
         final fun <get-bytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/BufferCounts.bytes.<get-bytes>|<get-bytes>(){}[0]

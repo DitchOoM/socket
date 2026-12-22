@@ -28,6 +28,14 @@ public final class com/ditchoom/transport/Accepted : com/ditchoom/sansio/Fact, c
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
+public final class com/ditchoom/transport/AttemptHint : kotlin/coroutines/AbstractCoroutineContextElement {
+	public static final field Key Lcom/ditchoom/transport/AttemptHint$Key;
+	public final fun portUnreachable ()V
+}
+
+public final class com/ditchoom/transport/AttemptHint$Key : kotlin/coroutines/CoroutineContext$Key {
+}
+
 public abstract interface class com/ditchoom/transport/AttemptLog {
 	public abstract fun ended (Ljava/lang/Object;Lcom/ditchoom/transport/AttemptResult;)V
 	public abstract fun started (Ljava/lang/Object;)V

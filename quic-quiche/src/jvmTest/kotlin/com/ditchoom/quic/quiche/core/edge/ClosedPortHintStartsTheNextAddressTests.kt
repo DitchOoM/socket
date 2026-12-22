@@ -50,14 +50,22 @@ class ClosedPortHintStartsTheNextAddressTests {
                     bindQuic(Quiche, BindTo.Ephemeral, alpn, platformTlsConfig(), coreTestOptions).orReturn { fail("not bound: $it") }
                 val serving = launch { listener.serve { awaitEnd() } }
                 val loopback = IpAddress("127.0.0.1")
-                val dial = Dial.Endpoints(SocketAddress(loopback, Port(closed)), listOf(SocketAddress(loopback, listener.port)), Host("localhost"))
+                val dial =
+                    Dial.Endpoints(
+                        SocketAddress(loopback, Port(closed)),
+                        listOf(SocketAddress(loopback, listener.port)),
+                        Host("localhost"),
+                    )
                 val started = TimeSource.Monotonic.markNow()
                 val answer: Failure? = connectQuic(Quiche, dial, alpn, coreTestOptions).fold({ null }, { it })
                 val took = started.elapsedNow()
                 listener.closeAll()
                 serving.join()
                 assertTrue(answer == null, "the listening second address must connect: $answer")
-                assertTrue(took < 1500.milliseconds, "the closed first port's hint starts the second address at once, not after the 2 s delay: $took")
+                assertTrue(
+                    took < 1500.milliseconds,
+                    "the closed first port's hint starts the second address at once, not after the 2 s delay: $took",
+                )
             }
         }
 }

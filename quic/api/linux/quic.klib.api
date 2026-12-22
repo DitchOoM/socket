@@ -3353,6 +3353,12 @@ sealed interface com.ditchoom.quic/QuicRefusal { // com.ditchoom.quic/QuicRefusa
                 final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall.toString|toString(){}[0]
             }
         }
+
+        final object NoApplicationProtocol : com.ditchoom.quic/QuicRefusal.Option { // com.ditchoom.quic/QuicRefusal.Option.NoApplicationProtocol|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Option.NoApplicationProtocol.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.NoApplicationProtocol.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Option.NoApplicationProtocol.toString|toString(){}[0]
+        }
     }
 
     sealed interface Platform : com.ditchoom.quic/QuicRefusal { // com.ditchoom.quic/QuicRefusal.Platform|null[0]

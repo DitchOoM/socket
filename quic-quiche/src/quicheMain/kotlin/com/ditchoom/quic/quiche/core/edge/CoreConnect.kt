@@ -31,8 +31,8 @@ import com.ditchoom.quic.quiche.resolveNetworkMonitor
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
-import com.ditchoom.transport.ConnectRecorder
 import com.ditchoom.transport.AttemptHint
+import com.ditchoom.transport.ConnectRecorder
 import kotlinx.coroutines.currentCoroutineContext
 
 /**

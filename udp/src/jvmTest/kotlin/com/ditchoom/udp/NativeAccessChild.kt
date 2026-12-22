@@ -1,4 +1,9 @@
-@file:OptIn(InternalIoApi::class, InternalDatagramLoopApi::class, InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(
+    InternalIoApi::class,
+    InternalDatagramLoopApi::class,
+    InternalSocketApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+)
 
 package com.ditchoom.udp
 
@@ -17,7 +22,9 @@ internal object NativeAccessChild {
             val answer =
                 runCatching {
                     when (val opened = engine.open(specOf(loopback4()))) {
-                        is Opened.Refused -> (opened.refusal as? DatagramRefusal.NativeAccessClosed)?.let { "NativeAccessClosed ${it.flag}" } ?: opened.refusal.toString()
+                        is Opened.Refused ->
+                            (opened.refusal as? DatagramRefusal.NativeAccessClosed)?.let { "NativeAccessClosed ${it.flag}" }
+                                ?: opened.refusal.toString()
                         is Opened.Link -> "opened".also { opened.link.close() }
                     }
                 }.fold({ it }, { "threw $it" })
