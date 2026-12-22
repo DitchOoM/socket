@@ -3166,3 +3166,42 @@ Neither is a speed regression, and neither exceeds a gate. Not fixed here (measu
 ## File stream read-ahead (a11, JVM)
 
 100 MB stream, page cache, Studio: 4087 -> 7415 MiB/s with one chunk read ahead after two reads in sequence (`withContext(IO)` around the whole file: 18,766). The 2x target was dropped: 7.4 GiB/s is faster than the disk or network behind it. Cost: one more chunk of memory per open file being streamed. The POSIX and Node engines keep plain reads (one chunk per hop) for now.
+
+## Datagram contract v2 and the shared datagram loop (a11/datagram-v2, 2026-12-22)
+
+M-series Mac Studio (macOS 27.2, JDK 25), other work running beside it, so only the spread of interleaved rounds is comparable.
+Benches: `LinkHotPathBench`, `SharedLoopBench` in `:udp`'s `jvmTest` (`bench` package). "Before" is the assembled branch without contract v2 (47b0bd546).
+
+**Hot path of a link**: one 1200-byte datagram sent and received on loopback, batches of 32, the thread's CPU time, processes in turn.
+
+| engine | before, ns (min / median / max) | after | bytes before | bytes after |
+|---|---|---|---|---|
+| qnet (`sendmsg_x`, `recvmsg_x`), 15 rounds each | 9658 / 11075 / 17370 | 10238 / 11077 / 13744 | 0 | 0 |
+| JDK channel, 15 rounds each | 11235 / 13728 / 21363 | 10433 / 13713 / 21338 | 0 | 0 (24 when first measured, fixed, see below) |
+
+No difference in CPU, with the interface, hop limit and scope in every record (send record 56 to 72 bytes, receive record 64 to 80).
+
+**Many machines, each with a socket, on few threads** (fixed, pre-touched 1 GiB heap; a thread each is what every session held before):
+
+| machines | loops | threads | heap | resident growth outside the heap | echo on one of them, loop CPU per datagram | bytes |
+|---|---|---|---|---|---|---|
+| 1 | 1 | 1 | 0.2 MiB | 11 MiB (first use of the libraries) | 17.4 to 17.8 us | 0 |
+| 100 | 100 | 100 | 2.1 MiB | 25 MiB | 15.7 to 16.9 us | 0 |
+| 100 | 1 | 1 | 0.8 MiB | 10 MiB | 17.4 to 18.2 us | 0 |
+| 5000 | 5000 | 5000 | 93 MiB | 709 MiB (growing heap, so heap included) | 15.7 to 16.0 us | 0 |
+| 5000 | 4 | 4 | 27 MiB | 29 MiB | 19.2 to 19.5 us | 0 |
+| 5000 | 1 | 1 | 27 MiB | 26 MiB | 16.2 to 16.8 us | 0 |
+| 5000, JDK channel | 1 | 1 | 32 MiB | 8 MiB | 19.6 to 20.1 us | 3.5 to 4 (the selector's boxed descriptor) |
+
+A waiting machine costs 5.5 KiB of heap and no datagram memory: the loop's machines share one inbox, and a send block is held only while its
+datagrams wait for the socket. What the busy one pays does not depend on how many wait.
+
+**Received datagrams from many peers** (bytes per datagram at 100 / 1,000 / 10,000 peers, with and without C2): qnet 0 / 40 / 40 before, 0 / 0 / 0 now.
+JDK channel 120 / 224 / 216 before, 144 / 144 / 144 now, and 0 for a peer that keeps sending. The 144 are `Inet4Address` 24, `InetAddressHolder` 32,
+`InetSocketAddress` 16, its holder 24, and two 4-byte arrays of 24 each: the JDK's own and the copy it gives out.
+
+Rejected: a table of sender keys per link (it is what grew with the peers); reading IPv4 bits from `Inet4Address.hashCode()`, which would save the second
+array but is not promised by the JDK. Found on the way: the JVM specialises the handle of a native call once, on the calling thread, after a number of calls
+(47 KB under `Invokers.maybeCustomize`), so an allocation gate over FFM judges the cheapest warmed round and not the last one.
+
+**Not measured:** Linux, Android, Kotlin/Native, Windows, a real network, thousands of machines that are busy at once.
