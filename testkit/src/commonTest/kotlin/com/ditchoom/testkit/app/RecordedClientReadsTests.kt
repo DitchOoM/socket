@@ -8,6 +8,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
@@ -17,10 +18,9 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.stream.StreamProcessor
-import com.ditchoom.buffer.MiB
-import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
@@ -77,10 +77,11 @@ class RecordedClientReadsTests {
                             } else {
                                 var got = ""
                                 val _ = read { got = readString() }
-                                val _ = write {
-                                    writeShort(got.length.toShort())
-                                    writeText(got)
-                                }
+                                val _ =
+                                    write {
+                                        writeShort(got.length.toShort())
+                                        writeText(got)
+                                    }
                             }
                             if (serverWaitsForOurEnd) readEach { skip() }
                         }
@@ -112,7 +113,11 @@ class RecordedClientReadsTests {
                 recordEcho { recording, net ->
                     val socket = recording.connect(Dial("echo.test", 9100), net.config()).fold({ it }, { error("not connected: $it") })
                     socket.sendHello()
-                    val got = socket.read { remaining }.fold({ it }, { seenEnd = it.toString(); -1 })
+                    val got =
+                        socket.read { remaining }.fold({ it }, {
+                            seenEnd = it.toString()
+                            -1
+                        })
                     socket.close()
                     got
                 }
@@ -127,7 +132,11 @@ class RecordedClientReadsTests {
                 recordEcho { recording, net ->
                     val socket = recording.connect(Dial("echo.test", 9100), net.config()).fold({ it }, { error("not connected: $it") })
                     socket.sendHello()
-                    val got = socket.read(TextCodec) { t: String -> t }.fold({ it.length + 2 }, { seenEnd = it.toString(); -1 })
+                    val got =
+                        socket.read(TextCodec) { t: String -> t }.fold({ it.length + 2 }, {
+                            seenEnd = it.toString()
+                            -1
+                        })
                     socket.close()
                     got
                 }
@@ -152,10 +161,11 @@ class RecordedClientReadsTests {
                                 serve {
                                     var got = ""
                                     val _ = read { got = readString() }
-                                    val _ = write {
-                                        writeShort(got.length.toShort())
-                                        writeText(got)
-                                    }
+                                    val _ =
+                                        write {
+                                            writeShort(got.length.toShort())
+                                            writeText(got)
+                                        }
                                     readEach { skip() }
                                 }
                             }
@@ -173,7 +183,11 @@ class RecordedClientReadsTests {
                 val back = RecordingFile.read(files.single(), BufferFactory.managed()) as ReadBack.Replayable
                 val client = (0 until back.connections.size).map { back.connections[it] }.first { it.protocol == TcpWire.PROTOCOL }
                 val steps = TcpRecordings.stepsOf(back.recorder.recording(), client.session)
-                assertEquals(7L, steps.filterIsInstance<TcpStep.BytesRead>().sumOf { it.size.toLong() }, "the client's recorded steps: $steps")
+                assertEquals(
+                    7L,
+                    steps.filterIsInstance<TcpStep.BytesRead>().sumOf { it.size.toLong() },
+                    "the client's recorded steps: $steps",
+                )
                 files.forEach { it.freeNativeMemory() }
             } finally {
                 FailureReplays.end()
@@ -187,7 +201,11 @@ class RecordedClientReadsTests {
                 recordEcho(host = "127.0.0.1") { recording, net ->
                     val socket = recording.connect(Dial("127.0.0.1", 9100), net.config()).fold({ it }, { error("not connected: $it") })
                     socket.sendHello()
-                    val got = socket.read { remaining }.fold({ it }, { seenEnd = it.toString(); -1 })
+                    val got =
+                        socket.read { remaining }.fold({ it }, {
+                            seenEnd = it.toString()
+                            -1
+                        })
                     socket.close()
                     got
                 }
@@ -202,7 +220,11 @@ class RecordedClientReadsTests {
                 recordEcho(codecServer = true) { recording, net ->
                     val socket = recording.connect(Dial("echo.test", 9100), net.config()).fold({ it }, { error("not connected: $it") })
                     val _ = socket.write("hello", TextCodec)
-                    val got = socket.read(TextCodec) { t: String -> t }.fold({ it.length + 2 }, { seenEnd = it.toString(); -1 })
+                    val got =
+                        socket.read(TextCodec) { t: String -> t }.fold({ it.length + 2 }, {
+                            seenEnd = it.toString()
+                            -1
+                        })
                     socket.close()
                     got
                 }
@@ -222,7 +244,11 @@ class RecordedClientReadsTests {
                 recordEcho(serverWaitsForOurEnd = false) { recording, net ->
                     val socket = recording.connect(Dial("echo.test", 9100), net.config()).fold({ it }, { error("not connected: $it") })
                     socket.sendHello()
-                    val got = socket.read { remaining }.fold({ it }, { seenEnd = it.toString(); -1 })
+                    val got =
+                        socket.read { remaining }.fold({ it }, {
+                            seenEnd = it.toString()
+                            -1
+                        })
                     socket.close()
                     got
                 }
@@ -244,8 +270,14 @@ class RecordedClientReadsTests {
                     recording
                         .connectTcp(Dial("127.0.0.1", 9100), net.config()) {
                             val _ = write("hello", TextCodec)
-                            read(TextCodec) { t: String -> t }.fold({ it.length + 2 }, { seenEnd = it.toString(); -1 })
-                        }.fold({ it }, { seenEnd = it.toString(); -1 })
+                            read(TextCodec) { t: String -> t }.fold({ it.length + 2 }, {
+                                seenEnd = it.toString()
+                                -1
+                            })
+                        }.fold({ it }, {
+                            seenEnd = it.toString()
+                            -1
+                        })
                 }
             assertEquals(7, appRead, "the app read the echo: $seenEnd")
             assertEquals(7L, recorded, "its recorded steps: $seen")
@@ -260,8 +292,14 @@ class RecordedClientReadsTests {
                     recording
                         .connectTcp(Dial("echo.test", 9100), net.config()) {
                             val _ = write("hello", TextCodec)
-                            read(TextCodec) { t: String -> t }.fold({ it.length + 2 }, { seenEnd = it.toString(); -1 })
-                        }.fold({ it }, { seenEnd = it.toString(); -1 })
+                            read(TextCodec) { t: String -> t }.fold({ it.length + 2 }, {
+                                seenEnd = it.toString()
+                                -1
+                            })
+                        }.fold({ it }, {
+                            seenEnd = it.toString()
+                            -1
+                        })
                 }
             assertEquals(7, appRead, "the app read the echo: $seenEnd")
             assertEquals(7L, recorded, "codec read inside the connect block; its recorded steps: $seen")
@@ -277,8 +315,14 @@ class RecordedClientReadsTests {
                         recording
                             .connectTcp(Dial("echo.test", 9100), net.config()) {
                                 sendHello()
-                                read { remaining }.fold({ it }, { seenEnd = it.toString(); -1 })
-                            }.fold({ it }, { seenEnd = it.toString(); -1 })
+                                read { remaining }.fold({ it }, {
+                                    seenEnd = it.toString()
+                                    -1
+                                })
+                            }.fold({ it }, {
+                                seenEnd = it.toString()
+                                -1
+                            })
                     got
                 }
             assertEquals(7, appRead, "the app read the echo: $seenEnd")
