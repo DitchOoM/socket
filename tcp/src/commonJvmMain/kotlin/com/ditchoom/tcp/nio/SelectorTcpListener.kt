@@ -15,6 +15,7 @@ import com.ditchoom.io.loop.edge.ReadinessSeat
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
+import com.ditchoom.tcp.Accept
 import com.ditchoom.tcp.AcceptLoop
 import com.ditchoom.tcp.AcceptPause
 import com.ditchoom.tcp.JvmServerTls
@@ -95,15 +96,6 @@ class SelectorTcpListener(
     }
 
     private enum class Closing { Open, Closed }
-
-    /** What one `accept()` found. */
-    private sealed interface Accepted {
-        data object NoneQueued : Accepted
-
-        class Connection(
-            val channel: SocketChannel,
-        ) : Accepted
-    }
 
     private val listener = AtomicReference<Listener>(Listener.Unbound)
 
@@ -224,24 +216,24 @@ class SelectorTcpListener(
             )
         loop.run(
             isListening = ::isListening,
-            accept = { (acceptOrWait(bound) as? Accepted.Connection)?.channel },
+            accept = { acceptOrWait(bound) },
             deliver = deliver,
         )
     }
 
-    private suspend fun acceptOrWait(bound: Listener.Bound): Accepted {
+    private suspend fun acceptOrWait(bound: Listener.Bound): Accept<SocketChannel> {
         val server = bound.channel
         val accepted =
-            offTheAndroidMainThread(onAbandoned = { if (it is Accepted.Connection) it.channel.closeQuietly() }) {
-                server.accept()?.let { Accepted.Connection(it) } ?: Accepted.NoneQueued
+            offTheAndroidMainThread(onAbandoned = { if (it is Accept.Connection) it.connection.closeQuietly() }) {
+                server.accept()?.let { Accept.Connection(it) } ?: Accept.NoneQueued
             }
         when (accepted) {
-            Accepted.NoneQueued ->
+            Accept.NoneQueued ->
                 when (bound.seat.awaitIncoming()) {
                     Readiness.Ready -> Unit
                     Readiness.Closed -> throw TransportException(ClosedFault.ClosedDuring(SocketOperation.Accept))
                 }
-            is Accepted.Connection -> Unit
+            is Accept.Connection -> Unit
         }
         return accepted
     }

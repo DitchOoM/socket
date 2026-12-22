@@ -10,19 +10,18 @@ import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.seconds
 
 /** An accept error that Node reports on a bound server is told to the observer, and the listener goes on listening. */
 class NodeAcceptErrorTests {
     @Test
     fun anAcceptErrorNodeReportsIsToldAndTheListenerGoesOn() =
-        runTestNoTimeSkipping {
-            if (!isNodeJs) return@runTestNoTimeSkipping
+        runTest {
+            if (!isNodeJs) return@runTest
             val told = Channel<Any>(Channel.UNLIMITED)
             val config = TcpConfig.server(TransportConfig.Default.leaked().observe(AllLayers.Warning, Observer { told.trySend(it) }))
             val listener = NodeTcpListener(config)
@@ -31,7 +30,8 @@ class NodeAcceptErrorTests {
                 val error: dynamic = js("new Error('accept ENOMEM')")
                 error.code = "ENOMEM"
                 listener.server!!.asDynamic().emit("error", error)
-                val fact = withTimeout(10.seconds) { told.receive() }
+                // The server's `error` listener ran inside `emit`: the fact is already told.
+                val fact = told.receive()
                 assertIs<AcceptFailed>(fact)
                 assertEquals(0, fact.remotePort)
                 assertTrue(listener.isListening(), "the listener stopped for an accept error")

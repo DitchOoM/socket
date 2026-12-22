@@ -8,6 +8,16 @@ import java.io.IOException
 import java.nio.channels.ClosedChannelException
 import kotlin.coroutines.cancellation.CancellationException
 
+/** What one accept found. */
+internal sealed interface Accept<out C> {
+    /** The listener woke with nothing queued. */
+    data object NoneQueued : Accept<Nothing>
+
+    class Connection<out C>(
+        val connection: C,
+    ) : Accept<C>
+}
+
 /**
  * What a listener does with each answer of its accept, apart from the socket it accepts on: a connection is delivered; an accept the
  * system refused for a shortage is told, waits [pause] (a suspension, so the loop thread is free for the other connections) and goes
@@ -23,10 +33,10 @@ internal class AcceptLoop(
     /** The listener is closed for a cancelled collector: its key dropped too, or the port stays open. */
     private val closeBound: suspend () -> Unit,
 ) {
-    /** Accepts while [isListening]; [accept] answers the next connection, or null when it woke with none queued. */
-    suspend fun <C : Any> run(
+    /** Accepts while [isListening]; [accept] answers what the next accept found. */
+    suspend fun <C> run(
         isListening: () -> Boolean,
-        accept: suspend () -> C?,
+        accept: suspend () -> Accept<C>,
         deliver: suspend (C) -> Unit,
     ) {
         while (isListening()) {
@@ -61,7 +71,10 @@ internal class AcceptLoop(
                     continue
                 }
             pause.recovered()
-            if (connection != null) deliver(connection)
+            when (connection) {
+                Accept.NoneQueued -> Unit
+                is Accept.Connection -> deliver(connection.connection)
+            }
         }
     }
 }
