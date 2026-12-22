@@ -1160,7 +1160,12 @@ allprojects {
         // timing, simulation, diagnostic and Lincheck tasks are given no `leakkit.dir`, so the listener stays idle and `leaked()`
         // stays the identity there. An allocation gate counts the bytes a thread allocates, and the kit's bookkeeping (a tracked
         // factory per config, a stack captured per buffer) allocates on that thread.
-        val dir = layout.buildDirectory.dir("jvm-logs/leakkit")
+        // A second jvmTest run of the same checkout (-PtestResultsLabel=<label>) reports into a folder of its own: the German locale step of CI
+        // wrote an empty report over the one that named a leak (run 51122150539).
+        val dir =
+            layout.buildDirectory.dir(
+                providers.gradleProperty("testResultsLabel").map { "jvm-logs/leakkit/$it" }.orElse("jvm-logs/leakkit"),
+            )
         val jvmTests = tasks.withType<Test>().matching { it.name == "jvmTest" }
         jvmTests.configureEach {
             useJUnitPlatform()
@@ -1202,8 +1207,10 @@ allprojects {
                         "leak kit (${project.path}): ${totals.joinToString("; ").ifEmpty { "no process finished" }}; merged report $merged",
                     )
                     if (bad.isNotEmpty()) {
+                        // A finding is its LEAK or HELD line and the stack under it.
+                        val findings = bad.count { it.startsWith("LEAK") || it.startsWith("HELD") }
                         throw GradleException(
-                            "${bad.size} LEAK or HELD finding(s) in ${project.path}:jvmTest (merged report: $merged):\n" +
+                            "$findings LEAK or HELD finding(s) in ${project.path}:jvmTest (merged report: $merged):\n" +
                                 bad.joinToString("\n") { "  $it" },
                         )
                     }
