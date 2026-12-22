@@ -130,7 +130,11 @@ internal class Analyzer(
         if (body != null && (token == "GET" || token == "HEAD")) error("a $token request has no body", fn)
         checkHoles(template, parameters, fn)
         val returns = returnOf(fn) ?: return null
-        if (token == "HEAD" && returns.codec !is Codec.Discard) error("a HEAD response has no content: return Outcome<Unit>, HttpResult<Unit> or HttpResultOr<Unit, E>", fn)
+        if (token == "HEAD" &&
+            returns.codec !is Codec.Discard
+        ) {
+            error("a HEAD response has no content: return Outcome<Unit>, HttpResult<Unit> or HttpResultOr<Unit, E>", fn)
+        }
         if (stream != null && token == "HEAD") error("a HEAD response has no content to stream", stream)
         if (stream != null && (returns.codec !is Codec.Discard || returns.shape !is ReturnShape.Plain)) {
             error(
@@ -328,11 +332,21 @@ internal class Analyzer(
         when (q) {
             "com.ditchoom.http.api.HttpResult" -> {
                 shape = ReturnShape.Result
-                value = declared.arguments.firstOrNull()?.type?.resolve() ?: return null
+                value = declared.arguments
+                    .firstOrNull()
+                    ?.type
+                    ?.resolve() ?: return null
             }
             "com.ditchoom.http.api.HttpResultOr" -> {
-                value = declared.arguments.firstOrNull()?.type?.resolve() ?: return null
-                val error = declared.arguments.getOrNull(1)?.type?.resolve() ?: return null
+                value = declared.arguments
+                    .firstOrNull()
+                    ?.type
+                    ?.resolve() ?: return null
+                val error =
+                    declared.arguments
+                        .getOrNull(1)
+                        ?.type
+                        ?.resolve() ?: return null
                 shape = ReturnShape.ResultOr(declaredCases(error, fn) ?: return null)
             }
             else -> {
@@ -365,7 +379,10 @@ internal class Analyzer(
     ): List<DeclaredCase>? {
         val declaration = type.declaration as? KSClassDeclaration
         if (declaration == null || Modifier.SEALED !in declaration.modifiers) {
-            error("${type.declaration.simpleName.asString()} is the error type of ${at.simpleName.asString()}: it must be a sealed type whose cases carry @StatusCode", at)
+            error(
+                "${type.declaration.simpleName.asString()} is the error type of ${at.simpleName.asString()}: it must be a sealed type whose cases carry @StatusCode",
+                at,
+            )
             return null
         }
         val cases = mutableListOf<DeclaredCase>()
@@ -380,7 +397,10 @@ internal class Analyzer(
             val name = case.simpleName.asString()
             when {
                 code == null -> {
-                    error("$name has no @StatusCode: every case of ${declaration.simpleName.asString()} stands for one status (error type of ${at.simpleName.asString()})", at)
+                    error(
+                        "$name has no @StatusCode: every case of ${declaration.simpleName.asString()} stands for one status (error type of ${at.simpleName.asString()})",
+                        at,
+                    )
                     ok = false
                 }
                 case.classKind != ClassKind.OBJECT -> {

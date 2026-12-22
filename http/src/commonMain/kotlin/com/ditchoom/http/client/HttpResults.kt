@@ -42,5 +42,11 @@ private fun byStatus(
     declared: ((Status) -> Any?)?,
 ): Any {
     val own = declared?.invoke(status)
-    return if (own != null) HttpResultOr.Refused(status, own) else HttpResult.of(status, retryAfter = hint) { error("an error status has no value") }
+    return if (own !=
+        null
+    ) {
+        HttpResultOr.Refused(status, own)
+    } else {
+        HttpResult.of(status, retryAfter = hint) { error("an error status has no value") }
+    }
 }

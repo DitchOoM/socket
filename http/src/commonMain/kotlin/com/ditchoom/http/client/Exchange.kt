@@ -280,7 +280,8 @@ public class Exchange internal constructor(
 
     /** Whether the last attempt's request went out, so that the server may have acted on it. Read before [take]. */
     @PublishedApi
-    internal fun requestLeft(): Boolean = placedAttempt && reception.outcome == Reception.O_ENDED || reception.outcome == Reception.O_ANSWERED
+    internal fun requestLeft(): Boolean =
+        placedAttempt && reception.outcome == Reception.O_ENDED || reception.outcome == Reception.O_ANSWERED
 
     /** The first attempt sent without waiting: false when there is nothing to wait for yet. */
     @PublishedApi
