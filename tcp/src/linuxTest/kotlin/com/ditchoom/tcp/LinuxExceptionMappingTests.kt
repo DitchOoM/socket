@@ -99,8 +99,18 @@ class LinuxExceptionMappingTests {
 
     @Test
     fun l10_etimedout_onReadOrSend_isPeerUnanswered() {
-        listOf("recv", "send", "read").forEach { op ->
+        listOf("recv", "send", "sendmsg", "shutdown").forEach { op ->
             assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(failureOf(ETIMEDOUT, op)).kind, op)
+        }
+    }
+
+    @Test
+    fun anOptionOrFlagThatTheSystemRefusesIsNotALostLink() {
+        listOf("setsockopt(TCP_NODELAY)", "setsockopt(SO_KEEPALIVE)", "fcntl(F_SETFL)").forEach { op ->
+            listOf(ETIMEDOUT, ENOPROTOOPT, ECONNABORTED).forEach { errno ->
+                val failure = failureOf(errno, op)
+                assertTrue(failure !is TransportFailure.Closed, "$op errno $errno answered $failure")
+            }
         }
     }
 
