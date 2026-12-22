@@ -113,5 +113,15 @@ seen=$?
 check "deaths by SIGPIPE and SIGABRT: signal and last output are printed and collected" "$seen"
 [ "$seen" -eq 0 ] || printf 'SIGPIPE run exited %s (141 expected), SIGABRT run %s (134 expected); collect said:\n%s\n' "$rc" "$rc2" "$out"
 
+# 11. a process the binary leaves behind holds its output pipe: the launcher ends without it
+mk leaver 'sleep 30 & echo "$!" >"$LEFTFILE"; echo said-before; exit 4'
+d="$tmp/e11"
+began=$SECONDS
+LEFTFILE="$tmp/left" bash "$script" "$d" leaver "$tmp/leaver" >/dev/null 2>&1; rc=$?
+took=$((SECONDS - began))
+kill -0 "$(cat "$tmp/left")" 2>/dev/null; alive=$?
+kill "$(cat "$tmp/left")" 2>/dev/null
+[ "$rc" -eq 4 ] && [ "$alive" -eq 0 ] && grep -q said-before "$d/output.log"; check "a process left behind does not hold the launcher (exit $rc, ${took}s)" $?
+
 echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]

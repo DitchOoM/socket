@@ -124,6 +124,12 @@ status=$?
 while kill -0 "$child" 2>/dev/null; do wait "$child"; status=$?; done # a forwarded signal interrupts the first wait
 kill "$sampler" 2>/dev/null
 wait "$sampler" 2>/dev/null
+# The copies end when the last writer does. A process the binary left behind still holds the pipe: it gets 2 seconds.
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  kill -0 "$tee_out" 2>/dev/null || kill -0 "$tee_err" 2>/dev/null || break
+  sleep 0.2
+done
+kill "$tee_out" "$tee_err" 2>/dev/null
 wait "$tee_out" "$tee_err" 2>/dev/null
 rm -f "$dir/.out" "$dir/.err"
 trap - TERM INT HUP
