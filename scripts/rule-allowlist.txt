@@ -562,6 +562,7 @@ tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/ReadTimeoutContractTests.kt|R
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/TlsConformanceTests.kt|RT|21|burn-down: convert to virtual time, no real I/O marker; waits via runTestNoTimeSkipping
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/TlsValidPathConformanceTests.kt|RT|17|burn-down: convert to virtual time, no real I/O marker; waits via runTestNoTimeSkipping
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/WriteTimeoutContractTests.kt|RT|11|real integration or CPU proof: contract run by every platform on real sockets; the virtual twin covers the bound exactly; keep the real one per platform
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/sansio/AcceptedPumpTests.kt|RT|3|real integration or CPU proof: real accepted sockets and the real pump thread are the subject; no clock stands in for them
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/sim/ImpairedStreamPipe.kt|RT|1|burn-down: convert to virtual time, already uses runTest/virtual clock somewhere in the file; waits left are withTimeout,delay
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/HandlerStart.js.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NetSocket.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
@@ -620,6 +621,7 @@ tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/UnsentLimitSocketTest.kt|R
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedMemoryTest.kt|RT|3|real integration or CPU proof: real sockets / OS / foreign peer markers: 11
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedMeter.kt|RT|2|burn-down: convert to virtual time, no real I/O marker; waits via sleep
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedPeer.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 7
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/sansio/BlockedPumpTest.kt|RT|3|real integration or CPU proof: a machine that blocks a real pump thread is the subject; the bounded await is for that thread to enter
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/CloseDrain.kt|N|1|(b) onEnded releases the descriptor after the drain loop, which keeps its own limit (remaining on the marks clock)
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/CloseDrain.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/HandshakeWitness.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
