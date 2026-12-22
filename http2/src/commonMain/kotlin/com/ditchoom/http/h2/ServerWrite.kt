@@ -49,7 +49,8 @@ internal fun H2Server.writeStreams(out: Outlet) {
             }
         }
         if (watch !== HttpWatch.Off) link.noteStall(slot)
-        if (slot.send == Send.Done && slot.answered == Owed.Yes) {
+        // A reset that found no room is still owed: the slot keeps its place until the next flush writes it.
+        if (slot.send == Send.Done && slot.answered == Owed.Yes && slot.reset == Owed.No) {
             finishResponse(slot)
         } else if (slot.send == Send.Content) {
             watchWindow(slot)

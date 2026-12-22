@@ -120,6 +120,9 @@ internal class ServedCore(
     // An end asked for (the owner's) reports what it cut itself; only a link that ended by itself reports from [serve].
     private val asked = AtomicBoolean(false)
 
+    // The asker of an end was cancelled while it waited: [serve]'s own end reports and finishes, as for a link that ended by itself.
+    private val gaveUp = AtomicBoolean(false)
+
     /** Puts this connection on [owner]: false when the owner began ending, which closed it at once. */
     fun takenOnto(owner: ConnectionScope): Boolean {
         val place = owner.admit(this) ?: return false
@@ -144,7 +147,7 @@ internal class ServedCore(
         over.store(Over.Yes(end))
         ended.complete(end)
         val cut = unfinished.load().size
-        if (!asked.load()) finish { UnfinishedWhy.PeerGone(if (end is End) end else End.Lost(LossKind.Other)) }.let { }
+        if (!asked.load() || gaveUp.load()) finish { UnfinishedWhy.PeerGone(if (end is End) end else End.Lost(LossKind.Other)) }.let { }
         return ServedConnection(end, cut)
     }
 
@@ -227,8 +230,16 @@ internal class ServedCore(
         asked.store(true)
         closing.store(true)
         session.laneWake.wake()
-        session.close(within, EndCode.None)
-        val end = ended.await()
+        val end =
+            try {
+                session.close(within, EndCode.None)
+                ended.await()
+            } catch (e: CancellationException) {
+                // Whoever waited gave up: the link's own end finishes the connection (exactly once), so it still leaves its owner.
+                gaveUp.store(true)
+                if (ended.isCompleted) finish { UnfinishedWhy.Immediate }.let { }
+                throw e
+            }
         return finish { gracefulWhy(end) }
     }
 

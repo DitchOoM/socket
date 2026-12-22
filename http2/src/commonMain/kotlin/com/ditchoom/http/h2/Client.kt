@@ -304,6 +304,7 @@ public class H2Client(
             // Nothing was sent for it: it ends here, and no frame names it.
             slot.send = Send.Done
             endExchange(slot, endCancelled)
+            dropContent(slot, endCancelled)
             release(slot)
             return
         }
@@ -324,7 +325,9 @@ public class H2Client(
         if (slot === NoSlot || slot.reset == Owed.Yes) return
         if (slot.send == Send.Head) {
             slot.send = Send.Done
-            endExchange(slot, End.WeReset(code))
+            val end = End.WeReset(code)
+            endExchange(slot, end)
+            dropContent(slot, end)
             release(slot)
             return
         }
@@ -444,6 +447,7 @@ public class H2Client(
         for (slot in slots) {
             if (slot.id > last) {
                 if (slot.receive != Receive.Done) endExchange(slot, refused)
+                dropContent(slot, refused)
                 release(slot)
                 cut++
             }
@@ -488,9 +492,11 @@ public class H2Client(
         code: H2Code,
     ) {
         watch.tell(Http2, Level.Warning) { link -> H2StreamReset(Where.Stream(link, slot.id.toLong()), H2Side.Peer, code) }
-        if (slot.receive != Receive.Done) endExchange(slot, End.PeerReset(code))
+        val end = End.PeerReset(code)
+        if (slot.receive != Receive.Done) endExchange(slot, end)
         link.notePeerClosed(slot.id, reset = true)
-        // A reset after a whole response (NO_ERROR: §8.1) only stops the request's content.
+        // A reset after a whole response (NO_ERROR: §8.1) only stops the request's content: its writer is told, whatever the code.
+        dropContent(slot, end)
         slot.send = Send.Done
         slot.receive = Receive.Done
         slot.reset = Owed.No
