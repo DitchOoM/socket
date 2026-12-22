@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class, kotlin.contracts.ExperimentalContracts::class)
+@file:OptIn(InternalIoApi::class)
 
 package com.ditchoom.file
 
@@ -8,8 +8,6 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import kotlin.contracts.InvocationKind
-import kotlin.contracts.contract
 import kotlin.time.Instant
 
 /**
@@ -161,60 +159,73 @@ class FileMetadata(
  * ```
  * val size = fs.read(path) { reader().read(atLeast = 4) { readInt() } }.orReturn { why -> return why }
  * ```
+ *
+ * [block] is inlined at the call but runs inside the scope's own coroutine step, so it may suspend and may `return@read`, and
+ * a plain `return` out of the calling function from inside it is not allowed (return the block's answer instead): the Kotlin
+ * compiler (2.5) mis-spills the open scope when an inline body suspends on a real thread switch, which every engine but the
+ * in-memory one does.
  */
 @ExperimentalIoApi
 suspend inline fun <R> FileSystem.read(
     path: FilePath,
-    block: ReadScope.() -> Outcome<R>,
-): Outcome<R> {
-    contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    val scope = engine.openRead(path).fold({ it }, { return Outcome.failed(it) })
-    val made =
-        try {
-            scope.block()
-        } catch (t: Throwable) {
-            closeRead(scope)
-            throw t
-        }
-    return closeReadAfter(scope, made)
-}
+    crossinline block: ReadScope.() -> Outcome<R>,
+): Outcome<R> = readScoped(path) { block() }
 
 /** Opens [path] to read and write, runs [block] with the open file as its receiver and closes it, however [block] ends. */
 @ExperimentalIoApi
 suspend inline fun <R> FileSystem.write(
     path: FilePath,
     create: Create = Create.IfMissing,
-    block: WriteScope.() -> Outcome<R>,
-): Outcome<R> {
-    contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    val scope = engine.openWrite(path, create).fold({ it }, { return Outcome.failed(it) })
-    val made =
-        try {
-            scope.block()
-        } catch (t: Throwable) {
-            closeWrite(scope)
-            throw t
-        }
-    return closeWriteAfter(scope, made)
-}
+    crossinline block: WriteScope.() -> Outcome<R>,
+): Outcome<R> = writeScoped(path, create) { block() }
 
 /** Opens [path] to append, runs [block] with the open file as its receiver and closes it, however [block] ends. */
 @ExperimentalIoApi
 suspend inline fun <R> FileSystem.append(
     path: FilePath,
     create: Create = Create.IfMissing,
-    block: AppendScope.() -> Outcome<R>,
+    crossinline block: AppendScope.() -> Outcome<R>,
+): Outcome<R> = appendScoped(path, create) { block() }
+
+@PublishedApi
+internal suspend fun <R> FileSystem.readScoped(
+    path: FilePath,
+    block: suspend ReadScope.() -> Outcome<R>,
 ): Outcome<R> {
-    contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
+    val scope = engine.openRead(path).fold({ it }, { return Outcome.failed(it) })
+    try {
+        return scope.block()
+    } finally {
+        withContext(NonCancellable) { scope.close() }
+    }
+}
+
+@PublishedApi
+internal suspend fun <R> FileSystem.writeScoped(
+    path: FilePath,
+    create: Create,
+    block: suspend WriteScope.() -> Outcome<R>,
+): Outcome<R> {
+    val scope = engine.openWrite(path, create).fold({ it }, { return Outcome.failed(it) })
+    try {
+        return scope.block()
+    } finally {
+        withContext(NonCancellable) { scope.close() }
+    }
+}
+
+@PublishedApi
+internal suspend fun <R> FileSystem.appendScoped(
+    path: FilePath,
+    create: Create,
+    block: suspend AppendScope.() -> Outcome<R>,
+): Outcome<R> {
     val scope = engine.openAppend(path, create).fold({ it }, { return Outcome.failed(it) })
-    val made =
-        try {
-            scope.block()
-        } catch (t: Throwable) {
-            closeAppend(scope)
-            throw t
-        }
-    return closeAppendAfter(scope, made)
+    try {
+        return scope.block()
+    } finally {
+        withContext(NonCancellable) { scope.close() }
+    }
 }
 
 /**
@@ -222,15 +233,21 @@ suspend inline fun <R> FileSystem.append(
  * only when it answers ok is that file made [durability] durable and renamed over [path], so a reader sees the old file or the
  * new one, never half of either. When [block] fails or throws, [path] is untouched and the new file is removed. One replace
  * of a path at a time: a second meets [FileFailure.AlreadyExists] on the new file's name. An engine that can also makes the
- * directory entry durable; this one does not.
+ * directory entry durable; this one does not. [block] runs as [write]'s does.
  */
 @ExperimentalIoApi
 suspend inline fun <R> FileSystem.replace(
     path: FilePath,
     durability: Durability,
-    block: WriteScope.() -> Outcome<R>,
+    crossinline block: WriteScope.() -> Outcome<R>,
+): Outcome<R> = replaceScoped(path, durability) { block() }
+
+@PublishedApi
+internal suspend fun <R> FileSystem.replaceScoped(
+    path: FilePath,
+    durability: Durability,
+    block: suspend WriteScope.() -> Outcome<R>,
 ): Outcome<R> {
-    contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val parent = path.parent
     val beside =
         (if (parent == null) FilePath.of("${path.name}$REPLACING_SUFFIX") else parent.resolve("${path.name}$REPLACING_SUFFIX"))
@@ -254,41 +271,3 @@ suspend inline fun <R> FileSystem.replace(
 /** The suffix of the file a [replace] writes beside its target. */
 @PublishedApi
 internal const val REPLACING_SUFFIX: String = ".replacing"
-
-// The inline blocks above hand the open scope and the block's answer to these, so that no suspension inside an inline body has
-// both alive: the Kotlin compiler (2.5) confuses the two spill slots of a generic value class answer and an open scope.
-@PublishedApi
-internal suspend fun closeRead(scope: ReadScope) = withContext(NonCancellable) { scope.close() }
-
-@PublishedApi
-internal suspend fun closeWrite(scope: WriteScope) = withContext(NonCancellable) { scope.close() }
-
-@PublishedApi
-internal suspend fun closeAppend(scope: AppendScope) = withContext(NonCancellable) { scope.close() }
-
-@PublishedApi
-internal suspend fun <R> closeReadAfter(
-    scope: ReadScope,
-    made: Outcome<R>,
-): Outcome<R> {
-    closeRead(scope)
-    return made
-}
-
-@PublishedApi
-internal suspend fun <R> closeWriteAfter(
-    scope: WriteScope,
-    made: Outcome<R>,
-): Outcome<R> {
-    closeWrite(scope)
-    return made
-}
-
-@PublishedApi
-internal suspend fun <R> closeAppendAfter(
-    scope: AppendScope,
-    made: Outcome<R>,
-): Outcome<R> {
-    closeAppend(scope)
-    return made
-}
