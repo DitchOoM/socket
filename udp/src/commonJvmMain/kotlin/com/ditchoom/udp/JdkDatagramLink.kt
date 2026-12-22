@@ -336,8 +336,8 @@ internal class JdkDatagramLink(
      * The old socket goes first, because the new one binds the same port; when no new one can be opened the link is closed. It is a party in
      * the link like a receive: a [close] from another thread that comes meanwhile closes the new channel too.
      */
-    fun reopen(): DatagramRefusal? {
-        if (handoff.enter() === LastOutHandoff.Admission.Refused) return DatagramRefusal.LinkRefusal.Closed
+    fun reopen(): Reopened {
+        if (handoff.enter() === LastOutHandoff.Admission.Refused) return Reopened.LinkClosed
         try {
             return reopenAdmitted()
         } finally {
@@ -345,7 +345,7 @@ internal class JdkDatagramLink(
         }
     }
 
-    private fun reopenAdmitted(): DatagramRefusal? {
+    private fun reopenAdmitted(): Reopened {
         seat.socketLeaves()
         val fresh =
             try {
@@ -353,20 +353,20 @@ internal class JdkDatagramLink(
             } catch (e: IOException) {
                 closed = true
                 closeHandoff()
-                return refusalOf(e, 0)
+                return Reopened.Refused(refusalOf(e, 0).forOpen())
             }
         channel = fresh
         if (closed) {
             // The close closed the channel it found, which may have been the old one.
             fresh.close()
-            return DatagramRefusal.LinkRefusal.Closed
+            return Reopened.LinkClosed
         }
         multicast.moveTo(fresh)
         limit.reopened()
         pathEpoch = pathEpoch.next()
         sendWait = SendWait.Open
         seat.socketCame()
-        return null
+        return Reopened.SameEndpoint
     }
 
     val isClosed: Boolean get() = closed

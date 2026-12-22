@@ -270,12 +270,7 @@ internal class JdkLinkPaths(
 
     override fun promote() = Unit
 
-    override fun reopen(): Reopened =
-        when (val refusal = link.reopen()) {
-            null -> Reopened.SameEndpoint
-            DatagramRefusal.LinkRefusal.Closed -> Reopened.LinkClosed
-            else -> Reopened.Refused(refusal.forOpen())
-        }
+    override fun reopen(): Reopened = link.reopen()
 
     override fun closeSecond() = Unit
 }
