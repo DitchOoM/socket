@@ -11,7 +11,6 @@ package com.ditchoom.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
@@ -107,7 +106,7 @@ internal class EpollLinkEdgeTests {
         val before = openDescriptors()
         val a = LinkRig(openOn(engine, specOf(loopback4())))
         a.link.close()
-        assertEquals(Reopened.Refused(DatagramRefusal.LinkRefusal.Closed).refusal, assertIs<Reopened.Refused>(a.opened.paths.reopen()).refusal)
+        assertEquals(Reopened.LinkClosed, a.opened.paths.reopen())
         a.close()
         assertEquals(before, openDescriptors())
     }

@@ -409,6 +409,17 @@ internal abstract class SocketLinkContract {
         }
 
     @Test
+    fun aLinkClosedBeforeItsReopenSaysItIsClosedAndOpensNothing() =
+        tidy {
+            // No loop waits on it: the JDK keeps a closed channel's port while a selector still holds the channel.
+            val opened = openOn(engine, spec())
+            opened.link.close()
+            assertSame(Reopened.LinkClosed, opened.paths.reopen())
+            // Its port is free: nothing was opened on it again.
+            rig(opened.local)
+        }
+
+    @Test
     fun anAddressInUseAUnpinnedNetworkAndASiblingPortAreEachRefusedByName() =
         tidy {
             val held = rig()
