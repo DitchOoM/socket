@@ -428,6 +428,7 @@ runs:
 
     - name: Save apt cache (.debs + package index) (writer only)
       if: inputs.save == 'true' && steps.restore.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/')
+      continue-on-error: true # a save never decides the job
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ steps.key.outputs.staging }}
