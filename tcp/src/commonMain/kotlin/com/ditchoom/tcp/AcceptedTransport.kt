@@ -11,6 +11,7 @@ import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Watch
+import com.ditchoom.tcp.sansio.onOnePumpThread
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlin.concurrent.atomics.AtomicInt
@@ -50,7 +51,7 @@ private class AcceptedTransport(
 
     override suspend fun run(session: Driven): Failure {
         if (!runs.compareAndSet(0, 1)) return AcceptedOnce
-        return drive(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize)
+        return onOnePumpThread { drive(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize) }
     }
 
     override fun watch(): Watch = config.watch
