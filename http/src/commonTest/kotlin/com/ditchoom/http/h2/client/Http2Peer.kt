@@ -19,14 +19,6 @@ import kotlinx.coroutines.test.runCurrent
 internal const val END_STREAM = 0x1
 
 /**
- * An owner whose ending work runs on the test's scheduler. The default config ends an owner on a real dispatcher thread, and that
- * thread would wake the connection's machine on the virtual link while the test drives it (the link refuses a second thread).
- */
-@OptIn(InternalIoApi::class)
-internal fun TestScope.ownerOnTheTest(): ConnectionScope =
-    ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(StandardTestDispatcher(testScheduler)))
-
-/**
  * Ends the test's connection as a real server does: the owner's graceful shutdown sends GOAWAY and waits for the server to close its
  * direction, so the scripted server closes it once it has read the GOAWAY. Without that the shutdown waits its whole 10 s limit.
  */
