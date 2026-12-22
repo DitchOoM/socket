@@ -204,8 +204,8 @@ jobs:
     # environment's value wins, and its required-reviewer rule applies to the publish job).
     secrets: inherit
 
-  # The GHCR test-harness images (ghcr.io/<owner>/socket-test-harness-*:latest) are NOT published from this branch:
-  # a patch of the Android libraries must not move the `latest` tag of anything.
+  # The GHCR test-harness images (the socket-test-harness-* packages on GHCR) are NOT published from this branch:
+  # a patch of the Android libraries must not move the newest tag of anything.
 
   finalize:
     name: Finalize Release
