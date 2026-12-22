@@ -110,6 +110,7 @@ final enum class com.ditchoom.io.loop/WakeCause : kotlin/Enum<com.ditchoom.io.lo
 }
 
 final enum class com.ditchoom.io.loop/WriteInterest : kotlin/Enum<com.ditchoom.io.loop/WriteInterest> { // com.ditchoom.io.loop/WriteInterest|null[0]
+    enum entry Alone // com.ditchoom.io.loop/WriteInterest.Alone|null[0]
     enum entry None // com.ditchoom.io.loop/WriteInterest.None|null[0]
     enum entry Wanted // com.ditchoom.io.loop/WriteInterest.Wanted|null[0]
 

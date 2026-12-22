@@ -1081,11 +1081,13 @@ jobs:
           # `slug` names this leg's artifacts: `name` is a check name and may hold characters an
           # artifact name cannot (the `/` of `JDK 21 / JNI`).
           - name: "FFM"
+            part: "tests"
             slug: "FFM"
             args: ""
             jfr: "true"
             test-launcher-jdk: ""
           - name: "JDK 21 / JNI"
+            part: "tests"
             slug: "JDK21-JNI"
             args: "-PquicheJvmBackend=jni -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"
             jfr: "true"
@@ -1093,7 +1095,28 @@ jobs:
           # No leak kit on this leg (it is on by default in CI, build.gradle.kts `leakKitOn`): the one QUIC lane of this OS that runs
           # the memory path an app gets, with the idle read bank in use.
           - name: "JDK 21 / FFM"
+            part: "tests"
             slug: "JDK21-FFM"
+            args: "-PleakKit=false -PquicheJvmBackend=ffm -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"
+            jfr: "true"
+            test-launcher-jdk: "21"
+          # The same three legs' other test tasks, in jobs of their own: behind jvmTest in one call they reached the step's 34 minutes, and what
+          # had not run by then left no result (FFM and JDK 21 / JNI, run 51117188623).
+          - name: "FFM / gates"
+            part: "gates"
+            slug: "FFM-gates"
+            args: ""
+            jfr: "true"
+            test-launcher-jdk: ""
+          - name: "JDK 21 / JNI / gates"
+            part: "gates"
+            slug: "JDK21-JNI-gates"
+            args: "-PquicheJvmBackend=jni -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"
+            jfr: "true"
+            test-launcher-jdk: "21"
+          - name: "JDK 21 / FFM / gates"
+            part: "gates"
+            slug: "JDK21-FFM-gates"
             args: "-PleakKit=false -PquicheJvmBackend=ffm -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"
             jfr: "true"
             test-launcher-jdk: "21"
@@ -1237,9 +1260,14 @@ jobs:
           # This lane builds its own natives, so nothing in SkipReason can legitimately fire here —
           # and its first inventory confirmed zero. A skip now means the artifact plumbing broke.
           SOCKET_REQUIRE_ALL_TESTS: "1"
+          # jvmTest is finalized by the five tasks of the gates job, so the tests job leaves them out by name; every one of them is named there.
+          TASKS: >-
+            ${{ matrix.backend.part == 'tests'
+            && ':quic-quiche:jvmTest :quic-quiche:handshakeSweepTest -x :quic-quiche:coreAllocationTest -x :quic-quiche:jvmAllocationC1Test -x :quic-quiche:timingSensitiveTest -x :quic-quiche:jvmSimTest -x :quic-quiche:jvmDiagTest'
+            || ':quic-quiche:coreAllocationTest :quic-quiche:jvmAllocationC1Test :quic-quiche:jvmSimTest :quic-quiche:jvmDiagTest :quic-quiche:timingSensitiveTest' }}
         run: |
           set -o pipefail
-          .github/scripts/gradle-retry.sh :quic-quiche:jvmTest :quic-quiche:handshakeSweepTest ${{ matrix.backend.args }} -PappleTargets=false --continue \
+          .github/scripts/gradle-retry.sh $TASKS ${{ matrix.backend.args }} -PappleTargets=false --continue \
             ${{ matrix.backend.jfr == 'true' && '-PjfrEvidence' || '-PoomEvidence' }} \
             --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 |
             python3 -I .github/scripts/gradle-test-progress.py stamp "$RUNNER_TEMP/gradle-test-step.log"
@@ -1556,14 +1584,13 @@ jobs:
   # NON-GATING: the two measurement tests (DecodeRateMeasureTests, LoopTurnBudgetMeasureTests) print tables and assert
   # nothing, and every test lane leaves them out (quic-quiche/build.gradle.kts, measureTestClasses). Here they run on
   # the optimized macosArm64 test binary (a debug K/N binary is about 100 times slower, so its numbers are not the
-  # policy's source) and what they print is uploaded. continue-on-error: it never blocks the run.
+  # policy's source) and what they print is uploaded. The tables never block the run; the allocation gates do.
   measure-macos-arm64:
-    name: "Measurement tables (macOS ARM64, non-gating)"
+    name: "Allocation gates and measurement tables (macOS ARM64)"
     if: ${{ !inputs.natives-only && inputs.mode != 'quick' }}
     runs-on: macos-26
     # Plus 20 for the wait for `natives`.
     timeout-minutes: 50
-    continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1581,6 +1608,9 @@ jobs:
       # above says why: the Kotlin/Native compiler runs in the daemon and LLVM needs native memory beside the heap). The same here, for
       # both steps: one release link at a time is also all this job needs, the binary of the module it measures.
       - name: Measurement tests on the optimized macosArm64 test binary
+        # The tables gate nothing: this step is soft. The allocation gates after it are not, and neither is the job (it was, as a whole, so a Mac
+        # gate that failed turned nothing red).
+        continue-on-error: true
         run: |
           set -o pipefail
           mkdir -p build/measure
@@ -1615,7 +1645,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: ./.github/actions/test-summary
         with:
-          title: "Measurement tables (macOS ARM64, non-gating)"
+          title: "Allocation gates and measurement tables (macOS ARM64)"
           artifact: measure-tables-macos-arm64
           status: ${{ job.status }}
           skip-inventory: "false"

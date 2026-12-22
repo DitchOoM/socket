@@ -51,11 +51,9 @@ import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -388,17 +386,22 @@ class Http2ServerTunnelTests {
                     if (cut == Cut.OwnerInsideTheBlock || cut == Cut.ClientInsideTheBlock) readText().let { }
                 }
             }
-        val stream = rig.stream()
-        assertEquals("one", stream.readExactly(3))
-        // Our end arrived: the server's handler is in its goodbye now, and the client does not answer it.
-        if (cut == Cut.OwnerDuringGoodbye || cut == Cut.ClientDuringGoodbye) assertEquals("", stream.readText())
-        when (cut) {
-            Cut.OwnerDuringGoodbye, Cut.OwnerInsideTheBlock -> rig.owner.shutdown(Shutdown.Immediate).let { }
-            // The server lives on: only the connection of this client is gone.
-            Cut.ClientDuringGoodbye, Cut.ClientInsideTheBlock -> rig.scope.coroutineContext[Job]!!.cancelAndJoin()
+        // However the test ends, the server and its connections end with it: a red test must not keep a Node process alive.
+        try {
+            val stream = rig.stream()
+            assertEquals("one", stream.readExactly(3))
+            // Our end arrived: the server's handler is in its goodbye now, and the client does not answer it.
+            if (cut == Cut.OwnerDuringGoodbye || cut == Cut.ClientDuringGoodbye) assertEquals("", stream.readText())
+            when (cut) {
+                Cut.OwnerDuringGoodbye, Cut.OwnerInsideTheBlock -> rig.owner.shutdown(Shutdown.Immediate).let { }
+                // The server lives on: only the connection of this client is gone. (Cancelling the opener's scope is not that: the connection
+                // is its owner's, stays open, and the server would hold it, and what it keeps per connection, until its own PING gives it up.)
+                Cut.ClientDuringGoodbye, Cut.ClientInsideTheBlock -> rig.opener.close()
+            }
+            assertEquals(0L, memory.awaitOut(0L), "$kind $cut")
+        } finally {
+            rig.finish()
         }
-        assertEquals(0L, memory.awaitOut(0L), "$kind $cut")
-        rig.finish()
     }
 
     @Test

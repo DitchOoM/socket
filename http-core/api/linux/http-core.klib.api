@@ -1545,6 +1545,20 @@ sealed interface com.ditchoom.http/RetryHint { // com.ditchoom.http/RetryHint|nu
     }
 }
 
+sealed interface com.ditchoom.http/SilentWait { // com.ditchoom.http/SilentWait|null[0]
+    final object Content : com.ditchoom.http/SilentWait { // com.ditchoom.http/SilentWait.Content|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/SilentWait.Content.toString|toString(){}[0]
+    }
+
+    final object Head : com.ditchoom.http/SilentWait { // com.ditchoom.http/SilentWait.Head|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/SilentWait.Head.toString|toString(){}[0]
+    }
+
+    final object Upload : com.ditchoom.http/SilentWait { // com.ditchoom.http/SilentWait.Upload|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/SilentWait.Upload.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.http/Trailers { // com.ditchoom.http/Trailers|null[0]
     final class Received : com.ditchoom.http/Trailers { // com.ditchoom.http/Trailers.Received|null[0]
         constructor <init>(com.ditchoom.sansio/Fields) // com.ditchoom.http/Trailers.Received.<init>|<init>(com.ditchoom.sansio.Fields){}[0]
@@ -2144,6 +2158,17 @@ final class com.ditchoom.http/SecretFields { // com.ditchoom.http/SecretFields|n
         final val Default // com.ditchoom.http/SecretFields.Companion.Default|{}Default[0]
             final fun <get-Default>(): com.ditchoom.http/SecretFields // com.ditchoom.http/SecretFields.Companion.Default.<get-Default>|<get-Default>(){}[0]
     }
+}
+
+final class com.ditchoom.http/Silent : com.ditchoom.http/HttpUnavailable { // com.ditchoom.http/Silent|null[0]
+    constructor <init>(com.ditchoom.http/SilentWait, kotlin.time/Duration) // com.ditchoom.http/Silent.<init>|<init>(com.ditchoom.http.SilentWait;kotlin.time.Duration){}[0]
+
+    final val limit // com.ditchoom.http/Silent.limit|{}limit[0]
+        final fun <get-limit>(): kotlin.time/Duration // com.ditchoom.http/Silent.limit.<get-limit>|<get-limit>(){}[0]
+    final val wait // com.ditchoom.http/Silent.wait|{}wait[0]
+        final fun <get-wait>(): com.ditchoom.http/SilentWait // com.ditchoom.http/Silent.wait.<get-wait>|<get-wait>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http/Silent.toString|toString(){}[0]
 }
 
 final class com.ditchoom.http/StatusNotAllowedHere : com.ditchoom.http/HttpRejected { // com.ditchoom.http/StatusNotAllowedHere|null[0]

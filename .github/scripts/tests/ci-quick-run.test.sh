@@ -48,8 +48,8 @@ for line in open(root + "/.github/ci-quick-skips.txt"):
         import json
         fl = json.loads(full.group(1)) if full else []
         ql = json.loads(quick.group(1)) if quick else []
-        if len(fl) != 3 or len(ql) != 1 or ql[0] not in fl:
-            bad.append(f"{f}/{job}: full run must hold 3 legs and quick 1 of them (full {len(fl)}, quick {len(ql)})")
+        if len(fl) != 4 or len(ql) != 2 or any(x not in fl for x in ql):
+            bad.append(f"{f}/{job}: full run must hold 4 legs and quick 2 of them (full {len(fl)}, quick {len(ql)})")
     else:
         if not re.search(r"inputs\.mode == 'quick' && '" + re.escape(lane) + r"' \|\| 'none'", b):
             bad.append(f"{f}/{job}: leg '{lane}' is not excluded only by the quick mode")

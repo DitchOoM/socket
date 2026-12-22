@@ -119,8 +119,13 @@ class PieceInbox(
         if (!gate.compareAndSet(Gate.Idle, Gate.Taking)) return PieceQueue.NONE
         val handle = queue.pop()
         gate.store(Gate.Idle)
+        if (handle != PieceQueue.NONE && queue.isEmptyNow()) emptied()
         return handle
     }
+
+    /** Runs when the reader took the last piece waiting: whoever watches the peer's silence starts its clock then, not before. Set once, before the first piece. */
+    @kotlin.concurrent.Volatile
+    var emptied: () -> Unit = {}
 
     /** Waits until the peer's direction is over, or [bound] has passed: whether it is over. */
     suspend fun awaitOver(bound: Duration): Boolean {
@@ -144,6 +149,9 @@ class PieceInbox(
         }
         drain()
     }
+
+    /** Whether pieces arrived that the reader has not taken yet. */
+    fun holdsPieces(): Boolean = !queue.isEmptyNow()
 
     /** Whether a look would find something new: a piece, the peer's end, or that the reader left. */
     internal fun hasNews(): Boolean = !queue.isEmptyNow() || peer.load() is Peer.Over || gone()

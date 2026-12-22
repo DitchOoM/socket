@@ -89,7 +89,13 @@ private class ChannelPoller(
     ) {
         val key = keys[token] ?: return
         // A channel closed under the loop has a key that takes no interest any more; its link says so when it is next used.
-        if (key.isValid()) key.interest = if (write == WriteInterest.Wanted) Ops.READ or Ops.WRITE else Ops.READ
+        if (!key.isValid()) return
+        key.interest =
+            when (write) {
+                WriteInterest.None -> Ops.READ
+                WriteInterest.Wanted -> Ops.READ or Ops.WRITE
+                WriteInterest.Alone -> Ops.WRITE
+            }
     }
 
     override fun await(
@@ -122,8 +128,8 @@ private class BoundPollerCalls(
         poller: Long,
         fd: Int,
         token: Int,
-        writable: Int,
-    ): Int = calls.pollerModify(poller, fd, token, writable)
+        watch: Int,
+    ): Int = calls.pollerModify(poller, fd, token, watch)
 
     override fun remove(
         poller: Long,

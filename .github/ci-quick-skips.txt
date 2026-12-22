@@ -11,7 +11,7 @@ build-linux.yaml|fuzz-native|*|Fuzz native ASAN: full run only
 build-linux.yaml|fuzz-boringssl-asan|*|Fuzz BoringSSL-C ASAN proof: full run only
 build-linux.yaml|malloc-check|*|QUIC malloc-check: full run only
 build-linux.yaml|measure-tests|*|Measurement tables (Linux, non-gating): full run only
-build-apple.yaml|measure-macos-arm64|*|Measurement tables (macOS, non-gating): full run only
+build-apple.yaml|measure-macos-arm64|*|macosArm64 allocation gates and measurement tables: full run only
 build-apple.yaml|jvm-tests|*|macOS QUIC JVM legs (FFM, JDK 21 / JNI, JDK 21 / FFM): they test our native UDP library on a Mac, full run only
 build-apple.yaml|kn-tests|tvOS simulator|same common tests as iOS: full run, all tests
 build-apple.yaml|kn-tests|watchOS simulator|same common tests as iOS: full run, all tests

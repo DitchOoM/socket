@@ -115,6 +115,14 @@ internal class LentContent(
 
     // ── the block ────────────────────────────────────────────────────────────────────────────────────────────────
 
+    /** Whether pieces came that the block has not read: a server held back by them is not silent. */
+    fun holdsUnread(): Boolean = inbox.holdsPieces()
+
+    /** [then] runs each time the block has read everything that came. */
+    fun whenRead(then: () -> Unit) {
+        inbox.emptied = then
+    }
+
     /** Whether the content is over, read or not. */
     val isOver: Boolean get() = inbox.peer() is PieceInbox.Peer.Over
 

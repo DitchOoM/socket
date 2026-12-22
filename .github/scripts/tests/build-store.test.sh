@@ -89,7 +89,7 @@ for f in ("build-linux.yaml", "build-apple.yaml", "review.yaml"):
         c = re.search(r"steps\.(\w+)\.outcome == 'success'", s)
         if not c or f"id: {c[1]}\n" not in t:
             bad.append(f"{f}: {lane} is saved without its compile step's success")
-        if "shard.slug" in lane: saved |= {"linux-checks-jvm", "linux-checks-js", "linux-checks-android"}
+        if "shard.slug" in lane: saved |= {"linux-checks-jvm", "linux-checks-jvm-http", "linux-checks-js", "linux-checks-android"}
         elif "slug" in lane: saved |= {"linux-slow-http3", "linux-slow-http-tunnel"}
         elif "storeLane" in lane: saved |= set(re.findall(r'storeLane: "([^"]+)"', t))
         else: saved.add(lane)

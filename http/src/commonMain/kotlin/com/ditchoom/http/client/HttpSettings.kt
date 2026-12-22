@@ -221,6 +221,10 @@ public class HttpSettings private constructor(
     public val resend: Resend,
     /** Each HTTP/2 connection's own settings (windows, concurrent streams, what it advertises). */
     public val h2: H2Settings,
+    /** How long a call may see no progress before the client ends it ([Silence.Default]: 10 s); a single request may say otherwise. */
+    public val silence: Silence,
+    /** How long connecting may take ([ConnectLimit.Default]: 10 s unless the app's `TransportConfig` set its own); see [ConnectLimit]. */
+    public val connect: ConnectLimit,
     internal val choices: Choices,
 ) {
     internal val replay: ReplayKept get() = choices.replay
@@ -241,15 +245,38 @@ public class HttpSettings private constructor(
         versions: Versions = this.versions,
         resend: Resend = this.resend,
         h2: H2Settings = this.h2,
+        silence: Silence = this.silence,
+        connect: ConnectLimit = this.connect,
         choices: Choices = this.choices,
     ): HttpSettings =
-        HttpSettings(pool, h1, maxContentBytes, heldBytes, userAgent, dispatcher, evidence, redirects, versions, resend, h2, choices)
+        HttpSettings(
+            pool,
+            h1,
+            maxContentBytes,
+            heldBytes,
+            userAgent,
+            dispatcher,
+            evidence,
+            redirects,
+            versions,
+            resend,
+            h2,
+            silence,
+            connect,
+            choices,
+        )
 
     public fun withPool(limits: PoolLimits): HttpSettings = with(pool = limits)
 
     public fun withH1(settings: H1Settings): HttpSettings = with(h1 = settings)
 
     public fun withH2(settings: H2Settings): HttpSettings = with(h2 = settings)
+
+    /** These settings ending a call that sees [silence] without progress ([Silence.Off]: never); a single request may say otherwise. */
+    public fun withSilence(silence: Silence): HttpSettings = with(silence = silence)
+
+    /** These settings connecting within [connect] ([ConnectLimit.Default]: 10 s unless the owner's `TransportConfig` set its connect timeout). */
+    public fun withConnect(connect: ConnectLimit): HttpSettings = with(connect = connect)
 
     public fun withEvidence(limits: EvidenceLimits): HttpSettings = with(evidence = limits)
 
@@ -359,6 +386,8 @@ public class HttpSettings private constructor(
                 Versions.Auto,
                 Resend.SafeMethods,
                 H2Settings.Default,
+                Silence.Default,
+                ConnectLimit.Default,
                 Choices.Default,
             )
     }

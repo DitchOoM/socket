@@ -22,8 +22,8 @@ internal class FfmQnetCalls private constructor(
         poller: Long,
         fd: Int,
         token: Int,
-        writable: Int,
-    ): Int = FfmQnet.hPollerModify.invokeExact(poller, fd, token, writable) as Int
+        watch: Int,
+    ): Int = FfmQnet.hPollerModify.invokeExact(poller, fd, token, watch) as Int
 
     override fun pollerRemove(
         poller: Long,

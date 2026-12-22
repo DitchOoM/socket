@@ -28,7 +28,7 @@ internal interface QnetPollerCalls {
         poller: Long,
         fd: Int,
         token: Int,
-        writable: Int,
+        watch: Int,
     ): Int
 
     fun remove(
@@ -93,7 +93,13 @@ internal class QnetPoller(
         write: WriteInterest,
     ) {
         if (token >= descriptors.size || descriptors[token] == UNWATCHED) return
-        accepted(calls.modify(poller, descriptors[token], token, if (write == WriteInterest.Wanted) 1 else 0))
+        val watch =
+            when (write) {
+                WriteInterest.None -> Qn.WATCH_READ
+                WriteInterest.Wanted -> Qn.WATCH_BOTH
+                WriteInterest.Alone -> Qn.WATCH_WRITE
+            }
+        accepted(calls.modify(poller, descriptors[token], token, watch))
     }
 
     override fun await(
