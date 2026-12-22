@@ -37,6 +37,11 @@ on:
         required: false
         default: false
         type: boolean
+      carry:
+        description: "Space-separated job keys this run does not run because an earlier run's green result is carried (alpha.yaml reuse_from; keys in .github/ci-reuse.json). Empty = run everything. Only the iteration path sets it; review.yaml and the candidate never do."
+        required: false
+        default: ""
+        type: string
       gradle-args:
         description: "Extra Gradle arguments (e.g., -PincrementMinor=true)"
         required: false
@@ -862,7 +867,7 @@ jobs:
   # consumers on 21 run both backends' code there. They carry no recorder, as on Linux.
   jvm-tests:
     name: "JVM quiche (${{ matrix.backend.name }})"
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' apple/jvm-tests ') }}
     runs-on: macos-26
     # 110: the sum of the separately limited parts (the natives wait 20, setup 5, compile 20, the quic tests 34, the root
     # tests 20) plus 10 for the capture and upload steps that follow them; a job limit at or below that sum would fire

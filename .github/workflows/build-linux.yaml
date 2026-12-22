@@ -54,6 +54,11 @@ on:
         required: false
         default: false
         type: boolean
+      carry:
+        description: "Space-separated job keys this run does not run because an earlier run's green result is carried (alpha.yaml reuse_from; keys in .github/ci-reuse.json). Empty = run everything. Only the iteration path sets it; review.yaml and the candidate never do."
+        required: false
+        default: ""
+        type: string
       gradle-args:
         description: "Extra Gradle arguments (e.g., -PincrementMinor=true)"
         required: false
@@ -1765,7 +1770,7 @@ jobs:
   quiche-jvm:
     name: "QUIC quiche JVM (${{ matrix.leg.name }})"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/quiche-jvm ') }}
     runs-on: ubuntu-24.04
     # The steps before the tests have lids of 5 and 12 minutes, 10 more for the rest of the setup, the test step's lid is 28
     # and 10 are left after it for the evidence and the uploads: a job timeout that arrives first keeps no log and runs no
@@ -2337,7 +2342,7 @@ jobs:
   lincheck-quiche:
     name: "Lincheck quiche (${{ matrix.shard.name }})"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/lincheck-quiche ') }}
     runs-on: ubuntu-24.04
     # 20 for the setup and compile before the test step (no lids of their own), its lid 45, 10 for the evidence and uploads.
     timeout-minutes: 75
@@ -3490,7 +3495,7 @@ jobs:
   malloc-check:
     name: "QUIC malloc-check (Linux x64)"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/malloc-check ') }}
     runs-on: ubuntu-24.04
     # 40, not 20: the step lid below is now 24 (QUIC_TEST_TIME_SCALE=3 — see its note). A job
     # timeout at or below the step lid fires first and takes the core-dump post-mortem steps with
@@ -3833,7 +3838,7 @@ jobs:
   fuzz-native:
     name: "Fuzz native ASAN (${{ matrix.lane }})"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/fuzz-native ') }}
     runs-on: ubuntu-24.04
     # The build before the fuzz step is cached; its lid is 12, 10 for the uploads, 8 for the setup: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 30
@@ -3913,7 +3918,7 @@ jobs:
   fuzz-boringssl-asan:
     name: "Fuzz BoringSSL-C ASAN proof (Linux x64)"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/fuzz-boringssl-asan ') }}
     runs-on: ubuntu-24.04
     # 5 for the setup, the step's lid is 15, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 30
