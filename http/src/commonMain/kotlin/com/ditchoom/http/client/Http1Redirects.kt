@@ -1,8 +1,10 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.managed
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
@@ -16,7 +18,6 @@ import com.ditchoom.http.Refused
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.outcome.Evidence
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
 
@@ -69,7 +70,7 @@ internal class Http1RedirectHop(
         val fields =
             when (val kept = headed.head) {
                 is HeadKept.Of -> kept.fields
-                HeadKept.None -> FieldList(com.ditchoom.buffer.BufferFactory.managed())
+                HeadKept.None -> FieldList(BufferFactory.managed())
             }
         return headed.outcome.fold(
             ok = { body -> Outcome.ok(Http1Reply(ResponseHead(Status(headed.code), HttpVersion.Http11, fields), Http1Content.Whole(body as ReadBuffer), fields)) },
