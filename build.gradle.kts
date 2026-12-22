@@ -8,6 +8,10 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import java.lang.management.ManagementFactory
 import java.net.URI
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.channels.OverlappingFileLockException
+import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.Callable
@@ -1565,7 +1569,45 @@ project(":quic-quiche") {
     }
     // What an idle QUIC connection retains (heap, direct, resident set): thousands of connections and a settled heap between
     // counts, so its own task, on the allocation gates' conditions. `-Pretained.report=<dir>` adds the histogram diff and NMT.
+    // One retained-memory run at a time on a machine, QUIC's and TCP's alike: the TCP run leaves ten thousand ports in TIME_WAIT, and
+    // another run's dials then fail. The same lock file as :tcp:retainedMemoryTest; a finalizer task releases it, tests failed or not.
+    val retainedHeld = arrayOfNulls<Any>(2)
+    tasks.register("releaseRetainedMemoryLock") {
+        doLast {
+            (retainedHeld[1] as? FileLock)?.release()
+            (retainedHeld[0] as? FileChannel)?.close()
+            retainedHeld[0] = null
+            retainedHeld[1] = null
+        }
+    }
     tasks.register<Test>("retainedMemoryTest") {
+        finalizedBy("releaseRetainedMemoryLock")
+        doFirst {
+            val file = File(System.getProperty("java.io.tmpdir"), "ditchoom-retained-memory.lock")
+            val channel =
+                FileChannel.open(
+                    file.toPath(),
+                    StandardOpenOption.CREATE,
+                    StandardOpenOption.WRITE,
+                )
+            // Polls for up to 90 minutes (a full run is about 40).
+            repeat(5_400) {
+                val taken =
+                    try {
+                        channel.tryLock()
+                    } catch (_: OverlappingFileLockException) {
+                        null
+                    }
+                if (taken != null) {
+                    retainedHeld[0] = channel
+                    retainedHeld[1] = taken
+                    return@doFirst
+                }
+                Thread.sleep(1_000)
+            }
+            channel.close()
+            throw GradleException("another retained-memory run held $file for 90 minutes")
+        }
         description = "Measures and gates the heap and direct bytes an idle QUIC connection retains"
         group = "verification"
         dependsOn("compileTestKotlinJvm", "prepareQuicheNativeLib", "stageQuicheNativeResources")

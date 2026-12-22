@@ -455,7 +455,7 @@ class RetainedMemoryTest {
         }
 
         private const val FEW = 1_000
-        private const val MANY = 10_000
+        private const val MANY = 4_000
         private const val WARM_UP = 40
         private const val IDLE_MS = 1_500L
         private const val LINE_TIMEOUT_SECONDS = 180L
@@ -463,7 +463,7 @@ class RetainedMemoryTest {
         private const val DIAL_BATCH = 50
         private const val CONNECT_POLL_MS = 50L
 
-        // Gates, in bytes per idle connection: the value measured at 1,000 -> 10,000 connections (Mac Studio, JDK 25, 2026-12-22, one run, the
+        // Gates, in bytes per idle connection: the value measured at 1,000 -> 10,000; the counts are now 1,000 -> 4,000 (three runs 4,277 - 4,291 and 9,218 - 9,331, within 1.5% of the 10,000 values) connections (Mac Studio, JDK 25, 2026-12-22, one run, the
         // task without coroutine debug) plus about 13%. They were 3.5 - 10.6 KB from 2026-12-11 (measured then with debug on, which adds
         // about 0.7 KB); docs/perf-log.md ("2026-12-22 idle connection cost") has where the +1.5 KB came from (alpha07 -> alpha09: TcpReads,
         // the unsent limit's counters, two more seat tasks with their inbox items; flat from alpha10 through alpha11 and this change).
