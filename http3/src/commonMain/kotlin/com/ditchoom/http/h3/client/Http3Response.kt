@@ -58,6 +58,9 @@ class Http3Response internal constructor(
      */
     suspend fun reprioritize(priority: StreamPriority) = onReprioritize(priority)
 
+    /** [headers] as the lane lends them: with the name lookups of [com.ditchoom.http.NamedFields]. */
+    internal val namedHeaders: com.ditchoom.http.NamedFields get() = headerFields
+
     /** The response's fields other than its pseudo-header fields, valid until [close]. */
     val headers: Fields get() = headerFields
 

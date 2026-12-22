@@ -1,0 +1,426 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, com.ditchoom.io.InternalIoApi::class)
+
+package com.ditchoom.http.h3.client
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.http.Authority
+import com.ditchoom.http.BodyBound
+import com.ditchoom.http.BodyFit
+import com.ditchoom.http.ClientConnection
+import com.ditchoom.http.ContentLengthMismatch
+import com.ditchoom.http.ContentOutlet
+import com.ditchoom.http.FieldList
+import com.ditchoom.http.FieldNames
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.LaneStart
+import com.ditchoom.http.MessageContent
+import com.ditchoom.http.NamedFields
+import com.ditchoom.http.ReceivedHead
+import com.ditchoom.http.RequestHead
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.ResponseEvents
+import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.Scheme
+import com.ditchoom.http.Status
+import com.ditchoom.http.TargetForm
+import com.ditchoom.http.Trailers
+import com.ditchoom.http.h3.H3Fields
+import com.ditchoom.http.h3.H3Stream
+import com.ditchoom.http.h3.Http3ErrorCode
+import com.ditchoom.http.h3.Http3StreamException
+import com.ditchoom.http.h3.Http3StreamWriter
+import com.ditchoom.http.h3.Http3TransportException
+import com.ditchoom.http.h3.Http3TransportFailure
+import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.ResetWhy
+import com.ditchoom.http.h3.resetQuietly
+import com.ditchoom.http.nameIs
+import com.ditchoom.http.stopsRequestContent
+import com.ditchoom.io.readEach
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.RawCode
+import com.ditchoom.quic.QuicStreamClosedException
+import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.asEnd
+import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.Put
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.fetchAndIncrement
+
+/**
+ * One HTTP/3 connection as the call layer's [ClientConnection]: each [start] runs one request on its own QUIC stream, as a coroutine
+ * of [scope], and hands the response to the exchange's [ResponseEvents]. HTTP/3 has no sans-io machine (QUIC owns the framing below
+ * and the stream's flow control), so this is a suspending adapter over [Http3Connection], and says which rules of the lane it keeps:
+ *
+ * - **Events in order, once.** Interim heads, the final head, the content as kept pieces, then `ended` exactly once, last. Nothing is
+ *   called back unless [start] answered [LaneStart.Started].
+ * - **Content is lent, not copied, in the request direction.** The request's [MessageContent] is pulled on the exchange's coroutine; a
+ *   piece it offers is written in place to the QUIC stream (DATA frames of the stream's own sender) and closed once written, or
+ *   closed when the exchange ends first. Nothing is staged in a buffer of ours. In the response direction a piece is a copy the stream
+ *   reader makes into the connection's injected factory (the QUIC reader's bytes are reused for its next frame, so it cannot hand them over).
+ * - **Memory comes from the injected factory** of the connection ([Http3Connection.bufferFactory]); this class allocates no byte array.
+ * - **Pulling content waits for a wake.** A [MessageContent] that offers nothing is asked again after [flush], which the call layer
+ *   (whoever made the content ready) calls; HTTP/1.1 and HTTP/2 are asked again at every flush of their driver, which HTTP/3 has none of.
+ * - **Early answer.** An error status (4xx, 5xx) before the content went out stops it: only the sending side is reset with
+ *   `H3_NO_ERROR`, the response goes on. Any other status keeps the exchange full duplex. The server's STOP_SENDING(`H3_NO_ERROR`)
+ *   ends the content without a failure.
+ * - **Ends are the protocol's own.** A request the server did not act on (a GOAWAY at or below its stream, a reset with
+ *   `H3_REQUEST_REJECTED`) ends with `End.PeerReset(H3_REQUEST_REJECTED)`, the HTTP/2 `REFUSED_STREAM` counterpart; any other reset
+ *   ends with its code; a lost connection with the connection's own end; a violation of the peer with the [Http3Violation].
+ * - **Busy and Closed.** [start] answers [LaneStart.Busy] when [maxStreams] exchanges run, [LaneStart.Closed] when the connection takes
+ *   no more requests (closing, closed, or failed with a protocol error).
+ *
+ * The caller's cancellation is the scope's: an exchange whose coroutine is cancelled resets its stream with `H3_REQUEST_CANCELLED`
+ * and ends with `End.WeReset`.
+ */
+@InternalHttpApi
+internal class Http3Lane(
+    private val connection: Http3Connection,
+    private val scope: CoroutineScope,
+    private val scheme: Scheme = Scheme.Https,
+    private val maxStreams: Int = DEFAULT_MAX_STREAMS,
+) : ClientConnection {
+    override val version: HttpVersion get() = HttpVersion.Http3
+
+    private val active = AtomicInt(0)
+
+    // Counts wakes: an exchange whose content offered nothing waits for the count to move past the one it read before it asked.
+    private val wakes = MutableStateFlow(0)
+
+    /** Asks every running exchange's content again: the call layer calls it when a [MessageContent] that offered nothing has more. */
+    fun flush() = wakes.update { it + 1 }
+
+    override fun start(
+        request: RequestHead,
+        content: MessageContent,
+        events: ResponseEvents<ReceivedHead>,
+    ): LaneStart {
+        if (!connection.acceptsRequests) return LaneStart.Closed
+        val bound = declaredLength(request.fields)
+        if (content === MessageContent.None && bound.declaresContent) throw bound.mismatch(0)
+        val target = RequestParts.of(request, scheme)
+        while (true) {
+            val now = active.load()
+            if (now >= maxStreams) return LaneStart.Busy
+            if (active.compareAndSet(now, now + 1)) break
+        }
+        val exchange = Exchange(target, request, content, events, bound)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                exchange.run()
+            } finally {
+                active.fetchAndAdd(-1)
+            }
+        }
+        return LaneStart.Started
+    }
+
+    private fun declaredLength(fields: Fields): BodyBound {
+        var bound = BodyBound.None
+        for (i in 0 until fields.size) {
+            if (!fields.nameIs(i, FieldNames.ContentLength)) continue
+            val v = fields.value(i)
+            val next = bound.declare(v, v.position(), v.limit())
+            if (next.isInvalid) throw ContentLengthMismatch.Unreadable()
+            bound = next
+        }
+        return bound
+    }
+
+    private inner class Exchange(
+        private val parts: RequestParts,
+        private val request: RequestHead,
+        private val content: MessageContent,
+        private val events: ResponseEvents<ReceivedHead>,
+        private val bound: BodyBound,
+    ) {
+        private var told = false
+        private var stage = Stage.Opening
+
+        suspend fun run() {
+            var stream: H3Stream? = null
+            try {
+                val sent = if (content === MessageContent.None) SendEnd.Finish else SendEnd.More
+                val opened = connection.openRequestStream(request.method, parts.scheme, parts.authority, parts.path, WithoutHost.of(request.fields), sent)
+                stream = opened
+                stage = Stage.Sent
+                coroutineScope { exchange(opened, sent) }
+            } catch (e: CancellationException) {
+                if (stream != null) withContext(NonCancellable) { stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled) }
+                stream?.leaveFlight()
+                when (e) {
+                    is GoAwayRefused -> tell(refusedEnd)
+                    // The upload said why it failed when it cancelled the answer.
+                    is UploadFailed -> Unit
+                    else -> {
+                        tell(End.WeReset(RawCode(Http3ErrorCode.REQUEST_CANCELLED)))
+                        throw e
+                    }
+                }
+            } catch (t: Throwable) {
+                stream?.leaveFlight()
+                tell(t.asLaneEnd(stage))
+            }
+        }
+
+        private suspend fun CoroutineScope.exchange(
+            stream: H3Stream,
+            sent: SendEnd,
+        ) {
+            val id = stream.streamId.id
+            // RFC 9114 §5.2: a request on a stream at or above the GOAWAY's identifier was not processed.
+            launch { connection.goAway.first { it != null && id >= it }.also { this@exchange.cancel(GoAwayRefused()) } }
+            val uploading =
+                if (sent == SendEnd.More) {
+                    launch(start = CoroutineStart.UNDISPATCHED) { upload(stream, this@exchange) }
+                } else {
+                    null
+                }
+            val view = HeadView(connection.bufferFactory)
+            val response =
+                try {
+                    connection.readResponse(stream, request.method.token) { status, fields -> view.over(status, fields).also { events.head(it) } }
+                } catch (t: Throwable) {
+                    uploading?.cancelAndJoin()
+                    throw t
+                }
+            try {
+                events.head(view.over(response.status.code, response.namedHeaders))
+                if (uploading != null && uploading.isActive && stopsRequestContent(response.status.code)) {
+                    uploading.cancelAndJoin()
+                    stream.resetSending(Http3ErrorCode.NO_ERROR, ResetWhy.AnsweredEarly)
+                }
+                val end =
+                    response.body.readEach {
+                        if (remaining > 0) events.piece(retain())
+                    }
+                val trailers = response.trailers()
+                tell(if (end is End.Threw) end.cause.asLaneEnd(Stage.Answered) else end, if (trailers is Trailers.Received) trailers.fields else Fields.Empty)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                tell(t.asLaneEnd(Stage.Answered))
+            } finally {
+                response.close()
+            }
+            uploading?.join()
+        }
+
+        // The request's content: pulled as it is offered, written in place, one piece at a time.
+        private suspend fun upload(
+            stream: H3Stream,
+            answering: CoroutineScope,
+        ) {
+            val outlet = Outlet()
+            var offered = 0L
+            val piece = Http3DataPiece()
+            try {
+                while (true) {
+                    val seen = wakes.value
+                    outlet.clear()
+                    content.writeTo(outlet)
+                    val staged = outlet.piece
+                    when {
+                        staged != null -> {
+                            try {
+                                staged.forEachRun { run ->
+                                    offered += run.remaining()
+                                    if (bound.fitAfter(offered) == BodyFit.Exceeds) throw bound.mismatch(offered)
+                                }
+                                staged.forEachRun { run -> Http3StreamWriter.writeBody(stream, run, piece, SendEnd.More) }
+                            } finally {
+                                staged.close()
+                            }
+                        }
+                        outlet.finished -> {
+                            if (bound.fitAtEnd(offered) != BodyFit.Fits) throw bound.mismatch(offered)
+                            if (outlet.trailers.size == 0) stream.finish() else connection.writeTrailers(stream, outlet.trailers)
+                            return
+                        }
+                        else -> wakes.first { it != seen }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                outlet.clear()
+                if (t.isNoErrorStop()) return
+                // Content that cannot be finished resets the request, so the server never reads it as whole.
+                stream.resetQuietly(Http3ErrorCode.INTERNAL_ERROR, ResetWhy.HandlerFailed)
+                tell(if (t is ContentLengthMismatch) End.Threw(t) else t.asLaneEnd(Stage.Sent))
+                answering.cancel(UploadFailed())
+            }
+        }
+
+        private fun tell(
+            end: End,
+            trailers: Fields = Fields.Empty,
+        ) {
+            if (told) return
+            told = true
+            events.ended(end, trailers)
+        }
+    }
+
+    // Takes the content's offers, one piece or the end at a time; a second offer is [Put.Full] and is made again next time.
+    private class Outlet : ContentOutlet {
+        var piece: ByteSegments? = null
+        var finished = false
+        var trailers: Fields = Fields.Empty
+
+        fun clear() {
+            piece?.close()
+            piece = null
+        }
+
+        override fun piece(piece: ByteSegments): Put {
+            if (this.piece != null || finished) return Put.Full
+            this.piece = piece
+            return Put.Taken
+        }
+
+        override fun finish(trailers: Fields): Put {
+            if (piece != null || finished) return Put.Full
+            finished = true
+            this.trailers = trailers
+            return Put.Taken
+        }
+    }
+
+    private enum class Stage { Opening, Sent, Answered }
+
+    private class UploadFailed : CancellationException("the request's content failed")
+
+    private class GoAwayRefused : CancellationException("the server's GOAWAY refused the request")
+
+    private val refusedEnd = End.PeerReset(RawCode(Http3ErrorCode.REQUEST_REJECTED))
+
+    private fun Throwable.isNoErrorStop(): Boolean {
+        if (this !is Http3TransportException) return false
+        val why = failure
+        return why is Http3TransportFailure.Gone.PeerStopped && why.code.value == Http3ErrorCode.NO_ERROR
+    }
+
+    /** How a failure out of the exchange ends it, by [stage]: the peer's reset by its code, a lost connection by the connection's end. */
+    private fun Throwable.asLaneEnd(stage: Stage): End =
+        when (this) {
+            is Http3StreamException ->
+                when (val v = violation) {
+                    is Http3Violation.StreamResetByPeer -> End.PeerReset(RawCode(v.resetCode))
+                    is Http3Violation.StreamEndedBeforeHeaders -> End.Truncated(com.ditchoom.outcome.FrameKind.None, 0, 0)
+                    else -> if (stage == Stage.Opening) End.Threw(this) else v
+                }
+            is Http3TransportException ->
+                when (val f = failure) {
+                    is Http3TransportFailure.Gone.ConnectionEnded -> f.end.asEnd()
+                    is Http3TransportFailure.Gone.PeerStopped -> End.PeerReset(f.code)
+                    is Http3TransportFailure.Gone.WriteDeadlinePassed -> End.Lost(LossKind.IdleTimeout)
+                    is Http3TransportFailure.Gone.ReadingStopped -> End.WeReset(RawCode(Http3ErrorCode.REQUEST_CANCELLED))
+                    is Http3TransportFailure.NotNow.ReadDeadlinePassed -> End.Lost(LossKind.IdleTimeout)
+                    else -> End.Threw(this)
+                }
+            is QuicStreamClosedException -> End.WeReset(RawCode(Http3ErrorCode.REQUEST_CANCELLED))
+            else -> End.Threw(this)
+        }
+
+    /** The pseudo-field parts of a request head: where `:scheme`, `:authority` and `:path` come from (RFC 9114 §4.3.1). */
+    private class RequestParts(
+        val scheme: Scheme,
+        val authority: Authority,
+        val path: RequestTarget,
+    ) {
+        companion object {
+            fun of(
+                request: RequestHead,
+                default: Scheme,
+            ): RequestParts {
+                val target = request.target.text
+                if (request.targetForm == TargetForm.Absolute) {
+                    val colon = target.indexOf(':')
+                    val authorityStart = colon + 3
+                    var pathStart = target.indexOf('/', authorityStart)
+                    if (pathStart < 0) pathStart = target.length
+                    val scheme = if (target.substring(0, colon).equals("http", ignoreCase = true)) Scheme.Http else Scheme.Https
+                    val path = if (pathStart == target.length) "/" else target.substring(pathStart)
+                    return RequestParts(scheme, Authority(target.substring(authorityStart, pathStart)), RequestTarget(path))
+                }
+                val fields = request.fields
+                for (i in 0 until fields.size) {
+                    if (!fields.nameIs(i, FieldNames.Host)) continue
+                    val v = fields.value(i)
+                    return RequestParts(default, Authority(v.readText(v.remaining())), request.target)
+                }
+                throw IllegalArgumentException("an HTTP/3 request needs a Host field or an absolute-form target: :authority comes from one")
+            }
+        }
+    }
+
+    /** The request's fields without Host (`:authority` carries it). A view: nothing is copied. */
+    private class WithoutHost private constructor(
+        private val all: Fields,
+        private val hostAt: Int,
+    ) : Fields {
+        override val size: Int get() = all.size - 1
+
+        override fun name(index: Int): FieldName = all.name(if (index >= hostAt) index + 1 else index)
+
+        override fun value(index: Int): ReadBuffer = all.value(if (index >= hostAt) index + 1 else index)
+
+        companion object {
+            fun of(fields: Fields): Fields {
+                for (i in 0 until fields.size) if (fields.nameIs(i, FieldNames.Host)) return WithoutHost(fields, i)
+                return fields
+            }
+        }
+    }
+
+    /** The head the exchange's events are lent, over the fields the connection read; one per exchange. */
+    private class HeadView(
+        private val factory: BufferFactory,
+    ) : ReceivedHead {
+        private var code = 0
+        private var seen: NamedFields = H3Fields.None
+
+        fun over(
+            status: Int,
+            fields: NamedFields,
+        ): ReceivedHead {
+            code = status
+            seen = fields
+            return this
+        }
+
+        override val status: Status get() = Status(code)
+        override val version: HttpVersion get() = HttpVersion.Http3
+        override val fields: NamedFields get() = seen
+
+        override fun toHead(factory: BufferFactory): ResponseHead {
+            val list = FieldList(factory)
+            for (i in 0 until seen.size) list.addBinary(seen.name(i), seen.value(i))
+            return ResponseHead(status, version, list)
+        }
+
+        override fun toString(): String = "ReceivedHead(HTTP/3 $code, fields=${seen.size})"
+    }
+
+    companion object {
+        /** The concurrent streams one lane runs when the peer's own limit is not read: QUIC's own stream limits apply below it. */
+        const val DEFAULT_MAX_STREAMS: Int = 100
+    }
+}
