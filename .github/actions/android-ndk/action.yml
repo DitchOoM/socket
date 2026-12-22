@@ -1,0 +1,36 @@
+name: "Android NDK"
+description: >-
+  Installs the one Android NDK of native-toolchains.properties (`androidNdk=`) into the SDK (sdkmanager, cached), points ANDROID_NDK_HOME at it for
+  the rest of the job and fails if its source.properties says another revision. Published Android natives are built with exactly that NDK,
+  never with the runner image's default. Needs the repository checked out and an Android SDK (preinstalled on Linux runners, or setup-android).
+runs:
+  using: "composite"
+  steps:
+    - id: pin
+      shell: bash
+      run: |
+        set -euo pipefail
+        want=$(sed -n 's/^androidNdk=\(.*\)$/\1/p' "${GITHUB_WORKSPACE}/native-toolchains.properties")
+        [ -n "$want" ] || { echo "::error::native-toolchains.properties has no androidNdk="; exit 1; }
+        sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+        [ -d "$sdk" ] || { echo "::error::no Android SDK (ANDROID_HOME) on this runner"; exit 1; }
+        { echo "version=$want"; echo "sdk=$sdk"; } >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ${{ steps.pin.outputs.sdk }}/ndk/${{ steps.pin.outputs.version }}
+        key: android-ndk-${{ steps.pin.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
+    - shell: bash
+      env:
+        WANT: ${{ steps.pin.outputs.version }}
+        SDK: ${{ steps.pin.outputs.sdk }}
+      run: |
+        set -euo pipefail
+        dir="$SDK/ndk/$WANT"
+        if [ ! -f "$dir/source.properties" ]; then
+          sdkmanager="$(command -v sdkmanager || ls "$SDK"/cmdline-tools/*/bin/sdkmanager | tail -1)"
+          yes | "$sdkmanager" --sdk_root="$SDK" --install "ndk;$WANT" >/dev/null
+        fi
+        have=$(sed -n 's/^Pkg.Revision *= *//p' "$dir/source.properties" | tr -d '[:space:]')
+        [ "$have" = "$WANT" ] || { echo "::error::$dir is NDK '$have', native-toolchains.properties pins $WANT"; exit 1; }
+        { echo "ANDROID_NDK_HOME=$dir"; echo "ANDROID_NDK_ROOT=$dir"; echo "ANDROID_NDK_LATEST_HOME=$dir"; } >> "$GITHUB_ENV"
+        echo "NDK $have at $dir"

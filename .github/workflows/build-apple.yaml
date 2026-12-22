@@ -86,6 +86,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/xcode
 
       # NO `cache: gradle` — the caches are saved explicitly below, and setup-java's gradle cache
       # points at the same ~/.gradle/caches directory, so enabling both stored that tree twice.
@@ -578,6 +580,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/xcode
       - uses: ./.github/actions/apple-quiche-env
         id: quiche_env
         with:
@@ -892,6 +896,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/xcode
       # konan: false — this lane is JVM-only (see -PappleTargets=false on the test step), so restoring
       # the ~450MB Kotlin/Native toolchain would be pure download cost.
       - uses: ./.github/actions/apple-quiche-env
@@ -1134,6 +1140,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/xcode
       - uses: ./.github/actions/apple-quiche-env
         with:
           await-natives-producer: "Apple quiche natives"
@@ -1239,6 +1247,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/xcode
       - uses: ./.github/actions/apple-quiche-env
         with:
           await-natives-producer: "Apple quiche natives"
@@ -1297,6 +1307,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/xcode
       - uses: ./.github/actions/apple-quiche-env
         with:
           await-natives-producer: "Apple quiche natives"
@@ -1344,6 +1356,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/xcode
 
       # The capture window's marker (what #850's /tmp/macos-arm64.started was) plus a watchdog: at
       # 20 minutes (a healthy run is about 7, the job is cancelled at 30) it samples any live

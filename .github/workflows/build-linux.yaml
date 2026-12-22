@@ -289,6 +289,8 @@ jobs:
 
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --version 4.1.2 --locked --quiet
+      - name: Install the pinned Android NDK
+        uses: ./.github/actions/android-ndk
 
       # libquiche.{so,a} per Linux triple, keyed on libquiche's inputs alone. The JNI shims built beside
       # it are NOT carried across runs: the scrub step deletes them from whatever was restored, and the
@@ -2903,6 +2905,8 @@ jobs:
 
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --version 4.1.2 --locked --quiet
+      - name: Install the pinned Android NDK
+        uses: ./.github/actions/android-ndk
 
       # cargo-ndk compiles quiche for three ABIs here; the registry cache is what keeps that from
       # re-downloading every crate. Restore-only: `natives` is the single writer for this key.

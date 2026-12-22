@@ -9802,6 +9802,7 @@ fun createBuildQuicheSharedTask(
         }
 
         doLast {
+            if (os == "macos") warnIfXcodeDiffers
             val sourceDir = downloadQuicheSource(flavour.cloneParent(), quicheVersion, quicheSha256, flavour)
 
             logger.lifecycle("Building ${flavour.stem} $quicheVersion (shared, $os-$arch)...")
@@ -10091,6 +10092,7 @@ fun createBuildQuicheAppleStaticTask(
         }
 
         doLast {
+            warnIfXcodeDiffers
             val buildDir = quicheBuildDir.get().asFile
             val sourceDir = downloadQuicheSource(buildDir, quicheVersion, quicheSha256)
             patchQuicheBuildRsForIosSim(sourceDir)
@@ -11035,18 +11037,28 @@ registerNativeFuzz("quicConnRecvFuzzNative", "conn_recv", "conn-recv-corpus")
 //   rustup target add x86_64-linux-android aarch64-linux-android armv7-linux-androideabi
 //   cargo install cargo-ndk
 
-// Resolve Android NDK — checks env vars then common install locations
-val androidNdkDir: File? by lazy {
-    val envNdk = System.getenv("ANDROID_NDK_HOME")
-    if (envNdk != null && File(envNdk).exists()) return@lazy File(envNdk)
-    val sdkRoot = System.getenv("ANDROID_SDK_ROOT") ?: System.getenv("ANDROID_HOME")
-    if (sdkRoot != null) {
-        val ndkDir = File(sdkRoot, "ndk")
-        if (ndkDir.exists()) return@lazy ndkDir.listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name }
+// The one pinned NDK (native-toolchains.properties); see gradle/native-toolchains.gradle.kts
+apply(from = rootProject.file("gradle/native-toolchains.gradle.kts"))
+val androidNdkPin: String = extra["androidNdkPin"] as String
+val androidNdkDir: File? = extra["androidNdkDir"] as File?
+val androidNdkProblem: String? = extra["androidNdkProblem"] as String?
+
+/**
+ * CI builds the published Apple binaries with exactly the Xcode of native-toolchains.properties (`xcode=`); a developer Mac may carry
+ * another one, so here it is a warning (once per build), not a failure. The Xcode is part of the native cache keys.
+ */
+val warnIfXcodeDiffers: Unit by lazy {
+    val pinned = extra["xcodePin"] as String
+    val actual =
+        commandOutput("xcodebuild", "-version")
+            .map { it.lineSequence().first().removePrefix("Xcode ").trim() }
+            .getOrNull()
+    if (actual != pinned) {
+        logger.warn(
+            "Xcode ${actual ?: "(none found)"} builds these Apple natives; CI and the published binaries use Xcode $pinned " +
+                "(native-toolchains.properties). Fine for local work, but a result from this machine is not what CI will produce.",
+        )
     }
-    val homeNdk = File(System.getProperty("user.home"), "Android/ndk")
-    if (homeNdk.exists()) return@lazy homeNdk.listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name }
-    null
 }
 
 data class AndroidAbi(
@@ -11085,7 +11097,8 @@ val androidNativesPrebuilt =
     providers.gradleProperty("quicheAndroidNativesPrebuilt").map(String::toBooleanStrict).getOrElse(false)
 
 fun createBuildAndroidJniTask(abi: AndroidAbi): TaskProvider<Task>? {
-    val ndk = androidNdkDir ?: return null
+    val resolvedNdk = androidNdkDir
+    if (resolvedNdk == null && androidNdkProblem == null) return null
     val outputDir = projectDir.resolve("src/androidMain/jniLibs/${abi.abi}")
     val outputLib = outputDir.resolve("libquiche_jni.so")
 
@@ -11118,6 +11131,7 @@ fun createBuildAndroidJniTask(abi: AndroidAbi): TaskProvider<Task>? {
                 logger.lifecycle("Android ${abi.abi} natives restored from cache: ${outputLib.absolutePath}")
                 return@doLast
             }
+            val ndk = resolvedNdk ?: throw GradleException(androidNdkProblem ?: "Android NDK is not available")
             // 1. Get quiche source (reuses shared clone)
             val buildDir = quicheBuildDir.get().asFile
             val sourceDir = downloadQuicheSource(buildDir, quicheVersion, quicheSha256)
@@ -12860,6 +12874,8 @@ tasks.matching { it.name.startsWith("compileTestKotlin") || it.name.contains("Te
 
 android {
     compileSdk = 37
+    // The NDK AGP strips and packages the jniLibs with is the one the natives were built with.
+    ndkVersion = androidNdkPin
     // AGP 9 + legacy-DSL opt-out: the `sourceSets[...]` Kotlin accessor casts to the
     // removed old API. Reach the source set via the new DSL interface instead.
     (this as com.android.build.api.dsl.LibraryExtension).sourceSets.getByName("main").apply {
