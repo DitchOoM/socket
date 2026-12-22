@@ -29,6 +29,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancelChildren
@@ -85,18 +86,14 @@ class Http3LaneAllocationTest {
     }
 
     /** Bytes per call of one round of [PER_ROUND] calls, on this thread. */
-    private suspend fun roundOf(
-        threads: com.sun.management.ThreadMXBean,
-        call: suspend () -> Unit,
-    ): Long {
-        val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
+    private suspend fun roundOf(call: suspend () -> Unit): Long {
+        val before = AllocationWindows.allocatedBytes()
         repeat(PER_ROUND) { call() }
-        return (threads.getThreadAllocatedBytes(Thread.currentThread().id) - before) / PER_ROUND
+        return (AllocationWindows.allocatedBytes() - before) / PER_ROUND
     }
 
     @Test
     fun aSmallWarmGetThroughTheLaneAllocatesExactlyItsShareMoreThanTheSameExchangeStraightOnTheConnection() {
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val c1 = "-XX:TieredStopAtLevel=1" in ManagementFactory.getRuntimeMXBean().inputArguments
         val (direct, viaLane) =
             recordedBlocking {
@@ -138,8 +135,8 @@ class Http3LaneAllocationTest {
                     // Alternating rounds, one connection: both variants see the same JIT state and the same fake.
                     var least = Long.MAX_VALUE to Long.MAX_VALUE
                     repeat(ROUNDS) {
-                        val s = roundOf(threads, straight)
-                        val l = roundOf(threads, throughLane)
+                        val s = roundOf(straight)
+                        val l = roundOf(throughLane)
                         least = minOf(least.first, s) to minOf(least.second, l)
                     }
                     coroutineContext.job.cancelChildren()
