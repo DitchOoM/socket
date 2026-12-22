@@ -1,5 +1,6 @@
 package com.ditchoom.http.testkit.client
 
+import com.ditchoom.buffer.readText
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.outcome.End
 import kotlin.test.assertEquals
@@ -154,8 +155,7 @@ public class HeardCall : com.ditchoom.http.ResponseEvents<com.ditchoom.http.Rece
     }
 
     override fun piece(content: com.ditchoom.buffer.pool.ByteSegments) {
-        val view = content.view()
-        text.append(com.ditchoom.buffer.run { view.readText(view.remaining()) })
+        content.forEachRun { run -> text.append(run.readText(run.remaining())) }
         content.close()
     }
 
@@ -166,7 +166,7 @@ public class HeardCall : com.ditchoom.http.ResponseEvents<com.ditchoom.http.Rece
         theEnd = CallEnd.Ended(end)
         for (i in 0 until trailers.size) {
             val value = trailers.value(i)
-            heardTrailers += trailers.name(i).text to com.ditchoom.buffer.run { value.readText(value.remaining()) }
+            heardTrailers += trailers.name(i).text to value.readText(value.remaining())
         }
     }
 
