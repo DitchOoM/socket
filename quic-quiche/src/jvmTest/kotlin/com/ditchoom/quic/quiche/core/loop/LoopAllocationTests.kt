@@ -15,8 +15,8 @@ import com.ditchoom.quic.quiche.core.udp.Granted
 import com.ditchoom.quic.quiche.core.udp.SocketReport
 import com.ditchoom.quic.quiche.core.udp.listForFailures
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.trace.LoopTally
-import java.lang.management.ManagementFactory
 import java.net.InetSocketAddress
 import java.nio.channels.DatagramChannel
 import java.util.concurrent.CompletableFuture
@@ -100,14 +100,13 @@ class LoopAllocationTests {
         channel.connect(echo.address)
         listedForFailures(channel, QuicRole.Client)
         echo.start(channel.localAddress as InetSocketAddress)
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val client = EchoClient(channel)
         try {
             client.echoes(WARM_UP)
-            val before = threads.getThreadAllocatedBytes(echo.thread.id)
+            val before = AllocationWindows.allocatedBytes(echo.thread.id)
             stamp.hold()
             val window = client.echoes(HELD_WINDOW)
-            val allocated = threads.getThreadAllocatedBytes(echo.thread.id) - before
+            val allocated = AllocationWindows.allocatedBytes(echo.thread.id) - before
             when (window) {
                 is EchoWindow.Resent -> return window
                 is EchoWindow.Clean -> Unit
@@ -153,7 +152,6 @@ class LoopAllocationTests {
                 }
             }
         listedForFailures(channel, QuicRole.Client)
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val client = EchoClient(channel)
         var bytes = 0L
         var waits = 0L
@@ -168,13 +166,13 @@ class LoopAllocationTests {
             // Only windows in which no datagram was sent again are counted: a resend is an echo the window did not ask for.
             var clean = 0
             while (clean < WINDOWS) {
-                val bytesBefore = threads.getThreadAllocatedBytes(echo.thread.id)
+                val bytesBefore = AllocationWindows.allocatedBytes(echo.thread.id)
                 val waitsBefore = echo.loop.counts.waits
                 val started = System.nanoTime()
                 when (client.echoes(WINDOW)) {
                     is EchoWindow.Clean -> {
                         nanos += System.nanoTime() - started
-                        bytes += threads.getThreadAllocatedBytes(echo.thread.id) - bytesBefore
+                        bytes += AllocationWindows.allocatedBytes(echo.thread.id) - bytesBefore
                         waits += echo.loop.counts.waits - waitsBefore
                         clean++
                     }

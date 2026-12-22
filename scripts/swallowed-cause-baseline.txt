@@ -58,7 +58,6 @@ quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/ConnectionsRet
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreCarriedTests.kt|runCatching {
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreClientSniTests.kt|} catch (_: Exception) {
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreLentSetupFailureTests.kt|runCatching {
-quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreRouteAnswerTests.kt|runCatching { connectCore(server.port, timeout = STORM_TIMEOUT, routeSource = probe) }
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/ListenerGivesBuffersBackTests.kt|runCatching {
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/PinReadsTheLeafTests.kt|runCatching { check(chain, options) { closed = it } }
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/StreamHandlersTests.kt|runCatching {
@@ -86,7 +85,6 @@ quic-quiche/src/sharedJvmTestProtocol/kotlin/com/ditchoom/quic/quiche/SelectorDa
 quic-quiche/src/sharedJvmTestProtocol/kotlin/com/ditchoom/quic/quiche/SelectorDatagramRelay.kt|} catch (_: Exception) {
 quic-quiche/src/sharedJvmTestProtocol/kotlin/com/ditchoom/quic/quiche/SelectorDatagramRelay.kt|} catch (_: Exception) {
 quic-quiche/src/sharedJvmTestProtocol/kotlin/com/ditchoom/quic/quiche/SelectorDatagramRelay.kt|} catch (_: Exception) {
-tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleBackgroundCloseTests.kt|} catch (_: Throwable) {
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleBackgroundCloseTests.kt|} catch (_: Throwable) {
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleListenerHandleLifetimeTests.kt|runCatching {
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/NWTcpNoDelayTests.kt|} catch (_: Exception) {

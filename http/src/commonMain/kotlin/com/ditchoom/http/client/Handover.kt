@@ -47,6 +47,9 @@ internal class Handover {
     /** Whether [turn] handed its caller pieces, or may have: it streamed. */
     fun hasStreamed(turn: Turn): Boolean = word.load().let { it ushr BITS == turn.number && it and STREAMED != 0L }
 
+    /** Caller: whether it left [turn]. */
+    fun isLeft(turn: Turn): Boolean = word.load().let { it ushr BITS == turn.number && it and STATE >= TAKEN }
+
     /** Lane: what an event of [turn] may do. */
     fun admit(turn: Turn): Admission = admit(turn, word.load())
 

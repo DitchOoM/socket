@@ -1,34 +1,22 @@
-@file:OptIn(com.ditchoom.http.ExperimentalHttpApi::class, com.ditchoom.http.client.HttpBindingApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
 
 package fp.app
 
-import com.ditchoom.address.Dial
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.managed
-import com.ditchoom.http.Origin
-import com.ditchoom.http.Method
 import com.ditchoom.http.client.Bodies
-import com.ditchoom.http.client.Http
-import com.ditchoom.http.client.Route
-import com.ditchoom.http.client.http
-import com.ditchoom.sansio.call.ReplaySafety
-import com.ditchoom.tcp.TcpConnection
-import com.ditchoom.tcp.transport
+import com.ditchoom.http.client.get
+import com.ditchoom.http.client.httpClient
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
-import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-// One HTTP/1.1 GET of "/" on a plain TCP transport: the HTTP client a consumer links (Http, Route, Bodies.Text).
+// One GET of "/" as an app makes it: the HTTP client a consumer links, HTTP/1.1 and HTTP/2 with it.
 fun probe(n: Int, s: String): String {
     CoroutineScope(Dispatchers.Default).launch {
-        val http = ConnectionScope(CoroutineScope(SupervisorJob())).http(TcpConnection.transport(Dial(s, n), TransportConfig.Default), Origin.Http(s, n), BufferFactory.managed())
-        val ex = http.begin(Route(Method.Get, ReplaySafety.Safe))
-        ex.path("/")
-        ex.read(Bodies.Text)
+        val http = ConnectionScope(CoroutineScope(SupervisorJob())).httpClient()
+        http.get("http://$s:$n/", Bodies.Text)
         http.shutdown(Shutdown.Immediate)
     }
     return s

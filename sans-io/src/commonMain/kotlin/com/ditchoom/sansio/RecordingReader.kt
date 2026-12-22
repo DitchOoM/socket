@@ -138,7 +138,7 @@ internal class RecordingReader(
         if (format.isEmpty()) return ReadBack.Unreadable(0, ReadFailure.UnknownVersion(version.take(MAX_VERSION)))
         val label = rest.substringAfter(' ', "")
         val known = RecordingLabel.named(label)
-        return if (known == RecordingLabel.Facts) facts() else real(known, FactKind.newestIn(format.single()))
+        return if (known == RecordingLabel.Facts) facts() else real(known, format.single())
     }
 
     /** No end of the first line: a cut file if what is there is the start of a recording's, else not one. */
@@ -238,7 +238,7 @@ internal class RecordingReader(
 
     private fun real(
         label: RecordingLabel,
-        newestKind: Int,
+        format: Int,
     ): ReadBack {
         val began: Began
         val header: Header
@@ -292,13 +292,15 @@ internal class RecordingReader(
             )
         try {
             val c = Cursor(bytes, at, bodyEnd)
+            val newestKind = FactKind.newestIn(format)
+            val links = RecordingLinks(format)
             val names = ArrayList<Where.Session>()
             var time = 0L
             for (i in 0 until header.facts) {
                 time += unzigzag(c.varint())
                 val kind = c.byte()
                 if (kind > newestKind) throw Damage("a fact of kind $kind, which the file's version does not have")
-                val fact = fact(c, kind, names, Nanos(time), header.connections.size)
+                val fact = fact(c, kind, session(c, names, header.connections.size), Nanos(time), links)
                 recorder.add(Nanos(time), fact)
             }
             if (c.at != bodyEnd) throw Damage("${bodyEnd - c.at} bytes after the last fact")
@@ -394,32 +396,31 @@ internal class RecordingReader(
     private fun fact(
         c: Cursor,
         kind: Int,
-        names: MutableList<Where.Session>,
+        at: Where.Session,
         stamp: Nanos,
-        connections: Int,
-    ): ReplayFact {
-        val at = session(c, names, connections)
-        return when (kind) {
-            FactKind.LINK_OPENED -> LinkOpened(at, moment(c, stamp), RungName(c.text()))
-            FactKind.ARRIVED -> arrived(c, at, moment(c, stamp))
-            FactKind.FLUSH_BEGAN -> FlushBegan(at, moment(c, stamp))
-            FactKind.ROOM_GIVEN -> RoomGiven(at, c.int())
-            FactKind.LINK_ANSWERED -> LinkAnswered(at, c.varint(), put(c.byte()))
-            FactKind.LINK_ENDED -> LinkEnded(at, moment(c, stamp), FailureCodec.read(c))
+        links: RecordingLinks,
+    ): ReplayFact =
+        when (kind) {
+            FactKind.LINK_OPENED -> LinkOpened(at, links.of(c, at, kind), moment(c, stamp), RungName(c.text()))
+            FactKind.ARRIVED -> arrived(c, at, links.of(c, at, kind), moment(c, stamp))
+            FactKind.FLUSH_BEGAN -> FlushBegan(at, links.of(c, at, kind), moment(c, stamp))
+            FactKind.ROOM_GIVEN -> RoomGiven(at, links.of(c, at, kind), c.int())
+            FactKind.LINK_ANSWERED -> LinkAnswered(at, links.of(c, at, kind), c.varint(), put(c.byte()))
+            FactKind.LINK_ENDED -> LinkEnded(at, links.of(c, at, kind), moment(c, stamp), FailureCodec.read(c))
             FactKind.DIAL_ANSWERED -> DialAnswered(at, moment(c, stamp), FailureCodec.read(c))
             FactKind.RESERVED -> Reserved(at, c.varint())
             FactKind.SUBMITTED -> submitted(c, at)
             FactKind.ABANDONED -> Abandoned(at, c.varint(), settle(c.byte()))
             FactKind.CLOSE_ASKED -> CloseAsked(at, c.varint().nanoseconds, c.endCode())
-            FactKind.RELEASED -> Released(at, c.int(), c.varint())
-            FactKind.WANTED -> Wanted(at, want(c))
-            FactKind.FLUSH_ENDED -> FlushEnded(at, c.int(), c.int(), c.int(), c.fixed64(), next(c, stamp))
+            FactKind.RELEASED -> Released(at, links.of(c, at, kind), c.int(), c.varint())
+            FactKind.WANTED -> Wanted(at, links.of(c, at, kind), want(c))
+            FactKind.FLUSH_ENDED -> FlushEnded(at, links.of(c, at, kind), c.int(), c.int(), c.int(), c.fixed64(), next(c, stamp))
             FactKind.UPLOAD_SENT -> uploadSent(c, at)
             FactKind.UPLOAD_ENDED -> UploadEnded(at, c.varint(), trailers(c))
             FactKind.UPLOAD_REFUSED -> UploadRefused(at, c.varint(), c.int(), c.int() - 1)
             FactKind.MESSAGE_HANDLED -> MessageHandled(at, c.int(), c.varint(), settlement(c.byte()))
             FactKind.RANDOM_USED -> randomUsed(c, at)
-            FactKind.BYTES_SENT -> bytesSent(c, at)
+            FactKind.BYTES_SENT -> bytesSent(c, at, links.of(c, at, kind))
             FactKind.LAYER_EVENT -> LayerEvent(at, callParts(c))
             FactKind.QUEUED_CANCELLED -> QueuedCancelled(at, c.varint(), queuedCancel(c.byte()))
             FactKind.STORE_ANSWERED -> StoreAnswered(at, c.varint(), settlement(c.byte()))
@@ -427,7 +428,6 @@ internal class RecordingReader(
             FactKind.OFFLINE_ENDED -> OfflinePassEnded(at, c.int())
             else -> throw Damage("a fact of kind $kind")
         }
-    }
 
     /** A clock reading a fact holds: none (zero), or its difference to the fact's own time. */
     private fun moment(
@@ -455,14 +455,15 @@ internal class RecordingReader(
     private fun arrived(
         c: Cursor,
         at: Where.Session,
+        link: LinkNumber,
         now: Nanos,
     ): Arrived {
         val mark = mark(c.int())
         val kept = c.int()
         val size = c.size()
-        if (size == 0) return Arrived(at, now, mark, kept, EMPTY, 0)
+        if (size == 0) return Arrived(at, link, now, mark, kept, EMPTY, 0)
         val copy = copy(c, size)
-        return Arrived(at, now, mark, kept, copy, size)
+        return Arrived(at, link, now, mark, kept, copy, size)
     }
 
     private fun uploadSent(
@@ -487,10 +488,11 @@ internal class RecordingReader(
     private fun bytesSent(
         c: Cursor,
         at: Where.Session,
+        link: LinkNumber,
     ): BytesSent {
         val size = c.size()
-        if (size == 0) return BytesSent(at, EMPTY, 0)
-        return BytesSent(at, copy(c, size), size)
+        if (size == 0) return BytesSent(at, link, EMPTY, 0)
+        return BytesSent(at, link, copy(c, size), size)
     }
 
     private fun trailers(c: Cursor): KeptFields {

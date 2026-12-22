@@ -60,7 +60,7 @@ private fun stallDumpOf(label: String): String =
     }
 
 /** One daemon thread for every pending dump, so none depends on a dispatcher or kotlinx's timer. */
-private val StallDumpTimer =
+internal val StallDumpTimer =
     ScheduledThreadPoolExecutor(1) { task -> Thread(task, "stall-dump").apply { isDaemon = true } }.apply {
         removeOnCancelPolicy = true
     }

@@ -4,16 +4,17 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
 import com.ditchoom.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.withTimeout
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -24,34 +25,42 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreRouteAnswerTests {
     /**
-     * [STORM] concurrent connects to one peer, where a route probe blocks the lane for [SLOW_PROBE] as a bind does on
-     * WSL2's mirrored network. Probed once each, the storm needs [STORM] times that, past every deadline; sharing the
-     * probe, every connect sends and connects.
+     * [STORM] connects that all asked while the lane was held by another connect's probe: the first of them to have the lane probes,
+     * and the rest take its answer. The order is forced and the probes are counted, so no outcome depends on how long a probe or a
+     * handshake takes.
      */
     @Test
-    fun aStormOfConnectsToOnePeerAllConnectWhereARouteProbeIsSlow() =
+    fun aStormOfConnectsToOnePeerProbesItsRouteOnceAndAllConnect() =
         recordedBlocking {
             withCoreServer(onConnection = { awaitCancellation() }) { server ->
+                val laneHeld = CompletableDeferred<Unit>()
+                val letLaneGo = CountDownLatch(1)
+                // A probe of its own, so the storm cannot take its answer. It blocks the lane's thread, as a slow bind does.
+                val holding: suspend (UdpSocketChannelFactory) -> RouteSource = { route ->
+                    laneHeld.complete(Unit)
+                    letLaneGo.await()
+                    route.routeSourceAddress()
+                }
                 val probes = AtomicInteger()
                 val probe: suspend (UdpSocketChannelFactory) -> RouteSource = { route ->
                     probes.incrementAndGet()
-                    Thread.sleep(SLOW_PROBE.inWholeMilliseconds)
                     route.routeSourceAddress()
                 }
-                val outcomes =
-                    List(STORM) {
-                        async(Dispatchers.Default) {
-                            runCatching { connectCore(server.port, timeout = STORM_TIMEOUT, routeSource = probe) }
+                val holder = async(Dispatchers.Default) { connectCore(server.port, timeout = HANG_GUARD, routeSource = holding) }
+                val storm =
+                    try {
+                        laneHeld.await()
+                        // Undispatched: each has asked, and waits for the lane, when its async returns.
+                        List(STORM) {
+                            async(Dispatchers.Default, CoroutineStart.UNDISPATCHED) {
+                                connectCore(server.port, timeout = HANG_GUARD, routeSource = probe)
+                            }
                         }
-                    }.awaitAll()
-                outcomes.forEach { outcome -> outcome.onSuccess { it.connection.closeNow(QuicError.NoError) } }
-                val failed = outcomes.mapNotNull { it.exceptionOrNull() }
-                assertEquals(
-                    emptyList(),
-                    failed.take(3).map { it.toString() },
-                    "${failed.size} of $STORM concurrent connects failed, after ${probes.get()} route probes of $SLOW_PROBE each",
-                )
-                assertTrue(probes.get() <= STORM / 8, "$STORM concurrent connects probed the route ${probes.get()} times")
+                    } finally {
+                        letLaneGo.countDown()
+                    }
+                (storm.awaitAll() + holder.await()).forEach { it.connection.closeNow(QuicError.NoError) }
+                assertEquals(1, probes.get(), "route probes of $STORM connects that asked before the first of them probed")
             }
         }
 
@@ -74,10 +83,6 @@ class CoreRouteAnswerTests {
 
     private companion object {
         const val STORM = 32
-        val SLOW_PROBE = 100.milliseconds
-
-        /** Under half of what [STORM] probes of [SLOW_PROBE] take one after another. */
-        val STORM_TIMEOUT = 1500.milliseconds
-        val HANG_GUARD = 30.seconds
+        val HANG_GUARD = 60.seconds
     }
 }

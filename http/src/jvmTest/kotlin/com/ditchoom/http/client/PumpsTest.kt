@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -55,9 +56,20 @@ class PumpsTest {
             val alsoBlocked = pumps.pin()
             val release = CountDownLatch(1)
             val entered = CompletableDeferred<Unit>()
+            // Who ran where, and in what order: the order is a counter, not a clock.
+            val order =
+                java.util.concurrent.atomic
+                    .AtomicInteger()
+            val holderThread =
+                java.util.concurrent.atomic
+                    .AtomicReference<Thread?>(null)
+            val releasedAt =
+                java.util.concurrent.atomic
+                    .AtomicInteger()
             // A turn that blocks its thread, as a handler that blocks on the connection's thread would.
             val holder =
                 launch(blocked) {
+                    holderThread.set(Thread.currentThread())
                     entered.complete(Unit)
                     release.await(10, TimeUnit.SECONDS)
                 }
@@ -65,12 +77,24 @@ class PumpsTest {
             try {
                 // The other lane's connection goes on: many turns, each a hand-off back to its thread.
                 withTimeout(5.seconds) { repeat(1000) { withContext(other) { } } }
-                // One pinned to the blocked lane waits its turn.
-                val waiting = launch(alsoBlocked) { }
-                kotlinx.coroutines.delay(100.milliseconds)
-                assertTrue(waiting.isActive, "a connection on the blocked lane waits for the blocking turn to end")
+                // One pinned to the blocked lane waits its turn: it is the blocked lane's own thread, which is held by the turn above,
+                // and a thread runs one turn at a time, so it can only run once that turn has ended.
+                val waitingThread =
+                    java.util.concurrent.atomic
+                        .AtomicReference<Thread?>(null)
+                val ranAt =
+                    java.util.concurrent.atomic
+                        .AtomicInteger()
+                val waiting =
+                    launch(alsoBlocked) {
+                        waitingThread.set(Thread.currentThread())
+                        ranAt.set(order.incrementAndGet())
+                    }
+                releasedAt.set(order.incrementAndGet())
                 release.countDown()
                 withTimeout(5.seconds) { waiting.join() }
+                assertSame(holderThread.get(), waitingThread.get(), "a connection pinned to the blocked lane runs on its thread")
+                assertTrue(ranAt.get() > releasedAt.get(), "a connection on the blocked lane ran after the blocking turn was released")
             } finally {
                 release.countDown()
                 holder.join()

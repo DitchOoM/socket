@@ -19,6 +19,7 @@ import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.LinkInfo
+import com.ditchoom.sansio.LinkTurn
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
@@ -70,8 +71,20 @@ class Tape(
 ) : Transport {
     private val dials = ArrayDeque<Pair<Driven, Continuation<Failure>>>()
 
-    /** Every credit a machine passed to `keep`, in the order it did: what a recording numbers them by. */
-    val credits = ArrayList<Credit>()
+    /** Every credit a machine passed to `keep`: each belongs to the link that was given it first. */
+    private val credits = ArrayList<Credit>()
+
+    /** How each dial that was over ended, until a replay takes it. */
+    val over = ArrayDeque<Failure>()
+
+    private val turn =
+        object : LinkTurn {
+            override fun up() = Unit
+
+            override fun over(end: Failure) = over.addLast(end)
+        }
+
+    override fun link(session: Driven): LinkTurn = turn
 
     /** How many dials wait. */
     val waiting: Int get() = dials.size
@@ -100,6 +113,8 @@ class Tape(
         private val driven: Driven,
         private val done: Continuation<Failure>,
     ) {
+        /** What a recording numbers the credits of this link by: the order its machine first kept something with them. */
+        private val credits = ArrayList<Credit>()
         private var unread: PlatformBuffer = emptyUnread()
         private var scratch: PlatformBuffer = emptyUnread()
 
@@ -132,7 +147,10 @@ class Tape(
                     length: Int,
                     credit: Credit,
                 ): ByteSegments {
-                    if (tape.credits.none { it === credit }) tape.credits.add(credit)
+                    if (tape.credits.none { it === credit }) {
+                        tape.credits.add(credit)
+                        credits.add(credit)
+                    }
                     return keep(length)
                 }
             }
@@ -156,13 +174,19 @@ class Tape(
         fun flush(
             room: Int,
             puts: List<Boolean> = emptyList(),
+            /** What happens elsewhere while the machine writes, once: another link's event, as from its own thread. */
+            during: () -> Unit = {},
         ): Written {
             val out = BufferFactory.managed().allocate(maxOf(room, 1).bytes)
             val cuts = ArrayList<String>()
             var put = 0
+            val elsewhere = arrayListOf(during)
             val outlet =
                 object : Outlet {
-                    override fun buffer(): WriteBuffer = out
+                    override fun buffer(): WriteBuffer {
+                        elsewhere.removeFirstOrNull()?.invoke()
+                        return out
+                    }
 
                     override fun cut(mark: Mark) {
                         cuts.add("${out.position()}:${mark.raw}")
@@ -195,7 +219,7 @@ class Tape(
         fun release(
             credit: Int,
             bytes: Long,
-        ) = tape.credits[credit].released(bytes.bytes, wake)
+        ) = credits[credit].released(bytes.bytes, wake)
 
         private companion object {
             fun emptyUnread(): PlatformBuffer =
