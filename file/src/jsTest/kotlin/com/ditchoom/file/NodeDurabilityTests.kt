@@ -141,6 +141,24 @@ class NodeDurabilityTests {
         }
 
     @Test
+    fun aLockFileDeletedWhileItIsBeingLockedDoesNotMakeTwoOwners() =
+        runTest {
+            if (platformName() != "darwin") return@runTest
+            val dir = freshDir()
+            holding("fstat", { it.bigint == true }) { arrived, go ->
+                val first = async { ask(dir) }
+                // The file is open and locked, and its owner has not looked yet whether it is still the one others will find.
+                arrived.await()
+                fs.unlinkSync("$dir/.lock")
+                fs.writeFileSync("$dir/.lock", "")
+                go.complete(Unit)
+                val lock = assertIs<LockAnswer.Held>(first.await()).lock
+                assertSame(LockAnswer.HeldByAnother, ask(dir))
+                lock.release()
+            }
+        }
+
+    @Test
     fun whatADeadProcessLeftHalfwayIsNoOwner() =
         runTest {
             if (platformName() != "linux") return@runTest

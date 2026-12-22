@@ -13,6 +13,7 @@ import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.ULongVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
@@ -33,7 +34,6 @@ import platform.posix.EFBIG
 import platform.posix.FD_CLOEXEC
 import platform.posix.F_SETFD
 import platform.posix.O_WRONLY
-import platform.posix.RLIMIT_FSIZE
 import platform.posix.SIGKILL
 import platform.posix.SIGXFSZ
 import platform.posix.SIG_IGN
@@ -43,14 +43,11 @@ import platform.posix.dup
 import platform.posix.dup2
 import platform.posix.fcntl
 import platform.posix.getenv
-import platform.posix.getrlimit
 import platform.posix.kill
 import platform.posix.open
 import platform.posix.pipe
 import platform.posix.read
-import platform.posix.rlimit
 import platform.posix.setenv
-import platform.posix.setrlimit
 import platform.posix.signal
 import platform.posix.unsetenv
 import platform.posix.waitpid
@@ -72,6 +69,12 @@ private val spawn: CPointer<Spawn> by lazy { symbol("posix_spawn")!!.reinterpret
 /** `RTLD_DEFAULT`: 0 on Linux, -2 on Apple. */
 private fun symbol(name: String): COpaquePointer? =
     dlsym(if (Platform.osFamily == OsFamily.LINUX) null else (-2L).toCPointer<ByteVar>(), name)
+
+/** `getrlimit` or `setrlimit`, which `platform.posix` lacks on Linux; the limit is two 64-bit numbers, the one in force and the highest. */
+private fun limitCall(name: String): CPointer<CFunction<(Int, CPointer<ULongVar>?) -> Int>> = symbol(name)!!.reinterpret()
+
+/** `RLIMIT_FSIZE`, 1 on Linux and Apple. */
+private const val FILE_SIZE_LIMIT = 1
 
 private fun environment(): Strings {
     val apple = symbol("_NSGetEnviron")
@@ -230,20 +233,20 @@ class PosixDurabilityTests {
     fun aGatherTheSystemCutsShortGoesOnFromTheExactByteAndSaysWhatItStored() =
         runBlocking {
             memScoped {
-                val before = alloc<rlimit>()
-                check(getrlimit(RLIMIT_FSIZE.convert(), before.ptr) == 0)
+                val before = allocArray<ULongVar>(2)
+                check(limitCall("getrlimit")(FILE_SIZE_LIMIT, before) == 0)
                 val oldHandler = signal(SIGXFSZ, SIG_IGN)
                 val file = "${newTempDir()}/log"
                 val buffers = listOf("abc".toReadBuffer(), "defgh".toReadBuffer(), "ij".toReadBuffer())
-                val small = alloc<rlimit>()
-                small.rlim_cur = 5u.convert()
-                small.rlim_max = before.rlim_max
+                val small = allocArray<ULongVar>(2)
+                small[0] = 5u
+                small[1] = before[1]
                 val why =
                     try {
-                        check(setrlimit(RLIMIT_FSIZE.convert(), small.ptr) == 0)
+                        check(limitCall("setrlimit")(FILE_SIZE_LIMIT, small) == 0)
                         fs.append(path(file)) { append(buffers) }.fold({ error("appended past the limit") }, { it })
                     } finally {
-                        setrlimit(RLIMIT_FSIZE.convert(), before.ptr)
+                        limitCall("setrlimit")(FILE_SIZE_LIMIT, before)
                         signal(SIGXFSZ, oldHandler)
                     }
                 // The first call stored 5 bytes and no more; the second, for the rest, was refused.

@@ -33,11 +33,23 @@ final enum class com.ditchoom.io.testkit.echo/PaceReason : kotlin/Enum<com.ditch
     final fun values(): kotlin/Array<com.ditchoom.io.testkit.echo/PaceReason> // com.ditchoom.io.testkit.echo/PaceReason.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.io.testkit/DirectorySyncSupport : kotlin/Enum<com.ditchoom.io.testkit/DirectorySyncSupport> { // com.ditchoom.io.testkit/DirectorySyncSupport|null[0]
+    enum entry Refused // com.ditchoom.io.testkit/DirectorySyncSupport.Refused|null[0]
+    enum entry Supported // com.ditchoom.io.testkit/DirectorySyncSupport.Supported|null[0]
+
+    final val entries // com.ditchoom.io.testkit/DirectorySyncSupport.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.testkit/DirectorySyncSupport> // com.ditchoom.io.testkit/DirectorySyncSupport.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io.testkit/DirectorySyncSupport // com.ditchoom.io.testkit/DirectorySyncSupport.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.testkit/DirectorySyncSupport> // com.ditchoom.io.testkit/DirectorySyncSupport.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.io.testkit/FileCall : kotlin/Enum<com.ditchoom.io.testkit/FileCall> { // com.ditchoom.io.testkit/FileCall|null[0]
     enum entry Append // com.ditchoom.io.testkit/FileCall.Append|null[0]
     enum entry CreateDirectories // com.ditchoom.io.testkit/FileCall.CreateDirectories|null[0]
     enum entry Delete // com.ditchoom.io.testkit/FileCall.Delete|null[0]
     enum entry List // com.ditchoom.io.testkit/FileCall.List|null[0]
+    enum entry Lock // com.ditchoom.io.testkit/FileCall.Lock|null[0]
     enum entry Metadata // com.ditchoom.io.testkit/FileCall.Metadata|null[0]
     enum entry Move // com.ditchoom.io.testkit/FileCall.Move|null[0]
     enum entry OpenAppend // com.ditchoom.io.testkit/FileCall.OpenAppend|null[0]
@@ -46,6 +58,7 @@ final enum class com.ditchoom.io.testkit/FileCall : kotlin/Enum<com.ditchoom.io.
     enum entry Read // com.ditchoom.io.testkit/FileCall.Read|null[0]
     enum entry Size // com.ditchoom.io.testkit/FileCall.Size|null[0]
     enum entry Sync // com.ditchoom.io.testkit/FileCall.Sync|null[0]
+    enum entry SyncDirectory // com.ditchoom.io.testkit/FileCall.SyncDirectory|null[0]
     enum entry Truncate // com.ditchoom.io.testkit/FileCall.Truncate|null[0]
     enum entry Write // com.ditchoom.io.testkit/FileCall.Write|null[0]
 
@@ -1378,6 +1391,9 @@ abstract class com.ditchoom.io.testkit/ByteLinkContract { // com.ditchoom.io.tes
 abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit/FileContract|null[0]
     constructor <init>() // com.ditchoom.io.testkit/FileContract.<init>|<init>(){}[0]
 
+    open val directorySync // com.ditchoom.io.testkit/FileContract.directorySync|{}directorySync[0]
+        open fun <get-directorySync>(): com.ditchoom.io.testkit/DirectorySyncSupport // com.ditchoom.io.testkit/FileContract.directorySync.<get-directorySync>|<get-directorySync>(){}[0]
+
     abstract suspend fun rig(): com.ditchoom.io.testkit/FileRig // com.ditchoom.io.testkit/FileContract.rig|rig(){}[0]
 
     // Targets: [js, wasmJs]
@@ -1387,6 +1403,27 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun aDirectoryIsNotOpenedAsAFileNorAFileAsADirectory(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aDirectoryIsNotOpenedAsAFileNorAFileAsADirectory|aDirectoryIsNotOpenedAsAFileNorAFileAsADirectory(){}[0]
 
     // Targets: [js, wasmJs]
+    final fun aDirectoryIsSyncedAtEveryDurabilityAndNothingElseIs(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aDirectoryIsSyncedAtEveryDurabilityAndNothingElseIs|aDirectoryIsSyncedAtEveryDurabilityAndNothingElseIs(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aFileCutAtAnyByteOfARecordIsAppendedToFromTheCut(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aFileCutAtAnyByteOfARecordIsAppendedToFromTheCut|aFileCutAtAnyByteOfARecordIsAppendedToFromTheCut(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded|aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole|aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy|aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aLockOfWhatIsNotThereIsNotFoundAndMakesNothing(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aLockOfWhatIsNotThereIsNotFoundAndMakesNothing|aLockOfWhatIsNotThereIsNotFoundAndMakesNothing(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable|aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable(){}[0]
+
+    // Targets: [js, wasmJs]
     final fun aReadAtTheEndIsTheEndAndOneInsideIsTheBytes(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aReadAtTheEndIsTheEndAndOneInsideIsTheBytes|aReadAtTheEndIsTheEndAndOneInsideIsTheBytes(){}[0]
 
     // Targets: [js, wasmJs]
@@ -1394,6 +1431,9 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
 
     // Targets: [js, wasmJs]
     final fun aWriteBeyondTheEndZeroFillsTheGap(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aWriteBeyondTheEndZeroFillsTheGap|aWriteBeyondTheEndZeroFillsTheGap(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun appendsFromManyCoroutinesEachLandWholeWhereTheySay(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.appendsFromManyCoroutinesEachLandWholeWhereTheySay|appendsFromManyCoroutinesEachLandWholeWhereTheySay(){}[0]
 
     // Targets: [js, wasmJs]
     final fun appendsLandAtTheEndInOrderAndSayWhere(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.appendsLandAtTheEndInOrderAndSayWhere|appendsLandAtTheEndInOrderAndSayWhere(){}[0]
@@ -1450,6 +1490,27 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun aDirectoryIsNotOpenedAsAFileNorAFileAsADirectory() // com.ditchoom.io.testkit/FileContract.aDirectoryIsNotOpenedAsAFileNorAFileAsADirectory|aDirectoryIsNotOpenedAsAFileNorAFileAsADirectory(){}[0]
 
     // Targets: [linux]
+    final fun aDirectoryIsSyncedAtEveryDurabilityAndNothingElseIs() // com.ditchoom.io.testkit/FileContract.aDirectoryIsSyncedAtEveryDurabilityAndNothingElseIs|aDirectoryIsSyncedAtEveryDurabilityAndNothingElseIs(){}[0]
+
+    // Targets: [linux]
+    final fun aFileCutAtAnyByteOfARecordIsAppendedToFromTheCut() // com.ditchoom.io.testkit/FileContract.aFileCutAtAnyByteOfARecordIsAppendedToFromTheCut|aFileCutAtAnyByteOfARecordIsAppendedToFromTheCut(){}[0]
+
+    // Targets: [linux]
+    final fun aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded() // com.ditchoom.io.testkit/FileContract.aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded|aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded(){}[0]
+
+    // Targets: [linux]
+    final fun aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole() // com.ditchoom.io.testkit/FileContract.aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole|aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole(){}[0]
+
+    // Targets: [linux]
+    final fun aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy() // com.ditchoom.io.testkit/FileContract.aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy|aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy(){}[0]
+
+    // Targets: [linux]
+    final fun aLockOfWhatIsNotThereIsNotFoundAndMakesNothing() // com.ditchoom.io.testkit/FileContract.aLockOfWhatIsNotThereIsNotFoundAndMakesNothing|aLockOfWhatIsNotThereIsNotFoundAndMakesNothing(){}[0]
+
+    // Targets: [linux]
+    final fun aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable() // com.ditchoom.io.testkit/FileContract.aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable|aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable(){}[0]
+
+    // Targets: [linux]
     final fun aReadAtTheEndIsTheEndAndOneInsideIsTheBytes() // com.ditchoom.io.testkit/FileContract.aReadAtTheEndIsTheEndAndOneInsideIsTheBytes|aReadAtTheEndIsTheEndAndOneInsideIsTheBytes(){}[0]
 
     // Targets: [linux]
@@ -1457,6 +1518,9 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
 
     // Targets: [linux]
     final fun aWriteBeyondTheEndZeroFillsTheGap() // com.ditchoom.io.testkit/FileContract.aWriteBeyondTheEndZeroFillsTheGap|aWriteBeyondTheEndZeroFillsTheGap(){}[0]
+
+    // Targets: [linux]
+    final fun appendsFromManyCoroutinesEachLandWholeWhereTheySay() // com.ditchoom.io.testkit/FileContract.appendsFromManyCoroutinesEachLandWholeWhereTheySay|appendsFromManyCoroutinesEachLandWholeWhereTheySay(){}[0]
 
     // Targets: [linux]
     final fun appendsLandAtTheEndInOrderAndSayWhere() // com.ditchoom.io.testkit/FileContract.appendsLandAtTheEndInOrderAndSayWhere|appendsLandAtTheEndInOrderAndSayWhere(){}[0]
@@ -2051,11 +2115,13 @@ final class com.ditchoom.io.testkit/FakeFileSystem : com.ditchoom.file/FileEngin
     final suspend fun createDirectories(com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.testkit/FakeFileSystem.createDirectories|createDirectories(com.ditchoom.file.FilePath){}[0]
     final suspend fun delete(com.ditchoom.file/FilePath, com.ditchoom.file/Missing): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.testkit/FakeFileSystem.delete|delete(com.ditchoom.file.FilePath;com.ditchoom.file.Missing){}[0]
     final suspend fun listEach(com.ditchoom.file/FilePath, kotlin/Function2<com.ditchoom.file/FilePath, com.ditchoom.file/FileKind, kotlin/Unit>): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.testkit/FakeFileSystem.listEach|listEach(com.ditchoom.file.FilePath;kotlin.Function2<com.ditchoom.file.FilePath,com.ditchoom.file.FileKind,kotlin.Unit>){}[0]
+    final suspend fun lock(com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<com.ditchoom.file/LockAnswer> // com.ditchoom.io.testkit/FakeFileSystem.lock|lock(com.ditchoom.file.FilePath){}[0]
     final suspend fun metadata(com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<com.ditchoom.file/FileMetadata> // com.ditchoom.io.testkit/FakeFileSystem.metadata|metadata(com.ditchoom.file.FilePath){}[0]
     final suspend fun move(com.ditchoom.file/FilePath, com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.testkit/FakeFileSystem.move|move(com.ditchoom.file.FilePath;com.ditchoom.file.FilePath){}[0]
     final suspend fun openAppend(com.ditchoom.file/FilePath, com.ditchoom.file/Create): com.ditchoom.outcome/Outcome<com.ditchoom.file/AppendScope> // com.ditchoom.io.testkit/FakeFileSystem.openAppend|openAppend(com.ditchoom.file.FilePath;com.ditchoom.file.Create){}[0]
     final suspend fun openRead(com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<com.ditchoom.file/ReadScope> // com.ditchoom.io.testkit/FakeFileSystem.openRead|openRead(com.ditchoom.file.FilePath){}[0]
     final suspend fun openWrite(com.ditchoom.file/FilePath, com.ditchoom.file/Create): com.ditchoom.outcome/Outcome<com.ditchoom.file/WriteScope> // com.ditchoom.io.testkit/FakeFileSystem.openWrite|openWrite(com.ditchoom.file.FilePath;com.ditchoom.file.Create){}[0]
+    final suspend fun syncDirectory(com.ditchoom.file/FilePath, com.ditchoom.file/Durability): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.testkit/FakeFileSystem.syncDirectory|syncDirectory(com.ditchoom.file.FilePath;com.ditchoom.file.Durability){}[0]
 }
 
 final class com.ditchoom.io.testkit/FakeSync { // com.ditchoom.io.testkit/FakeSync|null[0]
