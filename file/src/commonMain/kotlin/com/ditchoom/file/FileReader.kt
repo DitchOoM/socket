@@ -23,6 +23,7 @@ import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -124,7 +125,8 @@ suspend inline fun <R> ReadScope.read(
         // The suspension is in a function of its own: an inline body that suspends on a real thread switch and then reads the
         // value-class ReadAt out of the answer is mis-compiled (Kotlin 2.5: it is read back as an Outcome inside an Outcome).
         // So the answer is a failure or nothing, and the position says whether bytes came (none: the end).
-        readOrFailure(at, chunk).fold({ }, { return Outcome.failed(it) })
+        val read = readOrFailure(at, chunk)
+        if (read is Failure) return Outcome.failed(read)
         if (chunk.position() == 0) return Outcome.failed(End.PeerFinished)
         chunk.resetForRead()
         val lease = Leases.lend(chunk, Leases.stripe())
@@ -138,12 +140,16 @@ suspend inline fun <R> ReadScope.read(
     }
 }
 
-/** Reads into [into] at [at]: ok when it read (see its position) or reached the end (position unmoved), else why not. */
+/** Reads into [into] at [at]: [ReadDone] when it read (see its position) or reached the end (position unmoved), else the [Failure]. */
 @PublishedApi
 internal suspend fun ReadScope.readOrFailure(
     at: FilePosition,
     into: WriteBuffer,
-): Outcome<Unit> = read(at, into).fold({ Outcome.Ok }, { Outcome.failed(it) })
+): Any = read(at, into).fold({ ReadDone }, { it })
+
+/** The answer of a read that did not fail. */
+@PublishedApi
+internal object ReadDone
 
 /**
  * The one chunk a positioned read lends from, kept between reads. A read takes it (leaving the slot empty), so two reads at

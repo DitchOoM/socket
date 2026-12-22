@@ -367,6 +367,10 @@ public final class com/ditchoom/file/ReadAt$Companion {
 	public final fun got-suH5B8s (I)I
 }
 
+public final class com/ditchoom/file/ReadDone {
+	public static final field INSTANCE Lcom/ditchoom/file/ReadDone;
+}
+
 public abstract interface class com/ditchoom/file/ReadScope {
 	public abstract fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getPath-5WqABvM ()Ljava/lang/String;

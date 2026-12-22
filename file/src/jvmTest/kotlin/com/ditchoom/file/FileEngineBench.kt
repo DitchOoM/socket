@@ -17,12 +17,12 @@ import kotlin.system.measureNanoTime
 
 /**
  * A/B of the file engine against the platform's plain way, not a test: a `main` run by hand on the jvmTest classpath
- * (`FileEngineBenchKt [rounds]`). For each size (one 4 KiB read, one 64 KiB read, a whole 100 MB file) it prints per round
+ * (`engineBench [rounds]`, or `FILE_BENCH=1 ./gradlew :file:jvmTest --tests '*FileEngineBenchRun*'`). For each size (one 4 KiB read, one 64 KiB read, a whole 100 MB file) it prints per round
  * MiB/s and bytes allocated per op on this thread for: `plain` (FileChannel.read into one direct ByteBuffer, on the caller's
  * thread, blocking) and `engine` (`FileSystem.System`, off-thread on the lane). Rounds alternate plain/engine so a busy
  * machine hits both alike; the spread is printed, not hidden.
  */
-fun main(args: Array<String>) {
+fun engineBench(args: Array<String>) {
     val rounds = args.getOrElse(0) { "7" }.toInt()
     val dir = Files.createTempDirectory("file-bench")
     val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
@@ -114,6 +114,6 @@ class FileEngineBenchRun {
     @kotlin.test.Test
     fun run() {
         if (System.getenv("FILE_BENCH") == null) return
-        main(arrayOf("5"))
+        engineBench(arrayOf("5"))
     }
 }
