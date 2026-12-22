@@ -33,9 +33,9 @@ class Http3ServerWaitsTests {
     @Test
     fun aWaitNotAboveZeroIsRefused() {
         for (bad in listOf(Duration.ZERO, (-1).seconds)) {
-            assertFailsWith<IllegalArgumentException> { Http3ServerOptions.Default.withHeadWait(bad) }
-            assertFailsWith<IllegalArgumentException> { Http3ServerOptions.Default.withContentWait(bad) }
-            assertFailsWith<IllegalArgumentException> { Http3ServerOptions.Default.withWriteWait(bad) }
+            assertFailsWith<WaitOutOfRange> { Http3ServerOptions.Default.withHeadWait(bad) }
+            assertFailsWith<WaitOutOfRange> { Http3ServerOptions.Default.withContentWait(bad) }
+            assertFailsWith<WaitOutOfRange> { Http3ServerOptions.Default.withWriteWait(bad) }
         }
     }
 

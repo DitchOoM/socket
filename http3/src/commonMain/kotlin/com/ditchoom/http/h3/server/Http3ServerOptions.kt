@@ -47,13 +47,13 @@ public class Http3ServerOptions private constructor(
 
     public fun withWebTransport(use: WebTransportUse): Http3ServerOptions = copy(webTransport = use)
 
-    /** @throws IllegalArgumentException when [wait] is not above zero. */
+    /** @throws WaitOutOfRange when [wait] is not above zero. */
     public fun withHeadWait(wait: Duration): Http3ServerOptions = copy(headWait = positive(wait))
 
-    /** @throws IllegalArgumentException when [wait] is not above zero. */
+    /** @throws WaitOutOfRange when [wait] is not above zero. */
     public fun withContentWait(wait: Duration): Http3ServerOptions = copy(contentWait = positive(wait))
 
-    /** @throws IllegalArgumentException when [wait] is not above zero. */
+    /** @throws WaitOutOfRange when [wait] is not above zero. */
     public fun withWriteWait(wait: Duration): Http3ServerOptions = copy(writeWait = positive(wait))
 
     /** The connection's config as this server uses it: its writes end after [writeWait] without progress unless the app set a write policy of its own. */
@@ -91,8 +91,15 @@ public class Http3ServerOptions private constructor(
             )
 
         private fun positive(wait: Duration): Duration {
-            require(wait.isPositive()) { "a wait is above zero: $wait" }
+            if (!wait.isPositive()) throw WaitOutOfRange(wait)
             return wait
         }
     }
+}
+
+/** A server wait of [Http3ServerOptions] was given [wait], not above zero. The same refusal, by the same name, as the HTTP/1.1 server's. */
+public class WaitOutOfRange(
+    public val wait: Duration,
+) : IllegalArgumentException() {
+    override fun toString(): String = "WaitOutOfRange($wait)"
 }
