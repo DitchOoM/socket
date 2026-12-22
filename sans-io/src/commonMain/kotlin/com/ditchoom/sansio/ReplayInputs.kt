@@ -59,10 +59,13 @@ public sealed class ReplayAnswer(
 @ExperimentalSansIoApi
 public class LinkOpened internal constructor(
     at: Where.Session,
+    override val link: LinkNumber,
     public val now: Nanos,
     public val rung: RungName,
-) : ReplayInput(at) {
+) : ReplayInput(at),
+    LinkFact {
     override fun write(out: FactWriter) {
+        out.put("link", link.raw)
         out.put("now", now.raw)
         out.put("rung", Shown(rung.text))
     }
@@ -75,12 +78,14 @@ public class LinkOpened internal constructor(
 @ExperimentalSansIoApi
 public class Arrived internal constructor(
     at: Where.Session,
+    override val link: LinkNumber,
     public val now: Nanos,
     public val mark: Mark,
     public val kept: Int,
     private val copy: ByteSegments,
     public val size: Int,
 ) : ReplayInput(at),
+    LinkFact,
     HoldsBytes {
     private val freed = AtomicBoolean(false)
 
@@ -96,6 +101,7 @@ public class Arrived internal constructor(
     }
 
     override fun write(out: FactWriter) {
+        out.put("link", link.raw)
         out.put("now", now.raw)
         out.put("mark", Shown(mark.toString()))
         out.put("kept", kept)
@@ -107,28 +113,41 @@ public class Arrived internal constructor(
 @ExperimentalSansIoApi
 public class FlushBegan internal constructor(
     at: Where.Session,
+    override val link: LinkNumber,
     public val now: Nanos,
-) : ReplayInput(at) {
-    override fun write(out: FactWriter): Unit = out.put("now", now.raw)
+) : ReplayInput(at),
+    LinkFact {
+    override fun write(out: FactWriter) {
+        out.put("link", link.raw)
+        out.put("now", now.raw)
+    }
 }
 
 /** The machine asked for room to write in the turn under way, and there was [room] bytes of it. */
 @ExperimentalSansIoApi
 public class RoomGiven internal constructor(
     at: Where.Session,
+    override val link: LinkNumber,
     public val room: Int,
-) : ReplayInput(at) {
-    override fun write(out: FactWriter): Unit = out.put("room", room)
+) : ReplayInput(at),
+    LinkFact {
+    override fun write(out: FactWriter) {
+        out.put("link", link.raw)
+        out.put("room", room)
+    }
 }
 
 /** The machine offered a body of [size] bytes to link behind its output, and the link took it ([answer]). */
 @ExperimentalSansIoApi
 public class LinkAnswered internal constructor(
     at: Where.Session,
+    override val link: LinkNumber,
     public val size: Long,
     public val answer: Put,
-) : ReplayInput(at) {
+) : ReplayInput(at),
+    LinkFact {
     override fun write(out: FactWriter) {
+        out.put("link", link.raw)
         out.put("size", size.bytes)
         out.put("answer", Shown(answer.toString()))
     }
@@ -138,10 +157,13 @@ public class LinkAnswered internal constructor(
 @ExperimentalSansIoApi
 public class LinkEnded internal constructor(
     at: Where.Session,
+    override val link: LinkNumber,
     public val now: Nanos,
     public val end: Failure,
-) : ReplayInput(at) {
+) : ReplayInput(at),
+    LinkFact {
     override fun write(out: FactWriter) {
+        out.put("link", link.raw)
         out.put("now", now.raw)
         out.put("end", end)
     }
@@ -260,14 +282,17 @@ public class CloseAsked internal constructor(
     }
 }
 
-/** A holder let go of [bytes] of what the machine kept with the [credit]th credit it made (numbered in the order it made them). Any thread. */
+/** A holder let go of [bytes] of what the machine kept with the [credit]th credit it made on [link], counted from zero on each link. Any thread. */
 @ExperimentalSansIoApi
 public class Released internal constructor(
     at: Where.Session,
+    override val link: LinkNumber,
     public val credit: Int,
     public val bytes: Long,
-) : ReplayInput(at) {
+) : ReplayInput(at),
+    LinkFact {
     override fun write(out: FactWriter) {
+        out.put("link", link.raw)
         out.put("credit", credit)
         out.put("bytes", bytes.bytes)
     }
@@ -324,9 +349,14 @@ public class RandomUsed internal constructor(
 @ExperimentalSansIoApi
 public class Wanted internal constructor(
     at: Where.Session,
+    override val link: LinkNumber,
     public val want: Want,
-) : ReplayAnswer(at) {
-    override fun write(out: FactWriter): Unit = out.put("want", Shown(want.toString()))
+) : ReplayAnswer(at),
+    LinkFact {
+    override fun write(out: FactWriter) {
+        out.put("link", link.raw)
+        out.put("want", Shown(want.toString()))
+    }
 }
 
 /**
@@ -336,13 +366,16 @@ public class Wanted internal constructor(
 @ExperimentalSansIoApi
 public class FlushEnded internal constructor(
     at: Where.Session,
+    override val link: LinkNumber,
     public val wrote: Int,
     public val cuts: Int,
     public val links: Int,
     public val hash: Long,
     public val next: Next,
-) : ReplayAnswer(at) {
+) : ReplayAnswer(at),
+    LinkFact {
     override fun write(out: FactWriter) {
+        out.put("link", link.raw)
         out.put("wrote", wrote.bytes)
         out.put("cuts", cuts)
         out.put("links", links)
@@ -368,9 +401,11 @@ public class OfflinePassEnded internal constructor(
 @ExperimentalSansIoApi
 public class BytesSent internal constructor(
     at: Where.Session,
+    override val link: LinkNumber,
     private val copy: ByteSegments,
     public val size: Int,
 ) : ReplayAnswer(at),
+    LinkFact,
     HoldsBytes {
     private val freed = AtomicBoolean(false)
 
@@ -385,5 +420,8 @@ public class BytesSent internal constructor(
         if (size > 0 && freed.compareAndSet(expectedValue = false, newValue = true)) copy.close()
     }
 
-    override fun write(out: FactWriter): Unit = out.put("bytes", size.bytes)
+    override fun write(out: FactWriter) {
+        out.put("link", link.raw)
+        out.put("bytes", size.bytes)
+    }
 }

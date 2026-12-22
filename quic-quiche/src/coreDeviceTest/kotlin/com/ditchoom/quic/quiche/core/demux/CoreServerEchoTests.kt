@@ -182,9 +182,12 @@ internal sealed interface SetupWork {
     /** Spends the cost on the lane's thread. */
     fun spend()
 
-    /** No setup work. */
+    /**
+     * No setup work, on a clock nothing moves: the connects' deadlines never pass by themselves, so how long the machine takes to
+     * set up 1,024 sockets (10.8 ms each on a WSL2 host, 4.8 ms a connect on a Mac) decides how long the test runs, never whether it passes.
+     */
     data object Free : SetupWork {
-        override val clocks: Clocks = Clocks.System
+        override val clocks: Clocks = HandClock().clocks()
 
         override fun spend() = Unit
     }

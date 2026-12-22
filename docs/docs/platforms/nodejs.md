@@ -27,6 +27,13 @@ The browser target throws `UnsupportedOperationException` for socket operations,
 
 Roots in `NODE_EXTRA_CA_CERTS` are trusted. On Node 22.15 and newer (and 24.5 and newer) the library lists them through `tls.getCACertificates("extra")`; on older Node it reads the file `NODE_EXTRA_CA_CERTS` names itself. Roots added another way (for example `--use-openssl-ca` with a system store Node cannot list) are not seen by the library on a Node without `tls.getCACertificates`.
 
+### Accept failures
+
+A server that is up tells the observer (`AcceptFailed`) every accept error Node reports on the server's `error` event, and keeps accepting. What Node does not report cannot be seen:
+
+- On EMFILE and ENFILE libuv accepts the connection with a descriptor it keeps in reserve and closes it at once. The client sees a connection that ends immediately; the server sees nothing, no event and no error, so no `AcceptFailed` is told for it.
+- Node has no accept pause: libuv keeps accepting on the next readiness, so a shortage that lasts is not slowed down by this library (the native and JVM listeners wait 10 ms, doubling to 1 s, between refused accepts).
+
 ## Testing
 
 ```bash

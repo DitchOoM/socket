@@ -15,6 +15,9 @@ import com.ditchoom.io.loop.edge.ReadinessSeat
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
+import com.ditchoom.tcp.AcceptLoop
+import com.ditchoom.tcp.AcceptPause
+import com.ditchoom.tcp.Found
 import com.ditchoom.tcp.JvmServerTls
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpConfig
@@ -34,12 +37,13 @@ import com.ditchoom.tcp.internal.seat.SeatAcceptedTcpConnection
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.preparingAccepted
 import com.ditchoom.tcp.wrapJvmException
+import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
-import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.acceptEnd
 import com.ditchoom.transport.heldUntilReturned
 import com.ditchoom.transport.toInetSocketAddress
 import kotlinx.coroutines.Dispatchers
@@ -50,7 +54,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import java.net.InetSocketAddress
-import java.nio.channels.ClosedChannelException
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
 import java.util.concurrent.atomic.AtomicReference
@@ -68,6 +71,16 @@ class SelectorTcpListener(
     private val config: TcpConfig = TcpConfig.Default,
 ) : PlatformTcpListener,
     TlsTerminatingServer {
+    /** The wait after an accept the system refused for a shortage. */
+    private val acceptPause = AcceptPause(config.clocks)
+
+    private fun acceptFailedFact(e: java.io.IOException): AcceptFailed =
+        AcceptFailed(
+            NO_REMOTE_PORT,
+            acceptEnd(wrapJvmException(e, WhileDialing.Not(SocketOperation.Accept))),
+            Where.Server(port().number),
+        )
+
     private sealed interface Listener {
         data object Unbound : Listener
 
@@ -82,15 +95,6 @@ class SelectorTcpListener(
     }
 
     private enum class Closing { Open, Closed }
-
-    /** What one `accept()` found. */
-    private sealed interface Accepted {
-        data object NoneQueued : Accepted
-
-        class Connection(
-            val channel: SocketChannel,
-        ) : Accepted
-    }
 
     private val listener = AtomicReference<Listener>(Listener.Unbound)
 
@@ -201,42 +205,34 @@ class SelectorTcpListener(
         bound: Listener.Bound,
         deliver: suspend (SocketChannel) -> Unit,
     ) {
-        while (isListening()) {
-            val connection =
-                try {
-                    acceptOrWait(bound)
-                } catch (e: ClosedChannelException) {
-                    break
-                } catch (e: TransportException) {
-                    if (e.failure !is TransportFailure.Closed) throw e
-                    // A close() ends the flow; a collector cancelled from outside ends it as it always has.
-                    currentCoroutineContext().ensureActive()
-                    break
-                } catch (e: CancellationException) {
-                    // A cancelled collector closes the listener; its key is dropped too, or the port stays open.
-                    withContext(NonCancellable) { closeBound(bound) }
-                    throw e
-                }
-            when (connection) {
-                Accepted.NoneQueued -> continue
-                is Accepted.Connection -> deliver(connection.channel)
-            }
-        }
+        val loop =
+            AcceptLoop(
+                pause = acceptPause,
+                told = { e -> config.watch.tell { acceptFailedFact(e) } },
+                typed = { e -> wrapJvmException(e, WhileDialing.Not(SocketOperation.Accept)) },
+                // A cancelled collector closes the listener; its key is dropped too, or the port stays open.
+                closeBound = { withContext(NonCancellable) { closeBound(bound) } },
+            )
+        loop.run(
+            isListening = ::isListening,
+            accept = { acceptOrWait(bound) },
+            deliver = deliver,
+        )
     }
 
-    private suspend fun acceptOrWait(bound: Listener.Bound): Accepted {
+    private suspend fun acceptOrWait(bound: Listener.Bound): Found<SocketChannel> {
         val server = bound.channel
         val accepted =
-            offTheAndroidMainThread(onAbandoned = { if (it is Accepted.Connection) it.channel.closeQuietly() }) {
-                server.accept()?.let { Accepted.Connection(it) } ?: Accepted.NoneQueued
+            offTheAndroidMainThread(onAbandoned = { if (it is Found.Connection) it.connection.closeQuietly() }) {
+                server.accept()?.let { Found.Connection(it) } ?: Found.NoneQueued
             }
         when (accepted) {
-            Accepted.NoneQueued ->
+            Found.NoneQueued ->
                 when (bound.seat.awaitIncoming()) {
                     Readiness.Ready -> Unit
                     Readiness.Closed -> throw TransportException(ClosedFault.ClosedDuring(SocketOperation.Accept))
                 }
-            is Accepted.Connection -> Unit
+            is Found.Connection -> Unit
         }
         return accepted
     }
@@ -315,3 +311,6 @@ class SelectorTcpListener(
         }
     }
 }
+
+/** The peer's port of a connection that was dropped before accept could read its address. */
+private const val NO_REMOTE_PORT = 0

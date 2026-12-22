@@ -624,6 +624,7 @@ public final class com/ditchoom/http/h1/Http1Session : com/ditchoom/sansio/Proto
 	public fun getStore ()Lcom/ditchoom/sansio/SessionStore;
 	public fun machine (Lcom/ditchoom/sansio/Session;Lcom/ditchoom/sansio/LinkAttempt;)Lcom/ditchoom/sansio/Machine;
 	public fun replay (Lcom/ditchoom/sansio/CallParts;Lcom/ditchoom/sansio/Reply;)Lcom/ditchoom/sansio/Op;
+	public fun transport (Lcom/ditchoom/sansio/Transport;)Lcom/ditchoom/sansio/Transport;
 	public fun verdict (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/Failure;
 }
 

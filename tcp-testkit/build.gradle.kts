@@ -102,6 +102,12 @@ kotlin {
             // api: the contract kits are test classes their users subclass, so kotlin-test's annotations are their API.
             api(kotlin("test"))
         }
+        // The module's own tests: kotlin-test brings the JUnit 4 variant on the Android unit-test classpath (testDebugUnitTest failed to start
+        // without it: "Failed to load JUnit 4"); :io-testkit declares the same.
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
+        }
         // kotlin-test's @Test is an expect annotation; on the JVM a main compilation is not given a JUnit variant the way a test
         // compilation is. Both frameworks' annotations are compiled in (kotlin-test-junit's @Test is JUnit 4's; JupiterTest is
         // JUnit 5's) and neither framework is published as a dependency: the consumer's test runtime picks, and an annotation

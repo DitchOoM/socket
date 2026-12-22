@@ -1220,7 +1220,7 @@ sealed interface com.ditchoom.transport/IoFault : com.ditchoom.transport/Transpo
     }
 
     final class NoEphemeralPort : com.ditchoom.transport/IoFault { // com.ditchoom.transport/IoFault.NoEphemeralPort|null[0]
-        constructor <init>(kotlin/Int) // com.ditchoom.transport/IoFault.NoEphemeralPort.<init>|<init>(kotlin.Int){}[0]
+        constructor <init>(kotlin/Int, com.ditchoom.transport/PlatformDetail, com.ditchoom.transport/IoFault) // com.ditchoom.transport/IoFault.NoEphemeralPort.<init>|<init>(kotlin.Int;com.ditchoom.transport.PlatformDetail;com.ditchoom.transport.IoFault){}[0]
 
         final val attempts // com.ditchoom.transport/IoFault.NoEphemeralPort.attempts|{}attempts[0]
             final fun <get-attempts>(): kotlin/Int // com.ditchoom.transport/IoFault.NoEphemeralPort.attempts.<get-attempts>|<get-attempts>(){}[0]
@@ -1228,6 +1228,10 @@ sealed interface com.ditchoom.transport/IoFault : com.ditchoom.transport/Transpo
             final fun <get-cause>(): com.ditchoom.outcome/FailureFacts.Cause // com.ditchoom.transport/IoFault.NoEphemeralPort.cause.<get-cause>|<get-cause>(){}[0]
         final val description // com.ditchoom.transport/IoFault.NoEphemeralPort.description|{}description[0]
             final fun <get-description>(): kotlin/String // com.ditchoom.transport/IoFault.NoEphemeralPort.description.<get-description>|<get-description>(){}[0]
+        final val last // com.ditchoom.transport/IoFault.NoEphemeralPort.last|{}last[0]
+            final fun <get-last>(): com.ditchoom.transport/IoFault // com.ditchoom.transport/IoFault.NoEphemeralPort.last.<get-last>|<get-last>(){}[0]
+        final val range // com.ditchoom.transport/IoFault.NoEphemeralPort.range|{}range[0]
+            final fun <get-range>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/IoFault.NoEphemeralPort.range.<get-range>|<get-range>(){}[0]
         final val retry // com.ditchoom.transport/IoFault.NoEphemeralPort.retry|{}retry[0]
             final fun <get-retry>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.transport/IoFault.NoEphemeralPort.retry.<get-retry>|<get-retry>(){}[0]
         final val state // com.ditchoom.transport/IoFault.NoEphemeralPort.state|{}state[0]

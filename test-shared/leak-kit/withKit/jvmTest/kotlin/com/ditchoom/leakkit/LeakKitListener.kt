@@ -84,7 +84,15 @@ class LeakKitListener : TestExecutionListener {
         }
         if (testIdentifier.isTest) {
             val tracked = settled.stillOut
-            val grew = sharedPoolOut().classes.sumOf { it.out } - (poolBefore[id] ?: 0)
+            // A connection's pump gives its runs back as it ends, in the background: a run still out is waited for (bounded by the
+            // guard, as a tracked factory's is) before it is called unseen, so the line is a run nobody gave back, not one in flight.
+            val before = poolBefore[id] ?: 0
+            val deadline = System.nanoTime() + guard.inWholeNanoseconds
+            var grew = sharedPoolOut().classes.sumOf { it.out } - before
+            while (grew - tracked > 0 && System.nanoTime() < deadline) {
+                Thread.sleep(SETTLE_POLL_MILLIS)
+                grew = sharedPoolOut().classes.sumOf { it.out } - before
+            }
             if (grew - tracked > 0) {
                 report?.add(
                     "UNSEEN $name: the shared pool grew by $grew run(s), tracked factories hold $tracked: ${grew - tracked} taken outside an injected factory (or held by a shared loop)",
@@ -106,6 +114,7 @@ class LeakKitListener : TestExecutionListener {
     }
 
     private companion object {
+        const val SETTLE_POLL_MILLIS = 10L
         const val REPORT_LIMIT = 8L * 1024 * 1024
         const val VIOLATIONS_LIMIT = 1L * 1024 * 1024
     }

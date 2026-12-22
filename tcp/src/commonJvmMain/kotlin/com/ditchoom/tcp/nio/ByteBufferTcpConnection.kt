@@ -20,6 +20,7 @@ import com.ditchoom.sansio.after
 import com.ditchoom.tcp.CiphertextRoom
 import com.ditchoom.tcp.JvmTlsHandler
 import com.ditchoom.tcp.KernelBuffer
+import com.ditchoom.tcp.OurDirection
 import com.ditchoom.tcp.ReadBufferSource
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
@@ -264,10 +265,17 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
                 if (tlsHandler == null && reads is ChunkedReads && reads.lookForLoss() is LinkLoss.Seen) {
                     throw TransportException(TransportFailure.Closed.ConnectionReset())
                 }
-                tlsHandler?.sendCloseNotify(Duration.INFINITE)
-                socket.shutdownOutputNow()
+                // A goodbye that failed or was cancelled partway (a close_notify record half written) cannot be sent again, and a FIN after
+                // it would be read as truncation: the link is aborted, and a second call is not success.
+                ourDirection.endWith(abort = ::abort) {
+                    tlsHandler?.sendCloseNotify(Duration.INFINITE)
+                    socket.shutdownOutputNow()
+                }
             }
         }
+
+    /** Whether this side ended its own direction ([closeWrite]). */
+    private val ourDirection = OurDirection()
 
     /** Whether our goodbye is decided: said by [sayGoodbye], or given up by [abort]. Once. */
     private val goodbyeDecided = AtomicBoolean(false)

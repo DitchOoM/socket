@@ -30,6 +30,7 @@ import com.ditchoom.quic.quiche.core.testing.PerfGates
 import com.ditchoom.quic.quiche.core.testing.SeamCount
 import com.ditchoom.quic.quiche.core.testing.cleanWindow
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
+import com.ditchoom.quic.quiche.core.testing.rescuing
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
 import com.ditchoom.quic.quiche.core.time.LoopClock
@@ -344,13 +345,37 @@ class CoreWorkCountAllocationTests {
         time.hold()
         val (moves, taken) =
             resends.clean {
-                val movedBefore = client.conn.counts.timer.moves
-                val takenBefore = client.loop.port.rearmsTaken()
-                repeat(MEASURED) {
-                    time.advance(step)
-                    once()
+                var moves = 0L
+                var taken = 0L
+                var counted = 0
+                var lost = 0
+                val counts = client.loop.counts
+                // A lost datagram would wait for a probe timeout no held clock reaches: the clock jumps to the connection's own timer
+                // once the network has been silent, and an operation in which that happened is not counted, so a loss never changes a count.
+                time.rescuing(SILENT, { counts.datagramsIn + counts.datagramsOut }) {
+                    while (counted < MEASURED) {
+                        time.advance(step)
+                        val jumped = time.jumps.get()
+                        val movedBefore = client.conn.counts.timer.moves
+                        val takenBefore = client.loop.port.rearmsTaken()
+                        once()
+                        if (time.jumps.get() != jumped) {
+                            lost++
+                            if (lost >
+                                MOST_LOST
+                            ) {
+                                fail(
+                                    "the network lost $lost of ${counted + lost} operations on a held clock; a count needs a quiet loopback",
+                                )
+                            }
+                        } else {
+                            moves += client.conn.counts.timer.moves - movedBefore
+                            taken += client.loop.port.rearmsTaken() - takenBefore
+                            counted++
+                        }
+                    }
                 }
-                (client.conn.counts.timer.moves - movedBefore) to (client.loop.port.rearmsTaken() - takenBefore)
+                moves to taken
             }
         val gates = gatesByRule.of(rule)
         val counted =
@@ -785,6 +810,12 @@ class CoreWorkCountAllocationTests {
         const val POOL_BUFFERS = 256
         const val POOL_MIN_BUFFER = 2_048
         const val TIMEOUT_SECONDS = 120L
+
+        /** How long the loopback may stay silent under a waiting operation before the held clock is taken to the connection's timer. */
+        val SILENT = 200.milliseconds
+
+        /** The operations of one window the network may lose before the window is not a measurement. */
+        const val MOST_LOST = 3
 
         /** An echo's gate is what it measured plus a tenth, and never less than one call in twenty operations more. */
         const val ECHO_MARGIN = 0.10
