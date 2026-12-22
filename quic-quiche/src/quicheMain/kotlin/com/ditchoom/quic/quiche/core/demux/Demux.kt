@@ -236,12 +236,22 @@ internal class Demux(
         when (val tokens = stateless.tokens) {
             is Tokens.None -> admit(Admit.Fresh, id, datagram, length, from, to, at)
             is Tokens.Of ->
-                when (val screened = stateless.screen(tokens, header, datagram, length, from, to, arrival, scratch, clock.now(), out, admission.busyLevel())) {
+                when (val screened = stateless.screen(tokens, header, datagram, length, from, to, arrival, scratch, clock.now(), out, levelOf(mode))) {
                     is Screened.Start -> admit(screened.how, id, datagram, length, from, to, at)
                     is Screened.Answered -> Unit
                 }
         }
     }
+
+    /**
+     * An Initial read from the socket is judged by how busy the server is now; one replayed from the backlog was judged when
+     * it was held (a Retry is owed then, not when its turn comes), so it is not asked again: only its token is read.
+     */
+    private fun levelOf(mode: DemuxMode): Busyness.Level =
+        when (mode) {
+            DemuxMode.Receiving -> admission.busyLevel()
+            DemuxMode.Admitting -> Busyness.Level.Calm
+        }
 
     private fun admit(
         how: Admit,
