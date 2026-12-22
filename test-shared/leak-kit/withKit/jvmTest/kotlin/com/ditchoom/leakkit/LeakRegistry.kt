@@ -118,7 +118,9 @@ private val loopFrame = Regex("""\.loop\.|Loop[A-Z]|Loop\.""")
 internal fun isLoop(run: OutRun): Boolean = askedByLoop(frameOf(run))
 
 /** A frame that only turns a request into a factory call (the buffer library, a module's `FactoryMemory` helpers): not who wanted the memory. */
-private fun isAllocationHelper(frame: String): Boolean = frame.startsWith("com.ditchoom.buffer.") || frame.substringBefore('(').contains("FactoryMemoryKt.")
+private fun isAllocationHelper(frame: String): Boolean =
+    frame.startsWith("com.ditchoom.buffer.") ||
+        frame.substringBefore('(').contains("FactoryMemoryKt.")
 
 internal fun askedByLoop(frames: List<String>): Boolean {
     val asker = frames.firstOrNull { it.startsWith("com.ditchoom.") && !isAllocationHelper(it) } ?: return false
