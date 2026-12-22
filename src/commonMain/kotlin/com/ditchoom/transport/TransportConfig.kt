@@ -28,10 +28,10 @@ import com.ditchoom.sansio.ShowsSecrets
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.call.Interceptor
 import com.ditchoom.sansio.call.Interceptors
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CoroutineDispatcher
 
 /**
  * The single, immutable, injected-once configuration of a connection. Start from [Default] and change what differs with
