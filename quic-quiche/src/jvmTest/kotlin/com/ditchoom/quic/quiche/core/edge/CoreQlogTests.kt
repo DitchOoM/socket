@@ -97,7 +97,7 @@ class CoreQlogTests {
                         val back = stream.read(10.seconds)
                         back.bufferOrNull()?.freeIfNeeded() ?: fail("no echo: $back")
                         // The echo came back: the server logged the packets it received and sent for it, and is still open.
-                        val serverQlogs = serverDir.listFiles { f -> f.name.endsWith(".sqlog") }.orEmpty()
+                        val serverQlogs = serverDir.listFiles { f -> f.name.startsWith("quiche-server-") && f.name.endsWith(".sqlog") }.orEmpty()
                         assertEquals(1, serverQlogs.size, "one qlog for the server's one connection: ${serverQlogs.map { it.name }}")
                         val text = serverQlogs[0].readText()
                         assertTrue(text.isNotEmpty(), "${serverQlogs[0]} is empty while its connection is open")
