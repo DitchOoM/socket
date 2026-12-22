@@ -9,6 +9,7 @@ linkerOpts = -framework Network -framework Foundation -framework Security
 #include <Security/Security.h>
 #include <TargetConditionals.h>
 #include <sys/socket.h>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <netdb.h>
@@ -768,6 +769,9 @@ static int32_t probe_one_address(int32_t port, const char * _Nonnull host, int32
     freeaddrinfo(found);
     struct sockaddr_in *v4 = (struct sockaddr_in *)&address;
     struct sockaddr_in6 *v6 = (struct sockaddr_in6 *)&address;
+    // A zone given as a number is not looked up by getaddrinfo, and the bind's EINVAL for one no interface has says no more than that.
+    char zone[IF_NAMESIZE];
+    if (family == AF_INET6 && v6->sin6_scope_id != 0 && if_indextoname(v6->sin6_scope_id, zone) == NULL) return -EADDRNOTAVAIL;
     if (family == AF_INET6) v6->sin6_port = htons((uint16_t)port); else v4->sin_port = htons((uint16_t)port);
     *step = 2;
     int32_t candidate = probe_bind(family, &address, length);

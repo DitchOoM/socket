@@ -190,7 +190,8 @@ internal class NWTcpListener(
         binding: WhileDialing.Binding,
         requestedPort: Int,
         errno: Int,
-    ) = if (errno == EADDRINUSE || errno == EADDRNOTAVAIL || errno == EACCES) {
+    ) = if (requestedPort <= 0 || errno == EADDRINUSE || errno == EADDRNOTAVAIL || errno == EACCES) {
+        // With no port named there is none to call unavailable: the errno itself is the answer.
         // X9 (in_pcb.c:995-1001,1047,847 @ xnu-12377.121.6): the probe's own bind of the IPv4 half was refused for one of the bind errnos.
         NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error $errno: ${strerror(errno)?.toKString()}", binding, errno)
     } else {
