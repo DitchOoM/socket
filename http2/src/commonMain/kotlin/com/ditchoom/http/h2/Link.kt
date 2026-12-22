@@ -144,6 +144,13 @@ internal class H2Link(
     // Whether the observer was told reading is held back for owed answers (once for each stretch of holding).
     var holdTold = Owed.No
 
+    // When the stretch of holding began, and for what: reading held longer than [H2AbuseLimits.windowStallWait] with what is owed still
+    // not written ends the connection (a peer that sends and never reads must not keep its places for good).
+    var holdAt = 0L
+    var holdRow = H2Flood.Ping
+    var holdCount = 0L
+    var holdLimit = 0L
+
     // The header block being read: the CONTINUATION frames so far, and when it must have ended.
     var continuations = 0
     var blockDue = Long.MAX_VALUE
@@ -361,6 +368,16 @@ internal class H2Link(
         if (goodbye == Goodbye.Announced && goodbyeGap is GoodbyeGap.Fixed) at = goodbyeAt
         if (inBlock != 0 && blockDue < at) at = blockDue
         if (stallDue < at) at = stallDue
+        if (holdTold == Owed.Yes) {
+            val due = holdAt + abuse.windowStallWait.inWholeNanoseconds
+            if (now.raw >= due) {
+                // What the peer made us owe was not written in the wait: its write side is not taking it.
+                tripped(holdRow, holdCount, holdLimit)
+                fail(H2Violation.Abuse.ResetsOwed).discard()
+                return Next.abort(failCode)
+            }
+            if (due < at) at = due
+        }
         if (peerSettings == Owed.No || ourAcked == Owed.No) {
             if (now.raw >= settingsAt) {
                 failBound(End.Lost(LossKind.HandshakeUnanswered)).discard() // the peer's preface, or its ACK of ours
@@ -438,6 +455,10 @@ internal class H2Link(
     ): Want {
         if (holdTold == Owed.No) {
             holdTold = Owed.Yes
+            holdAt = nowRaw
+            holdRow = row
+            holdCount = count
+            holdLimit = limit
             tripped(row, count, limit)
         }
         return Want.Hold

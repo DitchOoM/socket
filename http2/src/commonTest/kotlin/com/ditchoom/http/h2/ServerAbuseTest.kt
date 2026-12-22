@@ -341,6 +341,20 @@ class ServerAbuseTest {
     }
 
     @Test
+    fun readingHeldAndNothingWrittenForTheStallWaitEndsTheConnection() {
+        // A peer that sends and never reads: the outlet stays closed, so reading is held at the bound. That cannot last for good.
+        val rig = ServerRig(room = 0, watch = watched())
+        holdsUntilTheHostGivesUp { rig.feed(repeated(100) { ping() }) }
+        val wait = H2AbuseLimits.Default.windowStallWait
+        rig.h.advance((wait - 1.seconds).inWholeNanoseconds)
+        assertTrue(!rig.h.hasRefused && !rig.h.isEnded, "still within the wait")
+        rig.h.advance(2.seconds.inWholeNanoseconds)
+        assertTrue(rig.h.hasRefused || rig.h.isEnded, "the wait passed with the owed answers unwritten: the connection ends")
+        assertEquals(H2Code.EnhanceYourCalm, rig.server.link.failCode)
+        assertEquals(H2Violation.Abuse.ResetsOwed, refusal().refusal)
+    }
+
+    @Test
     fun aSettingsFloodWithTheOutletClosedHoldsReadingAtTheOwedBound() {
         val rig = ServerRig(room = 0, watch = watched())
         holdsUntilTheHostGivesUp { rig.feed(repeated(100) { settings() }) }
