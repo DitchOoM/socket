@@ -1050,9 +1050,13 @@ final class com.ditchoom.sansio.testkit/VirtualClock : com.ditchoom.sansio/Clock
     constructor <init>() // com.ditchoom.sansio.testkit/VirtualClock.<init>|<init>(){}[0]
     constructor <init>(com.ditchoom.sansio/Nanos) // com.ditchoom.sansio.testkit/VirtualClock.<init>|<init>(com.ditchoom.sansio.Nanos){}[0]
 
+    final val wakesKept // com.ditchoom.sansio.testkit/VirtualClock.wakesKept|{}wakesKept[0]
+        final fun <get-wakesKept>(): kotlin.collections/List<com.ditchoom.sansio/Nanos> // com.ditchoom.sansio.testkit/VirtualClock.wakesKept.<get-wakesKept>|<get-wakesKept>(){}[0]
+
     final fun advance(kotlin/Long) // com.ditchoom.sansio.testkit/VirtualClock.advance|advance(kotlin.Long){}[0]
     final fun advanceTo(com.ditchoom.sansio/Nanos) // com.ditchoom.sansio.testkit/VirtualClock.advanceTo|advanceTo(com.ditchoom.sansio.Nanos){}[0]
     final fun now(): com.ditchoom.sansio/Nanos // com.ditchoom.sansio.testkit/VirtualClock.now|now(){}[0]
+    final fun wakeAt(com.ditchoom.sansio/Nanos, kotlin.coroutines/CoroutineContext, com.ditchoom.sansio/LaneWake): com.ditchoom.sansio/OneShot // com.ditchoom.sansio.testkit/VirtualClock.wakeAt|wakeAt(com.ditchoom.sansio.Nanos;kotlin.coroutines.CoroutineContext;com.ditchoom.sansio.LaneWake){}[0]
     final suspend fun sleepUntil(com.ditchoom.sansio/Nanos) // com.ditchoom.sansio.testkit/VirtualClock.sleepUntil|sleepUntil(com.ditchoom.sansio.Nanos){}[0]
     final suspend fun sleepUntil(com.ditchoom.sansio/Nanos, com.ditchoom.sansio/Redial) // com.ditchoom.sansio.testkit/VirtualClock.sleepUntil|sleepUntil(com.ditchoom.sansio.Nanos;com.ditchoom.sansio.Redial){}[0]
 }
@@ -1096,6 +1100,8 @@ final class com.ditchoom.sansio.testkit/VirtualTransport : com.ditchoom.sansio/T
 
     final fun advance(kotlin/Long) // com.ditchoom.sansio.testkit/VirtualTransport.advance|advance(kotlin.Long){}[0]
     final fun disclosure(com.ditchoom.sansio/Disclosure): com.ditchoom.sansio/Disclosure // com.ditchoom.sansio.testkit/VirtualTransport.disclosure|disclosure(com.ditchoom.sansio.Disclosure){}[0]
+    final fun link(com.ditchoom.sansio/Driven): com.ditchoom.sansio/LinkTurn // com.ditchoom.sansio.testkit/VirtualTransport.link|link(com.ditchoom.sansio.Driven){}[0]
+    final fun misused(com.ditchoom.sansio/DueNotAhead) // com.ditchoom.sansio.testkit/VirtualTransport.misused|misused(com.ditchoom.sansio.DueNotAhead){}[0]
     final fun open(): com.ditchoom.sansio.testkit/MachineHarness // com.ditchoom.sansio.testkit/VirtualTransport.open|open(){}[0]
     final fun open(kotlin/Int): com.ditchoom.sansio.testkit/MachineHarness // com.ditchoom.sansio.testkit/VirtualTransport.open|open(kotlin.Int){}[0]
     final fun refuse(com.ditchoom.outcome/Failure) // com.ditchoom.sansio.testkit/VirtualTransport.refuse|refuse(com.ditchoom.outcome.Failure){}[0]
@@ -1125,6 +1131,8 @@ final value class com.ditchoom.sansio.testkit/ContractRule { // com.ditchoom.san
             final fun <get-KeptPastOffered>(): com.ditchoom.sansio.testkit/ContractRule // com.ditchoom.sansio.testkit/ContractRule.Companion.KeptPastOffered.<get-KeptPastOffered>|<get-KeptPastOffered>(){}[0]
         final val Leaked // com.ditchoom.sansio.testkit/ContractRule.Companion.Leaked|{}Leaked[0]
             final fun <get-Leaked>(): com.ditchoom.sansio.testkit/ContractRule // com.ditchoom.sansio.testkit/ContractRule.Companion.Leaked.<get-Leaked>|<get-Leaked>(){}[0]
+        final val LentAfterCall // com.ditchoom.sansio.testkit/ContractRule.Companion.LentAfterCall|{}LentAfterCall[0]
+            final fun <get-LentAfterCall>(): com.ditchoom.sansio.testkit/ContractRule // com.ditchoom.sansio.testkit/ContractRule.Companion.LentAfterCall.<get-LentAfterCall>|<get-LentAfterCall>(){}[0]
         final val NotRefusedFromHeader // com.ditchoom.sansio.testkit/ContractRule.Companion.NotRefusedFromHeader|{}NotRefusedFromHeader[0]
             final fun <get-NotRefusedFromHeader>(): com.ditchoom.sansio.testkit/ContractRule // com.ditchoom.sansio.testkit/ContractRule.Companion.NotRefusedFromHeader.<get-NotRefusedFromHeader>|<get-NotRefusedFromHeader>(){}[0]
         final val ReadPastOffered // com.ditchoom.sansio.testkit/ContractRule.Companion.ReadPastOffered|{}ReadPastOffered[0]

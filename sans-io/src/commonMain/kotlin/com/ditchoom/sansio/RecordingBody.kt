@@ -23,6 +23,21 @@ internal object FactKind {
     const val BYTES_SENT = 19
     const val UPLOAD_REFUSED = 20
     const val LAYER_EVENT = 21
+
+    // Since v6.
+    const val QUEUED_CANCELLED = 22
+    const val STORE_ANSWERED = 23
+    const val OFFLINE_BEGAN = 24
+    const val OFFLINE_ENDED = 25
+
+    /** The newest kind a file of format [version] can hold. */
+    fun newestIn(version: Int): Int = if (version < 6) LAYER_EVENT else OFFLINE_ENDED
+}
+
+/** The cases of a [QueuedCancel]. */
+internal object CancelCase {
+    const val CANCELLED = 0
+    const val LANE_WAS_FASTER = 1
 }
 
 /** The cases of a [Want]. */
@@ -44,7 +59,7 @@ internal object NextCase {
 /**
  * The facts of a recording as a file's body: each is the time since the fact before it (the first counts from [base], so the
  * clock the recorder read is not in the file), its kind, its session (a number: the first time a session is named its name
- * follows) and the fields of its kind, as [RecordingReader] reads them back. A clock reading a fact holds (`now`) is the
+ * follows), its link when it is about one ([LinkFact]), and the fields of its kind, as [RecordingReader] reads them back. A clock reading a fact holds (`now`) is the
  * difference to the fact's own time.
  */
 internal class Body(
@@ -75,6 +90,7 @@ internal class Body(
         previous = stamp
         sink.byte(kindOf(f))
         session(f.at)
+        if (f is LinkFact) sink.varint(f.link.raw.toLong())
         when (f) {
             is LinkOpened -> {
                 moment(f.now)
@@ -107,6 +123,24 @@ internal class Body(
                 sink.varint(f.seq)
                 sink.byte(f.settle.raw)
             }
+            is QueuedCancelled -> {
+                sink.varint(f.seq)
+                sink.byte(
+                    when (f.cancel) {
+                        QueuedCancel.Cancelled -> CancelCase.CANCELLED
+                        QueuedCancel.LaneWasFaster -> CancelCase.LANE_WAS_FASTER
+                    },
+                )
+            }
+            is StoreAnswered -> {
+                sink.varint(f.place)
+                sink.byte(f.how.raw)
+            }
+            is OfflinePassBegan -> {
+                moment(f.now)
+                sink.varint(f.taking.toLong())
+            }
+            is OfflinePassEnded -> sink.varint(f.settled.toLong())
             is CloseAsked -> {
                 sink.varint(f.within.inWholeNanoseconds)
                 sink.endCode(f.code)
@@ -225,6 +259,10 @@ internal class Body(
             is Reserved -> FactKind.RESERVED
             is Submitted -> FactKind.SUBMITTED
             is Abandoned -> FactKind.ABANDONED
+            is QueuedCancelled -> FactKind.QUEUED_CANCELLED
+            is StoreAnswered -> FactKind.STORE_ANSWERED
+            is OfflinePassBegan -> FactKind.OFFLINE_BEGAN
+            is OfflinePassEnded -> FactKind.OFFLINE_ENDED
             is CloseAsked -> FactKind.CLOSE_ASKED
             is Released -> FactKind.RELEASED
             is Wanted -> FactKind.WANTED

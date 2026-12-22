@@ -134,6 +134,7 @@ public final class com/ditchoom/io/testkit/MemoryByteLink : com/ditchoom/io/Byte
 	public final fun getClosed ()Z
 	public final fun getFinished ()Z
 	public fun getInfo ()Lcom/ditchoom/sansio/LinkInfo;
+	public fun getReadsWithoutBuffer ()Z
 	public final fun getStoppedWith ()Lcom/ditchoom/outcome/EndCode;
 	public final fun holdWrites ()V
 	public final fun peerFinishes ()V
@@ -142,6 +143,7 @@ public final class com/ditchoom/io/testkit/MemoryByteLink : com/ditchoom/io/Byte
 	public final fun peerSends (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun peerSends (Ljava/lang/String;)V
 	public fun read (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/io/LinkReads;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun read (Lcom/ditchoom/io/ReadRoom;Lcom/ditchoom/io/LinkReads;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun received ()Ljava/lang/String;
 	public final fun releaseWrites ()V
 	public fun stop (Lcom/ditchoom/outcome/EndCode;)V
@@ -292,6 +294,7 @@ public final class com/ditchoom/io/testkit/contract/BidiPair {
 
 public abstract class com/ditchoom/io/testkit/contract/BidiStreamContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt ()V
 	public final fun afterTheEndEveryReadSaysSoAgain ()V
 	public final fun closeWriteLetsThePeerReadEverythingThenFinish ()V
 	public final fun closeWriteTwiceIsHarmless ()V
@@ -469,6 +472,7 @@ public final class com/ditchoom/io/testkit/contract/MessagePair {
 
 public abstract class com/ditchoom/io/testkit/contract/MessageStreamContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt ()V
 	public final fun aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt ()V
 	public final fun closeWriteFinishesTheChannelAfterEveryByte ()V
 	public final fun resetOnTheStreamResetsTheChannelWithTheCode ()V

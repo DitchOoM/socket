@@ -17,9 +17,11 @@ import com.ditchoom.sansio.FlushBegan
 import com.ditchoom.sansio.FlushEnded
 import com.ditchoom.sansio.LinkAnswered
 import com.ditchoom.sansio.LinkEnded
+import com.ditchoom.sansio.LinkNumber
 import com.ditchoom.sansio.LinkOpened
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Observed
+import com.ditchoom.sansio.OfflinePassEnded
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Put
@@ -79,7 +81,8 @@ fun replayCheck(
     val run = rig.session.startOn(tape)
     val problems = ArrayList<String>()
     val places = HashMap<Long, Forwarding>()
-    var link: Tape.Link? = null
+    val links = HashMap<LinkNumber, Tape.Link>()
+    var held: LinkNumber? = null
     var i = 0
 
     fun touch(r: Recorded<Observed>) = clock.advanceTo(r.at)
@@ -121,7 +124,7 @@ fun replayCheck(
             }
             is Released -> {
                 touch(r)
-                val l = link
+                val l = links[f.link]
                 if (l == null) problems += "release with no link" else l.release(f.credit, f.bytes)
             }
             else -> Unit
@@ -144,14 +147,15 @@ fun replayCheck(
             when (val f = r.fact) {
                 is LinkOpened -> {
                     clock.advanceTo(f.now)
-                    link = tape.dial().also { it.open() }
+                    links[f.link] = tape.dial().also { it.open() }
+                    held = f.link
                     i++
                 }
                 is Arrived -> {
                     val end = interior(i + 1)
                     for (k in i + 1 until end) execute(original[k])
                     clock.advanceTo(f.now)
-                    val l = link ?: error("bytes arrived with no link")
+                    val l = links[f.link] ?: error("bytes arrived with no link")
                     if (l.leftover != f.kept) problems += "at ${r.seq}: the machine left ${l.leftover} unread, the recording says ${f.kept}"
                     val fresh = BufferFactory.managed().allocate(maxOf(f.size, 1).bytes)
                     f.writeTo(fresh)
@@ -172,20 +176,26 @@ fun replayCheck(
                         j++
                     }
                     clock.advanceTo(f.now)
-                    val l = link ?: error("a turn with no link")
+                    val l = links[f.link] ?: error("a turn with no link")
                     val _ = l.flush(room, puts)
                     i = j
                 }
                 is LinkEnded -> {
                     clock.advanceTo(f.now)
-                    (link ?: error("an end with no link")).end(f.end)
+                    val l = links[f.link] ?: error("an end with no link")
+                    l.end(f.end)
+                    // The session had left it: nobody but what still runs it waits for this end.
+                    if (held != f.link) l.answer(f.end)
                     i++
                 }
                 is DialAnswered -> {
                     clock.advanceTo(f.now)
-                    val l = link
-                    if (l != null) l.answer(f.end) else tape.refuse(f.end)
-                    link = null
+                    val l = held?.let { links[it] }
+                    if (tape.over.removeFirstOrNull() == null) {
+                        if (l != null) l.answer(f.end) else tape.refuse(f.end)
+                        tape.over.clear()
+                    }
+                    held = null
                     i++
                 }
                 is ReplayInput -> {
@@ -212,8 +222,9 @@ private fun compareAnswers(
     replay: List<Recorded<Observed>>,
     problems: MutableList<String>,
 ) {
-    val was = original.filter { it.fact is ReplayAnswer }.map { it.fact.withoutPlace() }
-    val now = replay.filter { it.fact is ReplayAnswer }.map { it.fact.withoutPlace() }
+    // Its session runs offline passes by itself, where the replay kit's runs the recorded ones: how many there were is not compared.
+    val was = original.filter { it.fact is ReplayAnswer && it.fact !is OfflinePassEnded }.map { it.fact.withoutPlace() }
+    val now = replay.filter { it.fact is ReplayAnswer && it.fact !is OfflinePassEnded }.map { it.fact.withoutPlace() }
     if (was.size != now.size) problems += "the machine answered ${now.size} times, the recording has ${was.size}"
     for (k in 0 until minOf(was.size, now.size)) {
         if (was[k] != now[k]) {

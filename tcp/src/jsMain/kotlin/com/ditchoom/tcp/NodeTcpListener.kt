@@ -15,12 +15,14 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
 import com.ditchoom.tcp.forAccepted
+import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.acceptEnd
 import com.ditchoom.transport.nodeModule
 import com.ditchoom.transport.tls.Tls
 import kotlinx.coroutines.channels.SendChannel
@@ -36,7 +38,8 @@ internal class NodeTcpListener(
     private val config: TcpConfig = TcpConfig.Default,
 ) : PlatformTcpListener,
     TlsTerminatingServer {
-    private var server: Server? = null
+    /** The Node server this listener accepts on once bound. */
+    internal var server: Server? = null
 
     /** What ends each running accept flow, for a [close] that does not wait for the server's own `close` event. */
     private val flowEnds = mutableListOf<() -> Unit>()
@@ -131,6 +134,19 @@ internal class NodeTcpListener(
             throw e
         }
         this@NodeTcpListener.server = server
+        // What Node tells of an accept that failed once the listener is up (libuv hands the errno of an accept that is not "none ready"
+        // to the server's `error` event) is told to the observer; the listener goes on. Nothing is told of what Node does not say:
+        // libuv answers EMFILE and ENFILE itself, by accepting the connection with a reserved descriptor and closing it, so a
+        // connection dropped for want of a descriptor is invisible here (docs/docs/platforms/nodejs.md).
+        server.on<Any>("error") { error ->
+            config.watch.tell {
+                AcceptFailed(
+                    NO_REMOTE_PORT,
+                    acceptEnd(wrapNodeError(error, WhileDialing.Not(SocketOperation.Accept), NodeHost.running)),
+                    Where.Server(port().number),
+                )
+            }
+        }
         return flow
     }
 
@@ -370,3 +386,6 @@ private const val MAX_PENDING_HANDSHAKES = 1024
 
 /** Node's own default backlog, used where the caller asked for none. */
 private const val DEFAULT_BACKLOG = 511
+
+/** The peer's port of an accept that failed before a connection existed. */
+private const val NO_REMOTE_PORT = 0

@@ -37,6 +37,50 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-22 a11/api-ksp: a receive loop with a value-class route costs 0 bytes a message
+
+`api-ksp` writes one inline loop for each pair of route value and message (`readEach { id, reading -> }`). The route text is read in
+place (a checked decimal parse, no String, no object) and a value class around a `Long` is built and used inside the inline block, so
+nothing is boxed. `ReceiveLoopsAllocationTest` generates the loop, runs it from a thread-bytes counter and subtracts an empty loop: 100000
+messages cost 0 bytes more, on C2 and on C1 only (`:api-ksp:testC1`, `-XX:TieredStopAtLevel=1`), so it is the compiler's doing and not
+escape analysis. The message object itself is the codec's (the test's stub returns one shared instance), so the number is the loop alone.
+
+## 2026-12-22 a11/api-ksp: a plain success as a result costs one `Success` object over the `Outcome` call, nothing more (a11/assemble merge 121b05137 -> this branch)
+
+`GeneratedGetAllocationTest` (`:http-json:jvmAllocationTest`, and `jvmAllocationC1Test`, C2 off) measures the generated GET once warm, in bytes of garbage a call on one thread: the `Outcome<Item>` method, then the same call as an `HttpResult<Item>`, 8 rounds of 2000, the smallest round.
+
+| call | `Outcome` (before results existed) | `HttpResult`, results with heads (365c120d3 .. 0c548c9a0) | `HttpResult`, this branch |
+|---|---|---|---|
+| JSON `Item`, C2 | 800 B | 840 B (+40) | 816 B (+16) |
+| JSON `Item`, C1 | 800 B | 840 B (+40) | 816 B (+16) |
+| `Unit` (204), C2 | 200 B | 240 B (+40) | 216 B (+16) |
+| `Unit` (204), C1 | 200 B | 240 B (+40) | 216 B (+16) |
+
+The +40 was a `ResponseHead` (24 B) made for every answered call whether or not it failed, and the `Success` (16 B). A success now builds only its `Success` (value and status); the head is made for a failure, for a call that asks for `WithHead`, and for an interceptor's own answer. C1 and C2 agree, so no byte hides behind escape analysis. The test pins `HttpResult` at most 24 B over the `Outcome` call. A failure costs more by design (head, content copy up to the cap) and is not measured here.
+Rig: Apple silicon laptop, JDK 25 (Temurin), one thread, a scripted origin on the virtual transport (no real socket). Not measured: Android, Apple native, Kotlin/Native Linux, JS; failure results; a JSON body encoder path.
+
+## 2026-12-22 a11/offline-pass: an offline pass costs what is due in it, not what is queued (new code, no old side)
+
+One operation due every millisecond, each pass asking it and dating it again: 1.0 asks a pass with 100, 1 000 and 10 000 queued;
+33-40, 60-82 and 112-171 ns a pass (two runs in one process, median of 9 rounds of 100 000 passes each). The queued operations with a time are a
+binary heap by slot, so the growth is its depth and the cache. The count (one ask, whatever is queued) is a test
+(`OfflinePassTest.aPassAsksWhatIsDueHoweverMuchIsQueued`); the times are not.
+Rig: Apple silicon desktop Mac under other load, JDK 21, the in-flight table alone (no session, store or clock). Not measured: the online
+path's time; its allocation gates are unchanged.
+
+## 2026-12-22 a11/idle-lane-memory: a waiting read on a TCP link holds no chunk, staging and tables are made at first use, the idle chunk memory goes back after 5 s without a read (a11/assemble 97aa0e7f7 -> this branch)
+
+Perf: idle heap per connection, slope 1,000 -> 10,000 connections (`:tcp:retainedMemoryTest`, the same harness on both sides: a session machine that keeps nothing, coroutine debug off): plain session 51,941 -> 9,457 B, TLS session 58,450 -> 15,769 B; bare TCP connection 4,313 -> 4,322 B and bare TLS connection 9,358 -> 9,353 B (no change: a connection with no pump holds none of this). Clear (one run each, the sides differ by 5x).
+Perf: the lane's cost of a read turn, 512 B messages, no I/O (single thread, min of 9 rounds of 50,000, six interleaved runs): 140 -> 154 ns (+13 ns, +9%); 64 KiB messages 17.1 -> 16.7 us (parity). Cause: a lent chunk is counted in and out (two atomic read-modify-writes), the gate between a taking read and the idle trim is one compare-and-set, and the pool answers `canLend` from two loads. Who else can touch the chunk: a slice kept by a handler is released from any thread (so the in-and-out count is atomic), and the reading coroutine and the lane's trim run on different threads (so the gate is). Plain fields would be wrong there.
+Perf: end to end, `PumpLoadBench` (accepted connections on one pump thread, echo, server CPU and allocation per message), laptop under other agents' load (15 - 40), six and ten interleaved rounds, medians; the ranges overlap in every row, so none is clear: 1 connection 128 B 26.0 -> 26.2 us CPU, 64 KiB 46.8 -> 48.4 us (second run 82.3 -> 81.4); 1,000 connections 128 B 34.7 -> 35.3 us (+1.6%), 64 KiB 61.2 -> 73.3 us (first run) and 93.0 -> 95.6 us (+2.8%, second run, head worse in 7 of 10 rounds). Allocation a message at the server: 2,339 -> 2,337 B (128 B), 4,023 -> 3,998 B (1 connection, 64 KiB), 4,643 -> 4,087 B (1,000 connections, 64 KiB); the hot path of the lane stays at 0 B (`DriverLaneAllocationTest` has a case for the lazy TCP read, `jvmTest` and `jvmAllocationC1Test`, exact). The 13 ns are 0.04% of a message's 30 us; the laptop could not show a difference that small, and the 1,000 x 64 KiB rows are where its load moved the numbers most.
+Rig: Apple silicon laptop (benchmarks) and desktop (retained memory, lane microbench), JDK 25, loopback; base `97aa0e7f7`, new `3b352f9a1`. Not measured: Linux, Android, TLS server rows of the pump bench, the effect of the 5 s trim on a connection with a 5 s request period.
+
+**The idle delay.** `ReceiveChunkPool.IDLE_BEFORE_TRIM_NANOS` = 5 s, no public option. A request/response connection, a UI's think time and a keep-alive burst all read again within 5 s and keep their chunk, so they take and give back nothing per message; a connection idle for longer holds nothing, so a fleet of idle connections shrinks within seconds of going quiet. The lane arms one `trimAt` once its chunks are home and nothing is read (after the first read, then again after the next read once trimmed); the driver's timer fires at it, and a fire that finds a read since then arms only the rest (`lastReadAt + 5 s`), so there is one timer a quiet period, never one a message. Virtual-time tests (`WaitingReadHoldsNothingTests`): busy for 60 s never frees (1 allocation, 0 frees), idle frees once and the lane then asks for no timer, busy again allocates once more, an early fire arms the rest, a read waiting while the trim fires takes its chunk afterwards.
+
+**Why the gates moved.** The retained-memory gates were set on 2026-12-11 (plain TCP client 3.5 KB, measured 2.8 - 2.9 KB, with coroutine debug on). The same test, debug on, on other commits: v5.0.0-alpha07 3,367 B, alpha09 4,817 B, alpha10 (`a10/assemble`) 5,093 B, `a11/assemble` 5,035 B, this branch about 5,040 B; with debug off (as the task runs now) 4,313 / 4,322 B. So the growth is alpha07 -> alpha09 (+1.45 KB) and alpha09 -> alpha10 (+0.3 KB), nothing in alpha11 or here. Class diff alpha07 -> alpha09 per connection: AtomicReference +18 objects (+288 B), `TcpReads` +1 (+152 B), AtomicLong +6 (+144 B), `SeatTask` +2 (+128 B: eight seat tasks became ten, each with an inbox item holding an AtomicReference), `Recorded` +2.8 (+90 B), `int[]` +1 (+87 B), AtomicInteger +5 (+80 B), AtomicBoolean +5 (+80 B): the unsent-limit rule's counters, the typed read bundle and the loop's reusable inbox items. alpha09 -> alpha10: three `byte[]` (+240 B). None is lazy today; the seat tasks' inbox items (10 AtomicReference, 320 B of tasks) could be made when a task is first submitted (open question, in the report). The gates are the values measured now plus about 13%, with the reason in the test file.
+
+**What a session still holds above its bare connection (+5.1 KB, plain; target 2 KB), per connection, from the class histogram:** AtomicReference +10 objects 160 B; `long[]` x3 352 B (two raw-handle tables of the lane, 48 B each, and the session loop's); `Object[]` +190 B (the chunk pool's table, now 32 references); the pump's three parked coroutines: DispatchedContinuation x6 288 B, CancellableContinuationImpl x4 192 B, ChildHandleNode x5 160 B, CombinedContext x6 144 B, SignalWait continuations x3 120 B, `SocketTransport$run$2` 112 B (about 1 KB); AtomicInteger +12 192 B; `DriverLane` 240 B; ArrayList x8 192 B (the lane's four lists and two staging view lists); `Session` 152 B and its loop 120 B; `Driver` 88 B; `Staging` x2 80 B. Cheap and taken: the pool table at two levels (-200 B), staging and chunk tables at first use (this branch). Not cheap: the three parked coroutines (about 1 KB) are the pump's design (lane, reader, writer); going below 2 KB needs the reader and writer to share one parked coroutine or a callback-driven pump for idle sessions, a design change that is the owner's to decide.
+
 ## 2026-12-21 b5/alloc-load-flakes: the JDK selector's 16 B box per ready event above descriptor 127 is a known cost; the allocation gates no longer measure how many descriptors their JVM holds (6b99a7c09 -> this branch)
 
 `TcpSuspendHandlerAllocationTest` failed once under load with 31,648 B over 2,000 echoes on the loop thread, 0 expected: 16 B an echo in every window, `Integer.valueOf` from `KQueueSelectorImpl.processEvents` (JFR allocation samples, 1,567 on the io-loop threads). The JDK's selector (epoll, kqueue, wepoll alike) keys its channels by `Map<Integer, SelectionKeyImpl>` and boxes the descriptor on each ready event; `Integer` caches only up to 127. A test JVM holding more descriptors than that (more of them while earlier tests' sockets are still closing, as under load) paid it on every echo. The allocation tasks now run with `-XX:AutoBoxCacheMax=65536` so a gate measures our code; `jvmAllocationTest` also no longer inherits jvmTest's `core.loop.guard` sampler thread.

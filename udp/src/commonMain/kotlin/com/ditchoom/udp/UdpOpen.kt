@@ -11,20 +11,30 @@ package com.ditchoom.udp
 
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
+import com.ditchoom.io.datagram.DatagramLayer
 import com.ditchoom.io.datagram.Datagrams
+import com.ditchoom.io.datagram.LinkDialRefused
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.sansio.tell
+import com.ditchoom.transport.AttemptVerdict
+import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.DialTransport
+import com.ditchoom.transport.Dialling
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
@@ -33,7 +43,14 @@ import com.ditchoom.transport.ScopeEnded
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.admitWithin
+import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.dialEnd
+import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.shutdownReportOf
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
@@ -195,6 +212,10 @@ suspend fun <R> bindUdp(
 /**
  * Opens a connected UDP channel to [to], bound at [from] (the kernel picks the local end for [BindTo.Ephemeral]), as [bindUdp] opens an addressed one:
  * `send(payload)` targets the fixed peer. Answers [UdpNotConnected] when the connect was refused.
+ *
+ * With a [TransportConfig.dialCheck] the name is resolved by [TransportConfig.nameResolution], and its addresses are tried in order, each
+ * only when the check allows it; no such name, or no address allowed, is [com.ditchoom.transport.Unreachable]. Only this connect is
+ * asked about: a send of a channel from [bindUdp] names its own peer and is never checked.
  */
 suspend fun ConnectionScope.connectUdp(
     to: Dial.HostPort,
@@ -206,12 +227,46 @@ suspend fun ConnectionScope.connectUdp(
     refusal()?.let { return Outcome.failed(it) }
     val channel =
         try {
-            UdpSocket.connect(to, from, receiveBufferSize, config.bufferFactory)
+            when (config.dialling) {
+                Dialling.Unchecked -> UdpSocket.connect(to, from, receiveBufferSize, config.bufferFactory)
+                is Dialling.Checked -> connectAllowed(to, from, receiveBufferSize, config)
+            }
         } catch (e: UdpConnectException) {
             return Outcome.failed(UdpNotConnected(e.error))
+        } catch (e: TransportException) {
+            return Outcome.failed(dialEnd(e, Dialed.Target(to)))
         }
     return holdingChannel(channel, onThrow, config) { c, o -> OwnedOnePeer(c, o) }
 }
+
+/** A channel to the first address of [to] that [config]'s check allows and the system connects; each address not allowed is told to the observer. */
+private suspend fun connectAllowed(
+    to: Dial.HostPort,
+    from: BindTo,
+    receiveBufferSize: ByteCount,
+    config: TransportConfig,
+): OnePeerDatagramChannel =
+    connectRace(
+        candidates = config.nameResolution.endpointsOf(to),
+        dialedOf = { Dialed.Endpoint(it, to) },
+        // A UDP connect sends nothing, so it has nothing to race.
+        pacing = ConnectPacing.Sequential,
+        verdict = AttemptVerdict::of,
+        close = { it.close() },
+    ) { candidate ->
+        try {
+            config.admitWithin(candidate, to, DialTransport.Datagram)
+        } catch (e: TransportException) {
+            val refused = e.failure
+            if (refused is TransportFailure.Connect.NotAllowed) {
+                config.watch.tell(DatagramLayer, Level.Warning) {
+                    LinkDialRefused(Unreachable(refused, refused.dialed), LinkNames.next("udp"))
+                }
+            }
+            throw e
+        }
+        UdpSocket.connect(Dial(Host.Literal(candidate.ip), candidate.port), from, receiveBufferSize, config.bufferFactory)
+    }
 
 /** [connectUdp] on this owner, then [block] with the channel as its receiver; the channel ends when [block] ends. */
 suspend fun <R> ConnectionScope.connectUdp(

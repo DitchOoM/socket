@@ -150,7 +150,7 @@ open class InFlightTableModel(
         }
     }
 
-    override fun sweepAll() = table.sweep(End.WeFinished)
+    override fun sweepAll() = table.sweep(End.WeFinished, Nanos(0))
 
     override fun reachOp(id: Int): String =
         try {

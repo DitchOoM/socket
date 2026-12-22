@@ -15,6 +15,7 @@ import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.RawCode
 import kotlinx.coroutines.CompletableDeferred
@@ -200,6 +201,9 @@ internal class BrowserSendStream(
     override val scopedSends: ScopedSends = ScopedSends { buffer, deadline -> side.write(buffer, deadline) }
 
     override suspend fun closeWrite(): Outcome<Unit> {
+        // What a codec write still owes leaves before our direction ends, as every stream's closeWrite does.
+        val owed = scopedSends.flushed(Deadline.UntilClosed)
+        if (owed is Failure) return Outcome.failed(owed)
         when (val now = side.state) {
             is HalfState.Over -> return if (now.end === End.WeFinished) Outcome.ok(Unit) else Outcome.failed(now.end)
             HalfState.Open -> Unit

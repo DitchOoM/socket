@@ -22,10 +22,11 @@ sealed TransportFailure : FailureFacts          — one tree, coarse to fine; th
 │   └── ClosedFault.*  — closed by this side, not connected, loop stopped, ...
 ├── sealed Connect     — no connection was made: Refused, NetworkUnreachable, HostUnreachable, ResetWhileConnecting,
 │                        LinkLost (the OS destroyed the socket while connecting: LossKind), AccessDenied (a setting or a policy of this host: NetworkAccess), OutOfMemory, DescriptorsExhausted,
-│                        OsTimedOut (the system's TCP gave up connecting), NoLocalPort (no local port to connect from), Unclassified
+│                        OsTimedOut (the system's TCP gave up connecting), NoLocalPort (no local port to connect from),
+│                        NotAllowed (the config's DialCheck refused every address: DialRefusal), Unclassified
 ├── sealed Listen      — AddressInUse(port), AddressNotLocal, PermissionDenied(port): a bind or listen that failed
 ├── sealed UnknownHost — NoAddress, ResolveFailed
-├── sealed Timeout     — Connect, Handshake, Read, Write, StreamOpen
+├── sealed Timeout     — Connect, CheckingAddress (the config's DialCheck did not answer in time), Handshake, Read, Write, StreamOpen
 ├── sealed Resource    — OutOfMemory, DescriptorsExhausted outside a dial
 ├── sealed Tls         — TlsFault.*, NoApplicationProtocol, CertificateHashPinning, ServerCertificateRejected,
 │                        ClientCertificateRejected, IdentityUnusable
@@ -77,6 +78,7 @@ connectTcp(Dial("example.com", 443), tls = tlsConfig) {
 | `Unreachable(TransportFailure.Connect.Refused)` | nothing is listening on the target port |
 | `Unreachable(TransportFailure.UnknownHost)` | the name has no address |
 | `Unreachable(TransportFailure.Timeout.Connect)` | no answer within `TransportConfig.connectTimeout` |
+| `Unreachable(TransportFailure.Connect.NotAllowed)` | the config's [dial check](../guides/connecting-to-untrusted-addresses) allowed no address of the target |
 | `Untrusted(rejection)` | the server's certificate chain or name was not trusted |
 | `NoCommonProtocol(offered)` | TLS ALPN: the server speaks none of the protocols offered |
 | `NotBound(port, why)` | `TcpListener.bind`: the port could not be had |

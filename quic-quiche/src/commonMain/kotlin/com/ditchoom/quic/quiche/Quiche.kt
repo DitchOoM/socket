@@ -42,6 +42,10 @@ object Quiche : QuicEngine {
         options: QuicOptions,
     ): QuicServe<QuicListener> = coreServe(at, tls, options)
 
+    /**
+     * Connects to [peer] over [channel], which the caller bound and keeps. There is no [TransportConfig] here, so no
+     * [com.ditchoom.transport.DialCheck] is asked: the caller chose the address itself.
+     */
     @ExperimentalDatagramApi
     suspend fun connectOver(
         channel: AnyPeerDatagramChannel,

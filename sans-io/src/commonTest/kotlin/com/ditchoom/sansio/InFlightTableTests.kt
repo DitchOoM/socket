@@ -32,6 +32,26 @@ class InFlightTableTests {
         override fun reached(milestone: OpResult) {
             log.append("reached ${milestone.raw};")
         }
+
+        /** Runs once, while the lane asks this op. */
+        var whileAsked: () -> Unit = {}
+        var releases = 0
+
+        override fun offline(now: Nanos): Due {
+            log.append("asked;")
+            val happens = whileAsked
+            whileAsked = {}
+            happens()
+            return Due.Never
+        }
+
+        override fun cancelled(now: Nanos) {
+            log.append("cancelled;")
+        }
+
+        override fun released() {
+            releases++
+        }
     }
 
     private class Wakes : LaneWake {
@@ -214,7 +234,7 @@ class InFlightTableTests {
         table.submit(gone, wakes)
         table.drain(Nanos(0))
         table.abandon(gone)
-        table.sweep(end)
+        table.sweep(end, Nanos(0))
         assertEquals("ended $end;", reserved.log.toString())
         assertEquals("run;ended $end;", queued.log.toString(), "queued before the drain above")
         assertEquals("run;ended $end;", running.log.toString())
@@ -255,7 +275,7 @@ class InFlightTableTests {
     fun aSweepWhileAReserverHoldsItsSlotUnpublishedEndsTheReserveNotTheOp() {
         val at = At(Interleave.RESERVE_CLAIMED)
         val table = InFlightTable(2, at)
-        at.race = { table.sweep(end) }
+        at.race = { table.sweep(end, Nanos(0)) }
         val op = Calls()
         assertEquals(InFlightTable.ENDED, table.reserve(op))
         assertEquals("", op.log.toString(), "one answer: the reserve's, not also ended")
@@ -266,7 +286,7 @@ class InFlightTableTests {
     fun aSweepAfterAReserverPublishedEndsTheOpAndTheReserveKeepsItsNumber() {
         val at = At(Interleave.RESERVE_STORED)
         val table = InFlightTable(2, at)
-        at.race = { table.sweep(end) }
+        at.race = { table.sweep(end, Nanos(0)) }
         val op = Calls()
         val seq = table.reserve(op)
         assertEquals(true, seq >= 0)
@@ -298,7 +318,7 @@ class InFlightTableTests {
         val table = InFlightTable(2, at)
         val op = Calls()
         val seq = table.reserve(op)
-        at.race = { table.sweep(end) }
+        at.race = { table.sweep(end, Nanos(0)) }
         assertEquals(Submit.Queued, table.submit(seq, wakes))
         table.drain(Nanos(0))
         assertEquals("ended $end;", op.log.toString())
@@ -312,9 +332,171 @@ class InFlightTableTests {
         val seq = table.ran(op)
         var abandoned = Settle.Settled
         at.race = { abandoned = table.abandon(seq) }
-        table.sweep(end)
+        table.sweep(end, Nanos(0))
         assertEquals(Settle.AlreadySettled, abandoned, "the end came first: the op is called")
         assertEquals("run;ended $end;", op.log.toString())
+    }
+
+    // ── a cancel against the lane that takes the place, both orders forced at each point ────────────────────────────────
+
+    private fun InFlightTable.queued(op: Op): Long = reserve(op).also { assertEquals(Submit.Queued, submit(it, wakes)) }
+
+    /** The two ways the lane takes a queued place: a link runs it, an offline pass asks it. */
+    private val takes =
+        listOf<Pair<String, (InFlightTable) -> Unit>>(
+            "run;" to { it.drain(Nanos(0)) },
+            "asked;" to { it.offline(Nanos(0), it.ready()) },
+        )
+
+    @Test
+    fun aCancelBetweenTheLanesReadAndItsTakeWinsAndTheOpIsNeverRunOrAsked() {
+        for ((_, take) in takes) {
+            val at = At(Interleave.TAKE_READ)
+            val table = InFlightTable(1, at)
+            val op = Calls()
+            val seq = table.queued(op)
+            val answers = ArrayList<QueuedCancel>()
+            at.race = { answers += table.cancelQueued(seq, wakes) }
+            take(table)
+            // The lane's next turn, which the cancel's wake asked for.
+            table.drain(Nanos(0))
+            assertEquals(listOf<QueuedCancel>(QueuedCancel.Cancelled), answers)
+            assertEquals("cancelled;", op.log.toString())
+            assertEquals(1, op.releases)
+            assertEquals(0, table.inFlight, "its place is free")
+        }
+    }
+
+    @Test
+    fun aLinkThatRunsTheOpBetweenACancelsReadAndItsDecisionIsFaster() {
+        val at = At(Interleave.CANCEL_READ)
+        val table = InFlightTable(1, at)
+        val op = Calls()
+        val seq = table.queued(op)
+        at.race = { table.drain(Nanos(0)) }
+        assertEquals(QueuedCancel.LaneWasFaster, table.cancelQueued(seq, wakes))
+        assertEquals("run;", op.log.toString())
+        assertEquals(0, op.releases, "the protocol still holds it")
+        table.settle(seq, OpResult(1))
+        assertEquals(1, op.releases)
+    }
+
+    @Test
+    fun aPassThatAskedTheOpBetweenACancelsReadAndItsDecisionLeavesItQueuedAndTheCancelWins() {
+        val at = At(Interleave.CANCEL_READ)
+        val table = InFlightTable(1, at)
+        val op = Calls()
+        val seq = table.queued(op)
+        at.race = { table.offline(Nanos(0), table.ready()) }
+        assertEquals(QueuedCancel.Cancelled, table.cancelQueued(seq, wakes))
+        assertEquals(1, table.inFlight, "the lane frees it")
+        table.offline(Nanos(0), table.ready())
+        assertEquals("asked;cancelled;", op.log.toString())
+        assertEquals(1, op.releases)
+        assertEquals(0, table.inFlight)
+    }
+
+    @Test
+    fun aLinksTurnBetweenACancelsWinAndItsWordToTheLaneFreesThePlaceOnce() {
+        val at = At(Interleave.CANCEL_WON)
+        val table = InFlightTable(1, at)
+        val op = Calls()
+        val seq = table.queued(op)
+        table.offline(Nanos(0), table.ready())
+        val next = Calls()
+        at.race = {
+            table.drain(Nanos(0))
+            assertEquals(true, table.queued(next) >= 0, "the place is another's already")
+        }
+        assertEquals(QueuedCancel.Cancelled, table.cancelQueued(seq, wakes))
+        table.offline(Nanos(0), table.ready())
+        table.drain(Nanos(0))
+        assertEquals("asked;cancelled;", op.log.toString())
+        assertEquals("asked;run;", next.log.toString(), "a late word about the slot does nothing to its next owner")
+        assertEquals(1, op.releases)
+        assertEquals(1, table.inFlight)
+    }
+
+    @Test
+    fun aCancelWhileTheOpIsAskedIsCarriedOutWhenItAnswered() {
+        val table = InFlightTable(1, Interleave.None)
+        val op = Calls()
+        val seq = table.queued(op)
+        op.whileAsked = {
+            assertEquals(QueuedCancel.Cancelled, table.cancelQueued(seq, wakes))
+            assertEquals(Settle.AlreadySettled, table.settle(seq, OpResult(1)), "the cancel is the one answer")
+            assertEquals(0, op.releases, "the op is still being asked")
+        }
+        table.offline(Nanos(0), table.ready())
+        assertEquals("asked;cancelled;", op.log.toString())
+        assertEquals(1, op.releases)
+        assertEquals(0, table.inFlight)
+    }
+
+    @Test
+    fun aCancelAgainstTheEndIsDecidedOnceEachWay() {
+        val at = At(Interleave.CANCEL_READ)
+        val swept = InFlightTable(1, at)
+        val first = Calls()
+        val seq = swept.queued(first)
+        at.race = { swept.sweep(end, Nanos(0)) }
+        assertEquals(QueuedCancel.LaneWasFaster, swept.cancelQueued(seq, wakes))
+        assertEquals("ended $end;", first.log.toString())
+        assertEquals(1, first.releases)
+
+        val sealing = At(Interleave.SWEEP_SEALED)
+        val table = InFlightTable(1, sealing)
+        val second = Calls()
+        val other = table.queued(second)
+        sealing.race = { assertEquals(QueuedCancel.Cancelled, table.cancelQueued(other, wakes)) }
+        table.sweep(end, Nanos(0))
+        assertEquals("cancelled;", second.log.toString(), "its removal is still told")
+        assertEquals(1, second.releases)
+        assertEquals(0, table.inFlight)
+    }
+
+    @Test
+    fun cancelledPlacesAreUsedAgainForEverWithoutALink() {
+        val table = InFlightTable(2, Interleave.None)
+        val stays = Calls()
+        table.queued(stays)
+        repeat(3 * table.size) {
+            val op = Calls()
+            val seq = table.queued(op)
+            assertEquals(QueuedCancel.Cancelled, table.cancelQueued(seq, wakes))
+            table.offline(Nanos(0), table.ready())
+            assertEquals("cancelled;", op.log.toString())
+        }
+        assertEquals(1, table.inFlight)
+        table.drain(Nanos(0))
+        assertEquals("asked;run;", stays.log.toString())
+    }
+
+    @Test
+    fun aPlaceCancelledBeforeItWasSubmittedIsFreeAtOnce() {
+        val table = InFlightTable(1, Interleave.None)
+        val op = Calls()
+        val seq = table.reserve(op)
+        assertEquals(QueuedCancel.Cancelled, table.cancelQueued(seq, wakes))
+        assertEquals(Submit.Gone, table.submit(seq, wakes))
+        assertEquals(1, op.releases)
+        assertEquals(0, table.inFlight)
+    }
+
+    @Test
+    fun onlyAnOpThatRanOrIsAskedBeginsAnAppend() {
+        val table = InFlightTable(1, Interleave.None)
+        val op = Calls()
+        val seq = table.queued(op)
+        assertFailsWith<PlaceNotRun> { table.storing(seq) }
+        val asked = ArrayList<StorePlace>()
+        op.whileAsked = { asked += table.storing(seq) }
+        table.offline(Nanos(0), table.ready())
+        table.drain(Nanos(0))
+        val second = table.storing(seq)
+        assertEquals(Settle.Superseded, table.stored(asked.single(), Settlement.Done, wakes), "one append at a time")
+        assertEquals(Settle.Settled, table.stored(second, Settlement.Done, wakes))
+        assertEquals(Settle.AlreadySettled, table.stored(second, Settlement.Done, wakes))
     }
 
     // ── milestones ───────────────────────────────────────────────────────────────────────────────────────────────────

@@ -115,7 +115,8 @@ sealed interface AttemptVerdict {
  * One connect over [candidates] under [pacing]; [dialedOf] says where a candidate's failure happened. [attempt] opens one connection to one candidate and
  * owns its own cleanup on failure or cancellation; [verdict] says whether a failure ends the race;
  * [close] releases a connection that completed after the race was decided, and its own failure
- * never costs the winner. The first success is the answer; the last failure is the error.
+ * never costs the winner. The first success is the answer; the last failure is the error, and an address a [DialCheck] refused
+ * is the error only when every one was: a refusal never hides what dialling an allowed address came to.
  *
  * Every attempt that has not completed when the race is decided is cancelled, and one that completes
  * anyway is handed to [close] — so an attempt is either the answer, closed, or cancelled, and there
@@ -155,6 +156,7 @@ internal suspend fun <C, T> firstReachable(
 ): T {
     val log = currentCoroutineContext().attemptLog()
     val attempts = candidates.iterator()
+    val failures = ArrayList<Throwable>(candidates.size)
     while (true) {
         val candidate = attempts.next()
         log.started(candidate)
@@ -163,10 +165,29 @@ internal suspend fun <C, T> firstReachable(
         } catch (e: Throwable) {
             log.ended(candidate, lostOrCancelled(e, dialedOf(candidate)))
             currentCoroutineContext().ensureActive()
-            if (verdict(e) is AttemptVerdict.Fatal || !attempts.hasNext()) throw e
+            if (verdict(e) is AttemptVerdict.Fatal) throw e
+            failures += e
+            if (!attempts.hasNext()) throw failures.told()
         }
     }
 }
+
+/**
+ * The failure a race whose every attempt failed is told as: the last of a dial that was made; when none was, the last check that did not
+ * answer in time, as another try may do better; else the last refusal.
+ */
+private fun List<Throwable>.told(): Throwable = asReversed().maxBy { it.reached() }
+
+/** How far an attempt that failed got. */
+private enum class Reached { Refused, Unanswered, Dialled }
+
+private fun Throwable.reached(): Reached =
+    when {
+        this !is TransportException -> Reached.Dialled
+        failure is TransportFailure.Connect.NotAllowed -> Reached.Refused
+        failure is TransportFailure.Timeout.CheckingAddress -> Reached.Unanswered
+        else -> Reached.Dialled
+    }
 
 /** What an attempt that threw [e] came to: cancelled when its coroutine was, else lost with the dial's failure. */
 private suspend fun lostOrCancelled(
@@ -310,7 +331,7 @@ private suspend fun <C, T> decided(
                         is Outcome.Failed -> decided.cause
                     }
                 }
-            winner.completeExceptionally(failures.last())
+            winner.completeExceptionally(failures.told())
         }
 
         try {

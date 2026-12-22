@@ -3,8 +3,10 @@ package com.ditchoom.sansio.testkit
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.OneShot
 import com.ditchoom.sansio.Redial
 import kotlin.coroutines.Continuation
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 
@@ -38,11 +40,41 @@ public class VirtualClock(
     public fun advanceTo(to: Nanos) {
         if (to.raw > time) time = to.raw
         while (true) {
-            val due = sleepers.filter { it.until <= time }.minByOrNull { it.until } ?: return
-            sleepers.remove(due)
-            due.continuation.resume(Unit)
+            val due = sleepers.filter { it.until <= time }.minByOrNull { it.until }
+            val shot = shots.filter { it.at <= time }.minByOrNull { it.at }
+            when {
+                shot != null && (due == null || shot.at < due.until) -> {
+                    shots.remove(shot)
+                    shot.wake.wake()
+                }
+                due != null -> {
+                    sleepers.remove(due)
+                    due.continuation.resume(Unit)
+                }
+                else -> return
+            }
         }
     }
+
+    /** The wakes asked for and not yet made, earliest first: what a test that expects no timer looks at. */
+    public val wakesKept: List<Nanos> get() = shots.map { Nanos(it.at) }.sortedBy { it.raw }
+
+    private val shots = ArrayList<Shot>()
+
+    private inner class Shot(
+        val at: Long,
+        val wake: LaneWake,
+    ) : OneShot {
+        override fun cancel() {
+            shots.remove(this)
+        }
+    }
+
+    override fun wakeAt(
+        time: Nanos,
+        on: CoroutineContext,
+        wake: LaneWake,
+    ): OneShot = Shot(time.raw, wake).also { shots.add(it) }
 
     override suspend fun sleepUntil(time: Nanos) {
         if (time.raw <= this.time) return

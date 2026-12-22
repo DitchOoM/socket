@@ -5,8 +5,30 @@ import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
-import kotlin.time.ComparableTimeMark
-import kotlin.time.TimeSource
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.incrementAndFetch
+import kotlin.jvm.JvmInline
+
+/**
+ * A place in the one order in which this process's connects ask for a route and its probes begin. The lane keeps routes for every
+ * connect of the process, and two of them may read different clocks, so what is before what is counted here and never timed.
+ */
+@JvmInline
+internal value class RouteTurn private constructor(
+    private val place: Long,
+) {
+    /** Whether this turn was taken before [other]. */
+    infix fun isBefore(other: RouteTurn): Boolean = place < other.place
+
+    @OptIn(ExperimentalAtomicApi::class)
+    companion object {
+        private val last = AtomicLong(0L)
+
+        /** The next turn, after every one taken before; any thread. */
+        fun next(): RouteTurn = RouteTurn(last.incrementAndFetch())
+    }
+}
 
 /**
  * A connect's question of where its route leaves from, made when it asks for the setup lane: [probe] answers it, and
@@ -16,13 +38,8 @@ import kotlin.time.TimeSource
 internal class RouteAsk(
     val monitor: NetworkMonitor,
     val probe: suspend (UdpSocketChannelFactory) -> RouteSource,
-    /** The connect's time, on which asks and probes are ordered. */
-    private val marks: TimeSource.WithComparableMarks,
 ) {
-    val asked = marks.markNow()
-
-    /** A probe of this ask's connect begins now. */
-    fun probeBegins(): ComparableTimeMark = marks.markNow()
+    val asked: RouteTurn = RouteTurn.next()
 }
 
 /**
@@ -52,7 +69,7 @@ internal class RouteAnswers(
             is Answer.Probed -> if (known.serves(ask, reading)) return known.source
             is Answer.None -> Unit
         }
-        val began = ask.probeBegins()
+        val began = RouteTurn.next()
         val source = ask.probe(route)
         answers.remove(peer)
         when (source) {
@@ -71,7 +88,7 @@ internal class RouteAnswers(
 
         /** [by]'s probe answered [source] in a probe that began at [began], its monitor reading [reading]. */
         class Probed(
-            private val began: ComparableTimeMark,
+            private val began: RouteTurn,
             private val by: RouteAsk,
             private val reading: MonitorReading,
             val source: RouteSource.Resolved,
@@ -79,7 +96,7 @@ internal class RouteAnswers(
             fun serves(
                 ask: RouteAsk,
                 reading: MonitorReading,
-            ): Boolean = ask.asked < began && ask.monitor === by.monitor && ask.probe === by.probe && reading == this.reading
+            ): Boolean = ask.asked isBefore began && ask.monitor === by.monitor && ask.probe === by.probe && reading == this.reading
         }
     }
 

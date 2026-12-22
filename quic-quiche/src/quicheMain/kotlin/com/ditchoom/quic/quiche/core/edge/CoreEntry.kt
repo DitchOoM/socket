@@ -9,6 +9,7 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.quic.QuicCandidateRace
+import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
@@ -22,8 +23,11 @@ import com.ditchoom.quic.quiche.resolveStreamReadPolicy
 import com.ditchoom.quic.quiche.resolveStreamWritePolicy
 import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.quic.raceEndpoints
+import com.ditchoom.transport.DialTransport
+import com.ditchoom.transport.Dialling
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.admit
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import kotlinx.coroutines.NonCancellable
@@ -72,11 +76,30 @@ internal suspend fun connectOnTheCore(
                 transport,
                 close = { late: CoreQuicConnection -> late.close(Shutdown.Immediate) },
                 attempt = { endpoint ->
+                    admitted(endpoint, to, transport, deadline)
                     connectOne(endpoint, to.identity, options, api, deadline, factory, radios, loops, transport.maxFrameBytes)
                 },
             )
         }
     return QuicConnect.Connected(raced.connection, raced.candidateRace)
+}
+
+/** Returns once the config's dial check allows [endpoint]; its wait is the connect's, and one that outlasts it sent nothing. */
+private suspend fun admitted(
+    endpoint: SocketAddress,
+    to: Dial,
+    transport: TransportConfig,
+    deadline: ConnectDeadline,
+) {
+    if (transport.dialling is Dialling.Unchecked) return
+    when (boundedOn(deadline.clocks, deadline.remaining()) { transport.admit(endpoint, to, DialTransport.Quic) }) {
+        is OnClock.Done -> Unit
+        OnClock.Passed ->
+            raise(
+                Raised.ConnEnded(deadline.passedBeforeAnySend(QuicPreSendHold.CheckingAddress)),
+                QuicCloseCircumstance.HandshakeFailed,
+            )
+    }
 }
 
 /** One core connect to [endpoint], handed out once its handshake completed; a cancelled attempt leaves nothing open. */

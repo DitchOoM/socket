@@ -77,7 +77,7 @@ internal class Editing(
         var answer = -1
         for (j in index + 1 until facts.size) {
             val f = facts[j].fact as ReplayFact
-            if (f.at != a.at) continue
+            if (f.at != a.at || f is LinkFact && f.link != a.link) continue
             if (f is Wanted) answer = j
             break
         }
@@ -92,7 +92,7 @@ internal class Editing(
         gone += index
         for (j in index + 1 until facts.size) {
             val f = facts[j].fact as ReplayFact
-            if (f.at != begun.at) continue
+            if (f.at != begun.at || f !is LinkFact || f.link != begun.link) continue
             if (f is FlushBegan) break
             if (f is RoomGiven || f is LinkAnswered || f is BytesSent) gone += j
             if (f is FlushEnded) {
@@ -108,6 +108,7 @@ internal class Editing(
             is Reserved -> f.seq
             is Submitted -> f.seq
             is Abandoned -> f.seq
+            is QueuedCancelled -> f.seq
             is UploadSent -> f.seq
             is UploadEnded -> f.seq
             is UploadRefused -> f.seq
@@ -147,7 +148,7 @@ internal class Editing(
         for (j in first + 1 until facts.size) {
             val f = facts[j].fact as ReplayFact
             if (f.at != a.at) continue
-            if (f is Arrived) second = j
+            if (f is Arrived && f.link == a.link) second = j
             break
         }
         if (second < 0) return copyOwned()
@@ -163,7 +164,7 @@ internal class Editing(
                         a.writeTo(buffer)
                         b.writeTo(buffer)
                         buffer.resetForRead()
-                        val joined = Arrived(a.at, a.now, b.mark, a.kept, byteSegmentsOfChunk(buffer), size)
+                        val joined = Arrived(a.at, a.link, a.now, b.mark, a.kept, byteSegmentsOfChunk(buffer), size)
                         cloner.made += joined
                         out += r.at to joined
                     }
@@ -259,28 +260,33 @@ internal class Cloner(
     fun clone(f: ReplayFact): ReplayFact {
         val at = place(f.at)
         return when (f) {
-            is LinkOpened -> LinkOpened(at, time(f.now), f.rung)
+            is LinkOpened -> LinkOpened(at, f.link, time(f.now), f.rung)
             is Arrived -> arrived(f).first
-            is FlushBegan -> FlushBegan(at, time(f.now))
-            is LinkEnded -> LinkEnded(at, time(f.now), f.end)
+            is FlushBegan -> FlushBegan(at, f.link, time(f.now))
+            is LinkEnded -> LinkEnded(at, f.link, time(f.now), f.end)
             is DialAnswered -> DialAnswered(at, time(f.now), f.end)
             is Reserved -> Reserved(at, seq(f.at, f.seq))
             is Submitted -> submitted(f).first
             is Abandoned -> Abandoned(at, seq(f.at, f.seq), f.settle)
+            is QueuedCancelled -> QueuedCancelled(at, seq(f.at, f.seq), f.cancel)
+            is StoreAnswered -> StoreAnswered(at, f.place, f.how)
+            is OfflinePassBegan -> OfflinePassBegan(at, time(f.now), f.taking)
+            is OfflinePassEnded -> OfflinePassEnded(at, f.settled)
             is FlushEnded ->
                 FlushEnded(
                     at,
+                    f.link,
                     f.wrote,
                     f.cuts,
                     f.links,
                     f.hash,
                     f.next.fold({ f.next }, { Next.wakeAt(time(it)) }, { f.next }, { f.next }),
                 )
-            is RoomGiven -> RoomGiven(at, f.room)
-            is LinkAnswered -> LinkAnswered(at, f.size, f.answer)
+            is RoomGiven -> RoomGiven(at, f.link, f.room)
+            is LinkAnswered -> LinkAnswered(at, f.link, f.size, f.answer)
             is CloseAsked -> CloseAsked(at, f.within, f.code)
-            is Released -> Released(at, f.credit, f.bytes)
-            is Wanted -> Wanted(at, f.want)
+            is Released -> Released(at, f.link, f.credit, f.bytes)
+            is Wanted -> Wanted(at, f.link, f.want)
             is UploadSent -> uploadSent(f, at).first
             is UploadEnded -> UploadEnded(at, seq(f.at, f.seq), kept(f.kept)).also { made += it }
             is UploadRefused -> UploadRefused(at, seq(f.at, f.seq), f.step, f.size)
@@ -322,11 +328,11 @@ internal class Cloner(
         f: BytesSent,
         at: Where.Session = place(f.at),
     ): Pair<BytesSent, List<PlatformBuffer>> {
-        if (f.size == 0) return BytesSent(at, byteSegmentsOf(0L), 0).also { made += it } to emptyList()
+        if (f.size == 0) return BytesSent(at, f.link, byteSegmentsOf(0L), 0).also { made += it } to emptyList()
         val buffer = memory.allocate(f.size.bytes)
         f.writeTo(buffer)
         buffer.resetForRead()
-        val copy = BytesSent(at, byteSegmentsOfChunk(buffer), f.size)
+        val copy = BytesSent(at, f.link, byteSegmentsOfChunk(buffer), f.size)
         made += copy
         return copy to listOf(buffer)
     }
@@ -335,11 +341,15 @@ internal class Cloner(
 
     /** A copy of the arrival, and the buffer that holds its new bytes (none listed for an arrival of no bytes). */
     fun arrived(f: Arrived): Pair<Arrived, List<PlatformBuffer>> {
-        if (f.size == 0) return Arrived(place(f.at), time(f.now), f.mark, f.kept, byteSegmentsOf(0L), 0).also { made += it } to emptyList()
+        if (f.size ==
+            0
+        ) {
+            return Arrived(place(f.at), f.link, time(f.now), f.mark, f.kept, byteSegmentsOf(0L), 0).also { made += it } to emptyList()
+        }
         val buffer = memory.allocate(f.size.bytes)
         f.writeTo(buffer)
         buffer.resetForRead()
-        val copy = Arrived(place(f.at), time(f.now), f.mark, f.kept, byteSegmentsOfChunk(buffer), f.size)
+        val copy = Arrived(place(f.at), f.link, time(f.now), f.mark, f.kept, byteSegmentsOfChunk(buffer), f.size)
         made += copy
         return copy to listOf(buffer)
     }

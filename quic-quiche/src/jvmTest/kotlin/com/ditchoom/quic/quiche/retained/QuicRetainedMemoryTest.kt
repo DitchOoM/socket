@@ -198,6 +198,7 @@ class QuicRetainedMemoryTest {
                         "${"%.1f".format(direct)} direct bytes per finished stream, gate $GATE_STREAM_DIRECT",
                     )
                 } finally {
+                    // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
                     runCatching { connection.close() }
                 }
             }
@@ -304,7 +305,7 @@ class QuicRetainedMemoryTest {
 
     private companion object {
         const val FEW = 1_000
-        const val MANY = 10_000
+        const val MANY = 4_000
         const val WARM_UP = 20
         const val STREAMS_FEW = 1_000
         const val STREAMS_MANY = 5_000

@@ -1119,6 +1119,9 @@ abstract class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/LimitedMessagePair<#A, #B>>) // com.ditchoom.io.testkit.contract/MessageStreamContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.LimitedMessagePair<1:0,1:1>>){}[0]
 
     // Targets: [apple]
+    final fun aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt() // com.ditchoom.io.testkit.contract/MessageStreamContract.aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt|aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt(){}[0]
+
+    // Targets: [apple]
     final fun aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt() // com.ditchoom.io.testkit.contract/MessageStreamContract.aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt|aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt(){}[0]
 
     // Targets: [apple]
@@ -1129,6 +1132,9 @@ abstract class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io
 
     // Targets: [apple]
     final fun theBytesOfSeveralMessagesReadAsOneStream() // com.ditchoom.io.testkit.contract/MessageStreamContract.theBytesOfSeveralMessagesReadAsOneStream|theBytesOfSeveralMessagesReadAsOneStream(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageStreamContract.aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt|aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt(){}[0]
 
     // Targets: [js, wasmJs]
     final fun aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageStreamContract.aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt|aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt(){}[0]
@@ -1145,6 +1151,9 @@ abstract class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io
 
 abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditchoom.io.testkit.contract/BidiStreamContract|null[0]
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/BidiPair>) // com.ditchoom.io.testkit.contract/BidiStreamContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.BidiPair>){}[0]
+
+    // Targets: [apple]
+    final fun aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt() // com.ditchoom.io.testkit.contract/BidiStreamContract.aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt|aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt(){}[0]
 
     // Targets: [apple]
     final fun afterTheEndEveryReadSaysSoAgain() // com.ditchoom.io.testkit.contract/BidiStreamContract.afterTheEndEveryReadSaysSoAgain|afterTheEndEveryReadSaysSoAgain(){}[0]
@@ -1166,6 +1175,9 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
 
     // Targets: [apple]
     final fun writesAfterCloseWriteFailWeFinished() // com.ditchoom.io.testkit.contract/BidiStreamContract.writesAfterCloseWriteFailWeFinished|writesAfterCloseWriteFailWeFinished(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt|aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt(){}[0]
 
     // Targets: [js, wasmJs]
     final fun afterTheEndEveryReadSaysSoAgain(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.afterTheEndEveryReadSaysSoAgain|afterTheEndEveryReadSaysSoAgain(){}[0]

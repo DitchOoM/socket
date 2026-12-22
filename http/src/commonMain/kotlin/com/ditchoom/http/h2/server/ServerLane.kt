@@ -31,6 +31,8 @@ import com.ditchoom.http.Trailers
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.RequestKind
+import com.ditchoom.http.server.ClippedSends
+import com.ditchoom.http.server.ContentClip
 import com.ditchoom.http.server.ServerRequest
 import com.ditchoom.http.server.ServerResponseBody
 import com.ditchoom.io.Deadline
@@ -157,6 +159,8 @@ internal class ServerLane(
         content: MessageContent,
     ): Boolean {
         if (!respond.compareAndSet(RespondAsk.None, RespondAsk.Head(with, content))) return false
+        // A response to HEAD, or with a status that forbids content (204, 304), has none (RFC 9110 section 6.4.1): the connection never
+        // pulls what the handler writes. Nothing of it reaches the pipe: the handler's sends are clipped ([ResponseBodyHandle]).
         pipe.wake()
         return true
     }
@@ -334,8 +338,9 @@ internal class ServerLane(
 
     override fun ended(end: End) {
         over.store(Done.Yes)
-        dropHeld()
+        // The writes end first: the writer let go of its piece by the drop below finds our direction ended.
         if (end !== End.WeFinished) pipe.endWrites(end)
+        dropHeld()
         if (end === End.WeFinished) whole.store(Done.Yes)
         val answer =
             when {
@@ -369,9 +374,10 @@ internal class ServerLane(
         try {
             offer(out)
         } catch (_: ContentLengthMismatch) {
-            // The content is not the length its head declared: the stream ends, and the writer's next write fails with our reset.
-            dropHeld()
+            // The content is not the length its head declared: the stream ends, and the writer's write fails with our reset (asked first, so
+            // the writer let go of its piece by the drop finds our direction ended).
             askReset(H2Code.InternalError)
+            dropHeld()
         }
     }
 
@@ -391,9 +397,16 @@ internal class ServerLane(
                 else -> {
                     val segments = byteSegmentsOf(step)
                     val size = segments.size
-                    if (out.piece(segments) == Put.Full) {
+                    // What the lane took from the writer is the lane's until then: a throw out of the outlet leaves it in [held]. It is stored
+                    // only when it stays, because storing every piece costs an object a write.
+                    try {
+                        if (out.piece(segments) == Put.Full) {
+                            held = step
+                            return
+                        }
+                    } catch (e: ContentLengthMismatch) {
                         held = step
-                        return
+                        throw e
                     }
                     sent.addAndFetch(size.inWholeBytes)
                 }
@@ -446,11 +459,13 @@ private class RequestBodyView(
 @ExperimentalIoApi
 internal class ResponseBodyHandle(
     private val lane: ServerLane,
+    clip: ContentClip,
 ) : ServerResponseBody {
     override val writePolicy: Deadline get() = lane.core.options.writePolicy
 
+    // A response to HEAD or with a status that forbids content never carries what the handler writes: its sends are clipped.
     @com.ditchoom.io.InternalIoApi
-    override val scopedSends: ScopedSends get() = lane.sends
+    override val scopedSends: ScopedSends = if (clip === ContentClip.Pass) lane.sends else ClippedSends(lane.sends, clip)
 
     override suspend fun closeWrite(): Outcome<Unit> = lane.pipe.closeWrite()
 
