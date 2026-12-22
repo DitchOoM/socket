@@ -89,6 +89,9 @@ internal class Admission(
 ) {
     /** Handshakes begun and not finished; any thread that is inside one of them counts it down. */
     private val inProgress = Counter()
+
+    /** How busy the server is with handshakes: it decides whether a new Initial needs a Retry, and whether a share is kept. */
+    private val busyness = Busyness(bounds.inProgress, counts)
     private var startedThisPass = 0
     private var chunkEnd = 0
 
@@ -97,7 +100,17 @@ internal class Admission(
 
     fun passBegins() {
         startedThisPass = 0
+        busyness.read(load())
     }
+
+    /** Handshakes begun and not finished, and Initials held for a pass to begin them. */
+    private fun load(): Long = inProgress.value() + backlog.size
+
+    /** The most unfinished handshakes one address may hold while the server is busy: an eighth of the bound. */
+    val shareLimit: Int = maxOf(1, bounds.inProgress / Busyness.END_DIVISOR)
+
+    /** How busy the server is as of now: a Retry is owed from the busy level on. */
+    fun busyLevel(): Busyness.Level = busyness.read(load())
 
     fun handshakesInProgress(): Long = inProgress.value()
 
@@ -288,7 +301,7 @@ internal class Admission(
             )
         val build = ConnBuild(parts, QuicheConnRef(api, handle), address, memory, inProgress)
         val opened = hooks.open(AcceptedPeer(from, newCid.c0, newCid.c1), build)
-        return Accepted.Peer(ServerPeer(opened.conn, memory, peerAddress, local, opened, claim, build.handshake), handle)
+        return Accepted.Peer(ServerPeer(opened.conn, memory, peerAddress, local, opened, claim, build.handshake, from), handle)
     }
 
     private fun full(): Boolean = inProgress.value() >= bounds.inProgress
