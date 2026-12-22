@@ -50,7 +50,8 @@ internal sealed interface FailedReads {
 /**
  * How long a socket of many peers is left alone when reading it fails with an error that has no name: [SHORTEST], doubled at each failure
  * in a row up to [LONGEST], and back to [SHORTEST] once a datagram came. The error may be the next read's too, and the poller would report
- * it at once each time; the socket itself is never given up for it. The pause is on the loop's own clock. Sends go on meanwhile. The loop
+ * it at once each time; the socket itself is never given up for it. The pause is on the loop's own clock. Sends go on meanwhile, and one
+ * that waits for room is offered again each [SHORTEST] ([lookAgain]), as the poller, which would tell of the room, does not watch. The loop
  * thread only.
  */
 @LoopOnly
@@ -64,6 +65,9 @@ internal class ReceiveRest(
     private var next = SHORTEST
     private var failures = 0
     private val over = port.rearmable { if (reading == Reading.Resting) reading = Reading.Due }
+
+    /** Nothing but a pass: every pass offers the socket what waits for room. The pause keeps its own end, [over]. */
+    private val look = port.rearmable { }
 
     /** A datagram came: the next failure starts from the shortest pause again. */
     fun took() {
@@ -81,15 +85,22 @@ internal class ReceiveRest(
         if (pause < LONGEST || failures == GROWTHS) told(pause, failures)
     }
 
+    /** The pass at [now] ends with a send that waits for room: while the socket rests, the next pass comes within [SHORTEST]. */
+    fun lookAgain(now: Nanos) {
+        if (reading == Reading.Resting) port.arm(look, Nanos(now.value + SHORTEST.inWholeNanoseconds))
+    }
+
     /** The socket is watched and read again. */
     fun resumed() {
         reading = Reading.On
+        look.disarm()
     }
 
     /** The socket left the loop. */
     fun left() {
         reading = Reading.On
         over.disarm()
+        look.disarm()
     }
 
     companion object {
