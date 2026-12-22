@@ -27,8 +27,8 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.IOException
-import java.net.PortUnreachableException
 import java.net.InetSocketAddress
+import java.net.PortUnreachableException
 import java.net.SocketOption
 import java.nio.channels.ClosedChannelException
 import java.util.concurrent.atomic.AtomicReference
