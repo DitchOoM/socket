@@ -1098,6 +1098,17 @@ sealed interface com.ditchoom.io.datagram/DatagramRefusal { // com.ditchoom.io.d
         }
     }
 
+    final class NativeAccessClosed : com.ditchoom.io.datagram/DatagramRefusal.OpenRefusal { // com.ditchoom.io.datagram/DatagramRefusal.NativeAccessClosed|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.io.datagram/DatagramRefusal.NativeAccessClosed.<init>|<init>(kotlin.String){}[0]
+
+        final val flag // com.ditchoom.io.datagram/DatagramRefusal.NativeAccessClosed.flag|{}flag[0]
+            final fun <get-flag>(): kotlin/String // com.ditchoom.io.datagram/DatagramRefusal.NativeAccessClosed.flag.<get-flag>|<get-flag>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramRefusal.NativeAccessClosed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramRefusal.NativeAccessClosed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramRefusal.NativeAccessClosed.toString|toString(){}[0]
+    }
+
     final object IoUringUnavailable : com.ditchoom.io.datagram/DatagramRefusal.OpenRefusal { // com.ditchoom.io.datagram/DatagramRefusal.IoUringUnavailable|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramRefusal.IoUringUnavailable.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramRefusal.IoUringUnavailable.hashCode|hashCode(){}[0]
