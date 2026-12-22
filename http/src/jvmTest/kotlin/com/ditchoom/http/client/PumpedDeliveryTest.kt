@@ -25,6 +25,7 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -133,7 +134,7 @@ class PumpedDeliveryTest {
         val secondHandedOver = CountDownLatch(1)
 
         /** The thread the second connection's first turn ran on: a turn runs only when its thread is free. */
-        val secondRanOn = java.util.concurrent.atomic.AtomicReference<Thread?>(null)
+        val secondRanOn = AtomicReference<Thread?>(null)
 
         override fun pin(): kotlinx.coroutines.CoroutineDispatcher {
             val lane = pumps.pin()
@@ -143,10 +144,12 @@ class PumpedDeliveryTest {
                     context: kotlin.coroutines.CoroutineContext,
                     block: Runnable,
                 ) {
-                    lane.dispatch(context, Runnable {
-                        secondRanOn.compareAndSet(null, Thread.currentThread())
-                        block.run()
-                    })
+                    val recording =
+                        Runnable {
+                            secondRanOn.compareAndSet(null, Thread.currentThread())
+                            block.run()
+                        }
+                    lane.dispatch(context, recording)
                     secondHandedOver.countDown()
                 }
             }
@@ -170,7 +173,7 @@ class PumpedDeliveryTest {
             val entered = CountDownLatch(1)
             val release = CountDownLatch(1)
             var got = 0
-            val handlerThread = java.util.concurrent.atomic.AtomicReference<Thread?>(null)
+            val handlerThread = AtomicReference<Thread?>(null)
             val callA =
                 async {
                     get(a) { piece ->
