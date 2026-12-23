@@ -25,6 +25,7 @@ import com.ditchoom.quic.quiche.core.sched.Leave
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.sched.OwnerWord
 import com.ditchoom.quic.quiche.core.sched.SendPort
+import com.ditchoom.quic.quiche.core.sched.ServeStay
 import com.ditchoom.quic.quiche.core.sched.WorkLeft
 import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
@@ -33,6 +34,9 @@ import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+
+/** What a caller that served a connection in place leaves behind. */
+private enum class CallerLeaves { WithNothingLeft, WorkToTheLoop }
 
 /**
  * One QUIC connection on one loop: who enters it, and leaving. Whoever holds its [OwnerWord] is inside and the only thread touching its quiche handle: the
@@ -61,6 +65,9 @@ internal class Conn(
     private val callerEntrant = Entrant.caller(CALLER_TOKEN)
     private val serveQueued = AtomicInt(IDLE)
     private val timerQueued = AtomicInt(IDLE)
+
+    /** [QUEUED] once the loop, the socket or the server ended the connection: whoever is inside from then on sees it to its end. */
+    private val lastServes = AtomicInt(IDLE)
     private val serve = ServeConn(this)
     private val timerWork = TimerWork(this)
     private val onTimer = Runnable { timerFired() }.also(turn::makeTimer)
@@ -176,6 +183,8 @@ internal class Conn(
      * connection ends with [end] inside: here when it is free or the loop holds it, else on the caller inside.
      */
     fun endWithLoop(end: ConnEnd) {
+        // Said before it is pushed: a caller that leaves at its bound looks again once it is out ([leftWithWork]).
+        lastServes.store(QUEUED)
         if (turn.push(EndWork(end)) is Shut<ConnEnd>) return
         when (owner.leaveWork()) {
             WorkLeft.ForHolder -> if (hold != LoopHold.Out) finishAsLoop()
@@ -278,21 +287,33 @@ internal class Conn(
         counts.enteredInPlace()
         val role = threadRole().also { markThread(OpThread.Lane) }
         var lane: LaneTake = first
+        var leaving = CallerLeaves.WithNothingLeft
+        val began = clock.live()
+        var now = began
+        var served = 0
         while (true) {
-            val now = clock.live().also(clock::pinHere)
+            clock.pinHere(now)
             val collected =
                 when (val held = lane) {
                     is CallerSend -> {
-                        val served = turn.serveAsCaller(now, held.batch, onTimer)
+                        val wrote = turn.serveAsCaller(now, held.batch, onTimer)
                         serverClose.collected(turn.life())
                         if (held.batch.pending > 0 && socket.sendInPlace(held, sends, now) == LaneSent.Deferred) lane = LaneTake.None
-                        served
+                        wrote
                     }
                     is LaneTake.None -> turn.drainAsCaller(now)
                 }
             // A close sent in place is out and the next serve ends the connection; one handed to the loop goes first in its serve.
-            if (collected == Collected.MoreWaiting || collected == Collected.CloseOut) continue
-            if (owner.tryLeave(callerEntrant) == Leave.Left) break
+            val more = collected == Collected.MoreWaiting || collected == Collected.CloseOut
+            if (!more && owner.tryLeave(callerEntrant) == Leave.Left) break
+            now = clock.live()
+            served++
+            // A close sent, or an end, is one more serve from done, and nothing new comes after it.
+            if (collected == Collected.CloseOut || turn.life() !is Life.Open) continue
+            if (ServeStay.after(served, began, now) == ServeStay.Leaves && leftWithWork()) {
+                leaving = CallerLeaves.WorkToTheLoop
+                break
+            }
         }
         clock.unpinHere()
         markThread(role)
@@ -315,8 +336,39 @@ internal class Conn(
                 if (serverClose.out() == Moved.Yes) port.poke()
             }
             // The last passes only ran work: the loop collects and sends what they left, a close among it.
-            is LaneTake.None -> handToLoop()
+            is LaneTake.None -> leaving = CallerLeaves.WorkToTheLoop
         }
+        // Asked for once nobody is inside, so the loop's serve, or the caller that entered meanwhile, finds what was left.
+        when (leaving) {
+            CallerLeaves.WorkToTheLoop -> handToLoop()
+            CallerLeaves.WithNothingLeft -> Unit
+        }
+    }
+
+    /**
+     * The caller inside, at its bound: whether it left, with work still queued. A connection that is being ended may have no pass of the
+     * loop ahead, so it is the caller's until it is over. The ending is looked at again once the caller is out: one asked for before
+     * found it inside and left the end to it, and one asked for after finds nobody and enters.
+     */
+    private fun leftWithWork(): Boolean {
+        if (isEnding()) return false
+        owner.leaveWithWork()
+        return !(isEnding() && owner.tryEnter(callerEntrant) == Entry.Entered)
+    }
+
+    private fun isEnding(): Boolean = lastServes.load() == QUEUED || turn.releaseAsked() == ReleaseAsk.Yes
+
+    /**
+     * Any thread the stopped loop answered: the serve it was asked for will not come. What a caller left to it, the connection's end
+     * among it, runs here; with one inside, that one runs it.
+     */
+    internal fun loopGone() {
+        serveQueued.store(IDLE)
+        if (owner.tryEnter(callerEntrant) == Entry.Busy) return
+        val now = clock.live().also(clock::pinHere)
+        do turn.drainAsCaller(now) while (owner.tryLeave(callerEntrant) == Leave.WorkArrived)
+        clock.unpinHere()
+        freeWhenNobodyInside()
     }
 
     private fun handToLoop() {
@@ -329,7 +381,11 @@ internal class Conn(
         if (turn.releaseAsked() == ReleaseAsk.No) return
         when (owner.tryEnter(loopEntrant)) {
             Entry.Busy -> Unit
-            Entry.Entered -> turn.free(clock.live()).also { live.freed() }
+            Entry.Entered -> {
+                // What a caller left at its bound, an end among it, comes before the free.
+                turn.drain()
+                turn.free(clock.live()).also { live.freed() }
+            }
         }
     }
 

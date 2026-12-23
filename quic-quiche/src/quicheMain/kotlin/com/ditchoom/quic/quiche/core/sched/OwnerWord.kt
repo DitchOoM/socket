@@ -47,7 +47,8 @@ internal enum class Leave {
  *
  * Every transition is one compare-and-set. Work for a connection goes to its inbox first and then [leaveWork]
  * is called, so a holder cannot leave while work is pending: [tryLeave] fails and the holder drains. Work is
- * never stranded, and two entrants inside at once has no encoding.
+ * never stranded, and two entrants inside at once has no encoding. One holder may leave work behind: a caller at its bound, which
+ * then hands the connection to the loop ([leaveWithWork]).
  */
 @Published
 internal class OwnerWord {
@@ -74,6 +75,12 @@ internal class OwnerWord {
         word.store(HELD or me.code)
         return Leave.WorkArrived
     }
+
+    /**
+     * Only the holder calls this: it leaves at its bound ([ServeStay]) with work that arrived still queued. Nobody is told by this word: the holder must
+     * have the loop serve the connection next, after this.
+     */
+    fun leaveWithWork() = word.store(FREE)
 
     fun owner(): Owner {
         val seen = word.load()

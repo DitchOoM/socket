@@ -11,7 +11,7 @@ internal class ServeConn(
 ) : LoopWork() {
     override fun run(port: LoopPort<LoopWork, ConnEnd>) = conn.touchedByLoop()
 
-    override fun gone(end: ConnEnd) = Unit
+    override fun gone(end: ConnEnd) = conn.loopGone()
 }
 
 /** [work] for [conn] in the loop's next pass, whoever is inside now: one inside does all the work it finds before it leaves. */

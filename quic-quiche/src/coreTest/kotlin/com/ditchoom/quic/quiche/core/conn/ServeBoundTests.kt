@@ -3,15 +3,26 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.life.Life
+import com.ditchoom.quic.quiche.core.observe.LoopEnd
+import com.ditchoom.quic.quiche.core.observe.OpPlace
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.CallerSend
+import com.ditchoom.quic.quiche.core.sched.HandlerOutbox
 import com.ditchoom.quic.quiche.core.sched.HandlerPool
+import com.ditchoom.quic.quiche.core.sched.HandlerThreads
+import com.ditchoom.quic.quiche.core.sched.LaneName
+import com.ditchoom.quic.quiche.core.sched.StreamSteer
+import com.ditchoom.quic.quiche.core.sched.testContained
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.SendBatch
+import kotlinx.coroutines.Runnable
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Whoever is inside a connection whose work never stops coming leaves off at its bound: the loop to its other connections until the next
@@ -46,6 +57,26 @@ class ServeBoundTests {
     }
 
     @Test
+    fun aCallerServesAtMostATurnsRoundsAndTheLoopServesTheRest() {
+        val chain = Chain(nanos = 0)
+        rig.pass()
+        assertEquals(OpPlace.InPlace, rig.conn.placed(chain, CallerPlace.MayEnter))
+        assertEquals(HandlerPool.TURN_BUDGET, chain.runs, "serves by the caller")
+        rig.pass()
+        assertEquals(2 * HandlerPool.TURN_BUDGET, chain.runs, "the loop's next pass serves what the caller left, to its own bound")
+    }
+
+    @Test
+    fun aCallerWhoseServesAreSlowLeavesOnceTheyTookALongStep() {
+        val chain = Chain(nanos = StreamSteer.LONG_STEP_NANOS)
+        rig.pass()
+        rig.conn.submit(chain, CallerPlace.MayEnter)
+        assertEquals(1, chain.runs, "serves by the caller")
+        rig.pass()
+        assertEquals(3, chain.runs, "the loop's next pass serves what the caller left, and leaves after a long step too")
+    }
+
+    @Test
     fun aLoopWhoseConnectionAlwaysHasMoreEndsItsPassAtTheBoundAndGoesOnInTheNext() {
         val chain = Chain(nanos = 0)
         rig.pass()
@@ -54,6 +85,41 @@ class ServeBoundTests {
             rig.pass()
             assertEquals((pass + 1) * HandlerPool.TURN_BUDGET, chain.runs, "serves after ${pass + 1} passes")
         }
+    }
+
+    @Test
+    fun aHandlerBehindOneInsideTheConnectionRunsWithinTheSameTurn() {
+        val chain = Chain(nanos = StreamSteer.LONG_STEP_NANOS)
+        rig.pass()
+        val pool = HandlerPool(HandlerThreads.Driven(1), "bound", ::testContained)
+        pool.enter()
+        val lane = pool.lane(HandlerOutbox(), LaneName("lane"))
+        var servedBefore = -1
+        lane.dispatch(EmptyCoroutineContext, Runnable { rig.conn.submit(chain, CallerPlace.MayEnter) })
+        lane.dispatch(EmptyCoroutineContext, Runnable { servedBefore = chain.runs })
+        pool.worker(0).turn()
+        assertEquals(1, servedBefore, "serves of the connection the next handler waited for")
+        pool.stop()
+        pool.leave()
+    }
+
+    @Test
+    fun whatACallerLeftToALoopThatStoppedIsStillAnswered() {
+        val chain = Chain(nanos = 0)
+        rig.pass()
+        // The loop stops while the caller is inside: the end is the caller's to run, and it leaves at its bound first.
+        val stops =
+            object : ConnWork() {
+                override fun run(inside: Inside) {
+                    rig.conn.submit(chain)
+                    rig.loop.stopHere(LoopEnd.Closed)
+                }
+
+                override fun gone(end: ConnEnd) = Unit
+            }
+        rig.conn.submit(stops, CallerPlace.MayEnter)
+        assertTrue(rig.conn.life() is Life.Over, "the connection ended: ${rig.conn.life()}")
+        assertEquals(1, chain.ended, "the work that waited is told of the end")
     }
 
     private companion object {
