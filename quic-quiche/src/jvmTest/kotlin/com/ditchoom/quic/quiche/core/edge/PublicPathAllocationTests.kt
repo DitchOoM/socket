@@ -67,6 +67,9 @@ import kotlin.time.Duration.Companion.seconds
 class PublicPathAllocationTests {
     private val loops = LoopSet(1, stack = testNetStack)
 
+    /** The loop of the connection [connect] made last. */
+    private lateinit var gated: GatedLoop
+
     @AfterTest
     fun closeLoops() = loops.close()
 
@@ -256,6 +259,48 @@ class PublicPathAllocationTests {
                 }
             report("16 MiB one way, per suspend read ($measuredReads reads)$observed", row)
             row.gate(DOWNLOAD_CALLER_GATE, DOWNLOAD_LOOP_GATE)
+        }
+
+    /**
+     * Another client loop of the process allocates in every round (it dials a connection): that is on its thread, and not in this
+     * connection's number. The gate used to sum every thread named as a client loop, which held an earlier test's closing loop too.
+     */
+    @Test
+    fun whatAnotherClientLoopAllocatesIsNotThisConnections() =
+        measured { port ->
+            val others = LoopSet(1, stack = testNetStack)
+            try {
+                connectCore(port, loops = others, factory = BufferPool.io)
+                val (send, receive) = connect(port).open().getOrElse { fail("not opened: $it") }
+                val payload = payloadOf(ECHO)
+                val take = Take()
+
+                suspend fun one() {
+                    if (!send.unmoved(payload)) fail("the ping was not written")
+                    val until = take.bytes + ECHO
+                    while (take.bytes < until) readOrFail(receive, take)
+                }
+                repeat(ECHO_WARM_UP) { one() }
+                val row =
+                    rowOf(Thread.currentThread().id, FOREIGN_ROUNDS) {
+                        repeat(FOREIGN_ECHOES) { one() }
+                        connectCore(port, loops = others, factory = BufferPool.io)
+                        FOREIGN_ECHOES.toLong()
+                    }
+                println(
+                    "[public path allocation] beside a loop that dials: loop %.1f B/op, every client thread %.1f".format(
+                        row.loop,
+                        row.rounds.everyClientThread(),
+                    ),
+                )
+                assertTrue(
+                    row.rounds.everyClientThread() > stackLoopGate(ECHO_LOOP_GATE),
+                    "the other loop allocated in every round" + row.rounds.evidence(),
+                )
+                assertTrue(row.loop <= stackLoopGate(ECHO_LOOP_GATE), "loop ${row.loop} B/op" + row.rounds.evidence())
+            } finally {
+                others.close()
+            }
         }
 
     /**
@@ -535,7 +580,11 @@ class PublicPathAllocationTests {
     private suspend fun connect(
         port: Int,
         observed: Observed = Observed.No,
-    ): QuicConnection = connectCore(port, loops = loops, factory = BufferPool.io).connection.public().also { observed.on(it) }
+    ): QuicConnection {
+        val client = connectCore(port, loops = loops, factory = BufferPool.io)
+        gated = GatedLoop(client.loop)
+        return client.connection.public().also { observed.on(it) }
+    }
 
     /** Whether a test's connections are observed: by an observer that keeps nothing, so only the library's cost is counted. */
     private enum class Observed(
@@ -596,13 +645,15 @@ class PublicPathAllocationTests {
     private class Row(
         val caller: Double,
         val loop: Double,
+        val rounds: LoopRounds,
     ) {
         fun gate(
             callerGate: Double,
             loopGate: Double,
         ) = assertTrue(
             caller <= callerGate && loop <= stackLoopGate(loopGate),
-            "caller %.1f B/op (gate %.0f), loop %.1f (gate %.0f)".format(caller, callerGate, loop, stackLoopGate(loopGate)),
+            "caller %.1f B/op (gate %.0f), loop %.1f (gate %.0f)".format(caller, callerGate, loop, stackLoopGate(loopGate)) +
+                rounds.evidence(),
         )
     }
 
@@ -616,18 +667,8 @@ class PublicPathAllocationTests {
         rounds: Int,
         round: (Int) -> Long,
     ): Row {
-        val loop =
-            Thread
-                .getAllStackTraces()
-                .keys
-                .filter { it.name.startsWith(CLIENT_LOOP) && !it.name.startsWith(CLIENT_LANE) }
-                .map { it.id }
-        val ids = (loop + callerThread).toLongArray()
-        val ops = LongArray(rounds)
-        var index = 0
-        val measured = AllocationWindows.roundsOn(ids, rounds) { ops[index] = round(index++) }
-        val perOp = { threads: IntRange -> (0 until rounds).minOf { r -> threads.sumOf { measured.all(it)[r] }.toDouble() / ops[r] } }
-        return Row(perOp(loop.size..loop.size), perOp(loop.indices))
+        val measured = gated.measured(longArrayOf(callerThread), rounds, round)
+        return Row(measured.beside(0..0), measured.loop(), measured)
     }
 
     private fun report(
@@ -637,8 +678,6 @@ class PublicPathAllocationTests {
 
     private companion object {
         const val CALLER_THREAD = "public-path-caller"
-        const val CLIENT_LOOP = "quic-core-client"
-        const val CLIENT_LANE = "quic-core-client-handler"
         const val DOWNLOAD: Byte = 'D'.code.toByte()
         const val PAYLOAD = 64
         const val WARM_UP = 5_000
@@ -651,6 +690,8 @@ class PublicPathAllocationTests {
         const val WARM_BYTES = 2L * 1_048_576
         const val ECHO_WARM_UP = 2_000
         const val ECHOES = 5_000
+        const val FOREIGN_ROUNDS = 4
+        const val FOREIGN_ECHOES = 250
         const val NEW_WARM_UP = 500
         const val NEW_STREAMS = 2_000
 

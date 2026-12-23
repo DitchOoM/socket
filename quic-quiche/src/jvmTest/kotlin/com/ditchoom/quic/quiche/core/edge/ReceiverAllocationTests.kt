@@ -22,7 +22,6 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.quic.trySend
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
@@ -44,6 +43,9 @@ import kotlin.time.Duration.Companion.seconds
  */
 class ReceiverAllocationTests {
     private val loops = LoopSet(1, stack = testNetStack)
+
+    /** The loop of the connection [connect] made last. */
+    private lateinit var gated: GatedLoop
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -218,7 +220,11 @@ class ReceiverAllocationTests {
             }
         }
 
-    private suspend fun connect(port: Int): QuicConnection = connectCore(port, loops = loops, factory = BufferPool.io).connection.public()
+    private suspend fun connect(port: Int): QuicConnection {
+        val client = connectCore(port, loops = loops, factory = BufferPool.io)
+        gated = GatedLoop(client.loop)
+        return client.connection.public()
+    }
 
     /** A stream whose first read is the single byte [DOWNLOAD] gets [QUARTER_BYTES] for each such byte; any other is echoed until its FIN. */
     private suspend fun serveRawStreams(connection: CoreConnection) {
@@ -265,6 +271,7 @@ class ReceiverAllocationTests {
         val caller: Double,
         val lane: Double,
         val loop: Double,
+        val rounds: LoopRounds,
     ) {
         fun gate(
             laneGate: Double,
@@ -280,7 +287,7 @@ class ReceiverAllocationTests {
                     laneGate,
                     loop,
                     stackLoopGate(loopGate),
-                ),
+                ) + rounds.evidence(),
             )
         }
     }
@@ -297,21 +304,16 @@ class ReceiverAllocationTests {
         round: (Int) -> Long,
     ): Row {
         val lanes = threadsNamed(CLIENT_LANE)
-        val loop = threadsNamed(CLIENT_LOOP).filterNot { it in lanes }
-        val ids = (loop + lanes + if (callerThread == NO_THREAD) emptyList() else listOf(callerThread)).toLongArray()
-        val ops = LongArray(rounds)
-        var index = 0
-        val measured = AllocationWindows.roundsOn(ids, rounds) { ops[index] = round(index++) }
-        val smallestPerOp = { threads: IntRange ->
-            (0 until rounds).minOf { r -> threads.sumOf { measured.all(it)[r] }.toDouble() / ops[r] }
-        }
+        val callers = if (callerThread == NO_THREAD) emptyList() else listOf(callerThread)
+        val measured = gated.measured((lanes + callers).toLongArray(), rounds, round)
         val row =
             Row(
-                if (callerThread == NO_THREAD) 0.0 else smallestPerOp(ids.size - 1..ids.size - 1),
-                smallestPerOp(loop.size until loop.size + lanes.size),
-                smallestPerOp(loop.indices),
+                if (callerThread == NO_THREAD) 0.0 else measured.beside(lanes.size..lanes.size),
+                measured.beside(lanes.indices),
+                measured.loop(),
+                measured,
             )
-        println("[receiver allocation] rounds: ${ops.toList()} operations each")
+        println("[receiver allocation] rounds: ${row.rounds.operations()} operations each")
         return row
     }
 
@@ -321,7 +323,6 @@ class ReceiverAllocationTests {
     ) = println("[receiver allocation] %s: caller %.1f B/op, lane %.1f B/op, loop %.1f B/op".format(what, row.caller, row.lane, row.loop))
 
     private companion object {
-        const val CLIENT_LOOP = "quic-core-client"
         const val CLIENT_LANE = "quic-core-client-handler"
         const val NO_THREAD = -1L
         const val DOWNLOAD: Byte = 'D'.code.toByte()

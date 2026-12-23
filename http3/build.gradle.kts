@@ -633,8 +633,11 @@ val http3AllocationGates = "com.ditchoom.http.h3.*AllocationTest"
 
 /** Whether a gate takes jvmTest's property [key]: not its flight lane, its leak kit, its loop guard (a sampler thread) or its coroutine probes. */
 fun gateTakes(key: String): Boolean =
-    !key.startsWith("core.flight.") && !key.startsWith("leakkit.") &&
-        key != "core.loop.guard" && key != "core.coroutines.dump" && key != "kotlinx.coroutines.debug"
+    !key.startsWith("core.flight.") &&
+        !key.startsWith("leakkit.") &&
+        key != "core.loop.guard" &&
+        key != "core.coroutines.dump" &&
+        key != "kotlinx.coroutines.debug"
 
 fun org.gradle.api.tasks.testing.Test.configureHttp3Gate(gates: String = http3AllocationGates) {
     group = "verification"

@@ -3014,7 +3014,11 @@ val gatesWithoutLeakKit = probeFreeTasks + "http3AllocationC1Test"
 gradle.taskGraph.whenReady {
     allTasks.filterIsInstance<Test>().filter { it.name in gatesWithoutLeakKit }.forEach { gate ->
         val kit = gate.allJvmArgs.filter { it.startsWith("-Dleakkit.") }
-        if (kit.isNotEmpty()) throw GradleException("${gate.path} measures and would run with the leak kit on ($kit): leave leakkit.* out of the properties it takes from jvmTest")
+        if (kit.isNotEmpty()) {
+            throw GradleException(
+                "${gate.path} measures and would run with the leak kit on ($kit): leave leakkit.* out of the properties it takes from jvmTest",
+            )
+        }
     }
 }
 
