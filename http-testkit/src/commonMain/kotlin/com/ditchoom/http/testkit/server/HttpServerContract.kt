@@ -96,6 +96,32 @@ public interface ServerRig {
 public class HttpServerContract(
     private val rig: ServerRig,
 ) {
+    /**
+     * [ServerRig.serving], held open until every handler it ran has returned. A rig ends its server when the client's block returns, and a
+     * server that ends cancels a handler whose exchange is over: a HEAD answer is over at its head, so a handler's streamed writes after it
+     * (or the line after its last `respond`) may never run, and a row that awaits what they set would wait for ever. The block is the
+     * client's part of the row; what a handler records is complete when the block returns.
+     */
+    private suspend fun <T> serving(
+        onRequest: suspend ServerExchange.() -> Responded,
+        block: suspend ServerClient.() -> T,
+    ): T {
+        val running = Channel<CompletableDeferred<Unit>>(Channel.UNLIMITED)
+        return rig.serving({
+            val returned = CompletableDeferred<Unit>()
+            running.trySend(returned)
+            try {
+                onRequest()
+            } finally {
+                returned.complete(Unit)
+            }
+        }) {
+            val result = block()
+            while (true) running.tryReceive().getOrNull()?.await() ?: break
+            result
+        }
+    }
+
     private fun head(status: Int = 200): ResponseHead = ResponseHead(Status(status), rig.version, Fields.Empty)
 
     private fun text(value: String): ReadBuffer {
@@ -117,7 +143,7 @@ public class HttpServerContract(
 
     public suspend fun aWholeAnswerIsSentAndSaysHowManyBytesWentOut() {
         val responded = CompletableDeferred<Responded>()
-        rig.serving({ respond(head(), text("hello")).also { responded.complete(it) } }) {
+        serving({ respond(head(), text("hello")).also { responded.complete(it) } }) {
             val heard = call(Method.Get, "/whole").answer()
             assertEquals(200, heard.status)
             assertEquals("hello", heard.body)
@@ -127,7 +153,7 @@ public class HttpServerContract(
 
     public suspend fun aHeadOnlyAnswerEndsTheResponseWithItsHead() {
         val responded = CompletableDeferred<Responded>()
-        rig.serving({ respond(head(204)).also { responded.complete(it) } }) {
+        serving({ respond(head(204)).also { responded.complete(it) } }) {
             val heard = call(Method.Get, "/none").answer()
             assertEquals(204, heard.status)
             assertEquals("", heard.body)
@@ -137,7 +163,7 @@ public class HttpServerContract(
 
     public suspend fun aStreamedAnswerIsEndedByTheReturnOfItsBlock() {
         val responded = CompletableDeferred<Responded>()
-        rig.serving({
+        serving({
             respond(head()) {
                 write { writeText("ab") }.value()
                 write { writeText("cd") }.value()
@@ -154,7 +180,7 @@ public class HttpServerContract(
      * must still follow every byte of it.
      */
     public suspend fun aStreamedAnswerWhoseLastWriteIsACodecWriteIsComplete() {
-        rig.serving({
+        serving({
             respond(head()) {
                 write { writeText("ab") }.value()
                 write("cd", TwoLetters).value()
@@ -182,7 +208,7 @@ public class HttpServerContract(
     }
 
     public suspend fun aRequestsContentReachesItsHandler() {
-        rig.serving({
+        serving({
             val seen = StringBuilder()
             request.body.readEach { seen.append(readString()) }
             respond(head(), text(seen.toString()))
@@ -193,7 +219,7 @@ public class HttpServerContract(
 
     public suspend fun theRequestsHeadIsWhatTheClientSent() {
         val seen = CompletableDeferred<Pair<Method, String>>()
-        rig.serving({
+        serving({
             seen.complete(request.head.method to request.head.target.toString())
             respond(head())
         }) {
@@ -204,7 +230,7 @@ public class HttpServerContract(
 
     public suspend fun aSecondAnswerIsRefusedAndTheFirstOneStands() {
         val second = CompletableDeferred<Responded>()
-        rig.serving({
+        serving({
             val first = respond(head(), text("one"))
             second.complete(respond(head(), text("two")))
             first
@@ -215,7 +241,7 @@ public class HttpServerContract(
     }
 
     public suspend fun trailersEndTheResponseAfterItsBody() {
-        rig.serving({
+        serving({
             respond(head()) {
                 write { writeText("body") }.value()
                 val trailers = FieldList(rig.memory)
@@ -230,7 +256,7 @@ public class HttpServerContract(
     }
 
     public suspend fun aHandlerThatThrewEndsOnlyItsOwnExchange() {
-        rig.serving({
+        serving({
             if (request.head.target.toString() == "/boom") throw HandlerFailed()
             respond(head(), text("fine"))
         }) {
@@ -242,7 +268,7 @@ public class HttpServerContract(
 
     public suspend fun anInterimHeadIsWrittenBeforeTheFinalAnswer() {
         val interim = CompletableDeferred<Outcome<Unit>>()
-        rig.serving({
+        serving({
             interim.complete(interim(head(103)))
             respond(head(), text("final"))
         }) {
@@ -253,7 +279,7 @@ public class HttpServerContract(
 
     public suspend fun aFinalStatusIsNotAnInterimHead() {
         val refused = CompletableDeferred<Failure>()
-        rig.serving({
+        serving({
             refused.complete(interim(head(200)).failure())
             respond(head(), text("still answers"))
         }) {
@@ -269,7 +295,7 @@ public class HttpServerContract(
      */
     public suspend fun aHeadRequestRunsItsHandlerAndItsContentIsDropped() {
         val responded = CompletableDeferred<Responded>()
-        rig.serving({ respond(head(), text("hello")).also { responded.complete(it) } }) {
+        serving({ respond(head(), text("hello")).also { responded.complete(it) } }) {
             val heard = call(Method.Head, "/head").answer()
             assertEquals(200, heard.status)
             assertEquals("", heard.body)
@@ -281,8 +307,11 @@ public class HttpServerContract(
     public suspend fun aHeadRequestsStreamedWritesAreTakenAndDropped() {
         val writes = CompletableDeferred<List<Outcome<Unit>>>()
         val responded = CompletableDeferred<Responded>()
-        rig.serving({
+        val headHeard = CompletableDeferred<Unit>()
+        serving({
             respond(head()) {
+                // The head ends a HEAD response: the writes come after the client has it all, the part a server that ends with its client must not cut.
+                headHeard.await()
                 val seen = listOf(write { writeText("ab") }, write { writeText("cd") })
                 writes.complete(seen)
             }.also { responded.complete(it) }
@@ -290,6 +319,7 @@ public class HttpServerContract(
             val heard = call(Method.Head, "/head-streamed").answer()
             assertEquals(200, heard.status)
             assertEquals("", heard.body)
+            headHeard.complete(Unit)
         }
         writes.await().forEach { it.value() }
         assertIs<Responded.Sent>(responded.await())
@@ -301,7 +331,7 @@ public class HttpServerContract(
      */
     public suspend fun contentGivenToAStatusWithoutContentIsRefused() {
         val refused = Channel<Responded>(Channel.UNLIMITED)
-        rig.serving({
+        serving({
             val code =
                 request.head.target
                     .toString()
@@ -329,7 +359,7 @@ public class HttpServerContract(
     public suspend fun contentWrittenToAStatusWithoutContentFailsItsWrite() {
         val refusedWrites = Channel<Failure>(Channel.UNLIMITED)
         val responded = Channel<Responded>(Channel.UNLIMITED)
-        rig.serving({
+        serving({
             if (request.head.target.toString() == "/after") {
                 respond(head(), text("fine"))
             } else {
