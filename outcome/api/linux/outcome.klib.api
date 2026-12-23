@@ -10,6 +10,10 @@ open annotation class com.ditchoom.outcome/Handle : kotlin/Annotation { // com.d
     constructor <init>() // com.ditchoom.outcome/Handle.<init>|<init>(){}[0]
 }
 
+open annotation class com.ditchoom.outcome/InternalOutcomeApi : kotlin/Annotation { // com.ditchoom.outcome/InternalOutcomeApi|null[0]
+    constructor <init>() // com.ditchoom.outcome/InternalOutcomeApi.<init>|<init>(){}[0]
+}
+
 open annotation class com.ditchoom.outcome/Value : kotlin/Annotation { // com.ditchoom.outcome/Value|null[0]
     constructor <init>() // com.ditchoom.outcome/Value.<init>|<init>(){}[0]
 }
@@ -213,10 +217,16 @@ sealed interface com.ditchoom.outcome/End : com.ditchoom.outcome/Failure { // co
     final class Lost : com.ditchoom.outcome/End.Broke { // com.ditchoom.outcome/End.Lost|null[0]
         constructor <init>(com.ditchoom.outcome/LossKind) // com.ditchoom.outcome/End.Lost.<init>|<init>(com.ditchoom.outcome.LossKind){}[0]
 
+        final val retry // com.ditchoom.outcome/End.Lost.retry|{}retry[0]
+            final fun <get-retry>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.outcome/End.Lost.retry.<get-retry>|<get-retry>(){}[0]
         final val why // com.ditchoom.outcome/End.Lost.why|{}why[0]
             final fun <get-why>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/End.Lost.why.<get-why>|<get-why>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.outcome/End.Lost.toString|toString(){}[0]
+
+        final object Companion { // com.ditchoom.outcome/End.Lost.Companion|null[0]
+            final fun refusedForGood(com.ditchoom.outcome/LossKind): com.ditchoom.outcome/End.Lost // com.ditchoom.outcome/End.Lost.Companion.refusedForGood|refusedForGood(com.ditchoom.outcome.LossKind){}[0]
+        }
     }
 
     final class Overrun : com.ditchoom.outcome/End.Broke { // com.ditchoom.outcome/End.Overrun|null[0]

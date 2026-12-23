@@ -1,6 +1,6 @@
-@file:OptIn(InternalSocketApi::class)
+@file:OptIn(InternalIoApi::class)
 
-package com.ditchoom.transport
+package com.ditchoom.io
 
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineStart
@@ -34,7 +34,7 @@ class HeldUntilReturnedTests {
                     val caller: Job = currentCoroutineContext().job
                     heldUntilReturned<Opened, Opened>({ it.releases++ }) { hold ->
                         within {
-                            opened.also(hold).also { caller.cancel() }
+                            opened.also { hold(it) }.also { caller.cancel() }
                         }
                     }
                     answered = true
@@ -58,7 +58,7 @@ class HeldUntilReturnedTests {
     fun whatReachesTheCallerIsTheCallers() =
         runTest {
             val opened = Opened()
-            val got = heldUntilReturned<Opened, Opened>({ it.releases++ }) { hold -> withTimeout(5.seconds) { opened.also(hold) } }
+            val got = heldUntilReturned<Opened, Opened>({ it.releases++ }) { hold -> withTimeout(5.seconds) { opened.also { hold(it) } } }
             assertTrue(got === opened)
             assertEquals(0, opened.releases)
         }
@@ -78,5 +78,18 @@ class HeldUntilReturnedTests {
                 heldUntilReturned<Opened, Opened>({ it.releases++ }) { error("before") }
             }
             assertEquals(1, opened.releases)
+        }
+
+    @Test
+    fun aSecondThingIsRefused_andTheFirstIsReleased() =
+        runTest {
+            val first = Opened()
+            assertFailsWith<HeldASecondThing> {
+                heldUntilReturned<Opened, Unit>({ it.releases++ }) { hold ->
+                    hold(first)
+                    hold(Opened())
+                }
+            }
+            assertEquals(1, first.releases)
         }
 }

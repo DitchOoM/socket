@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
 package com.ditchoom.io.datagram
 
 import com.ditchoom.buffer.ByteCount
@@ -5,6 +7,8 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.LinkInfo
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.jvm.JvmInline
@@ -24,6 +28,7 @@ import kotlin.jvm.JvmInline
  * the hint only gives up sooner; it never relies on getting one.
  */
 @InternalIoApi
+@SubclassOptInRequired(InternalLinkLoopApi::class)
 interface DatagramLink {
     /** What this link is, stated once when it opened: what it tells, what it obeys, how its socket reacts. Fixed for the life of the link. */
     val info: LinkInfo
@@ -32,6 +37,7 @@ interface DatagramLink {
     val capability: LinkCapability
 
     /** What the loop waits on to learn this link has something to do. */
+    @InternalLinkLoopApi
     val waits: LinkWaits
 
     /** How the loop learns that a send which would block can be tried again; see [RoomWake]. Fixed for the life of the link. */
@@ -144,6 +150,7 @@ enum class RoomWake {
 
 /** What wakes the loop for a link. */
 @InternalIoApi
+@InternalLinkLoopApi
 sealed interface LinkWaits {
     /** The loop waits on the link's descriptor [fd] becoming ready. */
     class Readiness(
@@ -237,6 +244,10 @@ sealed interface RecordOutcome {
      * The system had no buffer for the record now (`ENOBUFS`, a full interface queue): it stays, and so does every record after it,
      * as for [WouldBlock], but the socket still takes writes, so the retry is the loop's timer and not the socket's writability
      * ([DatagramLink.sendWait] says [SendWait.QueueFull]).
+     *
+     * A datagram to a group does not wait: it is consumed and gone, and the records after it go on. The full queue is the interface's it was to
+     * leave by, and the groups on the other interfaces of the link, and its other peers, do not wait for that one (a VPN tunnel that is asleep can
+     * refuse for minutes). The host counts it ([DatagramHost.datagramsDropped]).
      */
     data object NoBuffers : RecordOutcome
 
@@ -302,10 +313,17 @@ interface ReceiveRecords {
     val memory: PlatformBuffer
 
     /**
-     * The link met a datagram larger than a slot and dropped it, without a record: it counts toward what the pass read (so a
-     * flood of them still ends a pass), and the receiver adds it to the count callers read (see [DatagramInbox.truncatedCount]).
+     * The link met a datagram larger than a slot and dropped it, without a record; its sender is given as in [from]. It counts toward what
+     * the pass read (so a flood of them still ends a pass), and the receiver adds it to the count callers read (see
+     * [DatagramInbox.truncatedCount]).
      */
-    fun truncated()
+    fun truncated(
+        family: PeerFamily,
+        port: Int,
+        hi: Long,
+        lo: Long,
+        scope: Int,
+    )
 
     /**
      * Slot [index] holds [length] bytes at [offset]. Resets the slot's facts below to unknown; the setters follow, [from] always.
@@ -377,6 +395,10 @@ fun ReceiveRecords.from(
     peer: PeerKey,
 ) = from(index, peer.family, peer.port, peer.hi, peer.lo, peer.scope)
 
+/** [ReceiveRecords.truncated] for a link that holds the sender as a key. */
+@InternalIoApi
+fun ReceiveRecords.truncated(from: PeerKey) = truncated(from.family, from.port, from.hi, from.lo, from.scope)
+
 /** [ReceiveRecords.arrivedOn] for a link that holds the local end as a key. */
 @InternalIoApi
 fun ReceiveRecords.arrivedOn(
@@ -430,7 +452,7 @@ sealed interface ReceiveResult {
     ) : ReceiveResult
 
     /**
-     * The network answered a datagram this link sent to [peer] with a refusal ([why]: port unreachable, no route): nothing is
+     * The network answered a datagram this link sent to [peer] with a refusal ([why]: port unreachable, no route, too large): nothing is
      * filled by this call, and the link is as open as before. It is about that one peer only, and it is a hint: a host tells the
      * machine ([DatagramMachine.onPeerRefused]) and goes on reading; it never closes the link or touches another peer, and a late
      * or forged answer must not end anything by itself. Only a link whose socket raises the error to a read returns this (see

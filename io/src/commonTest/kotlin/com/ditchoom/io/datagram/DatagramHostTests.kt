@@ -301,7 +301,7 @@ class DatagramHostTests {
     fun datagramsLargerThanASlotAreCountedAndNeverHandedToTheMachine() {
         val net = VirtualDatagramNet(memory, slotBytes = 600)
         val probe = Probe()
-        val host = DatagramHost(probe, memory, DatagramSlots(count = 4, bytes = 100))
+        val host = DatagramHost(probe, memory, HostOptions.Default.withSlots(DatagramSlots.of(4, 100.bytes)))
         host.add(Rig.SERVER, net.link(Rig.SERVER))
         val sender = net.link(Rig.CLIENT_A)
         val outbox = DatagramOutbox(sender, memory, 4, 600)
@@ -325,7 +325,7 @@ class DatagramHostTests {
         val server = net.link(Rig.SERVER)
         val client = net.link(Rig.CLIENT_A)
         val probe = Probe()
-        val host = DatagramHost(probe, memory, DatagramSlots(4, 64))
+        val host = DatagramHost(probe, memory, HostOptions.Default.withSlots(DatagramSlots.of(4, 64.bytes)))
         host.add(Rig.SERVER, server)
         val out = DatagramOutbox(client, memory, 4, 64)
         val payload = memory.allocate(8.bytes)

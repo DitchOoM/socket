@@ -44,13 +44,9 @@ class ReadinessSeatAllocationTest {
                     }
                 }
                 repeat(WARM_UP) { round() }
-                for (i in 0 until ROUNDS) {
-                    val loopBefore = AllocationWindows.allocatedBytes(loopThread)
-                    val callerBefore = AllocationWindows.allocatedBytes(callerThread)
-                    round()
-                    loopBytes[i] = AllocationWindows.allocatedBytes(loopThread) - loopBefore
-                    callerBytes[i] = AllocationWindows.allocatedBytes(callerThread) - callerBefore
-                }
+                val rounds = AllocationWindows.roundsOn(longArrayOf(loopThread, callerThread), ROUNDS) { round() }
+                rounds.all(0).forEachIndexed { i, b -> loopBytes[i] = b }
+                rounds.all(1).forEachIndexed { i, b -> callerBytes[i] = b }
             }
         } finally {
             seat.close()

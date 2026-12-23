@@ -25,11 +25,7 @@ class TransportPoolAllocationTest {
     private fun minBytesPerRound(round: () -> Unit): List<Long> {
         repeat(WARM_UP) { round() }
         val id = Thread.currentThread().id
-        return List(ROUNDS) {
-            val before = AllocationWindows.allocatedBytes(id)
-            round()
-            AllocationWindows.allocatedBytes(id) - before
-        }
+        return AllocationWindows.roundsOn(longArrayOf(id), ROUNDS) { round() }.all(0)
     }
 
     @Test

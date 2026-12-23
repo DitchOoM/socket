@@ -17,6 +17,7 @@ import com.ditchoom.sansio.call.Repeat
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.call.Resume
 import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.incrementAndFetch
 
@@ -77,11 +78,34 @@ class OpenCall(
  * an interceptor sees as the value of a call that happened. An interceptor sees a failed open as a [Failure] ([split]), and a
  * failure it answers of its own, or one it took from another attempt, comes back as [A] by [foreign]; the failure of the last
  * attempt comes back as the very answer it was, so what the open said is never reworded.
+ *
+ * An interceptor runs after an open that succeeded too: it may wait, answer a failure, or open again. What the attempts opened and
+ * [through] does not answer goes to [release] in [closing], each on its own: nobody waits for the answer's sake, and one that throws takes
+ * neither the answer nor another's release with it (it is told to the observer, [ScopeReleaseThrew]). So does what an attempt opens after the
+ * answer. [closing] is the owner of these: the client's, which ends them within its own close's bound.
  */
 @InternalSocketApi
-abstract class OpenAttempt<A, V> : Attempt<V> {
+@OptIn(ExperimentalAtomicApi::class)
+abstract class OpenAttempt<A, V>(
+    private val closing: Releases,
+) : Attempt<V> {
     private var shown: Failure? = null
     private var native: Any? = null
+
+    /**
+     * What the attempts opened and nobody was answered yet: [NoneOpen], the only value itself, [Several] of them, or [Answered] for good. The
+     * value itself, because one is what nearly every open makes. Interceptors may run attempts beside each other.
+     */
+    private val opened = AtomicReference<Any>(NoneOpen)
+
+    private object NoneOpen
+
+    private object Answered
+
+    private class Several(
+        val value: Any,
+        val before: Any,
+    )
 
     /** The open, once, as it answers on its own. */
     protected abstract suspend fun open(): A
@@ -95,45 +119,87 @@ abstract class OpenAttempt<A, V> : Attempt<V> {
     /** The answer for a [failure] that no attempt of this open made. */
     protected abstract fun foreign(failure: Failure): A
 
+    /** Gives back [value], which this open made and nobody was answered. An interceptor may have done so before: a second time is nothing. */
+    protected abstract suspend fun release(value: V)
+
     final override suspend fun run(): CallResult<V> {
         val answer = open()
         val result = split(answer)
-        if (result is CallResult.Failed) {
-            shown = result.failure
-            native = answer
+        when (result) {
+            is CallResult.Failed -> {
+                shown = result.failure
+                native = answer
+            }
+            else -> result.fold({ keep(it) }, { })
         }
         return result
+    }
+
+    private fun keep(value: V) {
+        // A block's value may be null, and then holds nothing.
+        if (value == null) return
+        while (true) {
+            val before = opened.load()
+            if (before === Answered) return giveBack(value)
+            if (opened.compareAndSet(before, if (before === NoneOpen) value else Several(value, before))) return
+        }
     }
 
     /** This open run through [chain] for [call]: what the chain answers, as [A]. */
     suspend fun through(
         chain: Interceptors,
         call: CallInfo,
-    ): A =
-        chain.wrap(call, this).run().fold({ join(it) }, { failure ->
+    ): A = answerOf(chain.wrap(call, this))
+
+    private suspend fun answerOf(wrapped: Attempt<V>): A {
+        val result =
+            try {
+                wrapped.run()
+            } catch (thrown: Throwable) {
+                giveBackAllBut(NoneOpen)
+                throw thrown
+            }
+        return result.fold({ value ->
+            giveBackAllBut(value ?: NoneOpen)
+            join(value)
+        }, { failure ->
+            giveBackAllBut(NoneOpen)
             @Suppress("UNCHECKED_CAST")
             if (failure === shown) native as A else foreign(failure)
         })
+    }
+
+    @Suppress("UNCHECKED_CAST") // Only [V]s are ever stored beside the three marks.
+    private fun giveBackAllBut(answer: Any) {
+        var left = opened.exchange(Answered)
+        while (left is Several) {
+            if (left.value !== answer) giveBack(left.value as V)
+            left = left.before
+        }
+        if (left !== NoneOpen && left !== answer) giveBack(left as V)
+    }
+
+    private fun giveBack(value: V) {
+        closing.give { release(value) }
+    }
 }
 
-/** An [OpenAttempt] whose answer is an [Outcome]: an interceptor sees the very failure the open made. */
+/**
+ * A dial of any transport as the config's interceptors wrap it: `open` is one whole dial, a failed one is repeated as [dialRepeat] says, and
+ * `release` closes. An interceptor sees the very failure the dial made. An object with what it dials with, not a class of blocks: a block
+ * that suspends costs 80 B each time it runs.
+ */
 @InternalSocketApi
-abstract class OutcomeOpen<V> : OpenAttempt<Outcome<V>, V>() {
-    override fun split(answer: Outcome<V>): CallResult<V> = answer.fold({ CallResult.ok(it) }, { CallResult.failed(it) })
+abstract class DialOpen<V>(
+    closing: Releases,
+) : OpenAttempt<Outcome<V>, V>(closing) {
+    final override fun split(answer: Outcome<V>): CallResult<V> = answer.fold({ CallResult.ok(it) }, { CallResult.failed(it) })
 
-    override fun join(value: V): Outcome<V> = Outcome.ok(value)
+    final override fun join(value: V): Outcome<V> = Outcome.ok(value)
 
-    override fun foreign(failure: Failure): Outcome<V> = Outcome.failed(failure)
-}
+    final override fun foreign(failure: Failure): Outcome<V> = Outcome.failed(failure)
 
-/** A dial of any transport as the config's interceptors wrap it: [dial] is one whole dial, and a failed one is repeated as [dialRepeat] says. */
-@InternalSocketApi
-class DialOpen<V>(
-    private val dial: suspend () -> Outcome<V>,
-) : OutcomeOpen<V>() {
-    override suspend fun open(): Outcome<V> = dial()
-
-    override fun repeat(why: Failure): Repeat = dialRepeat(why)
+    final override fun repeat(why: Failure): Repeat = dialRepeat(why)
 }
 
 /** Whether a dial that failed with [why] is worth another: it never reached a peer that acted. */
@@ -149,6 +215,17 @@ internal fun dialRepeat(why: Failure): Repeat =
                 is TransportFailure.Connect.DescriptorsExhausted,
                 is TransportFailure.Resource,
                 -> Repeat.Never
+                // What an alert of the peer says fails the same way on every try (the one table, TlsAlert.retryAfter) is not tried again.
+                // A setup that failed for good stays failed; one that waits on threads held by checks that end is tried again.
+                is TlsFault.SetupFailed -> if (failure.retry === FailureFacts.Retry.NotAsIs) Repeat.Never else Repeat.Always
+                is TlsFault.RefusedByPeer, is TlsFault.RefusedByPeerAs ->
+                    if (failure.retry ===
+                        FailureFacts.Retry.NotAsIs
+                    ) {
+                        Repeat.Never
+                    } else {
+                        Repeat.Always
+                    }
                 // A certificate that is not trusted fails the same way on every try.
                 else -> if (failure.cause == FailureFacts.Cause.Trust) Repeat.Never else Repeat.Always
             }

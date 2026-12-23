@@ -139,6 +139,10 @@ public abstract class Driven internal constructor() : Machine {
      */
     public open fun passBegan() {}
 
+    /** The pump's word on what its link moves, passed to whoever watches the session ([Session.watchMoves]). */
+    @InternalSansIoApi
+    public abstract val moves: LinkMoves
+
     /** The same session with [carrier] beneath its machine. */
     public abstract fun under(carrier: Carrier): Driven
 
@@ -166,27 +170,6 @@ public abstract class Driven internal constructor() : Machine {
 
     /** Whether the link this driven last opened reached the session's own machine. */
     internal abstract fun reachedTop(): Boolean
-}
-
-/**
- * What a link offers its session. A transport implementer starts from [LinkInfo.ByteStream]; what a link can add (message
- * marks kept, capabilities such as stream multiplexing or datagrams, its room) arrives as `with…` functions, add-only.
- */
-@ExperimentalSansIoApi
-@MustUseReturnValues
-public class LinkInfo private constructor(
-    /** Which rung of a chain this link is, reported as [SessionState.Live]. */
-    public val rung: RungName,
-) {
-    /** This link, named [name]. */
-    public fun withRung(name: RungName): LinkInfo = LinkInfo(name)
-
-    override fun toString(): String = "LinkInfo(${rung.text})"
-
-    public companion object {
-        /** An ordered byte stream with no message marks and no capabilities, the [RungName.Single] rung. */
-        public val ByteStream: LinkInfo = LinkInfo(RungName.Single)
-    }
 }
 
 /**

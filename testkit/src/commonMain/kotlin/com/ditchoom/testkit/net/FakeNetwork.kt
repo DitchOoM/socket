@@ -13,6 +13,7 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.testkit.edge.HostSystem
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.MonitorMechanism
@@ -100,14 +101,22 @@ import com.ditchoom.address.Dial as DialTo
  * `resetAfter` resets the link. The network's state is the [monitor]'s, and its moves are the calls [offline],
  * [online], [changeNetwork], [partition] and [heal]. Dialing faults are [refuse], [noAnswer], [unknown], [untrusted].
  *
+ * Where systems differ, the hosts do as [system] does: `FakeNetwork(this, HostSystem.Windows)` runs a test under what is known of Windows
+ * ([NetworkEdge]).
+ *
  * TLS is not simulated: a config's TLS settings are accepted and the bytes are plaintext. Datagram sockets, for QUIC
  * and UDP, cross the same path ([udp]).
+ *
+ * Everything the network and its hosts do runs on `dispatcher`, one of the test's own: the one a `cancelledAtEveryStep` world is given, there.
  */
 class FakeNetwork(
     private val test: TestScope,
+    /** The system whose behaviour the hosts have where systems differ ([NetworkEdge]). */
+    val system: HostSystem = HostSystem.Linux,
+    internal val dispatcher: CoroutineDispatcher = StandardTestDispatcher(test.testScheduler),
 ) : SocketNetwork {
     internal val scope: CoroutineScope =
-        CoroutineScope(test.backgroundScope.coroutineContext + SupervisorJob(test.backgroundScope.coroutineContext[Job]))
+        CoroutineScope(test.backgroundScope.coroutineContext + dispatcher + SupervisorJob(test.backgroundScope.coroutineContext[Job]))
 
     private val scripted =
         ScriptedNetworkMonitor(
@@ -125,6 +134,7 @@ class FakeNetwork(
     private val faults = AtomicReference<Dial>(Dial.None)
     private val attempts = AtomicReference<Map<String, Int>>(emptyMap())
     private val linksUp = AtomicReference<List<Link>>(emptyList())
+    private val socketsMade = AtomicReference<List<NetSocket>>(emptyList())
     private val ports = AtomicReference<Map<Address, Listener>>(emptyMap())
     private val nextEphemeral = AtomicInt(FIRST_EPHEMERAL)
     private val held = MutableStateFlow(false)
@@ -134,8 +144,6 @@ class FakeNetwork(
     /** The network's time: the test's virtual clocks, which every socket it makes measures its deadlines on. */
     @OptIn(InternalIoApi::class)
     internal val clocks: Clocks = test.testScheduler.virtualClocks()
-
-    internal val dispatcher: CoroutineDispatcher = StandardTestDispatcher(test.testScheduler)
 
     private val time: NetworkTime = NetworkTime.Simulated(clocks, dispatcher)
 
@@ -243,8 +251,16 @@ class FakeNetwork(
 
     val datagramsLost: Int get() = datagrams.lost.load()
 
-    /** How many streams are up now. */
+    /** How many streams are up now: neither lost nor reset, and closed by neither end. One nobody holds any more is a leak a test finds here. */
     val liveLinks: Int get() = linksUp.load().count { it.isLive }
+
+    /**
+     * How many of the sockets this network made were closed more than once. A second `close` is harmless to a socket, so nothing fails
+     * on it: it shows that two owners each thought the socket theirs, which a test finds here.
+     */
+    val closedTwice: Int get() = socketsMade.load().count { it.closedTwice }
+
+    internal fun made(socket: NetSocket) = update(socketsMade) { it + socket }
 
     /** Binds a datagram socket on [host], at [port] or, for 0, an ephemeral one. */
     fun udp(
@@ -362,6 +378,11 @@ class FakeNetwork(
                     TlsFault.CertificateInvalid(PlatformDetail.Text("The certificate of $host is not trusted.")),
                     null,
                 )
+            }
+            when (listener.queue.place()) {
+                Place.Taken -> Unit
+                Place.Resets -> throw TransportException(TransportFailure.Closed.ConnectionReset())
+                Place.Refuses -> throw TransportException(TransportFailure.Connect.Refused(dialed))
             }
             val server = NetSocket(TcpConfig.server(listener.serving).forAccepted().transport, this@FakeNetwork)
             val link = Link(this@FakeNetwork, client, server, from, host)

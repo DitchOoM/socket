@@ -45,7 +45,7 @@ class IoUringHoldingReportTests {
                     val unbounded = CompletableDeferred<Unit>()
                     val withDeadline =
                         async(Dispatchers.Default) {
-                            IoUringManager.submitAndWait(1.seconds * 600, TimeSource.Monotonic) { sqe, _ ->
+                            IoUringManager.submitAndWait(expiryAfter(1.seconds * 600, TimeSource.Monotonic)) { sqe, _ ->
                                 io_uring_prep_poll_add(sqe, readEnd, POLLIN.convert())
                                 bounded.complete(Unit)
                             }

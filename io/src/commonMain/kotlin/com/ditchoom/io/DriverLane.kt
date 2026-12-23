@@ -1,4 +1,9 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalBufferApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(
+    ExperimentalSansIoApi::class,
+    InternalBufferApi::class,
+    ExperimentalAtomicApi::class,
+    com.ditchoom.sansio.InternalSansIoApi::class,
+)
 
 package com.ditchoom.io
 
@@ -38,6 +43,7 @@ import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Want
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** The pump's bounds for one link. */
@@ -50,7 +56,7 @@ internal class DriveBounds(
     val maxMessageBytes: Long,
     /** Each of the two staging buffers small output is written into. */
     val stagingBytes: Int,
-    /** Bodies linked by reference and not yet written. */
+    /** Bodies linked by reference and not yet written; one body larger than this goes when no other waits. */
     val maxQueuedSendBytes: Long,
 )
 
@@ -237,10 +243,10 @@ internal class DriverLane(
         }
     }
 
-    /** Gives the idle chunk memory back when the connection has read nothing for [ReceiveChunkPool.IDLE_BEFORE_TRIM_NANOS]. */
+    /** Gives the idle chunk memory back when the connection has read nothing for [IdleMemory.KEPT_NANOS]. */
     private fun idleTrim(now: Nanos) {
         if (trimAt <= now.raw) {
-            val idleUntil = lastReadAt + ReceiveChunkPool.IDLE_BEFORE_TRIM_NANOS
+            val idleUntil = lastReadAt + IdleMemory.KEPT_NANOS
             if (now.raw < idleUntil) {
                 // Fired early: the connection read since it was armed. Only the rest of the wait is armed, not one timer a message.
                 trimAt = idleUntil
@@ -250,7 +256,7 @@ internal class DriverLane(
             }
         }
         if (trimAt == NEVER && lazyReads && rx == null && pool.resident > 0 && pool.allHome) {
-            trimAt = lastReadAt + ReceiveChunkPool.IDLE_BEFORE_TRIM_NANOS
+            trimAt = lastReadAt + IdleMemory.KEPT_NANOS
         }
     }
 
@@ -311,6 +317,23 @@ internal class DriverLane(
     /** Reports of the write in flight; posted to the lane as [WRITTEN]. */
     val writes: WriteResult = WriteResult()
 
+    // How many bytes the machine has written in all, and how many of them the link had taken when that was last told.
+    private var written = 0L
+    private var takenTold = 0L
+
+    /** Bytes the link has taken in all: the writing coroutine adds each [Portion] as it is over, then posts [TOOK] or [WRITTEN]. */
+    private val taken = AtomicLong(0L)
+
+    /** The writing coroutine: [portion] is over. */
+    fun took(portion: Portion) = taken.store(taken.load() + portion.size)
+
+    private fun tellTaken() {
+        val now = taken.load()
+        if (now == takenTold) return
+        takenTold = now
+        driven?.moves?.left(written, now)
+    }
+
     // What the machine reads: [rxView], with slices of it lent for the call that takes them. One for the lane's life.
     private val lent = LentBytes(Leases.stripe())
 
@@ -362,7 +385,9 @@ internal class DriverLane(
                     body.forEachRun { buffer.write(it) }
                     body.close()
                 } else {
-                    if (linkedQueued + linkedInFlight + size > bounds.maxQueuedSendBytes) return Put.Full
+                    val waiting = linkedQueued + linkedInFlight
+                    // A body larger than the whole bound goes alone: refused, it would never go.
+                    if (waiting > 0L && waiting + size > bounds.maxQueuedSendBytes) return Put.Full
                     fill.cutInto(batch)
                     // A view of a run is re-pointed by the next one on the same link: two runs of one link need a view each.
                     val shared = body.runCountOf() > 1
@@ -400,6 +425,8 @@ internal class DriverLane(
         now: Nanos,
     ) {
         driven?.passBegan()
+        if (phase == LanePhase.Open && bits and (TOOK or WRITTEN) != 0) tellTaken()
+        if (bits == TOOK) return
         if (bits and READ != 0) readDone(now)
         if (bits and WRITTEN != 0) writeDone(now)
         if (phase != LanePhase.Open) return
@@ -519,6 +546,9 @@ internal class DriverLane(
         const val WAKE = 4
         const val TIMER = 8
         const val RECYCLED = 16
+
+        /** The link took a portion of the write in flight and more of it is on its way. */
+        const val TOOK = 32
         const val NEVER = Long.MAX_VALUE
         private const val FIRST_VIEWS = 4
         private const val WAITING = 0
@@ -610,7 +640,12 @@ internal class DriverLane(
         reofferedAt = NO_REOFFER
         val next = machine.onFlush(outlet, now)
         if (fill.position() < start) throw WrotePastRoom(fill.position(), start)
-        flushWrote = fill.position() > start || linkedQueued != queued
+        val wrote = fill.position() - start + linkedQueued - queued
+        flushWrote = wrote > 0L
+        if (flushWrote) {
+            written += wrote
+            driven?.moves?.left(written, takenTold)
+        }
         if (holding == Holding.Held) holding = Holding.Released
         next.fold(
             { machineWakeAt = NEVER },
@@ -670,6 +705,7 @@ internal class DriverLane(
                     tail += n
                     fresh += n
                     lastReadAt = now.raw
+                    driven?.moves?.arrived()
                 }
             }
             Outcome.Finished ->
@@ -908,6 +944,8 @@ internal class DriverLane(
     class WriteResult : LinkWrites {
         var kind: Outcome = Outcome.Bytes
         lateinit var end: End
+
+        val isEnded: Boolean get() = kind == Outcome.Ended
 
         override fun written() {
             kind = Outcome.Bytes

@@ -12,14 +12,14 @@ import kotlinx.coroutines.channels.Channel
 import platform.posix.ECANCELED
 import platform.posix.EINTR
 import kotlin.concurrent.AtomicReference
+import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
-import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /**
  * The kernel gave this process no io_uring ring: [errno] is its answer. The usual causes are a container
  * seccomp profile that blocks io_uring (Docker 25+ and Kubernetes `RuntimeDefault`), the
- * `kernel.io_uring_disabled` sysctl, or a kernel older than 5.1. The transports above this engine map it
+ * `kernel.io_uring_disabled` sysctl, or a kernel older than 5.13. The transports above this engine map it
  * to their own public exception ([com.ditchoom.transport.IoUringUnavailableException] for TCP and
  * `com.ditchoom.udp.IoUringUnavailableException` for UDP).
  */
@@ -75,48 +75,39 @@ fun RingCompletion.unboundedResult(): Int =
     }
 
 /**
- * An operation the kernel holds, and when it expires.
- *
- * [cancelRequested] is set once the deadline has passed and an `io_uring_prep_cancel64` has been
- * submitted for it. The op stays in `pendingOps` until the kernel produces its CQE (`-ECANCELED`, or
- * the real result if it raced in): a buffer handed to io_uring is freed by the caller only after the
- * kernel is done with it.
+ * When an operation expires: never, or at one moment of its caller's clock, fixed once by [expiryAfter]. A wait on the ring takes
+ * this and no duration, so a wait made of several operations hands each the same moment: "what is left" is worked out nowhere, and
+ * a clock that moves between two operations moves none of them past the limit.
  */
-internal class PendingOperation(
-    val userData: Long,
-    val deferred: CompletableDeferred<RingCompletion>,
-    val expiry: Expiry,
-    val onCompleted: (result: Int) -> Unit = NoCompletion,
-) {
-    var cancel: CancelState = CancelState.NotRequested
-}
+@InternalIoApi
+sealed interface Expiry {
+    /** Whether the moment has come, on the clock it was taken from. */
+    fun hasPassed(): Boolean
 
-/** Whether a cancel has been submitted for a [PendingOperation]. */
-internal sealed interface CancelState {
-    data object NotRequested : CancelState
+    data object Never : Expiry {
+        override fun hasPassed(): Boolean = false
+    }
 
-    data object Requested : CancelState
-}
-
-/** When an operation expires: never, or at a mark of the clock the manager reads. */
-internal sealed interface Expiry {
-    data object Never : Expiry
-
-    class At(
-        val mark: TimeMark,
-    ) : Expiry
+    /** [mark] is one of [marks]' own: the loop keeps the operations of one clock together ([RingDeadlines]). */
+    class At internal constructor(
+        internal val marks: TimeSource.WithComparableMarks,
+        internal val mark: ComparableTimeMark,
+    ) : Expiry {
+        override fun hasPassed(): Boolean = mark.hasPassedNow()
+    }
 }
 
 /**
- * The expiry of an operation that may wait [timeout], measured on [marks]: the clock its caller's configuration holds, so a
- * simulation that drives it drives the bound. An infinite [timeout] never expires and reads no clock. The kernel does not
+ * The moment [timeout] from now on [marks], for a wait that begins now; the one place a duration and a clock meet. [marks] is the clock
+ * the caller's configuration holds, so a simulation that drives it drives the bound. An infinite [timeout] never expires and reads no clock. The kernel does not
  * read [marks]: the poller sleeps in the kernel one second at most at a time and judges every pending bound on its own
  * clock each time it wakes, so a bound a virtual clock has passed is noticed within one such slice of real time.
  */
-internal fun expiryAfter(
+@InternalIoApi
+fun expiryAfter(
     timeout: Duration,
-    marks: TimeSource,
-): Expiry = if (timeout.isInfinite()) Expiry.Never else Expiry.At(marks.markNow() + timeout)
+    marks: TimeSource.WithComparableMarks,
+): Expiry = if (timeout.isInfinite()) Expiry.Never else Expiry.At(marks, marks.markNow() + timeout)
 
 /** The process's ring while one is held. */
 internal sealed interface RingHandle {
@@ -125,6 +116,31 @@ internal sealed interface RingHandle {
     class Held(
         val ring: CPointer<io_uring>,
     ) : RingHandle
+}
+
+/** The eventfd that wakes the loop. Once open it stays open for the process, so a thread that read [Open.fd] may write to it at any time. */
+internal sealed interface WakeEvent {
+    data object None : WakeEvent
+
+    class Open(
+        val fd: Int,
+    ) : WakeEvent
+}
+
+/** Whether the ring holds the multi-shot poll on the [WakeEvent]. */
+internal enum class WakePoll {
+    Armed,
+
+    /** Not armed yet, or ended by the kernel, which may end a multi-shot poll at any completion. */
+    Ended,
+}
+
+/** Whether the kernel took the operations prepared for it. */
+internal enum class HandedOver {
+    Everything,
+
+    /** The kernel takes nothing now: what is left waits for the loop's next turn. */
+    KernelBusy,
 }
 
 /** The worker thread that runs every life's loop, once it has been made. */
@@ -143,22 +159,10 @@ internal enum class SubmissionKind {
     Awaited,
 
     /**
-     * Nobody waits: a cancel aimed at an operation already submitted. It can only act on an operation in
-     * flight in the life it was sent to, or queued ahead of it.
+     * Nobody waits: a cancel, or an entry sent with [IoUringManager.submitNoWait].
      */
     FireAndForget,
 }
-
-/** An operation for the event loop to put on the ring, sent from any thread. */
-@OptIn(ExperimentalForeignApi::class)
-internal class SubmissionRequest(
-    val userData: Long,
-    val deferred: CompletableDeferred<RingCompletion>,
-    val expiry: Expiry,
-    val kind: SubmissionKind,
-    val onCompleted: (result: Int) -> Unit = NoCompletion,
-    val prepareOp: SqePreparer,
-)
 
 /** The `io_uring_queue_init_params` call ring setup makes, given a ring and params whose flags are set. */
 @OptIn(ExperimentalForeignApi::class)
@@ -175,9 +179,9 @@ internal sealed interface PollerState {
      */
     class Running : PollerState {
         /** This life's submissions. Closed only after the state has moved off this instance. */
-        val queue = Channel<SubmissionRequest>(Channel.UNLIMITED)
+        val queue = Channel<LoopRequest>(Channel.UNLIMITED)
 
-        /** Completed once this life's loop has released the ring, the eventfd and every waiter. */
+        /** Completed once this life's loop has released the ring and every waiter. */
         val ended = CompletableDeferred<Unit>()
 
         /** A last-socket close's request that this life release its ring if idle. */
@@ -192,8 +196,20 @@ internal enum class IdleRelease {
     /** Nothing was in flight and no socket was open: the life ended and released its ring. */
     Released,
 
-    /** An operation was in flight or a socket was open: the life keeps running. */
+    /** An operation was in flight or a socket was open: the life keeps running, and in the first case releases the ring once nothing is. */
     Refused,
+}
+
+/** What became of a request for the ring's release. */
+internal sealed interface ReleaseAsked {
+    /** Nothing to release, or somebody else's request already waits. */
+    data object Needless : ReleaseAsked
+
+    /** The loop of [life] will give its [answer]. */
+    class Waiting(
+        val life: PollerState.Running,
+        val answer: CompletableDeferred<IdleRelease>,
+    ) : ReleaseAsked
 }
 
 /** A life's slot for an idle-release request. */
@@ -210,14 +226,9 @@ internal sealed interface IdleReleaseSlot {
     data object Ended : IdleReleaseSlot
 }
 
-/**
- * How a life's loop ended, which decides what its end owes the submissions it leaves behind.
- *
- * Never held in a `var` read in `finally`: Kotlin/Native smart-cast such a read to the variable's
- * initial type even after the loop reassigned it, and the cast then threw ClassCastException.
- */
+/** How a life's loop ended, which decides what its end owes the submissions it leaves behind. */
 internal sealed interface LoopExit {
-    /** Stopped, or its ring was refused: whatever is queued or in flight fails. */
+    /** Stopped: whatever is queued or in flight is cancelled. */
     data object Stopped : LoopExit
 
     /**
@@ -225,8 +236,32 @@ internal sealed interface LoopExit {
      * decision belongs to the next life.
      */
     class Idle(
-        val answer: CompletableDeferred<IdleRelease>,
+        val wish: ReleaseWish,
     ) : LoopExit
+
+    /** The kernel refuses this ring for good ([RingRefusals]): no entry reaches it and no completion is waited for any more. */
+    class Refused(
+        val failure: IoUringFailure,
+    ) : LoopExit
+
+    /** Something on the loop's thread threw [thrown] that is not one operation's own failure: the ring still answers, the loop ends. */
+    class Threw(
+        val thrown: Throwable,
+    ) : LoopExit
+}
+
+/** The loop's own memory of a last close that asked for the ring. */
+internal sealed interface ReleaseWish {
+    /** Nobody wants the ring gone. */
+    data object None : ReleaseWish
+
+    /** A closer waits for [answer]. */
+    class Asked(
+        val answer: CompletableDeferred<IdleRelease>,
+    ) : ReleaseWish
+
+    /** The closer was told no, because an operation was in flight; the ring goes when nothing is. */
+    data object Kept : ReleaseWish
 }
 
 /**

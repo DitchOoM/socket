@@ -2,10 +2,12 @@ package com.ditchoom.sansio
 
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -26,11 +28,17 @@ public class Reconnect private constructor(
     /** While the transport says there is no network, dial this often: the timer runs, and the dials spend no budget. */
     public val offlineEvery: Duration,
 ) {
+    /** [attempt] counts the ends in a row; [refused] those of them, the last ones, that say the same dial fails again ([failsAgain]). */
     internal fun decide(
         end: Failure,
         attempt: Int,
+        refused: Int,
         now: Nanos,
-    ): ReconnectDecision = decider.decide(end, attempt, now)
+    ): ReconnectDecision =
+        when (decider) {
+            is ExponentialBackoff -> decider.decide(end, attempt, refused, now)
+            else -> decider.decide(end, attempt, now)
+        }
 
     /**
      * This plan with a budget of [dials] dials within [per].
@@ -90,6 +98,8 @@ public class Reconnect private constructor(
         /**
          * The generic default: gives up on a [Rejected] dial (an untrusted certificate fails the same way again), a protocol
          * violation, our own code having thrown, and our own orderly end (a frame cut short is retried: a dropped link does that); otherwise dials again after 250 ms doubling to 30 s with each end in a row, jittered down to half, deterministically from the time.
+         * An answer that says the same dial fails again ([FailureFacts.Retry.NotAsIs] of an [Unavailable]) is no end either: with each such
+         * end in a row the wait goes on doubling, to 10 minutes; ends of another kind before them do not count toward it. A dial for a hint ([withHintPace]) starts the count afresh.
          * Each protocol ships its own default over its spec codes.
          */
         public val Exponential: ReconnectDecide = ExponentialBackoff
@@ -120,24 +130,67 @@ public class BudgetSpent(
     override fun toString(): String = "Failure/Unavailable/Session/BudgetSpent(dials=$dials, per=$per, last=$last)"
 }
 
+/** Whether [this] is an answer that says the same dial fails again. */
+internal val Failure.failsAgain: Boolean get() = this is Unavailable && redialAdvice === FailureFacts.Retry.NotAsIs
+
+/** What dialing again after this promises, as far as it says: its own facts, or what a recording kept of them. */
+internal val Unavailable.redialAdvice: FailureFacts.Retry
+    get() =
+        when (this) {
+            is FailureFacts -> retry
+            is RecordedUnavailable -> advice
+            else -> FailureFacts.Retry.Transient
+        }
+
 private object ExponentialBackoff : ReconnectDecide {
     private val First = 250.milliseconds.inWholeNanoseconds
     private val Cap = 30.seconds.inWholeNanoseconds
-    private const val MAX_DOUBLINGS = 7
 
+    /** The longest wait after a dial whose answer says that the same dial fails again. */
+    private val SlowCap = 10.minutes.inWholeNanoseconds
+    private const val MAX_DOUBLINGS = 12
+
+    /** With no more known than [attempt], every end in a row was one like this. */
     override fun decide(
         end: Failure,
         attempt: Int,
         now: Nanos,
+    ): ReconnectDecision = decide(end, attempt, attempt, now)
+
+    fun decide(
+        end: Failure,
+        attempt: Int,
+        refused: Int,
+        now: Nanos,
     ): ReconnectDecision =
         when (end) {
             is Rejected, is End.Violated, is End.Threw, End.WeFinished -> ReconnectDecision.GiveUp
+            // A peer that refused for good (a TLS alert about our certificate) refuses again: dialing on only spends the budget.
+            is End.Lost ->
+                if (end.retry === FailureFacts.Retry.NotAsIs) {
+                    ReconnectDecision.GiveUp
+                } else {
+                    backoff(attempt, now, doubled(attempt, Cap))
+                }
             else -> {
-                val full = minOf(Cap, First shl (attempt - 1).coerceIn(0, MAX_DOUBLINGS))
-                val half = full / 2
-                ReconnectDecision.retryAt(Nanos(now.raw + half + mix(now.raw xor attempt.toLong()).mod(half + 1)))
+                val usual = doubled(attempt, Cap)
+                backoff(attempt, now, if (end.failsAgain) maxOf(usual, doubled(refused, SlowCap)) else usual)
             }
         }
+
+    private fun doubled(
+        times: Int,
+        cap: Long,
+    ): Long = minOf(cap, First shl (times - 1).coerceIn(0, MAX_DOUBLINGS))
+
+    private fun backoff(
+        attempt: Int,
+        now: Nanos,
+        full: Long,
+    ): ReconnectDecision {
+        val half = full / 2
+        return ReconnectDecision.retryAt(Nanos(now.raw + half + mix(now.raw xor attempt.toLong()).mod(half + 1)))
+    }
 
     /** SplitMix64's finaliser: a pure spread of the input. */
     private fun mix(x: Long): Long {

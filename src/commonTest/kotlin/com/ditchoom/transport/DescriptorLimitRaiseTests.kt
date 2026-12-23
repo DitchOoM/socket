@@ -15,6 +15,9 @@ import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -72,5 +75,25 @@ class DescriptorLimitRaiseTests {
             val low = soft is DescriptorLimit.Soft && soft.descriptors < LOW_DESCRIPTOR_LIMIT
             assertEquals(low, seen.events.isNotEmpty(), "limit $soft")
             seen.events.forEach { assertEquals(DescriptorRaise.Declined, assertIs<DescriptorLimitLow>(it).raise) }
+        }
+
+    /**
+     * The first report of a budget runs on another dispatcher, here the test's: it runs nothing until the test waits, so the caller is
+     * cancelled before the report was made. It still goes on after the call, holding the server it bound.
+     */
+    @Test
+    fun aCallerCancelledDuringTheFirstReport_goesOnWithItsServer() =
+        runTest {
+            val report = StandardTestDispatcher(testScheduler)
+            var wentOn = false
+            val bind =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    DescriptorBudget(report).onServerBind(DescriptorLimitPolicy.LeaveAsIs, Watch.Off, at)
+                    wentOn = true
+                }
+            assertFalse(wentOn, "the first report has not run yet")
+            bind.cancel()
+            bind.join()
+            assertTrue(wentOn, "the cancellation was raised between the bind and its caller")
         }
 }

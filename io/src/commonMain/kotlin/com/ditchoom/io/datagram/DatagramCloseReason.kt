@@ -8,7 +8,7 @@ import com.ditchoom.io.ExperimentalIoApi
  * **Deliberately an open interface, not sealed:** downstream transports participate by supertyping —
  * e.g. `:quic` declares `sealed interface QuicError : DatagramCloseReason`, so a QUIC datagram
  * flow's close reason IS the connection's structured close error and `reason as? QuicError` is the
- * downcast. This module never needs to know the downstream taxonomy; it only ships the two generic
+ * downcast. This module never needs to know the downstream taxonomy; it only ships the generic
  * arms every raw-socket implementation needs.
  */
 @ExperimentalIoApi
@@ -20,6 +20,15 @@ interface DatagramCloseReason {
     @ExperimentalIoApi
     object Normal : DatagramCloseReason {
         override fun toString(): String = "Normal"
+    }
+
+    /**
+     * The system took the socket back from its process (iOS does it to an app it suspended, Android when the socket's network is
+     * gone): every read and send on it fails from then on, so it does not come back. The owner opens a new socket.
+     */
+    @ExperimentalIoApi
+    object TakenBySystem : DatagramCloseReason {
+        override fun toString(): String = "TakenBySystem"
     }
 
     /**

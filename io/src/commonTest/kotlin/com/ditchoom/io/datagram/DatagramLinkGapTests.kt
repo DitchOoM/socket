@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalIoApi::class)
 
 package com.ditchoom.io.datagram
 
@@ -8,6 +8,8 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.LinkInfo
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

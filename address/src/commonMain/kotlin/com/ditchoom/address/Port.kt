@@ -85,7 +85,11 @@ public data class PortOutOfRange(
     public val number: Int,
 ) : IllegalArgumentException("a port is ${Port.MIN} to ${Port.MAX}: $number")
 
-/** How many unaccepted connections the system queues for a TCP listener. */
+/**
+ * How many unaccepted connections the system queues for a TCP listener. What becomes of a client that finds the queue full is the system's:
+ * Linux lets it wait, macOS and Windows reset it. Network.framework (Apple's native targets) has no queue of its own, so the listener
+ * keeps one of this length there, and closes a client past it.
+ */
 public sealed interface Backlog {
     /** The system's own default. */
     public data object OsDefault : Backlog

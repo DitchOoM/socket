@@ -182,6 +182,16 @@ abstract interface com.ditchoom.sansio/LinkMemory { // com.ditchoom.sansio/LinkM
         abstract fun <get-memory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.sansio/LinkMemory.memory.<get-memory>|<get-memory>(){}[0]
 }
 
+abstract interface com.ditchoom.sansio/LinkMoves { // com.ditchoom.sansio/LinkMoves|null[0]
+    abstract fun arrived() // com.ditchoom.sansio/LinkMoves.arrived|arrived(){}[0]
+    abstract fun left(kotlin/Long, kotlin/Long) // com.ditchoom.sansio/LinkMoves.left|left(kotlin.Long;kotlin.Long){}[0]
+
+    final object Unwatched : com.ditchoom.sansio/LinkMoves { // com.ditchoom.sansio/LinkMoves.Unwatched|null[0]
+        final fun arrived() // com.ditchoom.sansio/LinkMoves.Unwatched.arrived|arrived(){}[0]
+        final fun left(kotlin/Long, kotlin/Long) // com.ditchoom.sansio/LinkMoves.Unwatched.left|left(kotlin.Long;kotlin.Long){}[0]
+    }
+}
+
 abstract interface com.ditchoom.sansio/LinkTurn { // com.ditchoom.sansio/LinkTurn|null[0]
     abstract fun over(com.ditchoom.outcome/Failure) // com.ditchoom.sansio/LinkTurn.over|over(com.ditchoom.outcome.Failure){}[0]
     abstract fun up() // com.ditchoom.sansio/LinkTurn.up|up(){}[0]
@@ -1132,6 +1142,8 @@ abstract class <#A: com.ditchoom.sansio/Observed> com.ditchoom.sansio/Layer { //
 abstract class com.ditchoom.sansio/Driven : com.ditchoom.sansio/Machine { // com.ditchoom.sansio/Driven|null[0]
     abstract val at // com.ditchoom.sansio/Driven.at|{}at[0]
         abstract fun <get-at>(): com.ditchoom.sansio/Where.Session // com.ditchoom.sansio/Driven.at.<get-at>|<get-at>(){}[0]
+    abstract val moves // com.ditchoom.sansio/Driven.moves|{}moves[0]
+        abstract fun <get-moves>(): com.ditchoom.sansio/LinkMoves // com.ditchoom.sansio/Driven.moves.<get-moves>|<get-moves>(){}[0]
     abstract val turn // com.ditchoom.sansio/Driven.turn|{}turn[0]
         abstract fun <get-turn>(): com.ditchoom.sansio/LinkTurn // com.ditchoom.sansio/Driven.turn.<get-turn>|<get-turn>(){}[0]
 
@@ -1265,6 +1277,15 @@ final class <#A: com.ditchoom.sansio/Violation> com.ditchoom.sansio/Tolerance { 
     final object Companion { // com.ditchoom.sansio/Tolerance.Companion|null[0]
         final fun <#A2: com.ditchoom.sansio/Violation> none(): com.ditchoom.sansio/Tolerance<#A2> // com.ditchoom.sansio/Tolerance.Companion.none|none(){0§<com.ditchoom.sansio.Violation>}[0]
     }
+}
+
+final class <#A: kotlin/Any> com.ditchoom.sansio/LinkKey { // com.ditchoom.sansio/LinkKey|null[0]
+    constructor <init>(kotlin/String, #A) // com.ditchoom.sansio/LinkKey.<init>|<init>(kotlin.String;1:0){}[0]
+
+    final val name // com.ditchoom.sansio/LinkKey.name|{}name[0]
+        final fun <get-name>(): kotlin/String // com.ditchoom.sansio/LinkKey.name.<get-name>|<get-name>(){}[0]
+    final val unsaid // com.ditchoom.sansio/LinkKey.unsaid|{}unsaid[0]
+        final fun <get-unsaid>(): #A // com.ditchoom.sansio/LinkKey.unsaid.<get-unsaid>|<get-unsaid>(){}[0]
 }
 
 final class <#A: out com.ditchoom.sansio/Observed> com.ditchoom.sansio/Recorded { // com.ditchoom.sansio/Recorded|null[0]
@@ -1773,12 +1794,16 @@ final class com.ditchoom.sansio/LinkInfo { // com.ditchoom.sansio/LinkInfo|null[
     final val rung // com.ditchoom.sansio/LinkInfo.rung|{}rung[0]
         final fun <get-rung>(): com.ditchoom.sansio/RungName // com.ditchoom.sansio/LinkInfo.rung.<get-rung>|<get-rung>(){}[0]
 
+    final fun <#A1: kotlin/Any> get(com.ditchoom.sansio/LinkKey<#A1>): #A1 // com.ditchoom.sansio/LinkInfo.get|get(com.ditchoom.sansio.LinkKey<0:0>){0§<kotlin.Any>}[0]
+    final fun <#A1: kotlin/Any> with(com.ditchoom.sansio/LinkKey<#A1>, #A1): com.ditchoom.sansio/LinkInfo // com.ditchoom.sansio/LinkInfo.with|with(com.ditchoom.sansio.LinkKey<0:0>;0:0){0§<kotlin.Any>}[0]
     final fun toString(): kotlin/String // com.ditchoom.sansio/LinkInfo.toString|toString(){}[0]
     final fun withRung(com.ditchoom.sansio/RungName): com.ditchoom.sansio/LinkInfo // com.ditchoom.sansio/LinkInfo.withRung|withRung(com.ditchoom.sansio.RungName){}[0]
 
     final object Companion { // com.ditchoom.sansio/LinkInfo.Companion|null[0]
         final val ByteStream // com.ditchoom.sansio/LinkInfo.Companion.ByteStream|{}ByteStream[0]
             final fun <get-ByteStream>(): com.ditchoom.sansio/LinkInfo // com.ditchoom.sansio/LinkInfo.Companion.ByteStream.<get-ByteStream>|<get-ByteStream>(){}[0]
+        final val Nothing // com.ditchoom.sansio/LinkInfo.Companion.Nothing|{}Nothing[0]
+            final fun <get-Nothing>(): com.ditchoom.sansio/LinkInfo // com.ditchoom.sansio/LinkInfo.Companion.Nothing.<get-Nothing>|<get-Nothing>(){}[0]
     }
 }
 
@@ -2241,6 +2266,7 @@ final class com.ditchoom.sansio/Session { // com.ditchoom.sansio/Session|null[0]
     final fun uploadEnded(com.ditchoom.sansio/Seq, com.ditchoom.sansio/Fields) // com.ditchoom.sansio/Session.uploadEnded|uploadEnded(com.ditchoom.sansio.Seq;com.ditchoom.sansio.Fields){}[0]
     final fun uploadRefused(com.ditchoom.sansio/Seq, kotlin/Int, kotlin/Int) // com.ditchoom.sansio/Session.uploadRefused|uploadRefused(com.ditchoom.sansio.Seq;kotlin.Int;kotlin.Int){}[0]
     final fun uploadSent(com.ditchoom.sansio/Seq, com.ditchoom.buffer.pool/ByteSegments) // com.ditchoom.sansio/Session.uploadSent|uploadSent(com.ditchoom.sansio.Seq;com.ditchoom.buffer.pool.ByteSegments){}[0]
+    final fun watchMoves(com.ditchoom.sansio/LinkMoves) // com.ditchoom.sansio/Session.watchMoves|watchMoves(com.ditchoom.sansio.LinkMoves){}[0]
     final inline fun <#A1: kotlin/Any?> reserve(com.ditchoom.sansio/Op, kotlin/Function0<#A1>, kotlin/Function1<com.ditchoom.outcome/Failure, #A1>, kotlin/Function1<com.ditchoom.sansio/Seq, #A1>): #A1 // com.ditchoom.sansio/Session.reserve|reserve(com.ditchoom.sansio.Op;kotlin.Function0<0:0>;kotlin.Function1<com.ditchoom.outcome.Failure,0:0>;kotlin.Function1<com.ditchoom.sansio.Seq,0:0>){0§<kotlin.Any?>}[0]
     final inline fun <#A1: reified kotlin/Any, #B1: kotlin/Any?> capability(kotlin/Function1<#A1, #B1>, kotlin/Function0<#B1>): #B1 // com.ditchoom.sansio/Session.capability|capability(kotlin.Function1<0:0,0:1>;kotlin.Function0<0:1>){0§<kotlin.Any>;1§<kotlin.Any?>}[0]
     final suspend fun runOn(com.ditchoom.sansio/Transport): com.ditchoom.sansio/SessionClosed // com.ditchoom.sansio/Session.runOn|runOn(com.ditchoom.sansio.Transport){}[0]

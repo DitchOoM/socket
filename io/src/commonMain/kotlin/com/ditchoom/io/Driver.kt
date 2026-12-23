@@ -4,7 +4,6 @@ package com.ditchoom.io
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.chunk.FactoryChunkMemory
 import com.ditchoom.io.chunk.ReceiveChunkPool
 import com.ditchoom.outcome.End
@@ -32,7 +31,8 @@ import kotlin.coroutines.resume
 
 /**
  * Pumps [session] over [link] until the link ends, and answers how. The link is closed when this returns, and on
- * cancellation, which is rethrown. Bounds come from [limits] and [chunkBytes] (one read's room).
+ * cancellation, which is rethrown. Bounds come from [limits] and [chunkBytes] (one read's room), and all
+ * of its memory from [memory], the transport's own.
  *
  * Three coroutines: the lane runs every turn of the machine and never waits on I/O; one reads, one writes, each
  * handed its next job by the lane through a [LaneSignal], and each reporting back the same way. A slow peer therefore
@@ -45,7 +45,7 @@ suspend fun drive(
     clock: Clock,
     limits: Limits,
     chunkBytes: ByteCount,
-    memory: BufferFactory = BufferPool.io,
+    memory: BufferFactory,
 ): End {
     val chunk = chunkBytes.toIntOrThrow()
     val bounds =
@@ -156,9 +156,22 @@ private class Driver(
     private suspend fun writeLoop(): Unit =
         recordingThrows {
             val go = SignalWait(writeGo)
+            val portions = Portions()
             while (true) {
                 go.await()
-                if (lane.writeIsFinish) link.finish(lane.writes) else link.write(lane.writeSegments, lane.writes)
+                if (lane.writeIsFinish) {
+                    link.finish(lane.writes)
+                } else {
+                    portions.of(lane.writeSegments)
+                    while (portions.hasNext()) {
+                        val portion = portions.next()
+                        link.write(portion, lane.writes)
+                        if (lane.writes.isEnded) break
+                        lane.took(portion)
+                        if (portions.hasNext()) signal.post(DriverLane.TOOK)
+                    }
+                    portions.clear()
+                }
                 signal.post(DriverLane.WRITTEN)
             }
         }

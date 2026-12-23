@@ -37,6 +37,12 @@ class Clocks(
     }
 }
 
+/** Milliseconds of this clock since 1970, for a caller that reads it often: the system's is read without an `Instant` where the platform can. */
+@InternalIoApi
+fun kotlin.time.Clock.epochMillis(): Long = if (this === kotlin.time.Clock.System) systemEpochMillis() else now().toEpochMilliseconds()
+
+internal expect fun systemEpochMillis(): Long
+
 /** The process's monotonic clock: what every socket transport's pump reads. */
 @InternalIoApi
 object MonotonicClock : TimerClock {

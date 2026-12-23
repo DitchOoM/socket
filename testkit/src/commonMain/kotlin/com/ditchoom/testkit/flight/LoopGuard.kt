@@ -118,7 +118,8 @@ internal object LoopGuardLifts {
  * somewhere else. Opt-in for a consumer's test; this repository's own tests run guarded without asking (`core.loop.guard`).
  *
  * Seen by looking at the loops' threads, so a block shorter than a look (a few milliseconds) can be missed; a block that
- * hangs a test is not.
+ * hangs a test is not. On Android a contended `synchronized` is not seen: the runtime names no monitor to an app. Kotlin/Native
+ * and JS see nothing, and [body] just runs: the one cannot read another thread's stack, the other has no blocking calls.
  */
 suspend fun <T> guardLoops(body: suspend () -> T): T {
     var result: Result<T>? = null

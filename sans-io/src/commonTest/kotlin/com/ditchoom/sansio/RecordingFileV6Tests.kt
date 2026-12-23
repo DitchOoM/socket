@@ -9,6 +9,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.Unavailable
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -53,7 +56,7 @@ class RecordingFileV6Tests {
     @Test
     fun theFactsOfAnOfflinePassAreWrittenAndReadBack() {
         val file = fileOf(*offline.toTypedArray())
-        assertEquals("socket-recording v6 ", file.slice(0, 20).readText(20))
+        assertEquals("socket-recording v7 ", file.slice(0, 20).readText(20))
         val back = assertIs<ReadBack.Replayable>(RecordingFile.read(file, memory))
         val facts = back.recorder.recording().all
         // The file's time zero is its first fact, which was told at 1000.
@@ -184,6 +187,47 @@ class RecordingFileV6Tests {
             file.freeNativeMemory()
         }
         memory.assertNoneLive()
+    }
+
+    /** A file of v6 is read as it was written, and a v7 kind of failure in one is damage, not a guess; v7 keeps the kind. */
+    @Test
+    fun aV6FileIsReadAndHoldsNoFailureOfV7() {
+        val dialed = listOf(FactKind.DIAL_ANSWERED, 0, 1, 's'.code, 0)
+        val lost = listOf(6, 9)
+        val unavailable = listOf(10, 2, 'n'.code, 'o'.code)
+        for (version in listOf(6, 7)) {
+            for (failure in listOf(lost, unavailable)) {
+                val file = handMade(version, dialed + failure)
+                val end = theEnd(file)
+                assertEquals(FailureFacts.Retry.Transient, adviceOf(end), "v$version $end")
+                file.freeNativeMemory()
+            }
+        }
+        for (failure in listOf(listOf(13, 9), listOf(14, 2, 'n'.code, 'o'.code))) {
+            assertDamaged(handMade(6, dialed + failure), "a failure of kind ${failure[0]}, which the file's version does not have")
+            val file = handMade(7, dialed + failure)
+            assertEquals(FailureFacts.Retry.NotAsIs, adviceOf(theEnd(file)))
+            file.freeNativeMemory()
+        }
+        memory.assertNoneLive()
+    }
+
+    private fun adviceOf(end: Failure): FailureFacts.Retry =
+        when (end) {
+            is End.Lost -> end.retry
+            is Unavailable -> end.redialAdvice
+            else -> error("$end")
+        }
+
+    private fun theEnd(file: ReadBuffer): Failure {
+        val back = assertIs<ReadBack.Replayable>(RecordingFile.read(file, memory))
+        return (
+            back.recorder
+                .recording()
+                .all
+                .single()
+                .fact as DialAnswered
+        ).end.also { back.release() }
     }
 
     private companion object {

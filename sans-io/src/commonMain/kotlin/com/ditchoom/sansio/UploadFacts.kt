@@ -30,6 +30,9 @@ public class UploadSent internal constructor(
 
     override val held: ByteCount get() = size.bytes
 
+    /** The memory [copy] keeps from its factory. */
+    internal val pinned: Long = copy.pinned()
+
     /** Writes the piece to [out]. */
     public fun writeTo(out: WriteBuffer) {
         if (size > 0) copy.forEachRun { out.write(it, it.position(), it.remaining()) }
@@ -109,6 +112,9 @@ internal class KeptFields(
 
     val held: ByteCount get() = chunks.sumOf { it.limit().toLong() }.bytes
 
+    /** The memory the values keep from their factory. */
+    val pinned: Long = segments.sumOf { it.pinned() }
+
     fun release() {
         if (freed.compareAndSet(expectedValue = false, newValue = true)) for (s in segments) s.close()
     }
@@ -124,25 +130,25 @@ internal class KeptFields(
             memory: com.ditchoom.buffer.BufferFactory,
         ): KeptFields {
             if (from.size == 0) return None
+            val names = ArrayList<FieldName>(from.size)
             val chunks = ArrayList<PlatformBuffer>(from.size)
-            val segments = ArrayList<ByteSegments>(from.size)
             try {
                 for (i in 0 until from.size) {
+                    names += from.name(i)
                     val value = from.value(i)
-                    val chunk = memory.allocate(value.remaining().bytes)
+                    val chunk = memory.room(value.remaining())
+                    chunks += chunk
                     chunk.write(value, value.position(), value.remaining())
                     chunk.resetForRead()
-                    chunks += chunk
-                    segments += byteSegmentsOfChunk(chunk)
                 }
             } catch (e: Throwable) {
-                for (s in segments) s.close()
+                for (chunk in chunks) chunk.freeNativeMemory()
                 throw e
             }
-            return KeptFields(List(from.size) { from.name(it) }, chunks, segments)
+            return of(names, chunks)
         }
 
-        /** Fields read from a file: each value already copied into its own chunk. */
+        /** Fields whose values were each copied into a chunk of their own, which are the fields' from here. */
         fun of(
             names: List<FieldName>,
             chunks: List<PlatformBuffer>,

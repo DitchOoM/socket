@@ -146,6 +146,10 @@ kotlin {
             implementation(libs.kotlinx.coroutines.debug)
             implementation(libs.lincheck)
         }
+        // The tests the JVM and Android share: host-side on both, and on a device.
+        val commonJvmTest by creating { dependsOn(commonTest.get()) }
+        jvmTest.get().dependsOn(commonJvmTest)
+        matching { it.name == "androidUnitTest" }.configureEach { dependsOn(commonJvmTest) }
         commonTest {
             dependencies {
                 implementation(kotlin("test"))

@@ -41,7 +41,13 @@ NSArray * _Nonnull nw_helper_resolve_start(
     __block CFTypeRef context = NULL;
     __block BOOL done = NO;
     __block BOOL graceScheduled = NO;
-    __block int32_t reports = 0;
+    // Which families have answered, an address or "no record": bit 1 IPv4, bit 2 IPv6. A "no record" that names no family counts for one more.
+    __block int32_t answered = 0;
+    __block int32_t unnamedAnswers = 0;
+    int32_t (^familyBit)(const struct sockaddr * _Nullable) = ^int32_t(const struct sockaddr * _Nullable address) {
+        if (address == NULL) return 0;
+        return address->sa_family == AF_INET ? 1 : (address->sa_family == AF_INET6 ? 2 : 0);
+    };
 
     void (^teardown)(void) = ^{
         done = YES;
@@ -64,9 +70,11 @@ NSArray * _Nonnull nw_helper_resolve_start(
                 && getnameinfo(address, address->sa_len, text, sizeof(text), NULL, 0, NI_NUMERICHOST) == 0) {
                 [addresses addObject:[NSString stringWithUTF8String:text]];
             }
-            reports += 1;
+            answered |= familyBit(address);
         } else if (error == kDNSServiceErr_NoSuchRecord) {
-            reports += 1; // that family has no record
+            // That family has no record. Counting reports instead would end the query on a second address of the first family, before
+            // the other family has answered at all (two A records, the AAAA still to come).
+            if (familyBit(address) != 0) answered |= familyBit(address); else unnamedAnswers += 1;
         } else if (error != kDNSServiceErr_NoError) {
             if (addresses.count > 0) { finish(0, 0); return; }
             int32_t status = 3;
@@ -75,7 +83,7 @@ NSArray * _Nonnull nw_helper_resolve_start(
             finish(status, (int32_t)error);
             return;
         }
-        if (reports >= 2) {
+        if (answered == 3 || (((answered & 1) + ((answered >> 1) & 1)) + unnamedAnswers) >= 2) {
             finish(addresses.count > 0 ? 0 : 1, 0);
         } else if (addresses.count > 0 && !graceScheduled) {
             // RFC 8305 section 3: after the first family answers, the other gets 50 ms.
@@ -105,8 +113,9 @@ NSArray * _Nonnull nw_helper_resolve_start(
     dispatch_async(queue, ^{
         if (done) return;
         context = CFBridgingRetain(onResult);
+        // Both families by name: with none named the system leaves out one the host has no route for, and the second report never comes.
         DNSServiceErrorType error = DNSServiceGetAddrInfo(&ref,
-            kDNSServiceFlagsReturnIntermediates, kDNSServiceInterfaceIndexAny, 0,
+            kDNSServiceFlagsReturnIntermediates, kDNSServiceInterfaceIndexAny, kDNSServiceProtocol_IPv4 | kDNSServiceProtocol_IPv6,
             name.UTF8String, nw_resolve_callback, (void *)context);
         if (error != kDNSServiceErr_NoError) {
             ref = NULL;

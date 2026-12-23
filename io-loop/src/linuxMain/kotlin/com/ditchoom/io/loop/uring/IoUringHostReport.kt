@@ -15,8 +15,10 @@ import platform.posix.closedir
 import platform.posix.fclose
 import platform.posix.fgets
 import platform.posix.fopen
+import platform.posix.fputs
 import platform.posix.opendir
 import platform.posix.readdir
+import platform.posix.stderr
 import platform.posix.uname
 import platform.posix.utsname
 
@@ -76,7 +78,7 @@ private fun procLines(
     path: String,
     keys: List<String>,
 ): String {
-    val fp: CPointer<FILE> = fopen(path, "r") ?: return "unreadable"
+    val fp: CPointer<FILE> = fopen(path, "re") ?: return "unreadable"
     val found = ArrayList<String>(keys.size)
     try {
         memScoped {
@@ -94,7 +96,7 @@ private fun procLines(
 
 @OptIn(ExperimentalForeignApi::class)
 private fun procFirstLine(path: String): String {
-    val fp: CPointer<FILE> = fopen(path, "r") ?: return "absent"
+    val fp: CPointer<FILE> = fopen(path, "re") ?: return "absent"
     try {
         memScoped {
             val line = allocArray<ByteVar>(PROC_LINE_CAPACITY)
@@ -120,3 +122,8 @@ private fun openFdCount(): String {
 }
 
 private const val PROC_LINE_CAPACITY = 512
+
+/** One line to the process's stderr, for a diagnostic that must reach a CI log even when nothing else does. */
+internal fun reportToStderr(line: String) {
+    fputs("$line\n", stderr)
+}

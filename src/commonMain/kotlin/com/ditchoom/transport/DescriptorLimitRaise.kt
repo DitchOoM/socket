@@ -18,6 +18,7 @@ import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicReference
@@ -78,8 +79,12 @@ const val LOW_DESCRIPTOR_LIMIT: Long = 4096L
  */
 @InternalSocketApi
 class DescriptorBudget
-    @InternalSocketApi
-    constructor() {
+    internal constructor(
+        private val firstRead: CoroutineDispatcher,
+    ) {
+        @InternalSocketApi
+        constructor() : this(blockingWork)
+
         private val raised = AtomicReference<DescriptorRaise?>(null)
 
         /** True once a bind has read the limits: the first read may load a native library, the ones after it only call `getrlimit`. */
@@ -92,8 +97,9 @@ class DescriptorBudget
          *
          * The first read of the limits may block (the JVM loads its `management` library), so the first call does it on
          * [blockingWork] and never on the caller's thread, which may be a main thread; every call after it runs in place,
-         * so a bind pays one atomic load more and no thread hop. The hop is [NonCancellable]: the server is already bound,
-         * and a cancellation thrown here would leave it with no owner.
+         * so a bind pays one atomic load more and no thread hop. No cancellation is raised here: the server is already bound,
+         * and would be left with no owner. That takes a [NonCancellable] around the hop: one added to the hop's own context lets
+         * the report run, and still raises the caller's cancellation as it returns.
          */
         suspend fun onServerBind(
             policy: DescriptorLimitPolicy,
@@ -102,7 +108,7 @@ class DescriptorBudget
             facts: LinkFacts = LinkFacts.OfTcp,
         ) {
             if (warm.load()) return report(policy, watch, at, facts)
-            withContext(blockingWork + NonCancellable) { report(policy, watch, at, facts) }
+            withContext(NonCancellable) { withContext(firstRead) { report(policy, watch, at, facts) } }
             warm.store(true)
         }
 

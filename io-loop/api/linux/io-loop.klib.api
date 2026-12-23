@@ -215,6 +215,21 @@ sealed interface com.ditchoom.io.loop.pool/Taken { // com.ditchoom.io.loop.pool/
     }
 }
 
+sealed interface com.ditchoom.io.loop.uring/Expiry { // com.ditchoom.io.loop.uring/Expiry|null[0]
+    abstract fun hasPassed(): kotlin/Boolean // com.ditchoom.io.loop.uring/Expiry.hasPassed|hasPassed(){}[0]
+
+    final class At : com.ditchoom.io.loop.uring/Expiry { // com.ditchoom.io.loop.uring/Expiry.At|null[0]
+        final fun hasPassed(): kotlin/Boolean // com.ditchoom.io.loop.uring/Expiry.At.hasPassed|hasPassed(){}[0]
+    }
+
+    final object Never : com.ditchoom.io.loop.uring/Expiry { // com.ditchoom.io.loop.uring/Expiry.Never|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop.uring/Expiry.Never.equals|equals(kotlin.Any?){}[0]
+        final fun hasPassed(): kotlin/Boolean // com.ditchoom.io.loop.uring/Expiry.Never.hasPassed|hasPassed(){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop.uring/Expiry.Never.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop.uring/Expiry.Never.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.io.loop.uring/RingCompletion { // com.ditchoom.io.loop.uring/RingCompletion|null[0]
     final class Kernel : com.ditchoom.io.loop.uring/RingCompletion { // com.ditchoom.io.loop.uring/RingCompletion.Kernel|null[0]
         constructor <init>(kotlin/Int) // com.ditchoom.io.loop.uring/RingCompletion.Kernel.<init>|<init>(kotlin.Int){}[0]
@@ -707,6 +722,8 @@ final value class com.ditchoom.io.loop/Wanted { // com.ditchoom.io.loop/Wanted|n
 }
 
 final object com.ditchoom.io.loop.uring/IoUringManager { // com.ditchoom.io.loop.uring/IoUringManager|null[0]
+    final val activeFileReads // com.ditchoom.io.loop.uring/IoUringManager.activeFileReads|{}activeFileReads[0]
+        final fun <get-activeFileReads>(): kotlin/Int // com.ditchoom.io.loop.uring/IoUringManager.activeFileReads.<get-activeFileReads>|<get-activeFileReads>(){}[0]
     final val activeSockets // com.ditchoom.io.loop.uring/IoUringManager.activeSockets|{}activeSockets[0]
         final fun <get-activeSockets>(): kotlin/Int // com.ditchoom.io.loop.uring/IoUringManager.activeSockets.<get-activeSockets>|<get-activeSockets>(){}[0]
     final val cancelSubmitCount // com.ditchoom.io.loop.uring/IoUringManager.cancelSubmitCount|{}cancelSubmitCount[0]
@@ -724,6 +741,7 @@ final object com.ditchoom.io.loop.uring/IoUringManager { // com.ditchoom.io.loop
     final val timeoutCancelSubmitCount // com.ditchoom.io.loop.uring/IoUringManager.timeoutCancelSubmitCount|{}timeoutCancelSubmitCount[0]
         final fun <get-timeoutCancelSubmitCount>(): kotlin.concurrent/AtomicInt // com.ditchoom.io.loop.uring/IoUringManager.timeoutCancelSubmitCount.<get-timeoutCancelSubmitCount>|<get-timeoutCancelSubmitCount>(){}[0]
 
+    final fun cancelOperation(kotlin/Function0<kotlin/Long>) // com.ditchoom.io.loop.uring/IoUringManager.cancelOperation|cancelOperation(kotlin.Function0<kotlin.Long>){}[0]
     final fun cancelOperation(kotlin/Long) // com.ditchoom.io.loop.uring/IoUringManager.cancelOperation|cancelOperation(kotlin.Long){}[0]
     final fun cleanup() // com.ditchoom.io.loop.uring/IoUringManager.cleanup|cleanup(){}[0]
     final fun diagnosticSnapshot(): kotlin/String // com.ditchoom.io.loop.uring/IoUringManager.diagnosticSnapshot|diagnosticSnapshot(){}[0]
@@ -731,14 +749,16 @@ final object com.ditchoom.io.loop.uring/IoUringManager { // com.ditchoom.io.loop
     final fun nextUserData(): kotlin/Long // com.ditchoom.io.loop.uring/IoUringManager.nextUserData|nextUserData(){}[0]
     final fun onCloseBegun() // com.ditchoom.io.loop.uring/IoUringManager.onCloseBegun|onCloseBegun(){}[0]
     final fun onCloseEnded() // com.ditchoom.io.loop.uring/IoUringManager.onCloseEnded|onCloseEnded(){}[0]
+    final fun onFileReadBegun() // com.ditchoom.io.loop.uring/IoUringManager.onFileReadBegun|onFileReadBegun(){}[0]
+    final fun onFileReadEnded() // com.ditchoom.io.loop.uring/IoUringManager.onFileReadEnded|onFileReadEnded(){}[0]
     final fun onSocketOpened(): com.ditchoom.io.loop.uring/SocketSeat // com.ditchoom.io.loop.uring/IoUringManager.onSocketOpened|onSocketOpened(){}[0]
     final fun registerOperation(): kotlin/Pair<kotlin/Long, kotlinx.coroutines/CompletableDeferred<com.ditchoom.io.loop.uring/RingCompletion>> // com.ditchoom.io.loop.uring/IoUringManager.registerOperation|registerOperation(){}[0]
     final fun submitNoWaitUnsafe(kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.io.loop.uring.linux/io_uring_sqe>, kotlin/Unit>) // com.ditchoom.io.loop.uring/IoUringManager.submitNoWaitUnsafe|submitNoWaitUnsafe(kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.io.loop.uring.linux.io_uring_sqe>,kotlin.Unit>){}[0]
     final suspend fun awaitClosesEnded() // com.ditchoom.io.loop.uring/IoUringManager.awaitClosesEnded|awaitClosesEnded(){}[0]
-    final suspend fun submitAndWait(kotlin.time/Duration, kotlin.time/TimeSource, kotlin/Function1<kotlin/Int, kotlin/Unit> = ..., kotlin/Function1<kotlin/Int, kotlin/Unit> = ..., com.ditchoom.io.loop.uring/SqePreparer): com.ditchoom.io.loop.uring/RingCompletion // com.ditchoom.io.loop.uring/IoUringManager.submitAndWait|submitAndWait(kotlin.time.Duration;kotlin.time.TimeSource;kotlin.Function1<kotlin.Int,kotlin.Unit>;kotlin.Function1<kotlin.Int,kotlin.Unit>;com.ditchoom.io.loop.uring.SqePreparer){}[0]
+    final suspend fun submitAndWait(com.ditchoom.io.loop.uring/Expiry, kotlin/Function1<kotlin/Int, kotlin/Unit> = ..., kotlin/Function1<kotlin/Int, kotlin/Unit> = ..., com.ditchoom.io.loop.uring/SqePreparer): com.ditchoom.io.loop.uring/RingCompletion // com.ditchoom.io.loop.uring/IoUringManager.submitAndWait|submitAndWait(com.ditchoom.io.loop.uring.Expiry;kotlin.Function1<kotlin.Int,kotlin.Unit>;kotlin.Function1<kotlin.Int,kotlin.Unit>;com.ditchoom.io.loop.uring.SqePreparer){}[0]
     final suspend fun submitAndWait(kotlin/Function1<kotlin/Int, kotlin/Unit> = ..., com.ditchoom.io.loop.uring/SqePreparer): kotlin/Int // com.ditchoom.io.loop.uring/IoUringManager.submitAndWait|submitAndWait(kotlin.Function1<kotlin.Int,kotlin.Unit>;com.ditchoom.io.loop.uring.SqePreparer){}[0]
     final suspend fun submitNoWait(kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.io.loop.uring.linux/io_uring_sqe>, kotlin/Unit>) // com.ditchoom.io.loop.uring/IoUringManager.submitNoWait|submitNoWait(kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.io.loop.uring.linux.io_uring_sqe>,kotlin.Unit>){}[0]
-    final suspend fun submitRegistered(kotlin/Long, kotlinx.coroutines/CompletableDeferred<com.ditchoom.io.loop.uring/RingCompletion>, kotlin.time/Duration, kotlin.time/TimeSource, kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.io.loop.uring.linux/io_uring_sqe>, kotlin/Unit>): com.ditchoom.io.loop.uring/RingCompletion // com.ditchoom.io.loop.uring/IoUringManager.submitRegistered|submitRegistered(kotlin.Long;kotlinx.coroutines.CompletableDeferred<com.ditchoom.io.loop.uring.RingCompletion>;kotlin.time.Duration;kotlin.time.TimeSource;kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.io.loop.uring.linux.io_uring_sqe>,kotlin.Unit>){}[0]
+    final suspend fun submitRegistered(kotlin/Long, kotlinx.coroutines/CompletableDeferred<com.ditchoom.io.loop.uring/RingCompletion>, com.ditchoom.io.loop.uring/Expiry, kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.io.loop.uring.linux/io_uring_sqe>, kotlin/Unit>): com.ditchoom.io.loop.uring/RingCompletion // com.ditchoom.io.loop.uring/IoUringManager.submitRegistered|submitRegistered(kotlin.Long;kotlinx.coroutines.CompletableDeferred<com.ditchoom.io.loop.uring.RingCompletion>;com.ditchoom.io.loop.uring.Expiry;kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.io.loop.uring.linux.io_uring_sqe>,kotlin.Unit>){}[0]
 }
 
 final object com.ditchoom.io.loop/Ops { // com.ditchoom.io.loop/Ops|null[0]
@@ -756,6 +776,7 @@ final fun (com.ditchoom.io.loop.uring/RingCompletion).com.ditchoom.io.loop.uring
 final fun (com.ditchoom.io.loop/Nanos).com.ditchoom.io.loop/since(com.ditchoom.io.loop/Nanos): com.ditchoom.io.loop/Span // com.ditchoom.io.loop/since|since@com.ditchoom.io.loop.Nanos(com.ditchoom.io.loop.Nanos){}[0]
 final fun (com.ditchoom.io.loop/SocketRef).com.ditchoom.io.loop/pollHandle(): com.ditchoom.io.loop/PollHandle // com.ditchoom.io.loop/pollHandle|pollHandle@com.ditchoom.io.loop.SocketRef(){}[0]
 final fun <#A: kotlin/Any?> (kotlinx.coroutines/CancellableContinuation<#A>).com.ditchoom.io.loop/resumeOffThisThread(kotlin/Result<#A>) // com.ditchoom.io.loop/resumeOffThisThread|resumeOffThisThread@kotlinx.coroutines.CancellableContinuation<0:0>(kotlin.Result<0:0>){0§<kotlin.Any?>}[0]
+final fun com.ditchoom.io.loop.uring/expiryAfter(kotlin.time/Duration, kotlin.time/TimeSource.WithComparableMarks): com.ditchoom.io.loop.uring/Expiry // com.ditchoom.io.loop.uring/expiryAfter|expiryAfter(kotlin.time.Duration;kotlin.time.TimeSource.WithComparableMarks){}[0]
 final fun com.ditchoom.io.loop/hostSetting(kotlin/String): com.ditchoom.io.loop/HostSetting // com.ditchoom.io.loop/hostSetting|hostSetting(kotlin.String){}[0]
 final fun com.ditchoom.io.loop/monotonicNanos(): kotlin/Long // com.ditchoom.io.loop/monotonicNanos|monotonicNanos(){}[0]
 final fun com.ditchoom.io.loop/notPolledRef(): com.ditchoom.io.loop/SocketRef // com.ditchoom.io.loop/notPolledRef|notPolledRef(){}[0]

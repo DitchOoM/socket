@@ -13,6 +13,7 @@ import com.ditchoom.io.ByteLink
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
+import com.ditchoom.io.Portion
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.LossKind
@@ -145,12 +146,12 @@ class MemoryByteLink : ByteLink {
     ) = if (end === End.PeerFinished) to.finished() else to.ended(end)
 
     override suspend fun write(
-        segments: List<ReadBuffer>,
+        portion: Portion,
         to: LinkWrites,
     ) {
         gate?.await()
         (writesEnd ?: (if (closed) End.WeClosed(EndCode.None) else null))?.let { return to.ended(it) }
-        for (segment in segments) {
+        for (segment in portion.segments) {
             val copy = BufferFactory.managed().allocate(segment.remaining().bytes)
             copy.write(segment)
             copy.resetForRead()

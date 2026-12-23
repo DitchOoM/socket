@@ -42,7 +42,7 @@ import kotlin.time.Duration.Companion.seconds
  * connectTcp(Dial("example.com", 443), config, tls = TlsConfig.Default, options = TcpOptions.Default.withNoDelay()) { … }
  * ```
  *
- * - [bufferFactory]: how read buffers are allocated (platform-aware default).
+ * - [bufferFactory]: how read buffers are allocated (platform-aware default; see [withBufferFactory] before you pass one).
  * - [readPolicy] / [writePolicy]: the deadline policy of the connection's reads and writes. Both default to
  *   [Deadline.UntilClosed]: a plain connection waits for its peer without a limit, because how long silence is
  *   acceptable is the protocol's to say (a request's head, a keep-alive, a ping), not the transport's. For a peer that has
@@ -110,6 +110,9 @@ class TransportConfig private constructor(
     /** Whether connects ask [dialCheck], as the engines read it. */
     @property:InternalSocketApi
     val dialling: Dialling,
+    /** What this config's opens give back (see [Releases]): one for the config, or the owner's own when a [ConnectionScope] holds it. */
+    @property:InternalSocketApi
+    val releases: Releases,
 ) {
     /** What is asked about every address right before it is dialled ([withDialCheck]); [DialCheck.None] by default. */
     val dialCheck: DialCheck
@@ -145,6 +148,16 @@ class TransportConfig private constructor(
         sendBudget: SendBudget = this.sendBudget,
         interceptors: List<Interceptor> = this.interceptors,
         dialling: Dialling = this.dialling,
+        // Bound to a dispatcher and an observer: kept while both are, made again when either changed.
+        releases: Releases =
+            if (endWork === this.endWork &&
+                watch === this.watch &&
+                clocks === this.clocks
+            ) {
+                this.releases
+            } else {
+                Releases(endWork, watch, clocks)
+            },
     ): TransportConfig =
         TransportConfig(
             bufferFactory,
@@ -167,8 +180,21 @@ class TransportConfig private constructor(
             sendBudget,
             interceptors,
             dialling,
+            releases,
         )
 
+    /** This config with a [Releases] of its own: what a [ConnectionScope] gives its opens, so that its end ends what they gave back. */
+    internal fun withOwnReleases(): TransportConfig = with(releases = Releases(endWork, watch, clocks))
+
+    /**
+     * This config with [factory] for the memory of its connections, in place of the pool all connections share.
+     *
+     * A connection calls [factory]'s `allocate` on the thread of its loop, which serves other connections too: a factory that waits
+     * there holds all of them. `BufferFactory.Default` can: on the JVM and Android its memory is freed by the garbage collector, and
+     * an `allocate` that finds the limit reached waits for a collection. Keep the default, or pass a pool (`BufferPool`) or a factory
+     * whose memory is freed when its buffer is (`BufferFactory.deterministic()`). A connection keeps one read buffer of [factory]
+     * while its reads keep coming, and gives it back once it read nothing for five to ten seconds.
+     */
     fun withBufferFactory(factory: BufferFactory): TransportConfig = with(bufferFactory = factory)
 
     fun withReadPolicy(policy: Deadline): TransportConfig = with(readPolicy = policy)
@@ -293,6 +319,11 @@ class TransportConfig private constructor(
      * whether, when and how often the rest of the chain runs (a retry), and what the call answers. With none (the default)
      * nothing is built and nothing suspends. What an interceptor does shows in the facts of [observe]: each attempt of a
      * repeated dial tells its own connect facts.
+     *
+     * Only what the interceptors answer is the caller's. An interceptor that dials again after a dial that connected, or answers a
+     * failure in its place, may count on the earlier connection being closed: once the interceptors have answered, so until then
+     * both are open. The call does not wait for that close, and a connection that an attempt makes after the answer is closed too.
+     * The same goes for a stream, a session and a response, which are cut with their protocol's cancel code.
      *
      * ```
      * val base = TransportConfig.Default
@@ -485,6 +516,7 @@ class TransportConfig private constructor(
                 sendBudget = SendBudget.Default,
                 interceptors = emptyList(),
                 dialling = Dialling.Unchecked,
+                releases = Releases(blockingWork, Watch.Off),
             )
     }
 }

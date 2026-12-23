@@ -52,7 +52,9 @@ fun acceptEnd(e: Throwable): Failure =
 
 /**
  * How a link that threw [e] while open ended. Only an I/O failure ([TransportException]) is the link's; anything else
- * thrown is a bug here: `End.Threw` holding it.
+ * thrown is a bug here: `End.Threw` holding it. A TLS alert of the peer on the open link ends it as [TlsLoss] says:
+ * the kind names the alert, and the end what trying again promises (TLS 1.3 sends a refused client certificate only after the dial returned).
+ * Every branch is listed, the TLS ones too: a failure added to the tree is a compile error here, not a quiet `Lost(Other)`.
  */
 @InternalSocketApi
 fun linkEnd(e: Throwable): End =
@@ -60,9 +62,46 @@ fun linkEnd(e: Throwable): End =
         End.Threw(e)
     } else {
         when (val failure = e.failure) {
-            is TransportFailure.Closed.ConnectionReset, is TransportFailure.Closed.BrokenPipe -> LinkFailures.peerReset
-            is TransportFailure.Closed.LinkLost -> End.Lost(failure.kind)
-            TransportFailure.Closed.EndUnconfirmed -> End.Lost(LossKind.EndUnconfirmed)
-            else -> End.Lost(LossKind.Other)
+            is TransportFailure.Closed -> closedEnd(failure)
+            is TransportFailure.Tls -> tlsEnd(failure)
+            is TransportFailure.Connect,
+            is TransportFailure.Listen,
+            is TransportFailure.UnknownHost,
+            is TransportFailure.Timeout,
+            is TransportFailure.Resource,
+            is TransportFailure.Io,
+            -> End.Lost(LossKind.Other)
         }
+    }
+
+private fun closedEnd(failure: TransportFailure.Closed): End =
+    when (failure) {
+        is TransportFailure.Closed.ConnectionReset, is TransportFailure.Closed.BrokenPipe -> LinkFailures.peerReset
+        is TransportFailure.Closed.LinkLost -> End.Lost(failure.kind)
+        TransportFailure.Closed.EndUnconfirmed -> End.Lost(LossKind.EndUnconfirmed)
+        else -> End.Lost(LossKind.Other)
+    }
+
+internal fun tlsEnd(failure: TransportFailure.Tls): End =
+    when (failure) {
+        is TlsFault.RefusedByPeer -> TlsLoss.endedBy(failure.alert.evidenceFrom(failure.peer))
+        is TlsFault.RefusedByPeerAs -> TlsLoss.endedByOneOf(failure.oneOf, failure.peer)
+        is TlsFault.HandshakeFailed,
+        is TlsFault.CertificateInvalid,
+        is TlsFault.Platform,
+        is TlsFault.IoFailed,
+        is TlsFault.HandshakeTimedOut,
+        is TlsFault.SetupFailed,
+        is TlsFault.TrustStoreNotLoaded,
+        is TlsFault.ApplicationProtocolNotOffered,
+        TlsFault.ApplicationProtocolUnrecognised,
+        is TlsFault.NotATlsVersion,
+        is TlsFault.NotATlsWireVersion,
+        is TlsFault.CertificateTooLarge,
+        is TransportFailure.Tls.NoApplicationProtocol,
+        is TransportFailure.Tls.CertificateHashPinning,
+        is TransportFailure.Tls.ServerCertificateRejected,
+        is TransportFailure.Tls.ClientCertificateRejected,
+        is TransportFailure.Tls.IdentityUnusable,
+        -> End.Lost(LossKind.Other)
     }

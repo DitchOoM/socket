@@ -73,6 +73,7 @@ internal class Ordered(
     private val partSize: Int,
     private val sink: RecordingSink,
     private val fullWhy: CutWhy,
+    private val counts: Counts,
     private val worker: () -> RecorderWorker = { RecorderWorker.None },
 ) : Slots {
     private val sequences = AtomicLongArray(size).also { for (i in 0 until size) it.storeAt(i, i.toLong()) }
@@ -141,6 +142,9 @@ internal class Ordered(
             }
         }
     }
+
+    /** What a fact costs in the budget: its entry, and the bytes it holds. */
+    private fun costOf(fact: Observed): Long = Recorder.ENTRY_BYTES + if (fact is HoldsBytes) counts.of(fact) else 0L
 
     /** Takes [cost] from the budget when it fits: one compare-and-set loop, nothing waits. */
     private fun spend(cost: Long): Boolean {
@@ -262,9 +266,6 @@ private object NothingFact : Fact() {
 
     override fun write(out: FactWriter) = Unit
 }
-
-/** What a fact costs in the budget: its entry, and the bytes it holds. */
-private fun costOf(fact: Observed): Long = Recorder.ENTRY_BYTES + if (fact is HoldsBytes) fact.held.inWholeBytes else 0L
 
 /** A fact that is not kept gives its bytes back. */
 private fun giveBack(fact: Observed) {

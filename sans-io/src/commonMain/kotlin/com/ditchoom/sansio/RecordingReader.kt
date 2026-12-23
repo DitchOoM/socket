@@ -300,7 +300,7 @@ internal class RecordingReader(
                 time += unzigzag(c.varint())
                 val kind = c.byte()
                 if (kind > newestKind) throw Damage("a fact of kind $kind, which the file's version does not have")
-                val fact = fact(c, kind, session(c, names, header.connections.size), Nanos(time), links)
+                val fact = fact(c, format, kind, session(c, names, header.connections.size), Nanos(time), links)
                 recorder.add(Nanos(time), fact)
             }
             if (c.at != bodyEnd) throw Damage("${bodyEnd - c.at} bytes after the last fact")
@@ -395,6 +395,7 @@ internal class RecordingReader(
 
     private fun fact(
         c: Cursor,
+        format: Int,
         kind: Int,
         at: Where.Session,
         stamp: Nanos,
@@ -406,8 +407,8 @@ internal class RecordingReader(
             FactKind.FLUSH_BEGAN -> FlushBegan(at, links.of(c, at, kind), moment(c, stamp))
             FactKind.ROOM_GIVEN -> RoomGiven(at, links.of(c, at, kind), c.int())
             FactKind.LINK_ANSWERED -> LinkAnswered(at, links.of(c, at, kind), c.varint(), put(c.byte()))
-            FactKind.LINK_ENDED -> LinkEnded(at, links.of(c, at, kind), moment(c, stamp), FailureCodec.read(c))
-            FactKind.DIAL_ANSWERED -> DialAnswered(at, moment(c, stamp), FailureCodec.read(c))
+            FactKind.LINK_ENDED -> LinkEnded(at, links.of(c, at, kind), moment(c, stamp), FailureCodec.read(c, format))
+            FactKind.DIAL_ANSWERED -> DialAnswered(at, moment(c, stamp), FailureCodec.read(c, format))
             FactKind.RESERVED -> Reserved(at, c.varint())
             FactKind.SUBMITTED -> submitted(c, at)
             FactKind.ABANDONED -> Abandoned(at, c.varint(), settle(c.byte()))
@@ -505,11 +506,11 @@ internal class RecordingReader(
             repeat(count) {
                 names += FieldName(c.text())
                 val size = c.size()
-                val chunk = memory.allocate(size.bytes)
+                val chunk = memory.room(size)
+                chunks += chunk
                 chunk.write(c.buf, c.at, size)
                 chunk.resetForRead()
                 c.at += size
-                chunks += chunk
             }
         } catch (e: Throwable) {
             for (chunk in chunks) chunk.freeNativeMemory()
@@ -559,7 +560,7 @@ internal class RecordingReader(
         c: Cursor,
         size: Int,
     ): ByteSegments {
-        val copy = memory.allocate(size.bytes)
+        val copy = memory.room(size)
         copy.write(c.buf, c.at, size)
         copy.resetForRead()
         c.at += size

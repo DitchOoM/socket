@@ -2,7 +2,9 @@
 
 package com.ditchoom.io.datagram
 
+import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.buffer.MiB
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.testkit.datagram.VirtualDatagramLink
 import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
@@ -11,9 +13,11 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Level
+import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Observation
 import com.ditchoom.sansio.Pass
+import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.WhenFull
@@ -76,6 +80,19 @@ class DatagramObservedTests {
             refused += why
         }
 
+        override fun onReady(
+            peer: PeerKey,
+            on: PeerKey,
+            info: LinkInfo,
+            now: Nanos,
+        ) = Unit
+
+        override fun onCut(
+            from: PeerKey,
+            on: PeerKey,
+            now: Nanos,
+        ) = Unit
+
         override fun onLinkLost(
             on: PeerKey,
             why: DatagramRefusal.LinkRefusal,
@@ -110,6 +127,19 @@ class DatagramObservedTests {
             peer: PeerKey,
             on: PeerKey,
             why: DatagramRefusal.PeerRefusal,
+            now: Nanos,
+        ) = Unit
+
+        override fun onReady(
+            peer: PeerKey,
+            on: PeerKey,
+            info: LinkInfo,
+            now: Nanos,
+        ) = Unit
+
+        override fun onCut(
+            from: PeerKey,
+            on: PeerKey,
             now: Nanos,
         ) = Unit
 
@@ -185,14 +215,85 @@ class DatagramObservedTests {
         ) = records.settle(index + skip, outcome)
     }
 
+    /** Interfaces with no buffer, by number: a datagram that names one is dropped, and the others go. */
+    private class FullInterfaces(
+        private val inner: VirtualDatagramLink,
+    ) : DatagramLink by inner {
+        val full = HashSet<Via>()
+
+        override fun send(records: SendRecords): SendResult {
+            for (i in 0 until records.count) {
+                val outcome = if (records.options(i).via() in full) RecordOutcome.NoBuffers else RecordOutcome.Sent
+                records.settle(i, outcome)
+            }
+            return SendResult.Took(records.count)
+        }
+    }
+
+    /** Sends one datagram by each interface of [by], each turn. */
+    private class ByEach(
+        private val to: PeerKey,
+        private val by: List<Via>,
+    ) : DatagramMachine by Sink() {
+        override fun onFlush(
+            out: DatagramOutlet,
+            now: Nanos,
+        ): DatagramWake {
+            for (via in by) {
+                out.buffer(PeerKey.Unknown).writeByte(1)
+                assertEquals(Put.Taken, out.cut(to, SendOptions.Plain.via(via)))
+            }
+            return DatagramWake.Idle
+        }
+    }
+
+    @Test
+    fun aRunOfDroppedGroupDatagramsIsToldForEachInterfaceWhenItBeginsAndWhenItIsOver() {
+        val vias = List(4) { Via.of(InterfaceIndex(it + 1L)) }
+        val net = VirtualDatagramNet(memory, latencyNanos = 0L)
+        val link = FullInterfaces(net.link(a))
+        val host = DatagramHost(ByEach(b, vias), memory, HostOptions.Default.withWatch(watch(DatagramLayer.Info)))
+        host.add(a, link, Where.Link("udp#1"))
+        var read = 0
+
+        /** What was told since the last look. */
+        fun told(): Set<Pair<Via, String>> {
+            val all =
+                recorder
+                    .recording()
+                    .of(DatagramLayer)
+                    .map { it.fact }
+                    .filterIsInstance<GroupDatagramsDropped>()
+                    .map { it.via to it.drops.toString() }
+            val fresh = all.drop(read)
+            read = all.size
+            return fresh.toSet().also { assertEquals(fresh.size, it.size, "something was told twice: $fresh") }
+        }
+
+        link.full += vias.take(3)
+        host.turn(Nanos(0))
+        assertEquals(vias.take(3).map { it to "Began" }.toSet(), told(), "told at once")
+        repeat(4) { host.turn(Nanos((1 + it) * MS)) }
+        assertEquals(emptySet(), told(), "the runs go on")
+        link.full -= vias[1]
+        repeat(2) { host.turn(Nanos((5 + it) * MS)) }
+        assertEquals(setOf(vias[1] to "Ended(5)"), told(), "only the interface that takes datagrams again")
+        link.full += vias[1]
+        host.turn(Nanos(7 * MS))
+        assertEquals(setOf(vias[1] to "Began"), told(), "a run of its own")
+        host.close(Nanos(8 * MS))
+        assertEquals(setOf(vias[0] to "Ended(8)", vias[1] to "Ended(1)", vias[2] to "Ended(8)"), told(), "the link ended")
+        assertEquals(22L, host.datagramsDropped)
+    }
+
     @Test
     fun aSessionOfTheVirtualNetIsRecordedAndReadBackFactByFactWithoutAPayloadByte() {
         val net = VirtualDatagramNet(memory, latencyNanos = 0L)
         val sender = Sender(a, b, 3)
         val sink = Sink()
         val linkA = Steered(net.link(a))
-        val hostA = DatagramHost(sender, memory, watch = watch())
-        val hostB = DatagramHost(sink, memory, watch = watch())
+        val hostA = DatagramHost(sender, memory, HostOptions.Default.withWatch(watch()))
+        val hostB = DatagramHost(sink, memory, HostOptions.Default.withWatch(watch()))
         val nameA = Where.Link("udp#1")
         val nameB = Where.Link("udp#2")
         hostA.add(a, linkA, nameA)
@@ -238,6 +339,7 @@ class DatagramObservedTests {
                 "PathEpochChanged",
                 "BatchingSteppedDown",
                 "SendUnblocked",
+                "PeerRefused",
                 "LinkEnded",
             ),
             kinds,
@@ -247,7 +349,8 @@ class DatagramObservedTests {
         assertEquals(Level.Warning, blocked.level)
         val refused = assertIs<PeerRefused>(mine[1])
         assertEquals(DatagramRefusal.PeerRefusal.Unreachable.Port, refused.why)
-        assertEquals(Level.Warning, refused.level, "the first refusal of a kind is told above Debug")
+        assertEquals(RefusalRun.Began, refused.run)
+        assertEquals(Level.Warning, refused.level)
         val sent = assertIs<DatagramsSent>(mine[2])
         assertEquals(2, sent.count)
         assertEquals(Level.Debug, sent.level)
@@ -256,7 +359,8 @@ class DatagramObservedTests {
         val unblocked = assertIs<SendUnblocked>(mine[5])
         assertEquals(SendWait.QueueFull, unblocked.by)
         assertEquals(1.milliseconds, unblocked.after)
-        val closed = assertIs<LinkEnded>(mine[6])
+        assertEquals(1L, assertIs<RefusalRun.Ended>(assertIs<PeerRefused>(mine[6]).run).count, "the link's end is the end of the run")
+        val closed = assertIs<LinkEnded>(mine[7])
         assertEquals(Closing.ByHost, closed.closing)
         assertEquals(2L, closed.totals.datagramsOut)
         assertEquals(16L, closed.totals.bytesOut.inWholeBytes)
@@ -285,6 +389,49 @@ class DatagramObservedTests {
         assertTrue(atInfo.any { it is SendBlocked })
     }
 
+    /** The network's word of a path ends no link; it is told once for each run of equal ones, with their number when the run is over. */
+    @Test
+    fun equalNoticesAreToldOnceAndTheirNumberWhenTheyChangeOrThePeerIsHeard() {
+        val net = VirtualDatagramNet(memory, latencyNanos = 0L)
+        val sender = Sender(a, b, 0)
+        val link = net.link(a)
+        val host = DatagramHost(sender, memory, HostOptions.Default.withWatch(watch(DatagramLayer.Info)))
+        val other = DatagramHost(Sender(b, a, 1), memory)
+        host.add(a, link)
+        other.add(b, net.link(b))
+        val lower = DatagramRefusal.PeerRefusal.TooLarge.Over(1000.bytes)
+        val lowest = DatagramRefusal.PeerRefusal.TooLarge.Over(576.bytes)
+        repeat(20) { link.refusePeer(b, DatagramRefusal.PeerRefusal.Unreachable.Protocol) }
+        repeat(2) { link.refusePeer(b, lower) }
+        link.refusePeer(b, lowest)
+        host.turn(Nanos(0))
+        host.turn(Nanos(1))
+        assertEquals(1, host.linkCount, "no notice ends the link")
+        assertEquals(23, sender.refused.size, "the machine hears each")
+        other.turn(Nanos(2))
+        host.turn(Nanos(2))
+        host.close(Nanos(3))
+        other.close(Nanos(3))
+        val told =
+            recorder
+                .recording()
+                .of(DatagramLayer)
+                .map { it.fact }
+                .filterIsInstance<PeerRefused>()
+                .map { "${it.why} ${it.run}" }
+        assertEquals(
+            listOf(
+                "Protocol Began",
+                "Protocol Ended(20)",
+                "$lower Began",
+                "$lower Ended(2)",
+                "$lowest Began",
+                "$lowest Ended(1)",
+            ),
+            told,
+        )
+    }
+
     @Test
     fun aHostWithNoObserverMakesNoFact() {
         val net = VirtualDatagramNet(memory, latencyNanos = 0L)
@@ -298,7 +445,7 @@ class DatagramObservedTests {
     @Test
     fun aLinkLostForGoodIsAProblemWithItsTotalsAndALinkClosedUnderTheHostAWarning() {
         val net = VirtualDatagramNet(memory, latencyNanos = 0L)
-        val host = DatagramHost(Sink(), memory, watch = watch(DatagramLayer.Warning))
+        val host = DatagramHost(Sink(), memory, HostOptions.Default.withWatch(watch(DatagramLayer.Warning)))
         val name = Where.Link("udp#9")
         host.add(a, RefusingLink(DatagramRefusal.LinkRefusal.Broken.Io), name)
         host.turn(Nanos(5))

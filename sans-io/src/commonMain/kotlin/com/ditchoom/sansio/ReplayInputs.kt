@@ -96,6 +96,9 @@ public class Arrived internal constructor(
 
     override val held: ByteCount get() = size.bytes
 
+    /** The memory [copy] keeps from its factory. */
+    internal val pinned: Long = copy.pinned()
+
     /** Writes the new bytes to [out]. */
     public fun writeTo(out: WriteBuffer) {
         if (size > 0) copy.forEachRun { out.write(it, it.position(), it.remaining()) }
@@ -368,6 +371,9 @@ public class RandomUsed internal constructor(
 
     override val held: ByteCount get() = size.bytes
 
+    /** The memory [copy] keeps from its factory. */
+    internal val pinned: Long = copy.pinned()
+
     /** Writes the values drawn to [out]. */
     public fun writeTo(out: WriteBuffer) {
         if (size > 0) copy.forEachRun { out.write(it, it.position(), it.remaining()) }
@@ -447,6 +453,9 @@ public class BytesSent internal constructor(
     private val freed = AtomicBoolean(false)
 
     override val held: ByteCount get() = size.bytes
+
+    /** The memory [copy] keeps from its factory. */
+    internal val pinned: Long = copy.pinned()
 
     /** Writes the bytes to [out]. */
     public fun writeTo(out: WriteBuffer) {

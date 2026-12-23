@@ -4,7 +4,6 @@ package com.ditchoom.testkit.flight
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoops
-import java.lang.management.ManagementFactory
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.LockSupport
@@ -83,6 +82,9 @@ internal fun blockingCallOf(
     return when {
         frames.any { it.startsWith("java.lang.Thread.sleep") } -> BlockingCall.Sleep
         frames.any { it.startsWith("kotlinx.coroutines.BlockingCoroutine.joinBlocking") } -> BlockingCall.RunBlocking
+        // Before Wait: older Android parks a thread by an `Object.wait` inside `LockSupport.park`.
+        frames.any { it.startsWith("java.util.concurrent.locks.LockSupport.park") } &&
+            frames.any { it.startsWith("java.lang.Object.wait") } -> BlockingCall.Park
         frames.any { it.startsWith("java.lang.Object.wait") || it.startsWith("java.lang.Thread.join") } -> BlockingCall.Wait
         // A monitor the runtime's own code holds for an instant (the coroutine scheduler creating a worker, the JDK seeding a
         // generator) is not a lock the code under test chose; one taken in the code's own frames is.
@@ -179,7 +181,7 @@ internal object ProcessLoopSampler {
  */
 internal class LoopSampler(
     /** Runs between the look at a blocked loop and the read of the monitor's holder: a test forces the holder to move on here. */
-    private val betweenReads: () -> Unit = {},
+    betweenReads: () -> Unit = {},
     /** Runs after a look has read every loop's stack and before it tells the watches: a test forces a watch to begin here. */
     private val afterRead: (LoopSampler) -> Unit = {},
 ) {
@@ -189,8 +191,7 @@ internal class LoopSampler(
      * sampler's thread and ended it, and every later test of the process ran without a guard.)
      */
     private val watches = AtomicReference<List<JvmLoopWatch>>(emptyList())
-    private val ids = java.util.concurrent.ConcurrentHashMap<String, Long>()
-    private val threads = ManagementFactory.getThreadMXBean()
+    private val threads = loopThreads(betweenReads)
 
     /** Lists [watch]: every look that begins from now tells it. */
     fun list(watch: JvmLoopWatch) {
@@ -216,97 +217,10 @@ internal class LoopSampler(
     internal fun look(seen: (BlockedOnLoop) -> Unit) {
         val names = LateLoops.running().map { it.name }
         if (names.isEmpty()) return
-        val idsNow = LongArray(names.size)
-        var count = 0
-        val byId = HashMap<Long, String>()
-        for (name in names) {
-            val id = ids[name] ?: threadIdOf(name)?.also { ids[name] = it } ?: continue
-            idsNow[count++] = id
-            byId[id] = name
-        }
-        if (count == 0) return
-        val found = ArrayList<BlockedOnLoop>()
-        val taken = idsNow.copyOf(count)
-        val infos = threads.getThreadInfo(taken, DEPTH)
-        for ((index, info) in infos.withIndex()) {
-            if (info == null) {
-                // The thread ended: a loop of the same name later is another thread.
-                ids.values.remove(taken[index])
-                continue
-            }
-            // className.method, without the module prefix StackTraceElement.toString adds (`java.base/`): the rules read names.
-            val named = info.stackTrace.map { it.className + "." + it.methodName }
-            val monitor = monitorOf(info)
-            val call = blockingCallOf(info.threadState, named, monitor) ?: continue
-            val block =
-                BlockedOnLoop(byId[info.threadId] ?: info.threadName, call, info.stackTrace.map { it.toString() }, evidenceOf(monitor))
-            found += block
-        }
+        val found = threads.blockedOf(names)
         afterRead(this)
         found.forEach(seen)
     }
-
-    private fun monitorOf(info: java.lang.management.ThreadInfo): MonitorOwner {
-        val lock = info.lockInfo?.toString() ?: return MonitorOwner.NoJavaMonitor
-        val owner = info.lockOwnerId
-        if (owner <
-            0
-        ) {
-            // The JVM names no holder (a j.u.c lock whose holder is not a platform thread, or one released as it looked): every other
-            // thread's top frames at this moment are the evidence, so whoever held `System.out` or the lock is on the page.
-            val named = "none named (owner ${info.lockOwnerName}); every other thread at that moment follows"
-            return MonitorOwner.Held(emptyList(), MonitorEvidence.Held(lock, named, othersAt(info.threadId)))
-        }
-        betweenReads()
-        // One read of both threads: the JVM takes every stack of a call at one safepoint, so the holder's stack is what it was
-        // while the loop's thread waited. Read apart, a holder that took the lock to load a class has gone back to its own work
-        // by the time its stack is read, and the wait looks like a lock held for work.
-        val both = threads.getThreadInfo(longArrayOf(info.threadId, owner), HOLDER_DEPTH)
-        val waiting = both[0]
-        val holder = both[1]
-        if (waiting == null ||
-            holder == null ||
-            waiting.threadState != Thread.State.BLOCKED ||
-            waiting.lockInfo?.toString() != lock ||
-            waiting.lockOwnerId != owner
-        ) {
-            return MonitorOwner.Released
-        }
-        return MonitorOwner.Held(
-            holder.stackTrace.map { it.className + "." + it.methodName },
-            MonitorEvidence.Held(lock, holder.threadName, holder.stackTrace.take(REPORTED_FRAMES).map { it.toString() }),
-        )
-    }
-
-    /** The other live threads, each as its name, its state and its top frames on one line (at most [OTHERS_LIMIT] threads). */
-    private fun othersAt(except: Long): List<String> =
-        threads
-            .dumpAllThreads(false, false, OTHER_DEPTH)
-            .filter { it.threadId != except }
-            .take(OTHERS_LIMIT)
-            .map { thread -> "\"${thread.threadName}\" ${thread.threadState}: " + topFramesOf(thread) }
-
-    private fun topFramesOf(thread: java.lang.management.ThreadInfo): String =
-        thread.stackTrace.take(OTHER_DEPTH).joinToString(" <- ") { it.className.substringAfterLast('.') + "." + it.methodName }
-
-    private fun evidenceOf(monitor: MonitorOwner): MonitorEvidence =
-        when (monitor) {
-            MonitorOwner.NoJavaMonitor -> MonitorEvidence.Unknown
-            MonitorOwner.Released -> MonitorEvidence.Unknown
-            is MonitorOwner.Held -> monitor.evidence
-        }
-
-    /**
-     * The id of the loop's thread. The coroutine debug probes append ` @coroutine#<n>` to the name of a thread while it runs a
-     * coroutine, so a loop first looked for while its thread runs one is not found by its plain name: its renamed thread is the
-     * same thread. The id is kept from the first sighting, so the name is only read once per loop.
-     */
-    private fun threadIdOf(name: String): Long? =
-        Thread
-            .getAllStackTraces()
-            .keys
-            .firstOrNull { it.name == name || it.name.startsWith("$name @coroutine#") }
-            ?.id
 }
 
 /** The JDK's file reads: a read waits in the native frame for the bytes, as a blocking socket read does. */
@@ -352,13 +266,8 @@ private fun copyingAnException(frames: List<String>): Boolean =
 /** A line of `StackTraceElement.toString` (`java.base/java.lang.Thread.sleep(Thread.java:509)`, `app//x.Y.z(Y.kt:1)`) of the runtime. */
 private fun runtimeOwnedLine(line: String): Boolean = runtimeOwned(line.substringAfter('/').substringAfter('/').ifEmpty { line })
 
-private const val DEPTH = 40
-
-/** A holder inside class loading can be deep in the loader's own recursion: read far, report the top. */
-private const val HOLDER_DEPTH = 200
-private const val REPORTED_FRAMES = 25
-private const val OTHERS_LIMIT = 80
-private const val OTHER_DEPTH = 10
+/** How many frames of a loop's stack a look reads. */
+internal const val LOOP_STACK_DEPTH = 40
 
 private fun runtimeOwned(frame: String): Boolean =
     frame.startsWith("kotlinx.coroutines.") || frame.startsWith("java.") || frame.startsWith("jdk.") || frame.startsWith("sun.")

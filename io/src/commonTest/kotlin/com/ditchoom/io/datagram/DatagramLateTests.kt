@@ -13,6 +13,7 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Level
+import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Observation
 import com.ditchoom.sansio.Recorder
@@ -77,6 +78,19 @@ class DatagramLateTests {
             now: Nanos,
         ) = Unit
 
+        override fun onReady(
+            peer: PeerKey,
+            on: PeerKey,
+            info: LinkInfo,
+            now: Nanos,
+        ) = Unit
+
+        override fun onCut(
+            from: PeerKey,
+            on: PeerKey,
+            now: Nanos,
+        ) = Unit
+
         override fun onLinkLost(
             on: PeerKey,
             why: DatagramRefusal.LinkRefusal,
@@ -97,7 +111,7 @@ class DatagramLateTests {
                 DrainStart { error("nothing is delivered live") },
                 clock,
             )
-        val host = DatagramHost(Waiting(SECOND), memory, watch = watch)
+        val host = DatagramHost(Waiting(SECOND), memory, HostOptions.Default.withWatch(watch))
         val names = listOf(Where.Link("udp#1"), Where.Link("udp#2"))
         host.add(a, net.link(a), names[0])
         host.add(b, net.link(b), names[1])

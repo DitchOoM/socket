@@ -98,25 +98,25 @@ class IoUringSetupRetryTests {
     @Test
     fun aRingTheKernelRefusesFailsTheWaitingOperationAndTheNextOneSetsUpAfresh() =
         runBlocking {
-            IoUringManager.cleanup()
-            val real = IoUringManager.queueInit.value
+            val real = IoUringManager.engine.queueInit
             val attempts = AtomicInt(0)
             val oneSetupsBudget = ENOMEM_SETUP_PASSES * IO_URING_SETUP_LADDER.size
-            // Refuses exactly one setup's budget and then is the kernel again: the seam is process-wide, so
-            // a setup any other submitter starts before the `finally` below must still reach the kernel,
-            // and a failure of the fresh setup below then means the kernel refused, never this fake.
-            IoUringManager.queueInit.value = { ring, params ->
+            // Refuses exactly one setup's budget and then is the kernel again, so a failure of the fresh setup below means the kernel
+            // refused, never this fake.
+            val refusing: QueueInit = { ring, params ->
                 if (attempts.incrementAndGet() <= oneSetupsBudget) -ENOMEM else real(ring, params)
             }
+            val engine = IoUringEngine(RealRingKernel, refusing)
             val failure =
                 try {
                     assertFailsWith<IoUringFailure> {
                         withTimeout(10.seconds) {
-                            IoUringManager.submitAndWait { sqe, _ -> io_uring_prep_nop(sqe) }
+                            engine.submitAndWait { sqe, _ -> io_uring_prep_nop(sqe) }
                         }
                     }
-                } finally {
-                    IoUringManager.queueInit.value = real
+                } catch (e: Throwable) {
+                    engine.cleanup()
+                    throw e
                 }
             assertEquals(oneSetupsBudget, attempts.value, "only the failed setup may have called the refusing init")
             assertTrue(
@@ -133,10 +133,10 @@ class IoUringSetupRetryTests {
 
             val result =
                 withTimeout(10.seconds) {
-                    IoUringManager.submitAndWait { sqe, _ -> io_uring_prep_nop(sqe) }
+                    engine.submitAndWait { sqe, _ -> io_uring_prep_nop(sqe) }
                 }
             assertEquals(0, result, "the next operation must run on a freshly set-up ring")
-            IoUringManager.cleanup()
+            engine.cleanup()
         }
 
     /**

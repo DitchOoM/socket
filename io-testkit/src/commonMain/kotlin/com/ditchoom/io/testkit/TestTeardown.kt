@@ -13,9 +13,11 @@ import kotlin.time.Duration.Companion.seconds
  * teardown that does not finish within the limit fails the test and names it, never hangs the run.
  */
 suspend fun awaitTeardown(teardown: suspend () -> Unit) {
-    withContext(NonCancellable + Dispatchers.Default) {
-        withTimeoutOrNull(TEARDOWN_LIMIT) { teardown() }
-            ?: fail("the test's teardown did not finish within $TEARDOWN_LIMIT: something it opened is still open")
+    withContext(NonCancellable) {
+        withContext(Dispatchers.Default) {
+            withTimeoutOrNull(TEARDOWN_LIMIT) { teardown() }
+                ?: fail("the test's teardown did not finish within $TEARDOWN_LIMIT: something it opened is still open")
+        }
     }
 }
 

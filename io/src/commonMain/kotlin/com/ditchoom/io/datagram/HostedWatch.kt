@@ -9,6 +9,7 @@ import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.PassCounter
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.tell
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 
 /**
@@ -34,7 +35,25 @@ internal class HostedWatch(
     private var wait = SendWait.Open
     private var blockedSince = 0L
     private var retries = 0L
-    private var lastRefusal: DatagramRefusal.PeerRefusal? = null
+    private var run: Refusals = Refusals.None
+    private var longestTold = Duration.ZERO
+
+    /** The run of equal refusals this link is in. */
+    private sealed interface Refusals {
+        data object None : Refusals
+
+        class Of(
+            val peer: PeerKey,
+            val why: DatagramRefusal.PeerRefusal,
+        ) : Refusals {
+            var count = 1L
+        }
+    }
+
+    /** The interfaces that dropped the last datagram they were given, and how many in a row: the first [runs] places. */
+    private var full = Array(FEW) { Via.Unknown }
+    private var dropped = LongArray(FEW)
+    private var runs = 0
 
     fun turned(now: Long) {
         if (firstTurn == UNSET) firstTurn = now
@@ -66,7 +85,7 @@ internal class HostedWatch(
 
     fun lifetime() = if (firstTurn == UNSET) 0.nanoseconds else (lastTurn - firstTurn).nanoseconds
 
-    /** A datagram for [peer] was refused for [why]: counted, and told, as the first of its kind on this link or as one more. */
+    /** A datagram for [peer] was refused for [why]: counted, and told when it is not as the one before it was. */
     fun peerRefused(
         watch: Watch,
         passes: PassCounter,
@@ -74,10 +93,98 @@ internal class HostedWatch(
         why: DatagramRefusal.PeerRefusal,
     ) {
         refused++
-        val before = lastRefusal
-        lastRefusal = why
-        val again = before != null && before::class == why::class
-        watch.tell(DatagramLayer, Level.Warning, passes) { PeerRefused(peer, why, again, at) }
+        val now = run
+        if (now is Refusals.Of && now.why == why) {
+            now.count++
+            return
+        }
+        refusalsOver(watch, passes)
+        run = Refusals.Of(peer, why)
+        watch.tell(DatagramLayer, Level.Warning, passes) { PeerRefused(peer, why, RefusalRun.Began, at) }
+    }
+
+    /** Reading the link failed, and the pause is [pause] now: told when it has grown. */
+    fun readsPaused(
+        watch: Watch,
+        passes: PassCounter,
+        why: DatagramRefusal.NotNow,
+        pause: Duration,
+        failures: Int,
+    ) {
+        if (failures > 1 && pause == longestTold) return
+        longestTold = pause
+        watch.tell(DatagramLayer, Level.Warning, passes) { ReadsPaused(why, pause, failures, at) }
+    }
+
+    /** A datagram of [peer] arrived: if the run of refusals began with it, it is over. */
+    fun heard(
+        watch: Watch,
+        passes: PassCounter,
+        peer: PeerKey,
+    ) {
+        val now = run
+        if (now is Refusals.Of && now.peer == peer) refusalsOver(watch, passes)
+    }
+
+    /** The refusals changed, their peer was heard, or the link ends. */
+    fun refusalsOver(
+        watch: Watch,
+        passes: PassCounter,
+    ) {
+        val over = run
+        if (over !is Refusals.Of) return
+        run = Refusals.None
+        watch.tell(DatagramLayer, Level.Info, passes) { PeerRefused(over.peer, over.why, RefusalRun.Ended(over.count), at) }
+    }
+
+    /** [via] had no buffer for a datagram to a group. */
+    fun groupDropped(
+        watch: Watch,
+        passes: PassCounter,
+        via: Via,
+    ) {
+        for (i in 0 until runs) {
+            if (full[i] != via) continue
+            dropped[i]++
+            return
+        }
+        if (runs == dropped.size) {
+            full = Array(runs * 2) { if (it < runs) full[it] else Via.Unknown }
+            dropped = dropped.copyOf(runs * 2)
+        }
+        full[runs] = via
+        dropped[runs++] = 1L
+        watch.tell(DatagramLayer, Level.Info, passes) { GroupDatagramsDropped(via, GroupDrops.Began, at) }
+    }
+
+    /** [via] took a datagram: a run of drops there is over. */
+    fun took(
+        watch: Watch,
+        passes: PassCounter,
+        via: Via,
+    ) {
+        for (i in 0 until runs) if (full[i] == via) return runOver(watch, passes, i)
+    }
+
+    /** The link ends, and with it every run. */
+    fun linkEnds(
+        watch: Watch,
+        passes: PassCounter,
+    ) {
+        while (runs > 0) runOver(watch, passes, 0)
+    }
+
+    private fun runOver(
+        watch: Watch,
+        passes: PassCounter,
+        place: Int,
+    ) {
+        val via = full[place]
+        val count = dropped[place]
+        runs--
+        full[place] = full[runs]
+        dropped[place] = dropped[runs]
+        watch.tell(DatagramLayer, Level.Info, passes) { GroupDatagramsDropped(via, GroupDrops.Ended(count), at) }
     }
 
     /** Looks at what the link says of itself once per turn and tells what changed since the last look. */
@@ -132,5 +239,6 @@ internal class HostedWatch(
 
     private companion object {
         const val UNSET = Long.MIN_VALUE
+        const val FEW = 2
     }
 }

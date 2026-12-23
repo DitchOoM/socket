@@ -172,7 +172,7 @@ internal object NoSendLink : ByteLink {
     ) = Unit
 
     override suspend fun write(
-        segments: List<com.ditchoom.buffer.ReadBuffer>,
+        portion: Portion,
         to: LinkWrites,
     ) = Unit
 

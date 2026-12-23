@@ -5,7 +5,6 @@ package com.ditchoom.io
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.KiB
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.End
@@ -148,7 +147,7 @@ class OfflinePumpTests {
         ): Unit = awaitCancellation()
 
         override suspend fun write(
-            segments: List<ReadBuffer>,
+            portion: Portion,
             to: LinkWrites,
         ) = to.written()
 

@@ -17,7 +17,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
@@ -40,7 +42,9 @@ private class VirtualMonotonic(
         time: Nanos,
         on: CoroutineContext,
         wake: LaneWake,
-    ): OneShot = droppableShot(time, on, wake)
+    ): OneShot =
+        // The sleep is the scheduler's only on a dispatcher that it steps: a wake asked for on a real one would wait in real time.
+        droppableShot(time, if (on[ContinuationInterceptor] is TestDispatcher) on else on + StandardTestDispatcher(scheduler), wake)
 }
 
 /** The wall clock at the epoch plus the test's virtual time. */

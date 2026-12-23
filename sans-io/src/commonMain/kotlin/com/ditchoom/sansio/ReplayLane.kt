@@ -5,7 +5,6 @@ package com.ditchoom.sansio
 
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
@@ -325,7 +324,7 @@ internal class Keeping(
             on.recorder.refuse(on.clock.now())
             return value
         }
-        val chunk = on.memory.allocate(Int.SIZE_BYTES.bytes)
+        val chunk = on.memory.room(Int.SIZE_BYTES)
         chunk.writeInt(value)
         chunk.resetForRead()
         on.keep(RandomUsed(at, byteSegmentsOfChunk(chunk), Int.SIZE_BYTES))
@@ -343,7 +342,7 @@ internal class Keeping(
             live.fill(buffer)
             return
         }
-        val chunk = on.memory.allocate(size.bytes)
+        val chunk = on.memory.room(size)
         live.fill(chunk)
         chunk.resetForRead()
         buffer.write(chunk, 0, size)

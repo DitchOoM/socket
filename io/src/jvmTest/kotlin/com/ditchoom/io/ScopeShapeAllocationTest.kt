@@ -27,11 +27,7 @@ class ScopeShapeAllocationTest {
     private inline fun leastBytes(round: () -> Unit): List<Long> {
         repeat(WARM_UP) { round() }
         val id = Thread.currentThread().id
-        return List(ROUNDS) {
-            val before = AllocationWindows.allocatedBytes(id)
-            round()
-            AllocationWindows.allocatedBytes(id) - before
-        }
+        return AllocationWindows.roundsOn(longArrayOf(id), ROUNDS) { round() }.all(0)
     }
 
     /** Bytes that are always there: the one buffer, rewound each time. */

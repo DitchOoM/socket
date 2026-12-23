@@ -233,6 +233,44 @@ class ReadinessSeatTests {
         }
     }
 
+    /**
+     * The channel closes in the very pass that hears of it, so its port is held until the select after that pass. The port is asked for
+     * on the loop, where only that select can have freed it: a word given in the same pass finds it taken.
+     */
+    @Test
+    fun aClosedChannelsPortIsFreeWhenTheLoopSaysSo() =
+        onASeat { seat, channel, _, loop ->
+            val at = channel.localAddress
+            val waiting = async(start = CoroutineStart.UNDISPATCHED) { seat.awaitIncoming() }
+            val rebound = CompletableFuture<Unit>()
+            val submitted = CompletableFuture<Unit>()
+            val held = CompletableFuture<Boolean>()
+            // Holds the loop, after the wait's own task, until the two below are queued: one pass takes both.
+            loop.submit(
+                onTheLoop {
+                    held.complete(channel.isRegistered)
+                    submitted.get(5, TimeUnit.SECONDS)
+                },
+            )
+            assertTrue(held.get(5, TimeUnit.SECONDS), "the loop's selector watches the channel")
+            loop.submit(onTheLoop { channel.close() })
+            seat.channelClosed {
+                val bound = runCatching { NioChannel.open().use { it.bind(at) } }
+                bound.fold({ rebound.complete(Unit) }, { rebound.completeExceptionally(it) })
+            }
+            submitted.complete(Unit)
+            rebound.get(5, TimeUnit.SECONDS)
+            seat.close()
+            assertSame(Readiness.Closed, waiting.await())
+        }
+
+    private fun onTheLoop(work: () -> Unit) =
+        object : LoopTask() {
+            override fun run(loop: ChannelLoop) = work()
+
+            override fun gone(end: LoopStopped) = error("the loop stopped: ${end.cause}")
+        }
+
     private fun onASeat(block: suspend kotlinx.coroutines.CoroutineScope.(ReadinessSeat, NioChannel, NioChannel, ChannelLoop) -> Unit) {
         val loop = ChannelLoop("seat-test").also { it.start() }
         val channel = NioChannel.open().bind(InetSocketAddress("127.0.0.1", 0)).also { it.configureBlocking(false) }

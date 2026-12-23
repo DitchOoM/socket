@@ -15,12 +15,14 @@ import kotlinx.cinterop.pointed
  * prepared in it until the ring's cycle reuses it, and an operation is matched to its slot by its `user_data`, which is unique, so
  * a slot that was reused is told as such and never read as another operation's. Nothing is stored on the normal path.
  */
-internal fun IoUringManager.describeHolding(
+internal fun IoUringEngine.describeHolding(
     ring: CPointer<io_uring>,
-    pendingOps: HashMap<Long, PendingOperation>,
+    pendingOps: RingOperations,
+    waitingForAPlace: Int,
 ): String =
     buildString {
         append("  holds: ${pendingOps.size} operation(s) on the ring")
+        if (waitingForAPlace > 0) append(", $waitingForAPlace waiting for a place on it")
         if (pendingOps.isEmpty()) return@buildString
         val slots = HashMap<Long, Int>()
         val sq = ring.pointed.sq
@@ -28,11 +30,14 @@ internal fun IoUringManager.describeHolding(
         if (entries != null) {
             for (index in 0 until sq.ring_entries.toInt()) {
                 val userData = entries[index].user_data.toLong()
-                if (pendingOps.containsKey(userData)) slots[userData] = index
+                if (userData in pendingOps) slots[userData] = index
             }
         }
         val issued = submissionsIssued
-        for (op in pendingOps.values.sortedBy { it.userData }) {
+        val oldestFirst = ArrayList<SubmissionRequest>(pendingOps.size)
+        pendingOps.forEach { oldestFirst += it }
+        oldestFirst.sortBy { it.userData }
+        for (op in oldestFirst) {
             append("\n    user_data=${op.userData} ")
             val slotIndex = slots[op.userData]
             if (entries == null || slotIndex == null) {

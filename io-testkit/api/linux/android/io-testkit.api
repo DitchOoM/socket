@@ -19,6 +19,18 @@ public abstract interface class com/ditchoom/io/testkit/ByteLinkRig {
 	public abstract fun peerReceived (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/io/testkit/CancelAtEveryStepKt {
+	public static final fun cancelledAtEveryStep (Lkotlinx/coroutines/test/TestScope;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/testkit/DirectorySyncSupport : java/lang/Enum {
+	public static final field Refused Lcom/ditchoom/io/testkit/DirectorySyncSupport;
+	public static final field Supported Lcom/ditchoom/io/testkit/DirectorySyncSupport;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/testkit/DirectorySyncSupport;
+	public static fun values ()[Lcom/ditchoom/io/testkit/DirectorySyncSupport;
+}
+
 public final class com/ditchoom/io/testkit/FakeFileSystem : com/ditchoom/file/FileEngine {
 	public fun <init> ()V
 	public fun <init> (Lkotlin/jvm/functions/Function0;)V
@@ -32,6 +44,7 @@ public final class com/ditchoom/io/testkit/FakeFileSystem : com/ditchoom/file/Fi
 	public final fun files ()Ljava/util/List;
 	public final fun getCapacity ()Lcom/ditchoom/io/Extent;
 	public final fun getDescriptorLimit ()I
+	public final fun getKeeps ()Lcom/ditchoom/file/Durability;
 	public final fun getOpenHandles ()I
 	public final fun getReadOnly ()Z
 	public final fun getShortReads ()I
@@ -39,6 +52,7 @@ public final class com/ditchoom/io/testkit/FakeFileSystem : com/ditchoom/file/Fi
 	public final fun getSyncs ()Ljava/util/List;
 	public final fun getSystem ()Lcom/ditchoom/file/FileSystem;
 	public fun listEach-OE-M3js (Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun lock-LgQ-22I (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun metadata-LgQ-22I (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun move-GPEkSv0 (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun openAppend-OE-M3js (Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -49,9 +63,11 @@ public final class com/ditchoom/io/testkit/FakeFileSystem : com/ditchoom/file/Fi
 	public final fun put (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun setCapacity (Lcom/ditchoom/io/Extent;)V
 	public final fun setDescriptorLimit (I)V
+	public final fun setKeeps (Lcom/ditchoom/file/Durability;)V
 	public final fun setReadOnly (Z)V
 	public final fun setShortReads (I)V
 	public final fun setSlow-LRDsOJo (J)V
+	public fun syncDirectory-OE-M3js (Ljava/lang/String;Lcom/ditchoom/file/Durability;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun text (Ljava/lang/String;)Ljava/lang/String;
 }
 
@@ -64,9 +80,11 @@ public final class com/ditchoom/io/testkit/FakeSync {
 
 public final class com/ditchoom/io/testkit/FileCall : java/lang/Enum {
 	public static final field Append Lcom/ditchoom/io/testkit/FileCall;
+	public static final field Close Lcom/ditchoom/io/testkit/FileCall;
 	public static final field CreateDirectories Lcom/ditchoom/io/testkit/FileCall;
 	public static final field Delete Lcom/ditchoom/io/testkit/FileCall;
 	public static final field List Lcom/ditchoom/io/testkit/FileCall;
+	public static final field Lock Lcom/ditchoom/io/testkit/FileCall;
 	public static final field Metadata Lcom/ditchoom/io/testkit/FileCall;
 	public static final field Move Lcom/ditchoom/io/testkit/FileCall;
 	public static final field OpenAppend Lcom/ditchoom/io/testkit/FileCall;
@@ -75,6 +93,7 @@ public final class com/ditchoom/io/testkit/FileCall : java/lang/Enum {
 	public static final field Read Lcom/ditchoom/io/testkit/FileCall;
 	public static final field Size Lcom/ditchoom/io/testkit/FileCall;
 	public static final field Sync Lcom/ditchoom/io/testkit/FileCall;
+	public static final field SyncDirectory Lcom/ditchoom/io/testkit/FileCall;
 	public static final field Truncate Lcom/ditchoom/io/testkit/FileCall;
 	public static final field Write Lcom/ditchoom/io/testkit/FileCall;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
@@ -86,26 +105,44 @@ public abstract class com/ditchoom/io/testkit/FileContract {
 	public fun <init> ()V
 	public final fun aBlockFormClosesTheHandleWhenTheBlockThrows ()V
 	public final fun aDirectoryIsNotOpenedAsAFileNorAFileAsADirectory ()V
+	public final fun aDirectoryIsSyncedAtEveryDurabilityAndNothingElseIs ()V
+	public final fun aFileCutAtAnyByteOfARecordIsAppendedToFromTheCut ()V
+	public final fun aFileWithTheLongestNameThereIsCanBeReplaced ()V
+	public final fun aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded ()V
+	public final fun aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole ()V
+	public final fun aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy ()V
+	public final fun aLockOfWhatIsNotThereIsNotFoundAndMakesNothing ()V
+	public final fun aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable ()V
+	public final fun aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay ()V
 	public final fun aReadAtTheEndIsTheEndAndOneInsideIsTheBytes ()V
 	public final fun aScopeKeptPastItsBlockAnswersClosed ()V
+	public final fun aSyncReachesAtLeastTheDurabilityAskedFor ()V
 	public final fun aWriteBeyondTheEndZeroFillsTheGap ()V
+	public final fun appendsFromManyCoroutinesEachLandWholeWhereTheySay ()V
 	public final fun appendsLandAtTheEndInOrderAndSayWhere ()V
 	public final fun copyMovesAFileThroughByteVerbsAndStopsAtTheLimit ()V
 	public final fun createDirectoriesMakesEveryMissingOneAndRepeatsHarmlessly ()V
 	public final fun deleteRemovesAndSaysWhatItCannot ()V
+	public final fun everyKindOfBufferIsAPartOfOneGather ()V
+	public final fun everyKindOfBufferIsReadIntoAndAPoolHasThemAllBack ()V
+	public final fun everyKindOfBufferIsWrittenAndAppended ()V
+	protected fun getDirectorySync ()Lcom/ditchoom/io/testkit/DirectorySyncSupport;
 	public final fun listEachNamesEveryEntryOnceWithItsKind ()V
 	public final fun moveRenamesAndReplacesATargetFile ()V
+	public final fun ofTwoReplacesAtOnceTheLastToFinishStaysAndBothAreWhole ()V
 	public final fun openingWhatIsNotThereOrIsThereAlreadyAnswersTyped ()V
 	public final fun positionedWritesOverwriteInPlace ()V
 	public final fun replaceMakesAFileThatWasNotThere ()V
 	public final fun replaceMakesTheNewFileWholeOrLeavesTheOldOne ()V
 	protected abstract fun rig (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun syncAnswersOkAtEveryDurability ()V
 	public final fun theLentReadSeesTheBytesInPlaceAndTheEndIsPeerFinished ()V
 	public final fun theReaderStreamsAFileThroughEveryByteInVerb ()V
 	public final fun theWriterAndTheAppenderTakeSendsInOrder ()V
 	public final fun truncateCutsAndExtendsWithZeros ()V
+	public final fun twoAppendersOfOneFileEachSayWhereTheirOwnBytesLanded ()V
+	public final fun whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes ()V
 	public final fun whatIsWrittenIsReadBack ()V
+	public final fun whatTheBlockOfAListingThrowsReachesItsCaller ()V
 }
 
 public final class com/ditchoom/io/testkit/FileRig {
@@ -148,7 +185,7 @@ public final class com/ditchoom/io/testkit/MemoryByteLink : com/ditchoom/io/Byte
 	public final fun received ()Ljava/lang/String;
 	public final fun releaseWrites ()V
 	public fun stop (Lcom/ditchoom/outcome/EndCode;)V
-	public fun write (Ljava/util/List;Lcom/ditchoom/io/LinkWrites;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun write (Lcom/ditchoom/io/Portion;Lcom/ditchoom/io/LinkWrites;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/testkit/MemoryByteOut : com/ditchoom/io/ByteOut {
@@ -222,6 +259,13 @@ public final class com/ditchoom/io/testkit/MemoryStreamHost : com/ditchoom/io/Bi
 
 public final class com/ditchoom/io/testkit/MemoryStreamsKt {
 	public static final fun memoryStreamPair ()Lkotlin/Pair;
+}
+
+public abstract interface class com/ditchoom/io/testkit/OpenCase {
+	public abstract fun close (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun endedTwice ()Ljava/util/List;
+	public abstract fun leftOpen ()Ljava/util/List;
+	public abstract fun open (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract class com/ditchoom/io/testkit/PeerDrivenByteLinkContract : com/ditchoom/io/testkit/ByteLinkContract {
@@ -313,6 +357,15 @@ public abstract class com/ditchoom/io/testkit/contract/BidiStreamsContract {
 	public final fun theAcceptLoopEndsWithTheConnectionsEnd ()V
 }
 
+public abstract class com/ditchoom/io/testkit/contract/BufferKindsContract {
+	public fun <init> (Lkotlin/jvm/functions/Function1;)V
+	public final fun everyPayloadOnAPoolOfHeapMemory ()V
+	public final fun everyPayloadOnAPoolOfNativeMemory ()V
+	public final fun everyPayloadOnHeapMemory ()V
+	public final fun everyPayloadOnNativeMemory ()V
+	public final fun thousandsOfWritesThatWaitedForThePeerAllArriveInOrder ()V
+}
+
 public abstract interface class com/ditchoom/io/testkit/contract/ContractFactory {
 	public abstract fun create (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun dispose (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -345,8 +398,10 @@ public abstract interface class com/ditchoom/io/testkit/contract/DatagramNegotia
 
 public abstract class com/ditchoom/io/testkit/contract/DatagramsContract {
 	public fun <init> ()V
+	public final fun aCloseWhoseReceiverIsHeldBackDoesNotSayThatThePortIsFree ()V
 	public final fun aFullQueueAnswersFullAndNeverWaits ()V
 	public final fun aPayloadPastTheLimitIsTooBig ()V
+	public final fun aPortCanBeBoundAgainOnceTheSuspendingCloseReturned ()V
 	public final fun aReceivedDatagramIsLentToItsBlockOnly ()V
 	public final fun aSendBorrowsTheBufferAndLeavesItsPosition ()V
 	public final fun aSendNeverSuspendsAndAlwaysAnswers ()V
@@ -360,6 +415,7 @@ public abstract interface class com/ditchoom/io/testkit/contract/DatagramsRig {
 	public abstract fun close ()V
 	public abstract fun getFullQueue ()Lcom/ditchoom/io/testkit/contract/FullQueue;
 	public abstract fun getReceiver ()Lcom/ditchoom/io/datagram/Datagrams;
+	public abstract fun getReceiverPort ()Lcom/ditchoom/io/testkit/contract/ReceiverPort;
 	public abstract fun getSender ()Lcom/ditchoom/io/datagram/Datagrams;
 	public abstract fun getSenderAsSeenByReceiver ()Lcom/ditchoom/address/SocketAddress;
 	public abstract fun send (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
@@ -481,6 +537,29 @@ public abstract class com/ditchoom/io/testkit/contract/MessageStreamContract {
 	public final fun theSendingDirectionSaysItIsOverOnceHoweverItEnds ()V
 }
 
+public abstract interface class com/ditchoom/io/testkit/contract/ReceiverPort {
+}
+
+public abstract interface class com/ditchoom/io/testkit/contract/ReceiverPort$Bound : com/ditchoom/io/testkit/contract/ReceiverPort {
+	public abstract fun bindAgain (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun endReceiver-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/testkit/contract/ReceiverPort$Ended : java/lang/Enum {
+	public static final field Clean Lcom/ditchoom/io/testkit/contract/ReceiverPort$Ended;
+	public static final field StillHeld Lcom/ditchoom/io/testkit/contract/ReceiverPort$Ended;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/testkit/contract/ReceiverPort$Ended;
+	public static fun values ()[Lcom/ditchoom/io/testkit/contract/ReceiverPort$Ended;
+}
+
+public final class com/ditchoom/io/testkit/contract/ReceiverPort$NoneOfItsOwn : com/ditchoom/io/testkit/contract/ReceiverPort {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/contract/ReceiverPort$NoneOfItsOwn;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/io/testkit/contract/ResettablePair {
 	public fun <init> (Lcom/ditchoom/io/BidiStream;Lcom/ditchoom/io/BidiStream;Lkotlin/jvm/functions/Function1;)V
 	public final fun getCode ()Lkotlin/jvm/functions/Function1;
@@ -563,7 +642,7 @@ public final class com/ditchoom/io/testkit/datagram/ImpairedLink : com/ditchoom/
 	public fun forget (Lcom/ditchoom/io/datagram/PeerKey;)V
 	public fun getCapability ()Lcom/ditchoom/io/datagram/LinkCapability;
 	public final fun getImpairment ()Lcom/ditchoom/io/testkit/datagram/Impairment;
-	public fun getInfo ()Lcom/ditchoom/io/datagram/LinkInfo;
+	public fun getInfo ()Lcom/ditchoom/sansio/LinkInfo;
 	public final fun getInner ()Lcom/ditchoom/io/testkit/datagram/VirtualDatagramLink;
 	public fun getPathEpoch-kroWggw ()I
 	public fun getRoomWake ()Lcom/ditchoom/io/datagram/RoomWake;
@@ -600,10 +679,12 @@ public final class com/ditchoom/io/testkit/datagram/VirtualDatagramLink : com/di
 	public fun close ()Lcom/ditchoom/io/datagram/LinkClosed;
 	public fun forget (Lcom/ditchoom/io/datagram/PeerKey;)V
 	public fun getCapability ()Lcom/ditchoom/io/datagram/LinkCapability;
-	public fun getInfo ()Lcom/ditchoom/io/datagram/LinkInfo;
+	public fun getInfo ()Lcom/ditchoom/sansio/LinkInfo;
 	public final fun getLocal ()Lcom/ditchoom/io/datagram/PeerKey;
 	public final fun getMtu ()I
 	public fun getPathEpoch-kroWggw ()I
+	public final fun getReadCount ()I
+	public final fun getReads ()Lcom/ditchoom/io/testkit/datagram/VirtualDatagramLink$Reads;
 	public fun getRoomWake ()Lcom/ditchoom/io/datagram/RoomWake;
 	public fun getSendWait ()Lcom/ditchoom/io/datagram/SendWait;
 	public final fun getTruncatedCount ()I
@@ -615,6 +696,25 @@ public final class com/ditchoom/io/testkit/datagram/VirtualDatagramLink : com/di
 	public final fun refusePeer (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramRefusal$PeerRefusal;)V
 	public static synthetic fun refusePeer$default (Lcom/ditchoom/io/testkit/datagram/VirtualDatagramLink;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramRefusal$PeerRefusal;ILjava/lang/Object;)V
 	public fun send (Lcom/ditchoom/io/datagram/SendRecords;)Lcom/ditchoom/io/datagram/SendResult;
+	public final fun setReads (Lcom/ditchoom/io/testkit/datagram/VirtualDatagramLink$Reads;)V
+}
+
+public abstract interface class com/ditchoom/io/testkit/datagram/VirtualDatagramLink$Reads {
+}
+
+public final class com/ditchoom/io/testkit/datagram/VirtualDatagramLink$Reads$Deliver : com/ditchoom/io/testkit/datagram/VirtualDatagramLink$Reads {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/datagram/VirtualDatagramLink$Reads$Deliver;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/datagram/VirtualDatagramLink$Reads$Fail : com/ditchoom/io/testkit/datagram/VirtualDatagramLink$Reads {
+	public fun <init> (Lcom/ditchoom/io/datagram/DatagramRefusal$LinkRefusal$Broken;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Lcom/ditchoom/io/datagram/DatagramRefusal$LinkRefusal$Broken;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/io/testkit/datagram/VirtualDatagramNet {
@@ -1471,6 +1571,86 @@ public final class com/ditchoom/io/testkit/echo/StreamReply$PeerReset : com/ditc
 public final class com/ditchoom/io/testkit/echo/StreamReply$StillOwed : com/ditchoom/io/testkit/echo/StreamReply {
 	public static final field INSTANCE Lcom/ditchoom/io/testkit/echo/StreamReply$StillOwed;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/io/testkit/edge/Evidence {
+}
+
+public final class com/ditchoom/io/testkit/edge/Evidence$Probed : com/ditchoom/io/testkit/edge/Evidence {
+	public fun <init> (Lcom/ditchoom/io/testkit/edge/SystemVersion;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOn ()Lcom/ditchoom/io/testkit/edge/SystemVersion;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/edge/Evidence$Reported : com/ditchoom/io/testkit/edge/Evidence {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSource ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/edge/Finding {
+	public fun <init> (Ljava/lang/Object;Lcom/ditchoom/io/testkit/edge/Evidence;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDoes ()Ljava/lang/Object;
+	public final fun getEvidence ()Lcom/ditchoom/io/testkit/edge/Evidence;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/edge/HostSystem : java/lang/Enum {
+	public static final field Linux Lcom/ditchoom/io/testkit/edge/HostSystem;
+	public static final field MacOs Lcom/ditchoom/io/testkit/edge/HostSystem;
+	public static final field Windows Lcom/ditchoom/io/testkit/edge/HostSystem;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/testkit/edge/HostSystem;
+	public static fun values ()[Lcom/ditchoom/io/testkit/edge/HostSystem;
+}
+
+public abstract class com/ditchoom/io/testkit/edge/KindOfMemory {
+	public abstract fun assertHome (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getFactory ()Lcom/ditchoom/buffer/BufferFactory;
+}
+
+public abstract interface class com/ditchoom/io/testkit/edge/KnownEdge {
+	public abstract fun on (Ljava/lang/Enum;)Lcom/ditchoom/io/testkit/edge/Finding;
+}
+
+public final class com/ditchoom/io/testkit/edge/MemoryKind : java/lang/Enum {
+	public static final field Heap Lcom/ditchoom/io/testkit/edge/MemoryKind;
+	public static final field Native Lcom/ditchoom/io/testkit/edge/MemoryKind;
+	public static final field PooledHeap Lcom/ditchoom/io/testkit/edge/MemoryKind;
+	public static final field PooledNative Lcom/ditchoom/io/testkit/edge/MemoryKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun memory ()Lcom/ditchoom/io/testkit/edge/KindOfMemory;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/testkit/edge/MemoryKind;
+	public static fun values ()[Lcom/ditchoom/io/testkit/edge/MemoryKind;
+}
+
+public final class com/ditchoom/io/testkit/edge/PayloadKind : java/lang/Enum {
+	public static final field Heap Lcom/ditchoom/io/testkit/edge/PayloadKind;
+	public static final field Native Lcom/ditchoom/io/testkit/edge/PayloadKind;
+	public static final field Opaque Lcom/ditchoom/io/testkit/edge/PayloadKind;
+	public static final field Pooled Lcom/ditchoom/io/testkit/edge/PayloadKind;
+	public static final field Slice Lcom/ditchoom/io/testkit/edge/PayloadKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun lend ([BLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/testkit/edge/PayloadKind;
+	public static fun values ()[Lcom/ditchoom/io/testkit/edge/PayloadKind;
+}
+
+public final class com/ditchoom/io/testkit/edge/SystemVersion : java/lang/Comparable {
+	public fun <init> (II)V
+	public fun compareTo (Lcom/ditchoom/io/testkit/edge/SystemVersion;)I
+	public synthetic fun compareTo (Ljava/lang/Object;)I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMajor ()I
+	public final fun getMinor ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

@@ -3,7 +3,9 @@ package com.ditchoom.sansio
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.FrameKind
+import com.ditchoom.outcome.InternalOutcomeApi
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.PeerReason
@@ -19,6 +21,7 @@ import com.ditchoom.outcome.WireCode
  * class, so it comes back as a stand-in of its branch of the tree that prints exactly what it printed: a replay compares
  * text, and a machine that branches on the branch (`is End.Violated`) branches the same.
  */
+@OptIn(InternalOutcomeApi::class)
 internal object FailureCodec {
     private const val PEER_FINISHED = 0
     private const val WE_FINISHED = 1
@@ -34,6 +37,13 @@ internal object FailureCodec {
     private const val REJECTED = 11
     private const val VIOLATED = 12
 
+    // Since v7.
+    private const val LOST_FOR_GOOD = 13
+    private const val UNAVAILABLE_NOT_AS_IS = 14
+
+    /** The newest kind of failure a file of format [version] can hold. */
+    private fun newestIn(version: Int): Int = if (version < 7) VIOLATED else UNAVAILABLE_NOT_AS_IS
+
     fun tagOf(failure: Failure): Int =
         when (failure) {
             End.PeerFinished -> PEER_FINISHED
@@ -42,12 +52,12 @@ internal object FailureCodec {
             is End.PeerReset -> PEER_RESET
             is End.WeClosed -> WE_CLOSED
             is End.WeReset -> WE_RESET
-            is End.Lost -> LOST
+            is End.Lost -> if (failure.retry === FailureFacts.Retry.NotAsIs) LOST_FOR_GOOD else LOST
             is End.Truncated -> TRUNCATED
             is End.Overrun -> OVERRUN
             is End.Threw -> THREW
             is End.Violated -> VIOLATED
-            is Unavailable -> UNAVAILABLE
+            is Unavailable -> if (failure.redialAdvice === FailureFacts.Retry.NotAsIs) UNAVAILABLE_NOT_AS_IS else UNAVAILABLE
             is Rejected -> REJECTED
         }
 
@@ -76,7 +86,7 @@ internal object FailureCodec {
             is End.PeerClosed -> End.PeerClosed(failure.code, PeerReason.of(text))
             is End.Threw -> End.Threw(RecordedCause(text))
             is End.Violated -> RecordedViolation(text, failure.code, failure.spec, failure.path, failure.at)
-            is Unavailable -> RecordedUnavailable(text)
+            is Unavailable -> RecordedUnavailable(text, failure.redialAdvice)
             is Rejected -> RecordedRejected(text)
             else -> failure
         }
@@ -123,8 +133,21 @@ internal object FailureCodec {
         }
     }
 
-    fun read(c: Cursor): Failure =
-        when (val tag = c.byte()) {
+    /** The failure at [c] in a file of format [version]. */
+    fun read(
+        c: Cursor,
+        version: Int,
+    ): Failure {
+        val tag = c.byte()
+        if (tag > newestIn(version)) throw Damage("a failure of kind $tag, which the file's version does not have")
+        return readKind(c, tag)
+    }
+
+    private fun readKind(
+        c: Cursor,
+        tag: Int,
+    ): Failure =
+        when (tag) {
             PEER_FINISHED -> End.PeerFinished
             WE_FINISHED -> End.WeFinished
             PEER_CLOSED -> End.PeerClosed(c.endCode(), PeerReason.of(c.text()))
@@ -132,10 +155,12 @@ internal object FailureCodec {
             WE_CLOSED -> End.WeClosed(c.endCode())
             WE_RESET -> End.WeReset(c.endCode())
             LOST -> End.Lost(LossKind(c.int()))
+            LOST_FOR_GOOD -> End.Lost.refusedForGood(LossKind(c.int()))
             TRUNCATED -> End.Truncated(FrameKind(c.int()), c.varint(), c.varint())
             OVERRUN -> End.Overrun(Limit(c.int()), c.varint())
             THREW -> End.Threw(RecordedCause(c.text()))
-            UNAVAILABLE -> RecordedUnavailable(c.text())
+            UNAVAILABLE -> RecordedUnavailable(c.text(), FailureFacts.Retry.Transient)
+            UNAVAILABLE_NOT_AS_IS -> RecordedUnavailable(c.text(), FailureFacts.Retry.NotAsIs)
             REJECTED -> RecordedRejected(c.text())
             VIOLATED -> RecordedViolation(c.text(), RawCode(c.wire()), SpecRef(c.text()), c.text(), FrameKind(c.int()))
             else -> throw Damage("a failure of kind $tag")
@@ -149,8 +174,10 @@ internal class RecordedCause(
     override fun toString(): String = text
 }
 
+/** What was printed of an [Unavailable], and what it said of dialing again ([redialAdvice]): a replay dials when the live session did. */
 internal class RecordedUnavailable(
     private val text: String,
+    val advice: FailureFacts.Retry,
 ) : Unavailable {
     override fun toString(): String = text
 }

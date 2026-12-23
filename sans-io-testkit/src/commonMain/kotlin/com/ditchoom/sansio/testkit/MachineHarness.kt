@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, com.ditchoom.sansio.InternalSansIoApi::class)
 
 package com.ditchoom.sansio.testkit
 
@@ -18,8 +18,10 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.CreditedRun
+import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.LaneWake
+import com.ditchoom.sansio.LinkMoves
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Next
@@ -164,6 +166,11 @@ public class MachineHarness(
     public val hasRefused: Boolean get() = refusedBy != NOT_REFUSED
 
     private var refusedBy = NOT_REFUSED
+
+    /** The session under the harness when there is one is told what the link moved, as a pump tells it. */
+    private fun moves(): LinkMoves = if (machine is Driven) machine.moves else LinkMoves.Unwatched
+
+    private var wroteEver = 0L
 
     private val inlet =
         object : Inlet {
@@ -522,6 +529,11 @@ public class MachineHarness(
         if (at < outLen || at > outLen + room) violation(ContractRule.WrotePastRoom, "wrote to $at with room [$outLen, ${outLen + room})")
         roomNow -= at - outLen
         flushWrote = at > outLen
+        // This link takes what the machine writes at once: what it cannot take is room it never gave.
+        if (flushWrote) {
+            wroteEver += at - outLen
+            moves().left(wroteEver, wroteEver)
+        }
         outLen = at
         outBuf.setLimit(outBuf.capacity)
         lastNext = next
@@ -566,6 +578,7 @@ public class MachineHarness(
         inBuf.write(bytes)
         tail += n
         freshBytes += n
+        if (n > 0) moves().arrived()
         val nowHeld = ((tail - head) + keptBytes).toInt()
         if (nowHeld > heldHighWater) heldHighWater = nowHeld
     }

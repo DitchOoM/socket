@@ -107,6 +107,8 @@ internal fun <S, R> CoroutineScope.acceptingEach(
     handle: suspend (Arrival<S>) -> R,
 ): Accepting<R> {
     val results = Channel<R>(Channel.UNLIMITED)
+
+    @Suppress("LAUNCH_WITHOUT_END") // Who receives from it runs in this scope and ends with it.
     val ended = async { accept { results.send(handle(it)) }.also { results.close() } }
     return Accepting(results, ended)
 }

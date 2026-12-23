@@ -303,7 +303,7 @@ internal class Cloner(
         f: UploadSent,
         at: Where.Session = place(f.at),
     ): Pair<UploadSent, PlatformBuffer> {
-        val buffer = memory.allocate(f.size.bytes)
+        val buffer = memory.room(f.size)
         f.writeTo(buffer)
         buffer.resetForRead()
         val copy = UploadSent(at, seq(f.at, f.seq), byteSegmentsOfChunk(buffer), f.size)
@@ -316,7 +316,7 @@ internal class Cloner(
         f: RandomUsed,
         at: Where.Session = place(f.at),
     ): Pair<RandomUsed, PlatformBuffer> {
-        val buffer = memory.allocate(f.size.bytes)
+        val buffer = memory.room(f.size)
         f.writeTo(buffer)
         buffer.resetForRead()
         val copy = RandomUsed(at, byteSegmentsOfChunk(buffer), f.size)
@@ -330,7 +330,7 @@ internal class Cloner(
         at: Where.Session = place(f.at),
     ): Pair<BytesSent, List<PlatformBuffer>> {
         if (f.size == 0) return BytesSent(at, f.link, byteSegmentsOf(0L), 0).also { made += it } to emptyList()
-        val buffer = memory.allocate(f.size.bytes)
+        val buffer = memory.room(f.size)
         f.writeTo(buffer)
         buffer.resetForRead()
         val copy = BytesSent(at, f.link, byteSegmentsOfChunk(buffer), f.size)
@@ -347,7 +347,7 @@ internal class Cloner(
         ) {
             return Arrived(place(f.at), f.link, time(f.now), f.mark, f.kept, byteSegmentsOf(0L), 0).also { made += it } to emptyList()
         }
-        val buffer = memory.allocate(f.size.bytes)
+        val buffer = memory.room(f.size)
         f.writeTo(buffer)
         buffer.resetForRead()
         val copy = Arrived(place(f.at), f.link, time(f.now), f.mark, f.kept, byteSegmentsOfChunk(buffer), f.size)
@@ -377,7 +377,7 @@ internal class Cloner(
         val parts = ArrayList<ByteSegments>(call.partCount)
         try {
             for (i in 0 until call.partCount) {
-                val buffer = memory.allocate(maxOf(1, call.partSize(i)).bytes)
+                val buffer = memory.room(maxOf(1, call.partSize(i)))
                 call.writePartTo(i, buffer)
                 buffer.resetForRead()
                 buffers += buffer

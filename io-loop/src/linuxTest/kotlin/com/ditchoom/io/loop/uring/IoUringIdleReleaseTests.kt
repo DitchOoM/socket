@@ -63,7 +63,7 @@ class IoUringIdleReleaseTests {
                     // UNDISPATCHED: the poll is queued and the poller started before async returns.
                     val poll =
                         async(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
-                            IoUringManager.submitAndWait(10.seconds, TimeSource.Monotonic) { sqe, _ ->
+                            IoUringManager.submitAndWait(expiryAfter(10.seconds, TimeSource.Monotonic)) { sqe, _ ->
                                 io_uring_prep_poll_add(sqe, readFd, POLLIN.toUInt())
                             }
                         }
@@ -91,6 +91,17 @@ class IoUringIdleReleaseTests {
             }
         }
 
+    /** The life a loop is about to hand on: it granted the release, and [send] is what came after its last look at its queue. */
+    private fun handedOnAfter(send: (IoUringEngine, PollerState.Running) -> Unit): IoUringEngine {
+        val engine = IoUringEngine(RealRingKernel, IoUringManager.engine.queueInit)
+        val life = PollerState.Running()
+        engine.state.value = life
+        send(engine, life)
+        assertIs<LoopExit.Idle>(engine.handOnIdle(life, ReleaseWish.None))
+        assertNotSame<PollerState>(life, engine.pollerState)
+        return engine
+    }
+
     /**
      * A caller that read a life just before it granted an idle release sends its operation after the
      * loop's last drain: it never reached a ring, so it must run on the next life, not fail with
@@ -99,77 +110,67 @@ class IoUringIdleReleaseTests {
     @Test
     fun anOperationSentAsALifeGrantsAnIdleReleaseRunsOnTheNextLife() =
         runBlocking {
-            IoUringManager.cleanup()
-            assertEquals(0, IoUringManager.activeSockets, "a socket another test opened is still counted")
-            withTimeout(10.seconds) { IoUringManager.submitAndWait { sqe, _ -> io_uring_prep_nop(sqe) } }
-            val idle = assertIs<PollerState.Running>(IoUringManager.pollerState)
             val late = CompletableDeferred<RingCompletion>()
-            IoUringManager.idleReleaseGranted.value = { life ->
-                life.queue.trySend(
-                    SubmissionRequest(IoUringManager.nextUserData(), late, Expiry.Never, SubmissionKind.Awaited) { sqe, _ ->
-                        io_uring_prep_nop(sqe)
-                    },
-                )
-            }
+            val engine =
+                handedOnAfter { engine, life ->
+                    life.queue.trySend(
+                        SubmissionRequest(engine.nextUserData(), late, Expiry.Never, SubmissionKind.Awaited) { sqe, _ ->
+                            io_uring_prep_nop(sqe)
+                        },
+                    )
+                }
             try {
-                IoUringManager.releaseIfIdle(idle)
+                assertEquals(
+                    0,
+                    assertIs<RingCompletion.Kernel>(withTimeout(10.seconds) { late.await() }).result,
+                    "an operation sent into an idle-released life must run on the next life (-ECANCELED is ${-ECANCELED})",
+                )
             } finally {
-                IoUringManager.idleReleaseGranted.value = { }
+                engine.cleanup()
             }
-            assertEquals(
-                0,
-                assertIs<RingCompletion.Kernel>(withTimeout(10.seconds) { late.await() }).result,
-                "an operation sent into an idle-released life must run on the next life (-ECANCELED is ${-ECANCELED})",
-            )
-            assertNotSame<PollerState>(idle, IoUringManager.pollerState, "the operation must have started a new life")
-            IoUringManager.cleanup()
         }
 
     /**
      * A caller that sent its operation into a life as that life granted an idle release, and then gave
-     * up on it, cancels it by user_data. The operation runs on the next life, so the cancel must reach the
-     * ring after it: dropped because no life was running at that instant, or sent to the next life ahead
-     * of the operation it names, it finds nothing, and the operation — here a poll on a pipe nobody writes
-     * — holds the caller's buffers in the kernel after the caller has gone.
+     * up on it, cancels it by user_data. The operation runs on the next life, so the cancel must be taken
+     * after it: dropped because no life was running at that instant, or sent to the next life ahead
+     * of the operation it names, it finds nothing, and the operation (here a poll on a pipe nobody writes)
+     * holds the caller's buffers in the kernel after the caller has gone.
      */
     @Test
     fun aCancelSentWhileALifeGrantsAnIdleReleaseFollowsItsOperationToTheNextLife() =
-        cancelFollowsItsForwardedOperation(nextLifeStartedFirst = false)
+        cancelFollowsItsForwardedOperation { engine, userData, handOn ->
+            engine.cancelOperation(userData)
+            handOn()
+        }
 
-    /** As above, with another submitter starting the next life before the cancel is sent. */
+    /** As above, with the next life started before the cancel is sent. */
     @Test
     fun aCancelSentAfterTheNextLifeStartedStillFollowsItsForwardedOperation() =
-        cancelFollowsItsForwardedOperation(nextLifeStartedFirst = true)
+        cancelFollowsItsForwardedOperation { engine, userData, handOn ->
+            handOn()
+            engine.cancelOperation(userData)
+        }
 
-    private fun cancelFollowsItsForwardedOperation(nextLifeStartedFirst: Boolean) =
+    private fun cancelFollowsItsForwardedOperation(order: (IoUringEngine, Long, handOn: () -> Unit) -> Unit) =
         runBlocking {
-            IoUringManager.cleanup()
-            assertEquals(0, IoUringManager.activeSockets, "a socket another test opened is still counted")
             memScoped {
                 val fds = allocArray<IntVar>(2)
                 check(pipe(fds) == 0) { "pipe() failed" }
                 val readFd = fds[0]
                 val writeFd = fds[1]
+                val engine = IoUringEngine(RealRingKernel, IoUringManager.engine.queueInit)
                 try {
-                    withTimeout(10.seconds) { IoUringManager.submitAndWait { sqe, _ -> io_uring_prep_nop(sqe) } }
-                    val idle = assertIs<PollerState.Running>(IoUringManager.pollerState)
                     val parked = CompletableDeferred<RingCompletion>()
-                    val parkedUserData = IoUringManager.nextUserData()
-                    IoUringManager.idleReleaseGranted.value = { life ->
-                        life.queue.trySend(
-                            SubmissionRequest(parkedUserData, parked, Expiry.Never, SubmissionKind.Awaited) { sqe, _ ->
-                                io_uring_prep_poll_add(sqe, readFd, POLLIN.toUInt())
-                            },
-                        )
-                        // A submitter that reads the state now: it starts the next life if none is running.
-                        if (nextLifeStartedFirst) IoUringManager.registerOperation()
-                        IoUringManager.cancelOperation(parkedUserData)
-                    }
-                    try {
-                        IoUringManager.releaseIfIdle(idle)
-                    } finally {
-                        IoUringManager.idleReleaseGranted.value = { }
-                    }
+                    val userData = engine.nextUserData()
+                    val life = PollerState.Running()
+                    engine.state.value = life
+                    life.queue.trySend(
+                        SubmissionRequest(userData, parked, Expiry.Never, SubmissionKind.Awaited) { sqe, _ ->
+                            io_uring_prep_poll_add(sqe, readFd, POLLIN.toUInt())
+                        },
+                    )
+                    order(engine, userData) { assertIs<LoopExit.Idle>(engine.handOnIdle(life, ReleaseWish.None)) }
                     val result = assertIs<RingCompletion.Kernel>(withTimeout(10.seconds) { parked.await() }).result
                     assertEquals(
                         -ECANCELED,
@@ -185,7 +186,7 @@ class IoUringIdleReleaseTests {
                 } finally {
                     close(readFd)
                     close(writeFd)
-                    IoUringManager.cleanup()
+                    engine.cleanup()
                 }
             }
         }

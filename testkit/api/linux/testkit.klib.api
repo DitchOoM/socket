@@ -40,6 +40,53 @@ abstract interface com.ditchoom.testkit.app/AppRun : kotlinx.coroutines/Coroutin
     abstract fun transport(com.ditchoom.address/Dial, com.ditchoom.tcp/ClientTls = ..., com.ditchoom.tcp/TcpOptions = ...): com.ditchoom.sansio/Transport // com.ditchoom.testkit.app/AppRun.transport|transport(com.ditchoom.address.Dial;com.ditchoom.tcp.ClientTls;com.ditchoom.tcp.TcpOptions){}[0]
 }
 
+sealed interface <#A: out kotlin/Any> com.ditchoom.testkit.net/NetworkEdge : com.ditchoom.io.testkit.edge/KnownEdge<com.ditchoom.io.testkit.edge/HostSystem, #A> { // com.ditchoom.testkit.net/NetworkEdge|null[0]
+    final object ClientsPastTheAcceptQueue : com.ditchoom.testkit.net/NetworkEdge<com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does> { // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.hashCode|hashCode(){}[0]
+        final fun on(com.ditchoom.io.testkit.edge/HostSystem): com.ditchoom.io.testkit.edge/Finding<com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does> // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.on|on(com.ditchoom.io.testkit.edge.HostSystem){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.toString|toString(){}[0]
+
+        sealed interface Does { // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does|null[0]
+            abstract val largestQueue // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.largestQueue|{}largestQueue[0]
+                abstract fun <get-largestQueue>(): kotlin/Int // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.largestQueue.<get-largestQueue>|<get-largestQueue>(){}[0]
+
+            final class Refuses : com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does { // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.Refuses|null[0]
+                constructor <init>(kotlin/Int) // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.Refuses.<init>|<init>(kotlin.Int){}[0]
+
+                final val largestQueue // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.Refuses.largestQueue|{}largestQueue[0]
+                    final fun <get-largestQueue>(): kotlin/Int // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.Refuses.largestQueue.<get-largestQueue>|<get-largestQueue>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.Refuses.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.Refuses.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.Refuses.toString|toString(){}[0]
+            }
+
+            final class Resets : com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does { // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.Resets|null[0]
+                constructor <init>(kotlin/Int) // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.Resets.<init>|<init>(kotlin.Int){}[0]
+
+                final val largestQueue // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.Resets.largestQueue|{}largestQueue[0]
+                    final fun <get-largestQueue>(): kotlin/Int // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.Resets.largestQueue.<get-largestQueue>|<get-largestQueue>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.Resets.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.Resets.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.Resets.toString|toString(){}[0]
+            }
+
+            final class Waits : com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does { // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.Waits|null[0]
+                constructor <init>(kotlin/Int) // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.Waits.<init>|<init>(kotlin.Int){}[0]
+
+                final val largestQueue // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.Waits.largestQueue|{}largestQueue[0]
+                    final fun <get-largestQueue>(): kotlin/Int // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.Waits.largestQueue.<get-largestQueue>|<get-largestQueue>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.Waits.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.Waits.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.testkit.net/NetworkEdge.ClientsPastTheAcceptQueue.Does.Waits.toString|toString(){}[0]
+            }
+        }
+    }
+}
+
 sealed interface com.ditchoom.testkit.app/AppProblem { // com.ditchoom.testkit.app/AppProblem|null[0]
     abstract fun describe(): kotlin/String // com.ditchoom.testkit.app/AppProblem.describe|describe(){}[0]
 
@@ -1857,8 +1904,10 @@ final class com.ditchoom.testkit.net/FakeDatagramPort { // com.ditchoom.testkit.
 }
 
 final class com.ditchoom.testkit.net/FakeNetwork : com.ditchoom.tcp/SocketNetwork { // com.ditchoom.testkit.net/FakeNetwork|null[0]
-    constructor <init>(kotlinx.coroutines.test/TestScope) // com.ditchoom.testkit.net/FakeNetwork.<init>|<init>(kotlinx.coroutines.test.TestScope){}[0]
+    constructor <init>(kotlinx.coroutines.test/TestScope, com.ditchoom.io.testkit.edge/HostSystem = ..., kotlinx.coroutines/CoroutineDispatcher = ...) // com.ditchoom.testkit.net/FakeNetwork.<init>|<init>(kotlinx.coroutines.test.TestScope;com.ditchoom.io.testkit.edge.HostSystem;kotlinx.coroutines.CoroutineDispatcher){}[0]
 
+    final val closedTwice // com.ditchoom.testkit.net/FakeNetwork.closedTwice|{}closedTwice[0]
+        final fun <get-closedTwice>(): kotlin/Int // com.ditchoom.testkit.net/FakeNetwork.closedTwice.<get-closedTwice>|<get-closedTwice>(){}[0]
     final val datagramsLost // com.ditchoom.testkit.net/FakeNetwork.datagramsLost|{}datagramsLost[0]
         final fun <get-datagramsLost>(): kotlin/Int // com.ditchoom.testkit.net/FakeNetwork.datagramsLost.<get-datagramsLost>|<get-datagramsLost>(){}[0]
     final val datagramsSent // com.ditchoom.testkit.net/FakeNetwork.datagramsSent|{}datagramsSent[0]
@@ -1867,6 +1916,8 @@ final class com.ditchoom.testkit.net/FakeNetwork : com.ditchoom.tcp/SocketNetwor
         final fun <get-liveLinks>(): kotlin/Int // com.ditchoom.testkit.net/FakeNetwork.liveLinks.<get-liveLinks>|<get-liveLinks>(){}[0]
     final val monitor // com.ditchoom.testkit.net/FakeNetwork.monitor|{}monitor[0]
         final fun <get-monitor>(): com.ditchoom.network/NetworkMonitor // com.ditchoom.testkit.net/FakeNetwork.monitor.<get-monitor>|<get-monitor>(){}[0]
+    final val system // com.ditchoom.testkit.net/FakeNetwork.system|{}system[0]
+        final fun <get-system>(): com.ditchoom.io.testkit.edge/HostSystem // com.ditchoom.testkit.net/FakeNetwork.system.<get-system>|<get-system>(){}[0]
 
     final fun addressOf(kotlin/String): kotlin/String // com.ditchoom.testkit.net/FakeNetwork.addressOf|addressOf(kotlin.String){}[0]
     final fun allocateClient(com.ditchoom.tcp/TcpConfig): com.ditchoom.tcp/TcpClientConnection // com.ditchoom.testkit.net/FakeNetwork.allocateClient|allocateClient(com.ditchoom.tcp.TcpConfig){}[0]

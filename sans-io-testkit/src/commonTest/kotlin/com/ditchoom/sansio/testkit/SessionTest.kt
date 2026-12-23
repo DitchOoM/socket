@@ -13,6 +13,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.PeerReason
@@ -1019,6 +1020,37 @@ class SessionTest {
         )
         assertEquals(ReconnectDecision.GiveUp, decide.decide(End.WeFinished, 1, Nanos(0)))
         assertEquals(ReconnectDecision.GiveUp, decide.decide(End.Threw(IllegalStateException("bug")), 1, Nanos(0)), "a bug repeats")
+    }
+
+    /** An answer that says the same dial fails again. */
+    private object SaysNotAsIs : Unavailable, FailureFacts {
+        override val state: FailureFacts.State get() = FailureFacts.State.NeverOpened
+        override val cause: FailureFacts.Cause get() = FailureFacts.Cause.Peer
+        override val retry: FailureFacts.Retry get() = FailureFacts.Retry.NotAsIs
+    }
+
+    /** The slow pace counts the answers that ask for it, not the ends before them: a peer that was away and then refuses once is dialed soon. */
+    @Test
+    fun theSlowPaceCountsOnlyTheAnswersThatAskForIt() {
+        val run = Running(session(reconnect = Reconnect.Default), transport)
+
+        fun waitAfter(end: Failure): Long {
+            val dials = transport.dials.size
+            transport.dial.fail(end)
+            var waited = 0L
+            while (transport.dials.size == dials) {
+                clock.advance(SECOND)
+                waited++
+            }
+            return waited
+        }
+        repeat(20) { waitAfter(Unreachable) }
+        val refused = List(12) { waitAfter(SaysNotAsIs) }
+        assertTrue(refused[0] <= 30, "the first such answer waited ${refused[0]} s")
+        assertTrue(refused.last() in 300..600, "the twelfth in a row waited ${refused.last()} s")
+        assertTrue(waitAfter(Unreachable) <= 30)
+        assertTrue(waitAfter(SaysNotAsIs) <= 30, "another end between them starts the count again")
+        assertEquals(null, run.result)
     }
 
     @Test

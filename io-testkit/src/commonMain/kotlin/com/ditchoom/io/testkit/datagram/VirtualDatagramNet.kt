@@ -14,7 +14,6 @@ import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.LinkFacts
 import com.ditchoom.io.datagram.LinkHonours
-import com.ditchoom.io.datagram.LinkInfo
 import com.ditchoom.io.datagram.LinkTells
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.LoopWake
@@ -31,7 +30,10 @@ import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.datagram.arrivedOn
 import com.ditchoom.io.datagram.from
+import com.ditchoom.io.datagram.truncated
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
 
 /**
@@ -189,10 +191,9 @@ class VirtualDatagramLink internal constructor(
 
     override val info: LinkInfo =
         LinkInfo
-            .Builder()
-            .put(LinkFacts.Tells, EntrySet.of(LinkTells.ArrivalAddress, LinkTells.Mark))
-            .put(LinkFacts.Honours, EntrySet.of(LinkHonours.Source))
-            .build()
+            .Nothing
+            .with(LinkFacts.Tells, EntrySet.of(LinkTells.ArrivalAddress, LinkTells.Mark))
+            .with(LinkFacts.Honours, EntrySet.of(LinkHonours.Source))
 
     override val capability = LinkCapability(SendBatching.Multi(16), ReceiveBatching.Multi(16))
     override val waits: LinkWaits = LinkWaits.Callbacks(LoopWake())
@@ -218,6 +219,25 @@ class VirtualDatagramLink internal constructor(
     ) {
         refusals.addLast(ReceiveResult.PeerRefused(peer, why))
     }
+
+    /** What a read of this socket does. */
+    sealed interface Reads {
+        /** Hands over what arrived. */
+        data object Deliver : Reads
+
+        /** Fails as [why] says each time, on a socket that is open: a system's error that no engine has a name for. What arrives waits. */
+        @Value
+        class Fail(
+            val why: DatagramRefusal.LinkRefusal.Broken,
+        ) : Reads
+    }
+
+    /** What reads do from now on. */
+    var reads: Reads = Reads.Deliver
+
+    /** How often the link was read. */
+    var readCount: Int = 0
+        private set
 
     /** Datagrams that did not fit the receiver's slot and were dropped. */
     var truncatedCount: Int = 0
@@ -278,13 +298,18 @@ class VirtualDatagramLink internal constructor(
 
     override fun receive(into: ReceiveRecords): ReceiveResult {
         if (isClosed) return ReceiveResult.Refused(DatagramRefusal.LinkRefusal.Closed)
+        readCount++
+        when (val now = reads) {
+            Reads.Deliver -> Unit
+            is Reads.Fail -> return ReceiveResult.Refused(DatagramRefusal.NotNow.ReadFailed(now.why))
+        }
         if (refusals.isNotEmpty()) return refusals.removeFirst()
         var n = 0
         while (n < into.capacity && held > 0 && due[head] <= net.now.raw) {
             val length = lengths[head]
             if (length > into.slotBytes) {
                 truncatedCount++
-                into.truncated()
+                into.truncated(from[head])
             } else {
                 val offset = n * into.slotBytes
                 copy(block, head * slotBytes, length, into.memory, offset)

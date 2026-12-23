@@ -71,19 +71,18 @@ class KeepAllAllocationTest {
     private fun keptBytes(size: Int): Long {
         val body = Body(size, PIECES)
         val links = List(WARM_UP + ROUNDS) { link(body) }
-        var least = Long.MAX_VALUE
-        runBlocking {
-            for ((round, link) in links.withIndex()) {
-                body.rewind()
-                val spent =
-                    AllocationWindows.bytesOf {
+        var next = 0
+        return runBlocking {
+            AllocationWindows
+                .phasesOn(Thread.currentThread().id, ROUNDS, 1, warm = WARM_UP) { round ->
+                    val link = links[next++]
+                    body.rewind()
+                    round.measure(0) {
                         val kept = link.retainAll(64.MiB).fold({ it }, { error("$it") })
                         kept.close()
                     }
-                if (round >= WARM_UP) least = minOf(least, spent)
-            }
+                }.smallest(0)
         }
-        return least
     }
 
     @Test

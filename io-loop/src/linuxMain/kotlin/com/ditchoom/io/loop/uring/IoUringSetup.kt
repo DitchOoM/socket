@@ -12,7 +12,7 @@ private const val IORING_SETUP_COOP_TASKRUN = 0x100u
 private const val IORING_SETUP_SINGLE_ISSUER = 0x1000u
 private const val IORING_SETUP_DEFER_TASKRUN = 0x2000u
 
-/** The flag sets ring setup tries, best first; the last asks for nothing a 5.1 kernel lacks. */
+/** The flag sets ring setup tries, best first; the last asks for nothing the oldest kernel we run on (5.13) lacks. */
 internal val IO_URING_SETUP_LADDER: List<UInt> =
     listOf(
         IORING_SETUP_SINGLE_ISSUER or IORING_SETUP_COOP_TASKRUN or IORING_SETUP_DEFER_TASKRUN,
@@ -20,6 +20,17 @@ internal val IO_URING_SETUP_LADDER: List<UInt> =
         IORING_SETUP_SINGLE_ISSUER,
         0u,
     )
+
+// `IORING_FEAT_RSRC_TAGS`, new in 5.13 (linux/io_uring.h). The multi-shot poll came with the same release and has no feature bit.
+private const val IORING_FEAT_RSRC_TAGS = 0x400u
+
+/**
+ * Whether the ring whose setup answered [features] belongs to a kernel before 5.13. (5.10.162 and later 5.10 kernels carry the io_uring of 5.15
+ * and answer as one, so the feature is asked for and not the version.) Such a kernel refuses the multi-shot poll the loop
+ * is woken by (`io_poll_add_prep` answers EINVAL), so the loop could never be woken: no operation would run on that ring. What
+ * else the transports need is older: ACCEPT, CONNECT and ASYNC_CANCEL 5.5, SEND, RECV and READ 5.6, a wait with its own timeout 5.11.
+ */
+internal fun kernelBefore513(features: UInt): Boolean = features and IORING_FEAT_RSRC_TAGS == 0u
 
 /**
  * Passes over [IO_URING_SETUP_LADDER] while the kernel answers ENOMEM: eleven doubling waits, 2.047 s in

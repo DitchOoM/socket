@@ -23,13 +23,18 @@ import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.WriteRoute
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -204,6 +209,44 @@ class CodecWriteTests {
             advanceUntilIdle()
             assertEquals(1, route.calls.size, "one call for the burst")
             assertEquals((0 until 100).toList(), indexesIn(route.calls.single(), 64))
+            release(out, route)
+        }
+
+    /** A dispatcher whose threads are gone from [close] on, as a closed executor's: what comes then is cancelled and runs elsewhere. */
+    private class Closeable(
+        private val inner: CoroutineDispatcher,
+    ) : CoroutineDispatcher() {
+        private var closed = false
+
+        fun close() {
+            closed = true
+        }
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            if (closed) context.cancel()
+            inner.dispatch(context, block)
+        }
+    }
+
+    @Test
+    fun aWriterWhoseThreadsAreGoneLeavesNoOtherWriterWaiting() =
+        runTest {
+            val route = FakeRoute(takesAtOnce = false)
+            val out = link(route, scope = this, failures = { LinkFailures.lost })
+            val codec = Message(64)
+            val first = Closeable(StandardTestDispatcher(testScheduler))
+            launch(first) {
+                assertTrue(out.write(1, codec).isOk())
+                // The flush has its turn already; the write it starts comes to threads that are gone.
+                first.close()
+            }.join()
+            val second = async { out.write { writeInt(2) } }
+            advanceUntilIdle()
+            assertTrue(second.isCompleted, "the writer behind the first waits for a write nobody makes")
+            assertFalse(second.await().isOk())
             release(out, route)
         }
 

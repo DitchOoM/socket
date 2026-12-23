@@ -10,6 +10,7 @@ import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Observation
 import com.ditchoom.sansio.Put
@@ -50,6 +51,19 @@ class DatagramHostAllocationTest {
             peer: PeerKey,
             on: PeerKey,
             why: DatagramRefusal.PeerRefusal,
+            now: Nanos,
+        ) = Unit
+
+        override fun onReady(
+            peer: PeerKey,
+            on: PeerKey,
+            info: LinkInfo,
+            now: Nanos,
+        ) = Unit
+
+        override fun onCut(
+            from: PeerKey,
+            on: PeerKey,
             now: Nanos,
         ) = Unit
 
@@ -97,6 +111,19 @@ class DatagramHostAllocationTest {
             peer: PeerKey,
             on: PeerKey,
             why: DatagramRefusal.PeerRefusal,
+            now: Nanos,
+        ) = Unit
+
+        override fun onReady(
+            peer: PeerKey,
+            on: PeerKey,
+            info: LinkInfo,
+            now: Nanos,
+        ) = Unit
+
+        override fun onCut(
+            from: PeerKey,
+            on: PeerKey,
             now: Nanos,
         ) = Unit
 
@@ -153,8 +180,8 @@ class DatagramHostAllocationTest {
         val net = VirtualDatagramNet(BufferFactory.Default, latencyNanos = 0L)
         val pinger = Pinger(b, a, BURST)
         val echo = Echo()
-        val pingHost = DatagramHost(pinger, BufferFactory.Default, watch = pingWatch)
-        val echoHost = DatagramHost(echo, BufferFactory.Default, watch = echoWatch)
+        val pingHost = DatagramHost(pinger, BufferFactory.Default, HostOptions.Default.withWatch(pingWatch))
+        val echoHost = DatagramHost(echo, BufferFactory.Default, HostOptions.Default.withWatch(echoWatch))
         pingHost.add(a, net.link(a))
         echoHost.add(b, net.link(b))
         var now = 0L

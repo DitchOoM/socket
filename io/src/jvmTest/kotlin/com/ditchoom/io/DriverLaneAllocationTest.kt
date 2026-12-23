@@ -95,7 +95,7 @@ class DriverLaneAllocationTest {
         ) = Unit
 
         override suspend fun write(
-            segments: List<ReadBuffer>,
+            portion: Portion,
             to: LinkWrites,
         ) = Unit
 
@@ -173,19 +173,35 @@ class DriverLaneAllocationTest {
         assertEquals((WARM_UP + ROUNDS).toLong() * MESSAGES_PER_ROUND, echoes.echo.echoed, "every message was echoed")
     }
 
+    @Test
+    fun aLargeBodyCutIntoPortionsAllocatesNothing() {
+        val portions = Portions()
+        val segments = List(3) { BufferFactory.Default.allocate(BODY.bytes) }
+        var cut = 0L
+        val perRound =
+            minBytesPerRound {
+                for (i in segments.indices) {
+                    segments[i].setLimit(BODY)
+                    segments[i].position(0)
+                }
+                portions.of(segments)
+                while (portions.hasNext()) cut += portions.next().size
+                portions.clear()
+            }
+        assertEquals(0L, perRound.min(), "bytes per ${3 * BODY} bytes cut: $perRound")
+        assertEquals((WARM_UP + ROUNDS) * 3L * BODY, cut)
+    }
+
     private fun minBytesPerRound(round: () -> Unit): List<Long> {
         repeat(WARM_UP) { round() }
         val id = Thread.currentThread().id
-        return List(ROUNDS) {
-            val before = AllocationWindows.allocatedBytes(id)
-            round()
-            AllocationWindows.allocatedBytes(id) - before
-        }
+        return AllocationWindows.roundsOn(longArrayOf(id), ROUNDS) { round() }.all(0)
     }
 
     private companion object {
         const val FRAME = 8
         const val BURST = 64
+        const val BODY = 1_000_003
         const val WARM_UP = 200
         const val ROUNDS = 8
         const val MESSAGES_PER_ROUND = 8_192

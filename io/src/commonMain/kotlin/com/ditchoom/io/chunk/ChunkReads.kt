@@ -47,6 +47,12 @@ interface ChunkReads {
     fun giveBack(bytes: ReadBuffer) = bytes.freeIfNeeded()
 
     /**
+     * The reader left and nothing this source answered is lent any more: what it took for the reader and has not answered yet goes back.
+     * Called by whoever has the reading turn, and more than once.
+     */
+    fun left() {}
+
+    /**
      * A buffer [now], [next] or [late] answered, kept by a reader past its block: its unread bytes as segments whose
      * close is [giveBack], from any thread; or null when this source's buffers cannot leave it (the reader then copies).
      * The default goes with the default [giveBack], a free that any thread may make; a source that overrides [giveBack]

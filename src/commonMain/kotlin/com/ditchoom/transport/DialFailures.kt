@@ -74,7 +74,7 @@ class Untrusted
  * Why a peer's certificate was not trusted: its chain ([Chain]), a pinned leaf ([Pin]), or the TLS library's own check
  * during the handshake ([Alerted]).
  */
-sealed interface TrustFailure {
+sealed interface TrustFailure : RefusalEvidence.OurVerdict {
     /** The trust store, or a verifier, refused the chain as [rejection] says. */
     class Chain
         @InternalSocketApi
@@ -108,13 +108,13 @@ sealed interface TrustFailure {
     class Alerted
         @InternalSocketApi
         constructor(
-            val alert: Int,
+            val alert: TlsAlert,
         ) : TrustFailure {
             override fun equals(other: Any?): Boolean = other is Alerted && alert == other.alert
 
-            override fun hashCode(): Int = alert
+            override fun hashCode(): Int = alert.number
 
-            override fun toString(): String = "Alerted($alert)"
+            override fun toString(): String = "Alerted(${alert.number})"
         }
 }
 
@@ -138,15 +138,23 @@ class NotBound
         override fun toString(): String = "Failure/Unavailable/Socket/NotBound(at=$at, $why)"
     }
 
-/** The server accepts none of the application protocols [offered] (RFC 7301 §3.2): the same offer fails the same way. */
+/**
+ * The server answered that it accepts none of the application protocols [offered] (RFC 7301 §3.2). It fails the dial; a session with a
+ * reconnect plan dials on, at a slower and slower pace.
+ */
 class NoCommonProtocol
     @InternalSocketApi
     constructor(
         val offered: List<ApplicationProtocol>,
-    ) : Rejected {
+    ) : Unavailable,
+        FailureFacts {
+        override val state: FailureFacts.State get() = TransportStates.neverOpened
+        override val cause: FailureFacts.Cause get() = FailureFacts.Cause.Peer
+        override val retry: FailureFacts.Retry get() = FailureFacts.Retry.NotAsIs
+
         override fun equals(other: Any?): Boolean = other is NoCommonProtocol && offered == other.offered
 
         override fun hashCode(): Int = offered.hashCode()
 
-        override fun toString(): String = "Failure/Rejected/Socket/NoCommonProtocol(offered=$offered)"
+        override fun toString(): String = "Failure/Unavailable/Socket/NoCommonProtocol(offered=$offered)"
     }

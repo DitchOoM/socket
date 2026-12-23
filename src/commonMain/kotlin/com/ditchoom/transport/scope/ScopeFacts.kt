@@ -136,3 +136,21 @@ class ScopeDrainThrew internal constructor(
         out.put("cause", cause)
     }
 }
+
+/**
+ * What an open gave back (a connection no interceptor answered, a stream, a response, a session) threw [cause] while it was released. The
+ * caller's answer was given before, and nothing else changes: the throw is this fact and reaches no uncaught handler. Told by the owner of the
+ * release, named [at] (`releases#3`).
+ */
+@Value
+class ScopeReleaseThrew internal constructor(
+    override val at: Where,
+    val cause: Throwable,
+) : Fact(),
+    ScopeObserved {
+    override val level: Level get() = Level.Warning
+
+    override fun write(out: FactWriter) {
+        out.put("cause", cause)
+    }
+}

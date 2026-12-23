@@ -294,6 +294,16 @@ open class ChunkedReads(
     @InternalIoApi
     fun closing() = turn.close()
 
+    /**
+     * The reader left for good: what the reads hold of the link goes back, now or when the block that has it ends. The link is not closed
+     * by it: a later read still says how the link ended. A link that is used again is [close]d after this, then [renew]ed.
+     */
+    @InternalIoApi
+    fun leave() {
+        turn.leave()
+        staging.close()
+    }
+
     /** [end] as the link's end: ours once our side asked to close, the peer's or the link's before. */
     private fun asEnd(end: End): End = if (end !is End.ByUs && turn.ourSide == OurSide.Closed) LinkFailures.weClosed else end
 

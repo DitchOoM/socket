@@ -40,6 +40,8 @@ internal fun TransportException.asFailure(ourSide: OurSide): Failure =
         ClosedFault.WriteFinished -> End.WeFinished
         TransportFailure.Closed.EndUnconfirmed -> LinkFailures.unconfirmed
         is TransportFailure.Connect.NetworkUnreachable, is TransportFailure.Connect.HostUnreachable -> LinkFailures.networkGone
+        // A TLS failure on an open link names the alert the peer sent, so a reconnect or retry reads its advice (see [tlsEnd]).
+        is TransportFailure.Tls -> if (ourSide == OurSide.Closed) LinkFailures.weClosed else tlsEnd(failure)
         else ->
             when (ourSide) {
                 OurSide.Closed -> LinkFailures.weClosed

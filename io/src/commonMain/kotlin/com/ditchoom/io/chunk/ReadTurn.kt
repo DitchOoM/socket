@@ -110,6 +110,14 @@ internal class ReadTurn(
 
     /** Gives the turn back, after a read or a look: a read that waits for the look is woken, and starts again. */
     fun finish() {
+        val before = held.reader
+        held.dropIfLeft()
+        giveTurn()
+        // A reader that left after the look above found the turn taken, and leaves it to this read: taken once more, for that.
+        if (before == HeldChunk.Reader.Here && held.reader == HeldChunk.Reader.Left && startLook()) finish()
+    }
+
+    private fun giveTurn() {
         val after = if (held.remaining > 0) State.Keeping else State.Free
         while (true) {
             when (val now = state.load()) {
@@ -121,6 +129,7 @@ internal class ReadTurn(
                     }
                 else -> {
                     // Closed meanwhile.
+                    held.dropIfLeft()
                     held.drop()
                     state.store(State.Closed)
                     return
@@ -129,8 +138,22 @@ internal class ReadTurn(
         }
     }
 
-    /** The link is another's now: turns again. Only from [State.Closed]. */
+    /**
+     * The reader will not read on: what is held goes back now, or at the end of the read that has the turn. Unlike a [close] the link's end
+     * stays what it was, so whoever asks how it ended is still told.
+     */
+    fun leave() {
+        held.reader = HeldChunk.Reader.Left
+        if (startLook()) finish()
+    }
+
+    /**
+     * The link is another's now: turns again. Only from [State.Closed], which nothing but this leaves: a read that still has the turn goes on
+     * seeing that its reader left. The reader is written before the turn is free, so no late [finish] finds a free turn whose reader is gone.
+     */
     fun renew() {
+        if (state.load() != State.Closed) return
+        held.reader = HeldChunk.Reader.Here
         state.compareAndSet(State.Closed, State.Free).let { }
     }
 
@@ -138,7 +161,17 @@ internal class ReadTurn(
     fun close() {
         while (true) {
             when (val now = state.load()) {
-                State.Free -> if (state.compareAndSet(now, State.Closed)) return
+                State.Free -> {
+                    // Nothing is held, but the source may have something in hand for a reader that left.
+                    val next = if (held.reader == HeldChunk.Reader.Left) State.Ending else State.Closed
+                    if (state.compareAndSet(now, next)) {
+                        if (next == State.Ending) {
+                            held.dropIfLeft()
+                            state.store(State.Closed)
+                        }
+                        return
+                    }
+                }
                 State.Reading, State.Looking -> if (state.compareAndSet(now, State.Ending)) return
                 // The read that waits for the look is woken: it starts again and finds the link closed.
                 is LookMarked ->
@@ -148,6 +181,7 @@ internal class ReadTurn(
                     }
                 State.Keeping ->
                     if (state.compareAndSet(now, State.Ending)) {
+                        held.dropIfLeft()
                         held.drop()
                         state.store(State.Closed)
                         return

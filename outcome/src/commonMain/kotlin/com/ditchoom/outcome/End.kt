@@ -59,11 +59,29 @@ public sealed interface End : Failure {
         override fun toString(): String = "Failure/End/ByUs/WeReset(code=${code.describe()})"
     }
 
-    /** There was a link and it went away, or cannot be read on, for [why]; neither side ended it. */
-    public class Lost(
+    /**
+     * There was a link and it went away, or cannot be read on, for [why]; neither side ended it in order. [retry] is what dialing again
+     * promises: [FailureFacts.Retry.Transient], unless the peer said that it will refuse again
+     * ([refusedForGood]: a TLS alert about our certificate). No [why] says so by its number.
+     */
+    public class Lost private constructor(
         public val why: LossKind,
+        public val retry: FailureFacts.Retry,
     ) : Broke {
-        override fun toString(): String = "Failure/End/Broke/Lost(why=$why)"
+        public constructor(why: LossKind) : this(why, FailureFacts.Retry.Transient)
+
+        override fun toString(): String =
+            if (retry === FailureFacts.Retry.NotAsIs) {
+                "Failure/End/Broke/Lost(why=$why, refusedForGood)"
+            } else {
+                "Failure/End/Broke/Lost(why=$why)"
+            }
+
+        public companion object {
+            /** A link the authenticated peer ended for a reason that stays the same on every try. */
+            @InternalOutcomeApi
+            public fun refusedForGood(why: LossKind): Lost = Lost(why, FailureFacts.Retry.NotAsIs)
+        }
     }
 
     /**

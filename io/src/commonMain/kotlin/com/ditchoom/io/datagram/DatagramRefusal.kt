@@ -2,6 +2,7 @@ package com.ditchoom.io.datagram
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Value
 
 /**
@@ -10,12 +11,16 @@ import com.ditchoom.outcome.Value
  * the code above it matches on the leaf and never on a platform's number or message text.
  *
  * Four families, by who is told and what ends:
- * - [PeerRefusal]: about one peer. Told to machines; nothing ends. Closed at this level (four kinds): `when` over it.
- * - [LinkRefusal]: about the whole socket. Ends the link. Closed at this level (three kinds).
- * - [OpenRefusal]: only when a socket is opened; never reaches a machine. Its leaves may grow: match the ones you handle and use `else`.
+ * - [PeerRefusal]: about one peer. Told to machines; nothing ends. Closed at this level (five kinds): `when` over it.
+ * - [LinkRefusal]: about the whole socket. Ends the link. Closed at this level (four kinds).
+ * - [OpenRefusal]: only when a socket is opened; never reaches a machine. Its leaves may grow: match the ones you handle and use `else`, which the compiler asks for.
  * - [NotNow]: inside one pass only (the socket has no room or nothing to read): a link's caller sees it as a settled outcome, never as a refusal of a call.
  *
- * Leaves under [PeerRefusal.Unreachable], [LinkRefusal.Broken] and [OpenRefusal] may grow; match them with `else`.
+ * **Coarse to fine.** [PeerRefusal.Unreachable], [LinkRefusal.Broken] and [NotNow] each have closed parents that say what the refusal means for
+ * whoever hears it, and leaves under them that say what happened. A `when` over the parents is complete, and stays so when a leaf is added, in
+ * source and in a program compiled before. The leaves may grow, and so may those of [OpenRefusal]: a `when` that lists leaves needs a parent or
+ * an `else` behind them, which the compiler asks for.
+ *
  * A refusal an engine cannot name keeps what the platform said ([LinkRefusal.Broken.Os], [LinkRefusal.Broken.Platform]), so nothing
  * is lost and nothing is guessed.
  */
@@ -38,23 +43,53 @@ sealed interface DatagramRefusal {
             ) : TooLarge
         }
 
-        /** The network answered that the peer cannot be reached. Leaves may grow. */
+        /** The datagram did not reach the peer, or will not. Closed at this level (three kinds); their leaves may grow. */
         sealed interface Unreachable : PeerRefusal {
+            /** The peer's host is there, and nobody listens at the port. */
+            sealed interface NobodyListens : Unreachable
+
+            /** A host at the other side or on the way got the datagram and answered that it does not take it. */
+            sealed interface Rejected : Unreachable
+
+            /**
+             * There is no way to the peer from here at this moment: by this host's own word, or by a router's. A system uses the same words for
+             * both (a neighbour that does not answer, a route that is gone, an ICMP answer), so which of the two it was is not told. It may pass.
+             */
+            sealed interface NoRoute : Unreachable
+
             /** The peer answered an ICMP port unreachable (a connected socket, or a platform that tells). */
-            data object Port : Unreachable
+            data object Port : NobodyListens
 
             /** No route to the peer's host. */
-            data object Host : Unreachable
+            data object Host : NoRoute
 
             /**
              * The interface the datagram was to leave by, or the local address it was to leave from, is gone or has no route to the peer, or the
              * datagram names two interfaces. Other datagrams of the link are not affected.
              */
-            data object Interface : Unreachable
+            data object Interface : NoRoute
+
+            /** No route to the peer's network now, here or from a router on the way. */
+            data object Network : NoRoute
+
+            /** The peer's host answered that it does not take UDP (an ICMP protocol unreachable). */
+            data object Protocol : Rejected
+
+            /** A host on the way could not read a datagram's header (an ICMP parameter problem). */
+            data object HeaderRefused : Rejected
         }
 
         /** A firewall, a sandbox or a privacy setting does not allow it. */
         data object NotPermitted : PeerRefusal
+
+        /**
+         * The system would not send the datagram, for [why], which no kind above names and which says nothing about the peer: an input/output
+         * fault, an argument it does not take (port 0 as a target), an error without a leaf.
+         */
+        @Value
+        class SendFailed(
+            val why: LinkRefusal.Broken,
+        ) : PeerRefusal
 
         /** No hosted link carries the local end the machine named. Made by a host, never by a link. */
         data object NoSuchEnd : PeerRefusal
@@ -72,40 +107,70 @@ sealed interface DatagramRefusal {
             LinkRefusal,
             OpenRefusal
 
-        /** The socket failed for a reason this vocabulary has a leaf for. Leaves may grow. Also what a failed open can say. */
+        /**
+         * A layer between the socket and the machine ended for a reason of its own, [why]: a handshake that failed, a path that was not found. It
+         * is a failure of that layer's module. Made by a layer ([PassingLayer]), never by a link.
+         */
+        @Value
+        class Layer(
+            val why: Failure,
+        ) : LinkRefusal
+
+        /** The socket failed, or cannot do what it was asked. Also what a failed open can say. Closed at this level (three kinds); their leaves may grow. */
         sealed interface Broken :
             LinkRefusal,
             OpenRefusal {
+            /** The system took the socket from its process: nothing works on it any more, and a new one has to be opened. */
+            sealed interface Taken : Broken
+
+            /** What was asked for is not to be had here, however often it is asked. */
+            sealed interface NotOffered : Broken
+
+            /** The system failed at it. The same call may work at another time. */
+            sealed interface Failed : Broken
+
             /** A batched call (several datagrams, or segmented) is refused here: the engine steps down to the next one. */
             @Value
             class CallRefused(
                 val call: BatchCall,
-            ) : Broken
+            ) : NotOffered
 
             /** The platform does not have the call or the option asked for. */
-            data object Unsupported : Broken
+            data object Unsupported : NotOffered
 
             /** An argument was refused: a value outside what the socket takes. */
-            data object Invalid : Broken
+            data object Invalid : NotOffered
 
             /** The system had no memory for the socket. */
-            data object OutOfMemory : Broken
+            data object OutOfMemory : Failed
+
+            /** The system took the socket from its process (Android, when a socket's network is gone): it is connected to nobody from then on. */
+            data object Aborted : Taken
 
             /** An input/output fault below the socket. */
-            data object Io : Broken
+            data object Io : Failed
 
-            /** The operating system's own error [errno], which this vocabulary has no leaf for; `-1` where the platform gave no number. */
+            /** The operating system's own error [errno], which this vocabulary has no leaf for. One without a number is [Unnamed]. */
             @Value
-            class Os(
+            class Os private constructor(
                 val errno: Int,
-            ) : Broken
+            ) : Failed {
+                @InternalIoApi
+                companion object {
+                    /** The error of number [errno], or [Unnamed] for one that is no number of an error (zero, or a negative one). */
+                    fun of(errno: Int): Failed = if (errno > 0) Os(errno) else Unnamed
+                }
+            }
+
+            /** An error that has no leaf here, and the platform gave no number either. */
+            data object Unnamed : Failed
 
             /** An error of a platform's own, non-POSIX [domain] (Network.framework), with its [code]. */
             @Value
             class Platform(
                 val domain: PlatformDomain,
                 val code: Int,
-            ) : Broken
+            ) : Failed
         }
     }
 
@@ -115,13 +180,28 @@ sealed interface DatagramRefusal {
     /** Only at open. Never reaches a machine. Leaves may grow. */
     sealed interface OpenRefusal : DatagramRefusal
 
-    /** Nothing can be done this pass. Closed: two kinds. */
+    /** Nothing can be done this pass. Closed at this level, by what ends the wait (two kinds); their leaves may grow. */
     sealed interface NotNow : PassRefusal {
+        /** Until the socket is ready: its poller says when. */
+        sealed interface UntilReady : NotNow
+
+        /** Until some time has passed: the poller may call the socket ready all along, so a timer ends the wait. */
+        sealed interface UntilLater : NotNow
+
         /** The socket has no room or nothing to read now. */
-        data object WouldBlock : NotNow
+        data object WouldBlock : UntilReady
 
         /** The system had no buffer space for the datagram (a full interface queue). Transient. */
-        data object NoBuffers : NotNow
+        data object NoBuffers : UntilLater
+
+        /**
+         * A read failed as [why] says, on a socket that has not said that it is closed. It is a hint like any other: the link is read on, less
+         * often while it goes on failing, since its poller may report the same failure at once each time ([ReadPause]).
+         */
+        @Value
+        class ReadFailed(
+            val why: LinkRefusal.Broken,
+        ) : UntilLater
     }
 
     /** The address could not be bound or used. */
@@ -142,7 +222,7 @@ sealed interface DatagramRefusal {
         data object DualStackOnly : Address
     }
 
-    /** A multicast group could not be joined or left. The link stays open and keeps the groups it has. */
+    /** A multicast group could not be joined or left. The link stays open and keeps the groups it has. Leaves may grow. */
     sealed interface Group : OpenRefusal {
         /** The address is not a multicast address of the link's family, or the one source named is not an address of it. */
         data object NotAGroup : Group
@@ -159,6 +239,24 @@ sealed interface DatagramRefusal {
         /** The system lets this socket join no further group. */
         data object TooMany : Group
 
+        /** The engine joins groups from any sender only: a JDK without source-specific multicast. */
+        data object SourceNotSupported : Group
+
+        /** The operating system's own error [errno], which this vocabulary has no leaf for. One without a number is [Unnamed]. */
+        @Value
+        class Os private constructor(
+            val errno: Int,
+        ) : Group {
+            @InternalIoApi
+            companion object {
+                /** The error of number [errno], or [Unnamed] for one that is no number of an error (zero, or a negative one). */
+                fun of(errno: Int): Group = if (errno > 0) Os(errno) else Unnamed
+            }
+        }
+
+        /** An error that has no leaf here, and the platform gave no number either. */
+        data object Unnamed : Group
+
         /** The system does not let this application join: on iOS and tvOS without the multicast entitlement or the user's local network permission. */
         data object NotPermitted : Group
     }
@@ -168,10 +266,16 @@ sealed interface DatagramRefusal {
         /** This platform pins no socket to a network, or not to this kind of binding. */
         data object Unpinnable : Pin
 
-        /** The platform refused the pin (the network is gone, or is not this app's); [cause] is what it said. */
+        /** The network to ride is gone, or has no way to the peer. */
+        data object NetworkGone : Pin
+
+        /** The network is not this application's to use. */
+        data object NotPermitted : Pin
+
+        /** The platform refused the pin for a reason with no leaf here; [cause] is what it said. */
         @Value
         class Refused(
-            val cause: DatagramRefusal,
+            val cause: LinkRefusal.Broken,
         ) : Pin
     }
 
@@ -197,6 +301,41 @@ sealed interface DatagramRefusal {
     data object IoUringUnavailable : OpenRefusal
 }
 
+/** What a platform that gave [reason] for not pinning a socket to its network said, by the kinds of [DatagramRefusal.Pin]. */
+@InternalIoApi
+fun pinRefusalOf(reason: DatagramRefusal): DatagramRefusal.Pin =
+    when (reason) {
+        is DatagramRefusal.Pin -> reason
+        DatagramRefusal.LinkRefusal.NetworkGone, is DatagramRefusal.PeerRefusal.Unreachable.NoRoute, is DatagramRefusal.Address ->
+            DatagramRefusal.Pin.NetworkGone
+        DatagramRefusal.PeerRefusal.NotPermitted -> DatagramRefusal.Pin.NotPermitted
+        is DatagramRefusal.LinkRefusal.Broken -> DatagramRefusal.Pin.Refused(reason)
+        is DatagramRefusal.PeerRefusal, is DatagramRefusal.LinkRefusal, is DatagramRefusal.NotNow, is DatagramRefusal.OpenRefusal ->
+            DatagramRefusal.Pin.Refused(DatagramRefusal.LinkRefusal.Broken.Unnamed)
+    }
+
+/**
+ * Nobody, ever: there is no such refusal. It stands under every parent whose leaves may grow, where only this file sees it, so that a `when`
+ * which lists the leaves is not complete anywhere else and has to name the parent (or an `else`) as well. A leaf added later then breaks
+ * neither its compile nor a program that was compiled before.
+ */
+private class MayGrow private constructor() :
+    DatagramRefusal.PeerRefusal.Unreachable.NobodyListens,
+    DatagramRefusal.PeerRefusal.Unreachable.Rejected,
+    DatagramRefusal.PeerRefusal.Unreachable.NoRoute,
+    DatagramRefusal.LinkRefusal.Broken.Taken,
+    DatagramRefusal.LinkRefusal.Broken.NotOffered,
+    DatagramRefusal.LinkRefusal.Broken.Failed,
+    DatagramRefusal.NotNow.UntilReady,
+    DatagramRefusal.NotNow.UntilLater,
+    DatagramRefusal.Address,
+    DatagramRefusal.Group,
+    DatagramRefusal.Pin,
+    DatagramRefusal.Descriptors
+
+/** As [MayGrow], for a kind of open refusal beside the ones there are. */
+private class MayGrowAtOpen private constructor() : DatagramRefusal.OpenRefusal
+
 /** The batched calls a link steps down from when a kernel refuses one. */
 @InternalIoApi
 enum class BatchCall {
@@ -213,3 +352,57 @@ enum class PlatformDomain {
     Dns,
     Tls,
 }
+
+/** A refusal as a word: its leaf, and the platform's number where it has no leaf. Never the platform's message text. */
+internal fun DatagramRefusal.shown(): String =
+    when (this) {
+        is MayGrow, is MayGrowAtOpen -> "MayGrow"
+        DatagramRefusal.NotNow.WouldBlock -> "WouldBlock"
+        is DatagramRefusal.PeerRefusal.TooLarge.Over -> "TooLarge(${limit.inWholeBytes} B)"
+        DatagramRefusal.PeerRefusal.TooLarge.LimitUnknown -> "TooLarge"
+        DatagramRefusal.LinkRefusal.NetworkGone -> "NoRoute.Network"
+        DatagramRefusal.PeerRefusal.Unreachable.Host -> "NoRoute.Host"
+        DatagramRefusal.PeerRefusal.Unreachable.Port -> "PortUnreachable"
+        DatagramRefusal.PeerRefusal.Unreachable.Interface -> "NoRoute.Interface"
+        DatagramRefusal.PeerRefusal.Unreachable.Network -> "NoRoute.PeerNetwork"
+        DatagramRefusal.PeerRefusal.Unreachable.Protocol -> "ProtocolUnreachable"
+        DatagramRefusal.PeerRefusal.Unreachable.HeaderRefused -> "HeaderRefused"
+        DatagramRefusal.NotNow.NoBuffers -> "NoBuffers"
+        is DatagramRefusal.NotNow.ReadFailed -> "ReadFailed(${why.shown()})"
+        DatagramRefusal.PeerRefusal.NotPermitted -> "NotPermitted"
+        DatagramRefusal.PeerRefusal.NoSuchEnd -> "NoSuchEnd"
+        is DatagramRefusal.PeerRefusal.SendFailed -> "SendFailed(${why.shown()})"
+        DatagramRefusal.LinkRefusal.Closed -> "Closed"
+        is DatagramRefusal.LinkRefusal.Layer -> "Layer($why)"
+        DatagramRefusal.Address.InUse -> "Address.InUse"
+        DatagramRefusal.Address.Unavailable -> "Address.Unavailable"
+        DatagramRefusal.Address.FamilyUnsupported -> "Address.FamilyUnsupported"
+        DatagramRefusal.Address.DualStackOnly -> "Address.DualStackOnly"
+        DatagramRefusal.Address.NotPermitted -> "Address.NotPermitted"
+        DatagramRefusal.Group.NotAGroup -> "Group.NotAGroup"
+        DatagramRefusal.Group.NoSuchInterface -> "Group.NoSuchInterface"
+        DatagramRefusal.Group.AlreadyJoined -> "Group.AlreadyJoined"
+        DatagramRefusal.Group.NotJoined -> "Group.NotJoined"
+        DatagramRefusal.Group.TooMany -> "Group.TooMany"
+        DatagramRefusal.Group.SourceNotSupported -> "Group.SourceNotSupported"
+        is DatagramRefusal.Group.Os -> "Group.Os($errno)"
+        DatagramRefusal.Group.Unnamed -> "Group.Unnamed"
+        DatagramRefusal.Group.NotPermitted -> "Group.NotPermitted"
+        DatagramRefusal.Pin.Unpinnable -> "Pin.Unpinnable"
+        DatagramRefusal.Pin.NetworkGone -> "Pin.NetworkGone"
+        DatagramRefusal.Pin.NotPermitted -> "Pin.NotPermitted"
+        is DatagramRefusal.Pin.Refused -> "Pin.Refused(${cause.shown()})"
+        DatagramRefusal.Descriptors.Process -> "Descriptors.Process"
+        DatagramRefusal.Descriptors.System -> "Descriptors.System"
+        is DatagramRefusal.LinkRefusal.Broken.CallRefused -> "CallRefused($call)"
+        is DatagramRefusal.NativeAccessClosed -> "NativeAccessClosed($flag)"
+        DatagramRefusal.LinkRefusal.Broken.Unsupported -> "Unsupported"
+        DatagramRefusal.LinkRefusal.Broken.Invalid -> "Invalid"
+        DatagramRefusal.LinkRefusal.Broken.OutOfMemory -> "OutOfMemory"
+        DatagramRefusal.LinkRefusal.Broken.Aborted -> "Aborted"
+        DatagramRefusal.LinkRefusal.Broken.Io -> "Io"
+        DatagramRefusal.IoUringUnavailable -> "IoUringUnavailable"
+        is DatagramRefusal.LinkRefusal.Broken.Os -> "Os($errno)"
+        DatagramRefusal.LinkRefusal.Broken.Unnamed -> "Unnamed"
+        is DatagramRefusal.LinkRefusal.Broken.Platform -> "Platform($domain, $code)"
+    }

@@ -41,31 +41,29 @@ class IoUringPollerLifecycleTests {
     @Test
     fun aStopOfAWithdrawnLifeLeavesTheRestartedLoopRunning() =
         runBlocking {
-            IoUringManager.cleanup()
-            val gate = GatedRefusal(IoUringManager.queueInit.value)
-            IoUringManager.queueInit.value = gate.init
+            val gate = GatedRefusal(IoUringManager.engine.queueInit)
+            val engine = IoUringEngine(RealRingKernel, gate.init)
             try {
-                val first = async(start = CoroutineStart.UNDISPATCHED) { runCatching { nop() } }
+                val first = async(start = CoroutineStart.UNDISPATCHED) { runCatching { nop(engine) } }
                 withTimeout(WAIT) { gate.entered.await() }
-                val withdrawn = assertIs<PollerState.Running>(IoUringManager.pollerState)
+                val withdrawn = assertIs<PollerState.Running>(engine.pollerState)
 
                 gate.release()
                 val failure = withTimeout(WAIT) { first.await() }.exceptionOrNull()
                 assertIs<IoUringFailure>(failure, "an op queued for a life whose ring was refused fails typed")
 
-                val restart = async(start = CoroutineStart.UNDISPATCHED) { nop() }
-                val restarted = assertIs<PollerState.Running>(IoUringManager.pollerState)
+                val restart = async(start = CoroutineStart.UNDISPATCHED) { nop(engine) }
+                val restarted = assertIs<PollerState.Running>(engine.pollerState)
                 assertNotSame(withdrawn, restarted, "the op after the withdrawal must start a new life")
 
-                IoUringManager.stop(withdrawn)
+                engine.stop(withdrawn)
 
-                assertSame(restarted, IoUringManager.pollerState, "a stop of the withdrawn life ended the restarted one")
+                assertSame(restarted, engine.pollerState, "a stop of the withdrawn life ended the restarted one")
                 assertEquals(0, withTimeout(WAIT) { restart.await() }, "the restarted loop must run the op on its ring")
             } finally {
                 gate.release()
-                IoUringManager.queueInit.value = gate.real
+                engine.cleanup()
             }
-            IoUringManager.cleanup()
         }
 
     /**
@@ -81,24 +79,23 @@ class IoUringPollerLifecycleTests {
         val bg = CoroutineScope(SupervisorJob())
         val cleanupThread = newSingleThreadContext("lifecycle-cleanup")
         runBlocking {
-            IoUringManager.cleanup()
-            val gate = GatedRefusal(IoUringManager.queueInit.value)
-            IoUringManager.queueInit.value = gate.init
+            val gate = GatedRefusal(IoUringManager.engine.queueInit)
+            val engine = IoUringEngine(RealRingKernel, gate.init)
             try {
-                val first = async(start = CoroutineStart.UNDISPATCHED) { runCatching { nop() } }
+                val first = async(start = CoroutineStart.UNDISPATCHED) { runCatching { nop(engine) } }
                 withTimeout(WAIT) { gate.entered.await() }
-                val failing = assertIs<PollerState.Running>(IoUringManager.pollerState)
+                val failing = assertIs<PollerState.Running>(engine.pollerState)
 
                 val cleanedUp = CompletableDeferred<Unit>()
                 bg.launch(cleanupThread) {
-                    IoUringManager.cleanup()
+                    engine.cleanup()
                     cleanedUp.complete(Unit)
                 }
-                withTimeout(WAIT) { while (IoUringManager.pollerState === failing) delay(1) }
-                assertEquals(PollerState.Idle, IoUringManager.pollerState)
+                withTimeout(WAIT) { while (engine.pollerState === failing) delay(1) }
+                assertEquals(PollerState.Idle, engine.pollerState)
 
-                val restart = async(start = CoroutineStart.UNDISPATCHED) { nop() }
-                val restarted = assertIs<PollerState.Running>(IoUringManager.pollerState)
+                val restart = async(start = CoroutineStart.UNDISPATCHED) { nop(engine) }
+                val restarted = assertIs<PollerState.Running>(engine.pollerState)
                 assertNotSame(failing, restarted, "the op after cleanup's stop must start a new life")
 
                 gate.release()
@@ -106,19 +103,18 @@ class IoUringPollerLifecycleTests {
                 assertIs<IoUringFailure>(failure, "an op queued for a life whose ring was refused fails typed")
                 withTimeout(WAIT) { cleanedUp.await() }
 
-                assertSame(restarted, IoUringManager.pollerState, "the withdrawal ended the restarted life")
+                assertSame(restarted, engine.pollerState, "the withdrawal ended the restarted life")
                 assertEquals(0, withTimeout(WAIT) { restart.await() }, "the restarted loop must run the op on its ring")
             } finally {
                 gate.release()
-                IoUringManager.queueInit.value = gate.real
+                engine.cleanup()
             }
-            IoUringManager.cleanup()
         }
         bg.cancel()
         cleanupThread.close()
     }
 
-    private suspend fun nop(): Int = IoUringManager.submitAndWait { sqe, _ -> io_uring_prep_nop(sqe) }
+    private suspend fun nop(engine: IoUringEngine): Int = engine.submitAndWait { sqe, _ -> io_uring_prep_nop(sqe) }
 
     private companion object {
         val WAIT = 10.seconds

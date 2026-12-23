@@ -5,7 +5,6 @@ package com.ditchoom.io
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.chunk.ChunkMemory
@@ -83,7 +82,7 @@ class WaitingReadHoldsNothingTests {
         ) = Unit
 
         override suspend fun write(
-            segments: List<ReadBuffer>,
+            portion: Portion,
             to: LinkWrites,
         ) = Unit
 
@@ -124,7 +123,7 @@ class WaitingReadHoldsNothingTests {
 
     private companion object {
         const val SECOND = 1_000_000_000L
-        const val IDLE = ReceiveChunkPool.IDLE_BEFORE_TRIM_NANOS
+        const val IDLE = IdleMemory.KEPT_NANOS
     }
 
     @Test

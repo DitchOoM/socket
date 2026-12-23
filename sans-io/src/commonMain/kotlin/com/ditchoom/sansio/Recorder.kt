@@ -23,7 +23,8 @@ public class Recorded<out F : Observed> internal constructor(
  * sink, on a worker.
  *
  * The budget counts [ENTRY_BYTES] for each fact: facts differ too much in size to count them exactly, and the cost
- * table (docs/perf-log.md) reports what a fact really takes.
+ * table (docs/perf-log.md) reports what a fact really takes. For a fact that holds bytes it counts the memory they keep from their
+ * factory as well: a pool lends whole cells.
  *
  * ```
  * val recorder = Recorder(8.MiB, WhenFull.DropOldest)                // the last 8 MiB of facts
@@ -36,9 +37,10 @@ public class Recorder<K : Kept> private constructor(
     budget: ByteCount,
     private val whenFull: WhenFull<K>,
     stopWhy: CutWhy,
+    counts: Counts,
 ) {
     /** A recorder of [budget] bytes that does what [whenFull] says when it is spent. */
-    public constructor(budget: ByteCount, whenFull: WhenFull<K>) : this(budget, whenFull, CutWhy.BudgetSpent)
+    public constructor(budget: ByteCount, whenFull: WhenFull<K>) : this(budget, whenFull, CutWhy.BudgetSpent, Counts.Memory)
 
     /** How many facts the budget holds: at least 2. */
     public val capacity: Int = (budget.inWholeBytes / ENTRY_BYTES).coerceIn(2L, MAX_CAPACITY.toLong()).toInt()
@@ -56,10 +58,10 @@ public class Recorder<K : Kept> private constructor(
 
     private val slots: Slots =
         when (whenFull) {
-            is WhenFull.Stop -> Ordered(capacity, budgetBytes, capacity, RecordingSink.None, stopWhy)
+            is WhenFull.Stop -> Ordered(capacity, budgetBytes, capacity, RecordingSink.None, stopWhy, counts)
             is WhenFull.DropOldest -> LatestSlots(capacity)
             is WhenFull.HandOver ->
-                Ordered(capacity, budgetBytes, maxOf(1, capacity / PARTS), whenFull.to, CutWhy.SinkTooSlow) { worker.load() }
+                Ordered(capacity, budgetBytes, maxOf(1, capacity / PARTS), whenFull.to, CutWhy.SinkTooSlow, counts) { worker.load() }
         }
 
     /** Keeps [fact] as told at [at]. Any thread; a full recorder does what [whenFull] says. */
@@ -99,7 +101,7 @@ public class Recorder<K : Kept> private constructor(
     internal fun end(): Handed = slots.end()
 
     /**
-     * What the budget counts now: [ENTRY_BYTES] for each fact kept, and the bytes the facts hold ([HoldsBytes]). Never above
+     * What the budget counts now: [ENTRY_BYTES] for each fact kept, and the memory the facts keep from their factory ([HoldsBytes]). Never above
      * the budget. Zero once everything was given back.
      */
     public val used: ByteCount get() = slots.used().bytes
@@ -124,7 +126,7 @@ public class Recorder<K : Kept> private constructor(
         internal fun readBack(
             budget: ByteCount,
             cut: Handed,
-        ): Recorder<FromStart> = Recorder(budget, WhenFull.Stop, if (cut is Handed.CutAt) cut.why else CutWhy.BudgetSpent)
+        ): Recorder<FromStart> = Recorder(budget, WhenFull.Stop, if (cut is Handed.CutAt) cut.why else CutWhy.BudgetSpent, Counts.Content)
 
         /** What the budget counts for each fact: its record, its slot, its stamp and a small fact. */
         public const val ENTRY_BYTES: Int = 64
@@ -167,8 +169,8 @@ public class Recording<K : Kept> internal constructor(
 }
 
 /**
- * A fact that holds bytes of the memory a factory lent (a copy of what arrived): the [Recorder] counts them in its budget,
- * exactly, and calls [release] once the fact is no longer kept (dropped, handed to a sink that returned, or the recorder
+ * A fact that holds bytes of the memory a factory lent (a copy of what arrived): the [Recorder] counts the memory
+ * they keep in its budget, and calls [release] once the fact is no longer kept (dropped, handed to a sink that returned, or the recorder
  * released). [release] may be called more than once; only the first gives the bytes back.
  */
 @ExperimentalSansIoApi

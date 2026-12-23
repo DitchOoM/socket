@@ -108,6 +108,9 @@ class ReadinessSeat(
      */
     fun channelClosed() = submit(Job.Sweep)
 
+    /** [channelClosed], and [freed] on the loop once that select is over: the descriptor is closed, so its port can be bound again. */
+    fun channelClosed(freed: () -> Unit) = loop.submit(SweepThen(freed))
+
     override fun ready(ops: Int) {
         if (ops and incomingOp != 0) {
             drop(incomingOp)
@@ -182,6 +185,24 @@ class ReadinessSeat(
         override fun run(loop: ChannelLoop) = this@ReadinessSeat.run(job)
 
         override fun gone(end: LoopStopped) = loopStopped(end)
+    }
+
+    /** Runs before a select, and has [freed] run after it: work submitted while a pass runs its work is the next pass's. */
+    private class SweepThen(
+        private val freed: () -> Unit,
+    ) : LoopTask() {
+        override fun run(loop: ChannelLoop) = loop.submit(Freed(freed))
+
+        override fun gone(end: LoopStopped) = freed()
+    }
+
+    private class Freed(
+        private val freed: () -> Unit,
+    ) : LoopTask() {
+        override fun run(loop: ChannelLoop) = freed()
+
+        /** The loop ends: its selector closes, and every descriptor it held with it. */
+        override fun gone(end: LoopStopped) = freed()
     }
 
     private companion object {

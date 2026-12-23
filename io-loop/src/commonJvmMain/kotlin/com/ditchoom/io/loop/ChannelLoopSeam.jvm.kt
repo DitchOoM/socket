@@ -4,8 +4,6 @@ import com.ditchoom.io.InternalIoApi
 import kotlinx.coroutines.Runnable
 import java.nio.channels.SelectableChannel
 import java.nio.channels.SelectionKey
-import java.nio.channels.Selector
-import java.util.function.Consumer
 
 /** NIO's [SelectionKey]: interest and validity are the key's own. */
 @InternalIoApi
@@ -51,13 +49,15 @@ actual fun hostSetting(name: String): HostSetting =
 
 internal actual fun hostProcessors(): Int = Runtime.getRuntime().availableProcessors()
 
-/** The key scan this runtime has: `Selector.select(Consumer)` where it exists (Android from API 33), else the key set. */
-internal fun selectedKeysOfThisRuntime(): SelectedKeys =
-    if (Selector::class.java.methods.any { it.name == "select" && it.parameterTypes.contentEquals(arrayOf(Consumer::class.java)) }) {
-        SelectedKeys.ByConsumer
-    } else {
-        SelectedKeys.BySet
-    }
+/**
+ * The key scan this runtime has: `Selector.select(Consumer)` on every JDK we run on (Java 11 and later) and on Android from
+ * API 33, else the key set. One answer for the loops of every module; no lookup by name.
+ */
+@InternalIoApi
+fun selectedKeysOfThisRuntime(): SelectedKeys = if (hasConsumerSelect()) SelectedKeys.ByConsumer else SelectedKeys.BySet
+
+/** Whether `Selector.select(Consumer)` exists here: a compile-time fact of the platform's API level, not a lookup. */
+internal expect fun hasConsumerSelect(): Boolean
 
 /** Loop thread. Seats a NIO [channel]; [ChannelLoop.attach] with the socket the JDK stack's poller reads it from. */
 @InternalIoApi

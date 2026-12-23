@@ -1,4 +1,4 @@
-@file:OptIn(InternalBufferApi::class)
+@file:OptIn(InternalBufferApi::class, com.ditchoom.sansio.InternalSansIoApi::class)
 
 package com.ditchoom.sansio.testkit
 
@@ -58,6 +58,8 @@ internal class ReplayLink(
 
     private val wake = LaneWake { wakes++ }
 
+    private var wroteEver = 0L
+
     /** The link is up: the machine's stack is reached, and the first turn is the recording's to give. */
     fun open() = driven.opened(LinkInfo.ByteStream, wake, clock.now())
 
@@ -96,6 +98,7 @@ internal class ReplayLink(
         mark: Mark,
     ): Want {
         val before = unread
+        if (fresh.hasRemaining()) driven.moves.arrived()
         val joined = memory.allocate(((before?.remaining() ?: 0) + fresh.remaining()).coerceAtLeast(1).bytes)
         if (before != null) joined.write(before)
         joined.write(fresh)
@@ -130,7 +133,12 @@ internal class ReplayLink(
                         return Put.Taken
                     }
                 }
-            return driven.onFlush(outlet, clock.now())
+            val next = driven.onFlush(outlet, clock.now())
+            if (out.position() > 0) {
+                wroteEver += out.position()
+                driven.moves.left(wroteEver, wroteEver)
+            }
+            return next
         } finally {
             out.freeNativeMemory()
         }

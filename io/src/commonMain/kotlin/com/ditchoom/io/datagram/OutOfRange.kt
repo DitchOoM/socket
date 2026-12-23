@@ -2,7 +2,7 @@ package com.ditchoom.io.datagram
 
 import com.ditchoom.io.InternalIoApi
 
-/** The numbers a datagram option or a cache size is checked against. Closed. */
+/** The numbers of the datagram API that take a range. May grow: use `else`. */
 @InternalIoApi
 enum class RangedValue {
     HopLimit,
@@ -10,11 +10,17 @@ enum class RangedValue {
     InterfaceIndex,
     PeerCacheSize,
     Port,
+    SlotCount,
+    SlotBytes,
+    LoopThreads,
 }
 
-/** A [RangedValue] was given [value], which it does not take. */
+/** The setting [what] was given [value], and takes [range]. */
 @InternalIoApi
 class OutOfRange(
     val what: RangedValue,
     val value: Long,
-) : IllegalArgumentException()
+    val range: LongRange,
+) : IllegalArgumentException() {
+    override val message: String get() = "$what takes ${range.first} to ${range.last}, not $value"
+}

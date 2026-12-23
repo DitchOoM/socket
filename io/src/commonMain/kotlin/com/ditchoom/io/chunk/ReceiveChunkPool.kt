@@ -4,11 +4,13 @@ package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.BufferWrapper
+import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
+import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.CreditedRun
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -268,13 +270,6 @@ internal class ReceiveChunkPool(
     internal companion object {
         const val MAX_CAPACITY = (1 shl 30)
 
-        /**
-         * How long a connection reads nothing before the lane gives its idle chunk memory back (see [trim]): five seconds. A
-         * request/response connection, a UI's think time and a keep-alive burst all come back sooner than that and keep their chunk
-         * (no allocation per message); a connection idle longer than that holds nothing, so a fleet of idle ones shrinks within seconds.
-         * One armed timer per idle period, never one per message.
-         */
-        const val IDLE_BEFORE_TRIM_NANOS = 5_000_000_000L
         private const val SEGMENT = 32
         const val TAKE_EXHAUSTED = -1
         const val TAKE_CLOSED = -2
@@ -454,12 +449,48 @@ internal class KeptSlice(
 ) : PlatformBuffer by view,
     BufferWrapper,
     CreditedRun {
-    private val open = AtomicInt(0)
+    /** One more at every opening and at every release: odd while the slice is open, and never the same for two openings. */
+    private val turn = AtomicInt(0)
 
     /** The chunk's own memory, at this slice's bytes: a link writes it as it is, with no copy to staging first. */
-    override fun wrapped(): PlatformBuffer = if (open.load() == 1) view else throw HeldAfterRelease(chunk.index)
+    override fun wrapped(): PlatformBuffer {
+        checkOpen(turn.load())
+        return view
+    }
 
-    // Set by the lane before the release that reads them can see the slice (its open store publishes them).
+    private fun checkOpen(turn: Int) {
+        if (turn and 1 == 0) throw HeldAfterRelease(chunk.index)
+    }
+
+    /** Refuses a view made in [turn] once that opening is over. */
+    internal fun checkStill(turn: Int) {
+        if (this.turn.load() != turn) throw HeldAfterRelease(chunk.index)
+    }
+
+    // A slice is a view of the piece's memory and holds nothing of its own; valid while the piece is held.
+    override fun slice(byteOrder: ByteOrder): PlatformBuffer {
+        val now = turn.load()
+        checkOpen(now)
+        return pieceView(this, now, storage().slice(byteOrder))
+    }
+
+    override fun slice(
+        offset: Int,
+        length: Int,
+        byteOrder: ByteOrder,
+    ): PlatformBuffer {
+        val now = turn.load()
+        checkOpen(now)
+        return pieceView(this, now, storage().slice(offset, length, byteOrder))
+    }
+
+    private fun storage(): PlatformBuffer =
+        when (val memory = view.unwrapFully()) {
+            is PlatformBuffer -> memory
+            else -> view
+        }
+
+    // Set by the lane before the release that reads them can see the slice (its turn publishes them).
     private var length = 0
     private var credit: Credit = Uncounted
     private var wake: LaneWake = NoWake
@@ -478,7 +509,7 @@ internal class KeptSlice(
         this.length = length
         this.credit = credit
         this.wake = wake
-        open.store(1)
+        turn.store(turn.load() + 1)
     }
 
     override fun payCreditNow() {
@@ -496,7 +527,8 @@ internal class KeptSlice(
     internal fun freeView() = view.freeNativeMemory()
 
     fun release() {
-        if (!open.compareAndSet(1, 0)) throw ReleasedTwice(chunk.index)
+        val now = turn.load()
+        if (now and 1 == 0 || !turn.compareAndSet(now, now + 1)) throw ReleasedTwice(chunk.index)
         // Read before the push: once spare, the lane may open this slice again for another flow.
         val bytes = length
         val to = credit

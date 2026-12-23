@@ -407,6 +407,7 @@ public abstract class com/ditchoom/sansio/Driven : com/ditchoom/sansio/Machine {
 	public abstract fun attempt ()Lcom/ditchoom/sansio/Driven;
 	public abstract fun awaitOpen (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getAt ()Lcom/ditchoom/sansio/Where$Session;
+	public abstract fun getMoves ()Lcom/ditchoom/sansio/LinkMoves;
 	public abstract fun getTurn ()Lcom/ditchoom/sansio/LinkTurn;
 	public abstract fun isAbandoned ()Z
 	public abstract fun opened-Lu0fVzo (Lcom/ditchoom/sansio/LinkInfo;Lcom/ditchoom/sansio/LaneWake;J)V
@@ -840,17 +841,37 @@ public abstract interface class com/ditchoom/sansio/LinkFact {
 
 public final class com/ditchoom/sansio/LinkInfo {
 	public static final field Companion Lcom/ditchoom/sansio/LinkInfo$Companion;
+	public final fun get (Lcom/ditchoom/sansio/LinkKey;)Ljava/lang/Object;
 	public final fun getRung-cap_Ctk ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
+	public final fun with (Lcom/ditchoom/sansio/LinkKey;Ljava/lang/Object;)Lcom/ditchoom/sansio/LinkInfo;
 	public final fun withRung-X-HdxpA (Ljava/lang/String;)Lcom/ditchoom/sansio/LinkInfo;
 }
 
 public final class com/ditchoom/sansio/LinkInfo$Companion {
 	public final fun getByteStream ()Lcom/ditchoom/sansio/LinkInfo;
+	public final fun getNothing ()Lcom/ditchoom/sansio/LinkInfo;
+}
+
+public final class com/ditchoom/sansio/LinkKey {
+	public fun <init> (Ljava/lang/String;Ljava/lang/Object;)V
+	public final fun getName ()Ljava/lang/String;
+	public final fun getUnsaid ()Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/sansio/LinkMemory {
 	public abstract fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
+}
+
+public abstract interface class com/ditchoom/sansio/LinkMoves {
+	public abstract fun arrived ()V
+	public abstract fun left (JJ)V
+}
+
+public final class com/ditchoom/sansio/LinkMoves$Unwatched : com/ditchoom/sansio/LinkMoves {
+	public static final field INSTANCE Lcom/ditchoom/sansio/LinkMoves$Unwatched;
+	public fun arrived ()V
+	public fun left (JJ)V
 }
 
 public final class com/ditchoom/sansio/LinkNotOpen : java/lang/IllegalStateException {
@@ -2085,6 +2106,7 @@ public final class com/ditchoom/sansio/Session {
 	public final fun uploadEnded-Zopnj7E (JLcom/ditchoom/sansio/Fields;)V
 	public final fun uploadRefused-aKXEiEU (JII)V
 	public final fun uploadSent-lx8yKfY (JJ)V
+	public final fun watchMoves (Lcom/ditchoom/sansio/LinkMoves;)V
 }
 
 public final class com/ditchoom/sansio/SessionAlreadyRunning : java/lang/IllegalStateException {

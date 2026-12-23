@@ -1,80 +1,35 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
 package com.ditchoom.io.datagram
 
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.LinkKey
 import kotlin.jvm.JvmInline
 
-/**
- * What a link is, as keyed facts built once when the link opens. A fact a link does not state answers its [LinkFact.unsaid] value, so a
- * read is never null and a new fact never breaks a link that was written before it existed. Read it at setup (a protocol that needs
- * multicast checks [LinkTells] and [LinkHonours] before it runs), not per datagram.
- */
-@InternalIoApi
-class LinkInfo private constructor(
-    private val facts: Array<LinkFact<*>>,
-    private val values: Array<Any>,
-) {
-    /** What this link says of [fact], or the fact's own [LinkFact.unsaid] when it says nothing. */
-    @Suppress("UNCHECKED_CAST")
-    operator fun <T : Any> get(fact: LinkFact<T>): T {
-        for (i in facts.indices) if (facts[i] === fact) return values[i] as T
-        return fact.unsaid
-    }
-
-    /** Collects what a link states about itself. A fact put twice keeps the last value. */
-    class Builder {
-        private val facts = ArrayList<LinkFact<*>>()
-        private val values = ArrayList<Any>()
-
-        fun <T : Any> put(
-            fact: LinkFact<T>,
-            value: T,
-        ): Builder {
-            val at = facts.indexOfFirst { it === fact }
-            if (at >= 0) {
-                values[at] = value
-            } else {
-                facts += fact
-                values += value
-            }
-            return this
-        }
-
-        fun build(): LinkInfo = LinkInfo(facts.toTypedArray(), values.toTypedArray())
-    }
-
-    override fun toString(): String = facts.indices.joinToString(prefix = "LinkInfo(", postfix = ")") { "${facts[it].name}=${values[it]}" }
-
-    @InternalIoApi
-    companion object {
-        /** A link that states nothing: every read answers the fact's unsaid value. */
-        val Nothing: LinkInfo = LinkInfo(emptyArray(), emptyArray())
-    }
-}
-
-/** One kind of statement a link can make about itself: its [name] (for diagnostics) and what a link that says nothing means by it, [unsaid]. */
-@InternalIoApi
-class LinkFact<T : Any>(
-    val name: String,
-    val unsaid: T,
-)
-
-/** The facts links state. Each is an object so a link and its reader share one key. */
+/** The facts datagram links state in their [com.ditchoom.sansio.LinkInfo]. Each is an object so a link and its reader share one key. */
 @InternalIoApi
 object LinkFacts {
+    /** The one peer a link is connected to; [PeerKey.Unknown] for a link of any peer. */
+    val Peer: LinkKey<PeerKey> = LinkKey("peer", PeerKey.Unknown)
+
     /** The per-datagram facts the link fills in its [ReceiveRecords] setters. */
-    val Tells: LinkFact<EntrySet<LinkTells>> = LinkFact("tells", EntrySet.none())
+    val Tells: LinkKey<EntrySet<LinkTells>> = LinkKey("tells", EntrySet.none())
 
     /** The send options and record fields the link obeys. */
-    val Honours: LinkFact<EntrySet<LinkHonours>> = LinkFact("honours", EntrySet.none())
+    val Honours: LinkKey<EntrySet<LinkHonours>> = LinkKey("honours", EntrySet.none())
 
     /** What the link does when its peer's host answers "port unreachable". */
-    val EarlyRefusal: LinkFact<EarlyRefusal> = LinkFact("earlyRefusal", com.ditchoom.io.datagram.EarlyRefusal.NotGiven)
+    val EarlyRefusal: LinkKey<EarlyRefusal> = LinkKey("earlyRefusal", com.ditchoom.io.datagram.EarlyRefusal.NotGiven)
 
     /** Which address families the socket takes. */
-    val Families: LinkFact<LinkFamilies> = LinkFact("families", LinkFamilies.Unsaid)
+    val Families: LinkKey<LinkFamilies> = LinkKey("families", LinkFamilies.Unsaid)
 
     /** Whether the link can join multicast groups, and what the application has to have for them to arrive. */
-    val Groups: LinkFact<LinkGroupReach> = LinkFact("groups", LinkGroupReach.NotAGroupLink)
+    val Groups: LinkKey<LinkGroupReach> = LinkKey("groups", LinkGroupReach.NotAGroupLink)
+
+    /** Whether a datagram that asks for nothing itself may be cut on the way. */
+    val Fragmentation: LinkKey<LinkFragmentation> = LinkKey("fragmentation", LinkFragmentation.Unsaid)
 }
 
 /** The per-datagram facts a link fills. May grow: test with `in`, never `when`. */
@@ -165,7 +120,7 @@ sealed interface EarlyRefusal {
 }
 
 /**
- * A set of the entries of one enum, as a bare `Int`: the type of the [LinkFact]s that list what a link tells or obeys, so no raw collection
+ * A set of the entries of one enum, as a bare `Int`: the type of the [LinkKey]s that list what a link tells or obeys, so no raw collection
  * is in the shape. The entries of an enum that grows are appended, so a bit stays what it was.
  */
 @InternalIoApi

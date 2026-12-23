@@ -44,7 +44,7 @@ class IoUringDeadlineIsNotAKernelErrnoTests {
                     val virtual = TestTimeSource()
                     val parked =
                         async(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
-                            IoUringManager.submitAndWait(30.seconds, virtual) { sqe, _ ->
+                            IoUringManager.submitAndWait(expiryAfter(30.seconds, virtual)) { sqe, _ ->
                                 io_uring_prep_poll_add(sqe, readEnd, POLLIN.convert())
                             }
                         }

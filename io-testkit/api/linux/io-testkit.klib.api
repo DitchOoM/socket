@@ -33,11 +33,65 @@ final enum class com.ditchoom.io.testkit.echo/PaceReason : kotlin/Enum<com.ditch
     final fun values(): kotlin/Array<com.ditchoom.io.testkit.echo/PaceReason> // com.ditchoom.io.testkit.echo/PaceReason.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.io.testkit.edge/HostSystem : kotlin/Enum<com.ditchoom.io.testkit.edge/HostSystem> { // com.ditchoom.io.testkit.edge/HostSystem|null[0]
+    enum entry Linux // com.ditchoom.io.testkit.edge/HostSystem.Linux|null[0]
+    enum entry MacOs // com.ditchoom.io.testkit.edge/HostSystem.MacOs|null[0]
+    enum entry Windows // com.ditchoom.io.testkit.edge/HostSystem.Windows|null[0]
+
+    final val entries // com.ditchoom.io.testkit.edge/HostSystem.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.testkit.edge/HostSystem> // com.ditchoom.io.testkit.edge/HostSystem.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io.testkit.edge/HostSystem // com.ditchoom.io.testkit.edge/HostSystem.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.testkit.edge/HostSystem> // com.ditchoom.io.testkit.edge/HostSystem.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.io.testkit.edge/MemoryKind : kotlin/Enum<com.ditchoom.io.testkit.edge/MemoryKind> { // com.ditchoom.io.testkit.edge/MemoryKind|null[0]
+    enum entry Heap // com.ditchoom.io.testkit.edge/MemoryKind.Heap|null[0]
+    enum entry Native // com.ditchoom.io.testkit.edge/MemoryKind.Native|null[0]
+    enum entry PooledHeap // com.ditchoom.io.testkit.edge/MemoryKind.PooledHeap|null[0]
+    enum entry PooledNative // com.ditchoom.io.testkit.edge/MemoryKind.PooledNative|null[0]
+
+    final val entries // com.ditchoom.io.testkit.edge/MemoryKind.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.testkit.edge/MemoryKind> // com.ditchoom.io.testkit.edge/MemoryKind.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun memory(): com.ditchoom.io.testkit.edge/KindOfMemory // com.ditchoom.io.testkit.edge/MemoryKind.memory|memory(){}[0]
+    final fun valueOf(kotlin/String): com.ditchoom.io.testkit.edge/MemoryKind // com.ditchoom.io.testkit.edge/MemoryKind.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.testkit.edge/MemoryKind> // com.ditchoom.io.testkit.edge/MemoryKind.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.io.testkit.edge/PayloadKind : kotlin/Enum<com.ditchoom.io.testkit.edge/PayloadKind> { // com.ditchoom.io.testkit.edge/PayloadKind|null[0]
+    enum entry Heap // com.ditchoom.io.testkit.edge/PayloadKind.Heap|null[0]
+    enum entry Native // com.ditchoom.io.testkit.edge/PayloadKind.Native|null[0]
+    enum entry Opaque // com.ditchoom.io.testkit.edge/PayloadKind.Opaque|null[0]
+    enum entry Pooled // com.ditchoom.io.testkit.edge/PayloadKind.Pooled|null[0]
+    enum entry Slice // com.ditchoom.io.testkit.edge/PayloadKind.Slice|null[0]
+
+    final val entries // com.ditchoom.io.testkit.edge/PayloadKind.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.testkit.edge/PayloadKind> // com.ditchoom.io.testkit.edge/PayloadKind.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io.testkit.edge/PayloadKind // com.ditchoom.io.testkit.edge/PayloadKind.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.testkit.edge/PayloadKind> // com.ditchoom.io.testkit.edge/PayloadKind.values|values#static(){}[0]
+    final suspend fun lend(kotlin/ByteArray, kotlin.coroutines/SuspendFunction1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit>) // com.ditchoom.io.testkit.edge/PayloadKind.lend|lend(kotlin.ByteArray;kotlin.coroutines.SuspendFunction1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>){}[0]
+}
+
+final enum class com.ditchoom.io.testkit/DirectorySyncSupport : kotlin/Enum<com.ditchoom.io.testkit/DirectorySyncSupport> { // com.ditchoom.io.testkit/DirectorySyncSupport|null[0]
+    enum entry Refused // com.ditchoom.io.testkit/DirectorySyncSupport.Refused|null[0]
+    enum entry Supported // com.ditchoom.io.testkit/DirectorySyncSupport.Supported|null[0]
+
+    final val entries // com.ditchoom.io.testkit/DirectorySyncSupport.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.testkit/DirectorySyncSupport> // com.ditchoom.io.testkit/DirectorySyncSupport.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io.testkit/DirectorySyncSupport // com.ditchoom.io.testkit/DirectorySyncSupport.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.testkit/DirectorySyncSupport> // com.ditchoom.io.testkit/DirectorySyncSupport.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.io.testkit/FileCall : kotlin/Enum<com.ditchoom.io.testkit/FileCall> { // com.ditchoom.io.testkit/FileCall|null[0]
     enum entry Append // com.ditchoom.io.testkit/FileCall.Append|null[0]
+    enum entry Close // com.ditchoom.io.testkit/FileCall.Close|null[0]
     enum entry CreateDirectories // com.ditchoom.io.testkit/FileCall.CreateDirectories|null[0]
     enum entry Delete // com.ditchoom.io.testkit/FileCall.Delete|null[0]
     enum entry List // com.ditchoom.io.testkit/FileCall.List|null[0]
+    enum entry Lock // com.ditchoom.io.testkit/FileCall.Lock|null[0]
     enum entry Metadata // com.ditchoom.io.testkit/FileCall.Metadata|null[0]
     enum entry Move // com.ditchoom.io.testkit/FileCall.Move|null[0]
     enum entry OpenAppend // com.ditchoom.io.testkit/FileCall.OpenAppend|null[0]
@@ -46,6 +100,7 @@ final enum class com.ditchoom.io.testkit/FileCall : kotlin/Enum<com.ditchoom.io.
     enum entry Read // com.ditchoom.io.testkit/FileCall.Read|null[0]
     enum entry Size // com.ditchoom.io.testkit/FileCall.Size|null[0]
     enum entry Sync // com.ditchoom.io.testkit/FileCall.Sync|null[0]
+    enum entry SyncDirectory // com.ditchoom.io.testkit/FileCall.SyncDirectory|null[0]
     enum entry Truncate // com.ditchoom.io.testkit/FileCall.Truncate|null[0]
     enum entry Write // com.ditchoom.io.testkit/FileCall.Write|null[0]
 
@@ -70,6 +125,17 @@ abstract fun interface com.ditchoom.io.testkit.datagram/Impairment { // com.ditc
     }
 }
 
+abstract interface <#A: kotlin/Any?> com.ditchoom.io.testkit/OpenCase { // com.ditchoom.io.testkit/OpenCase|null[0]
+    abstract fun endedTwice(): kotlin.collections/List<kotlin/String> // com.ditchoom.io.testkit/OpenCase.endedTwice|endedTwice(){}[0]
+    abstract fun leftOpen(): kotlin.collections/List<kotlin/String> // com.ditchoom.io.testkit/OpenCase.leftOpen|leftOpen(){}[0]
+    abstract suspend fun close(#A) // com.ditchoom.io.testkit/OpenCase.close|close(1:0){}[0]
+    abstract suspend fun open(): #A // com.ditchoom.io.testkit/OpenCase.open|open(){}[0]
+}
+
+abstract interface <#A: kotlin/Enum<#A>, #B: out kotlin/Any> com.ditchoom.io.testkit.edge/KnownEdge { // com.ditchoom.io.testkit.edge/KnownEdge|null[0]
+    abstract fun on(#A): com.ditchoom.io.testkit.edge/Finding<#B> // com.ditchoom.io.testkit.edge/KnownEdge.on|on(1:0){}[0]
+}
+
 abstract interface com.ditchoom.io.testkit.contract/DatagramNegotiationRig { // com.ditchoom.io.testkit.contract/DatagramNegotiationRig|null[0]
     abstract val carrying // com.ditchoom.io.testkit.contract/DatagramNegotiationRig.carrying|{}carrying[0]
         abstract fun <get-carrying>(): com.ditchoom.io.datagram/DatagramNegotiation // com.ditchoom.io.testkit.contract/DatagramNegotiationRig.carrying.<get-carrying>|<get-carrying>(){}[0]
@@ -84,6 +150,8 @@ abstract interface com.ditchoom.io.testkit.contract/DatagramsRig { // com.ditcho
         abstract fun <get-fullQueue>(): com.ditchoom.io.testkit.contract/FullQueue // com.ditchoom.io.testkit.contract/DatagramsRig.fullQueue.<get-fullQueue>|<get-fullQueue>(){}[0]
     abstract val receiver // com.ditchoom.io.testkit.contract/DatagramsRig.receiver|{}receiver[0]
         abstract fun <get-receiver>(): com.ditchoom.io.datagram/Datagrams // com.ditchoom.io.testkit.contract/DatagramsRig.receiver.<get-receiver>|<get-receiver>(){}[0]
+    abstract val receiverPort // com.ditchoom.io.testkit.contract/DatagramsRig.receiverPort|{}receiverPort[0]
+        abstract fun <get-receiverPort>(): com.ditchoom.io.testkit.contract/ReceiverPort // com.ditchoom.io.testkit.contract/DatagramsRig.receiverPort.<get-receiverPort>|<get-receiverPort>(){}[0]
     abstract val sender // com.ditchoom.io.testkit.contract/DatagramsRig.sender|{}sender[0]
         abstract fun <get-sender>(): com.ditchoom.io.datagram/Datagrams // com.ditchoom.io.testkit.contract/DatagramsRig.sender.<get-sender>|<get-sender>(){}[0]
     abstract val senderAsSeenByReceiver // com.ditchoom.io.testkit.contract/DatagramsRig.senderAsSeenByReceiver|{}senderAsSeenByReceiver[0]
@@ -129,6 +197,30 @@ sealed interface com.ditchoom.io.testkit.contract/FullQueue { // com.ditchoom.io
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.contract/FullQueue.HostDecides.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.contract/FullQueue.HostDecides.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io.testkit.contract/FullQueue.HostDecides.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io.testkit.contract/ReceiverPort { // com.ditchoom.io.testkit.contract/ReceiverPort|null[0]
+    final enum class Ended : kotlin/Enum<com.ditchoom.io.testkit.contract/ReceiverPort.Ended> { // com.ditchoom.io.testkit.contract/ReceiverPort.Ended|null[0]
+        enum entry Clean // com.ditchoom.io.testkit.contract/ReceiverPort.Ended.Clean|null[0]
+        enum entry StillHeld // com.ditchoom.io.testkit.contract/ReceiverPort.Ended.StillHeld|null[0]
+
+        final val entries // com.ditchoom.io.testkit.contract/ReceiverPort.Ended.entries|#static{}entries[0]
+            final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.testkit.contract/ReceiverPort.Ended> // com.ditchoom.io.testkit.contract/ReceiverPort.Ended.entries.<get-entries>|<get-entries>#static(){}[0]
+
+        final fun valueOf(kotlin/String): com.ditchoom.io.testkit.contract/ReceiverPort.Ended // com.ditchoom.io.testkit.contract/ReceiverPort.Ended.valueOf|valueOf#static(kotlin.String){}[0]
+        final fun values(): kotlin/Array<com.ditchoom.io.testkit.contract/ReceiverPort.Ended> // com.ditchoom.io.testkit.contract/ReceiverPort.Ended.values|values#static(){}[0]
+    }
+
+    abstract interface Bound : com.ditchoom.io.testkit.contract/ReceiverPort { // com.ditchoom.io.testkit.contract/ReceiverPort.Bound|null[0]
+        abstract suspend fun bindAgain() // com.ditchoom.io.testkit.contract/ReceiverPort.Bound.bindAgain|bindAgain(){}[0]
+        abstract suspend fun endReceiver(kotlin.time/Duration): com.ditchoom.io.testkit.contract/ReceiverPort.Ended // com.ditchoom.io.testkit.contract/ReceiverPort.Bound.endReceiver|endReceiver(kotlin.time.Duration){}[0]
+    }
+
+    final object NoneOfItsOwn : com.ditchoom.io.testkit.contract/ReceiverPort { // com.ditchoom.io.testkit.contract/ReceiverPort.NoneOfItsOwn|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.contract/ReceiverPort.NoneOfItsOwn.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.contract/ReceiverPort.NoneOfItsOwn.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.contract/ReceiverPort.NoneOfItsOwn.toString|toString(){}[0]
     }
 }
 
@@ -835,6 +927,30 @@ sealed interface com.ditchoom.io.testkit.echo/StreamReply { // com.ditchoom.io.t
     }
 }
 
+sealed interface com.ditchoom.io.testkit.edge/Evidence { // com.ditchoom.io.testkit.edge/Evidence|null[0]
+    final class Probed : com.ditchoom.io.testkit.edge/Evidence { // com.ditchoom.io.testkit.edge/Evidence.Probed|null[0]
+        constructor <init>(com.ditchoom.io.testkit.edge/SystemVersion) // com.ditchoom.io.testkit.edge/Evidence.Probed.<init>|<init>(com.ditchoom.io.testkit.edge.SystemVersion){}[0]
+
+        final val on // com.ditchoom.io.testkit.edge/Evidence.Probed.on|{}on[0]
+            final fun <get-on>(): com.ditchoom.io.testkit.edge/SystemVersion // com.ditchoom.io.testkit.edge/Evidence.Probed.on.<get-on>|<get-on>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.edge/Evidence.Probed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.edge/Evidence.Probed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.edge/Evidence.Probed.toString|toString(){}[0]
+    }
+
+    final class Reported : com.ditchoom.io.testkit.edge/Evidence { // com.ditchoom.io.testkit.edge/Evidence.Reported|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.io.testkit.edge/Evidence.Reported.<init>|<init>(kotlin.String){}[0]
+
+        final val source // com.ditchoom.io.testkit.edge/Evidence.Reported.source|{}source[0]
+            final fun <get-source>(): kotlin/String // com.ditchoom.io.testkit.edge/Evidence.Reported.source.<get-source>|<get-source>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.edge/Evidence.Reported.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.edge/Evidence.Reported.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.edge/Evidence.Reported.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.io.testkit.message/MemoryKind { // com.ditchoom.io.testkit.message/MemoryKind|null[0]
     final object Binary : com.ditchoom.io.testkit.message/MemoryKind { // com.ditchoom.io.testkit.message/MemoryKind.Binary|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.message/MemoryKind.Binary.equals|equals(kotlin.Any?){}[0]
@@ -1207,6 +1323,40 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
     final fun writesAfterCloseWriteFailWeFinished() // com.ditchoom.io.testkit.contract/BidiStreamContract.writesAfterCloseWriteFailWeFinished|writesAfterCloseWriteFailWeFinished(){}[0]
 }
 
+abstract class com.ditchoom.io.testkit.contract/BufferKindsContract { // com.ditchoom.io.testkit.contract/BufferKindsContract|null[0]
+    constructor <init>(kotlin/Function1<com.ditchoom.buffer/BufferFactory, com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/BidiPair>>) // com.ditchoom.io.testkit.contract/BufferKindsContract.<init>|<init>(kotlin.Function1<com.ditchoom.buffer.BufferFactory,com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.BidiPair>>){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun everyPayloadOnAPoolOfHeapMemory(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnAPoolOfHeapMemory|everyPayloadOnAPoolOfHeapMemory(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun everyPayloadOnAPoolOfNativeMemory(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnAPoolOfNativeMemory|everyPayloadOnAPoolOfNativeMemory(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun everyPayloadOnHeapMemory(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnHeapMemory|everyPayloadOnHeapMemory(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun everyPayloadOnNativeMemory(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnNativeMemory|everyPayloadOnNativeMemory(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun thousandsOfWritesThatWaitedForThePeerAllArriveInOrder(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BufferKindsContract.thousandsOfWritesThatWaitedForThePeerAllArriveInOrder|thousandsOfWritesThatWaitedForThePeerAllArriveInOrder(){}[0]
+
+    // Targets: [linux]
+    final fun everyPayloadOnAPoolOfHeapMemory() // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnAPoolOfHeapMemory|everyPayloadOnAPoolOfHeapMemory(){}[0]
+
+    // Targets: [linux]
+    final fun everyPayloadOnAPoolOfNativeMemory() // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnAPoolOfNativeMemory|everyPayloadOnAPoolOfNativeMemory(){}[0]
+
+    // Targets: [linux]
+    final fun everyPayloadOnHeapMemory() // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnHeapMemory|everyPayloadOnHeapMemory(){}[0]
+
+    // Targets: [linux]
+    final fun everyPayloadOnNativeMemory() // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnNativeMemory|everyPayloadOnNativeMemory(){}[0]
+
+    // Targets: [linux]
+    final fun thousandsOfWritesThatWaitedForThePeerAllArriveInOrder() // com.ditchoom.io.testkit.contract/BufferKindsContract.thousandsOfWritesThatWaitedForThePeerAllArriveInOrder|thousandsOfWritesThatWaitedForThePeerAllArriveInOrder(){}[0]
+}
+
 abstract class com.ditchoom.io.testkit.contract/DatagramNegotiationContract { // com.ditchoom.io.testkit.contract/DatagramNegotiationContract|null[0]
     constructor <init>() // com.ditchoom.io.testkit.contract/DatagramNegotiationContract.<init>|<init>(){}[0]
 
@@ -1231,10 +1381,16 @@ abstract class com.ditchoom.io.testkit.contract/DatagramsContract { // com.ditch
     abstract suspend fun rig(): com.ditchoom.io.testkit.contract/DatagramsRig // com.ditchoom.io.testkit.contract/DatagramsContract.rig|rig(){}[0]
 
     // Targets: [js, wasmJs]
+    final fun aCloseWhoseReceiverIsHeldBackDoesNotSayThatThePortIsFree(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/DatagramsContract.aCloseWhoseReceiverIsHeldBackDoesNotSayThatThePortIsFree|aCloseWhoseReceiverIsHeldBackDoesNotSayThatThePortIsFree(){}[0]
+
+    // Targets: [js, wasmJs]
     final fun aFullQueueAnswersFullAndNeverWaits(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/DatagramsContract.aFullQueueAnswersFullAndNeverWaits|aFullQueueAnswersFullAndNeverWaits(){}[0]
 
     // Targets: [js, wasmJs]
     final fun aPayloadPastTheLimitIsTooBig(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/DatagramsContract.aPayloadPastTheLimitIsTooBig|aPayloadPastTheLimitIsTooBig(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aPortCanBeBoundAgainOnceTheSuspendingCloseReturned(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/DatagramsContract.aPortCanBeBoundAgainOnceTheSuspendingCloseReturned|aPortCanBeBoundAgainOnceTheSuspendingCloseReturned(){}[0]
 
     // Targets: [js, wasmJs]
     final fun aReceivedDatagramIsLentToItsBlockOnly(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/DatagramsContract.aReceivedDatagramIsLentToItsBlockOnly|aReceivedDatagramIsLentToItsBlockOnly(){}[0]
@@ -1252,10 +1408,16 @@ abstract class com.ditchoom.io.testkit.contract/DatagramsContract { // com.ditch
     final fun everyReceivedDatagramCarriesItsPeer(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/DatagramsContract.everyReceivedDatagramCarriesItsPeer|everyReceivedDatagramCarriesItsPeer(){}[0]
 
     // Targets: [linux]
+    final fun aCloseWhoseReceiverIsHeldBackDoesNotSayThatThePortIsFree() // com.ditchoom.io.testkit.contract/DatagramsContract.aCloseWhoseReceiverIsHeldBackDoesNotSayThatThePortIsFree|aCloseWhoseReceiverIsHeldBackDoesNotSayThatThePortIsFree(){}[0]
+
+    // Targets: [linux]
     final fun aFullQueueAnswersFullAndNeverWaits() // com.ditchoom.io.testkit.contract/DatagramsContract.aFullQueueAnswersFullAndNeverWaits|aFullQueueAnswersFullAndNeverWaits(){}[0]
 
     // Targets: [linux]
     final fun aPayloadPastTheLimitIsTooBig() // com.ditchoom.io.testkit.contract/DatagramsContract.aPayloadPastTheLimitIsTooBig|aPayloadPastTheLimitIsTooBig(){}[0]
+
+    // Targets: [linux]
+    final fun aPortCanBeBoundAgainOnceTheSuspendingCloseReturned() // com.ditchoom.io.testkit.contract/DatagramsContract.aPortCanBeBoundAgainOnceTheSuspendingCloseReturned|aPortCanBeBoundAgainOnceTheSuspendingCloseReturned(){}[0]
 
     // Targets: [linux]
     final fun aReceivedDatagramIsLentToItsBlockOnly() // com.ditchoom.io.testkit.contract/DatagramsContract.aReceivedDatagramIsLentToItsBlockOnly|aReceivedDatagramIsLentToItsBlockOnly(){}[0]
@@ -1317,6 +1479,13 @@ abstract class com.ditchoom.io.testkit.contract/LossyChannelContract { // com.di
 
     // Targets: [linux]
     final fun theChannelsLabelIsTheOneItWasOpenedWith() // com.ditchoom.io.testkit.contract/LossyChannelContract.theChannelsLabelIsTheOneItWasOpenedWith|theChannelsLabelIsTheOneItWasOpenedWith(){}[0]
+}
+
+abstract class com.ditchoom.io.testkit.edge/KindOfMemory { // com.ditchoom.io.testkit.edge/KindOfMemory|null[0]
+    abstract val factory // com.ditchoom.io.testkit.edge/KindOfMemory.factory|{}factory[0]
+        abstract fun <get-factory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.io.testkit.edge/KindOfMemory.factory.<get-factory>|<get-factory>(){}[0]
+
+    abstract suspend fun assertHome() // com.ditchoom.io.testkit.edge/KindOfMemory.assertHome|assertHome(){}[0]
 }
 
 abstract class com.ditchoom.io.testkit/ByteLinkContract { // com.ditchoom.io.testkit/ByteLinkContract|null[0]
@@ -1384,6 +1553,9 @@ abstract class com.ditchoom.io.testkit/ByteLinkContract { // com.ditchoom.io.tes
 abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit/FileContract|null[0]
     constructor <init>() // com.ditchoom.io.testkit/FileContract.<init>|<init>(){}[0]
 
+    open val directorySync // com.ditchoom.io.testkit/FileContract.directorySync|{}directorySync[0]
+        open fun <get-directorySync>(): com.ditchoom.io.testkit/DirectorySyncSupport // com.ditchoom.io.testkit/FileContract.directorySync.<get-directorySync>|<get-directorySync>(){}[0]
+
     abstract suspend fun rig(): com.ditchoom.io.testkit/FileRig // com.ditchoom.io.testkit/FileContract.rig|rig(){}[0]
 
     // Targets: [js, wasmJs]
@@ -1393,13 +1565,46 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun aDirectoryIsNotOpenedAsAFileNorAFileAsADirectory(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aDirectoryIsNotOpenedAsAFileNorAFileAsADirectory|aDirectoryIsNotOpenedAsAFileNorAFileAsADirectory(){}[0]
 
     // Targets: [js, wasmJs]
+    final fun aDirectoryIsSyncedAtEveryDurabilityAndNothingElseIs(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aDirectoryIsSyncedAtEveryDurabilityAndNothingElseIs|aDirectoryIsSyncedAtEveryDurabilityAndNothingElseIs(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aFileCutAtAnyByteOfARecordIsAppendedToFromTheCut(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aFileCutAtAnyByteOfARecordIsAppendedToFromTheCut|aFileCutAtAnyByteOfARecordIsAppendedToFromTheCut(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aFileWithTheLongestNameThereIsCanBeReplaced(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aFileWithTheLongestNameThereIsCanBeReplaced|aFileWithTheLongestNameThereIsCanBeReplaced(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded|aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole|aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy|aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aLockOfWhatIsNotThereIsNotFoundAndMakesNothing(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aLockOfWhatIsNotThereIsNotFoundAndMakesNothing|aLockOfWhatIsNotThereIsNotFoundAndMakesNothing(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable|aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay|aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay(){}[0]
+
+    // Targets: [js, wasmJs]
     final fun aReadAtTheEndIsTheEndAndOneInsideIsTheBytes(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aReadAtTheEndIsTheEndAndOneInsideIsTheBytes|aReadAtTheEndIsTheEndAndOneInsideIsTheBytes(){}[0]
 
     // Targets: [js, wasmJs]
     final fun aScopeKeptPastItsBlockAnswersClosed(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aScopeKeptPastItsBlockAnswersClosed|aScopeKeptPastItsBlockAnswersClosed(){}[0]
 
     // Targets: [js, wasmJs]
+    final fun aSyncReachesAtLeastTheDurabilityAskedFor(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aSyncReachesAtLeastTheDurabilityAskedFor|aSyncReachesAtLeastTheDurabilityAskedFor(){}[0]
+
+    // Targets: [js, wasmJs]
     final fun aWriteBeyondTheEndZeroFillsTheGap(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aWriteBeyondTheEndZeroFillsTheGap|aWriteBeyondTheEndZeroFillsTheGap(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun appendsFromManyCoroutinesEachLandWholeWhereTheySay(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.appendsFromManyCoroutinesEachLandWholeWhereTheySay|appendsFromManyCoroutinesEachLandWholeWhereTheySay(){}[0]
 
     // Targets: [js, wasmJs]
     final fun appendsLandAtTheEndInOrderAndSayWhere(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.appendsLandAtTheEndInOrderAndSayWhere|appendsLandAtTheEndInOrderAndSayWhere(){}[0]
@@ -1414,10 +1619,22 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun deleteRemovesAndSaysWhatItCannot(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.deleteRemovesAndSaysWhatItCannot|deleteRemovesAndSaysWhatItCannot(){}[0]
 
     // Targets: [js, wasmJs]
+    final fun everyKindOfBufferIsAPartOfOneGather(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.everyKindOfBufferIsAPartOfOneGather|everyKindOfBufferIsAPartOfOneGather(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun everyKindOfBufferIsReadIntoAndAPoolHasThemAllBack(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.everyKindOfBufferIsReadIntoAndAPoolHasThemAllBack|everyKindOfBufferIsReadIntoAndAPoolHasThemAllBack(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun everyKindOfBufferIsWrittenAndAppended(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.everyKindOfBufferIsWrittenAndAppended|everyKindOfBufferIsWrittenAndAppended(){}[0]
+
+    // Targets: [js, wasmJs]
     final fun listEachNamesEveryEntryOnceWithItsKind(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.listEachNamesEveryEntryOnceWithItsKind|listEachNamesEveryEntryOnceWithItsKind(){}[0]
 
     // Targets: [js, wasmJs]
     final fun moveRenamesAndReplacesATargetFile(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.moveRenamesAndReplacesATargetFile|moveRenamesAndReplacesATargetFile(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun ofTwoReplacesAtOnceTheLastToFinishStaysAndBothAreWhole(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.ofTwoReplacesAtOnceTheLastToFinishStaysAndBothAreWhole|ofTwoReplacesAtOnceTheLastToFinishStaysAndBothAreWhole(){}[0]
 
     // Targets: [js, wasmJs]
     final fun openingWhatIsNotThereOrIsThereAlreadyAnswersTyped(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.openingWhatIsNotThereOrIsThereAlreadyAnswersTyped|openingWhatIsNotThereOrIsThereAlreadyAnswersTyped(){}[0]
@@ -1432,9 +1649,6 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun replaceMakesTheNewFileWholeOrLeavesTheOldOne(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.replaceMakesTheNewFileWholeOrLeavesTheOldOne|replaceMakesTheNewFileWholeOrLeavesTheOldOne(){}[0]
 
     // Targets: [js, wasmJs]
-    final fun syncAnswersOkAtEveryDurability(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.syncAnswersOkAtEveryDurability|syncAnswersOkAtEveryDurability(){}[0]
-
-    // Targets: [js, wasmJs]
     final fun theLentReadSeesTheBytesInPlaceAndTheEndIsPeerFinished(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.theLentReadSeesTheBytesInPlaceAndTheEndIsPeerFinished|theLentReadSeesTheBytesInPlaceAndTheEndIsPeerFinished(){}[0]
 
     // Targets: [js, wasmJs]
@@ -1447,7 +1661,16 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun truncateCutsAndExtendsWithZeros(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.truncateCutsAndExtendsWithZeros|truncateCutsAndExtendsWithZeros(){}[0]
 
     // Targets: [js, wasmJs]
+    final fun twoAppendersOfOneFileEachSayWhereTheirOwnBytesLanded(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.twoAppendersOfOneFileEachSayWhereTheirOwnBytesLanded|twoAppendersOfOneFileEachSayWhereTheirOwnBytesLanded(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes|whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes(){}[0]
+
+    // Targets: [js, wasmJs]
     final fun whatIsWrittenIsReadBack(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.whatIsWrittenIsReadBack|whatIsWrittenIsReadBack(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun whatTheBlockOfAListingThrowsReachesItsCaller(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.whatTheBlockOfAListingThrowsReachesItsCaller|whatTheBlockOfAListingThrowsReachesItsCaller(){}[0]
 
     // Targets: [linux]
     final fun aBlockFormClosesTheHandleWhenTheBlockThrows() // com.ditchoom.io.testkit/FileContract.aBlockFormClosesTheHandleWhenTheBlockThrows|aBlockFormClosesTheHandleWhenTheBlockThrows(){}[0]
@@ -1456,13 +1679,46 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun aDirectoryIsNotOpenedAsAFileNorAFileAsADirectory() // com.ditchoom.io.testkit/FileContract.aDirectoryIsNotOpenedAsAFileNorAFileAsADirectory|aDirectoryIsNotOpenedAsAFileNorAFileAsADirectory(){}[0]
 
     // Targets: [linux]
+    final fun aDirectoryIsSyncedAtEveryDurabilityAndNothingElseIs() // com.ditchoom.io.testkit/FileContract.aDirectoryIsSyncedAtEveryDurabilityAndNothingElseIs|aDirectoryIsSyncedAtEveryDurabilityAndNothingElseIs(){}[0]
+
+    // Targets: [linux]
+    final fun aFileCutAtAnyByteOfARecordIsAppendedToFromTheCut() // com.ditchoom.io.testkit/FileContract.aFileCutAtAnyByteOfARecordIsAppendedToFromTheCut|aFileCutAtAnyByteOfARecordIsAppendedToFromTheCut(){}[0]
+
+    // Targets: [linux]
+    final fun aFileWithTheLongestNameThereIsCanBeReplaced() // com.ditchoom.io.testkit/FileContract.aFileWithTheLongestNameThereIsCanBeReplaced|aFileWithTheLongestNameThereIsCanBeReplaced(){}[0]
+
+    // Targets: [linux]
+    final fun aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded() // com.ditchoom.io.testkit/FileContract.aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded|aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded(){}[0]
+
+    // Targets: [linux]
+    final fun aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole() // com.ditchoom.io.testkit/FileContract.aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole|aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole(){}[0]
+
+    // Targets: [linux]
+    final fun aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy() // com.ditchoom.io.testkit/FileContract.aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy|aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy(){}[0]
+
+    // Targets: [linux]
+    final fun aLockOfWhatIsNotThereIsNotFoundAndMakesNothing() // com.ditchoom.io.testkit/FileContract.aLockOfWhatIsNotThereIsNotFoundAndMakesNothing|aLockOfWhatIsNotThereIsNotFoundAndMakesNothing(){}[0]
+
+    // Targets: [linux]
+    final fun aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable() // com.ditchoom.io.testkit/FileContract.aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable|aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable(){}[0]
+
+    // Targets: [linux]
+    final fun aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay() // com.ditchoom.io.testkit/FileContract.aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay|aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay(){}[0]
+
+    // Targets: [linux]
     final fun aReadAtTheEndIsTheEndAndOneInsideIsTheBytes() // com.ditchoom.io.testkit/FileContract.aReadAtTheEndIsTheEndAndOneInsideIsTheBytes|aReadAtTheEndIsTheEndAndOneInsideIsTheBytes(){}[0]
 
     // Targets: [linux]
     final fun aScopeKeptPastItsBlockAnswersClosed() // com.ditchoom.io.testkit/FileContract.aScopeKeptPastItsBlockAnswersClosed|aScopeKeptPastItsBlockAnswersClosed(){}[0]
 
     // Targets: [linux]
+    final fun aSyncReachesAtLeastTheDurabilityAskedFor() // com.ditchoom.io.testkit/FileContract.aSyncReachesAtLeastTheDurabilityAskedFor|aSyncReachesAtLeastTheDurabilityAskedFor(){}[0]
+
+    // Targets: [linux]
     final fun aWriteBeyondTheEndZeroFillsTheGap() // com.ditchoom.io.testkit/FileContract.aWriteBeyondTheEndZeroFillsTheGap|aWriteBeyondTheEndZeroFillsTheGap(){}[0]
+
+    // Targets: [linux]
+    final fun appendsFromManyCoroutinesEachLandWholeWhereTheySay() // com.ditchoom.io.testkit/FileContract.appendsFromManyCoroutinesEachLandWholeWhereTheySay|appendsFromManyCoroutinesEachLandWholeWhereTheySay(){}[0]
 
     // Targets: [linux]
     final fun appendsLandAtTheEndInOrderAndSayWhere() // com.ditchoom.io.testkit/FileContract.appendsLandAtTheEndInOrderAndSayWhere|appendsLandAtTheEndInOrderAndSayWhere(){}[0]
@@ -1477,10 +1733,22 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun deleteRemovesAndSaysWhatItCannot() // com.ditchoom.io.testkit/FileContract.deleteRemovesAndSaysWhatItCannot|deleteRemovesAndSaysWhatItCannot(){}[0]
 
     // Targets: [linux]
+    final fun everyKindOfBufferIsAPartOfOneGather() // com.ditchoom.io.testkit/FileContract.everyKindOfBufferIsAPartOfOneGather|everyKindOfBufferIsAPartOfOneGather(){}[0]
+
+    // Targets: [linux]
+    final fun everyKindOfBufferIsReadIntoAndAPoolHasThemAllBack() // com.ditchoom.io.testkit/FileContract.everyKindOfBufferIsReadIntoAndAPoolHasThemAllBack|everyKindOfBufferIsReadIntoAndAPoolHasThemAllBack(){}[0]
+
+    // Targets: [linux]
+    final fun everyKindOfBufferIsWrittenAndAppended() // com.ditchoom.io.testkit/FileContract.everyKindOfBufferIsWrittenAndAppended|everyKindOfBufferIsWrittenAndAppended(){}[0]
+
+    // Targets: [linux]
     final fun listEachNamesEveryEntryOnceWithItsKind() // com.ditchoom.io.testkit/FileContract.listEachNamesEveryEntryOnceWithItsKind|listEachNamesEveryEntryOnceWithItsKind(){}[0]
 
     // Targets: [linux]
     final fun moveRenamesAndReplacesATargetFile() // com.ditchoom.io.testkit/FileContract.moveRenamesAndReplacesATargetFile|moveRenamesAndReplacesATargetFile(){}[0]
+
+    // Targets: [linux]
+    final fun ofTwoReplacesAtOnceTheLastToFinishStaysAndBothAreWhole() // com.ditchoom.io.testkit/FileContract.ofTwoReplacesAtOnceTheLastToFinishStaysAndBothAreWhole|ofTwoReplacesAtOnceTheLastToFinishStaysAndBothAreWhole(){}[0]
 
     // Targets: [linux]
     final fun openingWhatIsNotThereOrIsThereAlreadyAnswersTyped() // com.ditchoom.io.testkit/FileContract.openingWhatIsNotThereOrIsThereAlreadyAnswersTyped|openingWhatIsNotThereOrIsThereAlreadyAnswersTyped(){}[0]
@@ -1495,9 +1763,6 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun replaceMakesTheNewFileWholeOrLeavesTheOldOne() // com.ditchoom.io.testkit/FileContract.replaceMakesTheNewFileWholeOrLeavesTheOldOne|replaceMakesTheNewFileWholeOrLeavesTheOldOne(){}[0]
 
     // Targets: [linux]
-    final fun syncAnswersOkAtEveryDurability() // com.ditchoom.io.testkit/FileContract.syncAnswersOkAtEveryDurability|syncAnswersOkAtEveryDurability(){}[0]
-
-    // Targets: [linux]
     final fun theLentReadSeesTheBytesInPlaceAndTheEndIsPeerFinished() // com.ditchoom.io.testkit/FileContract.theLentReadSeesTheBytesInPlaceAndTheEndIsPeerFinished|theLentReadSeesTheBytesInPlaceAndTheEndIsPeerFinished(){}[0]
 
     // Targets: [linux]
@@ -1510,7 +1775,16 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun truncateCutsAndExtendsWithZeros() // com.ditchoom.io.testkit/FileContract.truncateCutsAndExtendsWithZeros|truncateCutsAndExtendsWithZeros(){}[0]
 
     // Targets: [linux]
+    final fun twoAppendersOfOneFileEachSayWhereTheirOwnBytesLanded() // com.ditchoom.io.testkit/FileContract.twoAppendersOfOneFileEachSayWhereTheirOwnBytesLanded|twoAppendersOfOneFileEachSayWhereTheirOwnBytesLanded(){}[0]
+
+    // Targets: [linux]
+    final fun whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes() // com.ditchoom.io.testkit/FileContract.whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes|whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes(){}[0]
+
+    // Targets: [linux]
     final fun whatIsWrittenIsReadBack() // com.ditchoom.io.testkit/FileContract.whatIsWrittenIsReadBack|whatIsWrittenIsReadBack(){}[0]
+
+    // Targets: [linux]
+    final fun whatTheBlockOfAListingThrowsReachesItsCaller() // com.ditchoom.io.testkit/FileContract.whatTheBlockOfAListingThrowsReachesItsCaller|whatTheBlockOfAListingThrowsReachesItsCaller(){}[0]
 }
 
 abstract class com.ditchoom.io.testkit/PeerDrivenByteLinkContract : com.ditchoom.io.testkit/ByteLinkContract { // com.ditchoom.io.testkit/PeerDrivenByteLinkContract|null[0]
@@ -1623,6 +1897,19 @@ final class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io.te
         final fun <get-right>(): com.ditchoom.io.message/MessageChannel<#A, #B> // com.ditchoom.io.testkit.contract/MessagePair.right.<get-right>|<get-right>(){}[0]
 }
 
+final class <#A: out kotlin/Any> com.ditchoom.io.testkit.edge/Finding { // com.ditchoom.io.testkit.edge/Finding|null[0]
+    constructor <init>(#A, com.ditchoom.io.testkit.edge/Evidence) // com.ditchoom.io.testkit.edge/Finding.<init>|<init>(1:0;com.ditchoom.io.testkit.edge.Evidence){}[0]
+
+    final val does // com.ditchoom.io.testkit.edge/Finding.does|{}does[0]
+        final fun <get-does>(): #A // com.ditchoom.io.testkit.edge/Finding.does.<get-does>|<get-does>(){}[0]
+    final val evidence // com.ditchoom.io.testkit.edge/Finding.evidence|{}evidence[0]
+        final fun <get-evidence>(): com.ditchoom.io.testkit.edge/Evidence // com.ditchoom.io.testkit.edge/Finding.evidence.<get-evidence>|<get-evidence>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.edge/Finding.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.edge/Finding.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.io.testkit.edge/Finding.toString|toString(){}[0]
+}
+
 final class com.ditchoom.io.testkit.contract/BidiPair { // com.ditchoom.io.testkit.contract/BidiPair|null[0]
     constructor <init>(com.ditchoom.io/BidiStream, com.ditchoom.io/BidiStream) // com.ditchoom.io.testkit.contract/BidiPair.<init>|<init>(com.ditchoom.io.BidiStream;com.ditchoom.io.BidiStream){}[0]
 
@@ -1655,7 +1942,7 @@ final class com.ditchoom.io.testkit.datagram/ImpairedLink : com.ditchoom.io.data
     final val capability // com.ditchoom.io.testkit.datagram/ImpairedLink.capability|{}capability[0]
         final fun <get-capability>(): com.ditchoom.io.datagram/LinkCapability // com.ditchoom.io.testkit.datagram/ImpairedLink.capability.<get-capability>|<get-capability>(){}[0]
     final val info // com.ditchoom.io.testkit.datagram/ImpairedLink.info|{}info[0]
-        final fun <get-info>(): com.ditchoom.io.datagram/LinkInfo // com.ditchoom.io.testkit.datagram/ImpairedLink.info.<get-info>|<get-info>(){}[0]
+        final fun <get-info>(): com.ditchoom.sansio/LinkInfo // com.ditchoom.io.testkit.datagram/ImpairedLink.info.<get-info>|<get-info>(){}[0]
     final val inner // com.ditchoom.io.testkit.datagram/ImpairedLink.inner|{}inner[0]
         final fun <get-inner>(): com.ditchoom.io.testkit.datagram/VirtualDatagramLink // com.ditchoom.io.testkit.datagram/ImpairedLink.inner.<get-inner>|<get-inner>(){}[0]
     final val pathEpoch // com.ditchoom.io.testkit.datagram/ImpairedLink.pathEpoch|{}pathEpoch[0]
@@ -1682,7 +1969,7 @@ final class com.ditchoom.io.testkit.datagram/VirtualDatagramLink : com.ditchoom.
     final val capability // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.capability|{}capability[0]
         final fun <get-capability>(): com.ditchoom.io.datagram/LinkCapability // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.capability.<get-capability>|<get-capability>(){}[0]
     final val info // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.info|{}info[0]
-        final fun <get-info>(): com.ditchoom.io.datagram/LinkInfo // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.info.<get-info>|<get-info>(){}[0]
+        final fun <get-info>(): com.ditchoom.sansio/LinkInfo // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.info.<get-info>|<get-info>(){}[0]
     final val local // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.local|{}local[0]
         final fun <get-local>(): com.ditchoom.io.datagram/PeerKey // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.local.<get-local>|<get-local>(){}[0]
     final val waits // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.waits|{}waits[0]
@@ -1694,6 +1981,11 @@ final class com.ditchoom.io.testkit.datagram/VirtualDatagramLink : com.ditchoom.
         final fun <get-mtu>(): kotlin/Int // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.mtu.<get-mtu>|<get-mtu>(){}[0]
     final var pathEpoch // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.pathEpoch|{}pathEpoch[0]
         final fun <get-pathEpoch>(): com.ditchoom.io.datagram/PathEpoch // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.pathEpoch.<get-pathEpoch>|<get-pathEpoch>(){}[0]
+    final var readCount // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.readCount|{}readCount[0]
+        final fun <get-readCount>(): kotlin/Int // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.readCount.<get-readCount>|<get-readCount>(){}[0]
+    final var reads // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.reads|{}reads[0]
+        final fun <get-reads>(): com.ditchoom.io.testkit.datagram/VirtualDatagramLink.Reads // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.reads.<get-reads>|<get-reads>(){}[0]
+        final fun <set-reads>(com.ditchoom.io.testkit.datagram/VirtualDatagramLink.Reads) // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.reads.<set-reads>|<set-reads>(com.ditchoom.io.testkit.datagram.VirtualDatagramLink.Reads){}[0]
     final var truncatedCount // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.truncatedCount|{}truncatedCount[0]
         final fun <get-truncatedCount>(): kotlin/Int // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.truncatedCount.<get-truncatedCount>|<get-truncatedCount>(){}[0]
 
@@ -1705,6 +1997,25 @@ final class com.ditchoom.io.testkit.datagram/VirtualDatagramLink : com.ditchoom.
     final fun receive(com.ditchoom.io.datagram/ReceiveRecords): com.ditchoom.io.datagram/ReceiveResult // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.receive|receive(com.ditchoom.io.datagram.ReceiveRecords){}[0]
     final fun refusePeer(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/DatagramRefusal.PeerRefusal = ...) // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.refusePeer|refusePeer(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.DatagramRefusal.PeerRefusal){}[0]
     final fun send(com.ditchoom.io.datagram/SendRecords): com.ditchoom.io.datagram/SendResult // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.send|send(com.ditchoom.io.datagram.SendRecords){}[0]
+
+    sealed interface Reads { // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.Reads|null[0]
+        final class Fail : com.ditchoom.io.testkit.datagram/VirtualDatagramLink.Reads { // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.Reads.Fail|null[0]
+            constructor <init>(com.ditchoom.io.datagram/DatagramRefusal.LinkRefusal.Broken) // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.Reads.Fail.<init>|<init>(com.ditchoom.io.datagram.DatagramRefusal.LinkRefusal.Broken){}[0]
+
+            final val why // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.Reads.Fail.why|{}why[0]
+                final fun <get-why>(): com.ditchoom.io.datagram/DatagramRefusal.LinkRefusal.Broken // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.Reads.Fail.why.<get-why>|<get-why>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.Reads.Fail.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.Reads.Fail.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.Reads.Fail.toString|toString(){}[0]
+        }
+
+        final object Deliver : com.ditchoom.io.testkit.datagram/VirtualDatagramLink.Reads { // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.Reads.Deliver|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.Reads.Deliver.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.Reads.Deliver.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.Reads.Deliver.toString|toString(){}[0]
+        }
+    }
 }
 
 final class com.ditchoom.io.testkit.datagram/VirtualDatagramNet { // com.ditchoom.io.testkit.datagram/VirtualDatagramNet|null[0]
@@ -1984,6 +2295,20 @@ final class com.ditchoom.io.testkit.echo/ScriptedEchoStream : com.ditchoom.io.te
     final suspend fun write(kotlin/String, kotlin.time/Duration): com.ditchoom.io.testkit.echo/EchoWrite // com.ditchoom.io.testkit.echo/ScriptedEchoStream.write|write(kotlin.String;kotlin.time.Duration){}[0]
 }
 
+final class com.ditchoom.io.testkit.edge/SystemVersion : kotlin/Comparable<com.ditchoom.io.testkit.edge/SystemVersion> { // com.ditchoom.io.testkit.edge/SystemVersion|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.io.testkit.edge/SystemVersion.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
+
+    final val major // com.ditchoom.io.testkit.edge/SystemVersion.major|{}major[0]
+        final fun <get-major>(): kotlin/Int // com.ditchoom.io.testkit.edge/SystemVersion.major.<get-major>|<get-major>(){}[0]
+    final val minor // com.ditchoom.io.testkit.edge/SystemVersion.minor|{}minor[0]
+        final fun <get-minor>(): kotlin/Int // com.ditchoom.io.testkit.edge/SystemVersion.minor.<get-minor>|<get-minor>(){}[0]
+
+    final fun compareTo(com.ditchoom.io.testkit.edge/SystemVersion): kotlin/Int // com.ditchoom.io.testkit.edge/SystemVersion.compareTo|compareTo(com.ditchoom.io.testkit.edge.SystemVersion){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.edge/SystemVersion.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.edge/SystemVersion.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.io.testkit.edge/SystemVersion.toString|toString(){}[0]
+}
+
 final class com.ditchoom.io.testkit.message/MemoryLossyChannel : com.ditchoom.io.message/LossyChannel { // com.ditchoom.io.testkit.message/MemoryLossyChannel|null[0]
     final val delivery // com.ditchoom.io.testkit.message/MemoryLossyChannel.delivery|{}delivery[0]
         final fun <get-delivery>(): com.ditchoom.io.datagram/DatagramDelivery // com.ditchoom.io.testkit.message/MemoryLossyChannel.delivery.<get-delivery>|<get-delivery>(){}[0]
@@ -2038,6 +2363,9 @@ final class com.ditchoom.io.testkit/FakeFileSystem : com.ditchoom.file/FileEngin
     final var descriptorLimit // com.ditchoom.io.testkit/FakeFileSystem.descriptorLimit|{}descriptorLimit[0]
         final fun <get-descriptorLimit>(): kotlin/Int // com.ditchoom.io.testkit/FakeFileSystem.descriptorLimit.<get-descriptorLimit>|<get-descriptorLimit>(){}[0]
         final fun <set-descriptorLimit>(kotlin/Int) // com.ditchoom.io.testkit/FakeFileSystem.descriptorLimit.<set-descriptorLimit>|<set-descriptorLimit>(kotlin.Int){}[0]
+    final var keeps // com.ditchoom.io.testkit/FakeFileSystem.keeps|{}keeps[0]
+        final fun <get-keeps>(): com.ditchoom.file/Durability // com.ditchoom.io.testkit/FakeFileSystem.keeps.<get-keeps>|<get-keeps>(){}[0]
+        final fun <set-keeps>(com.ditchoom.file/Durability) // com.ditchoom.io.testkit/FakeFileSystem.keeps.<set-keeps>|<set-keeps>(com.ditchoom.file.Durability){}[0]
     final var readOnly // com.ditchoom.io.testkit/FakeFileSystem.readOnly|{}readOnly[0]
         final fun <get-readOnly>(): kotlin/Boolean // com.ditchoom.io.testkit/FakeFileSystem.readOnly.<get-readOnly>|<get-readOnly>(){}[0]
         final fun <set-readOnly>(kotlin/Boolean) // com.ditchoom.io.testkit/FakeFileSystem.readOnly.<set-readOnly>|<set-readOnly>(kotlin.Boolean){}[0]
@@ -2057,12 +2385,14 @@ final class com.ditchoom.io.testkit/FakeFileSystem : com.ditchoom.file/FileEngin
     final suspend fun createDirectories(com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.testkit/FakeFileSystem.createDirectories|createDirectories(com.ditchoom.file.FilePath){}[0]
     final suspend fun delete(com.ditchoom.file/FilePath, com.ditchoom.file/Missing): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.testkit/FakeFileSystem.delete|delete(com.ditchoom.file.FilePath;com.ditchoom.file.Missing){}[0]
     final suspend fun listEach(com.ditchoom.file/FilePath, kotlin/Function2<com.ditchoom.file/FilePath, com.ditchoom.file/FileKind, kotlin/Unit>): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.testkit/FakeFileSystem.listEach|listEach(com.ditchoom.file.FilePath;kotlin.Function2<com.ditchoom.file.FilePath,com.ditchoom.file.FileKind,kotlin.Unit>){}[0]
+    final suspend fun lock(com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<com.ditchoom.file/LockAnswer> // com.ditchoom.io.testkit/FakeFileSystem.lock|lock(com.ditchoom.file.FilePath){}[0]
     final suspend fun metadata(com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<com.ditchoom.file/FileMetadata> // com.ditchoom.io.testkit/FakeFileSystem.metadata|metadata(com.ditchoom.file.FilePath){}[0]
     final suspend fun move(com.ditchoom.file/FilePath, com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.testkit/FakeFileSystem.move|move(com.ditchoom.file.FilePath;com.ditchoom.file.FilePath){}[0]
     final suspend fun openAppend(com.ditchoom.file/FilePath, com.ditchoom.file/Create): com.ditchoom.outcome/Outcome<com.ditchoom.file/AppendScope> // com.ditchoom.io.testkit/FakeFileSystem.openAppend|openAppend(com.ditchoom.file.FilePath;com.ditchoom.file.Create){}[0]
     final suspend fun openRead(com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<com.ditchoom.file/ReadScope> // com.ditchoom.io.testkit/FakeFileSystem.openRead|openRead(com.ditchoom.file.FilePath){}[0]
     final suspend fun openReplacement(com.ditchoom.file/FilePath, com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<com.ditchoom.file/WriteScope> // com.ditchoom.io.testkit/FakeFileSystem.openReplacement|openReplacement(com.ditchoom.file.FilePath;com.ditchoom.file.FilePath){}[0]
     final suspend fun openWrite(com.ditchoom.file/FilePath, com.ditchoom.file/Create): com.ditchoom.outcome/Outcome<com.ditchoom.file/WriteScope> // com.ditchoom.io.testkit/FakeFileSystem.openWrite|openWrite(com.ditchoom.file.FilePath;com.ditchoom.file.Create){}[0]
+    final suspend fun syncDirectory(com.ditchoom.file/FilePath, com.ditchoom.file/Durability): com.ditchoom.outcome/Outcome<com.ditchoom.file/Durability> // com.ditchoom.io.testkit/FakeFileSystem.syncDirectory|syncDirectory(com.ditchoom.file.FilePath;com.ditchoom.file.Durability){}[0]
 }
 
 final class com.ditchoom.io.testkit/FakeSync { // com.ditchoom.io.testkit/FakeSync|null[0]
@@ -2125,7 +2455,7 @@ final class com.ditchoom.io.testkit/MemoryByteLink : com.ditchoom.io/ByteLink { 
     final suspend fun close() // com.ditchoom.io.testkit/MemoryByteLink.close|close(){}[0]
     final suspend fun finish(com.ditchoom.io/LinkWrites) // com.ditchoom.io.testkit/MemoryByteLink.finish|finish(com.ditchoom.io.LinkWrites){}[0]
     final suspend fun read(com.ditchoom.buffer/WriteBuffer, com.ditchoom.io/LinkReads) // com.ditchoom.io.testkit/MemoryByteLink.read|read(com.ditchoom.buffer.WriteBuffer;com.ditchoom.io.LinkReads){}[0]
-    final suspend fun write(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, com.ditchoom.io/LinkWrites) // com.ditchoom.io.testkit/MemoryByteLink.write|write(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>;com.ditchoom.io.LinkWrites){}[0]
+    final suspend fun write(com.ditchoom.io/Portion, com.ditchoom.io/LinkWrites) // com.ditchoom.io.testkit/MemoryByteLink.write|write(com.ditchoom.io.Portion;com.ditchoom.io.LinkWrites){}[0]
 }
 
 final class com.ditchoom.io.testkit/MemoryByteOut : com.ditchoom.io/ByteOut { // com.ditchoom.io.testkit/MemoryByteOut|null[0]
@@ -2333,4 +2663,5 @@ final fun com.ditchoom.io.testkit.echo/ago(kotlin.time/Duration): kotlin/String 
 final fun com.ditchoom.io.testkit.message/memoryLossyPair(kotlin/String = ..., kotlin/Int = ..., com.ditchoom.buffer/ByteCount = ...): kotlin/Pair<com.ditchoom.io.testkit.message/MemoryLossyChannel, com.ditchoom.io.testkit.message/MemoryLossyChannel> // com.ditchoom.io.testkit.message/memoryLossyPair|memoryLossyPair(kotlin.String;kotlin.Int;com.ditchoom.buffer.ByteCount){}[0]
 final fun com.ditchoom.io.testkit.message/memoryMessagePair(com.ditchoom.io.message/MessageLimit = ..., com.ditchoom.io.message/MessageLimit = ..., com.ditchoom.buffer/BufferFactory = ...): kotlin/Pair<com.ditchoom.io.testkit.message/MemoryMessageChannel, com.ditchoom.io.testkit.message/MemoryMessageChannel> // com.ditchoom.io.testkit.message/memoryMessagePair|memoryMessagePair(com.ditchoom.io.message.MessageLimit;com.ditchoom.io.message.MessageLimit;com.ditchoom.buffer.BufferFactory){}[0]
 final fun com.ditchoom.io.testkit/memoryStreamPair(): kotlin/Pair<com.ditchoom.io.testkit/MemoryStream, com.ditchoom.io.testkit/MemoryStream> // com.ditchoom.io.testkit/memoryStreamPair|memoryStreamPair(){}[0]
+final suspend fun <#A: kotlin/Any?> (kotlinx.coroutines.test/TestScope).com.ditchoom.io.testkit/cancelledAtEveryStep(kotlin.coroutines/SuspendFunction1<kotlinx.coroutines/CoroutineDispatcher, com.ditchoom.io.testkit/OpenCase<#A>>): kotlin/Int // com.ditchoom.io.testkit/cancelledAtEveryStep|cancelledAtEveryStep@kotlinx.coroutines.test.TestScope(kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.CoroutineDispatcher,com.ditchoom.io.testkit.OpenCase<0:0>>){0§<kotlin.Any?>}[0]
 final suspend fun com.ditchoom.io.testkit/awaitTeardown(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.io.testkit/awaitTeardown|awaitTeardown(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]

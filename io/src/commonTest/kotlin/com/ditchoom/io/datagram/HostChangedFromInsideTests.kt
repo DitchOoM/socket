@@ -11,6 +11,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.testkit.LiveBuffers
@@ -57,6 +58,7 @@ class HostChangedFromInsideTests {
         var onHeard: () -> Unit = {}
         var onAsked: (DatagramOutlet) -> Unit = {}
         var onLost: () -> Unit = {}
+        var onRefused: () -> Unit = {}
 
         private inline fun inside(act: () -> Unit) {
             val before = memory.freed
@@ -80,7 +82,21 @@ class HostChangedFromInsideTests {
         ) {
             refused++
             refusals += peer to on
+            onRefused()
         }
+
+        override fun onReady(
+            peer: PeerKey,
+            on: PeerKey,
+            info: LinkInfo,
+            now: Nanos,
+        ) = Unit
+
+        override fun onCut(
+            from: PeerKey,
+            on: PeerKey,
+            now: Nanos,
+        ) = Unit
 
         override fun onLinkLost(
             on: PeerKey,
@@ -109,7 +125,7 @@ class HostChangedFromInsideTests {
     private val second = PeerKey.v4(1002, 0x0A000001L)
     private val far = PeerKey.v4(2000, 0x0A000001L)
     private val machine = Scripted(here, memory)
-    private val host = DatagramHost(machine, memory, DatagramSlots(4, 100))
+    private val host = DatagramHost(machine, memory, HostOptions.Default.withSlots(DatagramSlots.of(4, 100.bytes)))
 
     private fun hear(datagrams: Int) {
         val link = net.link(far)
@@ -122,6 +138,44 @@ class HostChangedFromInsideTests {
         outbox.free()
         link.close()
     }
+
+    /** Counts the reads it is given after it was closed. */
+    private class Watched(
+        private val link: DatagramLink,
+    ) : DatagramLink by link {
+        private var closed = false
+        var readsAfterClose = 0
+
+        override fun receive(into: ReceiveRecords): ReceiveResult {
+            if (closed) readsAfterClose++
+            return link.receive(into)
+        }
+
+        override fun close(): LinkClosed {
+            closed = true
+            return link.close()
+        }
+    }
+
+    /** A read that brings word of a peer is followed by another, but not on a link that the machine gave up when it heard the word. */
+    private fun aLinkGivenUpOnWordOfAPeerIsReadNoMore(giveUp: () -> Unit) {
+        val wire = net.link(here)
+        val link = Watched(wire)
+        assertSame(LinkAdded.Added, host.add(here, link))
+        wire.refusePeer(far)
+        machine.onRefused = giveUp
+        host.turn(net.now)
+        assertEquals(1, machine.refused)
+        assertEquals(listOf(here), machine.lost)
+        assertEquals(0, link.readsAfterClose)
+        nothingLeft()
+    }
+
+    @Test
+    fun aLinkRemovedOnWordOfAPeerIsReadNoMore() = aLinkGivenUpOnWordOfAPeerIsReadNoMore { host.remove(here, net.now) }
+
+    @Test
+    fun aHostClosedOnWordOfAPeerReadsNoMore() = aLinkGivenUpOnWordOfAPeerIsReadNoMore { host.close(net.now) }
 
     private fun nothingLeft() {
         host.close(net.now)
@@ -208,7 +262,7 @@ class HostChangedFromInsideTests {
         assertEquals(listOf(here), machine.lost)
         assertEquals(0, machine.refused)
         val refused = net.link(here)
-        assertEquals(LinkAdded.NotDriven, host.add(here, refused), "a closed host takes no link")
+        assertEquals(LinkAdded.HostClosed, host.add(here, refused), "a closed host takes no link")
         refused.close()
         nothingLeft()
     }

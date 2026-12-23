@@ -2,6 +2,7 @@
 
 package com.ditchoom.io.datagram
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
 import com.ditchoom.io.testkit.datagram.run
@@ -73,8 +74,18 @@ class DatagramHostContractFixesTests {
         val net = VirtualDatagramNet(memory)
         val owes = Owes(a, b, 200)
         val counts = Counts()
-        val hostA = DatagramHost(owes, memory, DatagramSlots(count = 8)).also { it.add(a, net.link(a)) }
-        val hostB = DatagramHost(counts, memory, DatagramSlots(count = 64)).also { it.add(b, net.link(b)) }
+        val hostA =
+            DatagramHost(
+                owes,
+                memory,
+                HostOptions.Default.withSlots(DatagramSlots.of(8, 1500.bytes)),
+            ).also { it.add(a, net.link(a)) }
+        val hostB =
+            DatagramHost(
+                counts,
+                memory,
+                HostOptions.Default.withSlots(DatagramSlots.of(64, 1500.bytes)),
+            ).also { it.add(b, net.link(b)) }
         net.run(listOf(hostA, hostB)) { false }
         assertEquals(200, owes.sent)
         assertEquals(200, counts.arrived + net.lostCount, "all that the receiver's ring could hold arrived, none was stuck in the sender")
@@ -186,7 +197,7 @@ class DatagramHostContractFixesTests {
         val net = VirtualDatagramNet(memory)
         val machine = Counts()
         val link = net.link(a)
-        val host = DatagramHost(machine, memory, maxRounds = 1).also { it.add(a, link) }
+        val host = DatagramHost.paced(machine, memory, DatagramHost.Pace(maxRounds = 1)).also { it.add(a, link) }
         repeat(20) { link.refusePeer(b) }
         val wake = host.turn(Nanos(0))
         assertEquals(16, machine.refusals.size)

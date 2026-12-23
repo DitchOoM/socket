@@ -94,7 +94,7 @@ private fun entries(
 
 @OptIn(ExperimentalForeignApi::class)
 private fun lines(path: String): List<String> {
-    val fp = fopen(path, "r") ?: return emptyList()
+    val fp = fopen(path, "re") ?: return emptyList()
     val out = ArrayList<String>()
     try {
         memScoped {

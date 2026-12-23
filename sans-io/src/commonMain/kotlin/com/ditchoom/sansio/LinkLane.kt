@@ -153,7 +153,7 @@ internal class KeepingLink(
             on.recorder.refuse(on.clock.now())
             return
         }
-        val chunk = on.memory.allocate(size.bytes)
+        val chunk = on.memory.room(size)
         chunk.write(src, src.position() + kept, size)
         chunk.resetForRead()
         val fact = Arrived(at, link, now, mark, kept, byteSegmentsOfChunk(chunk), size)
@@ -403,7 +403,7 @@ internal class KeepingLink(
             if (buffer is ReadBuffer) {
                 for (i in mark until to) hash = mix(hash, (if (secrets.size > 0) shownAt(i, buffer[i]) else buffer[i]).toLong())
                 if (keeps) {
-                    val chunk = on.memory.allocate(n.bytes)
+                    val chunk = on.memory.room(n)
                     chunk.write(buffer, mark, n)
                     if (secrets.size > 0) for (i in mark until to) chunk[i - mark] = shownAt(i, chunk[i - mark])
                     chunk.resetForRead()
@@ -433,7 +433,7 @@ internal class KeepingLink(
                 on.keep(BytesSent(at, link, EMPTY, 0))
                 return
             }
-            val chunk = on.memory.allocate(total.bytes)
+            val chunk = on.memory.room(total)
             for (k in kept) {
                 k.forEachRun { chunk.write(it, it.position(), it.remaining()) }
                 k.close()

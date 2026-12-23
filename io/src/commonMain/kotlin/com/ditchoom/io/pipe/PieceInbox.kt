@@ -335,6 +335,9 @@ class PieceSource(
         }
     }
 
+    /** The runs of the piece in hand that no read came to. */
+    override fun left() = leaveCursor()
+
     // The reader is gone: the rest of the piece in hand is closed with the handle.
     private fun leaveCursor() {
         if (handle != 0L) {

@@ -18,15 +18,25 @@ import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.ReceivedDatagram
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.testkit.JupiterTest
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** Whether a test can make an endpoint's send room run out. The engine says which; the contract asserts what that allows. */
 @ExperimentalIoApi
@@ -51,6 +61,28 @@ sealed interface FullQueue {
     data object CanBeForcedRoomIsAnotherRigs : FullQueue
 }
 
+/** What a rig's receiver holds of the system's, and how the contract gets it back. */
+@ExperimentalIoApi
+sealed interface ReceiverPort {
+    /** The receiver has no socket of its own (in memory, or datagrams of a connection): closing it frees no port. */
+    data object NoneOfItsOwn : ReceiverPort
+
+    /** The receiver is a bound socket. */
+    interface Bound : ReceiverPort {
+        /**
+         * The suspending close of the receiver, for [within] at the most; whether it says that nothing was left open. A receive that is
+         * waiting may be held back by the caller meanwhile.
+         */
+        suspend fun endReceiver(within: Duration): Ended
+
+        /** Binds the receiver's address again and closes that socket; throws what the bind throws. */
+        suspend fun bindAgain()
+    }
+
+    /** What a suspending close said of the socket. */
+    enum class Ended { Clean, StillHeld }
+}
+
 /** A pair of datagram endpoints under test: [sender] sends, [receiver] receives what [send] sends. */
 @ExperimentalIoApi
 interface DatagramsRig {
@@ -65,6 +97,9 @@ interface DatagramsRig {
 
     /** Whether a flood of sends can be made to find the room full. */
     val fullQueue: FullQueue
+
+    /** Whether the [receiver] is a socket whose port can be bound again. */
+    val receiverPort: ReceiverPort
 
     /** Sends [payload] from [sender], addressed to [receiver] (for a one-peer sender it is the fixed peer). */
     fun send(payload: ReadBuffer): DatagramSend
@@ -89,6 +124,7 @@ interface DatagramsRig {
  * - when the room is full the answer is [DatagramSend.Dropped.Full], never a wait and never an exception;
  * - a payload past [Datagrams.maxPayload] is [DatagramSend.Dropped.TooBig], and one at the limit is not;
  * - a send on a closed endpoint is [DatagramSend.Dropped.Closed];
+ * - a suspending close that says `Clean` has given the port back, also when a receive was waiting: it can be bound again at once;
  * - every received datagram carries its peer;
  * - a received datagram is lent to the block that received it: using it after the block throws [LentAfterScope], and `copy()`
  *   keeps the bytes.
@@ -218,6 +254,78 @@ abstract class DatagramsContract {
 
     @Test
     @JupiterTest
+    fun aPortCanBeBoundAgainOnceTheSuspendingCloseReturned() =
+        runTest {
+            withRig { rig ->
+                when (val port = rig.receiverPort) {
+                    ReceiverPort.NoneOfItsOwn -> Unit
+                    is ReceiverPort.Bound ->
+                        withContext(kotlinx.coroutines.Dispatchers.Default) {
+                            val waiting = launch(start = CoroutineStart.UNDISPATCHED) { rig.receiver.receive { } }
+                            assertSame(ReceiverPort.Ended.Clean, port.endReceiver(RELEASE_LIMIT), "nothing held the receiver")
+                            port.bindAgain()
+                            waiting.join()
+                        }
+                }
+            }
+        }
+
+    /** The waiting receive ends only when it is let go, so a close that does not wait for it cannot say that the port is free. */
+    @Test
+    @JupiterTest
+    fun aCloseWhoseReceiverIsHeldBackDoesNotSayThatThePortIsFree() =
+        runTest {
+            withRig { rig ->
+                when (val port = rig.receiverPort) {
+                    ReceiverPort.NoneOfItsOwn -> Unit
+                    is ReceiverPort.Bound ->
+                        withContext(kotlinx.coroutines.Dispatchers.Default) {
+                            val held = HeldBack()
+                            val waiting = launch(held, start = CoroutineStart.UNDISPATCHED) { rig.receiver.receive { } }
+                            // Where the engine closes the socket without the receiver (NIO, Node) it says Clean, and that must be true.
+                            try {
+                                when (port.endReceiver(HELD_LIMIT)) {
+                                    ReceiverPort.Ended.Clean -> port.bindAgain()
+                                    ReceiverPort.Ended.StillHeld -> Unit
+                                }
+                            } finally {
+                                held.letGo()
+                            }
+                            waiting.join()
+                            assertSame(ReceiverPort.Ended.Clean, port.endReceiver(RELEASE_LIMIT), "the receiver was let go")
+                            port.bindAgain()
+                        }
+                }
+            }
+        }
+
+    /** Keeps what is dispatched to it until it is let go: a receiver whose thread is busy with something else. */
+    private class HeldBack : CoroutineDispatcher() {
+        private val kept = Channel<Runnable>(Channel.UNLIMITED)
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            // Refused once it was let go: then there is nothing to keep it for.
+            if (kept.trySend(block).isFailure) {
+                kotlinx.coroutines.Dispatchers.Default
+                    .dispatch(context, block)
+            }
+        }
+
+        fun letGo() {
+            kept.close()
+            while (true) {
+                val block = kept.tryReceive().getOrNull() ?: return
+                kotlinx.coroutines.Dispatchers.Default
+                    .dispatch(EmptyCoroutineContext, block)
+            }
+        }
+    }
+
+    @Test
+    @JupiterTest
     fun everyReceivedDatagramCarriesItsPeer() =
         runTest {
             withRig { rig ->
@@ -270,5 +378,11 @@ abstract class DatagramsContract {
     private companion object {
         const val FLOOD = 100_000
         const val RECEIVE_TIMEOUT_MS = 10_000L
+
+        /** Far more than a socket nobody holds needs. */
+        val RELEASE_LIMIT = 10.seconds
+
+        /** How long the close of a held socket waits: it always runs out where the receiver holds the socket. */
+        val HELD_LIMIT = 200.milliseconds
     }
 }

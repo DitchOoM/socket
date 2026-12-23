@@ -18,7 +18,9 @@ sealed interface SocketSeat {
     }
 
     /** A socket counted open, until its first close. */
-    class Counted internal constructor() : SocketSeat {
+    class Counted internal constructor(
+        private val engine: IoUringEngine,
+    ) : SocketSeat {
         /** Whether the socket is still counted: left once, by the one close that wins the swap. */
         private sealed interface Place {
             data object Counted : Place
@@ -29,7 +31,7 @@ sealed interface SocketSeat {
         private val place = AtomicReference<Place>(Place.Counted)
 
         override fun close() {
-            if (place.compareAndSet(Place.Counted, Place.Left)) IoUringManager.onSocketClosed()
+            if (place.compareAndSet(Place.Counted, Place.Left)) engine.onSocketClosed()
         }
     }
 }

@@ -63,23 +63,6 @@ internal fun jvmIsTestAbort(failure: Throwable): Boolean =
 
 internal fun jvmTestNameOf(site: Throwable): SiteName = outermostTestFrame(site.stackTrace.map { it.className to it.methodName })
 
-internal fun jvmAppendText(
-    path: String,
-    text: String,
-): Boolean =
-    try {
-        java.nio.file.Files.writeString(
-            java.nio.file.Path
-                .of(path),
-            text,
-            java.nio.file.StandardOpenOption.CREATE,
-            java.nio.file.StandardOpenOption.APPEND,
-        )
-        true
-    } catch (failed: java.io.IOException) {
-        false
-    }
-
 internal fun jvmSetting(
     property: String,
     variable: String,

@@ -30,7 +30,19 @@ internal actual fun testNameOf(site: Throwable): SiteName = jvmTestNameOf(site)
 internal actual fun appendText(
     path: String,
     text: String,
-): Boolean = jvmAppendText(path, text)
+): Boolean =
+    try {
+        java.nio.file.Files.writeString(
+            java.nio.file.Path
+                .of(path),
+            text,
+            java.nio.file.StandardOpenOption.CREATE,
+            java.nio.file.StandardOpenOption.APPEND,
+        )
+        true
+    } catch (failed: java.io.IOException) {
+        false
+    }
 
 internal actual fun repoRelative(path: String): String = jvmRepoRelative(path)
 

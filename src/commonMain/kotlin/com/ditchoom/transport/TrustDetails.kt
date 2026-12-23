@@ -119,7 +119,7 @@ sealed interface PlatformVerifyError {
         override val description get() = "X509 verify error $code: $text"
     }
 
-    /** Apple: Security.framework's status [code] (an `errSSL*` `OSStatus`) and its [text]. */
+    /** Apple: Security.framework's status [code] (an `errSec*` or `errSSL*` `OSStatus`) and its [text]. */
     @Value
     class SecTrust(
         val code: Int,

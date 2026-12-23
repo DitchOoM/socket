@@ -8,6 +8,7 @@ import com.ditchoom.io.ByteLink
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
+import com.ditchoom.io.Portion
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -78,8 +79,8 @@ interface MessageReads {
 }
 
 /**
- * This link as bytes, boundaries dropped: reads pass each piece's bytes on, and each write goes out as one whole message (a protocol
- * whose packets are not the carrier's messages sends each packet as one). The view shares the link: use one of the two.
+ * This link as bytes, boundaries dropped: reads pass each piece's bytes on, and each write (one [Portion]) goes out as one whole
+ * message, so what is larger spans several: the protocol's own framing says where its packets end. The view shares the link: use one of the two.
  */
 @InternalIoApi
 fun MessageLink.asBytes(): ByteLink = MessageLinkBytes(this)
@@ -101,9 +102,9 @@ private class MessageLinkBytes(
     }
 
     override suspend fun write(
-        segments: List<ReadBuffer>,
+        portion: Portion,
         to: LinkWrites,
-    ) = link.write(segments, Boundary.End, to)
+    ) = link.write(portion.segments, Boundary.End, to)
 
     override suspend fun finish(to: LinkWrites) = link.finish(to)
 

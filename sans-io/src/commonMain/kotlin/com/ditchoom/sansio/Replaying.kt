@@ -5,7 +5,6 @@ package com.ditchoom.sansio
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 
@@ -72,7 +71,7 @@ public sealed class Replaying {
             offset: Int,
             length: Int,
         ): ByteSegments {
-            val copy = memory.allocate(length.bytes)
+            val copy = memory.room(length)
             copy.write(src, offset, length)
             copy.resetForRead()
             return byteSegmentsOfChunk(copy)
@@ -81,7 +80,7 @@ public sealed class Replaying {
         /** A copy of all the bytes of [src] in this memory, owned; [src] is not moved. The caller asks [Recorder.admits] first. */
         internal fun copyOf(src: ByteSegments): ByteSegments {
             val size = src.size.inWholeBytes.toInt()
-            val copy = memory.allocate(size.bytes)
+            val copy = memory.room(size)
             src.forEachRun { copy.write(it, it.position(), it.remaining()) }
             copy.resetForRead()
             return byteSegmentsOfChunk(copy)

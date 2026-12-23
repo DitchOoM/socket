@@ -15,7 +15,7 @@ import java.io.File
 actual fun readDescriptorLimit(): DescriptorLimit =
     try {
         when (val bean: LimitBean = limitBean.get()) {
-            is LimitBean.Ready -> bean.limit()
+            LimitBean.Ready -> bean.limit()
             LimitBean.Absent -> withSmallDiskReadPermitted { procLimit() } ?: DescriptorLimit.Unreadable
             LimitBean.NotAsked ->
                 if (hasManagement()) {
@@ -62,14 +62,12 @@ private sealed interface LimitBean {
     }
 
     /** The bean is loaded: asking it again opens nothing. */
-    class Ready(
-        private val bean: Any,
-        private val max: java.lang.reflect.Method,
-    ) : LimitBean {
-        override fun limit(): DescriptorLimit {
-            val descriptors = max.invoke(bean) as Long
-            return if (descriptors > 0) DescriptorLimit.Soft(descriptors) else DescriptorLimit.Unreadable
-        }
+    data object Ready : LimitBean {
+        override fun limit(): DescriptorLimit =
+            when (val count = managementDescriptorCount()) {
+                is ManagementCount.Of -> if (count.max > 0) DescriptorLimit.Soft(count.max) else DescriptorLimit.Unreadable
+                ManagementCount.NoBean -> DescriptorLimit.Unreadable
+            }
     }
 }
 
@@ -77,40 +75,41 @@ private val limitBean =
     java.util.concurrent.atomic
         .AtomicReference<LimitBean>(LimitBean.NotAsked)
 
-/** Asks the JDK for the bean and keeps the answer. A failure of the ask itself is not kept: the next read asks again. */
+/**
+ * Asks the platform for the bean and keeps the answer: the first call is the one that loads the JDK's library, so it comes from
+ * [askDescriptorLimit] only. A host with no bean (Android, Windows, a runtime image without `jdk.management`) keeps [LimitBean.Absent].
+ */
 private fun askedBean(): LimitBean {
     val asked =
-        try {
-            val bean =
-                Class
-                    .forName("java.lang.management.ManagementFactory")
-                    .getMethod("getOperatingSystemMXBean")
-                    .invoke(null)
-            val unix = Class.forName("com.sun.management.UnixOperatingSystemMXBean")
-            if (bean == null || !unix.isInstance(bean)) {
-                LimitBean.Absent
-            } else {
-                // Asked once here, so the bean's library is in the process before the answer is kept as ready.
-                LimitBean.Ready(bean, unix.getMethod("getMaxFileDescriptorCount")).also { it.limit() }
-            }
-        } catch (_: ClassNotFoundException) {
-            LimitBean.Absent
-        } catch (_: ReflectiveOperationException) {
-            return LimitBean.NotAsked
+        when (managementDescriptorCount()) {
+            is ManagementCount.Of -> LimitBean.Ready
+            ManagementCount.NoBean -> LimitBean.Absent
         }
     limitBean.set(asked)
     return asked
 }
 
 /** Android has no `java.lang.management`: no bean is asked for there and no file is tried for it. Opens nothing. */
-private fun hasManagement(): Boolean =
-    try {
-        Class.forName("java.lang.management.ManagementFactory", false, DescriptorLimit::class.java.classLoader)
-        true
-    } catch (_: ClassNotFoundException) {
-        limitBean.set(LimitBean.Absent)
-        false
-    }
+private fun hasManagement(): Boolean {
+    val present = managementIsLinked()
+    if (!present) limitBean.set(LimitBean.Absent)
+    return present
+}
+
+/** What the platform's operating-system bean says: a count, or that this host has no such bean. */
+internal sealed interface ManagementCount {
+    class Of(
+        val max: Long,
+    ) : ManagementCount
+
+    data object NoBean : ManagementCount
+}
+
+/** `UnixOperatingSystemMXBean.getMaxFileDescriptorCount`, or [ManagementCount.NoBean]. A platform call, not a lookup. */
+internal expect fun managementDescriptorCount(): ManagementCount
+
+/** Whether `java.lang.management` is in this runtime. Loads no class that opens a descriptor. */
+internal expect fun managementIsLinked(): Boolean
 
 private fun procLimit(): DescriptorLimit? {
     val line =

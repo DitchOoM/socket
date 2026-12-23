@@ -3,6 +3,7 @@ package com.ditchoom.io.chunk
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
+import kotlin.concurrent.Volatile
 
 /**
  * The bytes a link's reader holds, in one piece: the link's own buffer while one read is enough, and a staged one the
@@ -32,6 +33,12 @@ internal class HeldChunk(
     }
 
     private val fromLink = Held.FromLink()
+
+    /** Whether the link still has a reader. The one thing here that is written without the turn ([ReadTurn.leave]), and only one way. */
+    enum class Reader { Here, Left }
+
+    @Volatile
+    var reader: Reader = Reader.Here
 
     val bytes: ReadBuffer get() = held.bytes
 
@@ -100,6 +107,13 @@ internal class HeldChunk(
                 source.giveBack(chunk)
             }
         }
+    }
+
+    /** Drops what is held, and what the source has in hand, when the reader left; nothing otherwise. */
+    fun dropIfLeft() {
+        if (reader == Reader.Here) return
+        drop()
+        source.left()
     }
 
     /** Drops what is held once all of it was read. */

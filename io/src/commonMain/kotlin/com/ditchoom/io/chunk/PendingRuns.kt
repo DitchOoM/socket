@@ -8,21 +8,27 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.Encoded
 import com.ditchoom.buffer.codec.encodeIfFits
 import com.ditchoom.buffer.codec.encodeOwned
 import com.ditchoom.buffer.codec.shouldEncodeOffThread
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.Begins
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkFailures
+import com.ditchoom.io.OwedWork
 import com.ditchoom.io.ThrownFailures
+import com.ditchoom.io.WorkEnd
+import com.ditchoom.io.heldUntilReturned
+import com.ditchoom.io.startOwed
+import com.ditchoom.io.takeOnce
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Runnable
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -278,7 +284,10 @@ internal class PendingRuns(
         value: T,
         deadline: Deadline,
     ): Any {
-        val encoded = withContext(worker) { codec.encodeOwned(value) }
+        val encoded =
+            heldUntilReturned<Encoded, Encoded>(
+                { it.close() },
+            ) { hold -> withContext(worker) { codec.encodeOwned(value).also { hold(it) } } }
         try {
             drained(deadline)?.let { return it }
             while (true) {
@@ -444,28 +453,67 @@ internal class PendingRuns(
         when (answer) {
             Unit -> completed(writingBytes, null, writing)
             is Throwable -> completed(writingBytes, failures.failureOrNull(answer), writing)
-            is NowWrite -> launchWriting { answer.await() }
-            else ->
-                launchWriting {
-                    if (writing.size == 1) route.write(writing[0], FOREVER) else route.writeGroup(writing, FOREVER)
-                }
+            is NowWrite -> writeInBackground(Ask.Begun(answer))
+            else -> writeInBackground(Ask.Whole)
         }
     }
 
-    private fun launchWriting(wait: suspend () -> Unit) {
+    /** How the batch in flight is written: the link took it and says when it is over, or it is written now. */
+    private sealed interface Ask {
+        class Begun(
+            val write: NowWrite,
+        ) : Ask
+
+        data object Whole : Ask
+    }
+
+    private var asked: Ask = Ask.Whole
+
+    /** What the write of the batch in flight came to. */
+    private sealed interface BatchEnd {
+        data object Written : BatchEnd
+
+        class Failed(
+            val why: Failure,
+        ) : BatchEnd
+    }
+
+    private var batchEnd: BatchEnd = BatchEnd.Written
+
+    /**
+     * The write of the batch in flight, one at a time: every writer that waits for room or for the drain waits for its end. A write that
+     * fails is this link's to answer, never its scope's to hear.
+     */
+    private val batchWrite =
+        object : OwedWork {
+            override suspend fun work() {
+                batchEnd =
+                    try {
+                        when (val ask = asked) {
+                            is Ask.Begun -> ask.write.await()
+                            Ask.Whole -> if (writing.size == 1) route.write(writing[0], FOREVER) else route.writeGroup(writing, FOREVER)
+                        }
+                        BatchEnd.Written
+                    } catch (thrown: Throwable) {
+                        BatchEnd.Failed(failures.failure(thrown))
+                    }
+            }
+
+            override fun onEnd(how: WorkEnd) {
+                val end = if (how is WorkEnd.Threw) BatchEnd.Failed(End.Threw(how.thrown)) else batchEnd
+                when (end) {
+                    BatchEnd.Written -> completed(writingBytes, null, writing)
+                    is BatchEnd.Failed -> completed(writingBytes, end.why, writing)
+                }
+            }
+        }
+
+    private fun writeInBackground(ask: Ask) {
+        asked = ask
         val owner =
             scope
                 ?: CoroutineScope(armedDispatcher ?: worker).also { scope = it }
-        owner.launch {
-            val failed =
-                try {
-                    wait()
-                    null
-                } catch (thrown: Throwable) {
-                    failures.failureOrNull(thrown)
-                }
-            completed(writingBytes, failed, writing)
-        }
+        owner.startOwed(batchWrite)
     }
 
     private fun ThrownFailures.failureOrNull(thrown: Throwable): Failure = failure(thrown)
@@ -530,19 +578,7 @@ internal class PendingRuns(
             return false
         }
         owed()
-        CoroutineScope(worker).launch {
-            try {
-                drained(deadline)
-            } finally {
-                withContext(NonCancellable) {
-                    try {
-                        then()
-                    } finally {
-                        freeRuns()
-                    }
-                }
-            }
-        }
+        CoroutineScope(worker).startOwed(takeOnce(then) { it() }, begins = Begins.WhileActive, work = { drained(deadline) }) { freeRuns() }
         return true
     }
 

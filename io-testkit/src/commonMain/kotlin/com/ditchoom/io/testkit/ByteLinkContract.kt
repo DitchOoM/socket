@@ -13,6 +13,7 @@ import com.ditchoom.io.ByteLink
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
+import com.ditchoom.io.writeAll
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -137,10 +138,10 @@ abstract class ByteLinkContract {
         runLinkTest {
             val rig = rig(emptyList())
             val writes = Writes()
-            rig.link.write(listOf(text("one "), text("two "), text("three")), writes)
+            rig.link.writeAll(listOf(text("one "), text("two "), text("three")), writes)
             writes.assertExactlyOneReport()
             assertTrue(writes.written, "the write reported ${writes.say()}")
-            rig.link.write(listOf(text(" four")), writes.fresh())
+            rig.link.writeAll(listOf(text(" four")), writes.fresh())
             assertEquals("one two three four", rig.peerReceived())
             rig.link.close()
         }
@@ -151,7 +152,7 @@ abstract class ByteLinkContract {
         runLinkTest {
             val rig = rig(emptyList())
             val first = text("abcdef")
-            rig.link.write(listOf(first), Writes())
+            rig.link.writeAll(listOf(first), Writes())
             assertFalse(first.hasRemaining(), "every byte of the segment was taken, so its position is at its limit")
             rig.link.close()
         }
@@ -162,7 +163,7 @@ abstract class ByteLinkContract {
         runLinkTest {
             val rig = rig(listOf("still ", "there"))
             val writes = Writes()
-            rig.link.write(listOf(text("bye")), writes)
+            rig.link.writeAll(listOf(text("bye")), writes)
             rig.link.finish(writes.fresh())
             writes.assertExactlyOneReport()
             assertTrue(writes.written, "finish reported ${writes.say()}")
@@ -190,7 +191,7 @@ abstract class ByteLinkContract {
             val rig = rig(listOf("data"))
             rig.link.stop(EndCode.None)
             val writes = Writes()
-            rig.link.write(listOf(text("after stop")), writes)
+            rig.link.writeAll(listOf(text("after stop")), writes)
             writes.assertExactlyOneReport()
             assertTrue(writes.written, "a write after stop reported ${writes.say()}")
             rig.link.close()

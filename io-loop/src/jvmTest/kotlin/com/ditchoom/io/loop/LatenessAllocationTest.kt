@@ -76,11 +76,7 @@ class LatenessAllocationTest {
             }
         }
         repeat(WARM_UP) { round() }
-        for (i in 0 until ROUNDS) {
-            val before = AllocationWindows.allocatedBytes(me)
-            round()
-            bytes[i] = AllocationWindows.allocatedBytes(me) - before
-        }
+        AllocationWindows.roundsOn(longArrayOf(me), ROUNDS) { round() }.all(0).forEachIndexed { i, b -> bytes[i] = b }
         assertTrue(fired[0] > 0)
         val seen = port.lateness(Nanos(clock + 1))
         assertTrue(seen.lateFires > 0 && seen.worst.isPositive(), "the fires were recorded: $seen")

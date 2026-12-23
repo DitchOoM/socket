@@ -74,7 +74,7 @@ private const val MAX_FILE_BYTES = 16 * 1024
 
 /** A small text file's contents, or "" when it cannot be opened (missing file, no cgroup v2). */
 private fun readSmallFile(path: String): String {
-    val file = fopen(path, "r") ?: return ""
+    val file = fopen(path, "re") ?: return ""
     try {
         return memScoped {
             val buffer = allocArray<ByteVar>(MAX_FILE_BYTES + 1)

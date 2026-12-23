@@ -54,8 +54,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 @OptIn(InternalSocketApi::class, InternalIoApi::class)
 class ConnectionScope private constructor(
-    /** The config every open on this owner uses unless the open names its own. */
-    val config: TransportConfig,
+    given: TransportConfig,
     /** What a throw in a block or handler opened here cuts, unless the open says otherwise. */
     val onThrow: OnThrow,
     /** How everything ends when the coroutine scope this was made from ends: in the background. */
@@ -73,6 +72,12 @@ class ConnectionScope private constructor(
         val job = scope.coroutineContext[Job]
         if (job != null) tie.store(job.invokeOnCompletion { begin(whenScopeEnds, EndMode.Asked(whenScopeEnds), ScopeEnd.Cancelled, null) })
     }
+
+    /**
+     * The config every open on this owner uses unless the open names its own: [given], with a [Releases] of this owner's own, so that what the
+     * opens give back (a connection no interceptor answered) ends with this owner, within the bound of its end.
+     */
+    val config: TransportConfig = given.withOwnReleases()
 
     private val serial = serials.fetchAndAdd(1L)
     private val table = SlotTable()
@@ -227,6 +232,8 @@ class ConnectionScope private constructor(
                         // Sealed on the caller's step: from here no dialled connection is taken onto this owner.
                         table.seal()
                         if (how is Shutdown.Graceful && spread == null) arm(next.run, how.within)
+                        // Nothing ends [closers], so this always runs.
+                        @Suppress("LAUNCH_WITHOUT_END")
                         closers.launch(CoroutineName("scope-closer")) { runEnd(next) }
                         return
                     }
@@ -286,6 +293,16 @@ class ConnectionScope private constructor(
             config.watch.tell(Scopes, Level.Warning) { ScopeStillEnding(at, STILL_WAITING_AFTER) }
         }
         val ends = endAll(run, ending.by, taken)
+        // What the opens gave back and still runs: within what is left of this end's own limit, none of its own.
+        config.releases.end(
+            when (how) {
+                Shutdown.Immediate -> how
+                is Shutdown.Graceful ->
+                    Shutdown.Graceful(
+                        (how.within - (clock.now().raw - began.raw).nanoseconds).coerceAtLeast(Duration.ZERO),
+                    )
+            },
+        )
         val unfinished = ArrayList<Unfinished>()
         var unseen = 0
         for (end in ends) {

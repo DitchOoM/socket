@@ -79,11 +79,7 @@ class ToleranceAllocationTest {
         repeat(WARM_UP) { round(body) }
         val id = Thread.currentThread().id
         val perRound =
-            LongArray(ROUNDS) {
-                val before = AllocationWindows.allocatedBytes(id)
-                round(body)
-                AllocationWindows.allocatedBytes(id) - before
-            }
+            AllocationWindows.roundsOn(longArrayOf(id), ROUNDS) { round(body) }.all(0)
         assertEquals(expectedPerCheck * PER_ROUND, perRound.min(), "bytes per round of $PER_ROUND checks: ${perRound.toList()}")
     }
 

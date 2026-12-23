@@ -24,6 +24,7 @@ import com.ditchoom.tcp.TcpClientConnection
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpException
 import com.ditchoom.tcp.TcpFailure
+import com.ditchoom.tcp.asked
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.testkit.fault.ImpairmentEngine
 import com.ditchoom.testkit.fault.UnitDecision
@@ -36,10 +37,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.fetchAndIncrement
 import kotlin.time.Duration
 import com.ditchoom.address.Dial as DialTo
 
@@ -93,6 +97,22 @@ internal class Leg(
         queue.trySend(Crossing.Close(net.now()))
     }
 
+    /** The socket this leg carries for was closed by its owner, not only its sending side. */
+    fun closed() {
+        ownerClosed.store(true)
+        close()
+        whole.closed()
+    }
+
+    private val ownerClosed = AtomicReference(false)
+
+    val isOwnerClosed: Boolean get() = ownerClosed.load()
+
+    /** Nothing more is sent: the leg is over once what was sent has arrived. */
+    fun lastSent() {
+        queue.close()
+    }
+
     /** The stream is lost for [kind] after every crossing sent before this one has arrived: what was written is read first. */
     fun lose(kind: LossKind) {
         queue.trySend(Crossing.Lose(kind, net.now()))
@@ -101,6 +121,12 @@ internal class Leg(
     /** The stream is reset after every crossing sent before this one has arrived. */
     fun reset() {
         queue.trySend(Crossing.Reset(net.now()))
+    }
+
+    /** The socket this leg carries for was aborted by its owner. */
+    fun aborted() {
+        whole.closed()
+        reset()
     }
 
     fun cancel() {
@@ -173,7 +199,19 @@ internal class Link(
         server.linked(this)
     }
 
-    val isLive: Boolean get() = live.load()
+    private val closed = AtomicReference(false)
+
+    /** Neither the path nor one of its two ends has ended it. */
+    val isLive: Boolean get() = live.load() && !closed.load()
+
+    /** One end was closed by its owner; what it still sent arrives, and the other end reads on to the end. */
+    fun closed() {
+        closed.store(true)
+        if (up.isOwnerClosed && down.isOwnerClosed) {
+            up.lastSent()
+            down.lastSent()
+        }
+    }
 
     /** The path lost the stream for [kind]: both ends read and send `Lost`, and what was crossing is gone. */
     fun sever(kind: LossKind) {
@@ -206,12 +244,21 @@ internal class NetSocket private constructor(
             wire.leg.load()?.carry(it)
         }, net.clocks.monotonic, net.dispatcher, config.bufferFactory, {
             // The end follows what this side still owed: a close that returned before its codec writes left must not overtake them.
-            wire.leg.load()?.close()
+            wire.leg.load()?.closed()
         }),
     ),
     TcpClientConnection,
     RecordableClient {
     constructor(config: TransportConfig, net: FakeNetwork) : this(config, net, Wire())
+
+    init {
+        net.made(this)
+    }
+
+    private val closes = AtomicInt(0)
+
+    /** Whether [close] was called more than once. */
+    internal val closedTwice: Boolean get() = closes.load() > 1
 
     /** Where this end tells a failed test's replay, set by the recording network when the test is kept; empty (nothing told) otherwise. */
     private val recording = AtomicReference<Recorded>(Recorded.Off)
@@ -286,12 +333,15 @@ internal class NetSocket private constructor(
     private suspend fun halfClose(): Outcome<Unit> = super<FakeTcpConnection>.closeWrite().also { wire.leg.load()?.close() }
 
     // The link ends the stream for the peer itself once what was owed has left (see MemoryLink's onClosedGracefully).
-    override suspend fun close() = super<FakeTcpConnection>.close()
+    override suspend fun close() {
+        closes.fetchAndIncrement()
+        super<FakeTcpConnection>.close()
+    }
 
     /** A reset, as a real abort is: the peer reads what was sent, then `PeerReset`, not the end of a finished stream. */
     override fun abort() {
         super<FakeTcpConnection>.abort()
-        wire.leg.load()?.reset()
+        wire.leg.load()?.aborted()
     }
 
     override suspend fun localPort(): Int = local
@@ -301,6 +351,8 @@ internal class NetSocket private constructor(
 
 internal class Listener(
     val accepted: Channel<TcpConnection>,
+    /** The places of the connections that wait in [accepted]. */
+    val queue: AcceptQueue,
     /** What the server that bound runs with: each connection it accepts is made over it, with a memory seat of its own when its memory is observed. */
     val serving: TransportConfig,
 )
@@ -324,7 +376,8 @@ internal class NetServer(
                 LocalPort.Ephemeral -> net.ephemeralPort()
                 is LocalPort.At -> wanted.port.number
             }
-        val made = Listener(Channel(Channel.UNLIMITED), config)
+        // A collector cancelled as it is given a connection never sees it: the client is told, as by a real listener.
+        val made = Listener(Channel(Channel.UNLIMITED) { it.abort() }, AcceptQueue(net.system, backlog.asked()), config)
         if (!net.bound(here, chosen, made)) {
             throw TransportException(
                 TransportFailure.Connect.Unclassified(Dialed.Target(DialTo.loopback(Port(chosen))), PlatformDetail.Text("address in use")),
@@ -333,7 +386,7 @@ internal class NetServer(
         listener = made
         this.host = here
         this.at = chosen
-        return made.accepted.receiveAsFlow()
+        return made.accepted.receiveAsFlow().onEach { made.queue.left() }
     }
 
     override fun isListening(): Boolean = listener != null
@@ -344,6 +397,7 @@ internal class NetServer(
         val made = listener ?: return
         listener = null
         net.unbound(host, at)
+        made.queue.close()
         made.accepted.close()
     }
 }

@@ -174,22 +174,31 @@ class ReplayAllocationTest {
         val warmRig = Rig(Replaying.of(warm, clock, BufferFactory.managed()), clock)
         repeat(WARM_UP) { warmRig.round() }
         warm.release()
-        val windows = LongArray(AllocationWindows.WINDOWS)
         val times = LongArray(AllocationWindows.WINDOWS)
         var facts = 0
-        for (w in windows.indices) {
-            val recorder = Recorder(64.MiB, WhenFull.Stop)
-            val rig = Rig(Replaying.of(recorder, clock, BufferFactory.managed()), clock)
-            val before = AllocationWindows.allocatedBytes()
-            val start = System.nanoTime()
-            repeat(ROUNDS) { rig.round() }
-            times[w] = System.nanoTime() - start
-            windows[w] = AllocationWindows.allocatedBytes() - before
-            facts = recorder.recording().all.size
-            assertTrue(recorder.recording().handed === Handed.Whole, "the window fits the budget")
-            recorder.release()
-        }
-        windows.sort()
+        var recorder = Recorder(64.MiB, WhenFull.Stop)
+        var rig = Rig(Replaying.of(recorder, clock, BufferFactory.managed()), clock)
+        var w = 0
+        val measured =
+            AllocationWindows.roundsOn(
+                longArrayOf(Thread.currentThread().id),
+                AllocationWindows.WINDOWS,
+                beforeEach = {
+                    recorder = Recorder(64.MiB, WhenFull.Stop)
+                    rig = Rig(Replaying.of(recorder, clock, BufferFactory.managed()), clock)
+                },
+                afterEach = {
+                    facts = recorder.recording().all.size
+                    assertTrue(recorder.recording().handed === Handed.Whole, "the window fits the budget")
+                    recorder.release()
+                    w++
+                },
+            ) {
+                val start = System.nanoTime()
+                repeat(ROUNDS) { rig.round() }
+                times[w] = System.nanoTime() - start
+            }
+        val windows = measured.all(0).sorted()
         times.sort()
         // an input is an offer or a turn: two per round
         val inputs = 2L * ROUNDS

@@ -62,6 +62,9 @@ class TransportFailureContractTest : FailureTreeContract() {
             is TlsFault.NotATlsWireVersion,
             is TlsFault.CertificateTooLarge,
             -> true
+            // An alert of the peer in the handshake leaves no connection; on an open one it ends it.
+            is TlsFault.RefusedByPeer -> failure.phase == TlsIoPhase.Handshake
+            is TlsFault.RefusedByPeerAs -> failure.phase == TlsIoPhase.Handshake
             is IoFault.Unmapped -> failure.site.isOpenPhase()
             is IoFault.CallRejected -> failure.operation.isOpenPhase()
             else -> false
@@ -255,9 +258,13 @@ private fun allLeaves(): List<TransportFailure> {
             TlsFault.HandshakeFailed(DETAIL),
             TlsFault.CertificateInvalid(DETAIL),
             TlsFault.Platform(DETAIL),
+            TlsFault.RefusedByPeer(TlsAlert(48), TlsIoPhase.Handshake),
+            TlsFault.RefusedByPeer(TlsAlert(116), TlsIoPhase.Read),
+            TlsFault.RefusedByPeerAs(listOf(TlsAlert(46), TlsAlert(116)), TlsIoPhase.Read),
             TlsFault.IoFailed(TlsIoPhase.Read, DETAIL),
             TlsFault.HandshakeTimedOut(1.seconds),
             TlsFault.SetupFailed(TlsSetupStep.Context),
+            TlsFault.SetupFailed(TlsSetupStep.HandshakeThread),
             TlsFault.TrustStoreNotLoaded(emptyList()),
             TlsFault.ApplicationProtocolNotOffered("h2"),
             TlsFault.ApplicationProtocolUnrecognised,
@@ -331,6 +338,8 @@ private fun leafName(leaf: TransportFailure): String =
         is TlsFault.HandshakeFailed -> "HandshakeFailed"
         is TlsFault.CertificateInvalid -> "CertificateInvalid"
         is TlsFault.Platform -> "TlsPlatform"
+        is TlsFault.RefusedByPeer -> "RefusedByPeer"
+        is TlsFault.RefusedByPeerAs -> "RefusedByPeerAs"
         is TlsFault.IoFailed -> "IoFailed"
         is TlsFault.HandshakeTimedOut -> "HandshakeTimedOut"
         is TlsFault.SetupFailed -> "SetupFailed"

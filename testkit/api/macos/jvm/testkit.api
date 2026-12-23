@@ -1369,7 +1369,8 @@ public final class com/ditchoom/testkit/net/FakeDatagramPort {
 }
 
 public final class com/ditchoom/testkit/net/FakeNetwork : com/ditchoom/tcp/SocketNetwork {
-	public fun <init> (Lkotlinx/coroutines/test/TestScope;)V
+	public fun <init> (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/io/testkit/edge/HostSystem;Lkotlinx/coroutines/CoroutineDispatcher;)V
+	public synthetic fun <init> (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/io/testkit/edge/HostSystem;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun addressOf (Ljava/lang/String;)Ljava/lang/String;
 	public fun allocateClient (Lcom/ditchoom/tcp/TcpConfig;)Lcom/ditchoom/tcp/TcpClientConnection;
 	public fun allocateServer (Lcom/ditchoom/tcp/TcpConfig;)Lcom/ditchoom/tcp/PlatformTcpListener;
@@ -1380,10 +1381,12 @@ public final class com/ditchoom/testkit/net/FakeNetwork : com/ditchoom/tcp/Socke
 	public static synthetic fun config$default (Lcom/ditchoom/testkit/net/FakeNetwork;Lcom/ditchoom/transport/TransportConfig;ILjava/lang/Object;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun dials (Ljava/lang/String;)I
 	public fun disclosure (Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;
+	public final fun getClosedTwice ()I
 	public final fun getDatagramsLost ()I
 	public final fun getDatagramsSent ()I
 	public final fun getLiveLinks ()I
 	public final fun getMonitor ()Lcom/ditchoom/network/NetworkMonitor;
+	public final fun getSystem ()Lcom/ditchoom/io/testkit/edge/HostSystem;
 	public final fun heal ()V
 	public final fun host (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 	public final fun noAnswer (Ljava/lang/String;)V
@@ -1420,6 +1423,46 @@ public final class com/ditchoom/testkit/net/FakeNetworkTcpKt {
 	public static synthetic fun connectTcp$default (Lcom/ditchoom/testkit/net/FakeNetwork;Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lcom/ditchoom/tcp/ClientTls;Lcom/ditchoom/tcp/TcpOptions;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun transport (Lcom/ditchoom/testkit/net/FakeNetwork;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/tcp/ClientTls;Lcom/ditchoom/tcp/TcpOptions;)Lcom/ditchoom/sansio/Transport;
 	public static synthetic fun transport$default (Lcom/ditchoom/testkit/net/FakeNetwork;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/tcp/ClientTls;Lcom/ditchoom/tcp/TcpOptions;ILjava/lang/Object;)Lcom/ditchoom/sansio/Transport;
+}
+
+public abstract interface class com/ditchoom/testkit/net/NetworkEdge : com/ditchoom/io/testkit/edge/KnownEdge {
+}
+
+public final class com/ditchoom/testkit/net/NetworkEdge$ClientsPastTheAcceptQueue : com/ditchoom/testkit/net/NetworkEdge {
+	public static final field INSTANCE Lcom/ditchoom/testkit/net/NetworkEdge$ClientsPastTheAcceptQueue;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun on (Lcom/ditchoom/io/testkit/edge/HostSystem;)Lcom/ditchoom/io/testkit/edge/Finding;
+	public synthetic fun on (Ljava/lang/Enum;)Lcom/ditchoom/io/testkit/edge/Finding;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/testkit/net/NetworkEdge$ClientsPastTheAcceptQueue$Does {
+	public abstract fun getLargestQueue ()I
+}
+
+public final class com/ditchoom/testkit/net/NetworkEdge$ClientsPastTheAcceptQueue$Does$Refuses : com/ditchoom/testkit/net/NetworkEdge$ClientsPastTheAcceptQueue$Does {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getLargestQueue ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/net/NetworkEdge$ClientsPastTheAcceptQueue$Does$Resets : com/ditchoom/testkit/net/NetworkEdge$ClientsPastTheAcceptQueue$Does {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getLargestQueue ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/net/NetworkEdge$ClientsPastTheAcceptQueue$Does$Waits : com/ditchoom/testkit/net/NetworkEdge$ClientsPastTheAcceptQueue$Does {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getLargestQueue ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/testkit/net/ViolatingPeerKt {

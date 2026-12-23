@@ -277,6 +277,16 @@ public class Session internal constructor(
         trailers: Fields,
     ): Unit = replay.load().uploadEnded(seq.raw, trailers)
 
+    private var moves: LinkMoves = LinkMoves.Unwatched
+
+    /** [moves] hears what every link of this session moves, on its lane. Before the session runs. */
+    @InternalSansIoApi
+    public fun watchMoves(moves: LinkMoves) {
+        this.moves = moves
+    }
+
+    internal fun movesNow(): LinkMoves = moves
+
     /** The rings made for this session ([OrderedRing]), in the order they were made: the replay settles them by their number. */
     private val rings = AtomicReference<List<OrderedRing>>(emptyList())
 
@@ -641,6 +651,7 @@ public class Session internal constructor(
         var dialed = 0L
         var number = 1
         var inRow = 0
+        var refusedInRow = 0
         var kind: Dial = Dial.Planned
         var lastHinted = Long.MIN_VALUE / 2
         wakeNow.store(offline)
@@ -664,6 +675,7 @@ public class Session internal constructor(
                 Dial.Hinted -> {
                     lastHinted = clock.now().raw
                     inRow = 0
+                    refusedInRow = 0
                 }
                 Dial.Offline -> Unit
             }
@@ -690,7 +702,9 @@ public class Session internal constructor(
             val end = machines.verdict(seen)
             if (life.load() is Life.Closing) return finish(if (abandoned && !lived) End.WeFinished else end, clock)
             inRow = if (lived && now.raw - liveSince >= reconnect.stableAfter.inWholeNanoseconds) 1 else inRow + 1
-            val at = reconnect.decide(end, inRow, now).fold({ -1L }) { it.raw }
+            // A link that lived makes this end the first in a row, of its kind too.
+            refusedInRow = if (!end.failsAgain) 0 else minOf(refusedInRow + 1, inRow)
+            val at = reconnect.decide(end, inRow, refusedInRow, now).fold({ -1L }) { it.raw }
             if (at < 0) return finish(end, clock)
             val retryAt = maxOf(at, now.raw)
             if (dialed >= dials.size && retryAt - dials[(dialed % dials.size).toInt()] < reconnect.per.inWholeNanoseconds) {
@@ -1136,6 +1150,8 @@ private class Stack(
     override val at: Where.Session get() = session.at
 
     override fun passBegan() = session.passes.began()
+
+    override val moves: LinkMoves get() = session.movesNow()
 
     override val turn: LinkTurn get() = session.turnNow()
 

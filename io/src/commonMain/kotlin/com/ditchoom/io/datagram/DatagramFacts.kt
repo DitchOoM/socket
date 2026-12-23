@@ -209,25 +209,94 @@ internal class SendUnblocked
         }
     }
 
+/** Where a run of equal refusals on a link stands. */
+internal sealed interface RefusalRun {
+    /** Of no run: a datagram no link carried, each of which is told. */
+    data object Alone : RefusalRun
+
+    /** The first of them. */
+    data object Began : RefusalRun
+
+    /** The refusals changed, [PeerRefused.peer] was heard, or the link ended: there were [count] in all. */
+    class Ended(
+        val count: Long,
+    ) : RefusalRun {
+        override fun toString(): String = "Ended($count)"
+    }
+}
+
+/** A run of dropped datagrams to groups on one interface. */
+internal sealed interface GroupDrops {
+    /** The first of a run was dropped. */
+    data object Began : GroupDrops
+
+    /** The interface took a datagram again, or the link ended: [count] were dropped in a row. */
+    class Ended(
+        val count: Long,
+    ) : GroupDrops {
+        override fun toString(): String = "Ended($count)"
+    }
+}
+
 /**
- * A datagram for [peer] was refused for [why] and dropped; the machine was told. [again] says an earlier refusal of this kind was told on
- * this link: the first of a kind is a [Level.Warning] (data was lost), the ones after it [Level.Debug], so a dead peer is not a fact per datagram.
+ * The interface [via] had no buffer for datagrams to groups, which are dropped ([RecordOutcome.NoBuffers]): told once when a run of them begins and once
+ * when it is over, with how many they were. The machine is not told.
+ */
+internal class GroupDatagramsDropped
+    @InternalIoApi
+    constructor(
+        val via: Via,
+        val drops: GroupDrops,
+        override val at: Where.Link,
+    ) : Fact(),
+        DatagramObserved {
+        override val level: Level get() = Level.Info
+
+        override fun write(out: FactWriter) {
+            out.put("via", Shown(via.toString()))
+            out.put("drops", Shown(drops.toString()))
+        }
+    }
+
+/**
+ * The network said [why] of a datagram this link sent to [peer]: that datagram is lost, the machine was told, and the link goes on. Told once
+ * when a [run] of equal refusals begins ([Level.Warning]: data was lost) and once when it is over, with their number ([Level.Info]), so
+ * neither a dead peer nor a flood of notices is a fact per datagram.
  */
 internal class PeerRefused
     @InternalIoApi
     constructor(
         val peer: PeerKey,
         val why: DatagramRefusal.PeerRefusal,
-        val again: Boolean,
+        val run: RefusalRun,
         override val at: Where.Link,
     ) : Fact(),
         DatagramObserved {
-        override val level: Level get() = if (again) Level.Debug else Level.Warning
+        override val level: Level get() = if (run is RefusalRun.Ended) Level.Info else Level.Warning
 
         override fun write(out: FactWriter) {
             out.put("peer", peer.shown())
             out.put("why", Shown(why.shown()))
-            out.put("again", Shown(again.toString()))
+            out.put("run", Shown(run.toString()))
+        }
+    }
+
+/** Reading the link failed for [why], [failures] times with no datagram in between: it is read again after [pause]. Told once for each length the pause grows to. */
+internal class ReadsPaused
+    @InternalIoApi
+    constructor(
+        val why: DatagramRefusal.NotNow,
+        val pause: Duration,
+        val failures: Int,
+        override val at: Where.Link,
+    ) : Fact(),
+        DatagramObserved {
+        override val level: Level get() = Level.Warning
+
+        override fun write(out: FactWriter) {
+            out.put("why", Shown(why.shown()))
+            out.put("pause", pause)
+            out.put("failures", failures.toLong())
         }
     }
 
@@ -349,46 +418,6 @@ private fun ReceiveBatching.shown(): String =
         ReceiveBatching.OneByOne -> "OneByOne"
         is ReceiveBatching.Multi -> "Multi($max)"
         is ReceiveBatching.Coalesced -> "Coalesced($max)"
-    }
-
-/** A refusal as a word: its leaf, and the platform's number where it has no leaf. Never the platform's message text. */
-private fun DatagramRefusal.shown(): String =
-    when (this) {
-        DatagramRefusal.NotNow.WouldBlock -> "WouldBlock"
-        is DatagramRefusal.PeerRefusal.TooLarge.Over -> "TooLarge(${limit.inWholeBytes} B)"
-        DatagramRefusal.PeerRefusal.TooLarge.LimitUnknown -> "TooLarge"
-        DatagramRefusal.LinkRefusal.NetworkGone -> "NoRoute.Network"
-        DatagramRefusal.PeerRefusal.Unreachable.Host -> "NoRoute.Host"
-        DatagramRefusal.PeerRefusal.Unreachable.Port -> "PortUnreachable"
-        DatagramRefusal.PeerRefusal.Unreachable.Interface -> "NoRoute.Interface"
-        DatagramRefusal.NotNow.NoBuffers -> "NoBuffers"
-        DatagramRefusal.PeerRefusal.NotPermitted -> "NotPermitted"
-        DatagramRefusal.PeerRefusal.NoSuchEnd -> "NoSuchEnd"
-        DatagramRefusal.LinkRefusal.Closed -> "Closed"
-        DatagramRefusal.Address.InUse -> "Address.InUse"
-        DatagramRefusal.Address.Unavailable -> "Address.Unavailable"
-        DatagramRefusal.Address.FamilyUnsupported -> "Address.FamilyUnsupported"
-        DatagramRefusal.Address.DualStackOnly -> "Address.DualStackOnly"
-        DatagramRefusal.Address.NotPermitted -> "Address.NotPermitted"
-        DatagramRefusal.Group.NotAGroup -> "Group.NotAGroup"
-        DatagramRefusal.Group.NoSuchInterface -> "Group.NoSuchInterface"
-        DatagramRefusal.Group.AlreadyJoined -> "Group.AlreadyJoined"
-        DatagramRefusal.Group.NotJoined -> "Group.NotJoined"
-        DatagramRefusal.Group.TooMany -> "Group.TooMany"
-        DatagramRefusal.Group.NotPermitted -> "Group.NotPermitted"
-        DatagramRefusal.Pin.Unpinnable -> "Pin.Unpinnable"
-        is DatagramRefusal.Pin.Refused -> "Pin.Refused(${cause.shown()})"
-        DatagramRefusal.Descriptors.Process -> "Descriptors.Process"
-        DatagramRefusal.Descriptors.System -> "Descriptors.System"
-        is DatagramRefusal.LinkRefusal.Broken.CallRefused -> "CallRefused($call)"
-        is DatagramRefusal.NativeAccessClosed -> "NativeAccessClosed($flag)"
-        DatagramRefusal.LinkRefusal.Broken.Unsupported -> "Unsupported"
-        DatagramRefusal.LinkRefusal.Broken.Invalid -> "Invalid"
-        DatagramRefusal.LinkRefusal.Broken.OutOfMemory -> "OutOfMemory"
-        DatagramRefusal.LinkRefusal.Broken.Io -> "Io"
-        DatagramRefusal.IoUringUnavailable -> "IoUringUnavailable"
-        is DatagramRefusal.LinkRefusal.Broken.Os -> "Os($errno)"
-        is DatagramRefusal.LinkRefusal.Broken.Platform -> "Platform($domain, $code)"
     }
 
 /** An address as the TCP layer shows a resolved one: the IP, then the port (an IPv6 one in brackets). */

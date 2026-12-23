@@ -4,7 +4,6 @@ package com.ditchoom.io
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
@@ -72,7 +71,7 @@ class DriverLaneCreditTests {
         ) = Unit
 
         override suspend fun write(
-            segments: List<ReadBuffer>,
+            portion: Portion,
             to: LinkWrites,
         ) = Unit
 

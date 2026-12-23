@@ -19,11 +19,7 @@ class SessionStatesAllocationTest {
         repeat(WARM_UP) { round() }
         val id = Thread.currentThread().id
         val perRound =
-            LongArray(ROUNDS) {
-                val before = AllocationWindows.allocatedBytes(id)
-                round()
-                AllocationWindows.allocatedBytes(id) - before
-            }
+            AllocationWindows.roundsOn(longArrayOf(id), ROUNDS) { round() }.all(0)
         assertEquals(0L, perRound.min(), "bytes per round of $PER_ROUND transitions: $perRound")
     }
 

@@ -46,7 +46,12 @@ sealed interface Datagrams : DatagramReceiver {
     /** The most payload one send can carry: the link's limit for UDP, the negotiated maximum for QUIC and WebTransport datagrams. */
     val maxPayload: ByteCount
 
-    /** Closes the endpoint. Idempotent. A receive under way answers [DatagramReceipt.Closed]. */
+    /**
+     * Closes the endpoint. Idempotent. A receive under way answers [DatagramReceipt.Closed].
+     *
+     * It does not wait for that receive to end, so the port of a UDP socket can still be taken for a moment after this returned. UDP's
+     * suspending `close(how)` returns once the port is free.
+     */
     fun close()
 
     /**

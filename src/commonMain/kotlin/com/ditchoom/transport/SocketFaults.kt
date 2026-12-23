@@ -247,6 +247,7 @@ sealed interface IoFault : TransportFailure.Io {
 /** A step of building a TLS context or session that can fail with no platform text. */
 enum class TlsSetupStep(
     internal val phrase: String,
+    internal val retry: Retry = Retry.NotAsIs,
 ) {
     ServerMethod("get the TLS server method"),
     ClientMethod("get the TLS client method"),
@@ -256,6 +257,9 @@ enum class TlsSetupStep(
     ClientTrustStore("load the CA certificates that verify clients"),
     SocketAttach("attach the socket to TLS"),
     HostnameVerification("configure hostname verification"),
+
+    // Every thread is held by a trust check whose caller left: threads come back as those checks end.
+    HandshakeThread("start a handshake: every thread for them is held by a trust check whose caller left", Retry.Transient),
 }
 
 /** The operation a TLS I/O failure interrupted. */
@@ -293,6 +297,51 @@ sealed interface TlsFault : TransportFailure.Tls {
         override val cause: Cause get() = Cause.Trust
         override val retry: Retry get() = Retry.NotAsIs
     }
+
+    /**
+     * The peer ended the TLS connection with [alert] during [phase]. What trying again promises is the alert's own in that phase
+     * ([TlsAlert.retryAfter]), the same on every transport and engine: an unknown CA, an expired certificate or a missing client
+     * certificate fail the same way on every try; an internal error of the peer may not. That is the promise for the one call; whether a
+     * session dials again is told by what the engine knows of the [peer].
+     */
+    @Value
+    class RefusedByPeer
+        @InternalSocketApi
+        constructor(
+            val alert: TlsAlert,
+            val phase: TlsIoPhase,
+            internal val peer: PeerProof,
+        ) : TlsFault {
+            constructor(alert: TlsAlert, phase: TlsIoPhase) : this(alert, phase, PeerProof.None)
+
+            override val description: String get() = "The peer ended the TLS ${phase.phrase} with the alert $alert"
+            override val state: FailureFacts.State
+                get() = if (phase == TlsIoPhase.Handshake) TransportStates.neverOpened else TransportStates.endedSentNoAck
+            override val cause: Cause get() = Cause.Peer
+            override val retry: Retry get() = alert.retryAfter(phase)
+        }
+
+    /**
+     * The peer ended the TLS connection with an alert during [phase], and the platform tells only that it was one of [oneOf]
+     * (Network.framework gives `certificate_unknown` and `certificate_required` one status).
+     */
+    @Value
+    class RefusedByPeerAs
+        @InternalSocketApi
+        constructor(
+            val oneOf: List<TlsAlert>,
+            val phase: TlsIoPhase,
+            internal val peer: PeerProof,
+        ) : TlsFault {
+            constructor(oneOf: List<TlsAlert>, phase: TlsIoPhase) : this(oneOf, phase, PeerProof.None)
+
+            override val description: String get() = "The peer ended the TLS ${phase.phrase} with one of the alerts $oneOf"
+            override val state: FailureFacts.State
+                get() = if (phase == TlsIoPhase.Handshake) TransportStates.neverOpened else TransportStates.endedSentNoAck
+            override val cause: Cause get() = Cause.Peer
+            override val retry: Retry
+                get() = if (oneOf.isNotEmpty() && oneOf.all { it.retryAfter(phase) === Retry.NotAsIs }) Retry.NotAsIs else Retry.Transient
+        }
 
     /** The TLS stack failed and said [detail]. */
     @Value
@@ -336,7 +385,7 @@ sealed interface TlsFault : TransportFailure.Tls {
         override val description: String get() = "Failed to ${step.phrase}"
         override val state: FailureFacts.State get() = TransportStates.neverOpened
         override val cause: Cause get() = Cause.Local
-        override val retry: Retry get() = Retry.NotAsIs
+        override val retry: Retry get() = step.retry
     }
 
     /** No trust store could be loaded from any of [tried]. */

@@ -2,7 +2,6 @@
 
 package com.ditchoom.io
 
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -47,12 +46,15 @@ interface ByteLink {
     ) = read(room.take(), to)
 
     /**
-     * Writes every remaining byte of [segments], in order, then tells [to] once: written, or how the link ended. The segments
+     * Writes every byte of [portion], in order, then tells [to] once: written, or how the link ended. The segments
      * are the caller's only until [to] is told: the lane frees the views and runs behind them at that point, so a link that tells
      * [to] while the system still reads the memory (an early completion) copies it first.
+     *
+     * A write is one [Portion], never a whole body: it is what the link's progress is counted by, so no write may be larger than
+     * what a peer that still takes bytes takes in a moment.
      */
     suspend fun write(
-        segments: List<ReadBuffer>,
+        portion: Portion,
         to: LinkWrites,
     )
 
