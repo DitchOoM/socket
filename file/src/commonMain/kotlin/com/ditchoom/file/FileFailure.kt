@@ -4,6 +4,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.OsCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.outcome.Value
@@ -109,6 +110,52 @@ sealed interface FileFailure {
     }
 
     /**
+     * A sync failed, for [why]: what was written since the last sync that succeeded may never reach the disk, and nobody can say which
+     * bytes. Final for this open file: every later append, write and sync answers this same failure, because a system may drop the
+     * unwritten pages with the error and report success the next time (Linux does). Trying again is no way out: treat what was
+     * not yet synced as lost, and write what must last into a new file. Reading the file back proves nothing, since the bytes can
+     * still be in the system's memory and not on the disk.
+     */
+    @Value
+    class SyncFailed(
+        val why: Failure,
+    ) : FileFailure,
+        FileRejected {
+        override fun toString(): String = "Failure/Rejected/FileFailure.SyncFailed(why=$why)"
+    }
+
+    /**
+     * An append did not come as far as it was asked to, for [why], and [stored] of its bytes are in the file, from [at] on. When those are
+     * all of them, the record is there whole and [why] is about its durability alone. When they are fewer, the record is torn, and the
+     * next append lands behind the torn part: append the rest of the same bytes (their positions stand at it), or cut the file back to
+     * [at] if nobody else writes to it. Appending all of it again makes a second copy. An append that stored nothing fails with its reason
+     * itself.
+     */
+    @Value
+    class AppendFailed(
+        val at: FilePosition,
+        val stored: ByteCount,
+        val why: Failure,
+    ) : FileFailure,
+        FileRejected {
+        override fun toString(): String = "Failure/Rejected/FileFailure.AppendFailed(at=$at, stored=$stored, why=$why)"
+    }
+
+    /**
+     * A replace put the new file at [path], whole and as durable as it was asked to be, but its name is not, for [why]: after a power loss the
+     * old file may be at [path] again, whole. On Windows this is every replace with a durability, because a program there has no way to make
+     * a name durable ([FileFeature.DirectorySync]).
+     */
+    @Value
+    class NameNotDurable(
+        val path: FilePath,
+        val why: Failure,
+    ) : FileFailure,
+        FileRejected {
+        override fun toString(): String = "Failure/Rejected/FileFailure.NameNotDurable(path=$path, why=$why)"
+    }
+
+    /**
      * The volume is full (`ENOSPC`, `EDQUOT`): [written] bytes of the failed write are stored, the rest are not, and a
      * write that follows once space is freed starts where those end.
      */
@@ -157,6 +204,22 @@ sealed interface FileFailure {
     }
 }
 
+/** This failure of a move to [to]: what was in the way was there, and not at the path that was to be moved. */
+internal fun Failure.ofMoveTo(to: FilePath): Failure =
+    when (this) {
+        is FileFailure.WrongKind -> FileFailure.WrongKind(to, found)
+        is FileFailure.NotEmpty -> FileFailure.NotEmpty(to)
+        is FileFailure.AlreadyExists -> FileFailure.AlreadyExists(to)
+        else -> this
+    }
+
+/** The failure of an append of whose bytes [stored] landed, from [at] on, before [why]. */
+internal fun appendFailure(
+    at: FilePosition,
+    stored: ByteCount,
+    why: Failure,
+): Failure = if (stored == ByteCount.ZERO) why else FileFailure.AppendFailed(at, stored, why)
+
 /** What a file system can lack, named in [FileFailure.Unsupported]. An open set. */
 @ExperimentalIoApi
 @JvmInline
@@ -167,6 +230,8 @@ value class FileFeature(
         when (this) {
             FileSystem -> "FileSystem"
             Directories -> "Directories"
+            DirectorySync -> "DirectorySync"
+            DurableSync -> "DurableSync"
             else -> "FileFeature($id)"
         }
 
@@ -176,5 +241,14 @@ value class FileFeature(
 
         /** Directories: listing, creating and moving them. */
         val Directories: FileFeature = FileFeature(2)
+
+        /** Syncing a directory ([FileSystem.syncDirectory]): Windows gives a program no way to. */
+        val DirectorySync: FileFeature = FileFeature(3)
+
+        /**
+         * The durability asked for, on the volume the file is on ([Durability] says which). The bytes were written and handed to the
+         * volume, no sync failed, and the open file goes on.
+         */
+        val DurableSync: FileFeature = FileFeature(4)
     }
 }

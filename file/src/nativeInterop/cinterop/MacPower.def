@@ -1,0 +1,38 @@
+package = com.ditchoom.file.native
+linkerOpts = -framework IOKit -framework CoreFoundation
+---
+#include <CoreFoundation/CoreFoundation.h>
+#include <IOKit/ps/IOPowerSources.h>
+#include <IOKit/ps/IOPSKeys.h>
+
+// What the Mac's own battery holds, in percent; -1 when it has none, -2 when the system does not say.
+static inline int ditchoom_mac_battery(void) {
+    CFTypeRef info = IOPSCopyPowerSourcesInfo();
+    if (info == NULL) return -2;
+    CFArrayRef sources = IOPSCopyPowerSourcesList(info);
+    if (sources == NULL) {
+        CFRelease(info);
+        return -2;
+    }
+    int answer = -1;
+    for (CFIndex i = 0; i < CFArrayGetCount(sources) && answer < 0; i++) {
+        // Neither is ours to release: both belong to `info`.
+        CFDictionaryRef source = IOPSGetPowerSourceDescription(info, CFArrayGetValueAtIndex(sources, i));
+        if (source == NULL) continue;
+        CFTypeRef type = CFDictionaryGetValue(source, CFSTR(kIOPSTypeKey));
+        // The others are what hangs on the Mac: a UPS.
+        if (type == NULL || !CFEqual(type, CFSTR(kIOPSInternalBatteryType))) continue;
+        int now = 0, most = 0;
+        CFNumberRef nowIs = (CFNumberRef)CFDictionaryGetValue(source, CFSTR(kIOPSCurrentCapacityKey));
+        CFNumberRef mostIs = (CFNumberRef)CFDictionaryGetValue(source, CFSTR(kIOPSMaxCapacityKey));
+        if (nowIs == NULL || mostIs == NULL || !CFNumberGetValue(nowIs, kCFNumberIntType, &now) ||
+            !CFNumberGetValue(mostIs, kCFNumberIntType, &most) || most <= 0) {
+            answer = -2;
+            break;
+        }
+        answer = (int)((long long)now * 100 / most);
+    }
+    CFRelease(sources);
+    CFRelease(info);
+    return answer;
+}

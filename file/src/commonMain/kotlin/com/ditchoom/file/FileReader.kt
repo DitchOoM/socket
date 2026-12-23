@@ -8,9 +8,9 @@ import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.pool.RawPoolApi
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
@@ -25,8 +25,6 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
-import kotlin.concurrent.atomics.AtomicReference
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
 import kotlin.time.Duration
@@ -40,8 +38,8 @@ private val MaxReadChunk: ByteCount = 1024.KiB
 /**
  * A stream over part of a file, with every [ByteIn] verb: [com.ditchoom.io.read], `readEach`, `receive`. It has its own
  * cursor and reads one chunk at a time, so a file larger than memory is read in place a chunk at a time. At the end of the
- * range its reads answer [End.PeerFinished], as a socket's do at a FIN. A file never makes a read wait: [readPolicy]
- * does not bound a disk.
+ * range its reads answer [End.PeerFinished], as a socket's do at a FIN. A file somebody cuts while it is streamed does not end like
+ * that: its reads answer [End.Lost] with [FileLoss.CutShort]. A file never makes a read wait: [readPolicy] does not bound a disk.
  */
 @ExperimentalIoApi
 class FileReader internal constructor(
@@ -87,23 +85,78 @@ internal class FileChunks(
         private set
     private var left: Long = if (extent is Extent.Bytes) extent.count.inWholeBytes else Long.MAX_VALUE
 
+    private val reach = Reach(file, start, extent)
+
     // Every read is a hop to the file lane, so a stream that keeps going reads bigger chunks: 64 KiB, doubling to 1 MiB while the
     // reads come back full. The chunk is taken from the injected factory per read and handed on to the caller, as before.
     private var grown: Long = ReadChunk.inWholeBytes
 
     override suspend fun next(deadline: Duration): Any {
         if (left <= 0) return End.PeerFinished
+        reach.look()
         val want = minOf(left, grown).toInt()
         val chunk =
             file.readChunk(at, want, memory).fold({ it }, {
                 if (it === End.PeerFinished) left = 0
-                return if (it === FileFailure.Closed) End.WeClosed(EndCode.None) else it
+                return when (it) {
+                    End.PeerFinished -> reach.endAt(at)
+                    FileFailure.Closed -> End.WeClosed(EndCode.None)
+                    else -> it
+                }
             })
         val got = chunk.remaining()
         at += got.bytes
         left -= got
-        if (got == want) grown = minOf(grown * 2, MaxReadChunk.inWholeBytes)
+        if (got == want) {
+            grown = minOf(grown * 2, MaxReadChunk.inWholeBytes)
+            reach.isFurther()
+        }
         return chunk
+    }
+}
+
+/**
+ * How far a stream over [file] will come, so that a file somebody cuts meanwhile is told from one that ends. The size is asked for once, and
+ * only when a chunk came back full: what fits one chunk is whole when it is read.
+ */
+internal class Reach(
+    val file: ReadScope,
+    start: FilePosition,
+    private val extent: Extent,
+) {
+    private sealed interface Known {
+        object NotNeeded : Known
+
+        object Wanted : Known
+
+        class Until(
+            val end: FilePosition,
+        ) : Known
+    }
+
+    private val from = start
+    private var known: Known = Known.NotNeeded
+
+    /** A chunk came back full, so there is more. */
+    fun isFurther() {
+        if (known === Known.NotNeeded) known = Known.Wanted
+    }
+
+    /** Before a read: asks how far the file goes, when that is to be known. A file that cannot say it now is read as it is. */
+    suspend fun look() {
+        if (known !== Known.Wanted) return
+        val size = file.size().fold({ it }, { return })
+        val end = FilePosition.endOf(size)
+        val asked = extent
+        // By difference: a range may be larger than any place in a file.
+        val isShorter = asked is Extent.Bytes && asked.count.inWholeBytes < end.fromStart - from.fromStart
+        known = Known.Until(if (isShorter) from + (asked as Extent.Bytes).count else end)
+    }
+
+    /** What the end of the file at [at] means: the stream's own end, or that the file was cut. */
+    fun endAt(at: FilePosition): End {
+        val until = known
+        return if (until is Known.Until && at < until.end) End.Lost(FileLoss.CutShort) else End.PeerFinished
     }
 }
 
@@ -111,8 +164,8 @@ internal class FileChunks(
  * Reads up to [length] bytes at [at] and lends them to [block] in place, as `read` lends a stream's: valid while [block]
  * runs. At or past the end there is nothing to lend, and the answer is [End.PeerFinished]. [length] must fit an Int.
  *
- * The bytes are read into a chunk that is reused from one call to the next, so a read of up to 64 KiB allocates
- * nothing once the first has run; a longer one gets a chunk of its own, freed when [block] ends.
+ * The bytes are read into a chunk of [memory], given back when [block] ends: with a pool, as the default is, no memory is made for a
+ * read once the pool is warm.
  */
 @ExperimentalIoApi
 suspend inline fun <R> ReadScope.read(
@@ -123,7 +176,7 @@ suspend inline fun <R> ReadScope.read(
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val want = length.toIntOrThrow()
-    val chunk = ScratchChunks.take(want, memory)
+    val chunk = LentChunks.take(want, memory)
     try {
         // The suspension is in a function of its own that answers `Any`: an inline body that folds a suspend call's value-class
         // answer with a non-local return is mis-compiled when it is inlined into another module and the call really switches
@@ -140,8 +193,32 @@ suspend inline fun <R> ReadScope.read(
             Leases.end(lease)
         }
     } finally {
-        ScratchChunks.giveBack(chunk)
+        LentChunks.giveBack(chunk, memory)
     }
+}
+
+/**
+ * The chunks positioned reads lend from: each read's own, from the factory it was given and back to it. A read owns its chunk from the take to
+ * the give-back, and nobody sees it but through the lease, so a pool gives it without the handle it makes for a buffer that travels.
+ */
+@PublishedApi
+@OptIn(RawPoolApi::class)
+internal object LentChunks {
+    /** A chunk with room for [length] bytes, empty and ready to be written. */
+    fun take(
+        length: Int,
+        memory: BufferFactory,
+    ): PlatformBuffer {
+        val chunk = if (memory is BufferPool) memory.acquireRaw(length.bytes) else memory.allocate(length.bytes)
+        // A pool answers at least its own size.
+        chunk.setLimit(length)
+        return chunk
+    }
+
+    fun giveBack(
+        chunk: PlatformBuffer,
+        memory: BufferFactory,
+    ) = if (memory is BufferPool) memory.releaseRaw(chunk) else chunk.freeIfNeeded()
 }
 
 /** Reads into [into] at [at]: [ReadDone] when it read (see its position) or reached the end (position unmoved), else the [Failure]. */
@@ -155,46 +232,6 @@ internal suspend fun ReadScope.readOrFailure(
 @PublishedApi
 internal object ReadDone
 
-/**
- * The one chunk a positioned read lends from, kept between reads. A read takes it (leaving the slot empty), so two reads at
- * once never share one: the second allocates its own, and whichever is given back last is the one kept.
- */
-private const val SCRATCH_BYTES = 64 * 1024
-
-@PublishedApi
-@OptIn(ExperimentalAtomicApi::class)
-internal object ScratchChunks {
-    private val slot = AtomicReference<PlatformBuffer?>(null)
-
-    /** A chunk with room for [length] bytes, empty and ready to be written. */
-    fun take(
-        length: Int,
-        memory: BufferFactory,
-    ): PlatformBuffer {
-        val reusable = length <= SCRATCH_BYTES
-        val chunk =
-            (if (reusable) slot.exchange(null) else null) ?: (if (reusable) resident(memory) else memory).allocate(
-                (if (reusable) SCRATCH_BYTES else length).bytes,
-            )
-        chunk.resetForWrite()
-        chunk.setLimit(length)
-        return chunk
-    }
-
-    /**
-     * Where the kept chunk comes from. A pool's run that is never given back holds the whole slab it came from for good (a
-     * megabyte for these 64 KiB of the shared pool) and keeps the pool from ever shrinking past it, so the chunk that outlives
-     * its read is never a pool's; any other [memory] is the caller's own. Native memory, as the shared pool's is: on Linux
-     * native the default factory answers a heap array, which the system cannot read a file into.
-     */
-    private fun resident(memory: BufferFactory): BufferFactory = if (memory is BufferPool) BufferFactory.deterministic() else memory
-
-    /** Keeps [chunk] for the next read if it is the reusable size and none is kept; frees it otherwise. */
-    fun giveBack(chunk: PlatformBuffer) {
-        if (chunk.capacity != SCRATCH_BYTES || !slot.compareAndSet(null, chunk)) chunk.freeIfNeeded()
-    }
-}
-
 /** The chunk at [at] read the plain way: allocated from [memory], filled by one positioned read, ready to read. */
 @PublishedApi
 internal suspend fun plainChunk(
@@ -206,7 +243,14 @@ internal suspend fun plainChunk(
     val chunk = memory.allocate(want.bytes)
     // A pool answers at least its own size: the read is bounded by what was asked, not by what the buffer could hold.
     chunk.setLimit(want)
-    val read = readFilled(scope, at, chunk)
+    val read =
+        try {
+            readFilled(scope, at, chunk)
+        } catch (e: Throwable) {
+            // Cancelled, and the read is over: nobody else has the chunk.
+            chunk.freeIfNeeded()
+            throw e
+        }
     if (read is Failure) {
         chunk.freeIfNeeded()
         return Outcome.failed(read)

@@ -139,7 +139,7 @@ class SamplesOverFakeFileSystemTests {
             val ended =
                 fs
                     .read(path("/store/segment-0")) {
-                        Outcome.ok(drive(link(), session(fromFile).driven, MonotonicClock, Limits.Default, 4.KiB))
+                        Outcome.ok(drive(link(), session(fromFile).driven, MonotonicClock, Limits.Default, 4.KiB, BufferFactory.Default))
                     }.fold({ it }, { error("$it") })
 
             val fromSocket = ArrayList<String>()
@@ -149,7 +149,7 @@ class SamplesOverFakeFileSystemTests {
             chunk.resetForRead()
             peer.peerSends(chunk)
             peer.peerFinishes()
-            val socketEnded = drive(peer, session(fromSocket).driven, MonotonicClock, Limits.Default, 4.KiB)
+            val socketEnded = drive(peer, session(fromSocket).driven, MonotonicClock, Limits.Default, 4.KiB, BufferFactory.Default)
 
             assertEquals(listOf("CONNECT client-1", "PUBLISH a/b hello", "PUBLISH a/c world", "DISCONNECT"), fromFile)
             assertEquals(fromSocket, fromFile, "the machine cannot tell a file from a socket")
@@ -175,6 +175,7 @@ class SamplesOverFakeFileSystemTests {
                             MonotonicClock,
                             Limits.Default,
                             4.KiB,
+                            BufferFactory.Default,
                         ),
                     )
                 }.fold({ }, { error("$it") })
@@ -288,7 +289,7 @@ class SamplesOverFakeFileSystemTests {
             val replayed = ArrayList<String>()
             fs
                 .read(path("/mqtt/qos1")) {
-                    Outcome.ok(drive(link(), session(replayed).driven, MonotonicClock, Limits.Default, 4.KiB))
+                    Outcome.ok(drive(link(), session(replayed).driven, MonotonicClock, Limits.Default, 4.KiB, BufferFactory.Default))
                 }.fold({ }, { error("$it") })
             assertEquals(listOf("PUBLISH 1", "PUBLISH 2", "PUBLISH 3"), replayed)
         }

@@ -48,6 +48,9 @@ value class FilePath private constructor(
     companion object {
         const val SEPARATOR: String = "/"
 
+        /** The directory relative paths start from. */
+        internal val Here: FilePath = FilePath(".")
+
         /** The root directory. */
         val Root: FilePath = FilePath(SEPARATOR)
 

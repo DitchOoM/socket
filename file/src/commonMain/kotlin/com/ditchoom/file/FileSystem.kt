@@ -71,6 +71,15 @@ interface FileEngine {
         dir: FilePath,
         block: (FilePath, FileKind) -> Unit,
     ): Outcome<Unit>
+
+    /** Makes the entries of the directory [dir] [durability] durable, and answers the level it reached. */
+    suspend fun syncDirectory(
+        dir: FilePath,
+        durability: Durability,
+    ): Outcome<Durability>
+
+    /** Takes the lock of [path] if nobody has it, without waiting. */
+    suspend fun lock(path: FilePath): Outcome<LockAnswer>
 }
 
 /**
@@ -118,6 +127,33 @@ class FileSystem
             dir: FilePath,
             block: (FilePath, FileKind) -> Unit,
         ): Outcome<Unit> = engine.listEach(dir, block)
+
+        /**
+         * Makes the entries of the directory [dir] [durability] durable: which names are in it, after a [Create], a [move] or a
+         * [delete]. A file's own sync does not promise its name, so a file made and synced can be missing after a power loss until the
+         * directory that holds it is synced too; a new directory needs the one above it synced. It says nothing about the
+         * content of the files. It answers the level it reached, as a file's sync does. A failed sync is [FileFailure.SyncFailed]. Windows has no such call:
+         * [FileFailure.Unsupported] with [FileFeature.DirectorySync].
+         */
+        suspend fun syncDirectory(
+            dir: FilePath,
+            durability: Durability,
+        ): Outcome<Durability> = engine.syncDirectory(dir, durability)
+
+        /**
+         * Takes the lock of the file or directory at [path], which one owner at a time can have, whether the others are in other
+         * processes or in this one; it never waits. See [FileLock] for what the lock is and what it is not. A [path] with nothing
+         * at it is [FileFailure.NotFound].
+         *
+         * ```
+         * when (val answer = fs.lock(dir).orReturn { why -> return why }) {
+         *     is LockAnswer.Held -> open(answer.lock)
+         *     LockAnswer.HeldByAnother -> inUse()
+         *     is LockAnswer.Unsupported -> refuse(answer.why)
+         * }
+         * ```
+         */
+        suspend fun lock(path: FilePath): Outcome<LockAnswer> = engine.lock(path)
 
         companion object
     }
@@ -185,11 +221,14 @@ suspend inline fun <R> FileSystem.read(
     try {
         return scope.block()
     } finally {
-        withContext(NonCancellable) { scope.close() }
+        withContext(NonCancellable) { scope.close().fold({ }, { }) }
     }
 }
 
-/** Opens [path] to read and write, runs [block] with the open file as its receiver and closes it, however [block] ends. */
+/**
+ * Opens [path] to read and write, runs [block] with the open file as its receiver and closes it, however [block] ends. A failure of the
+ * close is the answer when the block had none: some volumes (network ones) say only then that they could not store what was written.
+ */
 @ExperimentalIoApi
 suspend inline fun <R> FileSystem.write(
     path: FilePath,
@@ -201,13 +240,16 @@ suspend inline fun <R> FileSystem.write(
     if (opened is Failure) return Outcome.failed(opened)
     val scope = opened as WriteScope
     try {
-        return scope.block()
+        val made = scope.block().fold({ it }, { return Outcome.failed(it) })
+        val closed = closedScope(scope)
+        if (closed is Failure) return Outcome.failed(closed)
+        return Outcome.ok(made)
     } finally {
-        withContext(NonCancellable) { scope.close() }
+        withContext(NonCancellable) { scope.close().fold({ }, { }) }
     }
 }
 
-/** Opens [path] to append, runs [block] with the open file as its receiver and closes it, however [block] ends. */
+/** Opens [path] to append, runs [block] with the open file as its receiver and closes it, however [block] ends; a failure to close as in [write]. */
 @ExperimentalIoApi
 suspend inline fun <R> FileSystem.append(
     path: FilePath,
@@ -219,18 +261,29 @@ suspend inline fun <R> FileSystem.append(
     if (opened is Failure) return Outcome.failed(opened)
     val scope = opened as AppendScope
     try {
-        return scope.block()
+        val made = scope.block().fold({ it }, { return Outcome.failed(it) })
+        val closed = closedScope(scope)
+        if (closed is Failure) return Outcome.failed(closed)
+        return Outcome.ok(made)
     } finally {
-        withContext(NonCancellable) { scope.close() }
+        withContext(NonCancellable) { scope.close().fold({ }, { }) }
     }
 }
 
 /**
  * The one safe way to replace a file whole (a store's record, a cache entry): [block] writes a new file beside [path], and
  * only when it answers ok is that file made [durability] durable and renamed over [path], so a reader sees the old file or the
- * new one, never half of either. When [block] fails or throws, [path] is untouched and the new file is removed. One replace
- * of a path at a time: a second meets [FileFailure.AlreadyExists] on the new file's name. An engine that can also makes the
- * directory entry durable; this one does not.
+ * new one, never half of either. When [block] fails or throws, [path] is untouched and the new file is removed. Of several
+ * replaces of a path at once each writes a file of its own, and the last to finish stays. A process that dies in the middle leaves
+ * its new file (`<name>.replacing`, or `<name>.replacing-1` and so on when that name is taken). Nothing removes it, since it could be
+ * a running replace's: a program that knows it is the only one (it holds the [FileSystem.lock]) may.
+ *
+ * With a [durability] other than [Durability.None] the new file's name is made durable too, by a sync of its directory. When only that
+ * fails, the new file is in place and the answer is [FileFailure.NameNotDurable].
+ *
+ * **[Durability.None] can lose both files.** It guards against a crash of the program and not against a power loss: a system may put the
+ * new name on the drive before the new bytes, and then what is at [path] afterwards is neither the old file nor the new one, but an empty
+ * or a half written one. Ask for [Durability.Ordered] or more for anything that cannot be made again.
  *
  * The new file has the owner, group and read, write and execute bits (0777; setuid, setgid and sticky are not carried to new
  * content) of the file [path] leads to, from its creation and so before [block] runs, never wider than the old file gave, and a
@@ -251,13 +304,10 @@ suspend inline fun <R> FileSystem.replace(
     block: WriteScope.() -> Outcome<R>,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    val parent = path.parent
-    val beside =
-        (if (parent == null) FilePath.of("${path.name}$REPLACING_SUFFIX") else parent.resolve("${path.name}$REPLACING_SUFFIX"))
-            .fold({ it }, { return Outcome.failed(it) })
-    val opened = openedReplacement(beside, path)
+    val opened = openedBeside(path)
     if (opened is Failure) return Outcome.failed(opened)
     val scope = opened as WriteScope
+    val beside = scope.path
     var moved = false
     try {
         val made = scope.block().fold({ it }, { return Outcome.failed(it) })
@@ -265,14 +315,19 @@ suspend inline fun <R> FileSystem.replace(
             val synced = syncedScope(scope, durability)
             if (synced is Failure) return Outcome.failed(synced)
         }
-        scope.close()
+        val closed = closedScope(scope)
+        if (closed is Failure) return Outcome.failed(closed)
         val renamed = movedFile(beside, path)
         if (renamed is Failure) return Outcome.failed(renamed)
         moved = true
+        if (durability != Durability.None) {
+            val named = syncedName(path, durability)
+            if (named is Failure) return Outcome.failed(named)
+        }
         return Outcome.ok(made)
     } finally {
         withContext(NonCancellable) {
-            scope.close()
+            scope.close().fold({ }, { })
             if (!moved) engine.delete(beside, Missing.Ignore).fold({ }, { })
         }
     }
@@ -292,11 +347,30 @@ internal suspend fun FileSystem.openedWrite(
     create: Create,
 ): Any = engine.openWrite(path, create).fold({ it }, { it })
 
+/** Makes a file beside [path], with the access of the file [path] leads to, under the first name of a replace's that is free. */
 @PublishedApi
-internal suspend fun FileSystem.openedReplacement(
+internal suspend fun FileSystem.openedBeside(path: FilePath): Any {
+    var taken = 0
+    while (true) {
+        val beside = nameBeside(path, taken)
+        if (beside !is FilePath) return beside
+        // Not cancelled in between: only who has the open file removes it again.
+        val opened = withContext(NonCancellable) { engine.openReplacement(beside, path).fold({ it }, { it }) }
+        if (opened !is FileFailure.AlreadyExists) return opened
+        taken++
+    }
+}
+
+/** The name a replace of [path] gives its new file when [taken] names before it are taken, or the failure that says it is no path. */
+private fun nameBeside(
     path: FilePath,
-    of: FilePath,
-): Any = engine.openReplacement(path, of).fold({ it }, { it })
+    taken: Int,
+): Any {
+    val suffix = REPLACING_SUFFIX + if (taken == 0) "" else "-$taken"
+    val name = path.name.startWithin(LONGEST_NAME - suffix.length) + suffix
+    val parent = path.parent
+    return (if (parent == null) FilePath.of(name) else parent.resolve(name)).fold({ it }, { it })
+}
 
 @PublishedApi
 internal suspend fun FileSystem.openedAppend(
@@ -308,13 +382,56 @@ internal suspend fun FileSystem.openedAppend(
 internal suspend fun syncedScope(
     scope: WriteScope,
     durability: Durability,
-): Any = scope.sync(durability).fold({ Unit }, { it })
+): Any = scope.sync(durability).atLeast(durability).fold({ Unit }, { it })
 
+/** Makes the name [path] [durability] durable: [Unit], or the [FileFailure.NameNotDurable]. */
+@PublishedApi
+internal suspend fun FileSystem.syncedName(
+    path: FilePath,
+    durability: Durability,
+): Any {
+    val dir = path.parent ?: FilePath.Here
+    return engine.syncDirectory(dir, durability).atLeast(durability).fold({ Unit }, { FileFailure.NameNotDurable(path, it) })
+}
+
+/** Closes [scope]: [Unit], or the [Failure] the system told, which can be the first word of bytes it could not store. */
+@PublishedApi
+internal suspend fun closedScope(scope: WriteScope): Any = closed { scope.close() }
+
+/** As the [closedScope] of a [WriteScope]. */
+@PublishedApi
+internal suspend fun closedScope(scope: AppendScope): Any = closed { scope.close() }
+
+private suspend fun closed(close: suspend () -> Outcome<Unit>): Any = withContext(NonCancellable) { close().fold({ Unit }, { it }) }
+
+/** The rename of a replace, whose caller must know whether it happened: the name it frees may be another replace's the moment after. */
 @PublishedApi
 internal suspend fun FileSystem.movedFile(
     from: FilePath,
     to: FilePath,
-): Any = engine.move(from, to).fold({ Unit }, { it })
+): Any = withContext(NonCancellable) { engine.move(from, to).fold({ Unit }, { it }) }
+
+/** As much of this name, from its start, as [bytes] of UTF-8 hold. */
+private fun String.startWithin(bytes: Int): String {
+    var end = 0
+    var used = 0
+    while (end < length) {
+        val isPair = this[end].isHighSurrogate()
+        used +=
+            when {
+                isPair -> 4
+                this[end].code < 0x80 -> 1
+                this[end].code < 0x800 -> 2
+                else -> 3
+            }
+        if (used > bytes) break
+        end += if (isPair) 2 else 1
+    }
+    return substring(0, end)
+}
+
+/** The bytes a name may have on every common file system. */
+private const val LONGEST_NAME = 255
 
 /** The suffix of the file a [replace] writes beside its target. */
 @PublishedApi

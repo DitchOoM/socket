@@ -2,11 +2,14 @@ package com.ditchoom.file
 
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Where a blocking file call runs: a bounded set of threads, never the caller's and never an event loop's. At most [capacity]
@@ -16,12 +19,19 @@ import kotlin.coroutines.EmptyCoroutineContext
  * the buffer the call reads or writes is never freed under the kernel.
  */
 @OptIn(ExperimentalAtomicApi::class)
-internal class FileLane(
+internal class FileLane private constructor(
     @PublishedApi internal val dispatcher: CoroutineDispatcher,
     private val capacity: Int,
+    @PublishedApi internal val inFlight: AtomicInt,
 ) {
-    @PublishedApi
-    internal val inFlight = AtomicInt(0)
+    constructor(dispatcher: CoroutineDispatcher, capacity: Int) : this(dispatcher, capacity, AtomicInt(0))
+
+    /**
+     * A view of this lane that runs one call at a time, in the order they came, on the same threads and out of the same [capacity]:
+     * what appends to one file need, whose place in it is read after the write.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun oneAtATime(): FileLane = FileLane(dispatcher.limitedParallelism(1), capacity, inFlight)
 
     /** Calls queued or running now. */
     val busy: Int get() = inFlight.load()
@@ -60,6 +70,16 @@ internal class FileLane(
         return true
     }
 
+    /** Runs [op], which waits on no thread of the lane, in one of the lane's places: [capacity] bounds the calls whoever does them. */
+    inline fun <T> beside(op: () -> Outcome<T>): Outcome<T> {
+        if (!admit()) return Outcome.failed(FileFailure.Busy)
+        try {
+            return op()
+        } finally {
+            inFlight.addAndFetch(-1)
+        }
+    }
+
     /** Runs [op] on the lane; an inline function, so a value-class answer (an [Outcome]) is never boxed through a generic. */
     suspend inline fun <T> run(crossinline op: () -> Outcome<T>): Outcome<T> {
         if (!admit()) return Outcome.failed(FileFailure.Busy)
@@ -67,6 +87,33 @@ internal class FileLane(
             return withContext(dispatcher) { op() }
         } finally {
             inFlight.addAndFetch(-1)
+        }
+    }
+
+    /**
+     * Runs [op] on the lane's threads whatever else is there, for a cancelled caller too: a close, which must happen, and which can wait for a
+     * network volume or a device's shared storage to take what was written.
+     */
+    suspend fun <T> always(op: () -> Outcome<T>): Outcome<T> = withContext(NonCancellable) { withContext(dispatcher) { op() } }
+
+    /**
+     * As [run], for an [op] that makes something its caller has to let go of (an open file, a lock, a buffer). A caller cancelled while [op]
+     * runs is resumed with its cancellation and never sees what was made, so that goes to [giveBack] here.
+     */
+    suspend inline fun <T> make(
+        crossinline giveBack: suspend (T) -> Unit,
+        crossinline op: () -> Outcome<T>,
+    ): Outcome<T> {
+        var made: Outcome<T> = Outcome.failed(FileFailure.Closed)
+        try {
+            return run {
+                val answer = op()
+                made = answer
+                answer
+            }
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { made.fold({ giveBack(it) }, { }) }
+            throw e
         }
     }
 }

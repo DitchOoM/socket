@@ -13,6 +13,7 @@ import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.testkit.FakeFileSystem
 import com.ditchoom.io.testkit.FileCall
+import com.ditchoom.io.writeAll
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
@@ -59,7 +60,7 @@ class FileLinkTests {
             val file = fake.openRead(path("/a")).fold({ it }, { error("$it") })
             val link = file.link()
             val sent = Report()
-            link.write(listOf("x".toReadBuffer()), sent)
+            link.writeAll(listOf("x".toReadBuffer()), sent)
             assertIs<End.WeClosed>(sent.end)
             val finish = Report()
             link.finish(finish)
@@ -79,7 +80,7 @@ class FileLinkTests {
             link.read(BufferFactory.Default.allocate(8.bytes), read)
             assertTrue(read.finished)
             val wrote = Report()
-            link.write(listOf("a".toReadBuffer(), "b".toReadBuffer()), wrote)
+            link.writeAll(listOf("a".toReadBuffer(), "b".toReadBuffer()), wrote)
             assertTrue(wrote.written)
             assertEquals(emptyList(), fake.syncs, "nothing is synced before the link finishes")
             link.finish(Report())
@@ -99,7 +100,7 @@ class FileLinkTests {
             val file = fake.openWrite(path("/f")).fold({ it }, { error("$it") })
             val link = file.link(writeAt = FilePosition.Start)
             val report = Report()
-            link.write(listOf("toolong".toReadBuffer()), report)
+            link.writeAll(listOf("toolong".toReadBuffer()), report)
             assertEquals(FileLoss.WriteFailed, assertIs<End.Lost>(report.end).why)
             link.close()
         }
@@ -153,5 +154,32 @@ class FileLinkTests {
             kept.read(BufferFactory.Default.allocate(8.bytes), report)
             assertIs<End.WeClosed>(report.end)
             assertEquals(0, fake.openHandles)
+        }
+
+    @Test
+    fun aFileCutWhileTheLinkReadsItIsNotAPeerThatFinished() =
+        runTest {
+            val fake = FakeFileSystem()
+            fake.put("/a", "0123456789")
+            val file = fake.openWrite(path("/a")).fold({ it }, { error("$it") })
+            for (size in listOf(10, 6, 2)) {
+                file.truncate(0.bytes).fold({ }, { error("$it") })
+                file.truncate(10.bytes).fold({ }, { error("$it") })
+                val link = file.link(writeAt = FilePosition.Start)
+                val into = BufferFactory.Default.allocate(4.bytes)
+
+                suspend fun read(): Report {
+                    into.position(0)
+                    into.setLimit(4)
+                    return Report().also { link.read(into, it) }
+                }
+                assertEquals(listOf(4, 4), listOf(read().bytes, read().bytes))
+                file.truncate(size.bytes).fold({ }, { error("$it") })
+                if (size == 10) assertEquals(2, read().bytes)
+                val last = read()
+                assertEquals(size == 10, last.finished)
+                if (size < 10) assertEquals(FileLoss.CutShort, assertIs<End.Lost>(last.end).why)
+            }
+            file.close().fold({ }, { error("$it") })
         }
 }

@@ -43,4 +43,11 @@ internal object UnsupportedFileEngine : FileEngine {
         dir: FilePath,
         block: (FilePath, FileKind) -> Unit,
     ): Outcome<Unit> = no()
+
+    override suspend fun syncDirectory(
+        dir: FilePath,
+        durability: Durability,
+    ): Outcome<Durability> = no()
+
+    override suspend fun lock(path: FilePath): Outcome<LockAnswer> = no()
 }

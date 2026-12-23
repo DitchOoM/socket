@@ -155,4 +155,19 @@ class JvmFileEngineTests {
             if (!file.toFile().setReadable(false, false) || file.toFile().canRead()) return@runBlocking // running as root
             assertIs<FileFailure.AccessDenied>(fs.read(path(file)) { Outcome.Ok }.fold({ error("opened") }, { it }))
         }
+
+    @Test
+    fun anEntryDeletedDuringTheListingIsLeftOut() =
+        runBlocking {
+            val d = dir()
+            val names = listOf("a", "b", "c")
+            for (name in names) Files.createFile(d.resolve(name))
+            val seen = ArrayList<FileKind>()
+            fs
+                .listEach(path(d)) { entry, kind ->
+                    seen += kind
+                    for (name in names) if (name != entry.name) Files.deleteIfExists(d.resolve(name))
+                }.fold({ }, { error("$it") })
+            assertEquals(listOf(FileKind.File), seen)
+        }
 }

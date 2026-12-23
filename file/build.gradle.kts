@@ -10,7 +10,10 @@ plugins {
     id("com.ditchoom.conventions")
 }
 
-layer(LayerGroup.Engines)
+layer(LayerGroup.Engines) {
+    // Linux only: what the page cache does not hold is read on the ring the process's sockets are on.
+    mayUse(":io-loop")
+}
 
 // :file (com.ditchoom:file, package com.ditchoom.file): files as a sibling of transport, on the shared I/O layer. The contract only
 // (F4 of the files-on-the-loop design): FilePath, FilePosition, FileSystem and the typed handles ReadScope / WriteScope / AppendScope, the
@@ -52,6 +55,11 @@ kotlin {
     }
     jvm {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
+        // The battery of a Mac or a Windows machine by foreign calls, under META-INF/versions/21; the base class does not know it.
+        compilations.create("java21") {
+            compilerOptions.configure { jvmTarget.set(JvmTarget.JVM_21) }
+            defaultSourceSet { kotlin.srcDir("src/jvm21Main/kotlin") }
+        }
     }
     js {
         browser()
@@ -83,6 +91,20 @@ kotlin {
         linuxArm64()
     }
 
+    // writev(2): the one call the native engine needs that platform.posix does not carry.
+    targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>().configureEach {
+        compilations.getByName("main").cinterops.create("FileGather") {
+            defFile(project.file("src/nativeInterop/cinterop/FileGather.def"))
+        }
+    }
+
+    // The power sources of a Mac: Kotlin's own IOKit bindings leave them out.
+    if (appleTargets) {
+        macosArm64().compilations.getByName("main").cinterops.create("MacPower") {
+            defFile(project.file("src/nativeInterop/cinterop/MacPower.def"))
+        }
+    }
+
     applyDefaultHierarchyTemplate()
     sourceSets {
         all {
@@ -105,8 +127,12 @@ kotlin {
         val commonJvmMain by creating {
             dependsOn(commonMain.get())
         }
+        // A read the page cache cannot answer goes through the ring the process's sockets are on.
+        if (linuxTargets) named("linuxMain") { dependencies { implementation(project(":io-loop")) } }
         jvmMain.get().dependsOn(commonJvmMain)
         androidMain.get().dependsOn(commonJvmMain)
+        // FileInitializer gets the application's Context, which the battery is asked through.
+        androidMain.dependencies { implementation(libs.androidx.startup.runtime) }
     }
 }
 
@@ -133,6 +159,20 @@ android {
             withJavadocJar()
         }
     }
+}
+
+afterEvaluate {
+    val java21 =
+        kotlin
+            .jvm()
+            .compilations["java21"]
+            .output.allOutputs
+    tasks.named<Jar>("jvmJar") {
+        manifest { attributes("Multi-Release" to "true") }
+        into("META-INF/versions/21") { from(java21) }
+    }
+    // Class folders have no versions, so the tests get the newer class first, as a JDK 21 gets it out of the jar.
+    tasks.withType<Test>().matching { it.name.startsWith("jvm") }.configureEach { classpath = files(java21) + classpath }
 }
 
 // --- Publishing --- (coordinates from io/gradle.properties; signing as for the sibling modules)

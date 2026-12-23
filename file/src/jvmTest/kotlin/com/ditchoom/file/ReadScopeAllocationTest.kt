@@ -17,7 +17,8 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * `ReadScope.read(at, length) { }` lends from a chunk it reuses: after the first call, one 48 B continuation a call on the calling thread, and no chunk. The
+ * `ReadScope.read(at, length) { }` lends from a chunk of its factory, the shared pool here: once that is warm, one 48 B continuation a call
+ * on the calling thread, and no chunk. The
  * scope here is a bare engine that fills the buffer without suspending, so the number is the verb's own. `jvmAllocationC1Test`
  * runs it again with C2 off, where nothing is scalar-replaced.
  */
@@ -38,43 +39,46 @@ class ReadScopeAllocationTest {
             return answer
         }
 
-        override suspend fun close() = Unit
+        override suspend fun close(): Outcome<Unit> = Outcome.Ok
     }
 
     @Test
-    fun aPositionedReadAllocatesNothingOnceTheFirstHasRun() =
+    fun aPositionedReadAllocatesNoChunkOnceThePoolIsWarm() =
         runBlocking {
             val scope = Filled()
             var sum = 0L
             repeat(WARM_UP) { scope.read(FilePosition.Start, MESSAGE.bytes) { sum += remaining + readByte() } }
             val id = Thread.currentThread().id
             val rounds =
-                List(ROUNDS) {
-                    val before = AllocationWindows.allocatedBytes(id)
-                    repeat(OPS) { scope.read(FilePosition.Start, MESSAGE.bytes) { sum += remaining + readByte() } }
-                    AllocationWindows.allocatedBytes(id) - before
-                }
+                AllocationWindows
+                    .roundsOn(longArrayOf(id), ROUNDS) {
+                        repeat(OPS) {
+                            scope.read(FilePosition.Start, MESSAGE.bytes) {
+                                sum +=
+                                    remaining + readByte()
+                            }
+                        }
+                    }.all(0)
             // The shape this replaced, for the report: a chunk allocated and freed on every call.
             val allocating =
-                List(ROUNDS) {
-                    val before = AllocationWindows.allocatedBytes(id)
-                    repeat(OPS) {
-                        val chunk = BufferFactory.Default.allocate(MESSAGE.bytes)
-                        scope.read(FilePosition.Start, chunk)
-                        chunk.resetForRead()
-                        sum += chunk.remaining()
-                        chunk.freeIfNeeded()
-                    }
-                    AllocationWindows.allocatedBytes(id) - before
-                }
+                AllocationWindows
+                    .roundsOn(longArrayOf(id), ROUNDS) {
+                        repeat(OPS) {
+                            val chunk = BufferFactory.Default.allocate(MESSAGE.bytes)
+                            scope.read(FilePosition.Start, chunk)
+                            chunk.resetForRead()
+                            sum += chunk.remaining()
+                            chunk.freeIfNeeded()
+                        }
+                    }.all(0)
             println(
                 "file ReadScope.read: ${rounds.min() / OPS} B/op; the per-call chunk it replaced: ${allocating.min() / OPS} B/op (sum $sum)",
             )
             // 48 B a read is the continuation of the one suspend helper the lent read calls (see readOrFailure). 0 B was only
             // reachable by folding the suspend call's value-class answer in the inline body, the shape Kotlin 2.4.21 and 2.5.0
-            // mis-compile across modules (rule X of CoreDefaultsCheck), so 48 B is accepted. The chunk
-            // (64 B here, 64 KiB in use) is never allocated per call, which is what this pins.
-            // C2 may also drop the continuation once it has inlined the helper (0 B a round): at most 48 B, never a chunk (64 B).
+            // mis-compile across modules (rule X of CoreDefaultsCheck), so 48 B is accepted. The chunk itself
+            // (64 B here, 64 KiB in use) is never allocated per call, nor the pool's handle for it (32 B), which is what this pins.
+            // C2 may also drop the continuation once it has inlined the helper: at most 48 B, never a chunk (64 B).
             assertTrue(rounds.min() <= OPS * HELPER_CONTINUATION_BYTES, "bytes per round of $OPS positioned reads: $rounds")
         }
 
