@@ -87,25 +87,34 @@ abstract class ForeignHttp3ServerTests(
             }
         }
 
-    /** Runs [body] against the server, or records a skip when nothing answers (the first call is the probe). */
+    /**
+     * Runs [body] against the server, or records a skip when nothing answers (the first call is the probe). A server that did not answer
+     * is asked once a process, since each ask waits out the dial's bound: the tests after it record their own skip with that answer.
+     * A lane that promised every test never gets that far: [recordSkip] fails there, so each of its tests asks for itself.
+     */
     private fun foreign(
         versions: Versions = Versions.Only(com.ditchoom.http.HttpVersion.Http3),
         body: suspend (HttpClient) -> Unit,
     ) = recordedTest(timeout = 120.seconds) {
+        val silent = SilentServers.whyOf(origin)
+        if (silent != null) {
+            recordSkip(owner, notRunning(silent))
+            return@recordedTest
+        }
         withContext(Dispatchers.Default) {
             client(versions) { http ->
                 val probe = http.get("$origin/status/204", Bodies.Discard)
                 if (probe is HttpResult.NotSent) {
-                    recordSkip(
-                        owner,
-                        SkipReason.ServerNotRunning("$family at $host:$port did not answer (${probe.why}); the lane starts it"),
-                    )
+                    recordSkip(owner, notRunning("${probe.why}"))
+                    SilentServers.add(origin, "${probe.why}")
                 } else {
                     body(http)
                 }
             }
         }
     }
+
+    private fun notRunning(why: String) = SkipReason.ServerNotRunning("$family at $host:$port did not answer ($why); the lane starts it")
 
     /** Where the blackhole is (HTTP/2 over TLS on TCP, a UDP socket that never answers, one port number), when the server has one. */
     protected suspend fun blackhole(
@@ -230,4 +239,18 @@ abstract class ForeignHttp3ServerTests(
                 assertEquals(tried, after, "the origin is remembered: QUIC was not tried again")
             }
         }
+}
+
+/** The servers that did not answer their first ask in this process, by origin, with why. Tests of one process run one after another. */
+private object SilentServers {
+    private val why = HashMap<String, String>()
+
+    fun whyOf(origin: String): String? = why[origin]
+
+    fun add(
+        origin: String,
+        reason: String,
+    ) {
+        why[origin] = reason
+    }
 }
