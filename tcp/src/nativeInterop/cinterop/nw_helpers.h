@@ -145,10 +145,14 @@ typedef void (^nw_helper_state_handler_t)(
 // A monotonic clock in nanoseconds (CLOCK_UPTIME_RAW), the one nw_entry_ns is read from.
 uint64_t nw_helper_now_ns(void);
 
+// Gives the connection its queue and its state handler: once, before nw_helper_start. `failed` is told only after every answer
+// (send, receive) that Network.framework gave before it has been handled; `failed` with ENETDOWN is also how it reports a
+// connection whose two directions both ended in order.
 void nw_helper_set_state_handler(
     nw_connection_t _Nonnull conn,
     nw_helper_state_handler_t _Nonnull handler);
 
+// After nw_helper_set_state_handler, which gives the connection its queue.
 void nw_helper_start(nw_connection_t _Nonnull conn);
 void nw_helper_cancel(nw_connection_t _Nonnull conn);
 void nw_helper_force_cancel(nw_connection_t _Nonnull conn);
