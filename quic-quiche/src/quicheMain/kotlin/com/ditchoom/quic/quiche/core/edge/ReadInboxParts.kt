@@ -11,9 +11,9 @@ import com.ditchoom.quic.quiche.core.observe.OpKind
 import com.ditchoom.quic.quiche.core.observe.OpMark
 import com.ditchoom.quic.quiche.core.stream.Side
 import com.ditchoom.quic.quiche.core.stream.StreamTable
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.DisposableHandle
 import kotlin.coroutines.Continuation
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.resume
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
@@ -48,9 +48,9 @@ internal sealed interface ReadNext {
     /** Another read of the stream is still out: a stream has one reader at a time. */
     data object Busy : ReadNext
 
-    /** The read's caller was cancelled, by [cause], while it waited: the read was withdrawn. Made only then. */
+    /** The job of the read's caller, in [caller], was cancelled while it waited: the read was withdrawn. Made only then. */
     class Cancelled(
-        val cause: CancellationException,
+        val caller: CoroutineContext,
     ) : ReadNext
 
     /** quiche refused the read, or the read's own attempt threw. */
@@ -169,7 +169,7 @@ internal sealed interface ReadHold {
         }
 
         /** The move off the hold was this read's, by its caller's job. */
-        fun cancelled() = answered(ReadNext.Cancelled(cancellationOf(caller.context)))
+        fun cancelled() = answered(ReadNext.Cancelled(caller.context))
     }
 
     /** A read's block has it. */
