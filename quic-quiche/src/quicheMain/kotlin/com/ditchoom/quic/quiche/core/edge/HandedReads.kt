@@ -33,6 +33,9 @@ internal class HandedReads {
     /** How many reads this holds: those whose caller may not have taken its bytes yet, and taken ones no later read has let go. */
     fun held(): Int = reads.size
 
+    /** How many of them are in their caller's hand now: none once every stream has ended and every block returned. */
+    fun inHand(): Int = reads.count { it.inHand() == InHand.Yes }
+
     /** At the end: the reads whose caller has not taken its bytes yet. Empties this. */
     fun atEnd(): InHandAtEnd {
         val still = InHandAtEnd()

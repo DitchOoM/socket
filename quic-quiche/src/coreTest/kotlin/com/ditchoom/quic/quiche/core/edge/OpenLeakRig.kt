@@ -58,13 +58,6 @@ internal class OpenEnding(
     val allowance: OpenLevel = OpenLevel.Settled,
 )
 
-/**
- * What pruning leaves of the reads handed their caller bytes. The connection's list is pruned as the next read is handed some, from its
- * front, so with streams in flight one read still in hand holds any number behind it: that number says nothing. Once every stream has
- * ended, [settle] runs one more, whose read prunes the list down to itself; what is left past this is a read nobody lets go.
- */
-internal const val HANDED_BOUND = 2
-
 /** A finished plain-form stream stays listed until the next stream opens. */
 internal const val PLAIN_BOUND = 4 * 16
 
@@ -191,12 +184,15 @@ internal class OpenLevel(
     override fun toString(): String = "streams+$streams parked+$parked handed+$handed reads+$reads chunks+$chunks other+$other plain+$plain"
 
     companion object {
-        /** Every stream ended: nothing is live or parked; the connection keeps one idle read buffer and what lazy pruning leaves. */
+        /**
+         * Every stream ended: nothing is live or parked, and no read is in its caller's hand; the connection keeps one idle read buffer
+         * and the plain-form streams its list has not let go.
+         */
         val Settled =
             OpenLevel(
                 streams = 0,
                 parked = 0,
-                handed = HANDED_BOUND,
+                handed = 0,
                 reads = 1,
                 chunks = 0,
                 // The connection's own pools warm up by a few; a buffer kept per stream is far past this after fifty.
@@ -210,15 +206,10 @@ internal class OpenLevel(
 internal fun OpenHeld.within(
     base: OpenHeld,
     level: OpenLevel,
-): Boolean = handed <= base.handed + level.handed && withinButHanded(base, level)
-
-/** [within], whatever reads handed their caller bytes the list still names: nothing prunes it until the next read. */
-internal fun OpenHeld.withinButHanded(
-    base: OpenHeld,
-    level: OpenLevel,
 ): Boolean =
     streams <= base.streams + level.streams &&
         parked <= base.parked + level.parked &&
+        handed <= base.handed + level.handed &&
         reads <= base.reads + level.reads &&
         chunks <= base.chunks + level.chunks &&
         datagrams <= base.datagrams + LoopMemory.COPY_CAP &&
@@ -234,9 +225,6 @@ private const val LEASE_SLOT_GROWTH = 256
 private const val LEASE_SLOTS_MAX = 1024
 
 private val SETTLE_WITHIN = 5.seconds
-
-/** The number of the stream that prunes the handed lists. */
-private const val PRUNES = -1
 
 /**
  * Waits, on the wall clock and by condition, until both ends of [run] hold no more than an idle connection plus
@@ -258,9 +246,7 @@ internal suspend fun OpenRun.settle(
             val now = held()
             // An end that ended is not a reading: the last one that was open is what the failure shows.
             if (now.client != null && now.server != null) last = now
-            within = now.within(idle, level) { base, to -> within(base, to) }
-            // All but the handed lists settled: one more stream's reads prune them, and the next look counts what is left.
-            if (!within && now.within(idle, level) { base, to -> withinButHanded(base, to) }) ending.opener(this, PRUNES)
+            within = now.within(idle, level)
             within && (earlier == null || now.growthFrom(earlier) == null)
         }
     // What only grew since [earlier] is the caller's to report, with both stages' counts.
@@ -272,17 +258,16 @@ internal suspend fun OpenRun.settle(
     return last
 }
 
-private inline fun OpenSnapshot.within(
+private fun OpenSnapshot.within(
     idle: OpenSnapshot,
     level: OpenLevel,
-    end: OpenHeld.(OpenHeld, OpenLevel) -> Boolean,
 ): Boolean {
     val c = client
     val s = server
     val ic = idle.client
     val i = idle.server
     if (c == null || s == null || ic == null || i == null) return false
-    return c.end(ic, level) && s.end(i, level) && leased.open <= idle.leased.open
+    return c.within(ic, level) && s.within(i, level) && leased.open <= idle.leased.open
 }
 
 /**

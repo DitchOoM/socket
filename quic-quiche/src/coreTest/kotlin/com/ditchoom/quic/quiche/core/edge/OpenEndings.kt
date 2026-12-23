@@ -26,6 +26,7 @@ import com.ditchoom.quic.write
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.bytesOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
@@ -199,6 +200,38 @@ internal object OpenEndings {
                 toEnd(s.receive)
             },
         )
+
+    /**
+     * The client's first streams are answered by the server, and each one's read stays in its block, told in [inHand], until [letGo]. The
+     * streams after them are reset by both ends with nothing sent, so no read of theirs is handed bytes.
+     */
+    fun overlappedThenResets(
+        inHand: List<CompletableDeferred<Unit>>,
+        letGo: CompletableDeferred<Unit>,
+    ) = OpenEnding(
+        name = "reads that overlap, then resets",
+        acceptor =
+            OpenServing.Public { incoming ->
+                val s = incoming.both()
+                if (take(s.receive)) put(s.send, SendEnd.Finish) else s.send.reset(CODE)
+                toEnd(s.receive)
+            },
+        opener = { i ->
+            val s = open()
+            if (i < inHand.size) {
+                put(s.send, SendEnd.Finish)
+                s.receive
+                    .read {
+                        skip()
+                        inHand[i].complete(Unit)
+                        letGo.await()
+                    }.fold({ }, { note("held read ended", it) })
+            } else {
+                s.send.reset(CODE)
+            }
+            toEnd(s.receive)
+        },
+    )
 
     /** Both ends send and reset their own sending direction, then read what the peer left. */
     val ourReset =

@@ -142,7 +142,10 @@ private class OpenKindCountedBuffer(
 internal class OpenHeld(
     val streams: Int,
     val parked: Int,
+    /** Reads whose caller still has the bytes it was handed. */
     val handed: Int,
+    /** Reads the connection lists as handed bytes, those taken since among them: how many stay says how the last streams overlapped. */
+    val listed: Int,
     val reads: Int,
     val chunks: Int,
     /**
@@ -161,7 +164,7 @@ internal class OpenHeld(
     val handlers: String,
 ) {
     override fun toString(): String =
-        "streams=$streams parked=$parked handed=$handed readBuffers=$reads sendChunks=$chunks " +
+        "streams=$streams parked=$parked handed=$handed listed=$listed readBuffers=$reads sendChunks=$chunks " +
             "datagramBuffers=$datagrams otherBuffers=$other$otherSizes plain=$plain" +
             if (entries.isEmpty()) "" else "\n      " + entries.joinToString("\n      ") + "\n    handlers: " + handlers
 }
@@ -199,7 +202,8 @@ private class OpenHeldProbe(
             OpenHeld(
                 streams = inside.streams.liveStreams(),
                 parked = inside.streams.reads.waiting,
-                handed = core.edge.handed.held(),
+                handed = core.edge.handed.inHand(),
+                listed = core.edge.handed.held(),
                 reads = factory.live(OpenBufferKind.Read),
                 chunks = factory.live(OpenBufferKind.Chunk),
                 datagrams = factory.live(OpenBufferKind.Datagram),
@@ -237,9 +241,8 @@ internal suspend fun CoreConnection.heldBy(
 private val PROBE_WAIT = 10.seconds
 
 /**
- * How the counts that must stay fixed compare between two moments of one run. [OpenHeld.handed] and [OpenHeld.plain] are not
- * among them: they are pruned when the next stream is made, so they rise and fall with the streams in flight, and their
- * bound is the level's.
+ * How the counts that must stay fixed compare between two moments of one run. [OpenHeld.plain] is not among them: that list is
+ * pruned when the next stream is made, so it rises and falls with the streams in flight, and its bound is the level's.
  */
 internal fun OpenHeld.grewFrom(earlier: OpenHeld): String? {
     val grown = ArrayList<String>()

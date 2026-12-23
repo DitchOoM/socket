@@ -3,6 +3,8 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -103,8 +105,8 @@ class OpenConnectionLeakTests {
                 run.drive(0, WARM_UP)
                 val warm = run.settle("a warm-up of $WARM_UP streams", idle)
                 // The control: handed reads exist, and nothing is leaked.
-                val handed = (warm.client?.handed ?: 0) + (warm.server?.handed ?: 0)
-                assertTrue(handed > 0, "the run holds no handed read to hide a chunk behind")
+                val listed = (warm.client?.listed ?: 0) + (warm.server?.listed ?: 0)
+                assertTrue(listed > 0, "the run lists no handed read to hide a chunk behind")
                 val planted = run.clientCore.chunkFactory.allocate(OUTBOX_FIRST_COPY_CHUNK.bytes)
                 try {
                     val failure =
@@ -117,7 +119,32 @@ class OpenConnectionLeakTests {
             }
         }
 
+    /**
+     * Reads whose blocks overlapped, and after them only streams that end in a reset, whose reads are handed nothing. While the blocks
+     * run each read is counted as in its caller's hand; once they returned none is, whatever the connection still lists.
+     */
+    @Test
+    fun readsInTheirCallersHandAreSeenUntilTheirBlocksReturn() =
+        recordedBlocking {
+            val letGo = CompletableDeferred<Unit>()
+            val inHand = List(OVERLAPPED) { CompletableDeferred<Unit>() }
+            openPair(OpenEndings.overlappedThenResets(inHand, letGo)) { run, idle ->
+                val reads = launch { run.drive(0, OVERLAPPED) }
+                inHand.forEach { it.await() }
+                val failure = assertFailsWith<AssertionError> { run.settle("reads held in their blocks", idle, window = HELD_OFF) }
+                assertTrue("handed=$OVERLAPPED" in failure.message.orEmpty(), "the failure counts the reads: ${failure.message}")
+                letGo.complete(Unit)
+                reads.join()
+                run.settle("their blocks returned", idle)
+                run.drive(OVERLAPPED, OVERLAPPED + WARM_UP)
+                run.settle("$WARM_UP streams reset", idle)
+            }
+        }
+
     private companion object {
+        /** More reads at once than the list keeps of reads that never overlap. */
+        const val OVERLAPPED = 8
+
         const val DROPPED = 300
 
         /** The run had settled before the chunk was planted, so a chunk nobody frees keeps it from settling at any window. */
