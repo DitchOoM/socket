@@ -676,6 +676,24 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # The adb link broke and the device's own log showed every test at its end with none failed
+      # (scripts/android-device-verdict.py): the job may be green, so the failure upload above does not run.
+      - name: Upload the device's own account of a broken run
+        if: ${{ always() && hashFiles('emulator-diagnostics/device-verdict-*.txt') != '' }}
+        continue-on-error: true # an upload hiccup must not mask the verdict's ::warning::
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: device-verdict-${{ matrix.api-level }}-${{ matrix.shard }}
+          path: |
+            emulator-diagnostics/device-verdict-*.txt
+            emulator-diagnostics/logcat-api*.txt
+            emulator-diagnostics/adb-journal.txt
+            emulator-diagnostics/adb-link-loss-*.txt
+            emulator-diagnostics/gradle-connected-api*.txt
+            **/build/outputs/androidTest-results/**
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload emulator shutdown-wedge capture
         if: ${{ always() && hashFiles('emulator-diagnostics/emulator-shutdown-wedge-*.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the capture's ::warning::

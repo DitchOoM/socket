@@ -600,6 +600,10 @@ if [ "$NETWORK_READY" = "1" ]; then
   # `<testsuites tests="0">` and test-result-exit-code.txt = 0, and the build was SUCCESSFUL. Every
   # module with instrumented-test sources must therefore have a result file that counts at least
   # one test.
+  # shellcheck source=scripts/android-device-verdict.sh
+  source "$(dirname "${BASH_SOURCE[0]}")/android-device-verdict.sh"
+  VOUCHED=""
+  VOUCHED_TEXT=""
   if [ "$TEST_RUN_HUNG" = "0" ]; then
     TESTS_FAILED=""
     NOT_STARTED=""
@@ -609,6 +613,14 @@ if [ "$NETWORK_READY" = "1" ]; then
       case "$outcome" in
         PASSED*) ;;
         FAILED*)
+          # The adb link broke, and the device's own log shows that it ran every test to its end with none failed.
+          verdict_file="emulator-diagnostics/device-verdict-${module//\//-}.txt"
+          if unheard=$(device_vouches "$module" "$LOGCAT_FILE" emulator-diagnostics/adb-journal.txt "$verdict_file"); then
+            VOUCHED="${VOUCHED}${module}"$'\n'
+            VOUCHED_TEXT="${VOUCHED_TEXT}${module}: Gradle did not hear the end of these $(grep -c . <<<"$unheard") tests"$'\n'
+            VOUCHED_TEXT="${VOUCHED_TEXT}$(sed 's/^/  /' <<<"$unheard")"$'\n'
+            continue
+          fi
           TESTS_FAILED="${TESTS_FAILED}${module} (${outcome#FAILED } tests failed; report: ${module}/build/reports/androidTests/connected/debug/index.html)"$'\n'
           # Name each failing test: the report is an artifact, the annotation is what a reader sees first.
           TESTS_FAILED="${TESTS_FAILED}$(failed_test_names "${module}/build/outputs/androidTest-results/connected/debug")"
@@ -622,6 +634,27 @@ if [ "$NETWORK_READY" = "1" ]; then
     # Gradle exited 0.
     if [ -n "$RAN_NOTHING" ] || [ -n "$NOT_STARTED" ]; then
       TEST_EXIT=1
+    fi
+    # Green only when the vouched modules are all that was red. Whatever else failed keeps the lane red below.
+    if [ -n "$VOUCHED" ]; then
+      if [ -z "$TESTS_FAILED$RAN_NOTHING$NOT_STARTED" ] && [ "$TEST_EXIT" = "1" ] &&
+        only_these_modules_failed "$GRADLE_OUT_FILE" <<<"$VOUCHED"; then
+        TEST_EXIT=0
+      fi
+      echo "::warning title=adb link broke; the device finished the tests (API ${API_LEVEL})::$(gh_escape "The adb link broke while tests ran. The device's own log shows its run to the end: as many tests as it announced, 0 failed. Nothing was run again.
+${VOUCHED_TEXT}
+The device's lines: emulator-diagnostics/device-verdict-*.txt (artifact device-verdict-${API_LEVEL}-${ANDROID_SHARD})")"
+      if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+        {
+          echo "### Warning: the adb link broke, the device finished the tests (API ${API_LEVEL}, ${ANDROID_SHARD})"
+          echo
+          echo "Gradle did not hear the end of the tests below. The device's own log has their end, with 0 failed. Nothing was run again."
+          echo
+          echo '```'
+          echo "$VOUCHED_TEXT"
+          echo '```'
+        } >>"$GITHUB_STEP_SUMMARY"
+      fi
     fi
     if [ -n "$TESTS_FAILED" ]; then
       echo "::error title=Instrumented tests failed (API ${API_LEVEL})::$(gh_escape "Modules whose tests ran and failed:
@@ -671,9 +704,12 @@ fi
 # The link broke while a module's tests ran: the run's "failed to complete" and the app's "Process
 # crashed" that follow are the engine uninstalling the APK after it lost the output stream.
 if lost_run=$(instrumentation_lost_adb_link emulator-diagnostics/adb-journal.txt); then
-  echo "::error title=adb link broke during the instrumented run (API ${API_LEVEL})::$(gh_escape "The adb link to the emulator broke while tests ran, ending the instrumentation's output stream with status 255:
+  # A warning on a lane that the device's own log made green (above); an error on any other.
+  lost_run_level=error
+  if [ "$TEST_EXIT" = "0" ]; then lost_run_level=warning; fi
+  echo "::${lost_run_level} title=adb link broke during the instrumented run (API ${API_LEVEL})::$(gh_escape "The adb link to the emulator broke while tests ran, ending the instrumentation's output stream with status 255:
 ${lost_run}
-The engine then reported the run incomplete and uninstalled the test APK, which killed the test process: the incomplete run and the app crash are consequences of the lost link. A test that failed just before it is a failure of its own.
+The engine then reported the run incomplete and uninstalled the test APK, which kills a test process that still runs: the incomplete run and the app crash are consequences of the lost link. A test that failed just before it is a failure of its own.
 Capture taken at that moment (adb server, emulator and adbd processes, guest and host CPU pressure, adbd threads): emulator-diagnostics/adb-link-loss-*.txt (artifact android-test-reports-${API_LEVEL})")"
 fi
 

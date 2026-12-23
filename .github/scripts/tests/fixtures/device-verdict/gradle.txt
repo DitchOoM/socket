@@ -1,0 +1,2 @@
+> Task :trace:connectedDebugAndroidTest
+> Task :testsuite:connectedDebugAndroidTest FAILED
