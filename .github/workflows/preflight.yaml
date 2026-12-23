@@ -1,9 +1,10 @@
 name: Preflight
 
-# Everything that needs no build, in one short job every other job of review.yaml and alpha.yaml waits for. A run of about 50 jobs
-# used to die, twice in one night, of things this job names in minutes: a core-defaults violation, an options type that broke a
-# compiled caller, a script test. A budget, not a hope: timeout-minutes is 3, and scripts/preflight.test.sh (the script test of
-# this workflow) fails if the job grows past what the test list below measures.
+# The checks without which a run is worthless, in seconds: every workflow file parses, every local `uses:` resolves, the version
+# inputs exist (.github/scripts/preflight-check.py), and no job is skipped unsaid (job-skips.py: such a run ends green and
+# incomplete). Every other job of review.yaml and alpha.yaml waits for this one, so it stops a run ONLY for a cause that would fail
+# every job the same way or make its result worthless. Script tests run in review.yaml's "CI script tests" and the source checks in
+# source-checks.yaml: both report red beside the build and never stop it (run 6 built nothing because one script test was red).
 on:
   workflow_call:
 
@@ -12,31 +13,17 @@ permissions:
 
 jobs:
   preflight:
-    name: "Preflight (no build, 2 min)"
+    name: "Preflight (no build, under 1 min)"
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Set up JDK 25
-        uses: ./.github/actions/setup-jdk
-        with:
-          java-version: '25'
-      - name: Seven defaults in the QUIC core
+      - name: Workflows parse, local uses resolve, version inputs exist
         run: |
-          set -euo pipefail
-          java scripts/CoreDefaultsCheck.java --selftest
-          java scripts/CoreDefaultsCheck.java --rules=all .
-      - name: Source checks (no build)
-        run: |
-          set -euo pipefail
-          bash .github/scripts/real-bytes-guard.sh .
-          for c in AllocationGateIsolationCheck EntryPointIsolationCheck OptionsGrowthCheck DeletedFourXNamesCheck Http3CodecIsolationCheck; do
-            java "scripts/$c.java" --selftest
-            java "scripts/$c.java" .
-          done
-      # The script tests of .github/preflight-tests.txt: each needs no build, no Rust and no network, and runs in seconds. The rest run in
-      # review.yaml's "CI script tests" job beside the build.
-      - name: Script tests that need no build
-        run: bash .github/scripts/run-preflight-tests.sh .github/preflight-tests.txt .github/scripts/tests
+          python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --quiet --user pyyaml
+          python3 -I .github/scripts/preflight-check.py .
+      # A job skipped without anybody noticing leaves the run green: an alpha dry run ended so with nothing to publish.
+      - name: No job is skipped silently with one before it
+        run: python3 -I .github/scripts/job-skips.py .

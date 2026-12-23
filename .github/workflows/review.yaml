@@ -1,4 +1,8 @@
 name: "Build and Test"
+# The mode is in the title so that the release guard (.github/scripts/release-commit-runs.py) can tell a full run, which holds the
+# script tests, the Windows lane, the consumer smokes, the minSdk ClassLinkCheck and the interop, from a quick one. The same rule
+# as the `mode` job below: an asked mode, else full on integrate/*, else quick (release-commit-runs.test.sh holds the two together).
+run-name: "Build and Test [${{ inputs.mode || (startsWith(github.head_ref || github.ref_name, 'integrate/') && 'full' || 'quick') }}]"
 on:
   pull_request:
     # '*' does not match '/', so '*.md' ignored ONLY root-level markdown. 28 of this repo's 39
@@ -18,12 +22,27 @@ on:
   # `gh workflow run review.yaml --ref ci/<name>`. A ci/** branch that also has a pull request starts two runs
   # per push, the pull request's and the push's: they share a concurrency group (below), so only the newer
   # one finishes. Nothing here publishes (merged.yaml does, and only for a pull request merged into main).
+  # A branch that only measures something ends in `-probe`, or is not under ci/ at all (measure/*): its push starts nothing
+  # here, it dispatches what it needs.
   push:
     branches:
       - 'ci/**'
+      - '!ci/**-probe'
     paths-ignore:
       - '**.md'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "full runs every lane (the default for a dispatch); quick leaves out the lanes of .github/ci-quick-skips.txt"
+        required: false
+        default: "full"
+        type: choice
+        options: [full, quick]
+      base:
+        description: "quick only: the commit or branch this one is compared with, to decide whether the Apple ABI, publish, validate and consumer lanes are needed. Empty runs them."
+        required: false
+        default: ""
+        type: string
 
 # Least privilege. The repository default for GITHUB_TOKEN is read/write, so a workflow with no
 # `permissions:` hands every job (and every unpinned action and Gradle plugin it runs) a write token on
@@ -42,8 +61,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Everything that needs no build, in minutes (preflight.yaml). `version` waits for it, and every job that takes the version waits
-  # behind that, so a run of 50 jobs is not started for something a 2-minute job names.
+  # Only what makes a run worthless (preflight.yaml: workflows parse, local uses resolve, version inputs exist). `version` waits for it,
+  # and every job that takes the version waits behind that. Script tests and source checks do NOT stop the run: they are jobs below.
   preflight:
     uses: ./.github/workflows/preflight.yaml
 
@@ -53,8 +72,106 @@ jobs:
     needs: preflight
     uses: ./.github/workflows/compute-ci-version.yaml
 
+  source-checks:
+    uses: ./.github/workflows/source-checks.yaml
+
+  # quick for a push to ci/** and for a pull request, full for a dispatch (unless it asks for quick) and for an integrate/* pull
+  # request or push (the alpha's own runs stay full). The lanes a quick run leaves out are listed in .github/ci-quick-skips.txt,
+  # written into this job's summary, and held by the full run (ci-quick-run.test.sh).
+  mode:
+    name: "Run mode"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+      # 'true' when a quick run also needs the lanes that look at the published shape (.github/scripts/quick-scope.py).
+      wide: ${{ steps.mode.outputs.wide }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/ci-quick-skips.txt
+            .github/scripts/quick-scope.py
+          sparse-checkout-cone-mode: false
+      - name: Choose the mode and name what a quick run leaves out
+        id: mode
+        env:
+          ASKED: ${{ inputs.mode }}
+          EVENT: ${{ github.event_name }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          # What this run's commit is compared with: the asked one, the pull request's base, or what the branch held before this push.
+          BASE: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ -n "$ASKED" ]; then mode="$ASKED"
+          elif [[ "$BRANCH" == integrate/* ]]; then mode=full
+          else mode=quick; fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          wide=true why="a full run"
+          if [ "$mode" = quick ]; then
+            scope=.github/scripts/quick-scope.py
+            if [ -z "$BASE" ] || [[ "$BASE" =~ ^0+$ ]]; then said="$(python3 -I "$scope" --unknown "there is no commit to compare with")"
+            elif files="$(gh api "repos/$GITHUB_REPOSITORY/compare/$(jq -rn --arg b "$BASE" '$b|@uri')...$HEAD" --jq '.files[].filename')"; then said="$(python3 -I "$scope" <<<"$files")"
+            else said="$(python3 -I "$scope" --unknown "GitHub did not compare $BASE with $HEAD")"; fi
+            wide="$(sed -n 's/^wide=//p' <<<"$said")" why="$(sed -n 's/^why=//p' <<<"$said")"
+          fi
+          echo "wide=${wide:-true}" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Run mode: $mode"
+            if [ "$mode" = quick ]; then
+              echo "A quick run. These lanes were LEFT OUT and run in the full run (dispatch review.yaml, or any integrate/* branch):"
+              echo
+              # "* unless wide" lanes are left out only when nothing that can move the published shape changed.
+              grep -v '^#' .github/ci-quick-skips.txt | grep -v '^$' | awk -F'|' -v wide="$wide" '$3 == "* unless wide" { if (wide != "true") printf "- %s: %s\n", $2, $4; next } {printf "- %s: %s\n", $3, $4}'
+              echo
+              echo "Apple ABI, publish, validate and consumer lanes: $([ "$wide" = true ] && echo run || echo left out), because $why."
+            else
+              echo "A full run: every lane."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # One lookup per run, in one job: which earlier run holds the natives and each lane's compile outputs (.github/scripts/build-store.py).
+  # Its summary names every run something is taken from. A failed lookup means cold builds, never a red run.
+  store:
+    name: "Build store lookup"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      store: ${{ steps.lookup.outputs.store }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # The lookup compares this commit's file list with those of the runs it can take from: every commit, without the files' contents.
+          fetch-depth: 0
+          filter: blob:none
+      - name: Find the newest trusted run for each lane
+        id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STORE_BRANCH: ${{ github.head_ref || github.ref_name }}
+        # No output (this step failed) switches the store off for the run: every lane then builds from source.
+        run: python3 -I .github/scripts/build-store.py lookup || echo "::warning title=Build store::the lookup failed; this run builds everything from source"
+
   ci-scripts:
-    name: "CI script tests"
+    name: "CI script tests (${{ matrix.part.name }})"
+    strategy:
+      fail-fast: false
+      matrix:
+        # Four tests wait out real watchdogs and took 609 of the 803 seconds (run 51086429594): two jobs of their own, and the rest in one
+        # that runs every test the others do not name, so a new test is run without anyone editing this.
+        part:
+          - name: "gate-snapshot"
+            only: "gate-snapshot"
+          - name: "watchdogs"
+            only: "alien-run apple-failure-capture android-perfetto-ring"
+          - name: "rest"
+            only: ""
     runs-on: ubuntu-latest
     # A guard against a hang, not a budget: the script tests take 4 to 5 minutes (they wait out real watchdogs).
     timeout-minutes: 20
@@ -73,18 +190,29 @@ jobs:
         uses: ./.github/actions/rust-toolchain
       # Every test runs, and the step names each that failed: stopping at the first red hid the rest.
       - name: Run .github/scripts tests
+        env:
+          ONLY: ${{ matrix.part.only }}
+          ELSEWHERE: "gate-snapshot alien-run apple-failure-capture android-perfetto-ring"
         run: |
           failed=()
+          ran=0
           for t in .github/scripts/tests/*.test.sh; do
+            n=$(basename "$t" .test.sh)
+            if [ -n "$ONLY" ]; then [[ " $ONLY " == *" $n "* ]] || continue
+            else [[ " $ELSEWHERE " == *" $n "* ]] && continue; fi
+            ran=$((ran + 1))
             echo "== $t"
             bash "$t" || { failed+=("$t"); echo "::error title=CI script test::$t failed. Reproduce: bash $t"; echo "Reproduce locally: bash $t"; }
           done
+          echo "ran $ran script tests"
+          want=1; [ -z "$ONLY" ] || want=$(wc -w <<<"$ONLY")
+          [ "$ran" -ge "$want" ] || { echo "::error::only $ran script tests ran, $want were named: a test was renamed"; exit 1; }
           [ ${#failed[@]} -eq 0 ] || { printf 'failed: %s\n' "${failed[@]}"; exit 1; }
       # The source checks (real bytes, allocation-gate isolation, entry points, options growth, deleted 4.x names, HTTP3 codec isolation)
-      # run in the preflight job, which every other job waits for.
+      # run in the source-checks job beside this one.
 
   build-linux:
-    needs: version
+    needs: [version, mode, store]
     # actions: write only for the pr-build-cache action's delete of this PR's superseded cache entries
     # (a read-only token only warns); everything else in the called workflow needs read.
     permissions:
@@ -93,9 +221,12 @@ jobs:
     uses: ./.github/workflows/build-linux.yaml
     with:
       version: ${{ needs.version.outputs.version }}
+      mode: ${{ needs.mode.outputs.mode }}
+      wide: ${{ needs.mode.outputs.wide }}
+      store: ${{ needs.store.outputs.store }}
 
   build-apple:
-    needs: version
+    needs: [version, mode, store]
     # actions: write only for the pr-build-cache action's delete of this PR's superseded cache entries
     # (a read-only token only warns); everything else in the called workflow needs read.
     permissions:
@@ -104,11 +235,15 @@ jobs:
     uses: ./.github/workflows/build-apple.yaml
     with:
       version: ${{ needs.version.outputs.version }}
+      mode: ${{ needs.mode.outputs.mode }}
+      wide: ${{ needs.mode.outputs.wide }}
+      store: ${{ needs.store.outputs.store }}
 
   # Starts beside the build workflows and takes the Maven Local artifacts as soon as the publish jobs
   # upload them, so validation and the consumer smokes run while the test jobs are still going.
   validate:
-    needs: [version]
+    needs: [version, mode]
+    if: ${{ needs.mode.outputs.mode != 'quick' || needs.mode.outputs.wide == 'true' }}
     uses: ./.github/workflows/validate-artifacts.yaml
     with:
       version: ${{ needs.version.outputs.version }}
@@ -434,7 +569,7 @@ jobs:
         run: |
           # Its own build resolves a plugin classpath the main build's warmed cache does not hold, so it fetches
           # from Central: a 429 there is retried (run 44965408142), anything else fails at once.
-          .github/scripts/gradle-retry.sh -p .ci/android-minsdk-consumer assembleDebug assembleRelease lintRelease \
+          .github/scripts/gradle-retry.sh -p .ci/android-minsdk-consumer checkClassesLink assembleDebug assembleRelease lintRelease \
             -PsocketVersion="${RESOLVED_VERSION}" \
             -PmavenRepoPath=/tmp/maven-local-merged \
             --no-daemon
@@ -684,6 +819,7 @@ jobs:
   # quiche patch is tested by the pull request that changes it. They start with the run and wait only for
   # the natives artifacts (await-natives), not for the rest of build-linux and build-apple.
   quic-interop:
+    needs: mode
     # packages: read pulls the held haproxy image (test-harness/quic-interop/peer-images.json) from GHCR.
     permissions:
       contents: read
@@ -694,8 +830,13 @@ jobs:
       version: "0.0.0-interop"
       await-natives: true
       stale: fail
+      # Quick: one peer, quic-go, which plays both roles (our client against its server, its client against our server). A partial run
+      # is reported and not judged; the full run judges every peer against the expectations.
+      peers: ${{ needs.mode.outputs.mode == 'quick' && 'quic-go' || '' }}
 
   quic-interop-native:
+    needs: mode
+    if: ${{ needs.mode.outputs.mode != 'quick' }}
     uses: ./.github/workflows/quic-interop-native.yaml
     with:
       version: "0.0.0-interop"
@@ -717,27 +858,18 @@ jobs:
     # alpha09: every JVM lane has one). The first leg stays the one untraced Windows run, the control. JNI on all three (`-PquicheJvmBackend=jni`, since a 21+ launcher defaults to FFM): there
     # is no Windows FFM lane. `args` is what a leg adds to the Gradle call, spelled out per leg so the
     # pair of properties a 21 launcher needs cannot be given half.
-    name: "Windows JVM Tests${{ matrix.jfr == 'true' && matrix.launcher == '' && ' (JFR ring)' || '' }}${{ matrix.launcher == '21' && ' (JDK 21)' || '' }}"
+    name: "Windows JVM Tests${{ matrix.jfr == 'true' && matrix.launcher == '' && ' (JFR ring)' || '' }}${{ matrix.launcher == '21' && ' (JDK 21)' || '' }}${{ matrix.part == 'quic' && ' (quic)' || '' }}"
+    # The plain leg is two jobs: jvmTest of :quic-quiche alone, and everything else (the other modules, and :quic-quiche's allocation and timing
+    # gates, which Gradle runs after jvmTest when nobody says otherwise: 9 of the 20 test minutes on run 51095266458).
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Every leg names the JDK 21 the build's multi-release classes compile against (a Java 21 toolchain), from the JDK
-          # the job installs below: a toolchain Gradle had to download failed a leg when the download did not answer (run
-          # 49932508934, the JFR leg: "Cannot find a Java installation ... languageVersion=21").
-          # No leak kit on this leg (it is on by default in CI, build.gradle.kts `leakKitOn`): the one QUIC lane of this OS that runs
-          # the memory path an app gets, with the idle read bank in use.
-          - jfr: "false"
-            launcher: ""
-            args: '-PleakKit=false -PquicheJvmBackend=jni "-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"'
-          - jfr: "true"
-            launcher: ""
-            args: '-PquicheJvmBackend=jni "-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"'
-          - jfr: "true"
-            launcher: "21"
-            # The last argument is quoted for PowerShell, this job's shell: unquoted, it splits a
-            # `-P` argument at its first dot and Gradle is handed `.gradle.java...` as a task name.
-            args: '-PquicheJvmBackend=jni -PjvmTestLauncher=21 "-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"'
+        # Quick run: the plain leg only; the JFR ring and JDK 21 legs run in the full run (.github/ci-quick-skips.txt). Every leg
+        # names the JDK 21 the build's multi-release classes compile against, from the JDK the job installs below (a toolchain Gradle
+        # had to download failed a leg in run 49932508934). The plain leg has no leak kit: it is the one QUIC lane of this OS that runs
+        # the memory path an app gets. The last argument is quoted for PowerShell, this job's shell: unquoted, it splits a `-P`
+        # argument at its first dot and Gradle is handed `.gradle.java...` as a task name.
+        include: ${{ fromJSON(needs.mode.outputs.mode == 'quick' && '[{"jfr":"false","launcher":"","args":"-PleakKit=false -PquicheJvmBackend=jni \"-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME\"","part":"rest","tasks":":jvmTest :tcp:jvmTest :udp:jvmTest :quic-quiche:coreAllocationTest :quic-quiche:jvmAllocationC1Test :quic-quiche:timingSensitiveTest"},{"jfr":"false","launcher":"","args":"-PleakKit=false -PquicheJvmBackend=jni \"-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME\"","part":"quic","tasks":":quic-quiche:jvmTest -x :quic-quiche:coreAllocationTest -x :quic-quiche:jvmAllocationC1Test -x :quic-quiche:timingSensitiveTest -x :quic-quiche:jvmSimTest -x :quic-quiche:jvmDiagTest"}]' || '[{"jfr":"false","launcher":"","args":"-PleakKit=false -PquicheJvmBackend=jni \"-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME\"","part":"rest","tasks":":jvmTest :tcp:jvmTest :udp:jvmTest :quic-quiche:coreAllocationTest :quic-quiche:jvmAllocationC1Test :quic-quiche:timingSensitiveTest"},{"jfr":"false","launcher":"","args":"-PleakKit=false -PquicheJvmBackend=jni \"-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME\"","part":"quic","tasks":":quic-quiche:jvmTest -x :quic-quiche:coreAllocationTest -x :quic-quiche:jvmAllocationC1Test -x :quic-quiche:timingSensitiveTest -x :quic-quiche:jvmSimTest -x :quic-quiche:jvmDiagTest"},{"jfr":"true","launcher":"","args":"-PquicheJvmBackend=jni \"-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME\"","part":"all","tasks":":jvmTest :tcp:jvmTest :udp:jvmTest :quic-quiche:jvmTest"},{"jfr":"true","launcher":"21","args":"-PquicheJvmBackend=jni -PjvmTestLauncher=21 \"-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME\"","part":"all","tasks":":jvmTest :tcp:jvmTest :udp:jvmTest :quic-quiche:jvmTest"}]') }}
     runs-on: windows-latest
     # Before the tests: 10 for the JDK installs, 20 for the compile step's lid, 15 for the wait on the DLL and the steps between;
     # the test step's lid is 50; 10 are left after it for the evidence and the uploads. A job timeout that arrives first keeps no
@@ -746,9 +878,10 @@ jobs:
     # Starts beside build-linux and takes only the cross-compiled quiche_jni.dll artifact from it
     # (await-artifact below), instead of queueing behind the whole workflow (~27 min) for an artifact
     # that exists after ~6.
-    needs: [version]
+    needs: [version, mode, store]
     env:
       ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
+      BUILD_STORE: ${{ needs.store.outputs.store }}
     # continue-on-error stays during Windows-peer bring-up, and #515 is the run on which that
     # bring-up finally has something to bring up: the DLL had never been built at all (the MinGW
     # cross-compile failed on every run), so "not yet proven to load on a bare windows-latest" was
@@ -786,6 +919,14 @@ jobs:
       - name: Name the JDK 21 for Gradle
         shell: bash
         run: echo "TEST_LAUNCHER_JDK_HOME=${{ steps.launcher_jdk.outputs.path }}" >> "$GITHUB_ENV"
+      - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: restore
+          lane: windows-jvm
+          github-token: ${{ github.token }}
+
       # The Windows quiche JNI shim is cross-compiled on the Linux job and
       # handed over as the quiche-windows-test-natives artifact: the variant built with
       # -DQJ_ABORT_REPORTER, so an abort here prints its thread and native frames (the published
@@ -800,11 +941,26 @@ jobs:
       # cross-build is REQUIRED in build-linux.yaml's natives job now, and this job `needs:` it, so
       # by the time these steps run the artifact exists unless the artifact round-trip itself broke.
       # That is a defect worth a red step, not a silent skip.
+      # Before anything is compiled: a gate whose JVM cannot start runs nothing, and this OS found that out after 78 minutes (run
+      # 51211728496). On both JDKs of these legs, so the one leg of a quick run checks the full run's JDK 21 as well.
+      - name: Every gate's JVM starts
+        timeout-minutes: 10
+        run: ./gradlew gateJvmsStart "-PgateJvmsStartOn=21,25" --continue --no-configuration-cache ${{ matrix.args }}
+
       # Compile while build-linux is still producing the DLL (5.7 min of waiting in run 47814934511): the Kotlin
       # compile needs no native, and the test step below then starts with its classes up to date.
       - name: Compile the JVM tests while the DLL is built
+        id: store_compile
         timeout-minutes: 20
         run: ./gradlew :compileTestKotlinJvm :tcp:compileTestKotlinJvm :udp:compileTestKotlinJvm :quic-quiche:compileTestKotlinJvm --no-configuration-cache ${{ matrix.args }}
+
+      - name: Hand compile outputs on to later runs
+        if: ${{ !cancelled() && steps.store_compile.outcome == 'success' && matrix.launcher == '' && matrix.jfr == 'false' }}
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: save
+          lane: windows-jvm
       - uses: ./.github/actions/await-artifact
         with:
           name: quiche-windows-test-natives
@@ -862,7 +1018,7 @@ jobs:
       # A test this lane's last red left unexplained runs with the heavy capture (CORE_CAPTURE_HEAVY).
       - uses: ./.github/actions/capture-escalation
         with:
-          artifact: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}
+          artifact: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}${{ matrix.part == 'quic' && '-quic' || '' }}
       - uses: ./.github/actions/jvm-flight-recorder
         with:
           mode: start
@@ -886,7 +1042,7 @@ jobs:
       - name: Run JVM tests
         # 50: the evidence starts 40 minutes in and takes at most 262 s (test-hang-evidence.sh).
         timeout-minutes: 50
-        run: ./gradlew :jvmTest :tcp:jvmTest :udp:jvmTest :quic-quiche:jvmTest --continue --no-configuration-cache ${{ matrix.args }} ${{ matrix.jfr == 'true' && '-PjfrEvidence' || '-PoomEvidence' }} "-PtestJvmAgent=$env:NATIVE_ABORT_AGENT"
+        run: ./gradlew ${{ matrix.tasks }} --continue --no-configuration-cache ${{ matrix.args }} ${{ matrix.jfr == 'true' && '-PjfrEvidence' || '-PoomEvidence' }} "-PtestJvmAgent=$env:NATIVE_ABORT_AGENT"
       - name: Hang evidence (if any)
         if: always()
         continue-on-error: true
@@ -903,7 +1059,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}
+          name: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}${{ matrix.part == 'quic' && '-quic' || '' }}
           # Module-agnostic, as on Linux and macOS: the root module's own flight recordings and a JVM's crash file
           # (in its worker's directory) were left out when this named two modules' directories.
           path: |
@@ -922,7 +1078,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: perf-gates-windows${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}
+          name: perf-gates-windows${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}${{ matrix.part == 'quic' && '-quic' || '' }}
           path: quic-quiche/build/perf-gates/
           retention-days: 30
           if-no-files-found: ignore
@@ -943,8 +1099,8 @@ jobs:
         if: ${{ !cancelled() }}
         uses: ./.github/actions/test-summary
         with:
-          title: "Windows JVM Tests${{ matrix.jfr == 'true' && matrix.launcher == '' && ' (JFR ring)' || '' }}${{ matrix.launcher == '21' && ' (JDK 21)' || '' }}"
-          artifact: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}
+          title: "Windows JVM Tests${{ matrix.jfr == 'true' && matrix.launcher == '' && ' (JFR ring)' || '' }}${{ matrix.launcher == '21' && ' (JDK 21)' || '' }}${{ matrix.part == 'quic' && ' (quic)' || '' }}"
+          artifact: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}${{ matrix.part == 'quic' && '-quic' || '' }}
           status: ${{ job.status }}
           gradle-args: ${{ matrix.args }}
 
@@ -955,8 +1111,8 @@ jobs:
   # 5% and more than 0.05 above that median, which each gate's own margin lets through.
   perf-trend:
     name: "Perf gate trend"
-    needs: [build-linux, build-apple, build-windows]
-    if: ${{ !cancelled() }}
+    needs: [mode, build-linux, build-apple, build-windows]
+    if: ${{ !cancelled() && needs.mode.outputs.mode != 'quick' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1067,7 +1223,7 @@ jobs:
   # watchdog (GitHub may call that "cancelled") and when an allocation gate left no result.
   run-summary:
     name: "Run summary"
-    needs: [ci-scripts, build-linux, build-apple, build-windows, validate, consumer-smoke, consumer-smoke-apple, android-minsdk-consumer, quic-interop, quic-interop-native, perf-trend, docs]
+    needs: [mode, ci-scripts, source-checks, build-linux, build-apple, build-windows, validate, consumer-smoke, consumer-smoke-apple, android-minsdk-consumer, quic-interop, quic-interop-native, perf-trend, docs]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1112,11 +1268,14 @@ jobs:
         run: |
           mkdir -p run-summary
           python3 -I .github/scripts/run-summary.py --dir run-summary --needs "$NEEDS" --jobs run-jobs.json \
+            --not-blocking "Windows=Windows JVM Tests" --not-blocking "Measurements=build-linux / Measurement tables" \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
       # A gate that did not run looks like one that passed.
       - name: Every allocation gate of the run left a result
         if: ${{ !cancelled() }}
+        env:
+          ABSENT: ${{ needs.mode.outputs.mode == 'quick' && ':[a-z0-9:-]+:macosArm64AllocationGateTest|a quick run has no macOS measurement job (.github/ci-quick-skips.txt); the full run has' || '' }}
         run: |
-          python3 -I .github/scripts/allocation-gates.py --declared allocation-gates/declared-linux.txt --declared allocation-gates/declared-macos.txt --scope run \
+          python3 -I .github/scripts/allocation-gates.py --declared allocation-gates/declared-linux.txt --declared allocation-gates/declared-macos.txt --scope run ${ABSENT:+--absent "$ABSENT"} \
             --elsewhere .github/allocation-gates-elsewhere.txt --summaries run-summary | tee -a "$GITHUB_STEP_SUMMARY"
           exit "${PIPESTATUS[0]}"

@@ -24,6 +24,8 @@ fresh() { # a copy of the inputs under $work/tree
   cp "$repo/settings.gradle.kts" "$repo/rust-toolchain.toml" "$repo/native-toolchains.properties" "$work/tree/"
   cp "$repo/gradle/native-toolchains.gradle.kts" "$work/tree/gradle/"
   cp "$repo/quic-quiche/build.gradle.kts" "$work/tree/quic-quiche/"
+  mkdir -p "$work/tree/quic-quiche/patches"
+  cp -R "$repo/quic-quiche/patches/." "$work/tree/quic-quiche/patches/"
   cp -R "$repo/quic-quiche/src/jni/." "$work/tree/quic-quiche/src/jni/"
   mkdir -p "$work/tree/udp-natives/src/qnet"
   cp -R "$repo/udp-natives/src/qnet/." "$work/tree/udp-natives/src/qnet/"
@@ -116,6 +118,22 @@ fresh
 mv "$work/tree/quic-quiche/src/jni/quiche_jni.c" "$work/tree/quic-quiche/src/jni/renamed.c"
 differs "renaming a source file moves it (the path is hashed)"
 
+first_patch="quic-quiche/patches/$(grep -v '^#' "$repo/quic-quiche/patches/series" | head -1 | cut -d' ' -f1)"
+fresh
+echo '# edit' >> "$work/tree/$first_patch"
+differs "an edit to a quiche patch moves it"
+fresh
+awk '/^#/ { print; next } n == 0 { first = $0; n = 1; next } n == 1 { print; print first; n = 2; next } { print }' \
+  "$work/tree/quic-quiche/patches/series" > "$work/series.swapped" && mv "$work/series.swapped" "$work/tree/quic-quiche/patches/series"
+differs "reordering the series moves it"
+fresh
+echo 'more words' >> "$work/tree/quic-quiche/patches/README.md"
+mkdir -p "$work/tree/quic-quiche/patches/tools" && echo '# tool edit' >> "$work/tree/quic-quiche/patches/tools/apply.sh"
+same "the patches README and tools do not move it"
+fresh
+rm -rf "$work/tree/quic-quiche/patches"
+fails "a missing patches directory fails"
+
 # Broken markers must fail, never hash less.
 fresh
 awk '/^\/\/ endregion quiche-native-inputs$/ && !done { done = 1; next } { print }' \
@@ -145,6 +163,9 @@ lib_same "--lib: qnet.c does not move it"
 fresh
 echo '# edit' >> "$work/tree/quic-quiche/src/nativeInterop/cinterop/Quiche.def"
 lib_same "--lib: a cinterop .def does not move it"
+fresh
+echo '# edit' >> "$work/tree/$first_patch"
+lib_differs "--lib: a quiche patch moves it"
 fresh
 echo '/* header edit */' >> "$work/tree/quic-quiche/libs/quiche/include/quiche.h"
 lib_differs "--lib: quiche.h moves it"

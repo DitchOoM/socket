@@ -171,8 +171,15 @@ remote_run() { # <rdir> <sha> <run stamp> <harness: on|off> <keep: 0|1|unpin> <g
   [ "$harness" = on ] || export HARNESS_DISABLED=true
   touch "$out/start"
 
+  # Every main source of the run is compiled with the ownership checks, when the commit has them (gate-snapshot.sh says how and why).
+  local owners checks=()
+  if [ "${GATE_OWNERSHIP:-on}" != off ] && [ -x "$wt/scripts/ownership-checks.sh" ]; then
+    owners="$("$wt/scripts/ownership-checks.sh" --prepare)" || die "the ownership checkers do not build or fail their tests"
+    checks=(--init-script "$wt/build-logic/ownership/check.init.gradle" "-Pownership.home=$owners")
+  fi
+
   python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' \
-    bash -c 'cd "$0" && exec ./gradlew "$@"' "$wt" \
+    bash -c 'cd "$0" && exec ./gradlew "$@"' "$wt" ${checks[@]+"${checks[@]}"} \
     -Porg.gradle.java.installations.auto-detect=false -Porg.gradle.java.installations.auto-download=false \
     -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64 \
     -Pkotlin.compiler.execution.strategy=in-process "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=4g" \
@@ -220,7 +227,7 @@ git push -q --no-verify "$host:$rdir/repo.git" "+$sha:refs/alien-run/$short"
 rc=0
 rels="" a=""
 for a in ${artifacts[@]+"${artifacts[@]}"}; do rels="$rels ${a%%=*}"; done
-ssh "${ssh_opts[@]}" "$host" "ALIEN_ARTIFACTS=$(printf '%q' "${rels# }") ${ALIEN_RUN_WRAP:+$ALIEN_RUN_WRAP }bash $rdir/alien-run-$stamp.sh remote-run $rdir $sha $stamp $harness $keep $(printf '%q ' "$@")" < /dev/null || rc=$?
+ssh "${ssh_opts[@]}" "$host" "ALIEN_ARTIFACTS=$(printf '%q' "${rels# }") GATE_OWNERSHIP=$(printf '%q' "${GATE_OWNERSHIP:-on}") ${ALIEN_RUN_WRAP:+$ALIEN_RUN_WRAP }bash $rdir/alien-run-$stamp.sh remote-run $rdir $sha $stamp $harness $keep $(printf '%q ' "$@")" < /dev/null || rc=$?
 fetched=1
 if [ "$rc" -ne 0 ]; then
   evid="$HOME/git/socket-ci-evidence/alien-run-$short-$stamp"

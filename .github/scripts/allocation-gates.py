@@ -116,6 +116,7 @@ def main(argv):
     ap.add_argument("--declared", required=True, action="append")
     ap.add_argument("--elsewhere", required=True)
     ap.add_argument("--scope", choices=("job", "run"), default="job")
+    ap.add_argument("--absent", action="append", default=[], metavar="REGEX|REASON", help="gates whose job this run does not have (a quick run), with the reason")
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--xml")
     src.add_argument("--summaries")
@@ -123,6 +124,9 @@ def main(argv):
     elsewhere, bad = read_elsewhere(a.elsewhere)
     got = from_xml(a.xml) if a.xml else from_summaries(a.summaries)
     declared, missing = read_declared(a.declared)
+    for rule in a.absent:
+        rx, _, reason = rule.rpartition("|")
+        elsewhere.update({t: ("none", reason) for t in declared if re.fullmatch(rx, t)})
     more, ran, left = check(declared, elsewhere, got, a.scope)
     bad += missing + more
     out = [f"## {'❌' if bad else '✅'} Allocation gates: {len(ran)} ran" + (f", {len(bad)} did NOT" if bad else ""), ""]

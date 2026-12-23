@@ -10,7 +10,7 @@ check() { if [ "$2" -eq 0 ]; then echo "ok: $1"; pass=$((pass + 1)); else echo "
 
 scan() { python3 -I - "$@" <<'PY'
 import re, sys
-PURE = re.compile(r"test-coverage\.py|CoreDefaultsCheck\.java|checkSplitPackages|checkJarModules|checkResourceClashes|AndroidApiCheck\.java|apple-natives-check\.py")
+PURE = re.compile(r"test-coverage\.py|CoreDefaultsCheck\.java|checkSplitPackages|checkJarModules|checkResourceClashes|checkFfmFirstUse|AndroidApiCheck\.java|apple-natives-check\.py")
 bad = []
 for path in sys.argv[1:]:
     jobs = re.split(r"\n(?=  [A-Za-z0-9_-]+:\n)", open(path).read())

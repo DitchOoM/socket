@@ -1,0 +1,49 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuites tests="17" failures="2" errors="0" skipped="0" time="0.000" timestamp="2026-12-23T03:29:27" hostname="localhost">
+  <testsuite name="com.ditchoom.testsuite.harness.NetworkHarnessTests" tests="7" failures="0" errors="0" skipped="0" time="0.162" timestamp="2026-12-23T03:29:27" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="blackholeAccessorConnectTimesOut" classname="com.ditchoom.testsuite.harness.NetworkHarnessTests" time="0.113" />
+    <testcase name="quicEchoAccessorStreamRoundTrips" classname="com.ditchoom.testsuite.harness.NetworkHarnessTests" time="0.012" />
+    <testcase name="tlsAccessorRejectsExpiredCertAndAcceptsValidWithInsecure" classname="com.ditchoom.testsuite.harness.NetworkHarnessTests" time="0.007" />
+    <testcase name="impairedLatencyRoundTripMeasurablySlower" classname="com.ditchoom.testsuite.harness.NetworkHarnessTests" time="0.008" />
+    <testcase name="skipsCleanlyWhenControllerUnreachable" classname="com.ditchoom.testsuite.harness.NetworkHarnessTests" time="0.009" />
+    <testcase name="rstAccessorSurfacesSocketClosedException" classname="com.ditchoom.testsuite.harness.NetworkHarnessTests" time="0.007" />
+    <testcase name="manifestResolvesAndEchoRoundTrips" classname="com.ditchoom.testsuite.harness.NetworkHarnessTests" time="0.006" />
+  </testsuite>
+  <testsuite name="com.ditchoom.testsuite.harness.UdpHarnessTests" tests="3" failures="0" errors="0" skipped="0" time="0.019" timestamp="2026-12-23T03:29:27" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="udpEcho_roundTripsADatagram" classname="com.ditchoom.testsuite.harness.UdpHarnessTests" time="0.007" />
+    <testcase name="impairedUdp_cleanScheduleForwardsBothWays" classname="com.ditchoom.testsuite.harness.UdpHarnessTests" time="0.006" />
+    <testcase name="impairedUdp_dropsTheSelectedDatagram" classname="com.ditchoom.testsuite.harness.UdpHarnessTests" time="0.006" />
+  </testsuite>
+  <testsuite name="com.ditchoom.testsuite.quic.ConnectAnswersOnThisRuntimeTests" tests="1" failures="0" errors="0" skipped="0" time="0.333" timestamp="2026-12-23T03:29:27" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="aConnectToAPortNothingServesAnswersAValue" classname="com.ditchoom.testsuite.quic.ConnectAnswersOnThisRuntimeTests" time="0.333" />
+  </testsuite>
+  <testsuite name="com.ditchoom.testsuite.quic.TraceRingTests" tests="5" failures="1" errors="0" skipped="0" time="1.983" timestamp="2026-12-23T03:29:27" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="onlyTheLastFewConnectionsAreKept" classname="com.ditchoom.testsuite.quic.TraceRingTests" time="0.002" />
+    <testcase name="aRingKeepsTheNewestEventsInOrder" classname="com.ditchoom.testsuite.quic.TraceRingTests" time="0.001" />
+    <testcase name="aDatagramIsRecordedByItsHeaderNotItsPayload" classname="com.ditchoom.testsuite.quic.TraceRingTests" time="0.002" />
+    <testcase name="aLaneThatDidNotAskGetsTheOptionsBackUntouched" classname="com.ditchoom.testsuite.quic.TraceRingTests" time="0.003" />
+    <testcase name="aPassingTestAndATestWithNoConnectionsCarryNothing" classname="com.ditchoom.testsuite.quic.TraceRingTests" time="1.975">
+      <failure>Test failed with status -1</failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="android-test" tests="1" failures="1" errors="0" skipped="0" time="0.000" timestamp="2026-12-23T03:29:27" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="testRunFailed" classname="android-test" time="0.000">
+      <failure>Test run failed to complete. Expected 18 tests, received 15</failure>
+    </testcase>
+  </testsuite>
+</testsuites>

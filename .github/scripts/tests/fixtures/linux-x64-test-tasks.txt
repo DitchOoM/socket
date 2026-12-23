@@ -34,3 +34,4 @@
 :webtransport-testkit:linuxX64Test SKIPPED
 :webtransport:linuxX64Test SKIPPED
 :http-quic:linuxX64Test SKIPPED
+:benchmark-file:linuxX64Test SKIPPED

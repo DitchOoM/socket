@@ -1,0 +1,75 @@
+name: "Natives store"
+description: >-
+  Takes the finished native libraries of a `natives` job from an earlier run of this repository whose inputs hash to the same key
+  (.github/scripts/build-store.py `key`), instead of building them again. Off when the workflow got no `store` input (BUILD_STORE
+  empty): alpha.yaml and merged.yaml pass none and always build. A miss or a failed download says so and the job builds as before.
+  An entry lives 3 days, so the natives are built from source at least that often even when no input moves.
+inputs:
+  host:
+    description: "linux | apple"
+    required: true
+  github-token:
+    description: "Token for the download from another run (actions: read)."
+    required: true
+outputs:
+  hit:
+    description: "'true' when every library is in place and the build steps are to be skipped."
+    value: ${{ steps.place.outputs.hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Plan the natives store
+      id: plan
+      shell: bash
+      env:
+        HOST: ${{ inputs.host }}
+      run: |
+        set -euo pipefail
+        case "$HOST" in linux|apple) ;; *) echo "::error::natives-store host must be linux or apple; got '$HOST'"; exit 1 ;; esac
+        if [ -z "${BUILD_STORE:-}" ]; then echo "natives store: off, built from source"; exit 0; fi
+        run="$(jq -r --arg l "natives-$HOST" '.[$l] // empty' <<<"$BUILD_STORE")"
+        name="$(jq -r --arg l "natives-$HOST-name" '.[$l]' <<<"$BUILD_STORE")"
+        if [ -z "$run" ]; then echo "::warning title=Natives store::$HOST natives are built from source: no earlier run holds $name"; exit 0; fi
+        { echo "run=$run"; echo "name=$name"; } >> "$GITHUB_OUTPUT"
+
+    - name: Download the natives of an earlier run
+      id: get
+      if: steps.plan.outputs.run != ''
+      continue-on-error: true
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      with:
+        name: ${{ steps.plan.outputs.name }}
+        path: ${{ runner.temp }}/natives-store
+        run-id: ${{ steps.plan.outputs.run }}
+        github-token: ${{ inputs.github-token }}
+
+    - name: Put the natives in place
+      id: place
+      if: steps.plan.outputs.run != ''
+      shell: bash
+      env:
+        GOT: ${{ steps.get.outcome }}
+        FROM: ${{ steps.plan.outputs.run }}
+        NAME: ${{ steps.plan.outputs.name }}
+      run: |
+        set -euo pipefail
+        src="$RUNNER_TEMP/natives-store"
+        if [ "$GOT" != success ]; then
+          echo "::warning title=Natives store::built from source: the download of $NAME from run $FROM failed"
+          exit 0
+        fi
+        n=0
+        # Only the directories the natives job writes; anything else in the artifact is left where it is.
+        for d in quic-quiche/libs/quiche udp-natives/libs/qnet tcp-natives/libs/tcpnat quic-quiche-sim/libs/quiche-sim \
+                 quic-quiche-diag/libs/quiche-diag quic-quiche/src/androidMain/jniLibs udp-natives/src/androidMain/jniLibs \
+                 quic-quiche/build/win-rwlock-selftest quic-quiche/build/windows-test-natives; do
+          [ -d "$src/$d" ] || continue
+          mkdir -p "$d"
+          cp -R "$src/$d/." "$d/"
+          n=$((n + 1))
+        done
+        [ "$n" -ge 5 ] || { echo "::warning title=Natives store::built from source: $NAME of run $FROM holds only $n of the expected folders"; exit 0; }
+        echo "hit=true" >> "$GITHUB_OUTPUT"
+        echo "natives-store: $NAME from run $FROM ($(du -sh "$src" | cut -f1))"
+        echo "Natives (\`$NAME\`) taken from [run $FROM](https://github.com/$GITHUB_REPOSITORY/actions/runs/$FROM), not built." >> "$GITHUB_STEP_SUMMARY"

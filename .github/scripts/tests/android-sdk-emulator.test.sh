@@ -8,7 +8,7 @@ set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 script="$here/../../../scripts/android-sdk-emulator.sh"
 tmp="$(mktemp -d)"
-trap 'kill "${other:-}" 2>/dev/null; rm -rf "$tmp"' EXIT
+trap 'rm -rf "$tmp"' EXIT
 pass=0
 fail=0
 ok() { echo "ok: $1"; pass=$((pass + 1)); }
@@ -37,6 +37,14 @@ if ! command -v timeout >/dev/null; then
   printf '#!/usr/bin/env bash\nshift\nexec "$@"\n' >"$tmp/bin/timeout"
   chmod +x "$tmp/bin/timeout"
 fi
+# The machine's processes as the script sees them: the fake `ps` lists what $tmp/processes says, so an emulator that somebody runs here is not seen.
+cat >"$tmp/bin/ps" <<EOF2
+#!/usr/bin/env bash
+echo "PID PPID STAT ELAPSED ARGS"
+cat "$tmp/processes"
+EOF2
+chmod +x "$tmp/bin/ps"
+: >"$tmp/processes"
 run() { PATH="$tmp/bin:$PATH" ANDROID_HOME="$sdk" EMULATOR_RECHECK_WAIT_S=1 bash "$script" verify 29 2>&1; }
 
 echo 0 >"$tmp/fail-times"; : >"$tmp/runs"
@@ -53,9 +61,8 @@ else
   bad "a failure with no emulator running is reported once, with its status, stderr and processes" "rc=$rc runs=$(wc -l <"$tmp/runs")" "$out"
 fi
 
-# Another emulator still running: a process whose command is .../qemu-system-x86_64-headless.
-bash -c 'exec -a /sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64-headless sleep 30' &
-other=$!
+# Another emulator still running.
+echo "4242 1 S 00:05 /sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64-headless -avd other" >"$tmp/processes"
 echo 1 >"$tmp/fail-times"; : >"$tmp/runs"
 out=$(run); rc=$?
 if [ "$rc" = 0 ] && grep -q "passed 1 s later" <<<"$out" && grep -q "qemu-system-x86_64-headless" <<<"$out" &&

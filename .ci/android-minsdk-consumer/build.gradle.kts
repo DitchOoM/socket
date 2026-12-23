@@ -92,6 +92,17 @@ android {
     }
 }
 
+// The same modules as a JVM program gets them, for checkClassesLink only.
+val jvmProgram by configurations.creating {
+    isCanBeConsumed = false
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+        attribute(TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE, objects.named(TargetJvmEnvironment.STANDARD_JVM))
+        attribute(Attribute.of("org.jetbrains.kotlin.platform.type", String::class.java), "jvm")
+    }
+}
+
 dependencies {
     for (module in listOf(
         "tcp",
@@ -106,5 +117,26 @@ dependencies {
         "transport",
     )) {
         implementation("com.ditchoom:$module:$socketVersion")
+        jvmProgram("com.ditchoom:$module:$socketVersion")
     }
 }
+
+// Every class of the published modules and of what they depend on links, on Android and on the JVM: the modules are compiled one by one,
+// and a class that overrides what another module made final is refused by the runtime at its first use (scripts/ClassLinkCheck.java).
+val linkCheck = file("../../scripts/ClassLinkCheck.java").path
+val checkAndroidClassesLink by tasks.registering(Exec::class) {
+    val classes =
+        configurations.named("releaseRuntimeClasspath").map {
+            it.incoming.artifactView { attributes.attribute(Attribute.of("artifactType", String::class.java), "android-classes-jar") }.files
+        }
+    inputs.files(classes)
+    val androidJar = androidComponents.sdkComponents.bootClasspath.map { it.first().asFile.path }
+    commandLine("java", linkCheck, "--android")
+    argumentProviders.add { listOf(androidJar.get()) + classes.get().map { it.path } }
+}
+val checkJvmClassesLink by tasks.registering(Exec::class) {
+    inputs.files(jvmProgram)
+    commandLine("java", linkCheck)
+    argumentProviders.add { jvmProgram.map { it.path } }
+}
+tasks.register("checkClassesLink") { dependsOn(checkAndroidClassesLink, checkJvmClassesLink) }

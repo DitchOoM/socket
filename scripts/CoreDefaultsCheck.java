@@ -42,7 +42,8 @@ import java.util.stream.Stream;
  * no committed API dump has one in a signature or lists a class of the simulation module's seeding API; and K: every public
  * variant of a public sealed type in a published module is a `data object`, a `value class`, a `@Value` class or a `@Handle`, never a
  * `data class` (and no public Options or Config type is a data class); and `package`: a published
- * module declares nothing public in an `.internal` or `.core` package, and no two of them share a package; and X: a gating test
+ * module declares nothing public in an `.internal` or `.core` package, and no two of them share a package; and `twin`: no test source declares a
+ * top-level class with the full name of a production one; and X: a gating test
  * asserts on no real time it measured, nor on what a real sleep let happen first, so no outcome depends on machine speed; see
  * `TESTING_STRATEGY.md` and `scripts/test-speed-baseline.txt`; and J: no source set that compiles to Kotlin/JS or wasmJs writes an
  * unpaired surrogate into a string, directly or through a foldable concatenation, because the JS output can turn it into "?"; and
@@ -216,6 +217,12 @@ public class CoreDefaultsCheck {
                 System.exit(1);
             }
             findings.addAll(rulePackage(packaged));
+            List<Source> homes = kotlinSources(Path.of(root));
+            if (homes.stream().noneMatch(f -> kindOfSet(setOf(f.path())) == Kind.TEST)) {
+                System.err.println("CoreDefaultsCheck: rule twin found no test source under " + root + "; refusing to pass an empty scan");
+                System.exit(1);
+            }
+            findings.addAll(ruleTwin(homes));
             List<Source> facts = factScope(Path.of(root));
             if (facts.stream().noneMatch(f -> f.text().contains("abstract class Fact"))) {
                 System.err.println("CoreDefaultsCheck: rule fact found no Fact under " + root + "; refusing to pass an empty scan");
@@ -360,6 +367,7 @@ public class CoreDefaultsCheck {
             if (text.contains("expect")) return "a test switch: a platform divergence the common test works around; make the divergence a contract or fix it";
             return "a bare early return per platform: make it a typed skip (recordSkip) or remove the divergence";
         }
+        if (rule.equals("B")) return "burn-down: a loop over buffer memory one byte a turn, listed when rule B was added; becomes a bulk call (moveWithin, write(source, offset, length), validateUtf8, indexOf, mismatch) or gets a `// per-byte: <reason>` line";
         if (rule.equals("Z:bare-exception")) return "burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields";
         return "burn-down: predates the rule, not a measured performance exception";
     }
@@ -404,9 +412,16 @@ public class CoreDefaultsCheck {
         names.add("N");
         names.add("RT");
         names.add("X");
+        names.add("BW");
+        names.add("Reflect");
+        names.add("B");
         for (Rule rule : LINE_RULES) names.add("Z:" + rule.name());
         names.add("Z:bare-exception");
         names.add("Z:buffer-hides-memory");
+        names.add("Z:interrupted-caller");
+        names.add("Z:inherited-descriptor");
+        names.add("Z:sigpipe-socket");
+        names.add("Z:ring-cancel");
         ALLOWLISTED_RULES = names;
     }
 
@@ -439,6 +454,86 @@ public class CoreDefaultsCheck {
     static final Pattern JS_REQUIRE = Pattern.compile("(?<![\\w.])require\\(\\s*[\"']");
     static final Pattern UDP_ENGINE = Pattern.compile("^(io|udp|udp-natives)/src/.*");
     static final Pattern TCP_ENGINE = Pattern.compile("^(tcp|tcp-natives|io-loop)/src/.*");
+
+    // Reflect: no reflection and no sun.misc.Unsafe in production source. A version difference is a multi-release jar tier (Java) or a
+    // Build.VERSION.SDK_INT branch with a direct call (Android); our own class is reached by a direct reference, never by name; a
+    // platform question (Android's main looper) lives in that platform's source set. What is left is listed in scripts/rule-allowlist.txt
+    // with its reason, and the list only shrinks. Reading a class loader's RESOURCE (getResource) is not reflection and is not flagged.
+    static final Pattern REFLECTION = Pattern.compile(
+        "\\bClass\\s*\\.\\s*forName\\b|\\.\\s*(getDeclaredMethod|getDeclaredField|getDeclaredConstructor|getMethod|getField|getConstructor|getDeclaredMethods|getMethods)\\s*\\("
+            + "|\\bjava\\.lang\\.reflect\\b|\\bServiceLoader\\b|\\bsun\\.misc\\b|\\.\\s*(isAccessible|setAccessible)\\b|\\bsetAccessible\\s*\\("
+            + "|\\bAtomic(Integer|Long|Reference)FieldUpdater\\b|\\bMethodHandles\\s*\\.\\s*(lookup|privateLookup\\w*)\\b|\\bkotlin\\.reflect\\.full\\b"
+            + "|\\bProxy\\s*\\.\\s*newProxyInstance\\b|\\bSelector\\s*::\\s*class\\s*\\.\\s*java\\s*\\.\\s*methods\\b|\\.\\s*javaClass\\s*\\.\\s*(methods|declaredMethods|declaredFields)\\b"
+            + "|\\bunsafe\\.invoke\\b");
+
+    static List<Finding> ruleReflection(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        String[] raw = source.split("\n", -1);
+        String[] code = strip(source).split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            boolean comment = raw[i].strip().startsWith("//") || raw[i].strip().startsWith("*") || raw[i].strip().startsWith("/*");
+            if (!comment && REFLECTION.matcher(code[i]).find()) {
+                out.add(new Finding(path, i + 1, "Reflect", "reflection or sun.misc in production source: a multi-release tier, an SDK_INT branch with a direct call, or a direct reference to our own class: " + raw[i].strip()));
+            }
+        }
+        return out;
+    }
+
+    // B: no loop over buffer memory that moves one byte a turn. A loop is `for (x in ..)`, `while (..)` or `repeat(n)`; it moves one byte
+    // a turn when its head or body reads or writes a single octet of a buffer (`readByte()`, `writeByte(`, `peekByte(`, `byteAt(`,
+    // `getUnchecked(`, `buf[i].toInt()`). The buffer library has the bulk call for most of these (`write(source, offset, length)`,
+    // `moveWithin`, `indexOf`, `mismatch`, `regionEquals`, `hashRange`, `validateUtf8`, word reads), and a byte loop is five to
+    // forty times slower on a pooled or native buffer. A loop that must go one byte at a time (a state machine: Huffman, a varint, a
+    // few bytes) says why on its own line or the line above: `// per-byte: <reason>`. A loop bounded by a literal of 16 or less is a
+    // few bytes by construction and is not a finding. What predates the rule is listed in scripts/rule-allowlist.txt and only shrinks.
+    static final Pattern LOOP_HEAD = Pattern.compile("^\\s*(?:\\w+@\\s*)?(for\\s*\\(.*\\bin\\b|while\\s*\\(|repeat\\s*\\()");
+    static final Pattern BYTE_ACCESS = Pattern.compile(
+        "\\.(readByte|readUnsignedByte|readUByte|writeByte|writeUByte|peekByte|byteAt|getUnchecked|putByte)\\s*\\("
+            + "|\\w\\s*\\[[^\\]\\[]+\\]\\s*\\.to(Int|UInt|Byte|Char)\\(\\)");
+    static final Pattern SMALL_BOUND = Pattern.compile(
+        "(?:\\buntil\\s+|\\.\\.\\s*|\\brepeat\\s*\\(\\s*|\\bdownTo\\s+)(\\d+)\\b");
+    static final Pattern PER_BYTE_REASON = Pattern.compile("//\\s*per-byte:\\s*\\S");
+
+    static List<Finding> ruleByteLoop(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        String[] raw = source.split("\n", -1);
+        String[] code = strip(source).split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            if (!LOOP_HEAD.matcher(code[i]).find()) continue;
+            // The loop's text: its head line, and the braces' contents when the head opens a block; a braceless loop is its head line
+            // and, when the head ends at the closing parenthesis, the one line after it.
+            StringBuilder body = new StringBuilder(code[i]);
+            if (code[i].contains("{")) {
+                int depth = 0;
+                for (int j = i; j < code.length && j < i + 80; j++) {
+                    String line = code[j];
+                    if (j > i) body.append('\n').append(line);
+                    for (int k = 0; k < line.length(); k++) {
+                        char c = line.charAt(k);
+                        if (c == '{') depth++;
+                        else if (c == '}') depth--;
+                    }
+                    if (depth <= 0) break;
+                }
+            } else if (code[i].stripTrailing().endsWith(")") && i + 1 < code.length) {
+                body.append('\n').append(code[i + 1]);
+            }
+            if (!BYTE_ACCESS.matcher(body).find()) continue;
+            // An outer loop is judged by the loop inside it that moves the bytes.
+            String inner = body.substring(code[i].length());
+            boolean nested = false;
+            for (String line : inner.split("\n")) if (LOOP_HEAD.matcher(line).find()) nested = true;
+            if (nested) continue;
+            String head = code[i];
+            Matcher bound = SMALL_BOUND.matcher(head);
+            boolean small = false;
+            while (bound.find()) if (Integer.parseInt(bound.group(1)) <= 16) small = true;
+            if (small && !head.contains("remaining") && !head.contains("size") && !head.contains("length")) continue;
+            if (PER_BYTE_REASON.matcher(raw[i]).find() || (i > 0 && PER_BYTE_REASON.matcher(raw[i - 1]).find())) continue;
+            out.add(new Finding(path, i + 1, "B", raw[i].strip() + "  (one buffer byte a turn: use the buffer's bulk call, or say why on this line or the one above with `// per-byte: <reason>`)"));
+        }
+        return out;
+    }
 
     static List<Finding> ruleOneImplementation(String path, String source) {
         List<Finding> out = new ArrayList<>();
@@ -562,6 +657,24 @@ public class CoreDefaultsCheck {
     static final Pattern NON_CANCELLABLE_BLOCK = Pattern.compile("\\b(?:withContext|launch|async)\\s*\\([^{}]*\\bNonCancellable\\b[^{}]*\\)\\s*\\{");
     static final Pattern BOUND_HELPERS = Pattern.compile("\\bwithTimeoutOrNull\\s*\\(|\\bsleepUntil\\s*\\(|\\bShutdown\\.Graceful\\b|\\.within\\b|\\bgracefullyWithin\\s*\\(");
     static final Pattern FUN_DECL = Pattern.compile("\\bfun\\b");
+
+    // ─── Rule BW: a thread that waits for a coroutine in production ────────────────────────────────────────────────────────────
+    //
+    // `runBlocking` holds the thread it is called on until the coroutine is over. A completion resumes a caller without a thread of its own
+    // (`Dispatchers.Unconfined`) on an event loop's thread, so a wait there for something the loop does never ends: closing the last socket that
+    // way stopped the io_uring loop and every connection with it. A wait that stays is allow-listed with why it cannot run on such a thread.
+    static final Pattern BLOCKING_WAIT = Pattern.compile("(?<![.\\w])(?:kotlinx\\.coroutines\\.)?runBlocking\\s*(?:<[^>]*>\\s*)?[({]");
+
+    static List<Finding> ruleBlockingWait(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        String[] code = strip(source).split("\n", -1);
+        String[] raw = source.split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            Matcher m = BLOCKING_WAIT.matcher(code[i]);
+            while (m.find()) out.add(new Finding(path, i + 1, "BW", raw[i].strip()));
+        }
+        return out;
+    }
 
     // ─── Rule X: a value-class answer of a suspend call, folded with a non-local return, held across a try or a loop ──────────
     //
@@ -699,6 +812,173 @@ public class CoreDefaultsCheck {
         return out;
     }
 
+    // ── Z:interrupted-caller ──
+    /**
+     * A read, write, send, receive or accept on a selectable NIO channel runs on the caller's thread, and on Android the channel closes
+     * itself when that thread has an interrupt pending. The call therefore stands in `interruptPutAside { }` (:io-loop), on its line or
+     * opened on the line before. Files that name no such channel type are not looked at.
+     */
+    static final Pattern SELECTABLE = Pattern.compile("^import java\\.nio\\.channels\\.(ServerSocket|Socket|Datagram)Channel\\b", Pattern.MULTILINE);
+    static final Pattern CHANNEL_CALL = Pattern.compile("\\b(channel|server|nio)\\.(read|write|send|receive|accept)\\s*\\(");
+
+    static List<Finding> ruleInterruptedCaller(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (!SELECTABLE.matcher(source).find()) return out;
+        String[] code = strip(source).split("\n", -1);
+        String[] raw = source.split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            if (!CHANNEL_CALL.matcher(code[i]).find() || code[i].contains("interruptPutAside {")) continue;
+            if (i > 0 && code[i - 1].stripTrailing().endsWith("interruptPutAside {")) continue;
+            out.add(new Finding(path, i + 1, "Z:interrupted-caller", raw[i].strip()));
+        }
+        return out;
+    }
+
+    // ── Z:inherited-descriptor ──
+    /**
+     * A descriptor made without close-on-exec goes to every program the process starts, which keeps a listener's port bound and a
+     * connection open after they were closed here. The rule is turned round: in native source (Kotlin that imports a platform or cinterop
+     * package, and our C) every call that opens a descriptor is refused BY NAME, however it is written (a bare call, an alias, a qualified
+     * name, a wildcard import, a function reference, a `#define`), and so is `F_DUPFD`. The few files that wrap the calls with the flag
+     * are listed in scripts/rule-allowlist.txt with a reason, so a new opening call fails the build until somebody reads it.
+     * A function of ours that happens to be called `open` is none: a name the file declares itself is not looked at.
+     */
+    static final List<String> OPENING_CALLS = List.of("accept", "accept4", "open", "openat", "openat2", "creat", "fopen", "freopen", "dup", "dup2", "dup3",
+        "socket", "socketpair", "pipe", "pipe2", "eventfd", "epoll_create", "epoll_create1", "inotify_init", "inotify_init1", "timerfd_create", "signalfd",
+        "memfd_create", "shm_open", "kqueue", "mkstemp", "mkostemp", "io_uring_prep_accept", "io_uring_prep_accept_direct", "io_uring_prep_multishot_accept",
+        "io_uring_prep_multishot_accept_direct", "io_uring_prep_socket", "io_uring_prep_socket_direct", "io_uring_prep_openat", "io_uring_prep_openat_direct",
+        "io_uring_prep_openat2", "io_uring_prep_openat2_direct");
+    static final String OPENING_ALTERNATIVES = String.join("|", OPENING_CALLS);
+    static final Pattern F_DUPFD = Pattern.compile("(?<![\\w.])F_DUPFD(?!\\w)");
+    static final Pattern WILDCARD_IMPORT = Pattern.compile("^\\s*import\\s+([\\w.]+)\\.\\*\\s*$", Pattern.MULTILINE);
+    static final Pattern NAMED_IMPORT = Pattern.compile("^\\s*import\\s+([\\w.]+)\\.(\\w+)(?:\\s+as\\s+(\\w+))?\\s*$", Pattern.MULTILINE);
+
+    /** The packages the platform and our cinterop definitions put their C functions in; the definitions' `package =` lines are added by [loadCinteropPackages]. */
+    static final Set<String> NATIVE_PACKAGES = new java.util.TreeSet<>(List.of("platform.posix", "platform.linux", "platform.darwin", "platform.windows", "platform.android"));
+
+    static void loadCinteropPackages(Path root) throws IOException {
+        try (Stream<Path> walk = Files.walk(root)) {
+            for (Path def : walk.filter(p -> p.toString().endsWith(".def") && !p.toString().contains("/build/") && !p.toString().contains("/.git/")).toList()) {
+                for (String line : Files.readAllLines(def)) {
+                    Matcher m = Pattern.compile("^\\s*package\\s*=\\s*([\\w.]+)\\s*$").matcher(line);
+                    if (m.matches()) NATIVE_PACKAGES.add(m.group(1));
+                }
+            }
+        }
+    }
+
+    static boolean nativePackage(String name) {
+        return NATIVE_PACKAGES.contains(name) || name.startsWith("platform.");
+    }
+
+    static List<Finding> ruleInheritedDescriptor(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (path.startsWith("benchmarks/") || path.startsWith("testkit/") || path.startsWith("testsuite/")) return out;
+        String code = strip(source);
+        String[] lines = code.split("\n", -1);
+        String[] raw = source.split("\n", -1);
+        boolean wildcard = false;
+        Set<String> imported = new java.util.TreeSet<>();
+        Set<String> aliases = new java.util.TreeSet<>();
+        boolean fromNative = false;
+        Matcher wild = WILDCARD_IMPORT.matcher(code);
+        while (wild.find()) wildcard |= nativePackage(wild.group(1));
+        Matcher named = NAMED_IMPORT.matcher(code);
+        while (named.find()) {
+            if (!nativePackage(named.group(1))) continue;
+            fromNative = true;
+            if (OPENING_CALLS.contains(named.group(2))) {
+                imported.add(named.group(2));
+                if (named.group(3) != null) aliases.add(named.group(3));
+            }
+        }
+        if (!wildcard && !fromNative && !code.contains("platform.")) return out;
+        Set<String> own = new java.util.TreeSet<>();
+        Matcher declared = Pattern.compile("\\bfun\\s+(?:<[^>]*>\\s*)?(?:[\\w.<>?]+\\.)?(" + OPENING_ALTERNATIVES + ")\\s*\\(").matcher(code);
+        while (declared.find()) own.add(declared.group(1));
+        Matcher declaredVal = Pattern.compile("\\bval\\s+(" + OPENING_ALTERNATIVES + ")\\b").matcher(code);
+        while (declaredVal.find()) own.add(declaredVal.group(1));
+        String packages = String.join("|", NATIVE_PACKAGES.stream().map(Pattern::quote).toList());
+        Pattern qualified = Pattern.compile("(?<![\\w.])(?:" + packages + "|platform\\.\\w+)\\.(" + OPENING_ALTERNATIVES + ")(?!\\w)");
+        Pattern bare = Pattern.compile("(?<![\\w.])(" + OPENING_ALTERNATIVES + ")\\s*\\(|(?<![\\w.])::\\s*(" + OPENING_ALTERNATIVES + ")(?!\\w)");
+        Pattern aliasCall = aliases.isEmpty() ? null : Pattern.compile("(?<![\\w.])(?:" + String.join("|", aliases) + ")\\s*\\(");
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            boolean isImport = line.stripLeading().startsWith("import ");
+            boolean hit = false;
+            if (isImport) {
+                Matcher m = NAMED_IMPORT.matcher(line);
+                if (m.matches() && nativePackage(m.group(1)) && (OPENING_CALLS.contains(m.group(2)) || m.group(2).equals("F_DUPFD"))) hit = true;
+            } else {
+                if (qualified.matcher(line).find()) hit = true;
+                Matcher call = bare.matcher(line);
+                while (!hit && call.find()) {
+                    String name = call.group(1) != null ? call.group(1) : call.group(2);
+                    String before = line.substring(0, call.start()).stripTrailing();
+                    if (before.endsWith("fun") || own.contains(name)) continue;
+                    if (wildcard || imported.contains(name)) hit = true;
+                }
+                if (aliasCall != null && aliasCall.matcher(line).find() && !line.contains(" as ")) hit = true;
+                if (F_DUPFD.matcher(line).find()) hit = true;
+            }
+            if (hit) out.add(new Finding(path, i + 1, "Z:inherited-descriptor", raw[i].strip()));
+        }
+        return out;
+    }
+
+    static final Pattern OPENING_IN_C = Pattern.compile("(?<![\\w.>])(" + OPENING_ALTERNATIVES + ")(?!\\w)");
+    static final Pattern C_TYPE_BEFORE = Pattern.compile("(?:^|[\\s*])(?!return\\b|else\\b|case\\b|do\\b|sizeof\\b|goto\\b)\\w+\\s*\\**\\s*$");
+
+    /**
+     * As above for our own C, a `.h` or a `.def`'s C part: a call, a use of the function's address and a `#define` that names an opening call are
+     * refused. A declaration (a return type stands before the name) and what a comment or a string says are not calls. The part of a `.def`
+     * before its `---` is the definition's header, whose `#` lines are comments.
+     */
+    static List<Finding> ruleInheritedDescriptorInC(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        String[] code = strip(source).split("\n", -1);
+        String[] raw = source.split("\n", -1);
+        boolean header = path.endsWith(".def");
+        for (int i = 0; i < code.length; i++) {
+            if (header) {
+                if (raw[i].strip().equals("---")) header = false;
+                continue;
+            }
+            String line = code[i];
+            String stripped = line.stripLeading();
+            if (stripped.startsWith("#") && !stripped.replaceFirst("#\\s*", "").startsWith("define")) continue;
+            String body = stripped.startsWith("#") ? stripped.replaceFirst("#\\s*define\\s+\\w+(\\([^)]*\\))?", "") : line;
+            boolean hit = false;
+            Matcher m = OPENING_IN_C.matcher(body);
+            while (!hit && m.find()) {
+                String after = body.substring(m.end()).stripLeading();
+                String before = body.substring(0, m.start());
+                boolean called = after.startsWith("(");
+                boolean address = before.stripTrailing().endsWith("&");
+                if (!called && !address) continue;
+                if (called && C_TYPE_BEFORE.matcher(before).find() && !stripped.startsWith("#")) continue;
+                hit = true;
+            }
+            if (F_DUPFD.matcher(body).find()) hit = true;
+            if (hit) out.add(new Finding(path, i + 1, "Z:inherited-descriptor", raw[i].strip()));
+        }
+        return out;
+    }
+
+    /** The C the published modules are built from: cinterop definitions and the natives' sources, without their tests and without what others wrote. */
+    static List<Path> ownNativeSources(Path root) throws IOException {
+        List<Path> out = new ArrayList<>();
+        for (String module : publishedModules(root)) {
+            Path src = module.isEmpty() ? root.resolve("src") : root.resolve(module).resolve("src");
+            if (!Files.isDirectory(src)) continue;
+            try (Stream<Path> walk = Files.walk(src)) {
+                walk.filter(p -> p.toString().matches(".*\\.(c|h|def)$") && !p.toString().contains("/test/") && !p.toString().contains("liburing"))
+                    .sorted().forEach(out::add);
+            }
+        }
+        return out;
+    }
+
     /** What stands between the constructor of the declaration whose name ends at [at] and its body, from its colon on; empty when it has no supertypes. Arguments are left out. */
     static String supertypes(String code, int at) {
         StringBuilder head = new StringBuilder();
@@ -817,6 +1097,7 @@ public class CoreDefaultsCheck {
     static List<Finding> allowListFindings(Path root) throws IOException {
         List<Finding> problems = new ArrayList<>();
         Map<String, Allowed> allowed = readAllowlist(root, problems);
+        loadCinteropPackages(root);
         List<Finding> hits = new ArrayList<>();
         Map<String, Map<String, Integer>> table = new TreeMap<>();
         int udpFiles = 0;
@@ -830,10 +1111,17 @@ public class CoreDefaultsCheck {
                 scanned++;
                 String text = Files.readString(file);
                 hits.addAll(ruleOneImplementation(path, text));
+                hits.addAll(ruleReflection(path, text));
+                hits.addAll(ruleByteLoop(path, text));
                 hits.addAll(ruleNonCancellable(path, text));
                 hits.addAll(ruleFoldReturn(path, text));
+                hits.addAll(ruleBlockingWait(path, text));
                 // Everywhere, the engines and the test kits too: a kit that hides memory tests another machine than the real lane runs.
                 hits.addAll(ruleBufferHidesMemory(path, text));
+                hits.addAll(ruleInterruptedCaller(path, text));
+                hits.addAll(ruleInheritedDescriptor(path, text));
+                hits.addAll(ruleSigpipeSocket(path, text));
+                hits.addAll(ruleRingCancel(path, text));
                 if (!zCovered(path)) {
                     for (Finding hit : ruleStrict(path, text)) {
                         hits.add(hit);
@@ -841,6 +1129,13 @@ public class CoreDefaultsCheck {
                     }
                 }
             }
+        }
+        for (Path file : ownNativeSources(root)) {
+            hits.addAll(ruleInheritedDescriptorInC(root.relativize(file).toString().replace('\\', '/'), Files.readString(file)));
+        }
+        for (Path file : sigpipeNativeSources(root)) {
+            hits.addAll(ruleSigpipeSocket(root.relativize(file).toString().replace('\\', '/'), Files.readString(file)));
+            hits.addAll(ruleRingCancel(root.relativize(file).toString().replace('\\', '/'), Files.readString(file)));
         }
         if (scanned == 0) {
             System.err.println("CoreDefaultsCheck: rules U and Z found no production source under " + root + "; refusing to pass an empty scan");
@@ -955,6 +1250,183 @@ public class CoreDefaultsCheck {
                 failures++;
             }
         }
+        String[] byteLoops = {
+            "fun f(from: ReadBuffer, to: WriteBuffer, n: Int) {\n    for (i in 0 until n) to.writeByte(from[i])\n}\n",
+            "fun f(b: ReadBuffer) {\n    while (b.hasRemaining()) {\n        sum += b.readByte()\n    }\n}\n",
+            "fun f(b: ReadBuffer, n: Int) {\n    var i = 0\n    while (i < n && b[i].toInt() != LF) i++\n}\n",
+            "fun f(h: HeldBytes) {\n    repeat(h.available()) { copy.writeByte(h.peekByte(it)) }\n}\n"};
+        for (String one : byteLoops) {
+            if (ruleByteLoop("http1/src/commonMain/kotlin/A.kt", one).size() != 1) {
+                System.err.println("SELFTEST: B missed " + one);
+                failures++;
+            }
+        }
+        String[] notByteLoops = {
+            "fun f(b: WriteBuffer) {\n    for (i in 0 until 8) b.writeByte(0)\n}\n",
+            "fun f(b: WriteBuffer, n: Int) {\n    // per-byte: a varint is at most nine bytes and ends at the first clear high bit\n    while (true) {\n        val x = b.readByte()\n    }\n}\n",
+            "fun f(b: WriteBuffer, n: Int) {\n    while (true) { // per-byte: Huffman state machine\n        b.writeByte(1)\n    }\n}\n",
+            "fun f(xs: List<Long>) {\n    for (x in xs) total += x\n}\n",
+            "fun f(b: ReadBuffer) {\n    while (b.remaining() >= 8) sum += b.readLong()\n}\n",
+            "fun f(b: ReadBuffer) {\n    // for (i in 0 until n) b.readByte()\n    val x = \"while (a) b.readByte()\"\n}\n"};
+        for (String one : notByteLoops) {
+            if (!ruleByteLoop("http1/src/commonMain/kotlin/A.kt", one).isEmpty()) {
+                System.err.println("SELFTEST: B flagged " + one);
+                failures++;
+            }
+        }
+        String[] reflective = {
+            "val m = Class.forName(\"x.Y\").getMethod(\"z\")\n", "val f = Unsafe::class.java.getDeclaredField(\"theUnsafe\")\n",
+            "import sun.misc.Unsafe\n", "f.isAccessible = true\n", "import java.lang.reflect.Method\n", "val l = ServiceLoader.load(X::class.java)\n",
+            "AtomicIntegerFieldUpdater.newUpdater(A::class.java, \"word\")\n", "val h = MethodHandles.lookup()\n"};
+        for (String one : reflective) {
+            if (ruleReflection("io/src/commonJvmMain/kotlin/A.kt", one).size() != 1) {
+                System.err.println("SELFTEST: Reflect missed " + one);
+                failures++;
+            }
+        }
+        String[] notReflective = {
+            "val s = Foo::class.java.classLoader?.getResourceAsStream(\"x\")\n", "// Class.forName(\"x\")\n", "val t = Thread.currentThread()\n",
+            "val a = Files.readAttributes(p, BasicFileAttributes::class.java)\n", "val x = \"Class.forName\"\n", "val h = MethodHandles.dropArguments(a, 0)\n"};
+        for (String one : notReflective) {
+            if (!ruleReflection("io/src/commonJvmMain/kotlin/A.kt", one).isEmpty()) {
+                System.err.println("SELFTEST: Reflect flagged " + one);
+                failures++;
+            }
+        }
+        String channels = "import java.nio.channels.SocketChannel\n";
+        String[][] calls = {
+            {channels + "fun f() = channel.read(into)\n", "1"},
+            {channels + "fun f() = server.accept()\n", "1"},
+            {channels + "fun f() = interruptPutAside { channel.read(into) }\n", "0"},
+            {channels + "fun f() = interruptPutAside {\n    channel.write(gathered, 0, count)\n}\n", "0"},
+            {channels + "// channel.read(into) comes first\nfun f() = seat.read(into)\n", "0"},
+            {"import java.nio.channels.FileChannel\nfun f() = channel.read(into, at)\n", "0"},
+        };
+        for (String[] one : calls) {
+            if (ruleInterruptedCaller("tcp/src/commonJvmMain/kotlin/A.kt", one[0]).size() != Integer.parseInt(one[1])) {
+                System.err.println("SELFTEST: Z:interrupted-caller must answer " + one[1] + " for " + one[0]);
+                failures++;
+            }
+        }
+        // Rule Z, turned round: every opening call is refused by name, the flags make no difference, only the allow-list does.
+        String posix = "import platform.posix.socket\nimport platform.posix.fopen\nimport platform.posix.mkstemp\n";
+        NATIVE_PACKAGES.add("com.ditchoom.io.loop.uring.linux");
+        String wildPosix = "import platform.posix.*\n";
+        String wildLinux = "import platform.linux.*\n";
+        String cinterop = "import com.ditchoom.io.loop.uring.linux.*\nimport platform.posix.usleep\n";
+        String[][] opens = {
+            // 1: refused
+            {posix + "val fd = socket(AF_INET, SOCK_STREAM, 0)\n", "4"},
+            {posix + "val fd = socket(AF_INET, SOCK_STREAM or SOCK_CLOEXEC, 0)\n", "4"},
+            {posix + "val fd = closeOnExec(socket(AF_INET, SOCK_STREAM, 0))\n", "4"},
+            {posix + "val f = fopen(path, \"re\")\n", "4"},
+            {posix + "val fd = mkstemp(path)\n", "4"},
+            {"import platform.posix.pipe\nif (pipe(ends) != 0) return\ncloseOnExec(ends[0])\n", "2"},
+            {"import platform.posix.socket as sock\nval fd = sock(AF_INET, SOCK_STREAM, 0)\n", "2"},
+            {"import platform.posix.close\nval fd = platform.posix.socket(AF_INET, SOCK_STREAM, 0)\n", "1"},
+            {cinterop + "val fd = eventfd(0u, EFD_NONBLOCK)\n", "1"},
+            {cinterop + "fun f() = io_uring_prep_accept(sqe, fd, a, b, 0)\n", "1"},
+            {"import com.ditchoom.io.loop.uring.linux.io_uring_prep_accept\nfun f() = io_uring_prep_accept(sqe, fd, a, b, 0)\n", "2"},
+            {wildLinux + "val e = epoll_create1(0)\n", "1"},
+            {wildLinux + "val e = inotify_init()\n", "1"},
+            {wildLinux + "val e = timerfd_create(CLOCK_MONOTONIC, 0)\n", "1"},
+            {wildPosix + "val e = dup2(a, b)\n", "1"},
+            {wildPosix + "val e = dup(a)\n", "1"},
+            {wildPosix + "val e = socketpair(AF_UNIX, SOCK_STREAM, 0, ends)\n", "1"},
+            {wildPosix + "val e = fcntl(fd, F_DUPFD, 0)\n", "1"},
+            {wildPosix + "val e = creat(path, 0x180u)\n", "1"},
+            {wildPosix + "val e = freopen(path, \"r\", f)\n", "1"},
+            {wildPosix + "val fd = open(path, O_RDONLY or O_CLOEXEC)\n", "1"},
+            {"import com.ditchoom.io.loop.uring.linux.io_uring_prep_multishot_accept\nfun f() = io_uring_prep_multishot_accept(sqe, fd, a, b, 0)\n", "2"},
+            {"import com.ditchoom.io.loop.uring.linux.io_uring_prep_socket\nfun f() = io_uring_prep_socket(sqe, AF_INET, SOCK_STREAM, 0, 0u)\n", "2"},
+            {"import com.ditchoom.io.loop.uring.linux.io_uring_prep_openat\nfun f() = io_uring_prep_openat(sqe, AT_FDCWD, p, O_RDONLY, 0u)\n", "2"},
+            {"import platform.darwin.*\nval q = kqueue()\n", "1"},
+            {"import platform.posix.socket\nval open = ::socket\nval fd = open(AF_INET, SOCK_STREAM, 0)\n", "2"},
+            {"import platform.linux.accept4\nval fd = accept4(l, null, null, 0)\n", "2"},
+            {"import platform.posix.accept\nval fd = accept(l, null, null)\n", "2"},
+            {posix + "val fd = socket(\n  AF_INET,\n  SOCK_STREAM\n    or SOCK_NONBLOCK\n    or SOCK_CLOEXEC,\n  0)\n", "4"},
+            // 0: not an opening call
+            {posix + "// socket(AF_INET, SOCK_STREAM, 0) comes first\nval a = open(event, io)\nval b = net.socket(1)\n", "3"},
+            {"fun open(a: Int) = open(a, 1)\n", "0"},
+            {"import platform.posix.*\nclass A { fun open(door: Door) = 1\n fun go() = open(door) }\n", "0"},
+            {posix + "val s = \"socket(AF_INET) failed\"\n", "3"},
+            {posix + "/** calls socket(AF_INET, x, 0) */\nval s = 1\n", "3"},
+            {wildPosix + "val a = reopen(1)\nval b = mysocket(2)\nval c = socketFd(3)\nval d = file.open(4)\n", "0"},
+            {wildPosix + "val a = fcntl(fd, F_DUPFD_CLOEXEC, 3)\n", "0"},
+            {"import kotlinx.coroutines.*\nval a = open(door)\n", "0"},
+            {"open class A\n", "0"},
+        };
+        for (String[] one : opens) {
+            if (ruleInheritedDescriptor("tcp/src/linuxMain/kotlin/A.kt", one[0]).size() != Integer.parseInt(one[1])) {
+                System.err.println("SELFTEST: Z:inherited-descriptor must answer " + one[1] + " for " + one[0] + " (got " + ruleInheritedDescriptor("tcp/src/linuxMain/kotlin/A.kt", one[0]).size() + ")");
+                failures++;
+            }
+        }
+        String[][] opensInC = {
+            {"int fd = socket(family, SOCK_DGRAM, 0);\nreturn fd;\n", "1"},
+            {"int fd = socket(family, SOCK_DGRAM | SOCK_CLOEXEC, 0);\n", "1"},
+            {"int fd = socket(family, SOCK_DGRAM, 0);\nif (fd >= 0) fcntl(fd, F_SETFD, FD_CLOEXEC);\n", "1"},
+            {"int b = dup(fd);\nreturn b;\n", "1"},
+            {"int b = epoll_create(1);\nreturn b;\n", "1"},
+            {"int b = mkstemp(tmpl);\nreturn b;\n", "1"},
+            {"int b = openat(AT_FDCWD, p, O_RDONLY);\nreturn b;\n", "1"},
+            {"int r = socketpair(AF_UNIX, SOCK_STREAM, 0, sv);\nreturn r;\n", "1"},
+            {"int r = inotify_init();\nreturn r;\n", "1"},
+            {"#define ACC(l) accept(l, 0, 0)\nint f(int l) { return ACC(l); }\n", "1"},
+            {"static int f(int l) { return accept4(l, 0, 0, SOCK_CLOEXEC); }\n", "1"},
+            {"int (*make)(int, int, int) = &socket;\n", "1"},
+            {"int r = fcntl(fd, F_DUPFD, 0);\n", "1"},
+            {"headers = sys/socket.h\n# a comment mentions socket(2)\n---\nstatic inline int f(int l) { return accept4(l, 0, 0, SOCK_CLOEXEC); }\n", "1"},
+            // 0
+            {"int socket(int, int, int);\n", "0"},
+            {"extern int accept4(int fd, struct sockaddr *a, socklen_t *l, int flags);\n", "0"},
+            {"int r = ops->open(x);\nint s = ops.open(x);\n", "0"},
+            {"/* we open (and close) it */\nint x;\n", "0"},
+            {"int b = qn_socket(f);\nint c = reopen(1);\n", "0"},
+            {"// socket(AF_INET, SOCK_DGRAM, 0) is called by the caller\nint x;\n", "0"},
+            {"#include <sys/socket.h>\n#ifdef __linux__\n#endif\n", "0"},
+            {"const char *m = \"socket(2) failed\";\n", "0"},
+        };
+        for (String[] one : opensInC) {
+            String file = one[0].startsWith("headers") ? "network-monitor/src/nativeInterop/cinterop/a.def" : "udp-natives/src/qnet/a.c";
+            if (ruleInheritedDescriptorInC(file, one[0]).size() != Integer.parseInt(one[1])) {
+                System.err.println("SELFTEST: Z:inherited-descriptor in C must answer " + one[1] + " for " + one[0]);
+                failures++;
+            }
+        }
+        String applePosix = "import platform.posix.socket\n";
+        String[][] sockets = {
+            {"udp/src/appleNativeImpl/kotlin/A.kt", applePosix + "val fd = socket(AF_INET, SOCK_DGRAM, 0)\n", "1"},
+            {"udp/src/appleNativeImpl/kotlin/A.kt", applePosix + "val fd = noSigpipe(socket(AF_INET, SOCK_DGRAM, 0))\n", "0"},
+            {"udp/src/linuxMain/kotlin/A.kt", applePosix + "val fd = socket(AF_INET, SOCK_DGRAM, 0)\n", "0"},
+            {"udp/src/linuxMain/kotlin/A.kt", "import platform.posix.sendmsg\nval n = sendmsg(fd, m, MSG_DONTWAIT)\n", "1"},
+            {"udp/src/linuxMain/kotlin/A.kt", "import platform.posix.sendmsg\nval n = sendmsg(fd, m, MSG_DONTWAIT or MSG_NOSIGNAL)\n", "0"},
+            {"udp-natives/src/qnet/a.c", "int fd = socket(family, SOCK_DGRAM, 0);\n", "1"},
+            {"udp-natives/src/qnet/a.c", "int fd = qn_socket(family, SOCK_DGRAM);\n", "0"},
+            {"udp-natives/src/qnet/a.c", "static int qn_socket(int f, int t) {\n    int fd = socket(f, t, 0);\n    setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);\n", "0"},
+            {"udp-natives/src/qnet/a.c", "sent = sendmsg(fd, &h, MSG_DONTWAIT);\n", "1"},
+            {"udp-natives/src/qnet/a.c", "sent = sendmsg(fd, &h, MSG_DONTWAIT | QN_NOSIGNAL);\n", "0"},
+        };
+        for (String[] one : sockets) {
+            if (ruleSigpipeSocket(one[0], one[1]).size() != Integer.parseInt(one[2])) {
+                System.err.println("SELFTEST: Z:sigpipe-socket must answer " + one[2] + " for " + one[0] + ": " + one[1]);
+                failures++;
+            }
+        }
+        String[][] ringCancels = {
+            {"udp/src/linuxMain/kotlin/A.kt", "io_uring_prep_cancel64(sqe, parked.toULong(), 0)\n", "1"},
+            {"udp/src/linuxMain/kotlin/A.kt", "import com.ditchoom.io.loop.uring.linux.io_uring_prep_cancel_fd as cancel\n", "1"},
+            {"io-loop/src/linuxMain/kotlin/com/ditchoom/io/loop/uring/RingLoop.kt", "io_uring_prep_cancel(sqe, null, 0)\n", "1"},
+            {"io-loop/src/linuxMain/kotlin/com/ditchoom/io/loop/uring/RingCancels.kt", "io_uring_prep_cancel64(sqe, target.toULong(), 0)\n", "0"},
+            {"udp/src/linuxMain/kotlin/A.kt", "// not io_uring_prep_cancel_fd: it names a descriptor\nIoUringManager.cancelOperation { parked.value }\n", "0"},
+            {"tcp/src/linuxTest/kotlin/A.kt", "io_uring_prep_cancel64(sqe, 1uL, 0)\n", "0"},
+        };
+        for (String[] one : ringCancels) {
+            if (ruleRingCancel(one[0], one[1]).size() != Integer.parseInt(one[2])) {
+                System.err.println("SELFTEST: Z:ring-cancel must answer " + one[2] + " for " + one[0] + ": " + one[1]);
+                failures++;
+            }
+        }
         String prod = "tcp/src/commonMain/kotlin/A.kt";
         if (ruleOneImplementation("quic/src/commonMain/kotlin/A.kt", "import java.nio.channels.DatagramChannel\n").isEmpty()) {
             System.err.println("SELFTEST: U missed a DatagramChannel outside the engines");
@@ -984,6 +1456,14 @@ public class CoreDefaultsCheck {
             || ruleOneImplementation("tcp/src/jsMain/kotlin/A.kt", "val t = nodeModule(\"tls\")\n").stream().anyMatch(f -> f.rule().equals("R"))
             || ruleOneImplementation("tcp/src/jsMain/kotlin/A.kt", "return require(name)\n").stream().anyMatch(f -> f.rule().equals("R"))) {
             System.err.println("SELFTEST: R missed a literal require('tls') in js source, or flagged nodeModule or a non-literal require(name)");
+            failures++;
+        }
+        if (ruleBlockingWait(prod, "fun close() {\n    if (runBlocking { answer.await() } == Released) { kotlinx.coroutines.runBlocking(ctx) { ended.await() } }\n}\n").size() != 2) {
+            System.err.println("SELFTEST: rule BW misses a blocking wait");
+            failures++;
+        }
+        if (!ruleBlockingWait(prod, "// runBlocking { }\nval s = \"runBlocking { }\"\nfun f() = x.runBlockingWork { }\n").isEmpty()) {
+            System.err.println("SELFTEST: rule BW hits a comment, a string or another name");
             failures++;
         }
         if (ruleNonCancellable(prod, "suspend fun g() {\n    withContext(NonCancellable) { done.await() }\n}\n").size() != 1) {
@@ -1380,10 +1860,6 @@ public class CoreDefaultsCheck {
         SEAMS.put("SetupLaneProof", "ready");
         SEAMS.put("LoopWork", "sched");
         SEAMS.put("ConnWork", "conn");
-        // The hand-off a stream half's read and write work share, which a model checker drives with a work that does nothing.
-        SEAMS.put("HandedWork", "edge");
-        // What a stream half keeps of that work, shared by its send and receive halves and by the model checker that drives it.
-        SEAMS.put("OpHolder", "edge");
         SEAMS.put("Waiter", "stream");
         SEAMS.put("BatchWaiter", "conn");
         SEAMS.put("ConnSink", "conn");
@@ -1413,6 +1889,19 @@ public class CoreDefaultsCheck {
         SEAMS.put("IdleCells", "edge");
         // A factory that counts what its buffers are for, which only a test's counting factory is: the connection takes its send chunks from it.
         SEAMS.put("PurposeFactory", "edge");
+        // What a stream's one user inside its connection is told, and where it takes the bytes: a live stream, or what the end kept.
+        SEAMS.put("StreamSink", "stream");
+        SEAMS.put("StreamBytes", "stream");
+        // The connection's coroutine steps as its turn runs them: the edge's lane, which the stream layer does not know.
+        SEAMS.put("RunsInside", "stream");
+        // What that lane takes from its connection, which a test drives in a forced order and under a model checker.
+        SEAMS.put("LaneHost", "edge");
+        // What a stream's link takes from its connection, which a model checker drives.
+        SEAMS.put("LinkHost", "edge");
+        // The loop's next pass, which the edge's lane asks for and a test gives.
+        SEAMS.put("NextPass", "sched");
+        // A protocol's frame reader over a stream's bytes: each protocol has its own.
+        SEAMS.put("FrameReader", "edge");
         SEAMS.put("Steer", "sched");
         // What a stream's seat tells of its handler: the connection's trail in production, a list in the steer's tests.
         SEAMS.put("SeatReport", "sched");
@@ -1462,7 +1951,7 @@ public class CoreDefaultsCheck {
         QUICHE_OWNERS.put("connIsEstablished|connIsHandshakeConfirmed|connSetHandshakePtoCeiling|connHandshakePtoCeilingHeld|connApplicationProto|configSetInitialRtt",
             List.of("conn/Handshake"));
         QUICHE_OWNERS.put("connClose|connIsClosed|connIsDraining|connIsTimedOut|connPeerError|connLocalError", List.of("life/ConnLife"));
-        QUICHE_OWNERS.put("connStreamDataUnacknowledged", List.of("life/Linger", "life/ConnLife"));
+        QUICHE_OWNERS.put("connStreamDataUnacknowledged", List.of("life/Linger", "life/ConnLife", "stream/StreamIo"));
         QUICHE_OWNERS.put("connFree|recvInfoFree|sendInfoFree", List.of("conn/Release"));
         QUICHE_OWNERS.put("connReadable|connWritable|streamIterFree|streamIterNext|streamIterNextId|connPeerStreamsLeftBidi|connPeerStreamsLeftUni",
             List.of("stream/StreamTable"));
@@ -2273,6 +2762,100 @@ public class CoreDefaultsCheck {
             }
         }
         if (failures == 0) System.out.println("  rule package: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
+    }
+
+    /** Every Kotlin source of a module, production and test, wherever a build file puts it. */
+    static List<Source> kotlinSources(Path root) throws IOException {
+        List<Source> out = new ArrayList<>();
+        List<Path> tops = new ArrayList<>(List.of(root.resolve("src")));
+        try (Stream<Path> modules = Files.list(root)) {
+            for (Path module : modules.filter(Files::isDirectory).sorted().toList()) {
+                if (!NOT_MODULES.contains(module.getFileName().toString())) tops.add(module.resolve("src"));
+            }
+        }
+        for (Path top : tops) {
+            if (!Files.isDirectory(top)) continue;
+            try (Stream<Path> walk = Files.walk(top)) {
+                for (Path p : walk.filter(f -> f.toString().endsWith(".kt") && Files.isRegularFile(f)).sorted().toList()) {
+                    out.add(new Source(root.relativize(p).toString().replace('\\', '/'), Files.readString(p)));
+                }
+            }
+        }
+        return out;
+    }
+
+    static final Pattern TOP_LEVEL_CLASS = Pattern.compile(
+        "^(?:@[\\w.:]+(?:\\([^()\\n]*\\))?\\s+|[a-z]+\\s+)*(?:class|interface|object)\\s+(\\w+)", Pattern.MULTILINE);
+    static final Pattern NATIVE_SET = Pattern.compile("^(?:apple|ios|macos|tvos|watchos|posix|linux|mingw|native|qnetNative)");
+    static final Pattern JS_SET = Pattern.compile("^(?:js|wasm|web|browser)");
+    static final Pattern JVM_SET = Pattern.compile("^(?:jvm|android|commonJvm)");
+
+    /** Whether some target compiles both sets. A set whose name does not say its targets may be in any. */
+    static boolean mayMeet(String a, String b) {
+        List<Pattern> families = List.of(NATIVE_SET, JS_SET, JVM_SET);
+        for (Pattern family : families) {
+            if (family.matcher(a).find()) return families.stream().allMatch(f -> f == family || !f.matcher(b).find());
+        }
+        return true;
+    }
+
+    /**
+     * twin: a test source declares no top-level class with the full name of a production one, a private one included. The two are
+     * compiled apart, so no compiler sees it; on the JVM both make one class file, and the code that meets the other's fails
+     * at run time only (`NoSuchFieldError`).
+     */
+    static List<Finding> ruleTwin(List<Source> sources) {
+        Map<String, List<String>> production = new HashMap<>();
+        for (Source source : sources) {
+            if (!isProductionSet(setOf(source.path()))) continue;
+            for (String name : topLevelClasses(source)) production.computeIfAbsent(name, n -> new ArrayList<>()).add(source.path());
+        }
+        List<Finding> out = new ArrayList<>();
+        for (Source source : sources) {
+            String set = setOf(source.path());
+            if (kindOfSet(set) != Kind.TEST) continue;
+            for (String name : topLevelClasses(source)) {
+                for (String twin : production.getOrDefault(name, List.of())) {
+                    if (mayMeet(set, setOf(twin))) out.add(new Finding(source.path(), 0, "twin", name + " is also a class of " + twin + ": rename one"));
+                }
+            }
+        }
+        return out;
+    }
+
+    static Set<String> topLevelClasses(Source source) {
+        String code = strip(source.text());
+        Matcher named = PACKAGE.matcher(code);
+        String pkg = named.find() ? named.group(1) + "." : "";
+        Set<String> out = new java.util.TreeSet<>();
+        Matcher m = TOP_LEVEL_CLASS.matcher(code);
+        while (m.find()) out.add(pkg + m.group(1));
+        return out;
+    }
+
+    static int selfTestTwin() {
+        int failures = 0;
+        String test = "package com.ditchoom.x\ninternal class Arrivals\n";
+        List<Source> planted = List.of(
+            new Source("quic-quiche/src/quicheMain/kotlin/A.kt", "package com.ditchoom.x\n/** Whether */\nprivate enum class Arrivals { Dry, Maybe }\n"),
+            new Source("quic-quiche/src/coreTest/kotlin/B.kt", test));
+        if (ruleTwin(planted).size() != 1) {
+            System.err.println("SELFTEST: rule twin missed a test class with a production class's full name: " + ruleTwin(planted));
+            failures++;
+        }
+        List<Source> clean = List.of(
+            new Source("quic-quiche/src/coreTest/kotlin/B.kt", test),
+            new Source("quic-quiche/src/jvmTest/kotlin/B.kt", test),
+            new Source("quic-quiche/src/quicheMain/kotlin/A.kt", "package com.ditchoom.y\nclass Arrivals\n"),
+            new Source("quic-quiche/src/quicheMain/kotlin/C.kt", "package com.ditchoom.x\nclass Outer {\n    class Arrivals\n}\n// class Arrivals\n"),
+            new Source("udp/src/jvmTest/kotlin/D.kt", "package com.ditchoom.z\nclass Apart\n"),
+            new Source("udp/src/appleMain/kotlin/D.kt", "package com.ditchoom.z\nclass Apart\n"));
+        if (!ruleTwin(clean).isEmpty()) {
+            System.err.println("SELFTEST: rule twin flagged " + ruleTwin(clean));
+            failures++;
+        }
+        if (failures == 0) System.out.println("  rule twin: planted 1/1, clean " + clean.size() + "/" + clean.size());
         return failures;
     }
 
@@ -3992,6 +4575,97 @@ public class CoreDefaultsCheck {
         return failures;
     }
 
+    // ── Z:ring-cancel ──
+    /**
+     * The kernel may answer an io_uring cancel that its operation was running just then; the operation can wait on after that, and only
+     * the one who asked could ask again. So every cancel goes through the ring's loop, which holds it until it is answered: a caller asks with
+     * `IoUringManager.cancelOperation`, and only `RingCancels.kt` prepares the entry and `RingKernel.kt` makes the call that needs none.
+     */
+    static final Pattern RING_CANCEL = Pattern.compile("(?<!\\w)(io_uring_prep_cancel\\w*|io_uring_prep_poll_remove|io_uring_register_sync_cancel|IORING_OP_ASYNC_CANCEL|IORING_OP_POLL_REMOVE)(?!\\w)");
+    static final Set<String> RING_CANCEL_HOMES = Set.of(
+        "io-loop/src/linuxMain/kotlin/com/ditchoom/io/loop/uring/RingCancels.kt",
+        "io-loop/src/linuxMain/kotlin/com/ditchoom/io/loop/uring/RingKernel.kt");
+
+    static List<Finding> ruleRingCancel(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (RING_CANCEL_HOMES.contains(path) || path.contains("/test/") || path.contains("Test/") || path.startsWith("benchmarks/")) return out;
+        String[] code = strip(source).split("\n", -1);
+        String[] raw = source.split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            if (RING_CANCEL.matcher(code[i]).find()) out.add(new Finding(path, i + 1, "Z:ring-cancel", raw[i].strip()));
+        }
+        return out;
+    }
+
+    // ── Z:sigpipe-socket ──
+    /**
+     * A send on a socket the system took back (iOS does it to an app it suspended) or whose peer is gone raises SIGPIPE, which ends the whole
+     * process. Darwin has no `MSG_NOSIGNAL`, so every socket made there asks for EPIPE at creation: in Kotlin/Native the call stands in
+     * `noSigpipe( )`, in our C it is a helper that sets SO_NOSIGPIPE (`qn_socket`, `nw_socket`), and the bare `socket(` or `accept(` is
+     * refused. Linux has the flag on the send, so a Kotlin/Native or C send that names none is refused there.
+     */
+    static final Pattern SOCKET_MAKERS = Pattern.compile("(?<![\\w.])(socket|accept|accept4)\\s*\\(");
+    static final Pattern SENDS = Pattern.compile("(?<![\\w.])(send|sendto|sendmsg|sendmmsg)\\s*\\(");
+
+    /** Whether [name] is a call the file imports from the platform, so a function of ours of the same name is none. */
+    static boolean importsFromPlatform(String source, String name) {
+        if (Pattern.compile("^import platform\\.(posix|linux|darwin)\\.\\*", Pattern.MULTILINE).matcher(source).find()) return true;
+        return Pattern.compile("^import (platform\\.\\w+|com\\.ditchoom\\.[\\w.]*linux)\\." + name + "\\s*$", Pattern.MULTILINE).matcher(source).find();
+    }
+
+    static List<Finding> ruleSigpipeSocket(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        boolean kotlin = path.endsWith(".kt");
+        if (kotlin && !source.contains("import platform.")) return out;
+        if (path.contains("/test/") || path.contains("Test/") || path.startsWith("benchmarks/") || path.startsWith("testkit/") || path.startsWith("testsuite/")) return out;
+        String[] code = strip(source).split("\n", -1);
+        String[] raw = source.split("\n", -1);
+        boolean appleKotlin = path.contains("apple");
+        boolean linuxKotlin = path.contains("linux");
+        for (int i = 0; i < code.length; i++) {
+            if (raw[i].startsWith("#")) continue;
+            Matcher make = SOCKET_MAKERS.matcher(code[i]);
+            while (make.find()) {
+                String before = code[i].substring(0, make.start());
+                if (before.stripTrailing().endsWith("fun") || before.stripTrailing().endsWith("int") && code[i].contains(") {") && !code[i].contains("=")) continue;
+                if (kotlin) {
+                    if (!appleKotlin || !importsFromPlatform(source, make.group(1)) || before.endsWith("noSigpipe(")) continue;
+                } else {
+                    // The helper's own call stands next to the option it sets.
+                    boolean told = false;
+                    for (int j = i; j < Math.min(i + 6, code.length); j++) told |= code[j].contains("SO_NOSIGPIPE");
+                    if (told || path.contains("linux") || path.contains("LinuxSockets")) continue;
+                }
+                out.add(new Finding(path, i + 1, "Z:sigpipe-socket", raw[i].strip()));
+            }
+            Matcher send = SENDS.matcher(code[i]);
+            while (send.find()) {
+                String before = code[i].substring(0, send.start());
+                if (before.stripTrailing().endsWith("fun") || before.endsWith("::") || before.stripTrailing().endsWith("int")) continue;
+                boolean named = false;
+                for (int j = i; j < Math.min(i + 4, code.length); j++) named |= code[j].contains("NOSIGNAL") || code[j].contains("SEND_FLAGS");
+                if (named) continue;
+                if (kotlin ? (!linuxKotlin || !importsFromPlatform(source, send.group(1))) : (path.contains("NwUdp") || path.contains("NWHelpers") || path.contains("test/"))) continue;
+                out.add(new Finding(path, i + 1, "Z:sigpipe-socket", raw[i].strip()));
+            }
+        }
+        return out;
+    }
+
+    /** The C the published modules are built from: cinterop definitions and the natives' sources, without their tests and without what others wrote. */
+    static List<Path> sigpipeNativeSources(Path root) throws IOException {
+        List<Path> out = new ArrayList<>();
+        for (String module : publishedModules(root)) {
+            Path src = module.isEmpty() ? root.resolve("src") : root.resolve(module).resolve("src");
+            if (!Files.isDirectory(src)) continue;
+            try (Stream<Path> walk = Files.walk(src)) {
+                walk.filter(p -> p.toString().matches(".*\\.(c|h|def)$") && !p.toString().contains("/test/") && !p.toString().contains("liburing"))
+                    .sorted().forEach(out::add);
+            }
+        }
+        return out;
+    }
+
     static void selfTest() {
         int failures = 0;
         Map<String, int[]> perRule = new TreeMap<>();
@@ -4120,6 +4794,7 @@ public class CoreDefaultsCheck {
         failures += selfTestLoopSize();
         failures += selfTestIdleEquality();
         failures += selfTestPackage();
+        failures += selfTestTwin();
         failures += selfTestFacts();
         failures += selfTestFailures();
         failures += selfTestSpeed();
@@ -4171,7 +4846,7 @@ public class CoreDefaultsCheck {
      */
     static boolean isTimeProvider(String path) {
         String name = path.substring(path.lastIndexOf('/') + 1);
-        return name.equals("SystemClocks.kt") || name.startsWith("MonotonicNanos") || name.startsWith("ChannelLoopSeam")
+        return name.matches("SystemClocks(\\.\\w+)?\\.kt") || name.startsWith("MonotonicNanos") || name.startsWith("ChannelLoopSeam")
             || name.equals("AppleDeadlineTimer.kt") || name.equals("MonotonicClock.kt") || name.equals("JsseClock.kt");
     }
 
@@ -4457,7 +5132,28 @@ public class CoreDefaultsCheck {
             + "|\\bperformance\\s*\\.\\s*now\\s*\\(");
 
     /** A direct read of a thread's allocation counter: a test reads it through `AllocationWindows` (test-shared/allocation-gate), which holds the smallest of 8 windows. */
-    static final Pattern DIRECT_ALLOCATION_READ = Pattern.compile("\\bgetThreadAllocatedBytes\\s*\\(|\\bthreadAllocatedBytes\\s*\\(");
+    static final Pattern DIRECT_ALLOCATION_READ = Pattern.compile(
+        "\\bgetThreadAllocatedBytes\\s*\\(|\\bthreadAllocatedBytes\\s*\\(|\\b(?:current|total)ThreadAllocatedBytes\\b|\\bgetCurrentThreadAllocatedBytes\\b");
+
+    /**
+     * A TOTAL of the bytes a thread allocated (one window, no round): a test asserts a total only where that is what it means (a first-use
+     * cost, bytes a thing keeps), or prints one. A gate on a cost per operation takes the smallest of several rounds (`smallestOf`,
+     * `roundsOn`, `phasesOn`, ...). Each file below may read a total, and why; any other file that does is a finding.
+     */
+    static final Pattern ALLOCATION_TOTAL = Pattern.compile("\\btotalOfOneRun(?:On)?\\b|\\btotalMarkOn\\b|\\bTotalMark\\b");
+
+    /** Files that read the thread's own counter, and why (they test the instrument itself, not a cost per operation). */
+    static final Map<String, String> ALLOCATION_READERS = Map.of(
+        "SettledRoundsTests", "proves that settledRounds drops a round that ran while code compiled: it reads one cold round on purpose");
+
+    static final Map<String, String> ALLOCATION_TOTALS = Map.of(
+        "CallerCopyAllocationTests", "the bytes one hold's caller allocated from release to leaving: a hold cannot be repeated inside itself, and the test takes the smallest of its holds",
+        "DatagramReceiveShapeCounts", "prints what each receive shape costs and asserts no byte count; its flood runs for a time, not a count",
+        "StreamTransportAllocationTests", "a run's total over 20,000 echoes or 4,096 chunks, measured from inside the machine; every one of three runs is held to the limit, not the leanest",
+        "HandlerShapeAllocationTests", "prints a table of what each handler shape costs and asserts no byte count",
+        "LoopAllocationTests", "the first pacing hold of a connection happens once: the window is the first-use cost the test is about",
+        "PublicPathAllocationTests", "a recorded run of echoes printed beside its allocation breakdown; no gate reads it",
+        "ServerTlsPerfTest", "an opt-in lane that prints whole-process numbers for docs/perf-log.md and gates nothing");
 
     /** Measurement, benchmark and device-probe classes by name: they publish numbers or walk a device, and gate nothing. */
     static final Pattern MEASURING_CLASS = Pattern.compile(".*(?:Bench|Measure|Comparison|Probe).*");
@@ -4587,9 +5283,18 @@ public class CoreDefaultsCheck {
         // A gate that reads a thread's allocation counter itself holds one window: a JIT compile request's one-time charge fails it.
         {
             for (int i = 0; i < code.length; i++) {
-                if (!code[i].stripLeading().startsWith("import ") && DIRECT_ALLOCATION_READ.matcher(code[i]).find()) {
+                if (!code[i].stripLeading().startsWith("import ") && DIRECT_ALLOCATION_READ.matcher(code[i]).find()
+                    && !ALLOCATION_READERS.containsKey(cls.substring(cls.lastIndexOf('.') + 1))) {
                     out.add(new Finding(path, i + 1, "X", "allocation read outside AllocationWindows: " + raw[i].strip()));
                     break; // one entry a file: the file moves to the helper as a whole
+                }
+            }
+        }
+        if (!ALLOCATION_TOTALS.containsKey(cls.substring(cls.lastIndexOf('.') + 1))) {
+            for (int i = 0; i < code.length; i++) {
+                if (!code[i].stripLeading().startsWith("import ") && ALLOCATION_TOTAL.matcher(code[i]).find()) {
+                    out.add(new Finding(path, i + 1, "X", "allocation total outside the listed files (a gate takes the smallest of several rounds): " + raw[i].strip()));
+                    break;
                 }
             }
         }
@@ -4712,6 +5417,8 @@ public class CoreDefaultsCheck {
         planted.put("Thread.sleep(100)\nassertEquals(3, count)", "tcp/src/commonJvmTest/kotlin/D.kt");
         planted.put("runBlocking {\n    delay(100)\n    assertEquals(3, count)\n}", test);
         planted.put("val before = threads.getThreadAllocatedBytes(id)", "io/src/jvmTest/kotlin/com/ditchoom/io/FooAllocationTest.kt");
+        planted.put("val before = threads.currentThreadAllocatedBytes", "io/src/jvmTest/kotlin/com/ditchoom/io/FooAllocationTest.kt");
+        planted.put("val spent = AllocationWindows.totalOfOneRun { work() }", "io/src/jvmTest/kotlin/com/ditchoom/io/FooAllocationTest.kt");
         planted.put("assertTrue(mark.elapsedNow() < 1.seconds)", "testsuite/src/commonMain/kotlin/com/ditchoom/E.kt");
         for (var entry : planted.entrySet()) {
             if (ruleSpeed(entry.getValue(), entry.getKey() + "\n", none).isEmpty()) {
@@ -4721,7 +5428,8 @@ public class CoreDefaultsCheck {
         }
         Map<String, String> clean = new LinkedHashMap<>();
         // A hang guard stops a stuck test; nothing reads how long anything took.
-        clean.put("val before = AllocationWindows.allocatedBytes()", "io/src/jvmTest/kotlin/com/ditchoom/io/FooAllocationTest.kt");
+        clean.put("val smallest = AllocationWindows.smallestOf { work() }", "io/src/jvmTest/kotlin/com/ditchoom/io/FooAllocationTest.kt");
+        clean.put("val spent = AllocationWindows.totalOfOneRun { work() }", "tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ServerTlsPerfTest.kt");
         clean.put("val before = threads.getThreadAllocatedBytes(id)", "io/src/jvmTest/kotlin/com/ditchoom/io/FooBenchmark.kt");
         clean.put("class Steps : Clock {\n}\nassertEquals(5.seconds, mark.elapsedNow())", test);
         clean.put("withTimeout(10.seconds) { done.await() }\nassertEquals(3, count)", test);

@@ -7,6 +7,8 @@
   * `task <project path> <task name>` (scripts/gate-graph.init.gradle, run with `help`), the Mac and the Linux listing alike;
   * `:module:task SKIPPED` lines from `./gradlew <task> -m` (what the Linux job prints; a Mac does not declare Linux targets).
 --tasks names the test task names this run answers for (one job per host kind answers for its own).
+--every-name (with a `task` listing) also fails on a test task NAME the listing declares that this run does not answer for (--tasks) and that no `*:name`
+line of --elsewhere accounts for: a new kind of test task would otherwise be checked by nobody (`test` and `testC1` were, until 2026-12-23).
 --elsewhere has one `:module:task  # reason` per line; a reason is required, and one that says RED names its `owner:`. `*:task` covers every module for that task.
 
 A task counts as RUN when a workflow names it: qualified (`:tcp:jvmTest`, root `:jvmTest`) or bare (`jvmTest` = every module that
@@ -39,6 +41,20 @@ def declared(paths, names, alias=None):
     return out
 
 
+NOT_TESTS = {"ktlintCheck", "checkKotlinAbi"}  # the listing also names these two (scripts/gate-graph.init.gradle); they are not test tasks
+
+
+def listed_names(paths):
+    """The task names of the `task <project> <name>` lines of the listings, less the two that are not test tasks."""
+    out = set()
+    for path in paths:
+        for line in open(path, errors="replace"):
+            m = re.match(r"^task (\S+) (\S+)\s*$", line)
+            if m and m.group(2) not in NOT_TESTS:
+                out.add(m.group(2))
+    return out
+
+
 def split(task):
     mod, _, name = task.rpartition(":")
     return mod, name
@@ -55,6 +71,11 @@ IMPLIES = {
     ":quic-quiche:jvmTest": (":quic-quiche:coreAllocationTest", ":quic-quiche:jvmAllocationC1Test", ":quic-quiche:timingSensitiveTest",
                              ":quic-quiche:jvmSimTest", ":quic-quiche:jvmDiagTest"),
 }
+
+
+# Plain words that a command line holds for other reasons (`cargo test`, `go test`, "test" in a path): only the qualified form
+# (`:module:test`, root `:test`) counts as a run of these. `-x :module:test` is qualified too.
+QUALIFIED_ONLY = {"test"}
 
 
 def logical_lines(path):
@@ -99,6 +120,8 @@ def run_set(workflow_dir, names, known):
                 if name in ALIASES and (ALIASES[name] is not None or re.search(r"gradle|gw\b", line)):
                     targets |= set(names) if ALIASES[name] is None else {n for n in ALIASES[name] if n in names}
                 for n in targets:
+                    if prefix is None and n in QUALIFIED_ONLY:
+                        continue
                     if prefix is None:
                         t = {k for k in known if split(k)[1] == n}
                     elif prefix == ":":
@@ -142,6 +165,7 @@ def main():
     ap.add_argument("--workflows", required=True)
     ap.add_argument("--elsewhere", required=True)
     ap.add_argument("--report", action="store_true")
+    ap.add_argument("--every-name", action="store_true", help="also fail on a declared test task name nobody answers for (see above)")
     ap.add_argument("--alias", action="append", default=[],
                     help="LISTED=NAME: a listing line for task LISTED declares task NAME (a host that cannot declare NAME lists "
                          "what links it: linkDebugTestLinuxArm64=linuxArm64Test on an x64 host)")
@@ -154,6 +178,10 @@ def main():
     problems = []
     if not kn:
         problems.append("the listing declares none of %s: it was not produced on a host of that kind" % a.tasks)
+    if a.every_name:
+        accounted = names | {t[2:] for t in wild}
+        for n in sorted(listed_names(a.listing) - accounted):
+            problems.append("the build declares test tasks named %s, which no check answers for: add the name to --tasks, or `*:%s  # why` to the elsewhere list" % (n, n))
     unrun = sorted(t for t in kn if t not in ran and t not in els)
     if a.report:
         for t in unrun:

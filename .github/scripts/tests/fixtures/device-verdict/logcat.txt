@@ -1,0 +1,46 @@
+12-23 03:28:10.335   630   661 I ActivityManager: Start proc 5391:com.ditchoom.tcp.test/u0a171 for added application com.ditchoom.tcp.test
+12-23 03:28:11.150  5391  5403 I TestRunner: run started: 799 tests
+12-23 03:29:05.994  5391  5403 I TestRunner: run finished: 798 tests, 15 failed, 1 ignored
+12-23 03:29:21.504   630  1781 I ActivityManager: Force stopping com.ditchoom.testsuite.test appid=-1 user=-1: set debug app
+12-23 03:29:22.895   630  1781 I ActivityManager: Force stopping com.ditchoom.testsuite.test appid=10174 user=0: start instr
+12-23 03:29:22.909   630   661 I ActivityManager: Start proc 6138:com.ditchoom.testsuite.test/u0a174 for added application com.ditchoom.testsuite.test
+12-23 03:29:23.846  6138  6150 I TestRunner: run started: 18 tests
+12-23 03:29:23.847  6138  6150 I TestRunner: started: blackholeAccessorConnectTimesOut(com.ditchoom.testsuite.harness.NetworkHarnessTests)
+12-23 03:29:23.969  6138  6150 I TestRunner: finished: blackholeAccessorConnectTimesOut(com.ditchoom.testsuite.harness.NetworkHarnessTests)
+12-23 03:29:23.971  6138  6150 I TestRunner: started: quicEchoAccessorStreamRoundTrips(com.ditchoom.testsuite.harness.NetworkHarnessTests)
+12-23 03:29:23.987  6138  6150 I TestRunner: finished: quicEchoAccessorStreamRoundTrips(com.ditchoom.testsuite.harness.NetworkHarnessTests)
+12-23 03:29:23.988  6138  6150 I TestRunner: started: tlsAccessorRejectsExpiredCertAndAcceptsValidWithInsecure(com.ditchoom.testsuite.harness.NetworkHarnessTests)
+12-23 03:29:23.997  6138  6150 I TestRunner: finished: tlsAccessorRejectsExpiredCertAndAcceptsValidWithInsecure(com.ditchoom.testsuite.harness.NetworkHarnessTests)
+12-23 03:29:23.998  6138  6150 I TestRunner: started: impairedLatencyRoundTripMeasurablySlower(com.ditchoom.testsuite.harness.NetworkHarnessTests)
+12-23 03:29:24.006  6138  6150 I TestRunner: finished: impairedLatencyRoundTripMeasurablySlower(com.ditchoom.testsuite.harness.NetworkHarnessTests)
+12-23 03:29:24.007  6138  6150 I TestRunner: started: skipsCleanlyWhenControllerUnreachable(com.ditchoom.testsuite.harness.NetworkHarnessTests)
+12-23 03:29:24.016  6138  6150 I TestRunner: finished: skipsCleanlyWhenControllerUnreachable(com.ditchoom.testsuite.harness.NetworkHarnessTests)
+12-23 03:29:24.017  6138  6150 I TestRunner: started: rstAccessorSurfacesSocketClosedException(com.ditchoom.testsuite.harness.NetworkHarnessTests)
+12-23 03:29:24.024  6138  6150 I TestRunner: finished: rstAccessorSurfacesSocketClosedException(com.ditchoom.testsuite.harness.NetworkHarnessTests)
+12-23 03:29:24.025  6138  6150 I TestRunner: started: manifestResolvesAndEchoRoundTrips(com.ditchoom.testsuite.harness.NetworkHarnessTests)
+12-23 03:29:24.032  6138  6150 I TestRunner: finished: manifestResolvesAndEchoRoundTrips(com.ditchoom.testsuite.harness.NetworkHarnessTests)
+12-23 03:29:24.033  6138  6150 I TestRunner: started: udpEcho_roundTripsADatagram(com.ditchoom.testsuite.harness.UdpHarnessTests)
+12-23 03:29:24.040  6138  6150 I TestRunner: finished: udpEcho_roundTripsADatagram(com.ditchoom.testsuite.harness.UdpHarnessTests)
+12-23 03:29:24.040  6138  6150 I TestRunner: started: impairedUdp_cleanScheduleForwardsBothWays(com.ditchoom.testsuite.harness.UdpHarnessTests)
+12-23 03:29:24.047  6138  6150 I TestRunner: finished: impairedUdp_cleanScheduleForwardsBothWays(com.ditchoom.testsuite.harness.UdpHarnessTests)
+12-23 03:29:24.048  6138  6150 I TestRunner: started: impairedUdp_dropsTheSelectedDatagram(com.ditchoom.testsuite.harness.UdpHarnessTests)
+12-23 03:29:24.054  6138  6150 I TestRunner: finished: impairedUdp_dropsTheSelectedDatagram(com.ditchoom.testsuite.harness.UdpHarnessTests)
+12-23 03:29:24.055  6138  6150 I TestRunner: started: aConnectToAPortNothingServesAnswersAValue(com.ditchoom.testsuite.quic.ConnectAnswersOnThisRuntimeTests)
+12-23 03:29:24.387  6138  6150 I TestRunner: finished: aConnectToAPortNothingServesAnswersAValue(com.ditchoom.testsuite.quic.ConnectAnswersOnThisRuntimeTests)
+12-23 03:29:24.389  6138  6150 I TestRunner: started: onlyTheLastFewConnectionsAreKept(com.ditchoom.testsuite.quic.TraceRingTests)
+12-23 03:29:24.392  6138  6150 I TestRunner: finished: onlyTheLastFewConnectionsAreKept(com.ditchoom.testsuite.quic.TraceRingTests)
+12-23 03:29:24.393  6138  6150 I TestRunner: started: aRingKeepsTheNewestEventsInOrder(com.ditchoom.testsuite.quic.TraceRingTests)
+12-23 03:29:24.395  6138  6150 I TestRunner: finished: aRingKeepsTheNewestEventsInOrder(com.ditchoom.testsuite.quic.TraceRingTests)
+12-23 03:29:24.395  6138  6150 I TestRunner: started: aDatagramIsRecordedByItsHeaderNotItsPayload(com.ditchoom.testsuite.quic.TraceRingTests)
+12-23 03:29:24.396  6138  6150 I TestRunner: finished: aDatagramIsRecordedByItsHeaderNotItsPayload(com.ditchoom.testsuite.quic.TraceRingTests)
+12-23 03:29:24.397  6138  6150 I TestRunner: started: aLaneThatDidNotAskGetsTheOptionsBackUntouched(com.ditchoom.testsuite.quic.TraceRingTests)
+12-23 03:29:24.399  6138  6150 I TestRunner: finished: aLaneThatDidNotAskGetsTheOptionsBackUntouched(com.ditchoom.testsuite.quic.TraceRingTests)
+12-23 03:29:24.400  6138  6150 I TestRunner: started: aPassingTestAndATestWithNoConnectionsCarryNothing(com.ditchoom.testsuite.quic.TraceRingTests)
+12-23 03:29:26.712  6138  6150 I TestRunner: finished: aPassingTestAndATestWithNoConnectionsCarryNothing(com.ditchoom.testsuite.quic.TraceRingTests)
+12-23 03:29:26.719  6138  6150 I TestRunner: started: aFailingTestCarriesTheTimelineAsASuppressedExceptionAndKeepsItsOwnType(com.ditchoom.testsuite.quic.TraceRingTests)
+12-23 03:29:29.711  6138  6150 I TestRunner: finished: aFailingTestCarriesTheTimelineAsASuppressedExceptionAndKeepsItsOwnType(com.ditchoom.testsuite.quic.TraceRingTests)
+12-23 03:29:29.713  6138  6150 I TestRunner: started: anEnabledRingMintsOneRingPerConnectionAndKeepsTheTestsOwnCapture(com.ditchoom.testsuite.quic.TraceRingTests)
+12-23 03:29:29.714  6138  6150 I TestRunner: finished: anEnabledRingMintsOneRingPerConnectionAndKeepsTheTestsOwnCapture(com.ditchoom.testsuite.quic.TraceRingTests)
+12-23 03:29:29.715  6138  6150 I TestRunner: run finished: 18 tests, 0 failed, 0 ignored
+12-23 03:29:29.719   630  1176 I ActivityManager: Force stopping com.ditchoom.testsuite.test appid=10174 user=0: finished inst
+12-23 03:29:29.724   630  1176 I ActivityManager: Killing 6138:com.ditchoom.testsuite.test/u0a174 (adj 0): stop com.ditchoom.testsuite.test due to finished inst

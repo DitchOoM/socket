@@ -16,6 +16,7 @@ import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.ZipFile
@@ -851,6 +852,29 @@ allprojects {
             useJUnitPlatform()
         }
     }
+    // A JUnit listener that throws: JUnit writes that to the log and goes on, so what the listener was to set up or to check is missing
+    // from a green run. Here such a run is red.
+    tasks.withType<Test>().configureEach {
+        val threw = ConcurrentLinkedQueue<String>()
+        doFirst { threw.clear() }
+        addTestOutputListener(
+            object : TestOutputListener {
+                override fun onOutput(
+                    testDescriptor: TestDescriptor,
+                    outputEvent: TestOutputEvent,
+                ) {
+                    val text = outputEvent.message
+                    if ("TestExecutionListener [" in text && "threw exception for method" in text) threw.add(text.trim())
+                }
+            },
+        )
+        doLast {
+            check(threw.isEmpty()) {
+                "${threw.size} time(s) a test listener threw, so what it sets up or checks was missing from this run " +
+                    "(the stack is in the output above):\n" + threw.distinct().joinToString("\n")
+            }
+        }
+    }
     pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
         if (!hasJvmTestSources()) return@withPlugin
         // A module with a file of its own keeps it. Every other gets one generated into a resources directory of its test source set.
@@ -1072,8 +1096,8 @@ allprojects {
 }
 
 // The leak kit (test-shared/leak-kit): every config a test opens connections with gets its own tracked buffer factory, and at the
-// end of each test what a factory still holds is named by where it was taken. JVM test tasks named `jvmTest` only; every other
-// target and task (allocation, speed, soak, malloc-check, simulation) runs the common stub, whose `leaked()` is the identity.
+// end of each test what a factory still holds is named by where it was taken. The JVM test tasks of `leakKitTasks` only; every other
+// target and task (allocation, speed, soak, malloc-check) runs the common stub, whose `leaked()` is the identity.
 //
 // WHERE IT IS DECIDED: here, `leakKitOn`, and nowhere else (no flag in a workflow step).
 //   - `-PleakKit` turns it on, `-PleakKit=false` turns it off, whatever the environment.
@@ -1081,8 +1105,9 @@ allprojects {
 //     instrumented run (`leakKitUnmeasured`: the soak/measure tests, glibc malloc-check, the pool-out tap, the fuzz runs), where
 //     the kit's bookkeeping is allocation and a different memory path than the one being measured.
 //   - Locally, neither given: off, and the tests compile `leaked()` as the identity.
-// The kit's JUnit listener writes `build/jvm-logs/leakkit/report-<pid>.txt` (and `violations-<pid>.txt`) as it goes, one file per
-// test process, bounded; `leakKitVerdict` (finalizer of jvmTest) merges them into `report.txt` and fails on LEAK or HELD.
+// The kit's JUnit listener writes `build/jvm-logs/leakkit/<task>/report-<pid>.txt` (and `violations-<pid>.txt`) as it goes, one file
+// per test process, bounded; the task's verdict (`leakKitVerdict` for jvmTest) merges them into `report.txt` and fails on LEAK, HELD
+// or UNSEEN. What an earlier run of the task wrote is kept in `earlier/<n>`.
 // `build/jvm-logs` is what every lane already uploads. `-PleakKitGuardSeconds=<n>` changes how long a held buffer is waited for.
 val leakKitUnmeasured =
     listOf("runMeasureTests", "quicMallocCheck", "poolOutPlant", "poolOutSites", "poolTapJar", "quicFuzzSeconds")
@@ -1097,6 +1122,11 @@ val leakKitOn =
 // webtransport has no JVM target (js, wasm, android), so no jvmTest to run the kit in; io and sans-io do not depend on the transport module
 // the kit's common stub needs, so it would not compile there on JS, wasm or native.
 val leakKitModules = setOf("tcp", "udp", "quic-quiche", "http", "http3", "http1", "http2", "http-tunnel")
+
+// The test tasks that run the kit. jvmSimTest, jvmDiagTest and handshakeSweepTest run :quic-quiche's own test classes under jvmTest's
+// conditions on another native library, so a buffer they lose is judged like jvmTest's.
+val leakKitTasks = listOf("jvmTest", "jvmSimTest", "jvmDiagTest", "handshakeSweepTest")
+val leakKitEarlierRuns = 5
 val leakKitBufferVersion = providers.gradleProperty("bufferVersion").orElse(libs.versions.buffer)
 allprojects {
     if (this != rootProject && name !in leakKitModules) return@allprojects
@@ -1156,60 +1186,82 @@ allprojects {
                 }
             }
         }
-        // Only a task named jvmTest runs the kit: the allocation gates (jvmAllocationTest, coreAllocationTest, http3AllocationTest),
-        // timing, simulation, diagnostic and Lincheck tasks are given no `leakkit.dir`, so the listener stays idle and `leaked()`
-        // stays the identity there. An allocation gate counts the bytes a thread allocates, and the kit's bookkeeping (a tracked
-        // factory per config, a stack captured per buffer) allocates on that thread.
-        val dir = layout.buildDirectory.dir("jvm-logs/leakkit")
-        val jvmTests = tasks.withType<Test>().matching { it.name == "jvmTest" }
-        jvmTests.configureEach {
-            useJUnitPlatform()
-            val out = dir.get().asFile
-            systemProperty("leakkit.dir", out.absolutePath)
-            providers.gradleProperty("leakKitGuardSeconds").orNull?.let { systemProperty("leakkit.guard.seconds", it) }
-            doFirst {
-                out.mkdirs()
-                out.listFiles { f -> f.name.startsWith("report") || f.name.startsWith("violations") }?.forEach { it.delete() }
-            }
-        }
-        // The verdict runs after jvmTest passes or fails (a finalizer), so a red test does not hide a leak and a leak does not hide
-        // a red test. It merges what each test process wrote, then fails on LEAK and HELD, naming the test, the connection, the
-        // take site and the age of each. A process that wrote no TOTAL line died or was stopped before its end: said, not failed
-        // on (the task that ran it has failed already).
-        val verdict =
-            tasks.register("leakKitVerdict") {
+        // The tasks that run the kit, each judged by a verdict of its own. The allocation gates (jvmAllocationTest, coreAllocationTest,
+        // http3AllocationTest), the timing, release-measurement and Lincheck tasks are given no `leakkit.dir`, so the listener stays
+        // idle and `leaked()` stays the identity there: an allocation gate counts the bytes a thread allocates, and the kit's
+        // bookkeeping (a tracked factory per config, a stack captured per buffer) allocates on that thread.
+        for (task in leakKitTasks) {
+            // A run under a label (-PtestResultsLabel=<label>, the German locale step of CI) reports into a folder of its own.
+            val dir =
+                layout.buildDirectory.dir(
+                    providers.gradleProperty("testResultsLabel").map { "jvm-logs/leakkit/$it/$task" }.orElse("jvm-logs/leakkit/$task"),
+                )
+            val tests = tasks.withType<Test>().matching { it.name == task }
+            tests.configureEach {
+                useJUnitPlatform()
                 val out = dir.get().asFile
-                outputs.upToDateWhen { false }
-                doLast {
-                    val reports = out.listFiles { f -> f.name.startsWith("report-") }?.sortedBy { it.name }.orEmpty()
-                    if (reports.isEmpty()) return@doLast
-                    val merged = File(out, "report.txt")
-                    merged.writeText(reports.joinToString("\n") { "== ${it.name} ==\n" + it.readText() })
-                    val unfinished = reports.filter { r -> r.readLines().none { it.startsWith("TOTAL") } }
-                    unfinished.forEach {
-                        logger.warn(
-                            "leak kit: ${it.name} has no TOTAL line: its test process ended before the end of its tests",
-                        )
-                    }
-                    val bad =
-                        out
-                            .listFiles { f -> f.name.startsWith("violations-") }
-                            ?.sortedBy { it.name }
-                            .orEmpty()
-                            .flatMap { f -> f.readLines().filter { it.isNotBlank() } }
-                    val totals = reports.flatMap { r -> r.readLines().filter { it.startsWith("TOTAL") } }
-                    logger.lifecycle(
-                        "leak kit (${project.path}): ${totals.joinToString("; ").ifEmpty { "no process finished" }}; merged report $merged",
-                    )
-                    if (bad.isNotEmpty()) {
-                        throw GradleException(
-                            "${bad.size} LEAK or HELD finding(s) in ${project.path}:jvmTest (merged report: $merged):\n" +
-                                bad.joinToString("\n") { "  $it" },
-                        )
+                systemProperty("leakkit.dir", out.absolutePath)
+                providers.gradleProperty("leakKitGuardSeconds").orNull?.let { systemProperty("leakkit.guard.seconds", it) }
+                doFirst {
+                    out.mkdirs()
+                    // A second run of the task in one checkout (a lane that calls Gradle twice) keeps what the first one found.
+                    val old = out.listFiles { f -> f.name.startsWith("report") || f.name.startsWith("violations") }.orEmpty()
+                    if (old.isNotEmpty()) {
+                        val earlier = File(out, "earlier")
+                        val kept =
+                            earlier
+                                .listFiles()
+                                .orEmpty()
+                                .mapNotNull { it.name.toIntOrNull() }
+                                .sorted()
+                        val into = File(earlier, "${(kept.lastOrNull() ?: 0) + 1}").apply { mkdirs() }
+                        old.forEach { check(it.renameTo(File(into, it.name))) { "leak kit: $it could not be kept in $into" } }
+                        kept.dropLast(leakKitEarlierRuns - 1).forEach { File(earlier, "$it").deleteRecursively() }
                     }
                 }
             }
-        jvmTests.configureEach { finalizedBy(verdict) }
+            // The verdict runs after the tests pass or fail (a finalizer), so a red test does not hide a leak and a leak does not hide
+            // a red test. It merges what each test process wrote, then fails on LEAK, HELD and UNSEEN, naming the test, the connection,
+            // the take site and the age of each. A process that wrote no TOTAL line died or was stopped before its end: said, not failed
+            // on (the task that ran it has failed already).
+            val verdict =
+                tasks.register(if (task == "jvmTest") "leakKitVerdict" else "${task}LeakKitVerdict") {
+                    val out = dir.get().asFile
+                    val judged = "${project.path.removeSuffix(":")}:$task"
+                    outputs.upToDateWhen { false }
+                    doLast {
+                        val reports = out.listFiles { f -> f.name.startsWith("report-") }?.sortedBy { it.name }.orEmpty()
+                        if (reports.isEmpty()) return@doLast
+                        val merged = File(out, "report.txt")
+                        merged.writeText(reports.joinToString("\n") { "== ${it.name} ==\n" + it.readText() })
+                        val unfinished = reports.filter { r -> r.readLines().none { it.startsWith("TOTAL") } }
+                        unfinished.forEach {
+                            logger.warn(
+                                "leak kit: ${it.name} has no TOTAL line: its test process ended before the end of its tests",
+                            )
+                        }
+                        val bad =
+                            out
+                                .listFiles { f -> f.name.startsWith("violations-") }
+                                ?.sortedBy { it.name }
+                                .orEmpty()
+                                .flatMap { f -> f.readLines().filter { it.isNotBlank() } }
+                        val totals = reports.flatMap { r -> r.readLines().filter { it.startsWith("TOTAL") } }
+                        logger.lifecycle(
+                            "leak kit ($judged): ${totals.joinToString("; ").ifEmpty { "no process finished" }}; merged report $merged",
+                        )
+                        if (bad.isNotEmpty()) {
+                            // A finding is its first line and the stack under it.
+                            val findings = bad.count { line -> listOf("LEAK", "HELD", "UNSEEN").any { line.startsWith(it) } }
+                            throw GradleException(
+                                "$findings LEAK, HELD or UNSEEN finding(s) in $judged (merged report: $merged):\n" +
+                                    bad.joinToString("\n") { "  $it" },
+                            )
+                        }
+                    }
+                }
+            tests.configureEach { finalizedBy(verdict) }
+        }
     }
 }
 
@@ -1677,6 +1729,11 @@ project(":quic-quiche") {
             // The stall probe's own tests time a sleep, a spin and full collections against its 1 ms sampler.
             "com.ditchoom.quic.quiche.core.testing.StallProbeTests",
             "com.ditchoom.quic.quiche.core.testing.ProcessCpuTests",
+            // Not timed: they ask what this process left in its temp directory, so they need one JVM and a directory of its own.
+            "com.ditchoom.quic.quiche.PemFilesFailureTests",
+            "com.ditchoom.quic.quiche.PemFilesCancellationTests",
+            "com.ditchoom.quic.quiche.core.edge.CorePemBindTests",
+            "com.ditchoom.quic.quiche.core.testing.KeyFilesTests",
             "*Deadline*Tests",
             "*Wakeup*Tests",
             // The opt-in measurements (MEASURE_*): their CPU and allocation per MiB are the production path's, without the probes.
@@ -2068,7 +2125,10 @@ project(":quic-quiche") {
             classpath = files(Callable { jvmTestTask.classpath })
             javaLauncher.set(jvmTestTask.javaLauncher)
             jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
-            systemProperties(jvmTestTask.systemProperties - "quic.recvInfoGuard" - "core.coroutines.dump" - "kotlinx.coroutines.debug")
+            val left = setOf("quic.recvInfoGuard", "core.coroutines.dump", "kotlinx.coroutines.debug", "leakkit.dir")
+            systemProperties(jvmTestTask.systemProperties - left)
+            // On the command line: a JVM keeps the temp directory it was started with, whatever the property is set to later.
+            systemProperty("java.io.tmpdir", temporaryDir.path)
             // Unset, -ea turns coroutine debug mode on: every dispatch renames its thread, a StringBuilder each.
             systemProperty("kotlinx.coroutines.debug", "off")
             doFirst { environment(jvmTestTask.environment - "QUIC_RECVINFO_GUARD") }
@@ -2090,7 +2150,7 @@ project(":quic-quiche") {
             classpath = files(jvmSimTestImage) + files(Callable { jvmTestTask.classpath.filter { it != publishedNatives } })
             javaLauncher.set(jvmTestTask.javaLauncher)
             jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
-            systemProperties(jvmTestTask.systemProperties)
+            systemProperties(jvmTestTask.systemProperties - "leakkit.dir")
             doFirst { environment(jvmTestTask.environment) }
             filter {
                 seededTests.forEach(::includeTestsMatching)
@@ -2103,7 +2163,7 @@ project(":quic-quiche") {
             classpath = files(Callable { jvmTestTask.classpath })
             javaLauncher.set(jvmTestTask.javaLauncher)
             jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
-            systemProperties(jvmTestTask.systemProperties)
+            systemProperties(jvmTestTask.systemProperties - "leakkit.dir")
             doFirst { environment(jvmTestTask.environment) }
             filter { releaseMeasureTests.forEach(::includeTestsMatching) }
         }
@@ -2114,7 +2174,7 @@ project(":quic-quiche") {
             classpath = files(jvmSimTestImage) + files(Callable { jvmTestTask.classpath.filter { it != publishedNatives } })
             javaLauncher.set(jvmTestTask.javaLauncher)
             jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
-            systemProperties(jvmTestTask.systemProperties)
+            systemProperties(jvmTestTask.systemProperties - "leakkit.dir")
             doFirst { environment(jvmTestTask.environment) }
             filter { sweepTests.forEach(::includeTestsMatching) }
         }
@@ -2124,7 +2184,7 @@ project(":quic-quiche") {
             classpath = files(jvmDiagTestImage) + files(Callable { jvmTestTask.classpath.filter { it != publishedNatives } })
             javaLauncher.set(jvmTestTask.javaLauncher)
             jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
-            systemProperties(jvmTestTask.systemProperties)
+            systemProperties(jvmTestTask.systemProperties - "leakkit.dir")
             doFirst { environment(jvmTestTask.environment) }
             filter { (qlogTests + qlogAlsoTests).forEach(::includeTestsMatching) }
         }
@@ -2917,6 +2977,10 @@ allprojects {
 val flightJob = providers.environmentVariable("GITHUB_JOB").orElse("local")
 // jvmAllocationC1Test is the same gates with C2 off: it runs with no ring, no probes and no coroutine debug mode, as jvmAllocationTest
 // does (with them on, kotlinx.coroutines' CoroutineId renamed the thread on every resume: ~88 B per echo on :tcp's loop thread).
+val gatesOnWindows: Boolean =
+    org.gradle.internal.os.OperatingSystem
+        .current()
+        .isWindows
 val probeFreeTasks =
     setOf(
         "coreAllocationTest",
@@ -2928,6 +2992,27 @@ val probeFreeTasks =
         // Measures what a connection retains: no coroutine debug registry, flight ring or loop guard on the path.
         "retainedMemoryTest",
     )
+
+/**
+ * Starts the JVM [java] with [arguments] and nothing to run (`-version`). A JVM that cannot start runs no gate, and Gradle's word for it is
+ * only "finished with non-zero exit value 1", once for each test class: 6,664 times in the 78 minutes of CI run 51211728496.
+ * Left out are the arguments that name files of the test run (logs, agents), which are not there yet, and system properties.
+ */
+fun startsGateJvm(
+    gate: String,
+    java: String,
+    arguments: List<String>,
+    workingDir: File,
+) {
+    val ofTheRun = listOf("-D", "-Xlog", "-XX:ErrorFile", "-XX:HeapDumpPath", "-XX:LogFile", "-javaagent", "-agentpath", "-agentlib")
+    val started = arguments.filter { argument -> ofTheRun.none { argument.startsWith(it) } }
+    val run = ProcessBuilder(listOf(java) + started + "-version").directory(workingDir).redirectErrorStream(true).start()
+    val said = run.inputStream.bufferedReader().readText()
+    if (run.waitFor() != 0) {
+        throw GradleException("$gate: no gate can run, its JVM does not start: $java ${started.joinToString(" ")}\n$said")
+    }
+}
+
 // -PcoroutineDump=off runs every test task without the probes, to time a suite with and without them.
 val coroutineDump = providers.gradleProperty("coroutineDump").getOrElse("on")
 allprojects {
@@ -2955,17 +3040,21 @@ allprojects {
             // that covers every descriptor a test JVM holds (65,536) makes the selector allocate nothing, on every host and at any load.
             // A Windows handle is four times its place in the process's table: 16,000 open at once, and the next socket's handle is past
             // 65,536 and boxed again (measured: 0 B a wake at handle 1272, 16 B at 65,540; 0 B at both with the wider cache, 20 MB).
+            // The cache is made before the JVM is up, in the young generation, and no collection can run by then: 20 MB does not fit the
+            // one a 16 GB host gives JDK 21 (12 MB of its 256 MB first heap), and the JVM ends at its start. So it is given the room.
             if (name in probeFreeTasks && name != "jvmAllocationNarrowCacheTest") {
-                val covered =
-                    if (org.gradle.internal.os.OperatingSystem
-                            .current()
-                            .isWindows
-                    ) {
-                        1_048_576
-                    } else {
-                        65_536
-                    }
-                jvmArgs("-XX:AutoBoxCacheMax=$covered")
+                if (gatesOnWindows) {
+                    jvmArgs("-XX:AutoBoxCacheMax=1048576", "-XX:NewSize=64m")
+                } else {
+                    jvmArgs("-XX:AutoBoxCacheMax=65536")
+                }
+            }
+            if (name in probeFreeTasks) {
+                doFirst("its JVM starts") {
+                    val gate = this as org.gradle.api.tasks.testing.Test
+                    val launcher = gate.javaLauncher.get()
+                    startsGateJvm(gate.path, launcher.executablePath.asFile.path, gate.allJvmArgs, gate.workingDir)
+                }
             }
             // Assertions turn coroutine debug mode on, which renames the resuming thread per step: not the production path.
             systemProperty("kotlinx.coroutines.debug", "off")
@@ -2978,6 +3067,37 @@ allprojects {
         if (name !in probeFreeTasks && coroutineDump != "off") {
             systemProperty("core.coroutines.dump", "on")
             systemProperty("kotlinx.coroutines.debug", "on")
+        }
+    }
+    // `gateJvmsStart`: the JVM of every gate task starts with that task's arguments, in seconds and with nothing compiled, on the JDK the
+    // task runs on, or on each of -PgateJvmsStartOn=<n>[,<n>] (a lane has the gates of its own JDK only). CI runs it early on every OS.
+    val starting = tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name in probeFreeTasks }
+    val onVersions =
+        providers
+            .gradleProperty("gateJvmsStartOn")
+            .orNull
+            ?.split(",")
+            .orEmpty()
+    tasks.register("gateJvmsStart") {
+        group = "verification"
+        description = "Starts the JVM of every allocation and timing gate with that gate's arguments"
+        val toolchains = project.extensions.findByType<JavaToolchainService>()
+        val jvms =
+            starting.flatMap { gate ->
+                val asked =
+                    onVersions.map { version ->
+                        checkNotNull(toolchains) { "$path: no Java toolchains to find JDK $version with" }
+                            .launcherFor { languageVersion.set(JavaLanguageVersion.of(version.trim())) }
+                            .get()
+                    }
+                asked.ifEmpty { listOf(gate.javaLauncher.get()) }.map { jdk ->
+                    val java = jdk.executablePath.asFile.path
+                    { startsGateJvm("${gate.path} on JDK ${jdk.metadata.languageVersion}", java, gate.allJvmArgs, gate.workingDir) }
+                }
+            }
+        doLast {
+            jvms.forEach { it() }
+            if (jvms.isNotEmpty()) logger.lifecycle("$path: ${jvms.size} gate JVMs start")
         }
     }
     // An instrumented test process inherits the device's environment, so the resume trail's switch reaches it as an
@@ -3483,6 +3603,42 @@ gradle.projectsEvaluated {
                     .asFile.path
             }
         commandLine(listOf("java", "scripts/JarModulesCheck.java") + jars)
+    }
+}
+
+// ─── checkFfmFirstUse ───────────────────────────────────────────────────────────────────────────
+//
+// The foreign bindings (the META-INF/versions/21 tier of the published jvm jars) build their handles in static initialisers that a
+// load runs, never inside a call: a first call that links keeps a loop's connections waiting for milliseconds, and a second loop
+// waits for the first. The rules are scripts/FfmFirstUseCheck.java (self-test: .github/scripts/tests/ffm-first-use.test.sh).
+val checkFfmFirstUse =
+    tasks.register<Exec>("checkFfmFirstUse") {
+        group = "verification"
+        description = "Fails when a foreign binding builds a handle inside a call, or no load builds it"
+        outputs.upToDateWhen { false }
+        workingDir = layout.projectDirectory.asFile
+    }
+gradle.projectsEvaluated {
+    val jarTasks =
+        allprojects
+            .filter { it.plugins.hasPlugin("maven-publish") }
+            .mapNotNull { p -> (p.tasks.findByName("jvmJar") ?: p.tasks.findByName("jar")) as? Jar }
+    checkFfmFirstUse.configure {
+        dependsOn(jarTasks.map { "${it.project.path}:${it.name}" })
+        val jars =
+            jarTasks.map {
+                it.archiveFile
+                    .get()
+                    .asFile.path
+            }
+        // The project's JDK, not the machine's first `java` nor the one Gradle runs on: the check's class file API came with JDK 24.
+        val java =
+            project.extensions
+                .getByType<JavaToolchainService>()
+                .launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) }
+                .get()
+                .executablePath
+        commandLine(listOf(java.asFile.path, "scripts/FfmFirstUseCheck.java") + jars)
     }
 }
 

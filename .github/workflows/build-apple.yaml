@@ -32,6 +32,16 @@ name: "Build & Test (Apple)"
 on:
   workflow_call:
     inputs:
+      mode:
+        description: "quick (a push or pull request: the lanes listed in .github/ci-quick-skips.txt are left out) or full (every lane). alpha.yaml and every release path leave it at full."
+        required: false
+        default: "full"
+        type: string
+      wide:
+        description: "quick only: 'true' also runs the lanes that look at the published shape (Apple ABI, publish; .github/scripts/quick-scope.py). A full run always runs them."
+        required: false
+        default: "true"
+        type: string
       natives-only:
         description: "Build only the natives job's artifacts (the QUIC interop gate's runs on main and on demand); skip every test, link and publish job."
         required: false
@@ -39,6 +49,11 @@ on:
         type: boolean
       carry:
         description: "Space-separated job keys this run does not run because an earlier run's green result is carried (alpha.yaml reuse_from; keys in .github/ci-reuse.json). Empty = run everything. Only the iteration path sets it; review.yaml and the candidate never do."
+        required: false
+        default: ""
+        type: string
+      store:
+        description: "The build store's lookup (review.yaml's `store` job): JSON naming the earlier run each lane takes its compile outputs from. Empty (the default) switches the store off, for reading and writing: alpha.yaml and every release path compile fresh."
         required: false
         default: ""
         type: string
@@ -66,6 +81,8 @@ env:
   # CI build that was not handed one. .github/actions/apple-quiche-env asserts it is non-empty
   # ahead of its toolchain setup.
   ORG_GRADLE_PROJECT_version: ${{ inputs.version }}
+  # The build store (.github/actions/build-store, natives-store): empty on every release path, and then both do nothing.
+  BUILD_STORE: ${{ inputs.store }}
   # Loaded macOS runners occasionally take >10s for a QUIC handshake that is normally <1s (this is a
   # real-network establishment test, not a deterministic virtual-time test), tripping the
   # fixed test deadlines and flaking the release. Scale every `.scaled` test budget
@@ -91,12 +108,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      # The whole job's result, when an earlier run built it from the same inputs (off for alpha.yaml and merged.yaml).
+      - name: Take the natives of an earlier run with the same inputs
+        id: store
+        continue-on-error: true # without it the natives are built
+        uses: ./.github/actions/natives-store
+        with:
+          host: apple
+          github-token: ${{ github.token }}
       - name: Select the pinned Xcode
         uses: ./.github/actions/xcode
 
       # NO `cache: gradle` — the caches are saved explicitly below, and setup-java's gradle cache
       # points at the same ~/.gradle/caches directory, so enabling both stored that tree twice.
       - name: Set up JDK 25
+        if: ${{ steps.store.outputs.hit != 'true' }}
         uses: ./.github/actions/setup-jdk
         with:
           java-version: '25'
@@ -133,6 +159,7 @@ jobs:
       # native-deps-freshness.yaml's cache-warm-apple). This job used to keep a family of its own,
       # gradle-macos, a 2 GB near-copy of it that was saved whenever this job ran on main.
       - name: Restore Gradle build outputs
+        if: ${{ steps.store.outputs.hit != 'true' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
@@ -148,6 +175,7 @@ jobs:
       # No restore-keys: a prefix hit would hand back a different Gradle distribution than the
       # wrapper properties ask for, which gradlew would re-download anyway.
       - name: Restore Gradle wrapper distribution
+        if: ${{ steps.store.outputs.hit != 'true' }}
         id: restore_gradle_wrapper
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -155,12 +183,14 @@ jobs:
           key: gradle-wrapper-macos-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
 
       - name: Show pinned version
+        if: ${{ steps.store.outputs.hit != 'true' }}
         run: echo "Building version ${ORG_GRADLE_PROJECT_version} (pinned for the whole run)"
 
       # The Rust targets the quiche libs are built for: macOS arm64 (K/N + JVM), macOS x86_64 (the JVM
       # native only), iOS device and iOS simulator arm64. Pre-installing them here means the Gradle build
       # step doesn't have to.
       - name: Install Rust toolchain
+        if: ${{ steps.store.outputs.hit != 'true' }}
         uses: ./.github/actions/rust-toolchain
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin,aarch64-apple-ios,aarch64-apple-ios-sim
@@ -170,10 +200,12 @@ jobs:
       # every writer and reader of these caches (see .github/scripts/quiche-native-inputs.sh), so a commit
       # that touches none of those inputs reuses libquiche instead of recompiling it for five targets.
       - name: Compute quiche native cache key
+        if: ${{ steps.store.outputs.hit != 'true' }}
         id: qkey
         uses: ./.github/actions/quiche-native-key
 
       - name: Restore Cargo registry
+        if: ${{ steps.store.outputs.hit != 'true' }}
         id: restore_cargo_registry
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -201,6 +233,7 @@ jobs:
       # quiche build inputs differ from main's, so only a pull request that changes the quiche build holds
       # one (about 95 MB, deleted with the pull request's caches when it closes).
       - name: Restore quiche Apple native libs
+        if: ${{ steps.store.outputs.hit != 'true' }}
         id: restore_apple_natives
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -212,6 +245,7 @@ jobs:
           key: quiche-apple-v5-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Scrub the JNI shims out of the restored Apple natives
+        if: ${{ steps.store.outputs.hit != 'true' }}
         run: >-
           .github/scripts/quiche-cache-scrub-shims.sh
           quic-quiche/libs/quiche/macos-arm64/lib
@@ -225,6 +259,7 @@ jobs:
       # `publish` job packs these macos-*/lib dirs into the quic-quiche-natives-macos-* artifacts; a host-arch-only
       # shim shipped macos-x64 without libquiche_jni.dylib (4.19.0-4.21.0). All skip cargo on a marker/cache hit.
       - name: Build quiche Apple native libs
+        if: ${{ steps.store.outputs.hit != 'true' }}
         run: >-
           ./gradlew
           :quic-quiche:buildQuicheAppleStaticLibs
@@ -249,6 +284,7 @@ jobs:
       # (.github/scripts/check-native-exports.py): the JNI shim carries quiche's JNI externals, libquiche.dylib quiche's
       # FFM downcalls, and libditchoom_qnet (:udp-natives') qnet's JNI registration and FFM downcalls.
       - name: macOS natives export what Kotlin binds
+        if: ${{ steps.store.outputs.hit != 'true' }}
         run: |
           set -euo pipefail
           for d in macos-arm64 macos-x64; do
@@ -268,7 +304,7 @@ jobs:
       # integrate/* branch's dispatch runs do the same: its quiche inputs differ from main's, so main's
       # entry never matched and every dispatch rebuilt them (run 47650379094: 7.6 min, every Apple job waiting).
       - name: Save quiche Apple native libs for this pull request
-        if: ${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/integrate/')) && steps.restore_apple_natives.outputs.cache-hit != 'true' }}
+        if: ${{ steps.store.outputs.hit != 'true' && ((github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/integrate/')) && steps.restore_apple_natives.outputs.cache-hit != 'true') }}
         continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -280,7 +316,7 @@ jobs:
           key: quiche-apple-v5-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Save Cargo registry
-        if: ${{ steps.restore_cargo_registry.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        if: ${{ steps.store.outputs.hit != 'true' && steps.restore_cargo_registry.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
         continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -383,6 +419,7 @@ jobs:
       # artifacts below; it is cached on libquiche's digest and handed on as an artifact of its own. On macOS
       # the module's own cargo build compiles BoringSSL once per key.
       - name: Restore quiche simulation natives (macOS arm64)
+        if: ${{ steps.store.outputs.hit != 'true' }}
         id: restore_sim_natives
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -392,9 +429,11 @@ jobs:
       # Keyed on libquiche's inputs alone, like the production natives: the simulation shim and pin are
       # linked from this checkout each run.
       - name: Scrub the JNI shims out of the restored simulation natives
+        if: ${{ steps.store.outputs.hit != 'true' }}
         run: .github/scripts/quiche-cache-scrub-shims.sh quic-quiche-sim/libs/quiche-sim/macos-arm64
 
       - name: Build quiche simulation natives (macOS arm64)
+        if: ${{ steps.store.outputs.hit != 'true' }}
         run: |
           set -euo pipefail
           ./gradlew :quic-quiche-sim:stageQuicheSimNatives --no-configuration-cache ${{ inputs.gradle-args }}
@@ -403,7 +442,7 @@ jobs:
           done
 
       - name: Save quiche simulation natives for this pull request
-        if: ${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/integrate/')) && steps.restore_sim_natives.outputs.cache-hit != 'true' }}
+        if: ${{ steps.store.outputs.hit != 'true' && ((github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/integrate/')) && steps.restore_sim_natives.outputs.cache-hit != 'true') }}
         continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -424,6 +463,7 @@ jobs:
       # artifacts below; cached on libquiche's digest and handed on as an artifact of its own. On macOS the
       # module's own cargo build compiles BoringSSL once per key.
       - name: Restore quiche diagnostic natives (macOS arm64)
+        if: ${{ steps.store.outputs.hit != 'true' }}
         id: restore_diag_natives
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -433,9 +473,11 @@ jobs:
       # Keyed on libquiche's inputs alone, like the production natives: the diagnostic shim is
       # linked from this checkout each run.
       - name: Scrub the JNI shims out of the restored diagnostic natives
+        if: ${{ steps.store.outputs.hit != 'true' }}
         run: .github/scripts/quiche-cache-scrub-shims.sh quic-quiche-diag/libs/quiche-diag/macos-arm64
 
       - name: Build quiche diagnostic natives (macOS arm64)
+        if: ${{ steps.store.outputs.hit != 'true' }}
         run: |
           set -euo pipefail
           ./gradlew :quic-quiche-diag:stageQuicheDiagNatives --no-configuration-cache ${{ inputs.gradle-args }}
@@ -444,7 +486,7 @@ jobs:
           done
 
       - name: Save quiche diagnostic natives for this pull request
-        if: ${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/integrate/')) && steps.restore_diag_natives.outputs.cache-hit != 'true' }}
+        if: ${{ steps.store.outputs.hit != 'true' && ((github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/integrate/')) && steps.restore_diag_natives.outputs.cache-hit != 'true') }}
         continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -459,12 +501,30 @@ jobs:
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
+      # Last of the natives: only a job that built and checked every library fills the store, never one that took them from it.
+      - name: Hand the natives on to later runs
+        if: ${{ env.BUILD_STORE != '' && steps.store.outputs.hit != 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ fromJSON(inputs.store || '{}')['natives-apple-name'] || 'store-natives-apple-off' }}
+          path: |
+            quic-quiche/libs/quiche/*/lib/
+            udp-natives/libs/qnet/*/lib/
+            tcp-natives/libs/tcpnat/*/lib/
+            quic-quiche-sim/libs/quiche-sim/macos-arm64/lib/
+            quic-quiche-diag/libs/quiche-diag/macos-arm64/lib/
+          include-hidden-files: true
+          retention-days: 3
+          overwrite: true
+          if-no-files-found: error
+
 
       # Surface the quiche cargo build transcript when this job failed, so a build failure (e.g. a
       # missing rustup target → E0463) is diagnosable from an artifact instead of hunting through
       # interleaved BoringSSL/cargo output in the job log.
       - name: Upload quiche build logs on failure
-        if: ${{ failure() || cancelled() }}
+        if: ${{ steps.store.outputs.hit != 'true' && (failure() || cancelled()) }}
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -530,13 +590,14 @@ jobs:
           # requireAllTests stays off until this shard's skip inventory reads zero: "" on every shard
           # below, written out so the switch is visible and defined where SOCKET_REQUIRE_ALL_TESTS reads it.
           #
-          # The iOS simulator suite is TWO shards that together run exactly what one task did,
+          # The iOS simulator suite is THREE shards that together run exactly what one task did,
           # `iosSimulatorArm64Test` over every module. The quiche module (about 7 of the ~11 minutes of
           # test execution, and the longest link) runs alone; the other shard runs the same task with
           # that one module excluded, so a module added later lands in "iOS simulator" without anyone
           # editing this matrix. Measured (run 43900949614): one shard took 45 minutes, 27 of them
           # compiling and linking ten test binaries one after another, and was the run's critical path.
           - name: "iOS simulator (quiche)"
+            storeLane: "apple-ios-sim-quiche"
             requireAllTests: ""
             tasks: ":quic-quiche:iosSimulatorArm64Test"
             ring: "sample"
@@ -550,10 +611,11 @@ jobs:
             # quic-interop-native.yaml's Kotlin/Native lane runs this binary instead of linking its own.
             binaryArtifact: "ios-simulator-arm64-quiche-test-binary"
           - name: "iOS simulator"
+            storeLane: "apple-ios-sim"
             requireAllTests: ""
-            tasks: "iosSimulatorArm64Test -x :quic-quiche:iosSimulatorArm64Test"
+            tasks: "iosSimulatorArm64Test -x :quic-quiche:iosSimulatorArm64Test -x :http:iosSimulatorArm64Test -x :http1:iosSimulatorArm64Test -x :http2:iosSimulatorArm64Test -x :http3:iosSimulatorArm64Test -x :http-core:iosSimulatorArm64Test -x :http-json:iosSimulatorArm64Test -x :http-testkit:iosSimulatorArm64Test -x :http-tunnel:iosSimulatorArm64Test -x :http2-testkit:iosSimulatorArm64Test -x :webtransport:iosSimulatorArm64Test"
             ring: "sample"
-            linkFirst: "linkDebugTestIosSimulatorArm64 -x :quic-quiche:linkDebugTestIosSimulatorArm64"
+            linkFirst: "linkDebugTestIosSimulatorArm64 -x :quic-quiche:linkDebugTestIosSimulatorArm64 -x :http:linkDebugTestIosSimulatorArm64 -x :http1:linkDebugTestIosSimulatorArm64 -x :http2:linkDebugTestIosSimulatorArm64 -x :http3:linkDebugTestIosSimulatorArm64 -x :http-core:linkDebugTestIosSimulatorArm64 -x :http-json:linkDebugTestIosSimulatorArm64 -x :http-testkit:linkDebugTestIosSimulatorArm64 -x :http-tunnel:linkDebugTestIosSimulatorArm64 -x :http2-testkit:linkDebugTestIosSimulatorArm64 -x :webtransport:linkDebugTestIosSimulatorArm64"
             natives: "later"
             libs: "ios-simulator-arm64"
             testArgs: "--max-workers=1 --continue"
@@ -562,18 +624,18 @@ jobs:
             # the other compiling shards restore it.
             prCache: "ios-sim"
             prCacheSave: "1"
-          # tvOS and watchOS split apart: together they were 791-833s, the second-longest lane.
-          # Neither has a quiche target (QUIC is refused there), so their QUIC suites skip
-          # cleanly and what remains is mostly compile time, which parallelises well.
-          - name: "tvOS simulator"
+          # The HTTP and WebTransport modules, one module's tests at a time as in the shard above, which leaves them out by name: 12 of its 20 test
+          # minutes on run 51145232980. A module added later lands in "iOS simulator". ios-shards.test.sh holds the two lists against each other.
+          - name: "iOS simulator (http)"
+            storeLane: "apple-ios-sim-http"
             requireAllTests: ""
-            tasks: "tvosSimulatorArm64Test"
-            natives: "none"
-            prCache: "ios-sim"
-          - name: "watchOS simulator"
-            requireAllTests: ""
-            tasks: "watchosSimulatorArm64Test"
-            natives: "none"
+            tasks: ":http:iosSimulatorArm64Test :http1:iosSimulatorArm64Test :http2:iosSimulatorArm64Test :http3:iosSimulatorArm64Test :http-core:iosSimulatorArm64Test :http-json:iosSimulatorArm64Test :http-testkit:iosSimulatorArm64Test :http-tunnel:iosSimulatorArm64Test :http2-testkit:iosSimulatorArm64Test :webtransport:iosSimulatorArm64Test"
+            ring: "sample"
+            linkFirst: ":http:linkDebugTestIosSimulatorArm64 :http1:linkDebugTestIosSimulatorArm64 :http2:linkDebugTestIosSimulatorArm64 :http3:linkDebugTestIosSimulatorArm64 :http-core:linkDebugTestIosSimulatorArm64 :http-json:linkDebugTestIosSimulatorArm64 :http-testkit:linkDebugTestIosSimulatorArm64 :http-tunnel:linkDebugTestIosSimulatorArm64 :http2-testkit:linkDebugTestIosSimulatorArm64 :webtransport:linkDebugTestIosSimulatorArm64"
+            natives: "later"
+            libs: "ios-simulator-arm64"
+            testArgs: "--max-workers=1 --continue"
+            bootSimulator: "1"
             prCache: "ios-sim"
           # ktlint lints the Apple source sets, which only a macOS build declares. It reads checked-in
           # sources only (see the root build's lint-source wiring), so it compiles nothing.
@@ -582,19 +644,10 @@ jobs:
             tasks: "ktlintCheck"
             natives: "none"
             testResults: "none"
-          # Binary-compatibility gate: compares every published module's public ABI against the
-          # committed api/macos/ dumps (JVM, Android, JS, Wasm and every Apple klib). Linux klibs are
-          # not declared on macOS; build-linux.yaml's abi-linux job checks them against api/linux/.
-          - name: "ABI (binary compatibility)"
-            requireAllTests: ""
-            tasks: "checkKotlinAbi"
-            natives: "later"
-            libs: "macos-arm64,ios-arm64,ios-simulator-arm64"
-            beforeNatives: "checkKotlinAbi"
-            testResults: "none"
           # Compile (can't run — no device) the test sources for the Apple *device* targets that
           # nothing else covers. Cheap: compile only, no link, no run.
           - name: "device-target compile (ILP32 guard)"
+            storeLane: "apple-ilp32"
             requireAllTests: ""
             tasks: "compileTestKotlinWatchosDeviceArm64 compileTestKotlinTvosArm64 compileTestKotlinIosArm64"
             natives: "later"
@@ -602,6 +655,47 @@ jobs:
             beforeNatives: "compileTestKotlinWatchosDeviceArm64 compileTestKotlinTvosArm64 compileTestKotlinIosArm64"
             testResults: "none"
             prCache: "ios-sim"
+          # The legs a quick run leaves out come last: a job is known by its index here (test-reports-apple-kn-<index>), and an excluded leg in the
+          # middle would give the ones after it another number.
+          # Binary-compatibility gate: compares every published module's public ABI against the
+          # committed api/macos/ dumps (JVM, Android, JS, Wasm and every Apple klib). Linux klibs are
+          # not declared on macOS; build-linux.yaml's abi-linux job checks them against api/linux/.
+          - name: "ABI (binary compatibility)"
+            storeLane: "apple-abi"
+            requireAllTests: ""
+            tasks: "checkKotlinAbi"
+            natives: "later"
+            libs: "macos-arm64,ios-arm64,ios-simulator-arm64"
+            beforeNatives: "checkKotlinAbi"
+            testResults: "none"
+            # The shard that has compiled every module for the macOS and iOS targets: it runs the Apple ownership checks too.
+            ownershipApple: "1"
+          # tvOS and watchOS split apart: together they were 791-833s, the second-longest lane.
+          # Neither has a quiche target (QUIC is refused there), so their QUIC suites skip
+          # cleanly and what remains is mostly compile time, which parallelises well.
+          - name: "tvOS simulator"
+            storeLane: "apple-tvos-sim"
+            requireAllTests: ""
+            tasks: "tvosSimulatorArm64Test"
+            linkFirst: "linkDebugTestTvosSimulatorArm64"
+            natives: "none"
+            prCache: "ios-sim"
+          - name: "watchOS simulator"
+            storeLane: "apple-watchos-sim"
+            requireAllTests: ""
+            tasks: "watchosSimulatorArm64Test"
+            linkFirst: "linkDebugTestWatchosSimulatorArm64"
+            natives: "none"
+            prCache: "ios-sim"
+        # Quick run: iOS stays, tvOS and watchOS run in the full run only (.github/ci-quick-skips.txt).
+        exclude:
+          - shard:
+              name: "${{ inputs.mode == 'quick' && 'tvOS simulator' || 'none' }}"
+          - shard:
+              name: "${{ inputs.mode == 'quick' && 'watchOS simulator' || 'none' }}"
+          # And the ABI shard when nothing that can move the published shape changed (.github/scripts/quick-scope.py).
+          - shard:
+              name: "${{ inputs.mode == 'quick' && inputs.wide != 'true' && 'ABI (binary compatibility)' || 'none' }}"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -622,13 +716,21 @@ jobs:
       # that compiles; written by the iOS shard alone (the save step below).
       - name: Restore the PR's Gradle build cache
         id: pr_bc
-        if: ${{ matrix.shard.prCache != '' }}
+        if: ${{ env.BUILD_STORE == '' && matrix.shard.prCache != '' }}
         continue-on-error: true # without it the job compiles cold
         uses: ./.github/actions/pr-build-cache
         with:
           mode: restore
           os: macos
           lane: ${{ matrix.shard.prCache }}
+
+      - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: restore
+          lane: ${{ matrix.shard.storeLane }}
+          github-token: ${{ github.token }}
 
       # What this shard compiles that reads no prebuilt quiche library runs NOW, while the `natives` job builds them (7.1 minutes
       # before the first Gradle call of every shard on run 50980862770, 8 to 14 on the runs around it). scripts/ci-before-natives.init.gradle
@@ -686,6 +788,13 @@ jobs:
       # side in the one simulator. The test step below closes that half (`testArgs`).
       # UNQUALIFIED, like the test task, so a new module's binary is linked here without a list.
       # tvOS/watchOS have not shown these stalls and were not measured, so they keep one invocation.
+      # The JVM gates run on Linux and Windows; a Mac starts their JVMs, so that a developer's machine is not where it shows. In this shard,
+      # which compiles nothing.
+      - name: Every gate's JVM starts
+        if: ${{ matrix.shard.name == 'ktlint' }}
+        timeout-minutes: 10
+        run: .github/scripts/gradle-retry.sh gateJvmsStart --continue --no-configuration-cache ${{ inputs.gradle-args }}
+
       # Every Apple test task the build declares is run by a workflow or listed with a reason (.github/test-elsewhere.txt): a module
       # added later cannot go untested unseen. A Mac declares the Apple targets, so the listing has to be taken here.
       - name: Every Apple test task is run by a workflow or listed with a reason
@@ -725,6 +834,14 @@ jobs:
           ${{ matrix.shard.linkFirst }}
           -Psocket.skipNativeMetadata=true
           --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Hand compile outputs on to later runs
+        if: ${{ matrix.shard.linkFirst != '' && steps.link_first.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: save
+          lane: ${{ matrix.shard.storeLane }}
 
       # Picks the newest available iPhone and starts booting it, once the test binaries are linked: "Wait for the iOS simulator"
       # below blocks until it has finished, right before the tests. The root build reads IOS_SIMULATOR_BOOTED_UDID and runs the iOS
@@ -774,7 +891,7 @@ jobs:
       # flight (concurrency), and a save placed behind the ~10 min test run never executed whenever
       # a push landed during the tests, so every run stayed cold.
       - name: Save the PR's Gradle build cache
-        if: ${{ steps.link_first.outcome == 'success' && matrix.shard.prCacheSave == '1' }}
+        if: ${{ env.BUILD_STORE == '' && steps.link_first.outcome == 'success' && matrix.shard.prCacheSave == '1' }}
         continue-on-error: true # a save never decides the job
         uses: ./.github/actions/pr-build-cache
         with:
@@ -805,6 +922,7 @@ jobs:
       # memory. Only this job: gradle.properties stays as it is for everybody else. The sampler's last line says what the daemon's
       # heap peaked at and how low the host's free memory went, so the next setting is chosen by numbers.
       - name: Run ${{ matrix.shard.name }}
+        id: run_shard
         env:
           SOCKET_REQUIRE_ALL_TESTS: ${{ matrix.shard.requireAllTests }}
         run: |
@@ -822,6 +940,15 @@ jobs:
           kill "$sampler" 2>/dev/null
           .github/scripts/daemon-memory-line.sh report "$RUNNER_TEMP/daemon-memory.txt"
           exit "$code"
+
+      # The two shards that run no test (ABI, ILP32) compile in the step above; the allow list keeps the ABI check itself out of the store.
+      - name: Hand compile outputs on to later runs
+        if: ${{ !cancelled() && matrix.shard.linkFirst == '' && matrix.shard.testResults == 'none' && steps.run_shard.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: save
+          lane: ${{ matrix.shard.storeLane }}
 
       # The simulator shards are the reason this exists: `wrapTestBody` early-returns there, and on
       # Kotlin/Native an early return is reported as a PASS, so the iOS/tvOS/watchOS lanes were
@@ -849,6 +976,12 @@ jobs:
       # stacks of a stuck test process and the network state: the evidence a bare "Segmentation
       # fault: 11" or a 45-minute stall in a QUIC handshake (2026-11-11) did not leave. The simulator
       # UDID is empty on the shards that boot none.
+      # The Apple sources of the ownership checks (build-linux.yaml's `ownership` job has every other target). In the ABI shard, which has
+      # compiled the same modules and restored the same natives; the checks compile for themselves (scripts/ownership-checks.sh).
+      - name: Ownership checks (Apple sources)
+        if: ${{ !cancelled() && matrix.shard.ownershipApple == '1' }}
+        run: scripts/ownership-checks.sh compileKotlinMacosArm64 compileKotlinIosArm64
+
       - name: Capture system evidence (on failure)
         if: ${{ failure() || cancelled() }}
         continue-on-error: true
@@ -887,7 +1020,9 @@ jobs:
 
       # Last step, after the artifact uploads, so the summary can link what they stored.
       - name: Test summary
-        if: ${{ !cancelled() }}
+        # A shard that runs no test (ktlint, ABI, device compile) leaves one only when it fails: its "no results" made the run's summary red
+        # when everything was green (run 51166914391). A shard that should have tests and has none still says so.
+        if: ${{ !cancelled() && (matrix.shard.testResults != 'none' || failure()) }}
         uses: ./.github/actions/test-summary
         with:
           title: "K/N ${{ matrix.shard.name }}"
@@ -964,7 +1099,7 @@ jobs:
   # consumers on 21 run both backends' code there. They carry no recorder, as on Linux.
   jvm-tests:
     name: "JVM quiche (${{ matrix.backend.name }})"
-    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' apple/jvm-tests ') }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' apple/jvm-tests ') && inputs.mode != 'quick' }}
     runs-on: macos-26
     # 145: the sum of the separately limited parts (the natives wait 20, setup 5, compile 20, the quic tests 50, the root
     # tests 36) plus the capture and upload steps that follow them; a job limit at or below that sum would fire
@@ -1281,6 +1416,14 @@ jobs:
           natives: later
           github-token: ${{ github.token }}
 
+      - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: restore
+          lane: apple-link
+          github-token: ${{ github.token }}
+
       # The macOS link reads one prebuilt library, libquiche of macos-arm64; the compile of every module that does not depend on
       # quic-quiche runs while `natives` builds it (see the same step in kn-tests).
       - name: Compile what needs no quiche natives, while they build
@@ -1316,11 +1459,20 @@ jobs:
       # 429/5xx/403, a repository host's name not resolving) re-runs the build; anything else
       # fails on the first attempt.
       - name: Link macosArm64 test binaries (+ mint and verify the generated TLS fixtures)
+        id: store_compile
         run: >-
           .github/scripts/gradle-retry.sh linkDebugTestMacosArm64
           :quic-quiche:verifyGeneratedTestCerts
           -Psocket.skipNativeMetadata=true
           --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Hand compile outputs on to later runs
+        if: ${{ !cancelled() && steps.store_compile.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: save
+          lane: apple-link
 
       # The artifact boundary is the other half of the guard. upload-artifact silently drops what it
       # cannot match (hidden files are the classic — that is how the cargo skip markers vanished and
@@ -1390,7 +1542,7 @@ jobs:
   # tests in the same job for no reason other than colocation.
   publish:
     name: "Publish Apple targets to Maven Local"
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && (inputs.mode != 'quick' || inputs.wide == 'true') }}
     runs-on: macos-26
     # Plus 20 for the wait for `natives`.
     timeout-minutes: 60
@@ -1405,7 +1557,16 @@ jobs:
           await-natives-producer: "Apple quiche natives"
           github-token: ${{ github.token }}
 
+      - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: restore
+          lane: apple-publish
+          github-token: ${{ github.token }}
+
       - name: Publish Apple targets to Maven Local
+        id: store_compile
         run: >-
           .github/scripts/gradle-retry.sh --no-configuration-cache ${{ inputs.gradle-args }}
           publishKotlinMultiplatformPublicationToMavenLocal
@@ -1422,6 +1583,14 @@ jobs:
           :udp-natives:macos-x64:publishToMavenLocal
           :tcp-natives:macos-arm64:publishToMavenLocal
           :tcp-natives:macos-x64:publishToMavenLocal
+
+      - name: Hand compile outputs on to later runs
+        if: ${{ !cancelled() && steps.store_compile.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: save
+          lane: apple-publish
 
       - name: Upload Maven local artifacts
         id: upload_maven_local
@@ -1449,7 +1618,7 @@ jobs:
   # policy's source) and what they print is uploaded. The tables never block the run; the allocation gates do.
   measure-macos-arm64:
     name: "Allocation gates and measurement tables (macOS ARM64)"
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && inputs.mode != 'quick' }}
     runs-on: macos-26
     # Plus 20 for the wait for `natives`.
     timeout-minutes: 50
@@ -1521,8 +1690,20 @@ jobs:
   # the git-ignored localhost*/pinned* fixtures, which only Gradle can mint and so ride the `link`
   # artifact. No Gradle runs here, so a checkout on its own would leave the pinning suites broken.
   integration-macos-arm64:
-    name: "Integration Tests (macOS ARM64)"
+    name: "Integration Tests (macOS ARM64, ${{ matrix.part.name }})"
     needs: link
+    strategy:
+      fail-fast: false
+      matrix:
+        # The binaries ran one after another for 19 minutes, :http3 and :tcp 8 of them (run 51134408944). The part without names runs every binary
+        # the other does not, so a module added later is run without anyone editing this.
+        part:
+          - name: "tcp and http3"
+            slug: "tcp-http3"
+            only: "tcp http3"
+          - name: "rest"
+            slug: "rest"
+            only: ""
     runs-on: macos-26
     # The tests take 20 minutes; a hang at their end is found after 15 more, and the evidence and uploads need the rest.
     timeout-minutes: 50
@@ -1587,14 +1768,29 @@ jobs:
           exit $rc
 
       - name: Run macosArm64 tests (all modules)
+        env:
+          ONLY: ${{ matrix.part.only }}
         run: |
           set -uo pipefail
           # find (not a `**` globstar) so this is portable to the macOS runner's bash 3.2.
           # The download brought only macosArm64 binaries, so any test.kexe is one of ours —
           # this matches both the structure-preserved paths and a flattened single file.
-          found=$(find . -name test.kexe -type f)
+          # `only` names modules; the other part takes what is left.
+          all=$(find . -name test.kexe -type f)
+          named="tcp http3"
+          # No `case` inside $( ): the bash 3.2 of macOS cannot parse it (run 51155129811).
+          found=""
+          while IFS= read -r bin; do
+            [ -n "$bin" ] || continue
+            m=${bin#./}; m=${m%%/build/*}
+            is_named=""
+            case " $named " in *" $m "*) is_named=1 ;; esac
+            if [ -n "$ONLY" ] && [ -n "$is_named" ]; then found="$found$bin"$'\n'; fi
+            if [ -z "$ONLY" ] && [ -z "$is_named" ]; then found="$found$bin"$'\n'; fi
+          done <<< "$all"
+          found=${found%$'\n'}
           if [ -z "$found" ]; then
-            echo "::error::no macosArm64 test.kexe downloaded — check the linkDebugTestMacosArm64 upload in the link job"
+            echo "::error::no macosArm64 test.kexe for this part — check the linkDebugTestMacosArm64 upload in the link job"
             exit 1
           fi
           rc=0
@@ -1629,7 +1825,7 @@ jobs:
         uses: ./.github/actions/apple-failure-capture
         with:
           mode: collect
-          artifact-name: apple-capture-macos-arm64
+          artifact-name: apple-capture-macos-arm64-${{ matrix.part.slug }}
 
       # Standalone .kexe runs print results to stdout (no JUnit XML like a Gradle run), so on
       # failure capture the combined log for diagnosis.
@@ -1638,7 +1834,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: macos-arm64-test-log
+          name: macos-arm64-test-log-${{ matrix.part.slug }}
           path: /tmp/macos-arm64.log
           retention-days: 7
           if-no-files-found: ignore
@@ -1651,7 +1847,7 @@ jobs:
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: core-flight-macos-arm64-native
+          name: core-flight-macos-arm64-native-${{ matrix.part.slug }}
           path: build/core-flight/
           retention-days: 14
           if-no-files-found: ignore

@@ -15,9 +15,14 @@ task :address linuxX64Test
 task :address testDebugUnitTest
 task :address wasmJsBrowserTest
 task :address wasmJsNodeTest
-task :api-prototype test
+task :api-ksp test
+task :api-ksp testC1
 task :benchmark-android testReleaseUnitTest
 task :benchmark-android-app testDebugUnitTest
+task :benchmark-file jsNodeTest
+task :benchmark-file jvmAllocationTest
+task :benchmark-file jvmTest
+task :benchmark-file linuxX64Test
 task :benchmark-jvm test
 task :benchmark-native jvmAllocationTest
 task :benchmark-native jvmTest
@@ -62,11 +67,13 @@ task :http-json testDebugUnitTest
 task :http-json wasmJsBrowserTest
 task :http-json wasmJsNodeTest
 task :http-ksp test
+task :http-quic jsBrowserTest
 task :http-quic jsNodeTest
 task :http-quic jvmAllocationTest
 task :http-quic jvmTest
 task :http-quic linuxX64Test
 task :http-quic testDebugUnitTest
+task :http-quic wasmJsBrowserTest
 task :http-quic wasmJsNodeTest
 task :http-testkit jsBrowserTest
 task :http-testkit jsNodeTest
@@ -314,6 +321,7 @@ task :transport-network wasmJsBrowserTest
 task :transport-network wasmJsNodeTest
 task :udp jsBrowserTest
 task :udp jsNodeTest
+task :udp jvmAllocationC1Test
 task :udp jvmAllocationTest
 task :udp jvmTest
 task :udp lincheckTest

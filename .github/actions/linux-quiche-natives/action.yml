@@ -35,6 +35,24 @@ runs:
         producer: ${{ inputs.await-natives-producer }}
         github-token: ${{ inputs.github-token }}
 
+    # Uploaded after the quiche natives, which only the jobs that need no more wait for.
+    - name: Wait for the simulation natives of this run
+      if: inputs.await-natives-producer != '' && inputs.simulation-natives == 'required' && inputs.natives-run-id == ''
+      uses: ./.github/actions/await-artifact
+      with:
+        name: quiche-sim-linux-natives
+        producer: ${{ inputs.await-natives-producer }}
+        github-token: ${{ inputs.github-token }}
+
+    # Uploaded after the quiche natives, which only the jobs that need no more wait for.
+    - name: Wait for the diagnostic natives of this run
+      if: inputs.await-natives-producer != '' && inputs.simulation-natives == 'required' && inputs.natives-run-id == ''
+      uses: ./.github/actions/await-artifact
+      with:
+        name: quiche-diag-linux-natives
+        producer: ${{ inputs.await-natives-producer }}
+        github-token: ${{ inputs.github-token }}
+
     # The linux-x64 / linux-arm64 / windows-x64 quiche lib dirs built once by `natives`. Restored to
     # the exact paths the Gradle build, the K/N `-force_load` link, and NativeLibLoader's staging all
     # expect (quic-quiche/libs/quiche/<platform>/lib/).

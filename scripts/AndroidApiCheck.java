@@ -59,13 +59,7 @@ public class AndroidApiCheck {
     /** By class and member, never a class as a whole. One that no published class needs any more fails the check too. */
     static final List<Accepted> ACCEPTED = List.of(
         new Accepted("com/ditchoom/io/loop/ConsumerScan", "java/nio/channels/Selector.select",
-            "made only where a look at the runtime found these methods (API 33); older Android scans the selected keys"),
-        new Accepted("com/ditchoom/testkit/flight/LoopSampler", "java/lang/management/",
-            "a known limit of alpha09 to alpha11, test kit only: guardLoops needs a JVM; alpha12 removes it"),
-        new Accepted("com/ditchoom/testkit/flight/JvmFlightFilesKt", "java/nio/file/Path.of(Ljava/lang/String;",
-            "called from the JVM's source set only, so never on a device; alpha12 removes it"),
-        new Accepted("com/ditchoom/testkit/flight/JvmFlightFilesKt", "java/nio/file/Files.writeString(",
-            "as the line above"));
+            "made only where a look at the runtime found these methods (API 33); older Android scans the selected keys"));
 
     /** The entries of [ACCEPTED] that this run needed. */
     static final Set<Accepted> USED = new HashSet<>();

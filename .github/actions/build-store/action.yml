@@ -1,0 +1,115 @@
+name: "Build store"
+description: >-
+  Takes a lane's Gradle build-cache entries from an earlier run of this repository and hands this run's entries on, as run artifacts
+  (see .github/scripts/build-store.py for why, what is trusted and what is stored). Two calls bracket a lane's compile: `restore` after
+  the environment is set up, `save` right after the compile succeeded and before any test starts. Does nothing when the workflow got no
+  `store` input (BUILD_STORE empty): alpha.yaml and merged.yaml pass none. Any problem here ends in a cold compile and a warning,
+  never in a red job.
+inputs:
+  mode:
+    description: "restore | save"
+    required: true
+  lane:
+    description: "The lane, one of LANES in build-store.py. Empty does nothing."
+    required: true
+  github-token:
+    description: "Token for the download from another run (actions: read)."
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Plan the build store
+      id: plan
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        LANE: ${{ inputs.lane }}
+      run: |
+        set -euo pipefail
+        case "$MODE" in restore|save) ;; *) echo "::error::build-store mode must be restore or save; got '$MODE'"; exit 1 ;; esac
+        if [ -z "${BUILD_STORE:-}" ] || [ -z "$LANE" ]; then
+          echo "on=false" >> "$GITHUB_OUTPUT"
+          echo "build store: off for this run or lane"
+          exit 0
+        fi
+        home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+        temp="$RUNNER_TEMP"
+        if [ "$RUNNER_OS" = Windows ]; then home="$(cygpath -m "$home")"; temp="$(cygpath -m "$temp")"; fi
+        run="$(jq -r --arg l "$LANE" '.[$l] // empty' <<<"$BUILD_STORE")"
+        { echo "on=true"; echo "run=$run"; echo "dir=$home/caches/build-cache-1"; echo "init=$home/init.d"; echo "list=$temp/build-store-$LANE.txt"; } >> "$GITHUB_OUTPUT"
+        if [ "$MODE" = restore ]; then
+          # What main's cache brought here was compiled from other sources (3% of the tasks used it); it would only be carried along.
+          rm -rf "$home/caches/build-cache-1"
+          mkdir -p "$home/caches/build-cache-1" "$home/init.d"
+          # Only compile, cinterop, link, KSP and generate tasks may read or write the build cache, in every Gradle call of this job.
+          cp scripts/gate-build-cache.init.gradle "$home/init.d/build-store.init.gradle"
+          echo "BUILD_STORE_BEGAN=$(date +%s)" >> "$GITHUB_ENV"
+          [ -n "$run" ] || echo "::warning title=Build store::$LANE compiles COLD: no earlier run holds its outputs"
+        fi
+
+    - name: Download the entries of an earlier run
+      id: get
+      if: inputs.mode == 'restore' && steps.plan.outputs.run != ''
+      continue-on-error: true
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      with:
+        name: store-gradle-${{ inputs.lane }}
+        path: ${{ steps.plan.outputs.dir }}
+        run-id: ${{ steps.plan.outputs.run }}
+        github-token: ${{ inputs.github-token }}
+
+    - name: Say what was restored
+      if: inputs.mode == 'restore' && steps.plan.outputs.on == 'true'
+      shell: bash
+      env:
+        LANE: ${{ inputs.lane }}
+        RUN: ${{ steps.plan.outputs.run }}
+        DIR: ${{ steps.plan.outputs.dir }}
+        LIST: ${{ steps.plan.outputs.list }}
+        GOT: ${{ steps.get.outcome }}
+      run: |
+        set -euo pipefail
+        if [ "$GOT" = failure ]; then
+          rm -rf "$DIR"; mkdir -p "$DIR"
+          echo "::warning title=Build store::$LANE compiles COLD: the download from run $RUN failed"
+        fi
+        py=python3; command -v python3 >/dev/null || py=python
+        said="$("$py" -I .github/scripts/build-store.py restored "$DIR" "$LIST" | tr -d '\r')"
+        echo "build-store restore lane=$LANE run=${RUN:-none} $said in $(( $(date +%s) - BUILD_STORE_BEGAN )) s"
+
+    - name: Choose what this job hands on
+      id: stage
+      if: inputs.mode == 'save' && steps.plan.outputs.on == 'true'
+      shell: bash
+      env:
+        LANE: ${{ inputs.lane }}
+        DIR: ${{ steps.plan.outputs.dir }}
+        LIST: ${{ steps.plan.outputs.list }}
+        MAX_MB: "2000"
+      run: |
+        set -euo pipefail
+        py=python3; command -v python3 >/dev/null || py=python
+        "$py" -I .github/scripts/build-store.py stage "$DIR" "$LIST" | tr -d '\r' | tee -a "$GITHUB_OUTPUT" > "$RUNNER_TEMP/build-store-stage.txt"
+        echo "build-store save lane=$LANE $(tr '\n' ' ' < "$RUNNER_TEMP/build-store-stage.txt")"
+        mb="$(sed -n 's/^mb=//p' "$RUNNER_TEMP/build-store-stage.txt")"
+        if [ "$mb" -gt "$MAX_MB" ]; then echo "::warning title=Build store::$LANE is $mb MB, over $MAX_MB; not stored"; else echo "fits=true" >> "$GITHUB_OUTPUT"; fi
+
+    # The entries are gzip files already: no further compression. overwrite: a re-run of the job replaces its own.
+    - name: Upload the entries
+      if: inputs.mode == 'save' && steps.stage.outputs.fits == 'true' && steps.stage.outputs.entries != '0'
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: store-gradle-${{ inputs.lane }}
+        path: ${{ steps.plan.outputs.dir }}
+        compression-level: 0
+        retention-days: 3
+        overwrite: true
+        if-no-files-found: warn
+
+    - name: Say that the build store failed
+      if: failure()
+      shell: bash
+      run: echo "::warning title=Build store::${{ inputs.mode }} of ${{ inputs.lane }} failed; the job goes on without it and compiles what is missing"

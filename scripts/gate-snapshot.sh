@@ -139,7 +139,7 @@ run_remote() { # <sha> <gradle args...>
   # A non-login ssh shell has a bare PATH, so cargo (rustup's, which has the Apple and Android targets) and node are
   # not found there. Add the usual install folders that exist on the host, before what PATH already holds.
   local add_path='for d in /opt/homebrew/bin "$(ls -d "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | sort -V | tail -1)" "$HOME/.cargo/bin" /opt/homebrew/opt/rustup/bin; do [ -n "$d" ] && [ -d "$d" ] && PATH="$d:$PATH"; done; export PATH; '
-  local cmd="${add_path}echo \$\$ >$(printf %q "$xfer")/pid; exec env GATE_SNAPSHOT_ROOT=$q GATE_SNAPSHOT_MIN_GB=40 GATE_SNAPSHOT_SLOTS=${GATE_SNAPSHOT_REMOTE_SLOTS:-4} bash $(printf %q "$xfer")/gate-snapshot.sh --host local --repo $(printf %q "$rrepo") --log $(printf %q "$rlog")"
+  local cmd="${add_path}echo \$\$ >$(printf %q "$xfer")/pid; exec env GATE_OWNERSHIP=$(printf %q "${GATE_OWNERSHIP:-on}") GATE_SNAPSHOT_ROOT=$q GATE_SNAPSHOT_MIN_GB=40 GATE_SNAPSHOT_SLOTS=${GATE_SNAPSHOT_REMOTE_SLOTS:-4} bash $(printf %q "$xfer")/gate-snapshot.sh --host local --repo $(printf %q "$rrepo") --log $(printf %q "$rlog")"
   [ "$keep" -eq 0 ] || cmd="$cmd --keep"
   cmd="$cmd $sha --"
   for a in "$@"; do cmd="$cmd $(printf %q "$a")"; done
@@ -468,6 +468,18 @@ if [ "$(uname -s)" = Darwin ] && [ "${GATE_LINT_LINUX:-on}" != off ] && [ -f "$h
 fi
 if [ "${GATE_NATIVE_CACHE:-}" != off ] && [ -x "$here/native-cache.sh" ]; then
   "$here/native-cache.sh" restore "$wt" "$logdir/native-cache.key" 2>&1 | tee -a "$logdir/native-cache.log"
+fi
+# Every main source this gate compiles is compiled with the ownership checks, a report being an error, when the commit has them. A compile
+# result from the cache was made with the same checkers and rules (they are inputs of the task), so it passed them. GATE_OWNERSHIP=off skips.
+if [ "${GATE_OWNERSHIP:-on}" != off ] && [ -x "$wt/scripts/ownership-checks.sh" ]; then
+  if ! owners="$("$wt/scripts/ownership-checks.sh" --prepare 2>"$logdir/ownership.log")"; then
+    tail -30 "$logdir/ownership.log" >&2
+    echo "gate-snapshot: the ownership checkers do not build or fail their tests (see $logdir/ownership.log)" >&2
+    status=1
+    exit 1
+  fi
+  echo "gate-snapshot: main sources are compiled with the ownership checks of $owners"
+  extra+=(--init-script "$wt/build-logic/ownership/check.init.gradle" "-Pownership.home=$owners")
 fi
 has --scan --no-scan || extra+=(--no-scan)
 has --watch-fs --no-watch-fs || extra+=(--no-watch-fs)

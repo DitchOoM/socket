@@ -1,0 +1,35 @@
+// Runs the ownership checkers over the main sources of whatever build names this script. scripts/ownership-checks.sh does it for every
+// module; by hand:
+//
+//   scripts/ownership-checks.sh compileKotlinJvm                       // a report is an error
+//   ./gradlew -I build-logic/ownership/check.init.gradle -Pownership=list "-Pownership.home=$(scripts/ownership-checks.sh --prepare)" compileKotlinJvm --continue
+//
+// This is the only place that turns them on. A build without `-I` does not know them. Left out are the benchmarks,
+// programs that end when a run fails, and the documentation's samples, which are cut to show one thing.
+if (gradle.parent != null) return // the build's own plugins are no sources of ours to check
+def given = gradle.startParameter.projectProperties
+def lists = given['ownership'] == 'list'
+def notes = given['ownership.notes']
+if (!given['ownership.home']) throw new GradleException('check.init.gradle needs -Pownership.home=$(scripts/ownership-checks.sh --prepare)')
+def jar = new File(given['ownership.home'], 'ownership.jar')
+def rules = new File(given['ownership.home'], 'ownership.txt')
+if (!jar.exists() || !rules.exists()) throw new GradleException("No checkers in ${jar.parentFile}: scripts/ownership-checks.sh --prepare")
+def names = ['LAUNCH_WITHOUT_END', 'LOST_ON_CANCEL', 'SHIELD_RAISES', 'NOT_GIVEN_BACK', 'UNDELIVERED_ELEMENT', 'ATOMIC_START']
+
+allprojects {
+    if (name.startsWith('benchmark') || name == 'docs-samples') return
+    tasks.configureEach { task ->
+        if (!(task.name ==~ /compile\w*Kotlin\w*/) || task.name.contains('Test') || !task.hasProperty('compilerOptions')) return
+        task.inputs.files(jar, rules)
+        def options = ["-Xplugin=${jar}".toString(), '-P', "plugin:com.ditchoom.ownership:rules=${rules}".toString()]
+        if (!lists) options.addAll(names.collect { "-Xwarning-level=${it}:error".toString() })
+        if (notes) {
+            // Written by the checkers when the compiler loads them, so it says that they were there and not only that they were asked for.
+            def note = new File(notes, task.path.replace(':', '_'))
+            options.addAll(['-P', "plugin:com.ditchoom.ownership:note=${note}".toString()])
+            task.outputs.upToDateWhen { false }
+            task.doLast { if (!note.exists()) throw new GradleException("${task.path} was compiled without the ownership checkers") }
+        }
+        task.compilerOptions.freeCompilerArgs.addAll(options)
+    }
+}

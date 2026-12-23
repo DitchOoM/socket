@@ -430,8 +430,21 @@ private class Relay private constructor(
             val host = upstream.substringBeforeLast(':')
             val port = upstream.substringAfterLast(':').toInt()
             val clientFacing = UdpSocket.bind(BindTo.at(IpAddress("0.0.0.0"), LocalPort.At(Port(listenPort))))
-            val upstreamSocket = UdpSocket.bind(BindTo.at(IpAddress("0.0.0.0"), LocalPort.Ephemeral))
-            val upstreamAddress = UdpSocket.resolve(Host(host), Port(port))
+            val upstreamSocket =
+                try {
+                    UdpSocket.bind(BindTo.at(IpAddress("0.0.0.0"), LocalPort.Ephemeral))
+                } catch (e: Throwable) {
+                    clientFacing.close()
+                    throw e
+                }
+            val upstreamAddress =
+                try {
+                    UdpSocket.resolve(Host(host), Port(port))
+                } catch (e: Throwable) {
+                    clientFacing.close()
+                    upstreamSocket.close()
+                    throw e
+                }
             println("[UdpToxiServer] relay '$name' :$listenPort → $host:$port")
             return Relay(name, clientFacing, upstreamSocket, upstreamAddress, scope).also { it.start() }
         }

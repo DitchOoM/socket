@@ -6,7 +6,7 @@
 #             because one Gradle task builds both there. libditchoom_qnet is not among them: it is :udp-natives', with
 #             its own sources and tasks and its own artifact, so a QUIC-only change never moves it and a qnet change
 #             never rebuilds quiche.
-#   --lib     libquiche alone: the pins, the regions, the header, the plugin (and rustc with --rust), NOT
+#   --lib     libquiche alone: the pins, the regions, the patches, the header, the plugin (and rustc with --rust), NOT
 #             the shim / qnet / cinterop sources. The Linux, Apple and simulation caches key on this and
 #             never carry a shim across runs: every restore of them runs quiche-cache-scrub-shims.sh, so
 #             the shim is linked from this checkout's sources each run (seconds) and a shim-only commit
@@ -14,10 +14,12 @@
 # The inputs:
 #   * the quiche, quicheSha256 and quicheBoringCrate pins in gradle/libs.versions.toml (not the rest of
 #     the catalog, which changes with every dependency bump)
-#   * the `region quiche-native-inputs` regions of quic-quiche/build.gradle.kts: the quiche source
-#     patches and their wiring, the cargo / NDK / clang invocations, the JNI shim build, the BoringSSL
-#     bundle pin. The Gradle build embeds a digest of the same regions in each `.built-` marker, so a key
-#     hit always carries a marker that matches.
+#   * the `region quiche-native-inputs` regions of quic-quiche/build.gradle.kts: the patch wiring, the cargo /
+#     NDK / clang invocations, the JNI shim build, the BoringSSL bundle pin.
+#   * the quiche source patches: quic-quiche/patches/series and every `.patch` file under quic-quiche/patches/ (found
+#     by glob, sorted by path, path included in the hash; the README and tools/ beside them are not inputs). The
+#     Gradle build embeds a digest of the same regions and patches in each `.built-` marker, so a key hit always
+#     carries a marker that matches.
 #   * quic-quiche/cargo/Cargo.lock, the locked Rust crates of every quiche build (both scopes)
 #   * EVERY file under the native source directories (--lib: only libs/quiche/include), found by glob, sorted by path, path included in the
 #     hash: quic-quiche/src/jni (the quiche JNI shim's C sources),
@@ -66,6 +68,9 @@ for d in "${NATIVE_DIRS[@]}"; do
 done
 native_files="$(find "${NATIVE_DIRS[@]}" -type f | LC_ALL=C sort)"
 [ -n "$native_files" ] || { echo "quiche-native-inputs: no native source files found" >&2; exit 1; }
+[ -f quic-quiche/patches/series ] || { echo "quiche-native-inputs: missing input quic-quiche/patches/series" >&2; exit 1; }
+patch_files="$(find quic-quiche/patches -type f \( -name series -o -name '*.patch' \) | LC_ALL=C sort)"
+[ "$(printf '%s\n' "$patch_files" | grep -c '\.patch$')" -gt 0 ] || { echo "quiche-native-inputs: no quiche patch files found" >&2; exit 1; }
 
 regions="$(awk '
   { t = $0; gsub(/^[ \t]+|[ \t]+$/, "", t) }
@@ -92,6 +97,9 @@ digest="$(
     printf 'pins\n%s\n' "$pins"
     printf 'plugin\n%s\n' "$plugin"
     printf 'regions\n%s\n' "$regions"
+    while IFS= read -r f; do
+      printf 'patch %s %s\n' "$f" "$(sha <"$f" | cut -d' ' -f1)"
+    done <<<"$patch_files"
     printf 'rust-pin\n%s\n' "$pinned_rust"
     printf 'toolchains %s %s\n' "$(sha <native-toolchains.properties | cut -d' ' -f1)" "$(sha <gradle/native-toolchains.gradle.kts | cut -d' ' -f1)"
     printf 'rust\n%s\n' "$rust"

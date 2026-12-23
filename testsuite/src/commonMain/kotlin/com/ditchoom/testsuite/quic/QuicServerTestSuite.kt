@@ -568,29 +568,32 @@ abstract class QuicServerTestSuite {
         dialled: String,
     ): PairProbe {
         val server = UdpSocket.bind(BindTo.at(IpAddress(dialled), LocalPort.Ephemeral))
-        val sender = UdpSocket.bind(BindTo.at(IpAddress(client), LocalPort.Ephemeral))
         try {
+            val sender = UdpSocket.bind(BindTo.at(IpAddress(client), LocalPort.Ephemeral))
             try {
-                sender.send(UdpSocket.resolve(Host(dialled), Port(server.localAddress.port.number)), probePayload())
-            } catch (e: Exception) {
-                return PairProbe.NotCarried("the send to $dialled failed: $e")
+                try {
+                    sender.send(UdpSocket.resolve(Host(dialled), Port(server.localAddress.port.number)), probePayload())
+                } catch (e: Exception) {
+                    return PairProbe.NotCarried("the send to $dialled failed: $e")
+                }
+                val request =
+                    server.receiveWithin() ?: return PairProbe.NotCarried("a datagram sent to $dialled never arrived there")
+                request.payload.freeIfNeeded()
+                try {
+                    server.send(request.peer, probePayload())
+                } catch (e: Exception) {
+                    return PairProbe.NotCarried("the reply to ${request.peer.ip} failed: $e")
+                }
+                val reply =
+                    sender.receiveWithin() ?: return PairProbe.NotCarried("the reply from $dialled never arrived at $client")
+                reply.payload.freeIfNeeded()
+                println("[QuicServerTestSuite] $client -> $dialled: a plain round trip arrives, the reply from ${reply.peer.ip}")
+                return PairProbe.Carried
+            } finally {
+                sender.close()
             }
-            val request =
-                server.receiveWithin() ?: return PairProbe.NotCarried("a datagram sent to $dialled never arrived there")
-            request.payload.freeIfNeeded()
-            try {
-                server.send(request.peer, probePayload())
-            } catch (e: Exception) {
-                return PairProbe.NotCarried("the reply to ${request.peer.ip} failed: $e")
-            }
-            val reply =
-                sender.receiveWithin() ?: return PairProbe.NotCarried("the reply from $dialled never arrived at $client")
-            reply.payload.freeIfNeeded()
-            println("[QuicServerTestSuite] $client -> $dialled: a plain round trip arrives, the reply from ${reply.peer.ip}")
-            return PairProbe.Carried
         } finally {
             server.close()
-            sender.close()
         }
     }
 

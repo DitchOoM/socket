@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A step that only saves a cache never decides a job's result. Run 51101032438's "K/N iOS simulator" passed every test and went red in "Save
 # the PR's Gradle build cache": the key's hashFiles('**/*.gradle.kts') walked the build output for 120 s and failed, on a branch the cache is off for.
-#   1. Every actions/cache/save step, and every call of pr-build-cache, is continue-on-error. Not native-deps-freshness.yaml: filling the
+#   1. Every actions/cache/save step, and every call of pr-build-cache, build-store and natives-store, is continue-on-error. Not native-deps-freshness.yaml: filling the
 #      caches is that workflow's whole work, so there a failed save has to be seen.
 #   2. No step that runs a test task is continue-on-error by way of this rule, or of any other.
 #   3. pr-build-cache decides whether it is on before it computes anything, hashes git's index and not the tree, and says it when it fails.
@@ -27,7 +27,7 @@ for p in sorted(glob.glob(root + "/.github/workflows/*.yaml") + glob.glob(root +
         b = "\n".join(x for x in ls[s:e] if not x.lstrip().startswith("#"))
         soft = re.search(r"^\s*(- )?continue-on-error: true\b", b, re.M)
         where = f"{os.path.relpath(p, root)}:{s + 1}"
-        if (re.search(r"uses: actions/cache/save@", b) and not p.endswith("native-deps-freshness.yaml")) or "uses: ./.github/actions/pr-build-cache" in b:
+        if (re.search(r"uses: actions/cache/save@", b) and not p.endswith("native-deps-freshness.yaml")) or re.search(r"uses: \./\.github/actions/(pr-build-cache|build-store|natives-store)\b", b):
             saves += 1
             if not soft: bad.append(where + " saves a cache and can turn the job red")
         elif soft and is_test_run(b):

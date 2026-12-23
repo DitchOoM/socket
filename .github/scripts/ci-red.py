@@ -324,7 +324,7 @@ def matrix_entries(workflow, key):
     """The matrix entries of a job in file order: [{name, slug, args, ...}], so an entry's position is its strategy.job-index."""
     entries, cur, in_matrix = [], None, False
     for ln in job_block(workflow, key):
-        if re.match(r"^\s+steps:", ln):
+        if re.match(r"^\s+(steps|exclude):", ln):  # what `exclude` names is no entry of its own
             break
         if re.match(r"^\s+matrix:", ln):
             in_matrix = True
@@ -396,18 +396,23 @@ def windows_pick(entries, m):
     suffix = m.group("suffix") or ""
     jfr = "true" if "JFR" in suffix or "JDK 21" in suffix else "false"
     launcher = "21" if "JDK 21" in suffix else ""
+    part = "quic" if "quic" in suffix else ""
     for i, e in enumerate(entries):
-        if e.get("jfr") == jfr and e.get("launcher", "") == launcher:
+        if e.get("jfr") == jfr and e.get("launcher", "") == launcher and (e.get("part") == "quic") == bool(part):
             return e, i
     return {}, 0
 
 
 def windows_artifact(entry):
     return "windows-jvm-test-results" + ("-jfr" if entry.get("jfr") == "true" else "") + (
-        "-jdk21" if entry.get("launcher") == "21" else "")
+        "-jdk21" if entry.get("launcher") == "21" else "") + ("-quic" if entry.get("part") == "quic" else "")
 
 
 LANES = [
+    Lane(r"Linux / (?P<leg>JVM|JVM / HTTP and conformance|JS / Wasm|Android / static checks)$", "Linux rig (x64)", "build-linux.yaml", "checks-tests",
+         ["test-reports-linux-{slug}"],
+         ["leakkit-linux-checks-tests-{slug}", "jfr-ring-linux-checks-tests-{slug}", "jfr-evidence-linux-{slug}", "perf-evidence-linux-{slug}"]),
+    # One job until 2026-12-22; kept for the runs from before.
     Lane(r"Linux / JVM / JS / Android$", "Linux rig (x64)", artifacts=["test-reports-linux"],
          extras=["leakkit-linux-checks-tests", "jfr-ring-linux-checks-tests", "jfr-evidence-linux", "perf-evidence-linux"]),
     Lane(r"Linux / JVM / slow modules \((?P<leg>.+)\)$", "Linux rig (x64)", "build-linux.yaml", "slow-jvm-modules",
@@ -425,6 +430,9 @@ LANES = [
          flags=lambda e, m: "-PjvmTestLauncher=21"),
     Lane(r"Integration Tests \(Linux x64\)$", "Linux rig (x64)", artifacts=["core-flight-linux-x64-native"]),
     Lane(r"Integration Tests \(Linux ARM64\)$", "Linux rig (arm64)", artifacts=["core-flight-linux-arm64-native"]),
+    Lane(r"Integration Tests \(macOS ARM64, (?P<leg>.+)\)$", "Mac (Apple silicon)", "build-apple.yaml", "integration-macos-arm64",
+         ["core-flight-macos-arm64-native-{slug}", "macos-arm64-test-log-{slug}"], flags=lambda e, m: ""),
+    # One job until 2026-12-22.
     Lane(r"Integration Tests \(macOS ARM64\)$", "Mac (Apple silicon)",
          artifacts=["core-flight-macos-arm64-native", "macos-arm64-test-log"]),
     Lane(r"JVM quiche \((?P<leg>.+)\)$", "Mac (Apple silicon)", "build-apple.yaml", "jvm-tests",

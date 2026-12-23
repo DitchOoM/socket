@@ -321,11 +321,13 @@ jobs:
             runner: ubuntu-24.04
             binary: linuxX64
             artifact: linux-x64-test-binary
+            producer: "Link native test binaries + quic-echo (Linux)"
             artifactRoot: quic-quiche
           - arch: arm64
             runner: ubuntu-24.04-arm
             binary: linuxArm64
             artifact: linux-arm64-test-binary
+            producer: "Link native test binaries (Linux arm64)"
             artifactRoot: .
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -341,7 +343,7 @@ jobs:
         uses: ./.github/actions/await-artifact
         with:
           name: ${{ matrix.artifact }}
-          producer: "Link native test binaries + quic-echo (Linux)"
+          producer: ${{ matrix.producer }}
           github-token: ${{ github.token }}
           poll-seconds: "60"
       - name: Download the test binary of this run

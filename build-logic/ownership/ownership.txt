@@ -1,0 +1,311 @@
+# What the ownership checkers know of our code. One fact a line; see Rules.kt.
+
+# owned <class> <functions that end it>
+owned com/ditchoom/io/TakeOnce                      drop take
+owned com/ditchoom/io/Droppable                     drop
+owned com/ditchoom/tcp/TcpConnection                close abort
+owned com/ditchoom/tcp/TcpListener                  stopAccepting
+owned com/ditchoom/tcp/DialledAhead                 drop
+owned com/ditchoom/file/ReadScope                   close
+owned com/ditchoom/file/WriteScope                  close
+owned com/ditchoom/file/AppendScope                 close
+owned com/ditchoom/file/FileLock                    release
+owned com/ditchoom/buffer/PlatformBuffer            freeIfNeeded freeNativeMemory
+owned com/ditchoom/buffer/codec/Encoded             close
+owned com/ditchoom/io/pipe/TunnelPipe               release leave
+owned com/ditchoom/tcp/PlatformTcpListener          close
+owned com/ditchoom/http/h2/client/Http2Core         closeAlone
+owned com/ditchoom/http/h3/client/Http3Connection   close
+owned com/ditchoom/http/h3/Http3StreamReader        release
+owned com/ditchoom/quic/quiche/core/edge/CoreQuicConnection close
+
+# carries <class that holds something owned: it has no end of its own>
+carries com/ditchoom/file/LockAnswer
+
+# Types that have an end and brought no report when they were added, on any target: what is listed here is for the mistakes to come.
+# Tried and left out, 17 false alarms and no bug: Conn, Exchange, Http2Connection, Http2Tunnel, H3Stream, ReceiveChunkPool, NetworkMonitor,
+# QuicConnection, Recorder, Session, ConnectionScope, SharedPort. Most of what a function gets of these belongs to a pool, a process or a scope.
+owned com/ditchoom/file/FileLink abort close
+owned com/ditchoom/file/JvmHandle close
+owned com/ditchoom/file/NodeAppendScope close
+owned com/ditchoom/file/NodeHandle release
+owned com/ditchoom/file/NodeReadScope close
+owned com/ditchoom/file/PosixAppendScope close
+owned com/ditchoom/file/PosixHandle leave
+owned com/ditchoom/file/PosixReadScope close
+owned com/ditchoom/http/BegunCall leave
+owned com/ditchoom/http/ClientConnection abort
+owned com/ditchoom/http/FieldList release
+owned com/ditchoom/http/HeadOctets release
+owned com/ditchoom/http/RedirectReply close
+owned com/ditchoom/http/RedirectReplyBase close
+owned com/ditchoom/http/client/BuiltRequest read readLent readResult readResultOr readResultOrWithHead readResultWithHead
+owned com/ditchoom/http/client/CallLife leave
+owned com/ditchoom/http/client/Exchanges drop release
+owned com/ditchoom/http/client/Handover leave
+owned com/ditchoom/http/client/Held release
+owned com/ditchoom/http/client/Http2Shared abort
+owned com/ditchoom/http/client/LentContent leave
+owned com/ditchoom/http/client/Permits release
+owned com/ditchoom/http/client/PoolState close
+owned com/ditchoom/http/client/Reception discard leave
+owned com/ditchoom/http/client/RedirectJourney close
+owned com/ditchoom/http/client/RequestDraft release
+owned com/ditchoom/http/h1/H1Client close
+owned com/ditchoom/http/h1/H1Server close
+owned com/ditchoom/http/h2/DynamicTable release
+owned com/ditchoom/http/h2/H2Client close
+owned com/ditchoom/http/h2/H2Link close
+owned com/ditchoom/http/h2/H2Server close
+owned com/ditchoom/http/h2/HpackDecoder release
+owned com/ditchoom/http/h2/HpackEncoder release
+owned com/ditchoom/http/h2/client/Http2Response close
+owned com/ditchoom/http/h2/client/StreamLane release
+owned com/ditchoom/http/h2/client/TunnelHandle close
+owned com/ditchoom/http/h2/server/ServedStream leave
+owned com/ditchoom/http/h2/server/ServerLane release
+owned com/ditchoom/http/h3/ConnectStreamReader release
+owned com/ditchoom/http/h3/H3Fields release
+owned com/ditchoom/http/h3/H3MessageReader release
+owned com/ditchoom/http/h3/QpackBlockedStreams leave
+owned com/ditchoom/http/h3/ReceivedSection release
+owned com/ditchoom/http/h3/RequestsInFlight leave
+owned com/ditchoom/http/h3/client/Http3Lane abort
+owned com/ditchoom/http/h3/client/Http3Response close
+owned com/ditchoom/http/h3/server/Http3ServerRequest release
+owned com/ditchoom/http/h3/server/Http3ServerResponse close
+owned com/ditchoom/http/h3/webtransport/NeutralWebTransportSession close
+owned com/ditchoom/http/h3/webtransport/SessionDatagramRing close leave
+owned com/ditchoom/http/h3/webtransport/SessionDatagrams close
+owned com/ditchoom/http/h3/webtransport/WebTransportSession close
+owned com/ditchoom/http/h3/webtransport/WebTransportSessionControl close
+owned com/ditchoom/http/h3/webtransport/WebTransportStreamHolds release
+owned com/ditchoom/http/server/ClippedSends close
+owned com/ditchoom/http/server/Lengthened release
+owned com/ditchoom/http/tunnel/H2PipeStream abort close
+owned com/ditchoom/http/tunnel/H2ServedTunnelStream abort close
+owned com/ditchoom/http/tunnel/Http1Tunnels close
+owned com/ditchoom/http/tunnel/Http2Tunnels close
+owned com/ditchoom/http/tunnel/PipeStream abort close
+owned com/ditchoom/http/tunnel/TunnelOpener close
+owned com/ditchoom/http/tunnel/TunnelStream abort close
+owned com/ditchoom/io/ByteLink abort close
+owned com/ditchoom/io/ByteSink close
+owned com/ditchoom/io/ChunkedReads close
+owned com/ditchoom/io/ChunkedSends close
+owned com/ditchoom/io/DriverLane release
+owned com/ditchoom/io/ScopedSends close
+owned com/ditchoom/io/chunk/HeldBytes release
+owned com/ditchoom/io/chunk/HeldChunk drop
+owned com/ditchoom/io/chunk/HeldFrames leave
+owned com/ditchoom/io/chunk/KeptSlice freeNativeMemory release
+owned com/ditchoom/io/chunk/PackingQueue close
+owned com/ditchoom/io/chunk/PackingWriter close
+owned com/ditchoom/io/chunk/ReadTurn close
+owned com/ditchoom/io/chunk/ReceiveChunk release
+owned com/ditchoom/io/chunk/Staging close
+owned com/ditchoom/io/datagram/DatagramHost close
+owned com/ditchoom/io/datagram/DatagramInbox release
+owned com/ditchoom/io/datagram/DatagramLink close
+owned com/ditchoom/io/datagram/Datagrams close
+owned com/ditchoom/io/loop/DeadlineNode dispose
+owned com/ditchoom/io/loop/InboxItem release
+owned com/ditchoom/io/loop/Poller close
+owned com/ditchoom/io/loop/ReusableInboxItem release
+owned com/ditchoom/io/loop/RunnableNode release
+owned com/ditchoom/io/loop/SeatPoller close
+owned com/ditchoom/io/loop/SelectorPoller close
+owned com/ditchoom/io/loop/edge/ReadinessSeat close
+owned com/ditchoom/io/loop/uring/SocketSeat close
+owned com/ditchoom/io/message/LossyChannel close
+owned com/ditchoom/io/message/MessageLink abort close
+owned com/ditchoom/io/message/MessageLinkBytes abort close
+owned com/ditchoom/io/pipe/LookWait leave
+owned com/ditchoom/io/pipe/PieceInbox leave
+owned com/ditchoom/io/pipe/TunnelSends close
+owned com/ditchoom/jsslice/Connection close
+owned com/ditchoom/network/AndroidNetworkMonitor close
+owned com/ditchoom/network/CellularStandby release
+owned com/ditchoom/network/CellularStandbyHold close
+owned com/ditchoom/network/FfmRoutingSocketNetworkMonitor close
+owned com/ditchoom/network/JsNetworkMonitor close
+owned com/ditchoom/network/LinuxNetworkMonitor close
+owned com/ditchoom/network/PollingNetworkMonitor close
+owned com/ditchoom/network/RadioNetworkRequest close
+owned com/ditchoom/network/ScriptedNetworkMonitor close
+owned com/ditchoom/outcome/Evidence release
+owned com/ditchoom/outcome/EvidenceBudget close
+owned com/ditchoom/quic/P256KeyPair close
+owned com/ditchoom/quic/QuicStreamLink abort close
+owned com/ditchoom/quic/quiche/BoringSslP256KeyPair close
+owned com/ditchoom/quic/quiche/FfmNetShim close
+owned com/ditchoom/quic/quiche/JcaP256KeyPair close
+owned com/ditchoom/quic/quiche/NetShim close
+owned com/ditchoom/quic/quiche/OwnedCf release
+owned com/ditchoom/quic/quiche/SecKeyP256KeyPair close
+owned com/ditchoom/quic/quiche/core/conn/ClientSession release
+owned com/ditchoom/quic/quiche/core/conn/Conn release
+owned com/ditchoom/quic/quiche/core/conn/CopySlots close
+owned com/ditchoom/quic/quiche/core/conn/DatagramQueue close
+owned com/ditchoom/quic/quiche/core/conn/DatagramSender close
+owned com/ditchoom/quic/quiche/core/conn/Inside close
+owned com/ditchoom/quic/quiche/core/conn/LoopMemory close
+owned com/ditchoom/quic/quiche/core/edge/BatchReceives close
+owned com/ditchoom/quic/quiche/core/edge/CellularHold release
+owned com/ditchoom/quic/quiche/core/edge/CoreConnection close closeNow
+owned com/ditchoom/quic/quiche/core/edge/CoreDatagramChannel close
+owned com/ditchoom/quic/quiche/core/edge/CoreServer close
+owned com/ditchoom/quic/quiche/core/edge/HeldBytes release
+owned com/ditchoom/quic/quiche/core/edge/IdleRead close
+owned com/ditchoom/quic/quiche/core/edge/IncomingQueues close
+owned com/ditchoom/quic/quiche/core/edge/LaneHand close
+owned com/ditchoom/quic/quiche/core/edge/LentBytes giveBack
+owned com/ditchoom/quic/quiche/core/edge/LentIo close
+owned com/ditchoom/quic/quiche/core/edge/LentPump close
+owned com/ditchoom/quic/quiche/core/edge/LentRing leave
+owned com/ditchoom/quic/quiche/core/edge/ReadHoldCell leave
+owned com/ditchoom/quic/quiche/core/edge/ReadInbox letGo dropPassed
+owned com/ditchoom/quic/quiche/core/edge/ReadLend letGo leave
+owned com/ditchoom/quic/quiche/core/edge/ReceiveHalf close
+owned com/ditchoom/quic/quiche/core/edge/SendChunks close leave
+owned com/ditchoom/quic/quiche/core/edge/SenderGate release
+owned com/ditchoom/quic/quiche/core/edge/StandbyHold release
+owned com/ditchoom/quic/quiche/core/edge/StandbyWatch release
+owned com/ditchoom/quic/quiche/core/edge/UnstartedClient release
+owned com/ditchoom/quic/quiche/core/edge/WaiterCell leave
+owned com/ditchoom/quic/quiche/core/life/ConnLife close
+owned com/ditchoom/quic/quiche/core/loop/Loop close
+owned com/ditchoom/quic/quiche/core/loop/LoopSet close
+owned com/ditchoom/quic/quiche/core/loop/SocketClose close
+owned com/ditchoom/quic/quiche/core/path/MoveCosts close release
+owned com/ditchoom/quic/quiche/core/ready/NativeHandle close leave
+owned com/ditchoom/quic/quiche/core/ready/NativePoller close
+owned com/ditchoom/quic/quiche/core/sched/HandlerLane release
+owned com/ditchoom/quic/quiche/core/sched/HandlerPool leave
+owned com/ditchoom/quic/quiche/core/sched/PoolLifeCell leave
+owned com/ditchoom/quic/quiche/core/sched/SendGateCell close
+owned com/ditchoom/quic/quiche/core/stream/EarlyReplay drop release
+owned com/ditchoom/quic/quiche/core/stream/Replayed drop
+owned com/ditchoom/quic/quiche/core/stream/StreamDrain drop
+owned com/ditchoom/quic/quiche/core/time/LoopPin release
+owned com/ditchoom/quic/quiche/core/udp/DatagramBatchIo close
+owned com/ditchoom/quic/quiche/core/udp/ReceiveBatch release
+owned com/ditchoom/quic/quiche/link/Held close
+owned com/ditchoom/quic/quiche/link/LinkBatchIo close
+owned com/ditchoom/quic/quiche/trace/QuicTraceRecorder drop
+owned com/ditchoom/quic/trace/QlogDirectory close
+owned com/ditchoom/quic/trace/QlogRecord close
+owned com/ditchoom/quic/trust/PeerCertificate close
+owned com/ditchoom/sansio/Arrived release
+owned com/ditchoom/sansio/BytesSent release
+owned com/ditchoom/sansio/CallParts release
+owned com/ditchoom/sansio/Edited release
+owned com/ditchoom/sansio/HoldsBytes release
+owned com/ditchoom/sansio/KeptFields release
+owned com/ditchoom/sansio/LatestSlots drop
+owned com/ditchoom/sansio/LayerEvent release
+owned com/ditchoom/sansio/Ordered drop
+owned com/ditchoom/sansio/RandomUsed release
+owned com/ditchoom/sansio/RecordedUpload close
+owned com/ditchoom/sansio/Shelf close drop
+owned com/ditchoom/sansio/Slots drop
+owned com/ditchoom/sansio/Submitted release
+owned com/ditchoom/sansio/UploadEnded release
+owned com/ditchoom/sansio/UploadSent release
+owned com/ditchoom/tcp/ByteStreamLink abort close
+owned com/ditchoom/tcp/CloseDrain abort
+owned com/ditchoom/tcp/JvmTlsHandler release
+owned com/ditchoom/tcp/LinuxServerTls release
+owned com/ditchoom/tcp/LinuxSocketWrapper abort close
+owned com/ditchoom/tcp/LinuxTcpConnection abort close
+owned com/ditchoom/tcp/LinuxTcpListener close
+owned com/ditchoom/tcp/LinuxTlsContext release
+owned com/ditchoom/tcp/LinuxTlsSession release
+owned com/ditchoom/tcp/MemoryLink abort close
+owned com/ditchoom/tcp/NodeGatherSink release
+owned com/ditchoom/tcp/NodeSocket abort close
+owned com/ditchoom/tcp/NodeTcpListener close
+owned com/ditchoom/tcp/ReadBufferSource close
+owned com/ditchoom/tcp/RecvSalvage discard
+owned com/ditchoom/tcp/SocketDescriptor abort close
+owned com/ditchoom/tcp/TlsRecords release
+owned com/ditchoom/tcp/internal/nio/ReadCarry close
+owned com/ditchoom/tcp/internal/seat/NioSeatChannel closeNow discard
+owned com/ditchoom/tcp/internal/seat/OsSocket release
+owned com/ditchoom/tcp/internal/seat/SeatTcpConnection close
+owned com/ditchoom/tcp/nio/ByteBufferTcpConnection abort close
+owned com/ditchoom/tcp/nio/SelectorTcpListener close
+owned com/ditchoom/trace/FlightLedger discard
+owned com/ditchoom/trace/ParkedFlights drop
+owned com/ditchoom/transport/SeatedBuffer freeNativeMemory
+owned com/ditchoom/transport/SlotTable leave
+owned com/ditchoom/udp/BoundPollerCalls close
+owned com/ditchoom/udp/BoundSocketCalls close
+owned com/ditchoom/udp/ChannelPoller close
+owned com/ditchoom/udp/DatagramLinkHandle close
+owned com/ditchoom/udp/DatagramLoop close
+owned com/ditchoom/udp/NwDatagramLink abandon
+owned com/ditchoom/udp/DatagramLoops close
+owned com/ditchoom/udp/GroupSocket leave
+owned com/ditchoom/udp/IoUringDatagramChannelCore close
+owned com/ditchoom/udp/JdkDatagramLink close
+owned com/ditchoom/udp/Lane close release
+owned com/ditchoom/udp/LastOutHandoff close
+owned com/ditchoom/udp/LinkGroups leave
+owned com/ditchoom/udp/LinkLoop close discard
+owned com/ditchoom/udp/Memberships leave
+owned com/ditchoom/udp/NioDatagramChannelCore close
+owned com/ditchoom/udp/NodeDatagramChannelCore close
+owned com/ditchoom/udp/Outbox release
+owned com/ditchoom/udp/OwnedAnyPeer close
+owned com/ditchoom/udp/OwnedMulticast close
+owned com/ditchoom/udp/OwnedOnePeer close
+owned com/ditchoom/udp/OwnedUdp closeNow
+owned com/ditchoom/udp/PortCore leave
+owned com/ditchoom/udp/QnetDatagramLink close
+owned com/ditchoom/udp/QnetPoller close
+owned com/ditchoom/udp/QnetPollerCalls close
+owned com/ditchoom/udp/QnetSocketCalls close
+owned com/ditchoom/udp/ScratchCell release
+owned com/ditchoom/udp/SocketCalls close
+owned com/ditchoom/udp/natives/FfmQnetCalls close
+owned com/ditchoom/udp/natives/JniQnetCalls close
+owned com/ditchoom/udp/natives/QnetCalls close
+owned com/ditchoom/webtransport/BrowserDatagrams close
+owned com/ditchoom/webtransport/BrowserWebTransportSession close
+owned com/ditchoom/webtransport/WebTransportSession close
+
+# makes <function whose answer is its caller's>. A constructor and a function that suspends need no line.
+makes com/ditchoom/buffer/BufferFactory.allocate
+makes com/ditchoom/http/client/HttpOrigin.call
+
+# collected <function: a maker called on its answer makes what the garbage collector takes>
+collected com/ditchoom/buffer/managed
+collected com/ditchoom/io/keptMemory
+
+# takes <function that has what it is called on, or given, from then on>. A constructor needs no line.
+takes com/ditchoom/tcp/TcpListener.serve
+# It ends itself when the handshake fails or is cancelled.
+takes com/ditchoom/tcp/LinuxTcpConnection.acceptTls
+
+# guard <function that ends what its block made when its caller never sees it>
+guard com/ditchoom/io/heldUntilReturned
+
+# cancellable <function that drops its answer when its caller was cancelled meanwhile>
+cancellable kotlinx/coroutines/withContext
+cancellable kotlinx/coroutines/withTimeout
+cancellable kotlinx/coroutines/withTimeoutOrNull
+cancellable kotlinx/coroutines/Deferred.await
+cancellable com/ditchoom/file/FileLane.run
+
+# launch <function or class that may start work whose end nobody is told>
+# unwraps <function that answers what its receiver holds; the first lambda of a fold is given it>
+unwraps com/ditchoom/outcome/Outcome.fold
+unwraps com/ditchoom/outcome/orReturn
+unwraps com/ditchoom/outcome/getOrElse
+
+# timer <function: nobody waits for work that begins with one and never ran>
+timer kotlinx/coroutines/delay
+timer com/ditchoom/sansio/Clock.sleepUntil
+
+launch com/ditchoom/io/startOwed

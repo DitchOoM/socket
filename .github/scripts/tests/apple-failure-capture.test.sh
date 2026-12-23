@@ -406,6 +406,15 @@ if [ "$(uname -s)" = Darwin ] && command -v cc >/dev/null 2>&1; then
       echo "skip: xctrace saved a recording with no samples: $(tr '\n' ' ' <"$(ls "$work"/cap12/ring/pid-*/"$(basename "$tr_dir" .trace)".log 2>/dev/null | head -1)" 2>/dev/null | head -c 600)"
     else
       expect "ring/xctrace: the recording shows the burning frame" "burn_in_the_ring_test" "$(grep -o 'burn_in_the_ring_test' <<<"$prof" | head -1)"
+      if ! grep -q 'burn_in_the_ring_test' <<<"$prof"; then
+        # What the recording holds instead: which processes and functions, and the recording itself, so that one miss is enough to explain it.
+        kept="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/xctrace-without-the-frame-$$"
+        mkdir -p "$kept" && cp "$t" "$work"/cap12/ring/pid-*/*.log "$kept/" 2>/dev/null
+        printf '%s\n' "$prof" >"$kept/time-profile.xml"
+        echo "evidence: $(grep -c '<row' <<<"$prof") samples; the recording, its log and the exported table are in $kept"
+        echo "evidence: processes: $(grep -oE '<process id="[0-9]+" fmt="[^"]*"' <<<"$prof" | sed 's/.*fmt="//; s/"$//' | sort -u | tr '\n' ';' | head -c 600)"
+        echo "evidence: functions: $(grep -oE '<frame id="[0-9]+" name="[^"]*"' <<<"$prof" | sed 's/.*name="//; s/"$//' | sort | uniq -c | sort -rn | head -25 | tr -s ' ' | tr '\n' ';' | head -c 1500)"
+      fi
     fi
   else
     echo "skip: xctrace could not record on this machine: $(cat "$work"/cap12/ring/pid-*/*.log 2>/dev/null | tail -2 | tr '\n' ' ')"

@@ -2,8 +2,8 @@ name: "Build & Test (Linux)"
 
 # FAN-OUT SHAPE (was one ~28-31 minute serial `build` job plus a 6-7 minute fuzz tail):
 #
-#   natives ──┬── checks-tests   (the big JVM/JS/Android/K-N suite + the netns + Docker-harness lanes)
-#             ├── quiche-jvm     (matrix: FFM | JDK 21 / JNI | JDK 21 / FFM | JDK 17 / JNI)
+#   natives ──┬── checks-tests   (matrix: JVM | JVM / HTTP and conformance | JS / Wasm | Android unit tests + static checks; each with its own Docker harness)
+#             ├── quiche-jvm     (matrix: FFM | JDK 21 / JNI | JDK 21 / FFM | JDK 17 / JNI, each as tests and as gates)
 #             ├── jvm-jdk21      (every other module's jvmTest on a JDK 21 launcher; checks-tests runs them on 25)
 #             ├── link ──┬── integration-linux-x64
 #             │          └── integration-linux-arm64
@@ -51,6 +51,16 @@ name: "Build & Test (Linux)"
 on:
   workflow_call:
     inputs:
+      mode:
+        description: "quick (a push or pull request: the lanes listed in .github/ci-quick-skips.txt are left out) or full (every lane). alpha.yaml and every release path leave it at full."
+        required: false
+        default: "full"
+        type: string
+      wide:
+        description: "quick only: 'true' also runs the lanes that look at the published shape (Apple ABI, publish; .github/scripts/quick-scope.py). A full run always runs them."
+        required: false
+        default: "true"
+        type: string
       natives-only:
         description: "Build only the natives job's artifacts (the QUIC interop gate's runs on main and on demand); skip every test, link and publish job."
         required: false
@@ -58,6 +68,11 @@ on:
         type: boolean
       carry:
         description: "Space-separated job keys this run does not run because an earlier run's green result is carried (alpha.yaml reuse_from; keys in .github/ci-reuse.json). Empty = run everything. Only the iteration path sets it; review.yaml and the candidate never do."
+        required: false
+        default: ""
+        type: string
+      store:
+        description: "The build store's lookup (review.yaml's `store` job): JSON naming the earlier run each lane takes its compile outputs from. Empty (the default) switches the store off, for reading and writing: alpha.yaml and every release path compile fresh."
         required: false
         default: ""
         type: string
@@ -93,6 +108,8 @@ env:
   # CI build that was not handed one. .github/actions/linux-quiche-env asserts it is non-empty
   # ahead of its toolchain setup.
   ORG_GRADLE_PROJECT_version: ${{ inputs.version }}
+  # The build store (.github/actions/build-store, natives-store): empty on every release path, and then both do nothing.
+  BUILD_STORE: ${{ inputs.store }}
   # Same value and same reasoning as build-apple.yaml:60 — and until now that was the ONLY lane in
   # the repo that set it, even though `timeScaleEnv()` has actuals for Linux
   # (testsuite/src/linuxMain) and the JVM
@@ -131,11 +148,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      # The whole job's result, when an earlier run built it from the same inputs (off for alpha.yaml and merged.yaml).
+      - name: Take the natives of an earlier run with the same inputs
+        id: store
+        continue-on-error: true # without it the natives are built
+        uses: ./.github/actions/natives-store
+        with:
+          host: linux
+          github-token: ${{ github.token }}
 
       # NO `cache: gradle` here — see the Gradle cache steps below. setup-java's gradle cache
       # points at ~/.gradle/caches, byte-for-byte the same directory the explicit step already
       # saves, so enabling both stored that tree TWICE per run under two different keys.
       - name: Set up JDK 25
+        if: ${{ steps.store.outputs.hit != 'true' }}
         uses: ./.github/actions/setup-jdk
         with:
           java-version: '25'
@@ -154,6 +180,7 @@ jobs:
       # so the only thing deferred is the standalone all-licenses pass — which we
       # re-run with retry in the next step.
       - name: Setup Android SDK
+        if: ${{ steps.store.outputs.hit != 'true' }}
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           accept-android-sdk-licenses: false
@@ -166,6 +193,7 @@ jobs:
       # which would hand pipefail a SIGPIPE 141 from the killed generator and
       # mask sdkmanager's real exit code) feeds the prompts.
       - name: Accept Android SDK licenses (retry transient package prep)
+        if: ${{ steps.store.outputs.hit != 'true' }}
         run: |
           attempts=3
           for i in $(seq 1 "$attempts"); do
@@ -211,6 +239,7 @@ jobs:
       # prefix-restore instead of N per-ref copies of the same tree. Same pattern
       # gradle/actions/setup-gradle uses by default.
       - name: Restore Gradle build outputs
+        if: ${{ steps.store.outputs.hit != 'true' }}
         id: restore_gradle_caches
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -227,6 +256,7 @@ jobs:
       # No restore-keys: a prefix hit would hand back a DIFFERENT Gradle distribution than the
       # wrapper properties ask for, which gradlew would then re-download anyway.
       - name: Restore Gradle wrapper distribution
+        if: ${{ steps.store.outputs.hit != 'true' }}
         id: restore_gradle_wrapper
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -237,6 +267,7 @@ jobs:
       # never from a run on a `ci/**` branch (pushed or dispatched): those branches exist to run CI, so what they would save is a duplicate
       # entry in a ref scope nothing else reads (.github/scripts/tests/quiche-native-caches.test.sh).
       - name: Restore liburing x64
+        if: ${{ steps.store.outputs.hit != 'true' }}
         id: restore_liburing_x64
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -244,6 +275,7 @@ jobs:
           key: liburing-linux-x64-v1-${{ hashFiles('gradle/libs.versions.toml') }}
 
       - name: Restore liburing ARM64
+        if: ${{ steps.store.outputs.hit != 'true' }}
         id: restore_liburing_arm64
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -262,6 +294,7 @@ jobs:
       # bindgen, the mingw pair for the self-contained windows-x64 quiche build) so the seven other
       # call sites cannot drift from it.
       - name: Install cross-compilation toolchains
+        if: ${{ steps.store.outputs.hit != 'true' }}
         uses: ./.github/actions/apt-install-cached
         with:
           purpose: "natives job: Linux + Windows cross toolchains"
@@ -272,6 +305,7 @@ jobs:
             libclang-dev
 
       - name: Install Rust toolchain
+        if: ${{ steps.store.outputs.hit != 'true' }}
         uses: ./.github/actions/rust-toolchain
 
       # Desktop cross targets + all four Android NDK targets. The Android targets
@@ -281,6 +315,7 @@ jobs:
       # here (instead of leaving cargo-ndk to fail later inside the \"Build quiche\"
       # step, where since #461 it fails the job) keeps the JNI build deterministic.
       - name: Add Rust cross-compile targets
+        if: ${{ steps.store.outputs.hit != 'true' }}
         run: |
           rustup target add aarch64-unknown-linux-gnu x86_64-pc-windows-gnu \
               aarch64-linux-android armv7-linux-androideabi \
@@ -291,12 +326,15 @@ jobs:
       # every writer and reader of these caches (see .github/scripts/quiche-native-inputs.sh), so a commit
       # that touches none of those inputs reuses libquiche instead of recompiling quiche.
       - name: Compute quiche native cache key
+        if: ${{ steps.store.outputs.hit != 'true' }}
         id: qkey
         uses: ./.github/actions/quiche-native-key
 
       - name: Install cargo-ndk
+        if: ${{ steps.store.outputs.hit != 'true' }}
         run: cargo install cargo-ndk --version 4.1.2 --locked --quiet
       - name: Install the pinned Android NDK
+        if: ${{ steps.store.outputs.hit != 'true' }}
         uses: ./.github/actions/android-ndk
 
       # libquiche.{so,a} per Linux triple, keyed on libquiche's inputs alone. The JNI shims built beside
@@ -304,6 +342,7 @@ jobs:
       # build below links them from this checkout (seconds). So a shim-only commit reuses the cached
       # libquiche, and no cached libquiche is ever paired with another commit's shim.
       - name: Restore quiche Linux x64
+        if: ${{ steps.store.outputs.hit != 'true' }}
         id: restore_quiche_linux_x64
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -311,6 +350,7 @@ jobs:
           key: quiche-linux-x64-v10-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Restore quiche Linux ARM64
+        if: ${{ steps.store.outputs.hit != 'true' }}
         id: restore_quiche_linux_arm64
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -318,6 +358,7 @@ jobs:
           key: quiche-linux-arm64-v10-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Scrub the JNI shims out of the restored Linux natives
+        if: ${{ steps.store.outputs.hit != 'true' }}
         run: >-
           .github/scripts/quiche-cache-scrub-shims.sh
           quic-quiche/libs/quiche/linux-x64
@@ -339,6 +380,7 @@ jobs:
       # Restore only: native-deps-freshness.yaml's cache-warm writes it on main. A pull request's own
       # copy (about 1 GB per ref) pushed the small natives entries out of the 10 GB cache.
       - name: Restore quiche cargo target/ (all triples)
+        if: ${{ steps.store.outputs.hit != 'true' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche/build/quiche
@@ -346,6 +388,7 @@ jobs:
           restore-keys: quiche-cargo-target-v5-
 
       - name: Restore Cargo registry
+        if: ${{ steps.store.outputs.hit != 'true' }}
         id: restore_cargo_registry
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -356,6 +399,7 @@ jobs:
           restore-keys: cargo-${{ runner.os }}-
 
       - name: Show pinned version
+        if: ${{ steps.store.outputs.hit != 'true' }}
         run: echo "Building version ${ORG_GRADLE_PROJECT_version} (pinned for the whole run)"
 
       # BoringSSL is no longer built here: socket consumes the canonical :boringssl-canonical owner
@@ -377,6 +421,7 @@ jobs:
       # And whatever this step produces is asserted file-by-file before anything uploads it — see
       # `Assert the natives artifact is complete` below.
       - name: Build quiche native libs (all platforms from Linux)
+        if: ${{ steps.store.outputs.hit != 'true' }}
         run: |
           set -eu
           WS="${{ github.workspace }}"
@@ -498,7 +543,7 @@ jobs:
           #
           # ⚠️ The feature list is `ffi,boringssl-boring-crate` — the same set every other shipped target
           # builds (quic-quiche/build.gradle.kts `quicheFeatureList`): NO qlog, which only the diagnostic library carries.
-          # The shim's nSetQlogPath still links: the patched source (patchQuicheQlogStub) keeps
+          # The shim's nSetQlogPath still links: the patched source (0007-qlog-stub.patch) keeps
           # quiche_conn_set_qlog_path exported as a failing stub when the feature is off. (qlog was once missing here
           # and the link died on an undefined reference to it; the stub is why that cannot recur.)
           # The cargo profile is the one every quiche build takes (`quicheCargoProfile`): fat LTO, panic=abort.
@@ -621,6 +666,7 @@ jobs:
       # udp-natives/src/qnet>` names the sources it was built from, not an mtime an artifact round trip would rewrite. It
       # travels in an artifact of its own (qnet-linux-natives), keyed by nothing: a quiche-only change cannot move it.
       - name: Build the JNI shims and libditchoom_qnet through Gradle too (writes the .jni-built and .qnet-built markers)
+        if: ${{ steps.store.outputs.hit != 'true' }}
         run: >-
           ./gradlew
           :quic-quiche:buildJvmJniShimLinuxX64
@@ -645,6 +691,7 @@ jobs:
       # of the library that carries it, checked from the Kotlin sources (.github/scripts/check-native-exports.py).
       # A library that links but lacks one fails only the first test that reaches it, on that platform's lane.
       - name: Linux natives export what Kotlin binds
+        if: ${{ steps.store.outputs.hit != 'true' }}
         run: |
           set -euo pipefail
           libs=quic-quiche/libs/quiche
@@ -663,7 +710,7 @@ jobs:
       # The saves of the caches restored above, now that every product is asserted. A run that failed
       # before this point saves nothing.
       - name: Save quiche Linux x64
-        if: ${{ steps.restore_quiche_linux_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        if: ${{ steps.store.outputs.hit != 'true' && steps.restore_quiche_linux_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
         continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -671,7 +718,7 @@ jobs:
           key: quiche-linux-x64-v10-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Save quiche Linux ARM64
-        if: ${{ steps.restore_quiche_linux_arm64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        if: ${{ steps.store.outputs.hit != 'true' && steps.restore_quiche_linux_arm64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
         continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -679,7 +726,7 @@ jobs:
           key: quiche-linux-arm64-v10-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Save liburing x64
-        if: ${{ steps.restore_liburing_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        if: ${{ steps.store.outputs.hit != 'true' && steps.restore_liburing_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
         continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -687,7 +734,7 @@ jobs:
           key: liburing-linux-x64-v1-${{ hashFiles('gradle/libs.versions.toml') }}
 
       - name: Save liburing ARM64
-        if: ${{ steps.restore_liburing_arm64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        if: ${{ steps.store.outputs.hit != 'true' && steps.restore_liburing_arm64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
         continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -695,7 +742,7 @@ jobs:
           key: liburing-linux-arm64-v1-${{ hashFiles('gradle/libs.versions.toml') }}
 
       - name: Save Cargo registry
-        if: ${{ steps.restore_cargo_registry.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        if: ${{ steps.store.outputs.hit != 'true' && steps.restore_cargo_registry.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
         continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -801,6 +848,7 @@ jobs:
       # Built here, after the production natives, from the module's own clone (external BoringSSL on Linux,
       # so this is a quiche compile, not a BoringSSL one). The shim and pin are linked from this checkout.
       - name: Restore quiche simulation natives (Linux x64)
+        if: ${{ steps.store.outputs.hit != 'true' }}
         id: restore_sim_linux_x64
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -808,9 +856,11 @@ jobs:
           key: quiche-sim-linux-x64-v2-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Scrub the JNI shims out of the restored simulation natives
+        if: ${{ steps.store.outputs.hit != 'true' }}
         run: .github/scripts/quiche-cache-scrub-shims.sh quic-quiche-sim/libs/quiche-sim/linux-x64
 
       - name: Build quiche simulation natives (Linux x64)
+        if: ${{ steps.store.outputs.hit != 'true' }}
         run: |
           set -euo pipefail
           ./gradlew :quic-quiche-sim:stageQuicheSimNatives -PlinuxTargets=false --no-configuration-cache
@@ -819,7 +869,7 @@ jobs:
           done
 
       - name: Save quiche simulation natives (Linux x64)
-        if: ${{ steps.restore_sim_linux_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        if: ${{ steps.store.outputs.hit != 'true' && steps.restore_sim_linux_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
         continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -840,6 +890,7 @@ jobs:
       # The shipped libquiche has no qlog. Never published, never in the artifacts above; cached on libquiche's
       # digest and handed to the fanned-out jobs as an artifact of its own, like the simulation library.
       - name: Restore quiche diagnostic natives (Linux x64)
+        if: ${{ steps.store.outputs.hit != 'true' }}
         id: restore_diag_linux_x64
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -847,9 +898,11 @@ jobs:
           key: quiche-diag-linux-x64-v2-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Scrub the JNI shims out of the restored diagnostic natives
+        if: ${{ steps.store.outputs.hit != 'true' }}
         run: .github/scripts/quiche-cache-scrub-shims.sh quic-quiche-diag/libs/quiche-diag/linux-x64
 
       - name: Build quiche diagnostic natives (Linux x64)
+        if: ${{ steps.store.outputs.hit != 'true' }}
         run: |
           set -euo pipefail
           ./gradlew :quic-quiche-diag:stageQuicheDiagNatives -PlinuxTargets=false --no-configuration-cache
@@ -858,7 +911,7 @@ jobs:
           done
 
       - name: Save quiche diagnostic natives (Linux x64)
-        if: ${{ steps.restore_diag_linux_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        if: ${{ steps.store.outputs.hit != 'true' && steps.restore_diag_linux_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
         continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -906,12 +959,34 @@ jobs:
           path: quic-quiche/build/windows-test-natives/quiche_jni.dll
           retention-days: 1
           if-no-files-found: ignore
+      # Last of the natives: only a job that built and checked every library fills the store, never one that took them from it.
+      - name: Hand the natives on to later runs
+        if: ${{ env.BUILD_STORE != '' && steps.store.outputs.hit != 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ fromJSON(inputs.store || '{}')['natives-linux-name'] || 'store-natives-linux-off' }}
+          path: |
+            quic-quiche/libs/quiche/*/lib/
+            udp-natives/libs/qnet/*/lib/
+            tcp-natives/libs/tcpnat/*/lib/
+            quic-quiche-sim/libs/quiche-sim/linux-x64/lib/
+            quic-quiche-diag/libs/quiche-diag/linux-x64/lib/
+            quic-quiche/src/androidMain/jniLibs/
+            udp-natives/src/androidMain/jniLibs/
+            quic-quiche/build/win-rwlock-selftest/*.exe
+            quic-quiche/build/windows-test-natives/quiche_jni.dll
+          include-hidden-files: true
+          retention-days: 3
+          overwrite: true
+          if-no-files-found: error
+
 
       # Surface the quiche cargo build transcript when this job failed, so a build failure (e.g. a
       # missing rustup cross target → E0463) is diagnosable from an artifact instead of hunting
       # through interleaved BoringSSL/cargo output in the job log.
       - name: Upload quiche build logs on failure
-        if: ${{ failure() || cancelled() }}
+        if: ${{ steps.store.outputs.hit != 'true' && (failure() || cancelled()) }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -931,7 +1006,7 @@ jobs:
       # it runs only when there is an entry to write. continue-on-error: a nodejs.org outage here
       # must cost the cache a warm Node, not the merge its natives.
       - name: Resolve the Kotlin/JS + Wasm Node.js distribution into the Gradle cache (main only)
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.restore_gradle_caches.outputs.cache-hit != 'true' }}
+        if: ${{ steps.store.outputs.hit != 'true' && !cancelled() && github.ref == 'refs/heads/main' && steps.restore_gradle_caches.outputs.cache-hit != 'true' }}
         continue-on-error: true
         run: ./gradlew kotlinNodeJsSetup kotlinWasmNodeJsSetup --no-configuration-cache
 
@@ -957,12 +1032,12 @@ jobs:
       # match (a restore-keys prefix hit leaves it false), which is precisely the case where a
       # re-save is impossible anyway: cache entries are immutable per key.
       - name: Keep only downloads in the Gradle cache (main only)
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.restore_gradle_caches.outputs.cache-hit != 'true' }}
+        if: ${{ steps.store.outputs.hit != 'true' && !cancelled() && github.ref == 'refs/heads/main' && steps.restore_gradle_caches.outputs.cache-hit != 'true' }}
         uses: ./.github/actions/gradle-cache-prune
 
       - name: Save Gradle build outputs (main only)
         id: save_gradle_caches
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.restore_gradle_caches.outputs.cache-hit != 'true' }}
+        if: ${{ steps.store.outputs.hit != 'true' && !cancelled() && github.ref == 'refs/heads/main' && steps.restore_gradle_caches.outputs.cache-hit != 'true' }}
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -971,7 +1046,7 @@ jobs:
 
       - name: Save Gradle wrapper distribution (main only)
         id: save_gradle_wrapper
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.restore_gradle_wrapper.outputs.cache-hit != 'true' }}
+        if: ${{ steps.store.outputs.hit != 'true' && !cancelled() && github.ref == 'refs/heads/main' && steps.restore_gradle_wrapper.outputs.cache-hit != 'true' }}
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -990,7 +1065,7 @@ jobs:
       # `outcome` keeps the pre-masking result, so read that. Annotation only, never `exit 1`:
       # the whole point is to stay non-fatal while ceasing to be invisible.
       - name: Surface a masked cache-save failure
-        if: ${{ !cancelled() && (steps.save_gradle_caches.outcome == 'failure' || steps.save_gradle_wrapper.outcome == 'failure') }}
+        if: ${{ steps.store.outputs.hit != 'true' && (!cancelled() && (steps.save_gradle_caches.outcome == 'failure' || steps.save_gradle_wrapper.outcome == 'failure')) }}
         run: |
           echo "::warning::A Gradle cache SAVE failed here and continue-on-error hid it (caches=${{ steps.save_gradle_caches.outcome }}, wrapper=${{ steps.save_gradle_wrapper.outcome }}). Expected on the merged.yaml/pull_request_target path, whose token the cache service refuses; native-deps-freshness.yaml's cache-warm job is the real writer. If THAT job stops warming, every Linux job re-downloads the Gradle distribution and the fan-out stampedes services.gradle.org."
 
@@ -1001,7 +1076,7 @@ jobs:
   # oracle) and the netns route-resolution lanes that read this job's freshly-linked
   # network-monitor .kexe CANNOT be moved out — see the harness note at the top of this file.
   checks-tests:
-    name: "Linux / JVM / JS / Android"
+    name: "Linux / ${{ matrix.shard.name }}"
     # No `needs: natives`: the job starts with the run, restores its toolchain and compiles what reads none of the natives,
     # and waits for them (linux-quiche-natives) only where the build reaches a task that does. Measured on run 51030633430: the
     # natives took 8.6 min after the version job, and every job below that needed them started 10.7 minutes into the run.
@@ -1018,6 +1093,53 @@ jobs:
       RUST_BACKTRACE: "1"
       # This job already runs the rootless netns lane (unshare -rn), so :udp:jvmTest's small-MTU test must find namespaces: a refusal fails it.
       UDP_NETNS_EXPECTED: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        # What one Gradle call of 166 tasks ran on 4 cores until 2026-12-22 (30 to 47 minutes), as four jobs side by side. Each brings up its own
+        # Docker harness: :tcp's JVM, Node and Android unit tests all use it. `tasks` together are the old list, task for task, less the
+        # ktlintCheck tasks: the `lint` job runs those for every module. checks-shards.test.sh holds the list.
+        shard:
+          - name: "JVM"
+            slug: "jvm"
+            compile: "jvmTestClasses"
+            tasks: >-
+              :jvmTest :tcp:jvmTest :network-monitor:jvmTest :network-monitor:netnsJvmProbeClasspath :quic-quiche:jvmProcessResources :trace:jvmTest
+              :transport-network:jvmTest :testkit:jvmTest :testsuite:jvmTest :testsuite:mainThreadSafetyTest :webtransport:jvmTest :webtransport-testkit:jvmTest
+              :tcp-testkit:jvmTest :io:jvmTest :io-loop:jvmTest :udp:jvmTest :udp-natives:jvmTest :udp-natives:verifyRuntimeGraph :outcome:jvmTest
+              :outcome:verifyRuntimeGraph :outcome:pinReturnValueChecker :sans-io:jvmTest :sans-io:verifyNoCoroutines :sans-io-testkit:jvmTest :sans-io-call:jvmTest
+              :address:jvmTest :file:jvmTest :quic:jvmTest :io-testkit:jvmTest :io-loop-testkit:jvmTest :quic-trace-tools:test :hprof-suspended:test :benchmark-soak:test
+          # The HTTP modules, and behind them the conformance tools that drive them (h3spec, h2spec) and the error tables under a German locale.
+          - name: "JVM / HTTP and conformance"
+            slug: "jvm-http"
+            compile: ":http-core:jvmTestClasses :http-json:jvmTestClasses :api-ksp:testClasses :http-ksp:testClasses :http-testkit:jvmTestClasses :http1-testkit:jvmTestClasses :http1:jvmTestClasses :http2:jvmTestClasses :http2-testkit:jvmTestClasses :http:jvmTestClasses"
+            tasks: >-
+              :http1-testkit:jvmTest :http-testkit:jvmTest :http-core:jvmTest :http1:jvmTest :http:jvmTest :http-json:jvmTest :http-ksp:test :api-ksp:test :api-ksp:testC1 :http2:jvmTest :http2-testkit:jvmTest
+          - name: "JS / Wasm"
+            slug: "js"
+            compile: "jsTestClasses wasmJsTestClasses compileTestDevelopmentExecutableKotlinJs compileTestDevelopmentExecutableKotlinWasmJs"
+            tasks: >-
+              :jsTest :tcp:jsTest :js-check-esm:runCheck :js-check-cjs:runCheck :java-probe:runProbe :wasmJsNodeTest :tcp:wasmJsNodeTest :network-monitor:jsNodeTest
+              :network-monitor:wasmJsNodeTest :quic-quiche:jsNodeTest :quic-quiche:wasmJsNodeTest :trace:jsNodeTest :trace:wasmJsNodeTest
+              :transport-network:jsNodeTest :transport-network:wasmJsNodeTest :testkit:jsNodeTest :testkit:wasmJsNodeTest :http3:jsNodeTest :http3:wasmJsNodeTest
+              :webtransport:jsNodeTest :webtransport:wasmJsNodeTest :http-testkit:jsNodeTest :http-testkit:wasmJsNodeTest :http-tunnel:jsNodeTest
+              :http-tunnel:wasmJsNodeTest :io:jsNodeTest :io:wasmJsNodeTest :udp:jsNodeTest :udp:wasmJsNodeTest :outcome:jsNodeTest :outcome:wasmJsNodeTest
+              :sans-io:jsNodeTest :sans-io:wasmJsNodeTest :sans-io-testkit:jsNodeTest :sans-io-testkit:wasmJsNodeTest :sans-io-call:jsNodeTest
+              :sans-io-call:wasmJsNodeTest :http-core:jsNodeTest :http-core:wasmJsNodeTest :http1:jsNodeTest :http1:wasmJsNodeTest :http:jsNodeTest
+              :http:wasmJsNodeTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http2:jsNodeTest :http2:wasmJsNodeTest :address:wasmJsNodeTest
+              :file:wasmJsNodeTest :io-testkit:wasmJsNodeTest :http2-testkit:wasmJsNodeTest :quic:wasmJsNodeTest :tcp-testkit:wasmJsNodeTest :address:jsNodeTest
+              :file:jsNodeTest :http2-testkit:jsNodeTest :io-testkit:jsNodeTest :quic:jsNodeTest :tcp-testkit:jsNodeTest
+          - name: "Android / static checks"
+            slug: "android"
+            compile: "compileDebugUnitTestSources jvmMainClasses :benchmark-android:compileReleaseAndroidTestKotlin :benchmark-android-app:compileReleaseKotlin"
+            tasks: >-
+              :testDebugUnitTest :tcp:testDebugUnitTest :network-monitor:testDebugUnitTest :quic-quiche:testDebugUnitTest :trace:testDebugUnitTest
+              :transport-network:testDebugUnitTest :testkit:testDebugUnitTest :testsuite:testDebugUnitTest :http3:testDebugUnitTest :webtransport:testDebugUnitTest
+              :io:testDebugUnitTest :io-loop:testDebugUnitTest :udp:testDebugUnitTest :udp-natives:testDebugUnitTest :outcome:testDebugUnitTest
+              :sans-io:testDebugUnitTest :sans-io-testkit:testDebugUnitTest :sans-io-call:testDebugUnitTest :http-core:testDebugUnitTest :http1:testDebugUnitTest
+              :http:testDebugUnitTest :http-json:testDebugUnitTest :http2:testDebugUnitTest :address:testDebugUnitTest :file:testDebugUnitTest
+              :http-testkit:testDebugUnitTest :http-tunnel:testDebugUnitTest :http2-testkit:testDebugUnitTest :io-testkit:testDebugUnitTest :quic:testDebugUnitTest
+              :tcp-testkit:testDebugUnitTest :docs-samples:checkDocSamples
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1034,12 +1156,21 @@ jobs:
       # cold (968 tasks, 104 from cache).
       - name: Restore the PR's Gradle build cache
         id: pr_bc
+        if: ${{ env.BUILD_STORE == '' }}
         continue-on-error: true # without it the job compiles cold
         uses: ./.github/actions/pr-build-cache
         with:
           mode: restore
           os: linux
-          lane: linux-checks
+          lane: linux-checks-${{ matrix.shard.slug }}
+
+      - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: restore
+          lane: linux-checks-${{ matrix.shard.slug }}
+          github-token: ${{ github.token }}
 
       # Everything the build can do without the prebuilt quiche libraries, while the `natives` job builds them: the checks below and the
       # compile of every module that reads none. scripts/ci-before-natives.init.gradle switches off, for this call only, each task
@@ -1048,14 +1179,14 @@ jobs:
       - name: Compile what needs no quiche natives, while they build
         continue-on-error: true
         run: >-
-          .github/scripts/gradle-retry.sh checkSplitPackages checkJarModules checkResourceClashes testClasses
-          :benchmark-android:compileReleaseAndroidTestKotlin :benchmark-android-app:compileReleaseKotlin
+          .github/scripts/gradle-retry.sh ${{ matrix.shard.compile }}
           --init-script scripts/ci-before-natives.init.gradle
           --no-configuration-cache ${{ inputs.gradle-args }}
 
       # The seven defaults on the run-to-completion core's production sources. The self-test plants one
       # violation of each kind first, so a checker that stopped catching one fails here.
       - name: Seven defaults in the QUIC core
+        if: ${{ matrix.shard.slug == 'android' }}
         id: pre_seven
         continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: |
@@ -1066,6 +1197,7 @@ jobs:
       # No Kotlin package is declared by the sources of two modules: one jar owns a package, so the module path can merge them.
       # The layering plugin's task (build-logic/conventions); it is also part of `check`.
       - name: No package split across modules
+        if: ${{ matrix.shard.slug == 'android' }}
         id: pre_split
         continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: ./gradlew checkSplitPackages --no-scan
@@ -1073,13 +1205,22 @@ jobs:
       # The same rule on the built jars, plus what a JPMS consumer needs: every published jvm jar has a unique Automatic-Module-Name,
       # no package is in two jars, and a multi-release tier adds no package of its own (scripts/JarModulesCheck.java).
       - name: Every jar is a module-path citizen
+        if: ${{ matrix.shard.slug == 'android' }}
         id: pre_jars
         continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: ./gradlew checkJarModules --no-scan
 
+      # The foreign bindings build their handles when the library is loaded, never inside a call on a loop's thread
+      # (scripts/FfmFirstUseCheck.java, read from the built jars).
+      - name: No foreign handle is built inside a call
+        id: pre_ffm
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
+        run: ./gradlew checkFfmFirstUse --no-scan
+
       # No resource path (a notice, a native library) is in two published jars: Android refuses an app that uses two such
       # libraries, a jvm app silently takes one. The aars are read from the merged maven-local in the Android consumer job.
       - name: No resource path in two jars
+        if: ${{ matrix.shard.slug == 'android' }}
         id: pre_resources
         continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: ./gradlew checkResourceClashes --no-scan
@@ -1092,6 +1233,7 @@ jobs:
           mode: start
 
       - name: Setup Chrome
+        if: ${{ matrix.shard.slug == 'js' }}
         uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2
 
       # accept-android-sdk-licenses is DISABLED here on purpose. The action's
@@ -1139,6 +1281,7 @@ jobs:
       # the JVM and throws NoSuchMethodError on an older Android, so every java.*/javax.* reference in its
       # compiled classes must exist in android-28's android.jar. The self-test plants a Path.of reference.
       - name: Core uses only APIs present on Android API 28
+        if: ${{ matrix.shard.slug == 'android' }}
         id: pre_android28
         continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: |
@@ -1242,19 +1385,26 @@ jobs:
         id: compile_checks
         timeout-minutes: 45
         run: >-
-          .github/scripts/gradle-retry.sh testClasses
-          :benchmark-android:compileReleaseAndroidTestKotlin :benchmark-android-app:compileReleaseKotlin
+          .github/scripts/gradle-retry.sh ${{ matrix.shard.compile }}
           --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Hand compile outputs on to later runs
+        if: ${{ !cancelled() && steps.compile_checks.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: save
+          lane: linux-checks-${{ matrix.shard.slug }}
 
       # The single Linux writer of the PR-scoped build cache, and only when its exact key missed.
       - name: Save the PR's Gradle build cache
-        if: ${{ steps.compile_checks.outcome == 'success' }}
+        if: ${{ env.BUILD_STORE == '' && steps.compile_checks.outcome == 'success' }}
         continue-on-error: true # a save never decides the job
         uses: ./.github/actions/pr-build-cache
         with:
           mode: save
           os: linux
-          lane: linux-checks
+          lane: linux-checks-${{ matrix.shard.slug }}
           restored-exact: ${{ steps.pr_bc.outputs.exact-hit }}
 
       # Native test binaries (:tcp:linuxX64Test and every other KotlinNativeTest) run through
@@ -1271,10 +1421,8 @@ jobs:
         continue-on-error: true
         shell: bash
         run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
-      # Ubuntu 24.04's AppArmor refuses unprivileged user namespaces, which :udp:jvmTest's small-MTU test (UDP_NETNS_EXPECTED=1)
-      # and the rootless netns lanes need. The netns script lifts it only after the tests, so lift it before them too.
-      - name: Allow unprivileged user namespaces (the small-MTU netns test)
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      # SmallMtuNetnsTests runs in :udp:jvmTest and in :udp:testDebugUnitTest, and UDP_NETNS_EXPECTED=1 makes a refusal fail it.
+      - uses: ./.github/actions/allow-user-namespaces
       - name: Run checks and tests
         id: checks
         # 55: the watchdog below fires at 42 minutes into the step at the latest (15 minutes of silence before that) and
@@ -1389,39 +1537,7 @@ jobs:
           # build instead of failing it; anything else fails on the first attempt.
           # No allocation gate here: jvmTest would run each module's as its finalizer, in the middle of everything else on these 4 cores, and a
           # hang of any task took their results with it. The `allocation-gates` job runs them all.
-          .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest :jsTest :tcp:jsTest :js-check-esm:runCheck :js-check-cjs:runCheck :java-probe:runProbe :wasmJsNodeTest :tcp:wasmJsNodeTest :testDebugUnitTest :tcp:testDebugUnitTest :ktlintCheck :tcp:ktlintCheck \
-            :network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:ktlintCheck \
-            :network-monitor:netnsJvmProbeClasspath \
-            :quic-quiche:testDebugUnitTest :quic-quiche:jsNodeTest :quic-quiche:wasmJsNodeTest \
-            :quic-quiche:jvmProcessResources :quic-quiche:ktlintCheck \
-            :trace:jvmTest :trace:testDebugUnitTest :trace:jsNodeTest :trace:wasmJsNodeTest :trace:ktlintCheck :transport-network:jvmTest :transport-network:testDebugUnitTest :transport-network:jsNodeTest :transport-network:wasmJsNodeTest :transport-network:ktlintCheck \
-            :testkit:jvmTest :testkit:testDebugUnitTest :testkit:jsNodeTest :testkit:wasmJsNodeTest :testkit:ktlintCheck \
-            :testsuite:jvmTest :testsuite:mainThreadSafetyTest :testsuite:testDebugUnitTest :testsuite:ktlintCheck \
-            :http3:jsNodeTest :http3:wasmJsNodeTest \
-            :http3:testDebugUnitTest :http3:ktlintCheck \
-            :webtransport:jvmTest :webtransport:testDebugUnitTest :webtransport:jsNodeTest :webtransport:wasmJsNodeTest :webtransport:ktlintCheck \
-            :webtransport-testkit:jvmTest :webtransport-testkit:ktlintCheck \
-            :tcp-testkit:jvmTest :tcp-testkit:ktlintCheck :http1-testkit:jvmTest :http1-testkit:ktlintCheck :http-testkit:jvmTest :http-testkit:jsNodeTest :http-testkit:wasmJsNodeTest :http-testkit:ktlintCheck :http-tunnel:jsNodeTest :http-tunnel:wasmJsNodeTest :http-tunnel:ktlintCheck :http-tunnel-testkit:ktlintCheck \
-            :io:jvmTest :io:testDebugUnitTest :io:jsNodeTest :io:wasmJsNodeTest :io:ktlintCheck \
-            :io-loop:jvmTest :io-loop:testDebugUnitTest :io-loop:ktlintCheck \
-            :udp:jvmTest :udp:testDebugUnitTest :udp:jsNodeTest :udp:wasmJsNodeTest :udp:ktlintCheck \
-            :udp-natives:jvmTest :udp-natives:testDebugUnitTest :udp-natives:ktlintCheck :udp-natives:verifyRuntimeGraph \
-            :outcome:jvmTest :outcome:testDebugUnitTest :outcome:jsNodeTest :outcome:wasmJsNodeTest :outcome:ktlintCheck :outcome:verifyRuntimeGraph :outcome:pinReturnValueChecker \
-            :sans-io:jvmTest :sans-io:testDebugUnitTest :sans-io:jsNodeTest :sans-io:wasmJsNodeTest :sans-io:ktlintCheck :sans-io:verifyNoCoroutines \
-            :sans-io-testkit:jvmTest :sans-io-testkit:testDebugUnitTest :sans-io-testkit:jsNodeTest :sans-io-testkit:wasmJsNodeTest :sans-io-testkit:ktlintCheck \
-            :sans-io-call:jvmTest :sans-io-call:testDebugUnitTest :sans-io-call:jsNodeTest :sans-io-call:wasmJsNodeTest :sans-io-call:ktlintCheck \
-            :http-core:jvmTest :http-core:testDebugUnitTest :http-core:jsNodeTest :http-core:wasmJsNodeTest :http-core:ktlintCheck \
-            :http1:jvmTest :http1:testDebugUnitTest :http1:jsNodeTest :http1:wasmJsNodeTest :http1:ktlintCheck \
-            :http:jvmTest :http:testDebugUnitTest :http:jsNodeTest :http:wasmJsNodeTest :http:ktlintCheck \
-            :http-json:jvmTest :http-json:testDebugUnitTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http-json:ktlintCheck \
-            :http-ksp:test :http-ksp:ktlintCheck \
-            :http2:jvmTest :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :http2:ktlintCheck \
-            :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:ktlintCheck \
-            :address:wasmJsNodeTest :file:wasmJsNodeTest :io-testkit:wasmJsNodeTest :http2-testkit:wasmJsNodeTest :quic:wasmJsNodeTest \
-            :tcp-testkit:wasmJsNodeTest \
-            :address:jsNodeTest :file:jsNodeTest :http2-testkit:jsNodeTest :io-testkit:jsNodeTest :quic:jsNodeTest :tcp-testkit:jsNodeTest :address:testDebugUnitTest :file:testDebugUnitTest :http-testkit:testDebugUnitTest :http-tunnel:testDebugUnitTest :http2-testkit:testDebugUnitTest :io-testkit:testDebugUnitTest :quic:testDebugUnitTest :tcp-testkit:testDebugUnitTest \
-            :address:jvmTest :file:jvmTest :quic:jvmTest :io-testkit:jvmTest :http2-testkit:jvmTest :io-loop-testkit:jvmTest \
-            :docs-samples:checkDocSamples :docs-samples:ktlintCheck \
+          .github/scripts/gradle-retry.sh ${{ matrix.shard.tasks }} \
             -x jvmAllocationTest \
             -PquicEchoAllArches=true -PjfrEvidence \
             --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
@@ -1440,7 +1556,7 @@ jobs:
       # nodejs.org, pinned by version and SHA-256 (.github/scripts/fetch-node.sh; `npm install node@...` installs no binary under npm 11).
       # The recent one is moved by hand: take the newest non-alpha version of https://nodejs.org/dist/index.json and its linux-x64 .tar.gz line of SHASUMS256.txt.
       - name: JS check programs on Node 20.16 and a recent Node
-        if: always() && hashFiles('js-check/esm/build/compileSync/js/main/productionExecutable/kotlin/socket-js-check-esm.mjs') != ''
+        if: ${{ matrix.shard.slug == 'js' && always() && hashFiles('js-check/esm/build/compileSync/js/main/productionExecutable/kotlin/socket-js-check-esm.mjs') != '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1466,7 +1582,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: hang-threaddump-linux
+          name: hang-threaddump-linux-${{ matrix.shard.slug }}
           path: /tmp/hang-threaddump.txt
           if-no-files-found: ignore
 
@@ -1475,12 +1591,13 @@ jobs:
         uses: ./.github/actions/evidence-gap
 
       - name: Checks that run before the tests ended red
-        if: ${{ !cancelled() && (steps.pre_seven.outcome == 'failure' || steps.pre_split.outcome == 'failure' || steps.pre_jars.outcome == 'failure' || steps.pre_resources.outcome == 'failure' || steps.pre_android28.outcome == 'failure') }}
+        if: ${{ !cancelled() && (steps.pre_seven.outcome == 'failure' || steps.pre_split.outcome == 'failure' || steps.pre_jars.outcome == 'failure' || steps.pre_resources.outcome == 'failure' || steps.pre_ffm.outcome == 'failure' || steps.pre_android28.outcome == 'failure') }}
         run: |
           [ "${{ steps.pre_seven.outcome }}" != failure ] || echo "::error::the check 'pre_seven' failed (its own step has the log); the tests ran regardless"
           [ "${{ steps.pre_split.outcome }}" != failure ] || echo "::error::the check 'pre_split' failed (its own step has the log); the tests ran regardless"
           [ "${{ steps.pre_jars.outcome }}" != failure ] || echo "::error::the check 'pre_jars' failed (its own step has the log); the tests ran regardless"
           [ "${{ steps.pre_resources.outcome }}" != failure ] || echo "::error::the check 'pre_resources' failed (its own step has the log); the tests ran regardless"
+          [ "${{ steps.pre_ffm.outcome }}" != failure ] || echo "::error::the check 'pre_ffm' failed (its own step has the log); the tests ran regardless"
           [ "${{ steps.pre_android28.outcome }}" != failure ] || echo "::error::the check 'pre_android28' failed (its own step has the log); the tests ran regardless"
           exit 1
 
@@ -1490,7 +1607,7 @@ jobs:
         uses: ./.github/actions/jvm-flight-recorder
         with:
           mode: collect
-          artifact-name: jfr-ring-linux-checks-tests
+          artifact-name: jfr-ring-linux-checks-tests-${{ matrix.shard.slug }}
 
       - name: Native crash evidence (on failure)
         if: ${{ failure() || cancelled() }}
@@ -1498,7 +1615,7 @@ jobs:
         uses: ./.github/actions/linux-native-crash
         with:
           mode: collect
-          artifact-name: native-crash-linux-checks-tests
+          artifact-name: native-crash-linux-checks-tests-${{ matrix.shard.slug }}
 
       # Inventory whatever this lane skipped. Reports only — the gate is SOCKET_REQUIRE_ALL_TESTS=1,
       # which goes on once a lane's inventory reads clean.
@@ -1511,7 +1628,7 @@ jobs:
       # de_DE locale. Only these classes run, in the classes the step above compiled. SOCKET_EXPECT_TRANSLATED_LOCALE=1 makes
       # the tests fail when the JDK's words are still English, so a runner that lost the catalog is red, not a silent English pass.
       - name: OS error phrase tables under a translated locale (de_DE)
-        if: ${{ !cancelled() && steps.checks.outcome != 'skipped' }}
+        if: ${{ matrix.shard.slug == 'jvm-http' && !cancelled() && steps.checks.outcome != 'skipped' }}
         run: |
           set -euo pipefail
           sudo apt-get install -y --no-install-recommends language-pack-de-base
@@ -1532,7 +1649,7 @@ jobs:
       # to: master has since changed only a tls bound), pinned by sha256, so the lane no longer builds Haskell from
       # source (about 10 minutes cold). The Dockerfile stays the local-development and fallback path.
       - name: HTTP/3 conformance (h3spec vs withHttp3Server)
-        if: ${{ !cancelled() && steps.checks.outcome != 'skipped' && inputs.run-h3spec }}
+        if: ${{ matrix.shard.slug == 'jvm-http' && !cancelled() && steps.checks.outcome != 'skipped' && inputs.run-h3spec }}
         env:
           H3SPEC_VERSION: v0.1.15
           H3SPEC_SHA256: c3c5f497153f4ba81f82023791ba7f9a4bc46d4141211e614196f141c5996830
@@ -1547,7 +1664,7 @@ jobs:
       # A failed run keeps one trace file per connection the server accepted (server-NNNN.trace, in the order h3spec opened
       # them): every datagram in and out with its time, and the close error. That, not a second run, decides a failed case.
       - name: Upload the h3spec server's connection traces
-        if: ${{ failure() && inputs.run-h3spec }}
+        if: ${{ matrix.shard.slug == 'jvm-http' && failure() && inputs.run-h3spec }}
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -1561,7 +1678,7 @@ jobs:
       # each passes, except the two RFC 7540 priority-tree cases the ledger records as Deviates (RFC 9113 section 5.3).
       # The earlier :http2:jvmTest skips it (no H2SPEC_BIN), and the env var is not a task input, so the test task is cleaned.
       - name: HTTP/2 conformance (h2spec vs H2Server)
-        if: ${{ !cancelled() && steps.checks.outcome != 'skipped' }}
+        if: ${{ matrix.shard.slug == 'jvm-http' && !cancelled() && steps.checks.outcome != 'skipped' }}
         env:
           H2SPEC_VERSION: v2.6.0
           H2SPEC_SHA256: 157ee0de702e01ad40e752dbf074b366027e550c8e7504f9450da2809e279318
@@ -1578,7 +1695,7 @@ jobs:
             --no-configuration-cache --no-scan
 
       - name: Upload the fresh h2spec capture (fixture stale)
-        if: failure()
+        if: ${{ matrix.shard.slug == 'jvm-http' && failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: h2spec-fixtures-fresh
@@ -1598,7 +1715,7 @@ jobs:
       # (The JVM half of this audit now lives in the `quiche-jvm` job, which is where
       # quic-quiche/build/test-results/jvmTest is produced.)
       - name: Audit QUIC harness coverage on Node (JS)
-        if: always()
+        if: ${{ matrix.shard.slug == 'js' && always() }}
         continue-on-error: true
         run: |
           REPORT_ROOT=quic-quiche/build/test-results/jsNodeTest
@@ -1658,7 +1775,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Node (JS) QUIC audit artifact
-        if: always()
+        if: ${{ matrix.shard.slug == 'js' && always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quic-audit-js
@@ -1682,7 +1799,7 @@ jobs:
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: test-reports-linux
+          name: test-reports-linux-${{ matrix.shard.slug }}
           # Report globs are module-agnostic on purpose: a hand-kept module list silently drops
           # the one module that failed (this artifact missed :http3's XML this way when
           # its jvmTest flaked on the 2026-07-02 release run).
@@ -1709,7 +1826,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: leakkit-linux-checks-tests
+          name: leakkit-linux-checks-tests-${{ matrix.shard.slug }}
           path: |
             **/build/jvm-logs/leakkit/
           retention-days: 30
@@ -1722,15 +1839,15 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/perf-evidence
         with:
-          lane: linux
+          lane: linux-${{ matrix.shard.slug }}
 
       # Last step, after the artifact uploads, so the summary can link what they stored.
       - name: Test summary
         if: ${{ !cancelled() }}
         uses: ./.github/actions/test-summary
         with:
-          title: "Linux / JVM / JS / Android"
-          artifact: test-reports-linux
+          title: "Linux / ${{ matrix.shard.name }}"
+          artifact: test-reports-linux-${{ matrix.shard.slug }}
           status: ${{ job.status }}
           skip-inventory: "false"
 
@@ -1755,10 +1872,12 @@ jobs:
           - name: "http3"
             slug: "http3"
             tasks: ":http3:jvmTest"
+            compile: ":http3:jvmTestClasses"
             interop: "true"
           - name: "http-tunnel"
             slug: "http-tunnel"
             tasks: ":http-tunnel:jvmTest"
+            compile: ":http-tunnel:jvmTestClasses"
             interop: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -1769,6 +1888,14 @@ jobs:
       - uses: ./.github/actions/linux-quiche-env
         with:
           await-natives-producer: "quiche natives (Linux/Android/Windows)"
+          github-token: ${{ github.token }}
+
+      - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: restore
+          lane: linux-slow-${{ matrix.leg.slug }}
           github-token: ${{ github.token }}
 
       - name: Generate harness TLS certs
@@ -1807,6 +1934,22 @@ jobs:
       - uses: ./.github/actions/jvm-flight-recorder
         with:
           mode: start
+
+      # Compiled in a call of its own, so its outputs can be handed on before any test runs. A compile error is reported by the test step.
+      - name: Compile ${{ matrix.leg.compile }}
+        id: store_compile
+        continue-on-error: true # the next step compiles again and is the verdict
+        env:
+          TASKS: ${{ matrix.leg.compile }}
+        run: .github/scripts/gradle-retry.sh ${TASKS} --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Hand compile outputs on to later runs
+        if: ${{ steps.store_compile.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: save
+          lane: linux-slow-${{ matrix.leg.slug }}
 
       - name: Run ${{ matrix.leg.tasks }}
         id: checks
@@ -1902,7 +2045,6 @@ jobs:
 
   linux-native-tests:
     name: "Linux native tests (K/N)"
-    needs: natives
     if: ${{ !inputs.natives-only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -1916,6 +2058,8 @@ jobs:
       # JDK 25 runs Gradle and the jvmTest suites (the build's default launcher). jvm-jdk21 keeps the 21
       # launcher covered and quiche-jvm's JDK 17 leg the JNI base.
       - uses: ./.github/actions/linux-quiche-env
+        with:
+          natives: later
 
       # This job is the single Linux writer of the PR-scoped build cache (.github/actions/pr-build-cache,
       # pull_request runs only). Main's gradle-linux entry has build-cache-1 pruned out
@@ -1923,12 +2067,21 @@ jobs:
       # cold (968 tasks, 104 from cache).
       - name: Restore the PR's Gradle build cache
         id: pr_bc
+        if: ${{ env.BUILD_STORE == '' }}
         continue-on-error: true # without it the job compiles cold
         uses: ./.github/actions/pr-build-cache
         with:
           mode: restore
           os: linux
-          lane: linux-checks
+          lane: linux-checks-jvm
+
+      - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: restore
+          lane: linux-native
+          github-token: ${{ github.token }}
 
       # Harness-backed tests use the in-repo Docker stack (`docker compose up`
       # is wired via Gradle's harnessUp/harnessDown tasks). The TLS server
@@ -1936,6 +2089,21 @@ jobs:
       # both the OS trust store (BoringSSL/K-N read /etc/ssl/certs) and the JVM
       # keystore (JSSE reads $JAVA_HOME/lib/security/cacerts) so tlsDefault()
       # accepts the harness cert chain.
+      # While `natives` builds them (10 minutes when an input moved, half a minute when the store has them): everything that reads none.
+      # scripts/ci-before-natives.init.gradle switches the rest off for this call. A head start, not a verdict.
+      - name: Compile what needs no quiche natives, while they build
+        continue-on-error: true
+        run: >-
+          .github/scripts/gradle-retry.sh linuxX64TestBinaries -x :quic-quiche:linkDebugTestLinuxX64 -x :quic-quiche:linkReleaseTestLinuxX64
+          --init-script scripts/ci-before-natives.init.gradle --continue
+          --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Wait for the quiche natives of this run
+        uses: ./.github/actions/linux-quiche-natives
+        with:
+          await-natives-producer: "quiche natives (Linux/Android/Windows)"
+          github-token: ${{ github.token }}
+
       - name: Generate harness TLS certs
         run: bash test-harness/tls/gen-certs.sh
 
@@ -2048,9 +2216,25 @@ jobs:
         continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: |
           .github/scripts/gradle-retry.sh help --init-script scripts/gate-graph.init.gradle -Dgate.graph.out=/tmp/linux-test-tasks.txt --no-configuration-cache ${{ inputs.gradle-args }}
-          python3 -I .github/scripts/test-coverage.py --tasks linuxX64Test,jvmTest,jvmAllocationTest,jvmAllocationC1Test,jsNodeTest,wasmJsNodeTest,testDebugUnitTest,coreAllocationTest,timingSensitiveTest,jvmSimTest,jvmDiagTest,mainThreadSafetyTest,retainedMemoryTest,pendingTest,replayKeptRecording,testReleaseUnitTest --listing /tmp/linux-test-tasks.txt --workflows .github/workflows --elsewhere .github/test-elsewhere.txt
+          python3 -I .github/scripts/test-coverage.py --tasks linuxX64Test,jvmTest,jvmAllocationTest,jvmAllocationC1Test,jsNodeTest,wasmJsNodeTest,testDebugUnitTest,coreAllocationTest,timingSensitiveTest,jvmSimTest,jvmDiagTest,mainThreadSafetyTest,retainedMemoryTest,pendingTest,replayKeptRecording,testReleaseUnitTest,test,testC1 --every-name --listing /tmp/linux-test-tasks.txt --workflows .github/workflows --elsewhere .github/test-elsewhere.txt
           .github/scripts/gradle-retry.sh linkDebugTestLinuxArm64 -m --no-configuration-cache --console=plain ${{ inputs.gradle-args }} | tee /tmp/linux-arm64-link-tasks.txt
           python3 -I .github/scripts/test-coverage.py --tasks linuxArm64Test --alias linkDebugTestLinuxArm64=linuxArm64Test --listing /tmp/linux-arm64-link-tasks.txt --workflows .github/workflows --elsewhere .github/test-elsewhere.txt
+
+      # Compiled and linked in a call of its own, so the outputs can be handed on before any test runs. Without :quic-quiche's two binaries: `link`
+      # links the debug one for integration-linux-x64, and the release one (5 minutes) is for the measurement job.
+      - name: Compile and link the Linux native test binaries
+        id: store_compile
+        continue-on-error: true # the next step builds what is missing and is the verdict
+        timeout-minutes: 45
+        run: .github/scripts/gradle-retry.sh linuxX64TestBinaries -x :quic-quiche:linkDebugTestLinuxX64 -x :quic-quiche:linkReleaseTestLinuxX64 --continue --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Hand compile outputs on to later runs
+        if: ${{ steps.store_compile.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: save
+          lane: linux-native
 
       - name: Compile, link and run the Linux native tests
         id: checks
@@ -2061,6 +2245,7 @@ jobs:
           command -v gdb >/dev/null 2>&1 || sudo apt-get install -y gdb >/dev/null 2>&1 || true
           .github/scripts/gradle-retry.sh linuxX64TestBinaries \
             :linuxX64Test :tcp:linuxX64Test :network-monitor:linuxX64Test :trace:linuxX64Test :transport-network:linuxX64Test :testkit:linuxX64Test :testsuite:linuxX64Test :http3:linuxX64Test :webtransport:linuxX64Test :http-testkit:linuxX64Test :http-tunnel:linuxX64Test :io:linuxX64Test :io-loop:linuxX64Test :udp:linuxX64Test :outcome:linuxX64Test :sans-io:linuxX64Test :sans-io-testkit:linuxX64Test :sans-io-call:linuxX64Test :http-core:linuxX64Test :http1:linuxX64Test :http:linuxX64Test :http-json:linuxX64Test :http2:linuxX64Test :network-monitor:netnsJvmProbeClasspath :address:linuxX64Test :file:linuxX64Test :quic:linuxX64Test :io-testkit:linuxX64Test :io-loop-testkit:linuxX64Test :tcp-testkit:linuxX64Test :webtransport-testkit:linuxX64Test :http2-testkit:linuxX64Test :benchmark-native:linuxX64Test \
+            -x :quic-quiche:linkDebugTestLinuxX64 -x :quic-quiche:linkReleaseTestLinuxX64 \
             --continue --no-configuration-cache ${{ inputs.gradle-args }}
 
       # Exercise the REAL Linux route-resolution paths against controlled network namespaces — the
@@ -2210,11 +2395,31 @@ jobs:
               -keystore "$JAVA_HOME/lib/security/cacerts" \
               -storepass changeit -noprompt
 
+      - name: Every gate's JVM starts
+        timeout-minutes: 10
+        run: .github/scripts/gradle-retry.sh gateJvmsStart -PlinuxTargets=false --continue --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: restore
+          lane: linux-gates
+          github-token: ${{ github.token }}
+
       - name: Compile every module's JVM tests
         id: compile_gates
         continue-on-error: true # the step that runs the gates compiles again and is the verdict; one module that does not compile must not cost the others
         timeout-minutes: 30
         run: .github/scripts/gradle-retry.sh jvmTestClasses -PlinuxTargets=false --continue --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Hand compile outputs on to later runs
+        continue-on-error: true # the store never decides the job
+        if: ${{ !cancelled() && steps.compile_gates.outcome == 'success' }}
+        uses: ./.github/actions/build-store
+        with:
+          mode: save
+          lane: linux-gates
 
       # Before any gate runs, so a gate that hangs or a job that is cut cannot take the list with it.
       - name: List every allocation gate the build declares
@@ -2282,8 +2487,11 @@ jobs:
           status: ${{ job.status }}
           skip-inventory: "false"
 
-  abi-linux:
-    name: "ABI (binary compatibility, Linux)"
+  # What is opened is closed, on every way out: build-logic/ownership compiled into the compiler, over the main sources of every target a
+  # Linux machine compiles (the Apple ones: the ABI shard of build-apple.yaml). It compiles for itself, with no cache, so that a check which
+  # did not run cannot look like one that found nothing (scripts/ownership-checks.sh); the other jobs do not wait for it.
+  ownership:
+    name: "Ownership checks (Linux, JVM, Android, JS, Wasm)"
     needs: natives
     if: ${{ !inputs.natives-only }}
     runs-on: ubuntu-24.04
@@ -2314,9 +2522,60 @@ jobs:
           echo "::error::Android SDK license acceptance failed after $attempts attempts"
           exit 1
 
+      - name: Every module, a report being an error
+        run: scripts/ownership-checks.sh
+
+  abi-linux:
+    name: "ABI (binary compatibility, Linux)"
+    needs: natives
+    if: ${{ !inputs.natives-only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/linux-quiche-env
+
+      - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: restore
+          lane: linux-abi
+          github-token: ${{ github.token }}
+
+      # Same reason as checks-tests: the action's built-in all-licenses pass is the flaky part.
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          accept-android-sdk-licenses: false
+
+      - name: Accept Android SDK licenses (retry transient package prep)
+        run: |
+          attempts=3
+          for i in $(seq 1 "$attempts"); do
+            if printf 'y\n%.0s' $(seq 1 50) | sdkmanager --licenses; then
+              exit 0
+            fi
+            if [ "$i" -lt "$attempts" ]; then
+              sleep $((i * 15))
+            fi
+          done
+          echo "::error::Android SDK license acceptance failed after $attempts attempts"
+          exit 1
+
       - name: checkKotlinAbi (jvm, android, js, wasm, linuxX64, linuxArm64)
         id: check
         run: ./gradlew checkKotlinAbi --no-scan --continue
+
+      - name: Hand compile outputs on to later runs
+        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: save
+          lane: linux-abi
 
       - name: Regenerate the Linux ABI dumps (on failure)
         if: failure() && steps.check.outcome == 'failure'
@@ -2350,7 +2609,6 @@ jobs:
   # harness TLS cert + CA-trust steps are repeated here rather than shared with checks-tests.
   quiche-jvm:
     name: "QUIC quiche JVM (${{ matrix.leg.name }})"
-    needs: natives
     if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/quiche-jvm ') }}
     runs-on: ubuntu-24.04
     # The steps before the tests have lids of 5 and 12 minutes, 10 more for the rest of the setup, the test step's lid is 28
@@ -2484,6 +2742,20 @@ jobs:
             audit: "false"
             ring: "0"
             jfr: "true"
+        # Quick run: the default FFM leg only (tests and gates; no JDK 17/21 and no JNI); the others run in the full run (.github/ci-quick-skips.txt).
+        exclude:
+          - leg:
+              name: "${{ inputs.mode == 'quick' && 'JDK 21 / JNI' || 'none' }}"
+          - leg:
+              name: "${{ inputs.mode == 'quick' && 'JDK 21 / FFM' || 'none' }}"
+          - leg:
+              name: "${{ inputs.mode == 'quick' && 'JDK 17 / JNI' || 'none' }}"
+          - leg:
+              name: "${{ inputs.mode == 'quick' && 'JDK 21 / JNI / gates' || 'none' }}"
+          - leg:
+              name: "${{ inputs.mode == 'quick' && 'JDK 21 / FFM / gates' || 'none' }}"
+          - leg:
+              name: "${{ inputs.mode == 'quick' && 'JDK 17 / JNI / gates' || 'none' }}"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -2500,7 +2772,15 @@ jobs:
           konan: "false"
           test-launcher-jdk: ${{ matrix.leg.test-launcher-jdk }}
           # :quic-quiche:jvmTest is finalized by jvmSimTest and jvmDiagTest, which load this run's simulation and diagnostic natives.
-          simulation-natives: required
+          natives: later
+
+      - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: restore
+          lane: linux-quiche-jvm
+          github-token: ${{ github.token }}
 
       # Harness-backed tests use the in-repo Docker stack (`docker compose up`
       # is wired via Gradle's harnessUp/harnessDown tasks). The TLS server
@@ -2542,17 +2822,43 @@ jobs:
         timeout-minutes: 5
         run: .github/scripts/plugins-from-cache.sh ${{ matrix.leg.args }} -PlinuxTargets=false ${{ inputs.gradle-args }}
 
+      # While `natives` builds them (10 minutes when an input moved, half a minute when the store has them): everything that reads none.
+      # scripts/ci-before-natives.init.gradle switches the rest off for this call. A head start, not a verdict. --no-daemon as in the steps after
+      # it: a daemon left behind would hold its heap beside the tests and have another core-dump limit.
+      - name: Compile what needs no quiche natives, while they build
+        continue-on-error: true
+        run: >-
+          .github/scripts/gradle-retry.sh :quic-quiche:jvmTestClasses ${{ matrix.leg.args }} -PlinuxTargets=false
+          --init-script scripts/ci-before-natives.init.gradle --continue --no-daemon
+          --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Wait for the quiche natives of this run
+        uses: ./.github/actions/linux-quiche-natives
+        with:
+          await-natives-producer: "quiche natives (Linux/Android/Windows)"
+          github-token: ${{ github.token }}
+          simulation-natives: required
+
       # Everything the tests need that is not test execution: every JVM module's main and test classes
       # and the staged quiche natives. Its own limit keeps a slow runner's compile time out of the test
       # step's budget; the test step reruns the same tasks and finds them up to date. The core-dump leg
       # compiles in a --no-daemon build like its test step, so no daemon with another core ulimit exists.
       - name: Compile the JVM tests and stage the natives (${{ matrix.leg.name }})
+        id: store_compile
         timeout-minutes: 12
         run: |
           nodaemon=""
           if [ "${{ matrix.leg.core-dump }}" = "true" ]; then nodaemon="--no-daemon"; fi
           .github/scripts/gradle-retry.sh :quic-quiche:jvmTestClasses :quic-quiche:stageQuicheNativeResources \
             ${{ matrix.leg.args }} -PlinuxTargets=false $nodaemon --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Hand compile outputs on to later runs
+        if: ${{ !cancelled() && steps.store_compile.outcome == 'success' && matrix.leg.slug == 'ffm' }}
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: save
+          lane: linux-quiche-jvm
 
       # Flight Recorder ring on the test worker (`jfr` matrix flag): the FFM leg is traced, the JDK 21 and
       # JDK 17 legs are not, so the recorder is never the only configuration this lane has run. JNI is
@@ -2620,7 +2926,7 @@ jobs:
           TASKS: >-
             ${{ matrix.leg.part == 'tests'
             && ':quic-quiche:jvmTest :quic-quiche:handshakeSweepTest -x :quic-quiche:coreAllocationTest -x :quic-quiche:jvmAllocationC1Test -x :quic-quiche:timingSensitiveTest -x :quic-quiche:jvmSimTest -x :quic-quiche:jvmDiagTest'
-            || ':quic-quiche:coreAllocationTest :quic-quiche:jvmAllocationC1Test :quic-quiche:jvmSimTest :quic-quiche:jvmDiagTest :quic-quiche:mainThreadSafetyTest :quic-quiche:timingSensitiveTest' }}
+            || ':quic-quiche:coreAllocationTest :quic-quiche:jvmAllocationC1Test :quic-quiche:jvmSimTest :quic-quiche:jvmDiagTest :quic-quiche:mainThreadSafetyTest :quic-quiche:timingSensitiveTest :quic-quiche-sim:test' }}
         run: |
           set -o pipefail
           LOG="$RUNNER_TEMP/gradle-step.log"
@@ -2968,7 +3274,7 @@ jobs:
   lincheck-quiche:
     name: "Lincheck quiche (${{ matrix.shard.name }})"
     needs: natives
-    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/lincheck-quiche ') }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/lincheck-quiche ') && inputs.mode != 'quick' }}
     runs-on: ubuntu-24.04
     # 20 for the setup and compile before the test step (no lids of their own), its lid 45, 10 for the evidence and uploads.
     timeout-minutes: 75
@@ -2995,6 +3301,14 @@ jobs:
       - uses: ./.github/actions/linux-quiche-env
         with:
           konan: "false"
+
+      - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: restore
+          lane: linux-quiche-jvm
+          github-token: ${{ github.token }}
 
       - name: Runner facts (start)
         continue-on-error: true
@@ -3068,7 +3382,7 @@ jobs:
   lincheck:
     name: "Lincheck (${{ matrix.shard.name }})"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && inputs.mode != 'quick' }}
     runs-on: ubuntu-24.04
     # 20 for the setup and compile before the test step (no lids of their own), its lid 45, 10 for the evidence and uploads.
     timeout-minutes: 75
@@ -3096,6 +3410,14 @@ jobs:
       - uses: ./.github/actions/linux-quiche-env
         with:
           konan: "false"
+
+      - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: restore
+          lane: linux-checks-jvm
+          github-token: ${{ github.token }}
 
       - name: Runner facts (start)
         continue-on-error: true
@@ -3159,7 +3481,7 @@ jobs:
   jvm-jdk21:
     name: "JVM tests (JDK 21)"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && inputs.mode != 'quick' }}
     runs-on: ubuntu-24.04
     # 20 for the setup and compile before the test step (no lids of their own), its lid 45, 10 for the evidence and uploads.
     timeout-minutes: 75
@@ -3218,6 +3540,14 @@ jobs:
       - uses: ./.github/actions/jvm-flight-recorder
         with:
           mode: start
+
+      - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: restore
+          lane: linux-checks-jvm
+          github-token: ${{ github.token }}
 
       # The runner's cores, memory, load and VM type at both ends of the test step, beside the JVM logs
       # (see .github/scripts/runner-facts.sh), so a stall in between can be weighed against the host.
@@ -3386,15 +3716,40 @@ jobs:
   # the exact failure the artifact comments below describe.
   link:
     name: "Link native test binaries + quic-echo (Linux)"
-    needs: natives
     if: ${{ !inputs.natives-only }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # 30 for the link, 15 for the wait for `natives`.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/linux-quiche-env
+        with:
+          natives: later
+
+      - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: restore
+          lane: linux-link
+          github-token: ${{ github.token }}
+
+      # While `natives` builds them (10 minutes when an input moved, half a minute when the store has them): everything that reads none.
+      # scripts/ci-before-natives.init.gradle switches the rest off for this call. A head start, not a verdict.
+      - name: Compile what needs no quiche natives, while they build
+        continue-on-error: true
+        run: >-
+          .github/scripts/gradle-retry.sh :quic-quiche:linkDebugTestLinuxX64
+          --init-script scripts/ci-before-natives.init.gradle --continue
+          --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Wait for the quiche natives of this run
+        uses: ./.github/actions/linux-quiche-natives
+        with:
+          await-natives-producer: "quiche natives (Linux/Android/Windows)"
+          github-token: ${{ github.token }}
 
       # Build the quic-echo fat jar with BOTH linux-x64 AND linux-arm64 quiche
       # natives baked in (gated by -PquicEchoAllArches=true). Done explicitly
@@ -3444,14 +3799,100 @@ jobs:
       # The quiche link passes --allow-multiple-definition, so a second libcrypto.a would link without error.
       # LinuxOneBoringSslTests (in the quic test binary linked here) runs quiche's BoringSSL and
       # buffer-crypto's SHA-256/HKDF in one process and crashes or disagrees if two copies are present.
-      - name: Link native test binaries (x64 + arm64) for integration jobs
+      - name: Link the x64 test binary for the integration job
+        id: store_compile
         run: >-
-          .github/scripts/gradle-retry.sh
-          :quic-quiche:linkDebugTestLinuxX64
-          linkDebugTestLinuxArm64
-          :quic-quiche:linkDebugTestLinuxArm64
-          :udp:linkDebugTestLinuxArm64
+          .github/scripts/gradle-retry.sh :quic-quiche:linkDebugTestLinuxX64
           --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Hand compile outputs on to later runs
+        if: ${{ !cancelled() && steps.store_compile.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: save
+          lane: linux-link
+
+      # Hand the x64 quic test .kexe to integration-linux-x64, which runs
+      # it against the Docker harness (the native cinterop run that used to live in the
+      # monolithic build job). Only this one module's binary moves — root/http3/webtransport
+      # linuxX64Test still run in `checks-tests`. testcerts/ rides along for the same reason as
+      # the arm64 artifact above: the generated fixtures only exist where Gradle test tasks ran.
+      # Both paths share the quic-quiche/ ancestor, so the artifact is rooted there: it holds
+      # build/bin/linuxX64/debugTest/test.kexe and testcerts/, and a consumer downloads it into quic-quiche/
+      # (quic-interop-native.yaml's artifactRoot) or at the repo root for cwd-relative paths.
+      - name: Upload x64 test binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: linux-x64-test-binary
+          path: |
+            quic-quiche/build/bin/linuxX64/debugTest/test.kexe
+            quic-quiche/testcerts/
+          retention-days: 1
+
+
+      # The certificates this quic-echo was built with. The arm64 binaries are linked in another job, which mints its own: the arm64 integration job
+      # takes these, or its pinned tests would not trust this server.
+      - name: Upload the test certificates of this quic-echo
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: quic-echo-testcerts
+          path: quic-quiche/testcerts/
+          retention-days: 1
+          if-no-files-found: error
+
+  # The arm64 half of `link`, beside it: every module's linuxArm64 test binary, cross-compiled here and run on arm64 hardware by
+  # linux-arm64-tests and integration-linux-arm64. The two halves took 20 to 23 minutes one after the other when nothing was cached.
+  link-arm64:
+    name: "Link native test binaries (Linux arm64)"
+    if: ${{ !inputs.natives-only }}
+    runs-on: ubuntu-24.04
+    # 30 for the link, 15 for the wait for `natives`.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/linux-quiche-env
+        with:
+          natives: later
+
+      - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: restore
+          lane: linux-link-arm64
+          github-token: ${{ github.token }}
+
+      # While `natives` builds them (10 minutes when an input moved, half a minute when the store has them): everything that reads none.
+      # scripts/ci-before-natives.init.gradle switches the rest off for this call. A head start, not a verdict.
+      - name: Compile what needs no quiche natives, while they build
+        continue-on-error: true
+        run: >-
+          .github/scripts/gradle-retry.sh linkDebugTestLinuxArm64
+          --init-script scripts/ci-before-natives.init.gradle --continue
+          --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Wait for the quiche natives of this run
+        uses: ./.github/actions/linux-quiche-natives
+        with:
+          await-natives-producer: "quiche natives (Linux/Android/Windows)"
+          github-token: ${{ github.token }}
+
+      - name: Link every module's arm64 test binary
+        id: store_compile
+        run: >-
+          .github/scripts/gradle-retry.sh linkDebugTestLinuxArm64 :quic-quiche:verifyGeneratedTestCerts
+          --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Hand compile outputs on to later runs
+        if: ${{ !cancelled() && steps.store_compile.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: save
+          lane: linux-link-arm64
 
       - name: Upload ARM64 test binaries
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -3482,30 +3923,13 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-      # Hand the x64 quic test .kexe to integration-linux-x64, which runs
-      # it against the Docker harness (the native cinterop run that used to live in the
-      # monolithic build job). Only this one module's binary moves — root/http3/webtransport
-      # linuxX64Test still run in `checks-tests`. testcerts/ rides along for the same reason as
-      # the arm64 artifact above: the generated fixtures only exist where Gradle test tasks ran.
-      # Both paths share the quic-quiche/ ancestor, so the artifact is rooted there: it holds
-      # build/bin/linuxX64/debugTest/test.kexe and testcerts/, and a consumer downloads it into quic-quiche/
-      # (quic-interop-native.yaml's artifactRoot) or at the repo root for cwd-relative paths.
-      - name: Upload x64 test binary
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: linux-x64-test-binary
-          path: |
-            quic-quiche/build/bin/linuxX64/debugTest/test.kexe
-            quic-quiche/testcerts/
-          retention-days: 1
-
   # Every module's linuxArm64 tests, as the raw test.kexe linked in `link` (Kotlin/Native cross-compiles them on the x64 runner), run on
   # real arm64 hardware. integration-linux-arm64 keeps the root, :udp and :quic-quiche binaries (they need the harness); this job runs the
   # rest. No Gradle here. The list below is pinned by .github/scripts/test-coverage.py against what the build declares
   # (`linkDebugTestLinuxArm64 -m` on an x64 host): a module added later must be in it or in .github/test-elsewhere.txt with a reason.
   linux-arm64-tests:
     name: "Linux ARM64 native tests (all modules)"
-    needs: link
+    needs: link-arm64
     if: ${{ !inputs.natives-only }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
@@ -3573,7 +3997,7 @@ jobs:
   publish:
     name: "Publish Linux targets to Maven Local"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && (inputs.mode != 'quick' || inputs.wide == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -3585,6 +4009,14 @@ jobs:
       # them this job would publish a maven-local-linux with those artifacts silently missing. The composite
       # hard-fails on a missing Linux library, and validate-artifacts.yaml on any missing artifact.
       - uses: ./.github/actions/linux-quiche-env
+
+      - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: restore
+          lane: linux-publish
+          github-token: ${{ github.token }}
 
       # accept-android-sdk-licenses is DISABLED here on purpose. The action's
       # built-in license pass (`sdkmanager --licenses`, run when this input is
@@ -3655,7 +4087,16 @@ jobs:
       # Retried on a transient repository failure only — see .github/scripts/gradle-retry.sh for
       # why this job talks to Maven Central at all on a warm cache (issue #427).
       - name: Publish to Maven Local
+        id: store_compile
         run: .github/scripts/gradle-retry.sh publishToMavenLocal --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Hand compile outputs on to later runs
+        if: ${{ !cancelled() && steps.store_compile.outcome == 'success' }}
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: save
+          lane: linux-publish
 
       - name: Upload Maven local artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -3730,6 +4171,7 @@ jobs:
           "$JAVA25" scripts/LinkCheck.java \
             --require=quic-quiche-jvm \
             --require=network-monitor-jvm \
+            --require=file-jvm \
             "${JARS[@]}"
 
   # The quic linuxX64Test NATIVE (quiche cinterop) suite, split out of the monolithic
@@ -3909,7 +4351,7 @@ jobs:
   # linux-arm64-test-binary + quic-echo-docker-context, both produced by `link`.
   integration-linux-arm64:
     name: "Integration Tests (Linux ARM64)"
-    needs: link
+    needs: [link, link-arm64]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
@@ -3949,6 +4391,12 @@ jobs:
         with:
           name: quic-echo-docker-context
           path: test-harness/quic-echo/
+
+      - name: Use the certificates this quic-echo was built with
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: quic-echo-testcerts
+          path: quic-quiche/testcerts/
 
       # Restore execute bits if any (docker build doesn't need them but
       # the testcerts dir gets recreated as a normal dir, which is fine).
@@ -4171,7 +4619,7 @@ jobs:
   measure-tests:
     name: "Measurement tables (Linux x64, non-gating)"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && inputs.mode != 'quick' }}
     runs-on: ubuntu-24.04
     # The steps have lids of 10 and 15 minutes, 5 for the setup, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 40
@@ -4184,6 +4632,14 @@ jobs:
         with:
           # :quic-quiche:jvmTest is finalized by jvmSimTest and jvmDiagTest, which load this run's simulation and diagnostic natives.
           simulation-natives: required
+      - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: restore
+          lane: linux-quiche-jvm
+          github-token: ${{ github.token }}
+
       - name: Measurement tests on the JVM
         timeout-minutes: 10
         run: |
@@ -4221,7 +4677,7 @@ jobs:
   malloc-check:
     name: "QUIC malloc-check (Linux x64)"
     needs: natives
-    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/malloc-check ') }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/malloc-check ') && inputs.mode != 'quick' }}
     runs-on: ubuntu-24.04
     # 40, not 20: the step lid below is now 24 (QUIC_TEST_TIME_SCALE=3 — see its note). A job
     # timeout at or below the step lid fires first and takes the core-dump post-mortem steps with
@@ -4243,6 +4699,14 @@ jobs:
         with:
           # :quic-quiche:jvmTest is finalized by jvmSimTest and jvmDiagTest, which load this run's simulation and diagnostic natives.
           simulation-natives: required
+
+      - name: Take compile outputs of an earlier run
+        continue-on-error: true # the store never decides the job
+        uses: ./.github/actions/build-store
+        with:
+          mode: restore
+          lane: linux-quiche-jvm
+          github-token: ${{ github.token }}
 
       # Everything the tests need that is not test execution (see the same step in quiche-jvm): its own
       # limit, so compile time is not spent from the test step's budget. --no-daemon like the test step.
@@ -4397,7 +4861,7 @@ jobs:
   fuzz-jvm:
     name: "Fuzz JVM (${{ matrix.lane }})"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && inputs.mode != 'quick' }}
     runs-on: ubuntu-24.04
     # 5 for the setup, the fuzz step's lid is 15, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 30
@@ -4565,7 +5029,7 @@ jobs:
   fuzz-native:
     name: "Fuzz native ASAN (${{ matrix.lane }})"
     needs: natives
-    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/fuzz-native ') }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/fuzz-native ') && inputs.mode != 'quick' }}
     runs-on: ubuntu-24.04
     # The build before the fuzz step is cached; its lid is 12, 10 for the uploads, 8 for the setup: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 30
@@ -4646,7 +5110,7 @@ jobs:
   fuzz-boringssl-asan:
     name: "Fuzz BoringSSL-C ASAN proof (Linux x64)"
     needs: natives
-    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/fuzz-boringssl-asan ') }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/fuzz-boringssl-asan ') && inputs.mode != 'quick' }}
     runs-on: ubuntu-24.04
     # 5 for the setup, the step's lid is 15, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 30

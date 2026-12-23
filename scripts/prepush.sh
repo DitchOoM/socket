@@ -537,13 +537,14 @@ linux_cheap() {
     cd "$R/wt/harness"
     set -e
     java scripts/CoreDefaultsCheck.java --selftest && java scripts/CoreDefaultsCheck.java --rules=all .
-    for c in EntryPointIsolationCheck DeletedFourXNamesCheck Http3CodecIsolationCheck AllocationGateIsolationCheck OptionsGrowthCheck; do
+    for c in EntryPointIsolationCheck DeletedFourXNamesCheck Http3CodecIsolationCheck AllocationGateIsolationCheck OptionsGrowthCheck OwnershipNamesCheck; do
       java "scripts/$c.java" --selftest && java "scripts/$c.java" .
     done
     mkdir -p "$out/script-tests"
     # Every test in its own process, eight at a time; a red one's output is printed.
     printf '%s\0' .github/scripts/tests/*.test.sh | xargs -0 -P 8 -I{} bash -c \
       't="{}"; log="'"$out"'/script-tests/$(basename "$t").log"; bash "$t" > "$log" 2>&1 || { cat "$log"; echo "FAILED $t"; exit 1; }'
+    scripts/ownership-checks.sh "${GRADLE_COMMON[@]}"
     ./gradlew ktlintCheck -PlinuxTargets=false "${GRADLE_COMMON[@]}" --max-workers=12 -q
   ) > "$out/cheap.log" 2>&1 || rc=$?
   if [ "$rc" -ne 0 ]; then

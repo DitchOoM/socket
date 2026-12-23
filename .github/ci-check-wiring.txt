@@ -1,0 +1,25 @@
+# The checks that must run in CI, and where: a lost line in a merge or a renamed job turns one off without a red anywhere.
+# Checked by .github/scripts/ci-check-wiring.py (and, by removing each line in turn, by .github/scripts/tests/ci-check-wiring.test.sh).
+# <check> | <workflow file> | <job key> | <text a non-comment line of that job must contain>
+Ownership names (OwnershipNamesCheck) | source-checks.yaml | source-checks | OwnershipNamesCheck
+Seven defaults (CoreDefaultsCheck, all rules) | source-checks.yaml | source-checks | scripts/CoreDefaultsCheck.java --rules=all
+Self-tests of the Java checks (--selftest) | source-checks.yaml | source-checks | --selftest
+Seven defaults again, beside the build | build-linux.yaml | checks-tests | scripts/CoreDefaultsCheck.java --rules=all
+No foreign handle built inside a call (checkFfmFirstUse) | build-linux.yaml | checks-tests | checkFfmFirstUse
+Every jar a module-path citizen (checkJarModules) | build-linux.yaml | checks-tests | checkJarModules
+Ownership checks, Linux, JVM, JS, Android sources | build-linux.yaml | ownership | scripts/ownership-checks.sh
+Ownership checks, Apple sources | build-apple.yaml | kn-tests | scripts/ownership-checks.sh compileKotlinMacosArm64 compileKotlinIosArm64
+Ownership checks, Apple: the shard that carries them | build-apple.yaml | kn-tests | matrix.shard.ownershipApple == '1'
+Ownership checks, Apple: the flag on that shard | build-apple.yaml | kn-tests | ownershipApple: "1"
+Test tasks all run or named (test-coverage.py), Linux | build-linux.yaml | linux-native-tests | scripts/test-coverage.py
+Test tasks all run or named (test-coverage.py), Apple | build-apple.yaml | kn-tests | scripts/test-coverage.py
+Multi-release tier links (LinkCheck) | build-linux.yaml | publish | scripts/LinkCheck.java
+Multi-release tier of the :file jar required | build-linux.yaml | publish | --require=file-jvm
+Every published class links (ClassLinkCheck) | validate-artifacts.yaml | validate | scripts/ClassLinkCheck.java --repo
+Classes link in the minSdk app (checkClassesLink) | review.yaml | android-minsdk-consumer | checkClassesLink
+The script tests (.github/scripts/tests) | review.yaml | ci-scripts | .github/scripts/tests/*.test.sh
+Lincheck, the modules | build-linux.yaml | lincheck | lincheckTest
+Lincheck, quiche | build-linux.yaml | lincheck-quiche | :quic-quiche:lincheckTest
+C self-test of the Windows lock, built | build-linux.yaml | natives | win-rwlock-selftest.sh build
+C self-test of the Windows lock, run | review.yaml | build-windows | win-rwlock-selftest.sh run
+Every run on the release commit is green (release guard) | alpha.yaml | promote-verify | release-commit-runs.py

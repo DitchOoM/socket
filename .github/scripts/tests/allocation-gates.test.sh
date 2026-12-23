@@ -25,6 +25,10 @@ echo ':gone:jvmAllocationTest | none | it was removed from the build' >>"$tmp/el
 echo ':b:jvmAllocationTest | none | no' >>"$tmp/else"; run --xml "$tmp/t"; check "RED CASE: a gate is not left out without a reason" "$(grep -q 'line 3 of the elsewhere list' <<<"$OUT" && echo 0 || echo 1)"
 : >"$tmp/empty"; OUT="$(python3 -I "$py" --declared "$tmp/none" --elsewhere "$tmp/empty" --xml "$tmp/t" 2>&1)"; check "RED CASE: no list at all is red, not silence" "$([ $? = 1 ] && echo 0 || echo 1)"
 
+rm -f "$tmp/s/junit-summary-1/junit-summary.json"; printf 'gate :a:jvmAllocationTest 2\n' >"$tmp/one"
+OUT="$(python3 -I "$py" --declared "$tmp/one" --elsewhere "$tmp/empty" --scope run --summaries "$tmp/s" --absent ':a:.*|a quick run has no job for it' 2>&1)"; check "a gate whose job this run does not have is listed with the reason, not red" "$([ $? = 0 ] && grep -q ':a:jvmAllocationTest`: a quick run has no job for it' <<<"$OUT" && echo 0 || echo 1)"
+echo '{"schema":1,"tasks":[{"module":"a","task":"jvmAllocationTest","passed":0,"failed":1,"skipped":0}]}' >"$tmp/s/junit-summary-1/junit-summary.json"
+
 # Both hosts' lists, joined: the Mac declares native gates the Linux host does not know, and knows nothing of classes it did not compile.
 printf 'gate :a:jvmAllocationTest 2\n' >"$tmp/linux"; printf 'gate :a:jvmAllocationTest uncompiled\ngate :a:macosArm64AllocationGateTest ?\n' >"$tmp/mac"
 two() { OUT="$(python3 -I "$py" --declared "$tmp/linux" --declared "$tmp/mac" --elsewhere "$tmp/empty" --scope run --summaries "$1" 2>&1)"; }

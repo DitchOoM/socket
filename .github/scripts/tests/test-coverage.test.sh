@@ -49,13 +49,31 @@ runit "${L[@]}" --listing "$tmp/empty" --workflows "$wfdir" --elsewhere "$else"
 check "a listing that was not produced on that host kind fails instead of passing" "$([ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q 'declares none' && echo 0 || echo 1)"
 
 # The two host kinds' real listings (fixtures: scripts/gate-graph.init.gradle on alien and on a Mac) against the real workflows and list.
-runit --tasks linuxX64Test,jvmTest,jvmAllocationTest,jvmAllocationC1Test,jsNodeTest,wasmJsNodeTest,testDebugUnitTest,coreAllocationTest,timingSensitiveTest,jvmSimTest,jvmDiagTest,mainThreadSafetyTest,retainedMemoryTest,pendingTest,replayKeptRecording,testReleaseUnitTest --listing "$here/fixtures/test-tasks-linux.txt" --workflows "$wfdir" --elsewhere "$else"
+runit --tasks linuxX64Test,jvmTest,jvmAllocationTest,jvmAllocationC1Test,jsNodeTest,wasmJsNodeTest,testDebugUnitTest,coreAllocationTest,timingSensitiveTest,jvmSimTest,jvmDiagTest,mainThreadSafetyTest,retainedMemoryTest,pendingTest,replayKeptRecording,testReleaseUnitTest,test,testC1 --every-name --listing "$here/fixtures/test-tasks-linux.txt" --workflows "$wfdir" --elsewhere "$else"
 check "Linux host: every declared test task is run or listed with a reason" "$([ "$RC" -eq 0 ] && echo 0 || echo 1)"
 runit --tasks macosArm64Test,iosSimulatorArm64Test,tvosSimulatorArm64Test,watchosSimulatorArm64Test,macosArm64AllocationGateTest,iosX64Test --listing "$here/fixtures/test-tasks-apple.txt" --workflows "$wfdir" --elsewhere "$else"
 check "Mac: every declared test task is run or listed with a reason" "$([ "$RC" -eq 0 ] && echo 0 || echo 1)"
 grep -v ':js-slice:jsNodeTest' "$else" >"$tmp/else4"
 runit --tasks jsNodeTest --listing "$here/fixtures/test-tasks-linux.txt" --workflows "$wfdir" --elsewhere "$tmp/else4"
 check "an entry removed from the list: a module nobody runs is named again" "$([ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q ':js-slice:jsNodeTest exists but' && echo 0 || echo 1)"
+
+# `test` and `testC1` (the tasks of the JVM-only modules) are checked too: a module whose test nobody runs is named, a bare word `test` in a
+# command (`cargo test`) is no run, and a task name nobody answers for is refused.
+TN=(--tasks test,testC1 --every-name)
+printf '# nothing is run elsewhere\n' >"$tmp/noelse"
+printf '%s\n' 'task :newjvm test' 'task :newjvm testC1' 'task :api-ksp test' >"$tmp/jvmonly"
+mkdir "$tmp/wfx"; printf '%s\n' 'jobs:' '  a:' '    steps:' '      - run: cargo test && ./gradlew :api-ksp:test' >"$tmp/wfx/x.yaml"
+runit "${TN[@]}" --listing "$tmp/jvmonly" --workflows "$tmp/wfx" --elsewhere "$tmp/noelse"
+check "a module's test and testC1 that nobody runs are named; cargo test is no run" "$([ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q ':newjvm:test exists but' && printf '%s' "$OUT" | grep -q ':newjvm:testC1 exists but' && ! printf '%s' "$OUT" | grep -q ':api-ksp:test exists' && echo 0 || echo 1)"
+printf '%s\n' 'task :api-ksp test' 'task :api-ksp fooTest' >"$tmp/newname"
+runit "${TN[@]}" --listing "$tmp/newname" --workflows "$tmp/wfx" --elsewhere "$tmp/noelse"
+check "a test task name nobody answers for is refused" "$([ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q 'named fooTest, which no check answers for' && echo 0 || echo 1)"
+printf '%s\n' 'task :api-ksp test' >"$tmp/oldname"
+runit "${TN[@]}" --listing "$tmp/oldname" --workflows "$tmp/wfx" --elsewhere "$tmp/noelse"
+check "without a new name the same listing is clean" "$([ "$RC" -eq 0 ] && echo 0 || echo 1)"
+mkdir "$tmp/wf3"; sed 's/ :api-ksp:test / /' "$wfdir/build-linux.yaml" >"$tmp/wf3/build-linux.yaml"
+runit --tasks test,testC1 --listing "$here/fixtures/test-tasks-linux.txt" --workflows "$tmp/wf3" --elsewhere "$else"
+check "the real list: :api-ksp:test dropped from the lane is named" "$([ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q ':api-ksp:test exists but' && echo 0 || echo 1)"
 
 # A step's printed text runs nothing: `echo "::error::a jvmTest task logged ..."` hid that six modules' jvmTest ran in no lane.
 printf 'task :a jvmTest\n' >"$tmp/one"; mkdir -p "$tmp/said"

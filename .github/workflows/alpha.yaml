@@ -15,7 +15,9 @@ name: "Publish 5.0 alpha"
 # the head of the ref, the run succeeded and the manifest names this version, then signs and uploads exactly
 # the bytes the dry run validated (publish-to-central re-hashes them against the manifest), then tags.
 # Refusals are typed: NO_MATCHING_DRY_RUN, ARTIFACTS_EXPIRED, DRY_RUN_NOT_SUCCESSFUL, SHA_MISMATCH,
-# HASH_MISMATCH, REF_MOVED, VERSION_ALREADY_PUBLISHED, BUNDLE_TOO_LARGE (scripts/release-promote.sh).
+# HASH_MISMATCH, REF_MOVED, VERSION_ALREADY_PUBLISHED, BUNDLE_TOO_LARGE (scripts/release-promote.sh). Before any of them,
+# COMMIT_NOT_GREEN: another run on the commit is red, cancelled or still running and the input `accept_runs` does not name it
+# (scripts/release-commit-runs.py, which also runs by hand before a publish is started).
 
 on:
   workflow_dispatch:
@@ -39,6 +41,11 @@ on:
         required: false
         type: string
         default: ""
+      accept_runs:
+        description: "Publish only: runs on this commit that are not green and that the release goes out with all the same, as '<run id>: <reason>', separated by ';'. Every other run on the commit must be green"
+        required: false
+        type: string
+        default: ""
 
 # Least privilege: read-only by default (`actions: read` for `gh run download` and the dry-run lookup in
 # release-promote.sh); write scopes sit on the jobs that need them:
@@ -53,9 +60,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Everything that needs no build, in minutes (preflight.yaml); `plan`, and so every job of the run, waits for it.
+  # Only what makes a run worthless (preflight.yaml); `plan`, and so every job of the run, waits for it.
   preflight:
     uses: ./.github/workflows/preflight.yaml
+
+  # The no-build source checks: beside the build, and `publish` waits for them.
+  source-checks:
+    uses: ./.github/workflows/source-checks.yaml
 
   plan:
     name: "Plan"
@@ -340,9 +351,20 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          sparse-checkout: .github/scripts/release-promote.sh
+          sparse-checkout: |
+            .github/scripts/release-promote.sh
+            .github/scripts/release-commit-runs.py
           sparse-checkout-cone-mode: false
           persist-credentials: false
+
+      # The dry run is one run of several on this commit: the others (the emulator's) are looked at too, by name.
+      - name: Every run on this commit is green, or named with a reason
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACCEPT_RUNS: ${{ inputs.accept_runs }}
+        run: |
+          python3 -I .github/scripts/release-commit-runs.py --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" \
+            --self "$GITHUB_RUN_ID" --accept "$ACCEPT_RUNS"
 
       - name: Find the dry run
         id: find
@@ -388,7 +410,7 @@ jobs:
 
   publish:
     name: "Publish"
-    needs: [plan, promote-verify]
+    needs: [plan, promote-verify, source-checks]
     if: inputs.dry_run == false
     uses: ./.github/workflows/publish-to-central.yaml
     with:

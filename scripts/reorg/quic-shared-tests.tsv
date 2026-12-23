@@ -67,7 +67,6 @@ test	com/ditchoom/quic/quiche/core/edge/FailedPathRevalidationTests.kt	1
 test	com/ditchoom/quic/quiche/core/edge/FinBeforeCloseVirtualTests.kt	2
 test	com/ditchoom/quic/quiche/core/edge/FinWithDataVirtualTests.kt	3
 test	com/ditchoom/quic/quiche/core/edge/FrameReceiveTests.kt	13
-test	com/ditchoom/quic/quiche/core/edge/HandedWorkTakebackVirtualTests.kt	8
 test	com/ditchoom/quic/quiche/core/edge/HomeWatchSilenceTests.kt	14
 test	com/ditchoom/quic/quiche/core/edge/HomeWatchTests.kt	9
 test	com/ditchoom/quic/quiche/core/edge/LocalFailureVirtualTests.kt	1

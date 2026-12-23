@@ -68,7 +68,7 @@ def parse_klib(text, types):
             stack.pop()
         s = code.strip()
         m = re.match(r"^([\w.]+)/([\w.]+)\|", comment)
-        if re.match(r"^(?:[\w]+\s+)*(class|interface|object)\s", s) and m and s.endswith(("{", "}")):
+        if re.match(r"^(?:[\w]+\s+)*(class|interface|object)\s", s) and m:  # one with an empty body has no brace
             fqn = f"{m.group(1)}.{m.group(2)}"
             stack.append((indent, fqn))
             types.setdefault(fqn, set())

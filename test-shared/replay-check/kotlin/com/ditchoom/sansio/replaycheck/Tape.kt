@@ -1,4 +1,4 @@
-@file:OptIn(InternalBufferApi::class)
+@file:OptIn(InternalBufferApi::class, com.ditchoom.sansio.InternalSansIoApi::class)
 
 package com.ditchoom.sansio.replaycheck
 
@@ -122,6 +122,8 @@ class Tape(
         var wakes = 0
             private set
 
+        private var wroteEver = 0L
+
         /** What the link tells the lane's wake: counted, never run (a turn is what the script says it is). */
         val wake: LaneWake = LaneWake { wakes++ }
 
@@ -167,6 +169,7 @@ class Tape(
             val next = unread
             unread = scratch
             scratch = next
+            if (fresh.limit() > 0) driven.moves.arrived()
             return driven.onBytes(inlet, mark, tape.clock.now())
         }
 
@@ -204,6 +207,11 @@ class Tape(
                     }
                 }
             val next = driven.onFlush(outlet, tape.clock.now())
+            // A tape takes what is written at once.
+            if (out.position() > 0) {
+                wroteEver += out.position()
+                driven.moves.left(wroteEver, wroteEver)
+            }
             val bytes = StringBuilder()
             for (i in 0 until out.position()) bytes.append((out[i].toInt() and 0xFF).toString(16).padStart(2, '0'))
             return Written(bytes.toString(), cuts, next)

@@ -148,20 +148,24 @@ run_reactive_scenario() {
         ip addr add 192.0.2.2/24 dev $primary;    ip route add default via 192.0.2.1 dev $primary metric 100
         ip link add $after type dummy; ip link set $after up
         ip addr add 198.51.100.2/24 dev $after; ip route add default via 198.51.100.1 dev $after metric 200"
-    local ok=1
+    local ok=1 leg
+    rm -f /tmp/netns-$name-*.log
     unshare -rnm sh -c "set -e; $setup
             '$LAUNCHER' --exec '$KEXE' --ktest_filter='*NetnsReactiveChangeTest*'" >/tmp/netns-$name-native.log 2>&1 || ok=0
     if [ -n "$JVM_JAVA" ]; then
-        unshare -rnm sh -c "set -e; $setup
-            '$JVM_JAVA' --enable-native-access=ALL-UNNAMED -cp '$JVM_CP' com.ditchoom.network.NetnsReactiveProbeKt" \
-            >/tmp/netns-$name-jvm.log 2>&1 || ok=0
+        # Each leg changes the namespace, so each has its own.
+        for leg in link-down routes-only overrun; do
+            unshare -rnm sh -c "set -e; $setup
+                '$JVM_JAVA' --enable-native-access=ALL-UNNAMED -cp '$JVM_CP' com.ditchoom.network.NetnsReactiveProbeKt $leg" \
+                >/tmp/netns-$name-jvm-$leg.log 2>&1 || ok=0
+        done
     fi
     if [ "$ok" = 1 ]; then
         echo "   ✓ PASS"
         pass=$((pass + 1))
     else
         echo "   ✗ FAIL — output:"
-        sed 's/^/     /' /tmp/netns-$name-native.log /tmp/netns-$name-jvm.log 2>/dev/null
+        sed 's/^/     /' /tmp/netns-$name-*.log 2>/dev/null
         fail=$((fail + 1))
         failed+=("$name")
     fi
@@ -195,6 +199,26 @@ run_scenario cellular-by-name wwan0 Cellular '
     ip link add wwan0 type dummy; ip link set wwan0 up
     ip addr add 192.0.2.2/24 dev wwan0
     ip route add default via 192.0.2.1 dev wwan0'
+
+# A second routing table (source routing on a host with two links): its default route has no metric and is listed first, but only
+# traffic from eth-b's address uses it. Everything else leaves by the main table's.
+run_scenario second-table-by-source eth-a Ethernet '
+    ip link add eth-a type dummy; ip link set eth-a up; ip addr add 192.0.2.2/24 dev eth-a
+    ip link add eth-b type dummy; ip link set eth-b up; ip addr add 198.51.100.2/24 dev eth-b
+    ip route add default via 192.0.2.1 dev eth-a metric 100
+    ip route add default via 198.51.100.1 dev eth-b table 233
+    ip rule add from 198.51.100.2 lookup 233'
+
+# The other way round, as wg-quick sets a VPN up: a rule sends all traffic to a table of its own, whose number does not fit the
+# route header's byte, and the main table's default route is not used. The /proc files and the JVM (which reads them) show the main
+# table alone, so this one is asked of netlink only.
+run_scenario all-traffic-by-rule eth-b Ethernet '
+    ip link add eth-a type dummy; ip link set eth-a up; ip addr add 192.0.2.2/24 dev eth-a
+    ip link add eth-b type dummy; ip link set eth-b up; ip addr add 198.51.100.2/24 dev eth-b
+    ip route add default via 192.0.2.1 dev eth-a metric 100
+    ip route add default dev eth-b table 51820
+    ip rule add not fwmark 51820 lookup 51820
+    export NETMON_NETLINK_ONLY=1' no
 
 # VPN: a real tun. Native classifies Vpn from /sys/.../tun_flags regardless of carrier, but the JVM's
 # route-aware pick needs the tun UP *with carrier* (isUp() = IFF_UP && IFF_RUNNING) — a bare `ip tuntap`

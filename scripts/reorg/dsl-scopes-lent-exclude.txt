@@ -37,7 +37,6 @@ quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreResumption
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreServerCheckVirtualTests.kt
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreStreamReadMemorySoakTests.kt
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/EarlyDataAlpnAndLimitVirtualTests.kt
-quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/FinCutShortVirtualTests.kt
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/HandlerAllocationTests.kt
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/PlacementAllocationTests.kt
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/StreamHandlersTests.kt
