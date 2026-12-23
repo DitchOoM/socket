@@ -40,9 +40,9 @@ python3 -I - .github/dependabot.yml >"$tmp/out" <<'PY'
 import re, sys
 for block in re.split(r"\n  - package-ecosystem: ", open(sys.argv[1]).read())[1:]:
     name = block.split('"')[1]
-    if name in ("docker", "docker-compose", "pip") and '      - "skip-release"' not in block: print(name + ": merging its updates would publish")
+    if '      - "skip-release"' not in block: print(name + ": merging its updates would publish")
 PY
-check "merging an update of these publishes nothing" "$(cat "$tmp/out")"
+check "merging an update of dependabot's publishes nothing, whatever it updates: a release is decided, not a side effect" "$(cat "$tmp/out")"
 
 # quic-go: --repin moves the commit to the newest, and only that line
 git init -q "$tmp/up"; git -C "$tmp/up" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m one

@@ -6,6 +6,8 @@
 # modules, so Dependabot never sees them: native-deps-freshness.yaml surfaces
 # those daily as an issue, and they are bumped by hand.
 version: 2
+# Every update carries skip-release, which merged.yaml honours on dependabot's pull requests too: a release is decided, not a side effect of
+# an update. The update ships with the next release.
 updates:
   - package-ecosystem: "gradle"
     directory: "/"
@@ -16,6 +18,7 @@ updates:
     open-pull-requests-limit: 10
     labels:
       - "dependencies"
+      - "skip-release"
     # AGP majors change the Android build model and are taken by hand.
     ignore:
       - dependency-name: "com.android.*"
@@ -45,6 +48,7 @@ updates:
     open-pull-requests-limit: 10
     labels:
       - "dependencies"
+      - "skip-release"
     groups:
       github-actions:
         applies-to: version-updates
@@ -60,10 +64,10 @@ updates:
       interval: "weekly"
     labels:
       - "dependencies"
+      - "skip-release"
 
-  # Images are named by tag and digest, Python packages by version and hash; both are used by tests and developer tools only. Merging an
-  # update publishes nothing: merged.yaml honours skip-release on dependabot's pull requests too. Left out: test-harness/quic-interop/runner
-  # is a vendored copy, whose images quic-interop-peer-pins.yaml pins.
+  # Images are named by tag and digest, Python packages by version and hash; both are used by tests and developer tools only. Left out:
+  # test-harness/quic-interop/runner is a vendored copy, whose images quic-interop-peer-pins.yaml pins.
   - package-ecosystem: "docker"
     directories:
       - "/.devcontainer"
