@@ -16,6 +16,7 @@ import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.HarnessConfig
+import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.connectTcp
 import com.ditchoom.transport.TransportConfig
@@ -374,7 +375,10 @@ class ClientCancellationTests {
         }
 
     /**
-     * Test that cancelling a coroutine blocked on socket.write() completes quickly.
+     * Cancelling a coroutine whose write waits for the peer ends the write at once, not at its 30 s deadline.
+     *
+     * The fake network has no window, so a write to it never waits by itself, whatever its size: the stall makes this one
+     * wait. The check before the cancel is what keeps this a test of a waiting write.
      */
     @Test
     fun cancelWriteCompletesQuickly() =
@@ -384,7 +388,6 @@ class ClientCancellationTests {
             val acceptedClientFlow = net.bindLoopback(server)
             val clientConnected = Mutex(locked = true)
 
-            // Server accepts connection but never reads data (causes write to block)
             val serverJob =
                 launch {
                     acceptedClientFlow.collect { serverToClient ->
@@ -404,45 +407,19 @@ class ClientCancellationTests {
             // Wait for server to accept
             clientConnected.lockWithTimeout()
 
-            // Start a write that may block if buffer fills
-            val writeJob =
-                launch {
-                    try {
-                        // Write lots of data to fill the buffer and block
-                        val largeData = "x".repeat(1024 * 1024).toReadBuffer()
-                        repeat(100) {
-                            client.writeAvailable(largeData, 30.seconds)
-                            largeData.resetForRead()
-                        }
-                    } catch (_: kotlinx.coroutines.CancellationException) {
-                        // Expected when cancelled
-                    } catch (_: TransportException) {
-                        // Also acceptable: the socket was closed, or whatever else a platform gives
-                    }
-                }
+            assertIs<FakeTcpConnection>(client).stallSends(afterBytes = 1024.bytes)
+            val writeJob = launch { client.writeAvailable("x".repeat(64 * 1024).toReadBuffer(), 30.seconds) }
 
-            // Let writes start
+            // The write is out for as much as the stall lets through, and waits
             delay(200)
+            assertTrue(writeJob.isActive, "the write must be waiting when it is cancelled")
 
-            // Cancelling the write must not wait out the 30s write timeout.
-            // The watchdog is the assertion: if cancellation hangs, withTimeout fires.
-            val startTime = currentTimeMillis()
+            // Virtual time: a cancel that waited for the write's deadline would pass this bound.
             withTimeout(5.seconds) {
                 writeJob.cancel()
                 writeJob.join()
             }
-            val elapsed = currentTimeMillis() - startTime
-            if (elapsed > 2000) println("WARN: slow write cancellation: ${elapsed}ms")
-            // The contract under test is "cancel doesn't hang past the budget" —
-            // the withTimeout above is the actual watchdog. The job-state
-            // assertion is informational: on Node.js the writer can finish its
-            // last in-flight write before cancellation propagates, ending in
-            // COMPLETED rather than CANCELLED. Both reach a terminal state
-            // promptly, which is what the test was designed to verify.
-            assertTrue(
-                writeJob.isCancelled || writeJob.isCompleted,
-                "Write job should reach a terminal state (cancelled or completed)",
-            )
+            assertTrue(writeJob.isCancelled, "the waiting write ends as cancelled")
 
             client.close()
             server.close()
