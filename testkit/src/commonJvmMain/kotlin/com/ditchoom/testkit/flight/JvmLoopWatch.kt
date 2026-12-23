@@ -11,7 +11,8 @@ import java.util.concurrent.locks.LockSupport
 
 internal actual fun loopGuardDefault(): Boolean = jvmSetting("core.loop.guard", "CORE_LOOP_GUARD") == "on"
 
-internal actual fun beginLoopWatch(onFound: (BlockedOnLoop) -> Unit): LoopWatch = JvmLoopWatch(onFound).also { LoopSampler.add(it) }
+internal actual fun beginLoopWatch(onFound: (BlockedOnLoop) -> Unit): LoopWatch =
+    JvmLoopWatch(onFound, ProcessLoopSampler.sampler).also { ProcessLoopSampler.add(it) }
 
 /**
  * Who holds the monitor a sampled thread is blocked on. A thread the JVM lists as blocked but that names no object waits on a lock
@@ -114,6 +115,8 @@ private fun isPollerFrame(frame: String): Boolean =
 
 internal class JvmLoopWatch(
     private val onFound: (BlockedOnLoop) -> Unit,
+    /** The sampler this watch is listed with, and leaves at its [end]. */
+    private val sampler: LoopSampler,
 ) : LoopWatch {
     private val seen = CopyOnWriteArrayList<BlockedOnLoop>()
     private val reported =
@@ -134,49 +137,63 @@ internal class JvmLoopWatch(
     override fun found(): List<BlockedOnLoop> = seen.toList()
 
     override fun end(): List<BlockedOnLoop> {
-        LoopSampler.remove(this)
+        sampler.remove(this)
         return found()
     }
 }
 
-/** The one thread that looks at the loops' threads, while any test is watching. */
-internal object LoopSampler {
-    /**
-     * Replaced whole, never changed: a look on the sampler's thread reads one list, whatever a test's end does to it meanwhile.
-     * (A copy of a shared mutable list asks for its size and then for its elements; a watch removed between the two threw on this
-     * thread and ended it, and every later test of the process ran without a guard.)
-     */
-    private val watches = AtomicReference<List<JvmLoopWatch>>(emptyList())
-    private val ids = HashMap<String, Long>()
-    private val threads = ManagementFactory.getThreadMXBean()
+/** The process's sampler and the one thread that looks with it, while any test is watching. */
+internal object ProcessLoopSampler {
+    val sampler = LoopSampler()
 
     @Volatile private var thread: Thread? = null
 
-    /** Runs between the look at a blocked loop and the read of the monitor's holder: a test forces the holder to move on here. */
-    @Volatile internal var betweenReads: () -> Unit = {}
-
-    /** Runs after a look has read every loop's stack and before it tells the watches: a test forces a watch to begin here. */
-    @Volatile internal var afterRead: () -> Unit = {}
-
     /** How often it looks: a look reads the stacks of the loops' threads only. */
     private const val EVERY_NANOS = 2_000_000L
-    private const val DEPTH = 40
-
-    /** A holder inside class loading can be deep in the loader's own recursion: read far, report the top. */
-    private const val HOLDER_DEPTH = 200
-    private const val REPORTED_FRAMES = 25
 
     @Synchronized
     fun add(watch: JvmLoopWatch) {
-        watches.updateAndGet { it + watch }
+        sampler.list(watch)
         if (thread == null) {
             thread = Thread(::run, "core-loop-guard").apply { isDaemon = true }.also { it.start() }
         }
         LockSupport.unpark(thread)
     }
 
-    /** For a test: lists a watch the way [add] does, without starting or waking the sampler's thread. */
-    internal fun joinWithoutWaking(watch: JvmLoopWatch) {
+    private fun run() {
+        while (true) {
+            if (sampler.watchesNobody()) {
+                LockSupport.park()
+                continue
+            }
+            LockSupport.parkNanos(EVERY_NANOS)
+            sampler.sampleOnce()
+        }
+    }
+}
+
+/**
+ * Looks at the loops' threads and tells its watches. The process has one, looked with by [ProcessLoopSampler]'s thread. A test that
+ * forces an order inside a look makes its own, with its steps, and looks with it on the test's thread: no look of the process's
+ * thread runs a test's step or tells a test's watch.
+ */
+internal class LoopSampler(
+    /** Runs between the look at a blocked loop and the read of the monitor's holder: a test forces the holder to move on here. */
+    private val betweenReads: () -> Unit = {},
+    /** Runs after a look has read every loop's stack and before it tells the watches: a test forces a watch to begin here. */
+    private val afterRead: (LoopSampler) -> Unit = {},
+) {
+    /**
+     * Replaced whole, never changed: a look reads one list, whatever a test's end does to it meanwhile.
+     * (A copy of a shared mutable list asks for its size and then for its elements; a watch removed between the two threw on the
+     * sampler's thread and ended it, and every later test of the process ran without a guard.)
+     */
+    private val watches = AtomicReference<List<JvmLoopWatch>>(emptyList())
+    private val ids = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val threads = ManagementFactory.getThreadMXBean()
+
+    /** Lists [watch]: every look that begins from now tells it. */
+    fun list(watch: JvmLoopWatch) {
         watches.updateAndGet { it + watch }
     }
 
@@ -184,16 +201,7 @@ internal object LoopSampler {
         watches.updateAndGet { it - watch }
     }
 
-    private fun run() {
-        while (true) {
-            if (watches.get().isEmpty()) {
-                LockSupport.park()
-                continue
-            }
-            LockSupport.parkNanos(EVERY_NANOS)
-            sampleOnce()
-        }
-    }
+    fun watchesNobody(): Boolean = watches.get().isEmpty()
 
     /**
      * One look at the loops, its sightings told to the watches that were listed before it read a stack. A watch listed later (the
@@ -234,7 +242,7 @@ internal object LoopSampler {
                 BlockedOnLoop(byId[info.threadId] ?: info.threadName, call, info.stackTrace.map { it.toString() }, evidenceOf(monitor))
             found += block
         }
-        afterRead()
+        afterRead(this)
         found.forEach(seen)
     }
 
@@ -344,6 +352,11 @@ private fun copyingAnException(frames: List<String>): Boolean =
 /** A line of `StackTraceElement.toString` (`java.base/java.lang.Thread.sleep(Thread.java:509)`, `app//x.Y.z(Y.kt:1)`) of the runtime. */
 private fun runtimeOwnedLine(line: String): Boolean = runtimeOwned(line.substringAfter('/').substringAfter('/').ifEmpty { line })
 
+private const val DEPTH = 40
+
+/** A holder inside class loading can be deep in the loader's own recursion: read far, report the top. */
+private const val HOLDER_DEPTH = 200
+private const val REPORTED_FRAMES = 25
 private const val OTHERS_LIMIT = 80
 private const val OTHER_DEPTH = 10
 

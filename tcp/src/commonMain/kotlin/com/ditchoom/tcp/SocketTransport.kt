@@ -49,6 +49,10 @@ import com.ditchoom.transport.linkEnd
 import com.ditchoom.transport.tls.Tls
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
 
 /**
@@ -181,24 +185,80 @@ private suspend fun dialSocket(
     return Outcome.ok(socket)
 }
 
-/** What [dialAhead] made: the open connection's [tls] (what ALPN agreed), and the [transport] whose first run pumps a session over it. */
+/**
+ * What [dialAhead] made: the open connection's [tls] (what ALPN agreed), and the [transport] whose first run pumps a session over it.
+ *
+ * The connection is this object's until a run takes it, and that run's from then on (it closes it when its link ends). A session
+ * that ends without a run (closed or cancelled before its first dial) took nothing: whoever was given this calls [drop] once that
+ * session is over, and the connection is closed then, by exactly one of the two.
+ */
 @ExperimentalSansIoApi
 @InternalSocketApi
 class DialledAhead internal constructor(
     val tls: Tls,
-    private val socket: TcpConnection,
+    socket: TcpConnection,
     private val config: TransportConfig,
     private val to: Dial,
 ) {
-    val transport: Transport = AheadTransport(socket, config, to)
+    private val hold = AheadHold(socket)
+
+    val transport: Transport = AheadTransport(hold, tls, config, to)
 
     /** [transport] holding at most [bytes] read and not released ([TransportConfig.heldBytes]): the protocol the server picked may want its own bound. */
-    fun transportHolding(bytes: ByteCount): Transport = AheadTransport(socket, config.withHeldBytes(bytes), to)
+    fun transportHolding(bytes: ByteCount): Transport = AheadTransport(hold, tls, config.withHeldBytes(bytes), to)
 
-    /** Closes the connection when no session is to run on it. */
-    suspend fun drop() = socket.close()
+    /**
+     * Closes the connection unless a run took it: when no session is to run on it, and after the session that was to (it may have
+     * ended before its first run). Does nothing for a connection a run took, which that run closes. A cancelled caller closes it too.
+     */
+    suspend fun drop() = hold.drop()
 
     override fun toString(): String = "DialledAhead($tls)"
+}
+
+/** Who has a connection dialled ahead: nobody yet, the run that took it, or nobody any more (dropped, and closed). */
+@OptIn(ExperimentalAtomicApi::class)
+private class AheadHold(
+    private val socket: TcpConnection,
+) {
+    sealed interface Held
+
+    /** Open, and no run has taken it: a [drop] closes it. */
+    class Unrun(
+        val socket: TcpConnection,
+    ) : Held
+
+    /** What a run finds: the connection, or that it was dropped. */
+    sealed interface Taken : Held
+
+    /** A run took it and closes it; a later run finds it as that one left it. */
+    class Run(
+        val socket: TcpConnection,
+    ) : Taken
+
+    /** Closed with no run: a run that comes now has no link. */
+    data object Dropped : Taken
+
+    private val held = AtomicReference<Held>(Unrun(socket))
+
+    /** The pump of a session with no link turn of ours, made without touching the connection: it runs once, as an accepted one's. */
+    fun once(config: TransportConfig): Transport = socket.transport(config)
+
+    /** For a run: the connection (taken now, or by an earlier run), or that it was dropped. */
+    fun take(): Taken {
+        while (true) {
+            when (val now = held.load()) {
+                is Taken -> return now
+                is Unrun -> Run(now.socket).let { if (held.compareAndSet(now, it)) return it }
+            }
+        }
+    }
+
+    /** Closes it unless a run took it, whatever became of the caller: a pump that was cancelled drops what it never ran on. */
+    suspend fun drop() {
+        val now = held.load()
+        if (now is Unrun && held.compareAndSet(now, Dropped)) withContext(NonCancellable) { now.socket.close() }
+    }
 }
 
 /**
@@ -221,20 +281,27 @@ suspend fun TcpConnection.Companion.dialAhead(
 
 /** The one link of a connection dialled before its session: the same pump and the same facts as [SocketTransport]'s. */
 private class AheadTransport(
-    private val socket: TcpConnection,
+    private val hold: AheadHold,
+    private val tls: Tls,
     private val config: TransportConfig,
     private val to: Dial,
 ) : Transport {
-    private val once = socket.transport(config)
+    private val once = hold.once(config)
 
     override val clock: Clock get() = config.clocks.monotonic
 
     override val memory: BufferFactory get() = config.bufferFactory
 
     override suspend fun run(session: Driven): Failure {
+        val socket =
+            when (val held = hold.take()) {
+                is AheadHold.Run -> held.socket
+                // Dropped before any run: the session it was dialled for was over already.
+                AheadHold.Dropped -> return End.WeFinished
+            }
         val turn = session.turn
         if (turn !is SocketLinkTurn) return once.run(session)
-        turn.negotiated(socket.tls)
+        turn.negotiated(tls)
         return onOnePumpThread {
             drive(ByteStreamLink(socket, turn), session, clock, config.sessionLimits(), config.io.readBufferSize, memory)
         }

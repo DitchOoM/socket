@@ -112,6 +112,16 @@ internal class Line(
         caller.resume(Unit)
     }
 
+    /**
+     * The place is over, however it ended. An attempt its caller left while no link had run it is told nothing more ([left] abandoned
+     * it, and no machine ever had it), so nothing else gives back what it held: it goes back here. One the machine ended, or whose
+     * caller stayed, was handed over already and is left as it is: the hand-over's one compare-and-set decides who releases.
+     */
+    override fun released() {
+        val r = placed
+        if (r is Reception) r.placeOver(placedTurn)
+    }
+
     /** Nothing: whoever settles the place resumes the caller, once the connection is back in the pool or retired. */
     override fun settled(outcome: OpResult) = Unit
 

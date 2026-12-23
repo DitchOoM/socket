@@ -9,7 +9,6 @@ import com.ditchoom.io.DescriptorRaise
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.raiseDescriptorLimit
 import com.ditchoom.io.readDescriptorCeiling
-import com.ditchoom.io.readDescriptorLimit
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
@@ -118,7 +117,7 @@ class DescriptorBudget
                     DescriptorLimitPolicy.LeaveAsIs -> DescriptorRaise.Declined
                     DescriptorLimitPolicy.RaiseToHard -> raisedOnce()
                 }
-            warnIfLow(readDescriptorLimit(), ::readDescriptorCeiling, raise, watch, at, facts)
+            warnIfLow(descriptorLimitOnBlockingWork(), ::readDescriptorCeiling, raise, watch, at, facts)
         }
 
         private fun raisedOnce(): DescriptorRaise {

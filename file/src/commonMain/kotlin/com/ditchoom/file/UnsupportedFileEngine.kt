@@ -15,6 +15,11 @@ internal object UnsupportedFileEngine : FileEngine {
         create: Create,
     ): Outcome<WriteScope> = no()
 
+    override suspend fun openReplacement(
+        path: FilePath,
+        of: FilePath,
+    ): Outcome<WriteScope> = no()
+
     override suspend fun openAppend(
         path: FilePath,
         create: Create,

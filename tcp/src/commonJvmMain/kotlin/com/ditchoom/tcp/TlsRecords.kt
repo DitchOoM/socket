@@ -57,6 +57,7 @@ internal class TlsRecords(
      */
     private val partials: ReadBufferSource = plaintexts,
 ) : CiphertextRoom {
+    private val steps = TlsEngineSteps(engine)
     private val writeOrder = Mutex()
     private val readOrder = Mutex()
 
@@ -112,11 +113,11 @@ internal class TlsRecords(
                 plaintextConsumed += record.plaintextConsumed.count
                 if (record.ciphertextSent.count == 0) break
             }
-            // Nothing sealed and plaintext left: the engine will not seal any more (its outbound is done). Returning the empty
-            // count would have a caller that writes until the buffer is empty spin on it for ever; this is a closed write side: our
+            // Nothing sealed and plaintext left: the engine will not seal any more. Returning the empty count would have a caller
+            // that writes until the buffer is empty spin on it for ever. With the outbound done this is a closed write side: our
             // close_notify went out (closeWrite or a goodbye), so our direction is over.
-            if (plaintextConsumed == 0 && plainText.hasRemaining() && engine.isOutboundDone) {
-                throw TransportException(ClosedFault.WriteFinished)
+            if (plaintextConsumed == 0 && plainText.hasRemaining()) {
+                throw if (engine.isOutboundDone) TransportException(ClosedFault.WriteFinished) else steps.sealedNothing()
             }
             return BytesWritten(plaintextConsumed)
         } catch (e: Throwable) {
@@ -149,6 +150,9 @@ internal class TlsRecords(
                     sealed.byteBuffer.remaining() >= packet
                 )
                 sealed.resetForRead()
+                if (!sealed.hasRemaining() && engine.handshakeStatus == SSLEngineResult.HandshakeStatus.NEED_WRAP) {
+                    throw steps.handshakeStuck("wrap", SSLEngineResult.HandshakeStatus.NEED_WRAP)
+                }
                 while (sealed.hasRemaining()) rawWrite(sealed, timeout)
             } finally {
                 flight.freeNativeMemory()
@@ -190,11 +194,7 @@ internal class TlsRecords(
             if (outbound === Outbound.Cut) return GoodbyeOutcome.Cut
             if (engine.isOutboundDone) return GoodbyeOutcome.AlreadySent
             try {
-                engine.closeOutbound()
-                val empty = emptyPlainText()
-                while (!engine.isOutboundDone) {
-                    if (sendRecord(empty, Duration.INFINITE).ciphertextSent.count == 0) break
-                }
+                sealCloseNotify(Duration.INFINITE)
                 GoodbyeOutcome.Sent
             } catch (e: CancellationException) {
                 outbound = Outbound.Cut
@@ -207,12 +207,15 @@ internal class TlsRecords(
 
     /** Ends our direction: seals close_notify after every record already sealed, and sends it. [unwrap] goes on until the peer's. */
     suspend fun sendCloseNotify(timeout: Duration) {
-        writeOrder.withLock {
-            engine.closeOutbound()
-            val empty = emptyPlainText()
-            while (!engine.isOutboundDone) {
-                if (sendRecord(empty, timeout).ciphertextSent.count == 0) break
-            }
+        writeOrder.withLock { sealCloseNotify(timeout) }
+    }
+
+    /** Seals and sends what the engine still has, close_notify last. Only under [writeOrder]. */
+    private suspend fun sealCloseNotify(timeout: Duration) {
+        engine.closeOutbound()
+        val empty = emptyPlainText()
+        while (!engine.isOutboundDone) {
+            if (sendRecord(empty, timeout).ciphertextSent.count == 0 && !engine.isOutboundDone) throw steps.sealedNothing()
         }
     }
 
@@ -387,38 +390,32 @@ internal class TlsRecords(
             }
         val plainTextReadBuffer = plain.unwrapFully() as BaseJvmBuffer
         try {
-            // At least one engine call per pass, even with no ciphertext left: after BUFFER_OVERFLOW, Conscrypt has
-            // consumed the record and holds the plaintext that did not fit, and only an unwrap hands it over.
-            do {
-                val result =
-                    try {
-                        engine.unwrap(ciphertext.byteBuffer, plainTextReadBuffer.byteBuffer)
-                    } catch (e: javax.net.ssl.SSLHandshakeException) {
-                        outbound = Outbound.Cut
-                        throw failed(TransportException(TlsFault.HandshakeFailed(PlatformDetail.of(e.message)), e))
-                    } catch (e: javax.net.ssl.SSLException) {
-                        outbound = Outbound.Cut
-                        throw failed(TransportException(TlsFault.Platform(PlatformDetail.of(e.message)), e))
-                    }
-                when (checkNotNull(result.status)) {
-                    SSLEngineResult.Status.BUFFER_OVERFLOW -> {
-                        nextPass = NextPass.Open
-                        return handOver(plain)
-                    }
-                    SSLEngineResult.Status.BUFFER_UNDERFLOW -> {
-                        // The rest of the record comes with the next read; what opened so far is the caller's now.
-                        if (plainTextReadBuffer.position() > 0) return handOver(plain)
-                        giveBack(plain)
-                        return null
-                    }
-                    SSLEngineResult.Status.OK -> Unit
-                    SSLEngineResult.Status.CLOSED -> {
-                        // Records the engine did not open (it stops at a close) are the next pass's, not a part of one.
-                        if (ciphertext.byteBuffer.hasRemaining()) nextPass = NextPass.Open
-                        return handOver(plain)
-                    }
+            val opened =
+                try {
+                    steps.openRecords(ciphertext.byteBuffer, plainTextReadBuffer.byteBuffer)
+                } catch (e: javax.net.ssl.SSLHandshakeException) {
+                    outbound = Outbound.Cut
+                    throw failed(TransportException(TlsFault.HandshakeFailed(PlatformDetail.of(e.message)), e))
+                } catch (e: javax.net.ssl.SSLException) {
+                    outbound = Outbound.Cut
+                    throw failed(TransportException(TlsFault.Platform(PlatformDetail.of(e.message)), e))
+                } catch (e: TransportException) {
+                    outbound = Outbound.Cut
+                    throw failed(e)
                 }
-            } while (ciphertext.byteBuffer.hasRemaining())
+            when (opened) {
+                Opened.MoreAfterThis -> {
+                    nextPass = NextPass.Open
+                    return handOver(plain)
+                }
+                // Records the engine did not open (it stops at a close) are the next pass's, not a part of one.
+                Opened.PeerClosed -> {
+                    if (ciphertext.byteBuffer.hasRemaining()) nextPass = NextPass.Open
+                    return handOver(plain)
+                }
+                // The rest of a record comes with the next read; what opened so far is the caller's now.
+                Opened.PartOfRecord, Opened.Taken -> Unit
+            }
             if (plainTextReadBuffer.position() > 0) return handOver(plain)
             giveBack(plain)
             return null

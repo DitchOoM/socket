@@ -5,7 +5,7 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
@@ -156,8 +156,14 @@ class AppleTlsCloseTests {
         }
 
     /** [size] bytes of 7, written with one write. */
-    private suspend fun TcpConnection.writeSevens(size: Int) {
-        val whole: ReadBuffer = BufferFactory.Default.allocate(size.bytes).also { b -> repeat(size) { b.writeByte(7) } }
+    private suspend fun TcpConnection.writeSevens(size: Int) =
+        writeWhole(BufferFactory.Default.allocate(size.bytes).also { b -> repeat(size) { b.writeByte(7) } })
+
+    /** [size] bytes of whatever the memory holds, written with one write: for a write that nobody reads to its end. */
+    private suspend fun TcpConnection.writeAnything(size: Int) =
+        writeWhole(BufferFactory.Default.allocate(size.bytes).also { it.position(size) })
+
+    private suspend fun TcpConnection.writeWhole(whole: PlatformBuffer) {
         whole.resetForRead()
         while (whole.hasRemaining()) writeAvailable(whole, Duration.INFINITE)
         whole.freeIfNeeded()
@@ -190,12 +196,16 @@ class AppleTlsCloseTests {
             to: RawConnection,
             stepped: Boolean,
         ) {
-            while (true) {
-                if (stepped) stand()
-                val some = from.receive(STEP)
-                if (some.isEmpty() || !to.forward(some)) break
+            try {
+                while (true) {
+                    if (stepped) stand()
+                    val some = from.receive(STEP)
+                    if (some.isEmpty() || !to.forward(some)) break
+                }
+            } finally {
+                // Also when the relay is cancelled where it stands: the other side is told of the end, and does not wait for one.
+                to.endOutput()
             }
-            to.endOutput()
         }
         try {
             val up = launch { move(front, back, stepClientsBytes) }
@@ -285,6 +295,7 @@ class AppleTlsCloseTests {
         val clock = HandClock()
         val events = ServerEvents()
         val stuck = CompletableDeferred<Unit>()
+        val before = NwConnectionRelease.unreleased.value
         val listener = RawListener.open()
         try {
             withTlsServer(AppleTlsCloseTests::class, handler = { countToTheEnd() }) { port ->
@@ -297,8 +308,11 @@ class AppleTlsCloseTests {
                         .observe(Tcp.Info, events.observer)
                 val client = owned(listener.port, config)
                 stuck.complete(Unit)
-                val writing = launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) { runCatching { client.writeSevens(HUGE) } }
+                val writing =
+                    launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) { runCatching { client.writeAnything(HUGE) } }
                 test(client, clock, events)
+                // Only the server's own connection is left: the one that was cut is not held for its peer.
+                withTimeout(30.seconds) { awaitHeld(before + 1) }
                 writing.join()
                 relaying.cancelAndJoin()
             }

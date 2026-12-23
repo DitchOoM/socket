@@ -52,3 +52,5 @@ actual object UdpSocket {
 /** The browser and Node open `UdpSocket` over the platform's own API: there is no datagram engine, so `openDatagramLink` answers `NoDatagramEngine`. */
 @OptIn(InternalDatagramLoopApi::class)
 internal actual fun platformLinkEngine(factory: com.ditchoom.buffer.BufferFactory): DatagramEngine? = null
+
+internal actual suspend fun prepareLinkOpen() = Unit

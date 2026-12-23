@@ -2960,7 +2960,20 @@ allprojects {
             // that already holds more than 127 descriptors (jars, earlier tests' sockets not yet closed: more of them under load) hands
             // its loop thread a fresh box on every event, so an exact-zero gate would measure the host's load and not our code. A cache
             // that covers every descriptor a test JVM holds (65,536) makes the selector allocate nothing, on every host and at any load.
-            if (name in probeFreeTasks && name != "jvmAllocationNarrowCacheTest") jvmArgs("-XX:AutoBoxCacheMax=65536")
+            // A Windows handle is four times its place in the process's table: 16,000 open at once, and the next socket's handle is past
+            // 65,536 and boxed again (measured: 0 B a wake at handle 1272, 16 B at 65,540; 0 B at both with the wider cache, 20 MB).
+            if (name in probeFreeTasks && name != "jvmAllocationNarrowCacheTest") {
+                val covered =
+                    if (org.gradle.internal.os.OperatingSystem
+                            .current()
+                            .isWindows
+                    ) {
+                        1_048_576
+                    } else {
+                        65_536
+                    }
+                jvmArgs("-XX:AutoBoxCacheMax=$covered")
+            }
             // Assertions turn coroutine debug mode on, which renames the resuming thread per step: not the production path.
             systemProperty("kotlinx.coroutines.debug", "off")
         }

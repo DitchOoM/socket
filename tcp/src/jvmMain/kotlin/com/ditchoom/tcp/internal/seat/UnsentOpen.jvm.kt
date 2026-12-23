@@ -16,9 +16,13 @@ internal actual fun openUnsentSocket(channel: SocketChannel): UnsentOpened {
     if (!darwin && "linux" !in os) return UnsentOpened.Refused(NoLimitReason.UnsupportedHost(os))
     val nat =
         try {
-            TcpNatLibrary.open()
+            // Never a load here, on the thread that opens the connection: the library is loaded where the open was prepared.
+            TcpNatLibrary.opened()
         } catch (refused: TcpNatLoadRefusal) {
             return UnsentOpened.Refused(NoLimitReason.NativeCallUnavailable(artifactOf(refused), refused.message.orEmpty()))
+        } catch (passing: java.io.IOException) {
+            // Not loaded (yet): this connection works without the call; the next open's preparation loads again.
+            return UnsentOpened.Refused(NoLimitReason.NativeCallUnavailable(hostArtifact(), passing.toString()))
         } catch (broken: LinkageError) {
             // A library that loads but a binding that cannot link: the connection works as it did.
             return UnsentOpened.Refused(NoLimitReason.NativeCallUnavailable(hostArtifact(), broken.toString()))

@@ -107,7 +107,7 @@ io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/echo/LaneGauge.kt|Z:nul
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/echo/MotionDebounce.kt|Z:boolean-property|3|burn-down: predates the rule, not a measured performance exception
 io/src/androidMain/kotlin/com/ditchoom/io/decode/ThreadAllocation.android.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonJvmMain/kotlin/com/ditchoom/io/DescriptorLimit.jvm.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
-io/src/commonJvmMain/kotlin/com/ditchoom/io/DescriptorLimit.jvm.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+io/src/commonJvmMain/kotlin/com/ditchoom/io/DescriptorLimit.jvm.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/ByteOutVerbs.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/ByteStreams.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/ChunkedReads.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
@@ -444,13 +444,12 @@ tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmChainRejection.kt|Z:nullable|23
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmExceptionMapping.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmTlsHandler.kt|Z:bare-exception|2|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmTlsHandler.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
-tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmTlsHandler.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmTlsHandler.kt|Z:nullable|14|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsClientContexts.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsIdentityKeys.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsRecords.kt|Z:bare-exception|2|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsRecords.kt|Z:lock|3|burn-down: predates the rule, not a measured performance exception
-tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsRecords.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsRecords.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsRecords.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsServerContexts.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/nio/util/NetworkChannelExtensions.kt|N|1|(b) a channel close on Dispatchers.IO: a local socket close that does not wait for the peer
@@ -488,6 +487,7 @@ tcp/src/commonMain/kotlin/com/ditchoom/tcp/MemoryLink.kt|Z:nullable|3|burn-down:
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/OrderedWrites.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/OrderedWrites.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/ReachOpen.kt|N|1|(b) stopAccepting only closes the listening socket
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/SocketTransport.kt|N|1|(b) closing a connection dialled ahead that no session ran: a close with the connection own policy, no owner waits
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/SocketTransport.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpConfig.kt|Z:nullable|2|burn-down: moved from TransportConfig (the tls / serverTls views), predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpConnection.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception

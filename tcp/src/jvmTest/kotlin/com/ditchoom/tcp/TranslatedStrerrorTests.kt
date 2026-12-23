@@ -1,9 +1,7 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.address.Dial
-import com.ditchoom.address.Dialed
-import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.Unreachable
 import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -17,7 +15,7 @@ import kotlin.test.assertTrue
 
 /**
  * A real refused connect, in a child JVM started under a non-English locale: the JDK's message is then glibc's translated
- * `strerror` text, and [wrapJvmException] must still name the refusal. Linux and Windows (on Windows the JDK's words are `FormatMessage`'s, in
+ * `strerror` text, and the library's client must still name the refusal. Linux and Windows (on Windows the JDK's words are `FormatMessage`'s, in
  * the language of the machine, and the child runs under it; the table is the one `FormatMessageW` gives the Winsock errors). Darwin's libc is not
  * localized.
  *
@@ -70,20 +68,25 @@ class TranslatedStrerrorTests {
     }
 }
 
-/** The child JVM: connects to a loopback port nothing listens on and prints what [wrapJvmException] made of the refusal. */
+/**
+ * The child JVM: dials a loopback port nothing listens on through this library's own client, the path a user takes, and prints what
+ * it answered and what table its mapping read. The JDK's own words for the same refusal come from a bare connect made afterwards,
+ * which opens nothing the library prepared: they are printed to show the locale was translated.
+ */
 object RefusedChild {
     @JvmStatic
     fun main(args: Array<String>) {
         val port = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
-        try {
-            SocketChannel.open().use { it.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port)) }
-            println("no failure")
-            System.exit(2)
-        } catch (e: java.io.IOException) {
-            val mapped = wrapJvmException(e, WhileDialing.To(Dialed.Target(Dial("127.0.0.1", port))))
-            val failure = assertIs<TransportException>(mapped).failure
-            val name = if (failure is TransportFailure.Connect.Refused) "Connect.Refused" else failure::class.simpleName
-            println("message=${e.message} table=${hostErrnoTable()::class.simpleName} mapped=$name")
-        }
+        val why = kotlinx.coroutines.runBlocking { dialFailure("127.0.0.1", port) }
+        val failure = assertIs<Unreachable>(why).why
+        val name = if (failure is TransportFailure.Connect.Refused) "Connect.Refused" else failure::class.simpleName
+        val message =
+            try {
+                SocketChannel.open().use { it.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port)) }
+                "no failure"
+            } catch (e: java.io.IOException) {
+                e.message
+            }
+        println("message=$message table=${hostErrnoTable()::class.simpleName} mapped=$name")
     }
 }

@@ -3,14 +3,28 @@ package com.ditchoom.io
 import java.io.File
 
 /**
- * The JDK's own count (`UnixOperatingSystemMXBean.getMaxFileDescriptorCount`, a `getrlimit` that opens nothing), else
- * `/proc/self/limits` (Android, which has no `java.lang.management`; reading it needs a descriptor, so a process at
+ * The JDK's own count (`UnixOperatingSystemMXBean.getMaxFileDescriptorCount`, a `getrlimit` that opens nothing once its bean is
+ * there), else `/proc/self/limits` (Android, which has no `java.lang.management`; reading it needs a descriptor, so a process at
  * its limit reads [DescriptorLimit.Unreadable]).
+ *
+ * The first use of the bean loads a library of the JDK's, and this is read on any thread while a failure is mapped, where the
+ * process may have no descriptor left: so this never asks for the bean. [askDescriptorLimit] does, off a caller's thread, where
+ * a socket is about to be opened or a server reports its limit; until then a JVM reads [DescriptorLimit.Unreadable].
  */
 @InternalIoApi
 actual fun readDescriptorLimit(): DescriptorLimit =
     try {
-        managementLimit() ?: withSmallDiskReadPermitted { procLimit() } ?: DescriptorLimit.Unreadable
+        when (val bean: LimitBean = limitBean.get()) {
+            is LimitBean.Ready -> bean.limit()
+            LimitBean.Absent -> withSmallDiskReadPermitted { procLimit() } ?: DescriptorLimit.Unreadable
+            LimitBean.NotAsked ->
+                if (hasManagement()) {
+                    DescriptorLimit.Unreadable
+                } else {
+                    withSmallDiskReadPermitted { procLimit() }
+                        ?: DescriptorLimit.Unreadable
+                }
+        }
     } catch (_: Exception) {
         DescriptorLimit.Unreadable
     } catch (_: LinkageError) {
@@ -18,25 +32,84 @@ actual fun readDescriptorLimit(): DescriptorLimit =
     }
 
 /**
- * Null when the JDK has no such bean: Android has no `java.lang.management`, so the lookup fails with a
- * [ClassNotFoundException] that must reach [procLimit], not [DescriptorLimit.Unreadable].
+ * The limit, with the JDK's bean asked for if it was not yet: its first use loads a library, so off a caller's thread ([on]) and
+ * only while the process has descriptors for it ([descriptorsAreFree]). Throws nothing.
  */
-private fun managementLimit(): DescriptorLimit? =
+@InternalIoApi
+fun askDescriptorLimit(on: OffCaller): DescriptorLimit =
     try {
-        val bean =
-            Class
-                .forName("java.lang.management.ManagementFactory")
-                .getMethod("getOperatingSystemMXBean")
-                .invoke(null)
-        val unix = Class.forName("com.sun.management.UnixOperatingSystemMXBean")
-        if (bean == null || !unix.isInstance(bean)) {
-            null
-        } else {
-            val max = unix.getMethod("getMaxFileDescriptorCount").invoke(bean) as Long
-            if (max > 0) DescriptorLimit.Soft(max) else null
+        val now: LimitBean = limitBean.get()
+        if (now == LimitBean.NotAsked && hasManagement() && descriptorsAreFree(LOAD_DESCRIPTORS)) askedBean()
+        readDescriptorLimit()
+    } catch (_: Exception) {
+        DescriptorLimit.Unreadable
+    } catch (_: LinkageError) {
+        DescriptorLimit.Unreadable
+    }
+
+/** The JDK's bean for the descriptor limit, as far as this process has asked for it. */
+private sealed interface LimitBean {
+    /** The limit, or [DescriptorLimit.Unreadable] where this bean has none to give. */
+    fun limit(): DescriptorLimit
+
+    data object NotAsked : LimitBean {
+        override fun limit(): DescriptorLimit = DescriptorLimit.Unreadable
+    }
+
+    /** No `java.lang.management` (Android), or a bean that is not a Unix one (Windows). */
+    data object Absent : LimitBean {
+        override fun limit(): DescriptorLimit = DescriptorLimit.Unreadable
+    }
+
+    /** The bean is loaded: asking it again opens nothing. */
+    class Ready(
+        private val bean: Any,
+        private val max: java.lang.reflect.Method,
+    ) : LimitBean {
+        override fun limit(): DescriptorLimit {
+            val descriptors = max.invoke(bean) as Long
+            return if (descriptors > 0) DescriptorLimit.Soft(descriptors) else DescriptorLimit.Unreadable
         }
-    } catch (_: ReflectiveOperationException) {
-        null
+    }
+}
+
+private val limitBean =
+    java.util.concurrent.atomic
+        .AtomicReference<LimitBean>(LimitBean.NotAsked)
+
+/** Asks the JDK for the bean and keeps the answer. A failure of the ask itself is not kept: the next read asks again. */
+private fun askedBean(): LimitBean {
+    val asked =
+        try {
+            val bean =
+                Class
+                    .forName("java.lang.management.ManagementFactory")
+                    .getMethod("getOperatingSystemMXBean")
+                    .invoke(null)
+            val unix = Class.forName("com.sun.management.UnixOperatingSystemMXBean")
+            if (bean == null || !unix.isInstance(bean)) {
+                LimitBean.Absent
+            } else {
+                // Asked once here, so the bean's library is in the process before the answer is kept as ready.
+                LimitBean.Ready(bean, unix.getMethod("getMaxFileDescriptorCount")).also { it.limit() }
+            }
+        } catch (_: ClassNotFoundException) {
+            LimitBean.Absent
+        } catch (_: ReflectiveOperationException) {
+            return LimitBean.NotAsked
+        }
+    limitBean.set(asked)
+    return asked
+}
+
+/** Android has no `java.lang.management`: no bean is asked for there and no file is tried for it. Opens nothing. */
+private fun hasManagement(): Boolean =
+    try {
+        Class.forName("java.lang.management.ManagementFactory", false, DescriptorLimit::class.java.classLoader)
+        true
+    } catch (_: ClassNotFoundException) {
+        limitBean.set(LimitBean.Absent)
+        false
     }
 
 private fun procLimit(): DescriptorLimit? {

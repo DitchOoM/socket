@@ -11,6 +11,7 @@ import java.io.IOException
 import java.nio.channels.ClosedChannelException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -23,12 +24,14 @@ import kotlin.time.Duration.Companion.seconds
 class AcceptLoopShortageTests {
     private val clock = ControlledClock()
     private val told = mutableListOf<String>()
+    private val endedBy = mutableListOf<Throwable>()
     private var closedBound = 0
 
     private fun loop() =
         AcceptLoop(
             pause = AcceptPause(Clocks(clock, Clocks.System.wall)),
             told = { told += it.message.orEmpty() },
+            endedBy = { endedBy += it },
             closeBound = { closedBound++ },
         )
 
@@ -138,5 +141,27 @@ class AcceptLoopShortageTests {
             flow.cancel()
             withTimeout(HANG_GUARD) { flow.join() }
             assertEquals(1, closedBound)
+        }
+
+    /** What ends the accepting is told before the flow fails with it; a refusal, which does not end it, is not told as an end. */
+    @Test
+    fun anAcceptThatThrowsWhatIsNoRefusalIsToldAndTheFlowFailsWithIt() =
+        runBlocking {
+            val broken = InternalError("a file of the JDK's could not be opened")
+            val thrown =
+                runCatching {
+                    loop().run<String>(
+                        isListening = { true },
+                        accept = {
+                            if (told.isEmpty()) throw IOException("Connection aborted")
+                            throw broken
+                        },
+                        deliver = { },
+                    )
+                }.exceptionOrNull()
+            assertSame(broken, thrown)
+            assertEquals(listOf("Connection aborted"), told)
+            assertEquals(listOf<Throwable>(broken), endedBy)
+            assertEquals(0, closedBound)
         }
 }

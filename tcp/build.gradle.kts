@@ -678,6 +678,8 @@ ktlint {
 afterEvaluate {
     tasks.named<Test>("jvmTest") {
         classpath += files(project(":tcp-natives").layout.buildDirectory.dir("generated-native-resources/jvmMain"))
+        // TlsPostHandshakeTests seals a handshake message no public call of a JSSE engine sends, through the engine's record layer.
+        jvmArgs("--add-opens=java.base/sun.security.ssl=ALL-UNNAMED")
     }
     // The other JVM test tasks (allocation gates, lanes) copy that classpath, so each one waits for the staging too.
     // (The model-checking and retained-memory tasks copy it too.)

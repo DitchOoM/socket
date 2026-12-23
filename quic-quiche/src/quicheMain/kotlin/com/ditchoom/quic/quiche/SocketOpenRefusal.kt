@@ -9,6 +9,7 @@ import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicSocketFault
+import com.ditchoom.quic.quiche.core.ready.SetupLaneProof
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.udp.UdpConnectError
 import com.ditchoom.udp.UdpConnectException
@@ -77,5 +78,11 @@ internal fun unroutedEnd(reason: RouteProbeFailure): QuicConnectionEnd =
 /** Whether [thrown] is the platform's own socket refusal, beyond qnet's. */
 internal expect fun platformRefusesOpen(thrown: Throwable): Boolean
 
-/** What the platform's own refusal [thrown] says about descriptors. */
+/** What the platform's own refusal [thrown] says about descriptors. Opens nothing: the refusal may be a full descriptor table. */
 internal expect fun platformDescriptorsOf(thrown: Throwable): DescriptorErrno
+
+/**
+ * What [platformDescriptorsOf] and a later send failure's mapping read, made before a socket is opened, while the process has
+ * descriptors. On the setup lane only: it may load a library. Whether all of it is kept now; the lane asks again until it is.
+ */
+internal expect fun SetupLaneProof.prepareOpenRefusals(): Boolean

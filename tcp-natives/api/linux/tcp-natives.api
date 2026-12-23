@@ -1,6 +1,7 @@
 public final class com/ditchoom/tcp/natives/HostErrnoTable {
 	public static final field INSTANCE Lcom/ditchoom/tcp/natives/HostErrnoTable;
 	public final fun getCurrent ()Lcom/ditchoom/io/JdkErrnoTable;
+	public final fun prepare (Lcom/ditchoom/io/OffCaller;)Z
 }
 
 public abstract interface annotation class com/ditchoom/tcp/natives/InternalTcpNatApi : java/lang/annotation/Annotation {
@@ -70,7 +71,9 @@ public final class com/ditchoom/tcp/natives/TcpNatLibrary {
 	public final fun extractedPath ()Ljava/lang/String;
 	public final fun getEXPORTS ()Ljava/util/List;
 	public final fun jni ()Lcom/ditchoom/tcp/natives/JniTcpNat;
+	public final fun load (Lcom/ditchoom/io/OffCaller;)Z
 	public final fun open ()Lcom/ditchoom/tcp/natives/TcpNat;
+	public final fun opened ()Lcom/ditchoom/tcp/natives/TcpNat;
 }
 
 public abstract class com/ditchoom/tcp/natives/TcpNatLoadRefusal : java/lang/IllegalStateException {

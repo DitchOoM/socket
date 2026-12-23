@@ -35,6 +35,7 @@ import com.ditchoom.tcp.internal.nio.util.bindEphemeralServerChannel
 import com.ditchoom.tcp.internal.nio.util.requirePortNotHeldElsewhere
 import com.ditchoom.tcp.internal.seat.SeatAcceptedTcpConnection
 import com.ditchoom.tcp.offTheAndroidMainThread
+import com.ditchoom.tcp.preparedToOpen
 import com.ditchoom.tcp.preparingAccepted
 import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.AcceptFailed
@@ -79,7 +80,7 @@ class SelectorTcpListener(
     /** The wait after an accept the system refused for a shortage. */
     private val acceptPause = AcceptPause(config.clocks)
 
-    private fun acceptFailedFact(e: java.io.IOException): AcceptFailed =
+    private fun acceptFailedFact(e: Throwable): AcceptFailed =
         AcceptFailed(
             NO_REMOTE_PORT,
             acceptEnd(wrapJvmException(e, WhileDialing.Not(SocketOperation.Accept))),
@@ -127,6 +128,7 @@ class SelectorTcpListener(
                 Backlog.OsDefault -> MAX_BACKLOG
                 is Backlog.AtMost -> backlog.connections
             }
+        preparedToOpen(WhileDialing.Binding(at.port))
         val tls = config.serverTls?.let { withContext(Dispatchers.IO) { TlsServerContexts.of(it) } }
         // A host names the address; none is every address, as on every platform. An unnamed port on every address is an
         // ephemeral port that IPv4 loopback clients actually reach (see bindEphemeralServerChannel).
@@ -218,6 +220,7 @@ class SelectorTcpListener(
             AcceptLoop(
                 pause = acceptPause,
                 told = { e -> config.watch.tell { acceptFailedFact(e) } },
+                endedBy = { e -> config.watch.tell { acceptFailedFact(e) } },
                 // A cancelled collector closes the listener; its key is dropped too, or the port stays open.
                 closeBound = { withContext(NonCancellable) { closeBound(bound) } },
             )

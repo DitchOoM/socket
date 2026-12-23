@@ -341,6 +341,7 @@ internal class JvmTlsHandler(
         // One buffer holds the ciphertext of the handshake's reads (a record at a time, what a read brings past it kept for
         // the next), from the pool and only while it holds bytes: a connection waiting for the peer's next flight holds none.
         val inbound = HandshakeInbound(plaintexts, engine.session.packetBufferSize)
+        val steps = TlsEngineSteps(engine)
         try {
             val emptyBuffer = emptyPlainText()
             while (engine.handshakeStatus != SSLEngineResult.HandshakeStatus.NOT_HANDSHAKING) {
@@ -348,28 +349,27 @@ internal class JvmTlsHandler(
                     SSLEngineResult.HandshakeStatus.NEED_WRAP -> records.sendHandshake(timeout)
                     SSLEngineResult.HandshakeStatus.NEED_TASK ->
                         // Every task the engine has ready, in one hop to Dispatchers.IO rather than one hop each.
-                        withContext(Dispatchers.IO) {
-                            while (true) (engine.delegatedTask ?: break).run()
-                        }
+                        withContext(Dispatchers.IO) { steps.runTasks() }
                     else -> { // UNWRAP + UNWRAP AGAIN
                         if (!inbound.hasRemaining()) {
                             inbound.release()
                             rawRead(inbound, timeout)
                             inbound.readable()
                         }
-                        val result = engine.unwrap(inbound.buffer().byteBuffer, emptyBuffer.byteBuffer)
-                        when (checkNotNull(result.status)) {
-                            SSLEngineResult.Status.BUFFER_UNDERFLOW -> {
+                        when (steps.openHandshakeRecord(inbound.buffer().byteBuffer, emptyBuffer.byteBuffer)) {
+                            Opened.PartOfRecord -> {
                                 // Part of a record: the rest of it after what is kept.
+                                val kept = inbound.buffer().remaining()
                                 inbound.buffer().compact()
                                 rawRead(inbound, timeout)
                                 inbound.readable()
+                                if (inbound.buffer().remaining() == kept) throw steps.handshakeStuck("read", engine.handshakeStatus)
                             }
-                            SSLEngineResult.Status.BUFFER_OVERFLOW ->
+                            Opened.MoreAfterThis ->
                                 throw IllegalStateException("Unwrap Buffer Overflow")
-                            SSLEngineResult.Status.CLOSED ->
+                            Opened.PeerClosed ->
                                 throw IllegalStateException("SSLEngineResult Status Closed")
-                            SSLEngineResult.Status.OK -> Unit
+                            Opened.Taken -> Unit
                         }
                     }
                 }

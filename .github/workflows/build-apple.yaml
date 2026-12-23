@@ -753,13 +753,10 @@ jobs:
           github-token: ${{ github.token }}
           libs: ${{ matrix.shard.libs }}
 
-      # The marker every failure-capture window starts from, and a hang watchdog: at 72 minutes (the
-      # job is cancelled at 110, at least 85 after the natives wait below, and a cancelled job may run no
-      # further step) it samples every live test.kexe, then ends the test processes so the capture step
-      # below still gets its turn. 72 is the slowest link seen (49 min, run 47971926143, whose passing
-      # tests a budget of 52 ended 3 min in) plus the longest test step (~10 min) plus margin; see the
-      # action for why this is a watchdog and not a step-level timeout-minutes.
-      # Started after the wait (and after the compile that ran beside it), so the budget counts the link and the tests only.
+      # The marker every failure-capture window starts from, and a hang watchdog: once a test process has run for 15 minutes without a line of
+      # output it is sampled and ended, so the capture step below still gets its turn (a cancelled job may run no further step). It was a clock
+      # of 72 minutes. The longest silence of a healthy shard is 319 s (iOS, runs 51134408944 and 51157489397). The job's 110 minutes are the
+      # limit for a shard that is alive.
       # A test this lane's last red left unexplained runs with the heavy capture (CORE_CAPTURE_HEAVY); set before the
       # capture's start, which samples faster when it is.
       - uses: ./.github/actions/capture-escalation
@@ -768,7 +765,8 @@ jobs:
       - uses: ./.github/actions/apple-failure-capture
         with:
           mode: start
-          hang-budget-minutes: "72"
+          quiet-minutes: "15"
+          quiet-log: ${{ runner.temp }}/gradle-test-step.log
           kill-after-dump: "true"
           # Timeline ring of the test binary: `sample` snapshots on the iOS simulator shard only (its
           # test.kexe runs as a host process), none on the tvOS / watchOS / ktlint / ABI
@@ -927,8 +925,9 @@ jobs:
             -Psocket.skipNativeMetadata=true \
             ${{ matrix.shard.testArgs }} \
             "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g" \
-            --continue --no-configuration-cache ${{ inputs.gradle-args }}
-          code=$?
+            --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 |
+            python3 -I .github/scripts/gradle-test-progress.py stamp "$RUNNER_TEMP/gradle-test-step.log"
+          code=${PIPESTATUS[0]}
           kill "$sampler" 2>/dev/null
           .github/scripts/daemon-memory-line.sh report "$RUNNER_TEMP/daemon-memory.txt"
           exit "$code"
@@ -1087,10 +1086,10 @@ jobs:
     name: "JVM quiche (${{ matrix.backend.name }})"
     if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' apple/jvm-tests ') && inputs.mode != 'quick' }}
     runs-on: macos-26
-    # 110: the sum of the separately limited parts (the natives wait 20, setup 5, compile 20, the quic tests 34, the root
-    # tests 20) plus 10 for the capture and upload steps that follow them; a job limit at or below that sum would fire
+    # 145: the sum of the separately limited parts (the natives wait 20, setup 5, compile 20, the quic tests 50, the root
+    # tests 36) plus the capture and upload steps that follow them; a job limit at or below that sum would fire
     # before the step limits and take the capture with it.
-    timeout-minutes: 110
+    timeout-minutes: 145
     strategy:
       fail-fast: false
       matrix:
@@ -1238,9 +1237,8 @@ jobs:
           .github/scripts/gradle-retry.sh :quic-quiche:jvmTestClasses :quic-quiche:stageQuicheNativeResources
           ${{ matrix.backend.args }} -PappleTargets=false --no-configuration-cache ${{ inputs.gradle-args }}
 
-      # Marker for the capture window, and a watchdog that jcmd-dumps the Gradle test worker at 15
-      # minutes. It does NOT kill: this step's own 20-minute timeout ends it and leaves the job its
-      # last 10 minutes for the capture, so the stacks are taken before that kill.
+      # Marker for the capture window, and a watchdog that jcmd-dumps the Gradle test worker after 15 minutes without output (at most 270 s)
+      # and then ends it, so the job goes on to its capture. The longest silence of a healthy quic step is 77 s.
       # A test this lane's last red left unexplained runs with the heavy capture (CORE_CAPTURE_HEAVY); set before the
       # capture's start, which samples faster when it is.
       - uses: ./.github/actions/capture-escalation
@@ -1249,8 +1247,9 @@ jobs:
       - uses: ./.github/actions/apple-failure-capture
         with:
           mode: start
-          hang-budget-minutes: "24"
-          kill-after-dump: "false"
+          quiet-minutes: "15"
+          quiet-log: ${{ runner.temp }}/gradle-test-step.log
+          kill-after-dump: "true"
 
       # Flight Recorder ring on the test worker of every leg (owner, alpha09: every failed test leaves evidence; the `jfr` matrix
       # flag stays so that one leg can be switched off). Dumped only on a failed test or a hung worker.
@@ -1270,9 +1269,8 @@ jobs:
       # event seconds old) or silent (a test that never ended); see apple-failure-capture.sh.
       # Takes about 18 minutes; a slow runner reached 20 with every test passing (run 48074127573).
       - name: Run quic JVM tests (${{ matrix.backend.name }})
-        # 34: the capture's watchdog fires 24 minutes after its marker and its JVM evidence (threads, histogram, recording, heap)
-        # takes at most 270 s, so the stacks are taken well before this lid.
-        timeout-minutes: 34
+        # 50: the longest leg needs 25 minutes (run 51134408944); a hang at its end is found after 15 more and its evidence takes at most 270 s.
+        timeout-minutes: 50
         env:
           # This lane builds its own natives, so nothing in SkipReason can legitimately fire here —
           # and its first inventory confirmed zero. A skip now means the artifact plumbing broke.
@@ -1290,18 +1288,19 @@ jobs:
             python3 -I .github/scripts/gradle-test-progress.py stamp "$RUNNER_TEMP/gradle-test-step.log"
 
       # The root module's JVM suite on macOS, once (FFM leg): TCP runs on the owned loops, the JVM's only transport.
-      # Its own watchdog: the one armed before the quic step counts from the job's start and fired (or was spent) there, so a hang in
-      # this step (run 50298779654) was sampled only after the step's 20-minute timeout had already ended it. 15 minutes leaves the
-      # step 5 for the stacks, as the quic step's budget does.
+      # Its own watchdog, for its own log: the one armed before the quic step reads that step's. The longest silence here is 438 s
+      # (SniStrictHostsTest, run 51157489397), so 15 minutes leaves twice that.
       - uses: ./.github/actions/apple-failure-capture
         if: ${{ matrix.backend.slug == 'FFM' }}
         with:
           mode: rearm
-          hang-budget-minutes: "15"
-          kill-after-dump: "false"
+          quiet-minutes: "15"
+          quiet-log: ${{ runner.temp }}/gradle-root-test-step.log
+          kill-after-dump: "true"
       - name: Run root JVM TCP tests (owned loops)
         if: ${{ !cancelled() && matrix.backend.slug == 'FFM' }}
-        timeout-minutes: 20
+        # 13.4 minutes on run 51134408944; a hang at the end is found after 15 more.
+        timeout-minutes: 36
         run: |
           set -o pipefail
           .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest -PappleTargets=false --continue -PjfrEvidence \
@@ -1691,7 +1690,8 @@ jobs:
             slug: "rest"
             only: ""
     runs-on: macos-26
-    timeout-minutes: 30
+    # The tests take 20 minutes; a hang at their end is found after 15 more, and the evidence and uploads need the rest.
+    timeout-minutes: 50
     # The shared QUIC suites keep the last events of every connection they open in a ring and attach
     # them to a failing test's report (testsuite TraceRing.kt). Off by default because turning
     # the trace on wraps the connection's UDP channels, i.e. changes the code under test: on in THIS
@@ -1706,13 +1706,14 @@ jobs:
       - name: Select the pinned Xcode
         uses: ./.github/actions/xcode
 
-      # The capture window's marker (what #850's /tmp/macos-arm64.started was) plus a watchdog: at
-      # 20 minutes (a healthy run is about 7, the job is cancelled at 30) it samples any live
-      # test.kexe and ends it, so a hung test leaves stacks instead of a cancelled job.
+      # The capture window's marker (what #850's /tmp/macos-arm64.started was) plus a watchdog: a test.kexe that printed nothing for 15 minutes
+      # is sampled and ended, so a hung test leaves stacks instead of a cancelled job. It was a clock of 20 minutes, which ended a run whose
+      # tests were passing (job 158031824246). The longest silence of a healthy run is 25 s.
       - uses: ./.github/actions/apple-failure-capture
         with:
           mode: start
-          hang-budget-minutes: "20"
+          quiet-minutes: "15"
+          quiet-log: /tmp/macos-arm64.log
           kill-after-dump: "true"
           # Time Profiler recording of the K/N test binary (last ~60 s), uploaded only on failure.
           # The only lane that records with xctrace: a sampling profiler perturbs timing, so the

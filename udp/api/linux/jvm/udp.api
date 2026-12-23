@@ -614,6 +614,10 @@ public final class com/ditchoom/udp/HopLimitPreference$OsDefault : com/ditchoom/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/udp/HostErrnoTableKt {
+	public static final fun prepareDatagramFailures (Lcom/ditchoom/io/OffCaller;)Z
+}
+
 public abstract interface annotation class com/ditchoom/udp/InternalDatagramLoopApi : java/lang/annotation/Annotation {
 }
 

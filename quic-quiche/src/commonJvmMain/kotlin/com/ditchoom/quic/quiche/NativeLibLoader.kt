@@ -1,5 +1,9 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.io.LOAD_DESCRIPTORS
+import com.ditchoom.io.descriptorsAreFree
 import com.ditchoom.quic.QuicRefusedException
 import java.io.File
 import java.nio.channels.Channels
@@ -37,6 +41,8 @@ internal object NativeLibLoader {
         }
 
         val host = HostNatives.ofThisJvm().onClasspath()
+        // A load begins only with room for what it opens. Without it, a failure that passes: the next caller loads.
+        if (!descriptorsAreFree(LOAD_DESCRIPTORS)) throw java.io.IOException("too few free descriptors to load ${host.shim}")
         val dir = Files.createTempDirectory("quiche").toFile().apply { deleteOnExit() }
         // The shim finds the engine library in its own directory: RUNPATH $ORIGIN on Linux, @loader_path on macOS.
         if (host.engine != host.shim) extract(dir, host.engine)
