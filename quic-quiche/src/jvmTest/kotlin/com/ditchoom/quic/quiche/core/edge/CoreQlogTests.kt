@@ -58,6 +58,7 @@ class CoreQlogTests {
                         val payload = BufferPool.io.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(7) } }
                         payload.resetForRead()
                         stream.writeAvailable(payload, 10.seconds)
+                        payload.freeIfNeeded()
                         val back = stream.read(10.seconds)
                         val backBytes = back.bufferOrNull() ?: fail("no echo: $back")
                         backBytes.freeIfNeeded()
@@ -94,6 +95,7 @@ class CoreQlogTests {
                         val payload = BufferPool.io.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(7) } }
                         payload.resetForRead()
                         stream.writeAvailable(payload, 10.seconds)
+                        payload.freeIfNeeded()
                         val back = stream.read(10.seconds)
                         back.bufferOrNull()?.freeIfNeeded() ?: fail("no echo: $back")
                         // The echo came back: the server logged the packets it received and sent for it, and is still open.

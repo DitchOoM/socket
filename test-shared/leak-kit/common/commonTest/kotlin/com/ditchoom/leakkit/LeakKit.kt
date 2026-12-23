@@ -35,7 +35,7 @@ object LeakKitHooks {
 
     /**
      * Pool runs a module's library keeps on purpose and by a bound (QUIC's idle read bank, say), by name and count, read by the
-     * listener when it decides what the shared pool grew by that no tracked factory holds: they are reported as such and are not UNSEEN.
+     * listener when it decides what the shared pool grew by that no tracked factory holds: they are reported as such and are not UNSEEN, which fails the lane. Name only what a bound ends.
      */
     @kotlin.concurrent.Volatile
     var keptOnPurpose: (() -> Map<String, Int>)? = null
