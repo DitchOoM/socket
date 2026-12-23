@@ -175,7 +175,7 @@ internal class FileWays(
                     fs.read(path(file)) {
                         val source = this
                         fs.append(path(File(dir, "ours.log"))) {
-                            measure(reads(channel, file, source), "read4k", say)
+                            if (plan.kind != "append") measure(reads(channel, file, source), "read4k", say)
                             measure(appends(out, this), "append300", say)
                             Outcome.Ok
                         }

@@ -34,6 +34,7 @@ libs/
 quic-quiche/src/androidMain/jniLibs/*/*.so
 quic-quiche/src/androidMain/jniLibs/*/.built-*
 udp-natives/src/androidMain/jniLibs/*/*.so
+benchmarks/android-app/src/main/jniLibs/*/*.so
 udp-natives/src/androidMain/jniLibs/*/.built-*
 
 # Docusaurus

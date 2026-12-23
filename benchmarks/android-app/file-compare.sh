@@ -7,9 +7,14 @@
 #   speed-profile  what a user gets: only what the baseline profiles name is compiled
 #   speed          everything compiled: the upper bound
 #
-# Build :benchmark-android-app:assembleRelease first (R8, not debuggable). The app is in the foreground with the screen on. The compiled state is
+# Build :benchmark-android-app:assembleRelease first (R8, not debuggable), and before it the library of the ways that call the kernel themselves:
+#
+#   $ANDROID_HOME/ndk/<version>/toolchains/llvm/prebuilt/<host>/bin/aarch64-linux-android28-clang -O2 -shared -fPIC -Wl,-z,max-page-size=16384 \
+#     -o benchmarks/android-app/src/main/jniLibs/arm64-v8a/libfilenow.so benchmarks/android-app/src/main/cpp/filenow.c
+#
+# The app is in the foreground with the screen on. The compiled state is
 # asked of the package manager and written beside the rows, as are the temperature and the CPU's frequencies while it runs.
-# Nothing stays on the phone.
+# KIND, ONLY, CASES and MODES choose what is measured (FileActivity). Nothing stays on the phone.
 set -euo pipefail
 serial="$1"; out="$2"; rounds="${3:-9}"; ops="${4:-300}"
 adb="${ANDROID_HOME:?}/platform-tools/adb"

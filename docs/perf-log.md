@@ -3398,7 +3398,7 @@ side has every byte). Linux desktop, 14 quiet rounds, VALID; median ms and CPU u
 | 64 KiB to a socket | 0.19 / 501 | 0.20 / 589 | 0.24 / 1362 | 0.29 / 1854 |
 | 1 MiB | 0.66 / 197 | 0.61 / 273 | 0.67 / 380 | 0.81 / 582 |
 | 32 MiB | 17.2 / 182 | 13.9 / 299 | 14.6 / 387 | 14.7 / 430 |
-| 32 MiB from a socket into a file | | 13.9 / 310 | 23.9 / 645 | |
+| 32 MiB from a socket into a file | | 13.9 / 310 | 23.9 / 645 (larger and overlapping writes: the next section) | |
 
 `sendfile` is not faster at any size here; from 1 MiB on it saves about half the CPU of `copy` (macOS, busy: no faster either, 21 to 41 % less CPU). What is left between
 `copy` and the C loop is the socket's side for small files, and for a socket into a file the lane its writes go through, one 64 KiB chunk after the other.
@@ -3416,11 +3416,66 @@ So a mapping inside `:file` is not worth having. What the JVM loses, it loses on
 the copied mapping is as slow. Put out of the cache first, Linux native: mapping 1.34 s, reads 1.81 s against 1.71 cached. The easy program, public API alone: Linux
 native 4.0 s, JVM 1.24 s, macOS native 3.0 s.
 
-**Android, the lane's cost** (three phones, API 36 and 37, charging, a program on ART without an app; caller on `Dispatchers.Default`). Read 4 KiB, cached: channel 2 to 7 us,
-`withContext(Dispatchers.IO)` 144 to 210 us, `:file` 200, 232 and 639 us. 300 B appended: 188 to 640 us without a sync, 0.63 to 1.7 ms `Ordered`, 0.63 to 2.2 ms
-`Flushed`; the same write and sync in C 0.12 to 0.52 ms. The way to the lane costs as much as the drive or more. Not on battery: the phones hang on their cable.
+**Android** has its own section below; the 639 us once written here came from a program without an app, back to back.
 
 **Byte search** (`ReadBuffer.indexOf(byte)` on the JVM, a byte loop today) against a byte loop that turns to 8 bytes at a time after 16 or 32: up to 26 % faster on macOS from 200 bytes on,
 19 % slower on Linux with heap memory at every length from 20 bytes to 4 KiB. Rejected: no switch wins or ties everywhere.
 
 **Not measured:** bare-metal Linux, XFS and Btrfs (which may take buffered writes without a kernel thread), iOS, a quiet Mac, a real slow drive, TLS.
+
+## Files on Android, and a socket into a file on Linux (b5/a12-files-android)
+
+    Perf: read 4 KiB cached, app's pace (one in 5 ms), caller on Default, speed-profile: slow phone 422 -> 32 us, second 197 -> 42 (kernel read on the caller's thread); clear
+    Perf: the same back to back: 75 -> 5.9 us and 73 -> 1.8; clear. Append 300 B alone: 646 -> 622 and 456 -> 472; within noise
+    Rig: two phones (kernel 5.15 / API 36, kernel 6.1 / API 37, f2fs), a release app (R8, not debuggable) in the foreground, screen on, on its cable, 28 to 31 C; three turns of old
+    and new app, 5 rounds of 200 operations (67 with a pause) each; medians of the rounds [lowest..highest]; base c2af934b00
+
+`benchmarks/android-app/file-compare.sh`. Read 4 KiB, cached, p50 in us, old engine -> new, and the channel on the caller's thread as the floor:
+
+| | slow phone, back to back | slow phone, one in 5 ms | second, back to back | second, one in 5 ms |
+|---|---|---|---|---|
+| `verify`, Default | 106 -> 8.6 (4.4) | 584 -> 45 (28) | 99 -> 3.0 (3.5) | 327 -> 67 (37) |
+| `verify`, main thread | 123 -> 8.5 (4.6) | 580 -> 39 (23) | 100 -> 2.6 (3.4) | 351 -> 67 (39) |
+| `speed-profile`, Default | 75 -> 5.9 (4.5) | 422 [275..539] -> 32 [23..70] (22) | 73 -> 1.8 (3.3) | 197 [171..278] -> 42 [34..71] (33) |
+| `speed-profile`, main thread | 86 -> 5.9 (4.7) | 444 -> 28 (22) | 71 -> 1.6 (2.8) | 215 -> 48 (32) |
+| `speed`, Default | 71 -> 3.0 (3.5) | 375 -> 15 (18) | 76 -> 0.7 (2.8) | 195 -> 27 (27) |
+| `speed`, main thread | 75 -> 3.0 (3.6) | 431 -> 15 (26) | 79 -> 1.0 (2.6) | 194 -> 24 (27) |
+
+**Where the time went.** Compilation is 3 % of it at an app's pace (530 us not compiled, 513 all compiled; 9 rounds on the slow phone) and 20 % back to back (104, 81). The rest is
+two threads woken, 250 us each on an idle CPU of the slow phone and 70 to 95 on the second; a hand-over with nothing to do costs 318 to 504 us.
+
+**What the kernel says**, asked in an app: `preadv2(RWF_NOWAIT)` is let through by the seccomp filter for apps (bionic lists it since Android 9, a libc function came with 13).
+f2fs and ext4 answer it; half of a range in memory answers that half, then EAGAIN; at the end of the file kernels 4.14 and 5.15 say EAGAIN, 6.1 and 6.6 say 0; shared storage
+(FUSE, sdcardfs) says EOPNOTSUPP; kernel 4.4 ENOSYS. A buffered write that does not wait is refused by all (EINVAL on f2fs, EOPNOTSUPP on ext4), so appends keep the hand-over.
+
+**How large a read in place?** On the main thread, one in 5 ms, slow phone / second, us: 4 KiB 39 / 28, 64 KiB 52 / 73, 128 KiB 96 / 137, 256 KiB 179 / 274, 1 MiB 739 / 787. 64 KiB stays under
+0.1 ms, 1 % of a frame at 120 Hz.
+
+**First calls** (a new process, main thread, open + read + close, 15 each, ms): slow phone old 71 [8..86], new 74 [11..83]; second 5.1 [2.2..46] and 7.3 [3.2..46]; the second call 3.6 -> 2.9 and
+2.6 -> 1.4. The first is not faster and may be 1 to 2 ms slower. In about half the starts of the slow phone it waits some 70 ms for the main thread, which is busy with the start. The baseline
+profile rules of `:file` changed the first call by nothing that shows (10.4 against 10.5 ms, 74 against 75), the second from 2.0 to 1.3 ms on the slow phone.
+
+Rejected:
+- A view of `Dispatchers.IO` as the lane: 530 -> 115 us on the slow phone for a caller on Default at an app's pace, but slower from the main thread on the second: 125 -> 165 back to
+  back, 238 -> 295 paced. The way to the lane is what costs more there (49 -> 84 us), not the way back. When the app's own work holds all of `Dispatchers.IO` such a view still runs (116 us; 679 from
+  the main thread, a pool of its own 476), where a plain `withContext(Dispatchers.IO)` waits until that work ends.
+- A lane thread that stays awake for 50 or 200 us: 81 -> 16 to 22 back to back, nothing at 5 ms, and it costs battery. A higher thread priority: nothing.
+- `@FastNative` for the kernel's read: 1.6 to 2.7 us against 1.8 to 2.9, and the garbage collector would wait for the copy.
+- 16 reads for one hand-over: 160 us back to back, 590 at an app's pace: worth it only for who knows the next 16 places. No API for it.
+
+**A trap of this benchmark:** appends measured after reads looked 60 % slower with the new engine, since its reads no longer warm up the lane's code. Alone (`KIND=append`) they are the same.
+
+**A socket into a file, native Linux** (32 MiB, median ms [range] / CPU us for each MiB; the desktop above, not quiet, 8 minutes interleaved; not built):
+
+| | ms | CPU |
+|---|---|---|
+| read and write in C | 18.5 [15.7..33.3] | 468 |
+| `copy`, 64 KiB, one after the other | 35.6 [28.2..62.2] | 1049 |
+| 256 KiB writes, 1 / 2 / 4 on their way | 38.1 / 23.6 / 23.0 | 1344 / 1261 / 1320 |
+| 1 MiB writes, 1 / 2 / 4 on their way | 28.6 / 21.8 / 22.0 | 1154 / 1180 / 1295 |
+| 64 KiB writes, 1 / 2 / 4 on their way | 79.0 / 47.1 / 30.9 | 2242 / 2106 / 1937 |
+
+"On their way" counts the one being filled from the socket. These gather into buffers of their own first, one copy more than `copy`. Two of 256 KiB take a third off the time for a fifth more CPU
+and 512 KiB of memory; more in flight gives nothing. A single 64 KiB operation is the same with all of them (410 to 460 us).
+
+**Not measured:** ext4 on a phone, a battery without its cable, Android 11 to 15, an app in the background, writes to shared storage.
