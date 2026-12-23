@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalForeignApi::class)
-
 package com.ditchoom.file
 
 import com.ditchoom.buffer.BufferFactory
