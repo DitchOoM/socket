@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.writeText
 import com.ditchoom.http.HttpUnfinished
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
@@ -15,8 +16,10 @@ import com.ditchoom.http.client.ClientRig.Companion.A
 import com.ditchoom.http.client.ClientRig.Companion.PLAIN
 import com.ditchoom.http.h2.client.Http2Peer
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.write
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.Unavailable
+import com.ditchoom.sansio.TransferTotal
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
@@ -167,6 +170,53 @@ class HttpClientPoolTest {
             runCurrent()
             assertEquals("still here", lives.await().success(), "a stream the server did take goes on")
             assertEquals(201, assertIs<HttpResult.Success<String>>(moves.await()).status.code)
+            rig.cut()
+        }
+
+    /** RFC 9113 section 6.8: a server says GOAWAY twice, the second id lower: the call the first one covered moves then. */
+    @Test
+    fun aSecondLowerGoawayMovesTheCallTheFirstOneCovered() =
+        runTest {
+            val rig = ClientRig()
+            val call = async { rig.http.post(url, HttpContent.of(Bodies.PlainText, "order"), Bodies.Text) }
+            runCurrent()
+            val old = peer(rig, A)
+            runCurrent()
+            old.goAway(lastStream = Int.MAX_VALUE, code = 0)
+            runCurrent()
+            assertEquals(1, rig.net(A).dials, "the first GOAWAY covers the call")
+            old.goAway(lastStream = 0, code = 0)
+            runCurrent()
+            val next = peer(rig, A)
+            runCurrent()
+            assertEquals("order", next.wrote(Http2Peer.DATA).joinToString("") { it.text() })
+            next.head(1, 201, end = true)
+            runCurrent()
+            assertEquals(201, assertIs<HttpResult.Success<String>>(call.await()).status.code)
+            rig.cut()
+        }
+
+    /** A writer that was asked for its content cannot say it again: the call is not sent again behind its back, and says it was not processed. */
+    @Test
+    fun aCallAGoawayLeftUnprocessedAfterItsContentWasWrittenOnceIsNotSentAgain() =
+        runTest {
+            val rig = ClientRig()
+            var runs = 0
+            val content =
+                HttpContent.streamed("text/plain", TransferTotal.Unknown) {
+                    runs++
+                    write { writeText("once") }.let { }
+                }
+            val call = async { rig.http.post(url, content, Bodies.Text) }
+            runCurrent()
+            val old = peer(rig, A)
+            runCurrent()
+            assertEquals("once", old.wrote(Http2Peer.DATA).joinToString("") { it.text() })
+            old.goAway(lastStream = 0, code = 0)
+            runCurrent()
+            assertIs<NotProcessed>(assertIs<HttpResult.NotSent>(call.await()).why)
+            assertEquals(1, runs)
+            assertEquals(1, rig.net(A).dials, "no second connection was asked for it")
             rig.cut()
         }
 
