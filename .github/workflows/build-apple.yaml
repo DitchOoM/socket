@@ -1424,6 +1424,8 @@ jobs:
           lane: apple-link
           github-token: ${{ github.token }}
 
+      # The heap is the other Apple jobs' (2560m): a 7 GB runner's default is 1.7 GB, and two large links beside each other
+      # (:quic-quiche, :testsuite) ran out of it once (run 51409659050, "Java heap space") after three runs that just fitted.
       # The macOS link reads one prebuilt library, libquiche of macos-arm64; the compile of every module that does not depend on
       # quic-quiche runs while `natives` builds it (see the same step in kn-tests).
       - name: Compile what needs no quiche natives, while they build
@@ -1431,6 +1433,7 @@ jobs:
         run: >-
           .github/scripts/gradle-retry.sh linkDebugTestMacosArm64
           -Psocket.skipNativeMetadata=true
+          "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g"
           --init-script scripts/ci-before-natives.init.gradle
           --no-configuration-cache ${{ inputs.gradle-args }}
 
@@ -1464,6 +1467,7 @@ jobs:
           .github/scripts/gradle-retry.sh linkDebugTestMacosArm64
           :quic-quiche:verifyGeneratedTestCerts
           -Psocket.skipNativeMetadata=true
+          "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g"
           --no-configuration-cache ${{ inputs.gradle-args }}
 
       - name: Hand compile outputs on to later runs
