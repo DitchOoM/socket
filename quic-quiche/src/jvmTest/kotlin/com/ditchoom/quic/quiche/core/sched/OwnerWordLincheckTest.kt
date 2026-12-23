@@ -144,8 +144,7 @@ abstract class OwnerWordModel(
                     thread { actor(::callerTwo) }
                     thread { actor(::loopEnds) }
                 }
-            }
-            .iterations(LincheckBudget.scaled(30))
+            }.iterations(LincheckBudget.scaled(30))
             .invocationsPerIteration(LincheckBudget.scaled(3_000))
 
     private companion object {
