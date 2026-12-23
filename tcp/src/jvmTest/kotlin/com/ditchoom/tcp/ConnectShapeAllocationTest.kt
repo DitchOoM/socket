@@ -26,7 +26,7 @@ import kotlin.time.Duration.Companion.seconds
  * none in `withContext(NonCancellable)`, which cost ~1.3 KB a connect. Measured 2026-12-09 on the Mac JVM: block 41,510
  * and 41,522 B vs long-lived 41,350 and 41,285 B per connect (the minimum of 8 rounds of 50, two runs); with the wrapper
  * it was 43,616 vs 42,012. Bytes are counted on every thread (the dial and the I/O run on the loop's), the two forms
- * interleave round by round, and the smallest of [ROUNDS] is compared, so a one-off JIT compile or a GC thread's
+ * interleave round by round, and the middle one of [ROUNDS] is compared, so a one-off JIT compile or a GC thread's
  * bookkeeping in one round does not decide it. Both minimums are printed for the perf log.
  *
  * Both forms are held by the same owner (the process-wide standalone one), so the gate sees what the BLOCK adds. Against
@@ -92,8 +92,10 @@ class ConnectShapeAllocationTest {
                     longLivedBytes.min(),
                     "bytes",
                 )
+                // The middle round of each form, not the smallest: the smallest round of one form can be a lucky one
+                // that the other form has no match for (what a race saves in one round), and two such rounds compare luck, not the forms.
                 assertTrue(
-                    blockBytes.min() <= longLivedBytes.min() + BLOCK_OVERHEAD_PER_CONNECT,
+                    blockBytes.sorted()[ROUNDS / 2] <= longLivedBytes.sorted()[ROUNDS / 2] + BLOCK_OVERHEAD_PER_CONNECT,
                     "the block form allocated more than $BLOCK_OVERHEAD_PER_CONNECT B per connect over the long-lived form: " +
                         "block $blockBytes, long-lived $longLivedBytes",
                 )

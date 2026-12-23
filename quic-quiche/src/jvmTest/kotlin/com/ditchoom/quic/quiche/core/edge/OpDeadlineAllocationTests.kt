@@ -53,7 +53,9 @@ class OpDeadlineAllocationTests {
                             parkedEcho(stream, payload, Deadline.UntilClosed)
                         }
                         // The caller's and the loop's bytes together, in each batch of the two (phase 0 bounded, 1 unbounded): each is judged by
-                        // its smallest and its middle batch, which a one-off charge does not move, and by the average, which sees a rare one.
+                        // its middle batch, which a one-off charge does not move, and by the average, which sees a rare one. Never by the
+                        // smallest of each half: an echo that comes back before its caller reaches await() costs one listener less (208 B),
+                        // so the smallest batch of one half is a lucky one, and two such batches compare luck, not the read.
                         AllocationWindows.phasesOnThreads(threads.toLongArray(), BATCHES, 2) { batch ->
                             batch.measure(0) { repeat(BATCH) { parkedEcho(stream, payload, BOUND) } }
                             batch.measure(1) { repeat(BATCH) { parkedEcho(stream, payload, Deadline.UntilClosed) } }
@@ -65,7 +67,6 @@ class OpDeadlineAllocationTests {
                     listOf("bounded", "unbounded").forEachIndexed { phase, name ->
                         println("[core op deadline allocation] $name, B/echo in each batch: ${batches.all(phase).map { it / BATCH }}")
                     }
-                    moreAtMost("smallest batch", batches.smallest(0).toDouble() / BATCH, batches.smallest(1).toDouble() / BATCH)
                     moreAtMost("middle batch", batches.median(0).toDouble() / BATCH, batches.median(1).toDouble() / BATCH)
                     val echoes = (BATCHES * BATCH).toDouble()
                     moreAtMost("average", batches.total(0) / echoes, batches.total(1) / echoes)
