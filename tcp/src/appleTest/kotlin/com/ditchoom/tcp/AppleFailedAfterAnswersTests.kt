@@ -1,13 +1,11 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.nwhelpers.ConnectionSecurityPlain
 import com.ditchoom.tcp.nwhelpers.nw_helper_create_tcp_connection
 import com.ditchoom.tcp.nwhelpers.nw_helper_force_cancel
 import com.ditchoom.tcp.nwhelpers.nw_helper_send_tcp_final
 import com.ditchoom.tcp.nwhelpers.nw_helper_set_state_handler
 import com.ditchoom.tcp.nwhelpers.nw_helper_start
-import com.ditchoom.transport.TransportConfig
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
@@ -37,7 +35,7 @@ class AppleFailedAfterAnswersTests {
     @Test
     fun aFailureIsReportedOnlyAfterTheAnswersBeforeItAreOver() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            val listener = PlatformTcpListener.allocate(TransportConfig.Default.leaked())
+            val listener = PlatformTcpListener.allocate()
             val accepted = listener.bindLoopback()
             val seen = AtomicReference(emptyList<String>())
 
