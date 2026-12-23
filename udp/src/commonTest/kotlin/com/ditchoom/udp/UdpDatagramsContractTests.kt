@@ -10,7 +10,11 @@ import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.testkit.contract.DatagramsContract
 import com.ditchoom.io.testkit.contract.DatagramsRig
 import com.ditchoom.io.testkit.contract.FullQueue
+import com.ditchoom.io.testkit.contract.ReceiverPort
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
+import kotlin.time.Duration
 
 /**
  * The `Datagrams` contract on the engines of this module: the in-memory fabric, and the real sockets of whichever platform runs
@@ -24,6 +28,7 @@ private class OnePeerRig(
     override val receiver: Datagrams,
     override val senderAsSeenByReceiver: SocketAddress,
     override val fullQueue: FullQueue,
+    override val receiverPort: ReceiverPort,
 ) : DatagramsRig {
     override fun send(payload: ReadBuffer): DatagramSend = sender.send(payload)
 
@@ -40,6 +45,7 @@ private class AnyPeerRig(
     private val to: SocketAddress,
     override val senderAsSeenByReceiver: SocketAddress,
     override val fullQueue: FullQueue,
+    override val receiverPort: ReceiverPort,
 ) : DatagramsRig {
     override fun send(payload: ReadBuffer): DatagramSend = sender.send(to, payload)
 
@@ -47,6 +53,22 @@ private class AnyPeerRig(
         sender.close()
         receiver.close()
     }
+}
+
+/** The real receiver: ended by the suspending close, its address bound again by `UdpSocket.bind`. */
+@OptIn(ExperimentalDatagramApi::class)
+private class BoundReceiver(
+    private val receiver: AnyPeerDatagramChannel,
+) : ReceiverPort.Bound {
+    private val at = BindTo.at(IpAddress("127.0.0.1"), LocalPort.At(receiver.localAddress.port))
+
+    override suspend fun endReceiver(within: Duration): ReceiverPort.Ended =
+        when (receiver.close(Shutdown.Graceful(within))) {
+            ShutdownReport.Clean -> ReceiverPort.Ended.Clean
+            is ShutdownReport.Incomplete -> ReceiverPort.Ended.StillHeld
+        }
+
+    override suspend fun bindAgain() = UdpSocket.bind(at, bufferFactory = datagramMemory()).close()
 }
 
 /** The fabric's mailbox holds this many datagrams: a flood of sends past it is the full queue the contract forces. */
@@ -57,7 +79,13 @@ internal class MemoryOnePeerDatagramsContractTests : DatagramsContract() {
         val a = SocketAddress(IpAddress("10.0.0.1"), com.ditchoom.address.Port(1000))
         val b = SocketAddress(IpAddress("10.0.0.2"), com.ditchoom.address.Port(2000))
         val (sender, receiver) = MemoryDatagramNetwork(mailboxLen = MAILBOX).connectedPair(a, b)
-        return OnePeerRig(sender, receiver, senderAsSeenByReceiver = a, fullQueue = FullQueue.CanBeForced)
+        return OnePeerRig(
+            sender,
+            receiver,
+            senderAsSeenByReceiver = a,
+            fullQueue = FullQueue.CanBeForced,
+            receiverPort = ReceiverPort.NoneOfItsOwn,
+        )
     }
 }
 
@@ -66,14 +94,21 @@ internal class MemoryAnyPeerDatagramsContractTests : DatagramsContract() {
         val a = SocketAddress(IpAddress("10.0.0.1"), com.ditchoom.address.Port(1000))
         val b = SocketAddress(IpAddress("10.0.0.2"), com.ditchoom.address.Port(2000))
         val net = MemoryDatagramNetwork(mailboxLen = MAILBOX)
-        return AnyPeerRig(net.bind(a), net.bind(b), to = b, senderAsSeenByReceiver = a, fullQueue = FullQueue.CanBeForced)
+        return AnyPeerRig(
+            net.bind(a),
+            net.bind(b),
+            to = b,
+            senderAsSeenByReceiver = a,
+            fullQueue = FullQueue.CanBeForced,
+            receiverPort = ReceiverPort.NoneOfItsOwn,
+        )
     }
 }
 
 /** Real sockets, the sender connected to the receiver. */
 internal class UdpOnePeerDatagramsContractTests : DatagramsContract() {
     override suspend fun rig(): DatagramsRig {
-        val receiver = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+        val receiver = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), bufferFactory = datagramMemory())
         val sender =
             UdpSocket.connect(
                 com.ditchoom.address.Dial
@@ -81,21 +116,28 @@ internal class UdpOnePeerDatagramsContractTests : DatagramsContract() {
                 BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
             )
         val seen = sender.localAddress.fold({ it }, { error("the connected socket has no local address") })
-        return OnePeerRig(sender, receiver, senderAsSeenByReceiver = seen, fullQueue = FullQueue.HostDecides)
+        return OnePeerRig(
+            sender,
+            receiver,
+            senderAsSeenByReceiver = seen,
+            fullQueue = FullQueue.HostDecides,
+            receiverPort = BoundReceiver(receiver),
+        )
     }
 }
 
 /** Real sockets, the sender bound and naming the receiver on every send. */
 internal class UdpAnyPeerDatagramsContractTests : DatagramsContract() {
     override suspend fun rig(): DatagramsRig {
-        val receiver = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
-        val sender = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+        val receiver = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), bufferFactory = datagramMemory())
+        val sender = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), bufferFactory = datagramMemory())
         return AnyPeerRig(
             sender,
             receiver,
             to = receiver.localAddress,
             senderAsSeenByReceiver = sender.localAddress,
             fullQueue = FullQueue.HostDecides,
+            receiverPort = BoundReceiver(receiver),
         )
     }
 }

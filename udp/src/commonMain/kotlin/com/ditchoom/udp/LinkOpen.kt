@@ -36,7 +36,6 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
-import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.ScopeEnded
 import com.ditchoom.transport.Shutdown
@@ -237,7 +236,7 @@ internal suspend fun ConnectionScope.openDatagramLink(
     peer: LinkPeer = LinkPeer.Any,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
-): Outcome<DatagramLinkHandle> = openDatagramLinkOn(platformLinkEngine(config.bufferFactory), at, peer, config, onThrow)
+): Outcome<DatagramLinkHandle> = openDatagramLinkOn(linkEngine(config.bufferFactory), at, peer, config, onThrow)
 
 /**
  * [openDatagramLink] on this owner, then [block] with the link as its receiver. When [block] ends the link ends: gracefully after a
@@ -279,7 +278,7 @@ internal suspend fun ConnectionScope.openDatagramLinkOn(
     peer: LinkPeer,
     config: TransportConfig,
     onThrow: OnThrow,
-    slots: DatagramSlots = DatagramSlots(),
+    slots: DatagramSlots = DatagramSlots.Standard,
 ): Outcome<DatagramLinkHandle> {
     // Before anything is opened: no socket, no memory.
     refusal()?.let { return Outcome.failed(it) }
@@ -291,17 +290,11 @@ internal suspend fun ConnectionScope.openDatagramLinkOn(
             is LinkPeer.One -> Peering.OnePeer(peer.peer)
         }
     val spec =
-        LinkSpec(
-            at.toLinkBind(),
-            peering,
-            NetworkBinding.DefaultRoute,
-            PortShare.Alone,
-            SocketBufferSizes.PlatformDefault,
-            UdpBatching.Newest,
-            Fragmentation.Allowed,
-            config.watch,
-            linkName,
-        )
+        LinkSpec
+            .of(at.toLinkBind())
+            .withPeering(peering)
+            .withWatch(config.watch)
+            .withAt(linkName)
     // Before the socket: a later send's failure is mapped with what this makes, and mapping must load nothing.
     prepareLinkOpen()
     val opened =
@@ -310,16 +303,20 @@ internal suspend fun ConnectionScope.openDatagramLinkOn(
             is Opened.Link -> made
         }
     val factory: BufferFactory = config.bufferFactory
-    val inbox = DatagramInbox(factory, slots.count, slots.bytes)
-    val outbox = DatagramOutbox(opened.link, factory, slots.count, slots.bytes)
+    val inbox = DatagramInbox(factory, slots.count, slots.bytes.inWholeBytes.toInt())
+    val outbox = DatagramOutbox(opened.link, factory, slots.count, slots.bytes.inWholeBytes.toInt())
     val owned = OwnedUdp(LinkBody(opened.link, outbox, inbox), linkName, onThrow, config.clocks.monotonic)
     // The owner may have begun to end while the socket opened: it ends the fresh link at once (nothing waits for it) and the open says so.
     if (!admitted(owned)) return Outcome.failed(refusal() ?: ScopeEnded(ScopeEnd.ShutdownCalled))
     return Outcome.ok(DatagramLinkHandle(linkName, opened.local, opened.granted, opened.link, inbox, outbox, owned))
 }
 
-/** What opens this platform's links, or null where there is none: JVM and Android the native-first engine, Linux native the epoll engine. */
-internal expect fun platformLinkEngine(factory: BufferFactory): DatagramEngine?
+/** What opens this platform's links, or null where there is none. */
+private fun linkEngine(factory: BufferFactory): DatagramEngine? =
+    when (val found = DatagramEngines.ofThisHost(factory)) {
+        is EngineFound.Ready -> found.engine
+        is EngineFound.Unavailable -> null
+    }
 
 /**
  * What this platform makes before it opens a link, so that mapping a later failure opens and loads nothing; never on the caller's

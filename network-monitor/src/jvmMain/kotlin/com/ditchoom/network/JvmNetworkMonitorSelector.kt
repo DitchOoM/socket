@@ -54,21 +54,12 @@ private fun warnIfReactiveTierWasStripped() {
 private val warnedAboutStrippedTier = AtomicBoolean(false)
 
 /**
- * Whether [name] is in the artifact. Loaded, never initialized — this is a question about
- * packaging, and running a class initializer to answer it would be a side effect on a path taken
- * during ordinary startup.
+ * Whether [name] is in the artifact: asked of the class loader as a resource, so the class is neither loaded nor initialized
+ * and nothing is looked up by reflection. This is a question about packaging only, and answering it must not run a class
+ * initializer on a path taken during ordinary startup.
  */
 internal fun classPresent(name: String): Boolean =
-    try {
-        Class.forName(name, false, NetworkMonitor::class.java.classLoader)
-        true
-    } catch (_: ClassNotFoundException) {
-        false
-    } catch (_: LinkageError) {
-        // Found, but its own dependencies did not resolve. Present-but-broken is a different
-        // complaint than stripped, and not one this warning would help with.
-        true
-    }
+    NetworkMonitor::class.java.classLoader?.getResource(name.replace('.', '/') + ".class") != null
 
 /**
  * Whether the base tier is running where the `versions/21` tier should have shadowed it.

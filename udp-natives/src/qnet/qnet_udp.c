@@ -300,7 +300,11 @@ QN_EXPORT int32_t qn_udp_open_socket(int64_t spec) {
     int64_t network = qn_spec_long(spec, QN_SPEC_NET);
     qn_pin_fn pin = network == 0 ? NULL : qn_pin_call();
     if (network != 0 && pin == NULL) return -QN_EUNPINNABLE;
-    int fd = socket(family, SOCK_DGRAM, 0);
+#ifdef SOCK_CLOEXEC
+    int fd = qn_socket(family, SOCK_DGRAM | SOCK_CLOEXEC);
+#else
+    int fd = qn_socket(family, SOCK_DGRAM); /* told below: Darwin has no flag for it here */
+#endif
     if (fd < 0) return -qn_code(errno);
     /* Pinned before it binds or connects: the network's routing table chooses its source address and route. */
     if (pin != NULL && pin((uint64_t)network, fd) != 0) {
@@ -323,7 +327,11 @@ QN_EXPORT int32_t qn_udp_open_socket(int64_t spec) {
     } else if (family == AF_INET6) {
         setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &off, sizeof off);
     }
-    if (share == QN_SHARE_GROUP_PORT) {
+    /* A port named by the caller is shared from the bind on. A port the system is to pick (0) is not: with both options already set,
+     * bind(0) hands out a port another socket that shares holds (UDP counts such a port as free), and a datagram to this host then goes to
+     * whichever of them the system prefers. The options are set once the system has chosen a port no socket holds. */
+    int32_t named_port = qn_spec_int(spec, QN_SPEC_BIND + 4);
+    if (share == QN_SHARE_GROUP_PORT && named_port != 0) {
         if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on) < 0) goto failed;
         if (setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &on, sizeof on) < 0) goto failed;
     }
@@ -346,6 +354,10 @@ QN_EXPORT int32_t qn_udp_open_socket(int64_t spec) {
     if (rcv > 0) setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &rcv, sizeof rcv);
     if (snd > 0) setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &snd, sizeof snd);
     if (bind(fd, (struct sockaddr *)&bind_addr, bind_len) < 0) goto failed;
+    if (share == QN_SHARE_GROUP_PORT && named_port == 0) {
+        if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on) < 0) goto failed;
+        if (setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &on, sizeof on) < 0) goto failed;
+    }
     if (qn_spec_int(spec, QN_SPEC_PEER) == 0 && qn_is_wildcard(s + QN_SPEC_BIND)) {
         /* A wildcard socket answers on every address the host has: each datagram reports the one it was sent to, and
          * each reply names it as its source, or the kernel picks one the peer never sent to. */
@@ -499,7 +511,7 @@ static int64_t qn_send_one(int fd, int family, int source, int32_t options, uint
 #endif
         ssize_t sent;
         do {
-            sent = sendmsg(fd, &h, MSG_DONTWAIT);
+            sent = sendmsg(fd, &h, MSG_DONTWAIT | QN_NOSIGNAL);
         } while (sent < 0 && errno == EINTR);
 #if QN_KQUEUE
         qn_darwin_after(fd, &kept);
@@ -581,7 +593,7 @@ static int64_t qn_send_multi(int fd, int family, int source, int32_t options, ui
         }
         int r;
         do {
-            r = sendmmsg(fd, msgs, (unsigned)nmsgs, 0);
+            r = sendmmsg(fd, msgs, (unsigned)nmsgs, QN_NOSIGNAL);
         } while (r < 0 && errno == EINTR);
         if (r < 0) {
             int e = errno;
@@ -589,6 +601,12 @@ static int64_t qn_send_multi(int fd, int family, int source, int32_t options, ui
             if (e == EIO && segments > 1 && datagrams_in[0] > 1) {
                 segments = 1;
                 flags |= QN_RESULT_SEGMENT_REFUSED;
+                continue;
+            }
+            /* Linux 4.18 to 6.13 say EINVAL to a group whose datagrams are over the device's MTU, where a lone one is EMSGSIZE (6.14 says it
+             * to both). The rest of this call goes without groups, so each datagram gets the answer that is its own. */
+            if (e == EINVAL && segments > 1 && datagrams_in[0] > 1) {
+                segments = 1;
                 continue;
             }
             return qn_result(taken, qn_code(e), flags);
@@ -626,7 +644,7 @@ static int64_t qn_recv_each(int fd, uint8_t *recs, int32_t count, int32_t size) 
         } while (got < 0 && errno == EINTR);
         if (got < 0) {
             if (errno == EAGAIN || errno == EWOULDBLOCK) return qn_result(i, 0, 0);
-            return qn_result(i, qn_code(errno), 0);
+            return qn_result(i, qn_code_of_read(fd, errno), 0);
         }
         qn_put_received(rec, (int32_t)got, (h.msg_flags & MSG_TRUNC) != 0);
         qn_from_sockaddr(&from, rec + QN_RECV_FROM);
@@ -696,7 +714,7 @@ QN_EXPORT int64_t qn_udp_recv(int32_t fd, int32_t mode, int64_t records, int32_t
             __atomic_fetch_add(&qn_recv_syscalls, 1, __ATOMIC_RELAXED);
             r = recvmmsg(fd, msgs, (unsigned)count, MSG_DONTWAIT, NULL);
         } while (r < 0 && errno == EINTR);
-        if (r < 0) return errno == EAGAIN || errno == EWOULDBLOCK ? 0 : qn_result(0, qn_code(errno), 0);
+        if (r < 0) return errno == EAGAIN || errno == EWOULDBLOCK ? 0 : qn_result(0, qn_code_of_read(fd, errno), 0);
         for (int i = 0; i < r; i++) {
             uint8_t *rec = recs + (size_t)i * QN_RECV_RECORD;
             qn_put_received(rec, (int32_t)msgs[i].msg_len, (msgs[i].msg_hdr.msg_flags & MSG_TRUNC) != 0);
@@ -826,7 +844,7 @@ QN_EXPORT int64_t qn_udp_recv_coalesced(int32_t fd, int64_t records, int32_t cou
     } while (r < 0 && errno == EINTR);
     if (r < 0) {
         if (errno == EAGAIN || errno == EWOULDBLOCK) return qn_result(filled, 0, 0);
-        return qn_result(filled, qn_code(errno), 0);
+        return qn_result(filled, qn_code_of_read(fd, errno), 0);
     }
     for (int i = 0; i < r; i++) {
         st->length[i] = (int32_t)msgs[i].msg_len;
@@ -929,7 +947,7 @@ QN_EXPORT int32_t qn_interface_mtus(int64_t out, int32_t capacity) {
     struct ifaddrs *all = NULL;
     if (getifaddrs(&all) != 0) return -qn_code(errno);
 #if !defined(__APPLE__)
-    int probe = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    int probe = qn_socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC);
 #endif
     int32_t n = 0;
     for (struct ifaddrs *a = all; a != NULL; a = a->ifa_next) {

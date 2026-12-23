@@ -9,10 +9,13 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.wrapNodeBuffer
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.io.datagram.DatagramReceipt
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
@@ -52,14 +55,18 @@ private const val MAX_IN_FLIGHT = 128
 @ExperimentalDatagramApi
 internal abstract class NodeDatagramChannelCore(
     protected val socket: DgramSocket,
-) {
+) : TellsWhenGone {
     private var closed = false
+
+    override val gone = SocketGone()
 
     // UNLIMITED so a burst of `message` events never blocks the event loop; receive() drains in order.
     private val incoming = Channel<Arrival>(Channel.UNLIMITED)
 
     private val lender = DatagramLender()
-    private val closedResult = DatagramReceipt.Closed()
+
+    /** What a receive answers once the channel is closed: a close of ours, or the word that the system took the socket. */
+    private var closedResult = DatagramReceipt.Closed()
 
     val isOpen: Boolean get() = !closed
 
@@ -81,24 +88,40 @@ internal abstract class NodeDatagramChannelCore(
         socket.on("message") { msg, rinfo ->
             // Port 0 is no address a caller could answer: passed over, as on the other platforms.
             if (!closed && rinfo.port != 0) {
+                absentPeer.landed()
                 val payload = PlatformBuffer.wrapNodeBuffer(msg)
-                incoming.trySend(Arrival(payload, SocketAddress(IpAddress(rinfo.address), Port(rinfo.port))))
+                incoming.trySend(Arrival(payload, SocketAddress(IpAddress(rinfo.address).unmapped(), Port(rinfo.port))))
             }
         }
-        // A dgram socket `error` makes the channel unusable (ICMP unreachable on a connected socket,
-        // bind/send faults). Tear down so a parked receive() observes Closed rather than hanging.
-        socket.on("error") { _ -> close() }
+        // Node raises what a read met as `error` and reads on. An ICMP answer to an earlier send is word of the path, not of the socket:
+        // the next send tells it. The socket reads on after any error; only one that says that it is gone ends the channel, so a parked receive()
+        // observes Closed rather than hanging.
+        socket.on("error") { error ->
+            when (val says = nodeRefusal("${error.asDynamic().code}").onARead()) {
+                is ReadSays.Notice -> if (says.why is DatagramRefusal.PeerRefusal.Unreachable) absentPeer.heard()
+                is ReadSays.NotNow -> Unit
+                is ReadSays.Ends -> {
+                    // Said before the close, which wakes a parked receive: it answers with the reason.
+                    if (says.refusal == DatagramRefusal.LinkRefusal.Broken.Aborted) {
+                        closedResult = DatagramReceipt.Closed(DatagramCloseReason.TakenBySystem)
+                    }
+                    close()
+                }
+            }
+        }
     }
 
     // setTTL is socket-wide (there is no per-datagram ancillary send path on Node), so apply only on
-    // change to avoid a redundant syscall on every send.
-    private var appliedTtl = -1
+    // change to avoid a redundant syscall on every send. A send that asks for none gets the system's own back, which Node cannot
+    // read: its documented default.
+    private val systemTtl = if (nodePlatform() == "win32") 128 else 64
+    private var appliedTtl = systemTtl
 
     private fun applyControlPlane(options: DatagramSendOptions) {
         // Only hopLimit is honored (DatagramCapability.HopLimitSend). ECN/DSCP/DF/source are advisory or
         // correctness-critical caps Node lacks (advertised absent) — a documented no-op here, never a
         // silent wrong value.
-        val ttl = options.hopLimit.hopsOr(-1)
+        val ttl = options.hopLimit.hopsOr(systemTtl)
         if (ttl in 1..255 && ttl != appliedTtl) {
             socket.setTTL(ttl)
             appliedTtl = ttl
@@ -124,9 +147,9 @@ internal abstract class NodeDatagramChannelCore(
 
     /**
      * What the network said about an earlier datagram to the one peer of a connected socket, told to the next send: the kernel's own way with a connected socket (an ICMP
-     * unreachable is reported on the send after it). [DatagramSend.Sent] while nothing is waiting to be told.
+     * unreachable is reported on the send after it).
      */
-    private var news: DatagramSend = DatagramSend.Sent
+    private val absentPeer = AbsentPeer()
 
     /** Sends handed to Node whose callback has not come yet; a send past [MAX_IN_FLIGHT] is dropped as full. */
     private var inFlight = 0
@@ -145,11 +168,7 @@ internal abstract class NodeDatagramChannelCore(
         // Parity guard: Node reports EMSGSIZE only after the async callback, and only for some sizes; the same condition reports
         // the same drop on every backend.
         if (length.bytes > maxPayload) return DatagramSend.Dropped.TooBig
-        val told = news
-        if (told !== DatagramSend.Sent) {
-            news = DatagramSend.Sent
-            return told
-        }
+        if (absentPeer.take() == AbsentPeer.Word.CannotBeReached) return DatagramSend.Dropped.PathGone
         if (inFlight >= MAX_IN_FLIGHT) return DatagramSend.Dropped.Full
         applyControlPlane(options)
         // Node keeps the message until its callback fires (inline when the kernel takes the datagram at once, later when the socket
@@ -163,14 +182,14 @@ internal abstract class NodeDatagramChannelCore(
                 when (nodeSendError(error, length)) {
                     // Told to the next send only where that one goes to the same peer.
                     is DatagramSendError.Unreachable, DatagramSendError.PortUnreachable ->
-                        if (target == null) news = DatagramSend.Dropped.PathGone
+                        if (target == null) absentPeer.heard()
                     // The datagram was taken and then lost, as any datagram may be.
                     else -> Unit
                 }
             }
         }
         if (target != null) {
-            socket.send(msg, 0, length, target.port.number, target.ip.toString(), callback)
+            socket.send(msg, 0, length, target.port.number, targetText(target.ip), callback)
         } else {
             // One-peer wrapper only, by construction: the base type cannot reach this path.
             socket.send(msg, 0, length, callback)
@@ -178,12 +197,16 @@ internal abstract class NodeDatagramChannelCore(
         return DatagramSend.Sent
     }
 
+    /** [ip] as this socket's family takes it. */
+    protected open fun targetText(ip: IpAddress): String = ip.toString()
+
     fun close() {
         if (closed) return
         closed = true
         incoming.close() // releases a parked receive() with ClosedReceiveChannelException → Closed
         runCatching { socket.removeAllListeners() }
-        runCatching { socket.close { } }
+        // Node throws where the socket is closed already, and calls back nobody then.
+        runCatching { socket.close { gone.tell() } }.onFailure { gone.tell() }
         runCatching { socket.unref() }
     }
 }
@@ -221,12 +244,20 @@ internal class AnyPeerNodeDatagramChannel(
     override val localAddress: SocketAddress =
         socket.address().let { SocketAddress(IpAddress(it.address), Port(it.port)) }
 
+    // An IPv6 socket reaches an IPv4 peer by its IPv4-mapped address; Node refuses the plain one.
+    override fun targetText(ip: IpAddress): String =
+        if (localAddress.ip is IpAddress.V6 && ip is IpAddress.V4) "::ffff:$ip" else ip.toString()
+
     override fun send(
         to: SocketAddress,
         payload: ReadBuffer,
         options: DatagramSendOptions,
     ): DatagramSend = sendPayload(payload, to, options)
 }
+
+/** An IPv4 peer of an IPv6 socket is told as the IPv4 address it has. */
+private fun IpAddress.unmapped(): IpAddress =
+    if (this is IpAddress.V6 && hi == 0L && lo ushr 32 == 0xFFFFL) IpAddress.V4(lo.toInt()) else this
 
 /**
  * Convert a `dgram.send` callback error into the typed [DatagramSendError] set.
@@ -243,11 +274,32 @@ private fun nodeSendError(
     when (error.asDynamic().code as? String) {
         "EMSGSIZE" -> DatagramSendError.TooLarge(attempted.bytes, MAX_UDP_PAYLOAD)
         // The same table as sendErrnoToError, by name: Node hands over the errno's name, never its number.
-        "EHOSTUNREACH", "ENETUNREACH", "ENETDOWN", "EHOSTDOWN", "EAFNOSUPPORT" -> DatagramSendError.Unreachable(ERRNO_NOT_SURFACED)
+        "EHOSTUNREACH", "ENETUNREACH", "ENETDOWN", "EHOSTDOWN", "EAFNOSUPPORT",
+        "ENOPROTOOPT", "EPROTO", "ENONET",
+        -> DatagramSendError.Unreachable(ERRNO_NOT_SURFACED)
         "ECONNREFUSED" -> DatagramSendError.PortUnreachable
         "EACCES" -> DatagramSendError.NotPermitted(ERRNO_NOT_SURFACED)
         "EAGAIN", "ENOBUFS" -> DatagramSendError.WouldBlock
         else -> DatagramSendError.Transport(NodeSendFailure(error.toString()))
+    }
+
+/** What an `error` event of a `dgram` socket says, in the link vocabulary, by the errno's [name]; Windows' are Winsock's under the same names. */
+@OptIn(InternalIoApi::class)
+private fun nodeRefusal(name: String): DatagramRefusal =
+    when (name) {
+        // Windows reports the port unreachable as a reset.
+        "ECONNREFUSED", "ECONNRESET" -> DatagramRefusal.PeerRefusal.Unreachable.Port
+        "EHOSTUNREACH", "EHOSTDOWN", "ENONET" -> DatagramRefusal.PeerRefusal.Unreachable.Host
+        "ENETUNREACH", "ENETDOWN" -> DatagramRefusal.PeerRefusal.Unreachable.Network
+        "ENOPROTOOPT" -> DatagramRefusal.PeerRefusal.Unreachable.Protocol
+        "EPROTO" -> DatagramRefusal.PeerRefusal.Unreachable.HeaderRefused
+        "EMSGSIZE" -> DatagramRefusal.PeerRefusal.TooLarge.LimitUnknown
+        "EACCES" -> DatagramRefusal.PeerRefusal.NotPermitted
+        "EAGAIN" -> DatagramRefusal.NotNow.WouldBlock
+        "ENOBUFS", "ENOMEM" -> DatagramRefusal.NotNow.NoBuffers
+        "EBADF", "ENOTSOCK" -> DatagramRefusal.LinkRefusal.Closed
+        "ECONNABORTED", "ENOTCONN", "ESHUTDOWN", "EPIPE" -> DatagramRefusal.LinkRefusal.Broken.Aborted
+        else -> DatagramRefusal.LinkRefusal.Broken.Unnamed
     }
 
 /** Carrier for a `dgram.send` error that is not one of the recognized POSIX conditions. */

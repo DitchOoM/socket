@@ -143,18 +143,52 @@ QN_EXPORT int32_t qn_poller_remove(int64_t poller, int32_t fd) {
     return 0;
 }
 
+static int64_t qn_poll_clock(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)t.tv_sec * 1000000000LL + t.tv_nsec;
+}
+
+/* One wait in the kernel: the number of events, or -1 and errno. */
+static int qn_poll_kernel(qn_poller *p, int32_t mode, int64_t nanos) {
+#if QN_KQUEUE
+    struct timespec ts = {(time_t)(nanos / 1000000000LL), (long)(nanos % 1000000000LL)};
+    struct timespec zero = {0, 0};
+    const struct timespec *timeout = mode == QN_WAIT_FOREVER ? NULL : (mode == QN_WAIT_NOW ? &zero : &ts);
+    return kevent(p->pfd, NULL, 0, p->events, p->capacity + 1, timeout);
+#else
+#ifdef SYS_epoll_pwait2
+    if (mode == QN_WAIT_TIMED && p->pwait2) {
+        struct timespec ts = {(time_t)(nanos / 1000000000LL), (long)(nanos % 1000000000LL)};
+        return (int)syscall(SYS_epoll_pwait2, p->pfd, p->events, p->capacity + 1, &ts, NULL, 0);
+    }
+#endif
+    int ms = mode == QN_WAIT_FOREVER ? -1 : 0;
+    if (mode == QN_WAIT_TIMED) {
+        int64_t rounded = nanos / 1000000LL + (nanos % 1000000LL != 0); /* never early */
+        ms = rounded > 0x7fffffffLL ? 0x7fffffff : (int)rounded;
+    }
+    return epoll_wait(p->pfd, p->events, p->capacity + 1, ms);
+#endif
+}
+
+/* A signal is neither news nor the end of the time: the wait goes on for what is left of it. Both kernels end these calls at any
+ * signal, SA_RESTART or not, and a profiler samples a JVM's threads with signals. */
 QN_EXPORT int32_t qn_poller_wait(int64_t poller, int32_t mode, int64_t nanos) {
     qn_poller *p = qn_poller_of(poller);
     int woken = 0;
     int n;
     p->count = 0;
     if (nanos < 0) nanos = 0;
+    int64_t began = mode == QN_WAIT_TIMED ? qn_poll_clock() : 0;
+    int64_t left = nanos;
+    while ((n = qn_poll_kernel(p, mode, left)) < 0) {
+        if (errno != EINTR) return -qn_code(errno);
+        if (mode != QN_WAIT_TIMED) continue;
+        int64_t passed = qn_poll_clock() - began;
+        left = passed < nanos ? nanos - passed : 0;
+    }
 #if QN_KQUEUE
-    struct timespec ts = {(time_t)(nanos / 1000000000LL), (long)(nanos % 1000000000LL)};
-    struct timespec zero = {0, 0};
-    const struct timespec *timeout = mode == QN_WAIT_FOREVER ? NULL : (mode == QN_WAIT_NOW ? &zero : &ts);
-    n = kevent(p->pfd, NULL, 0, p->events, p->capacity + 1, timeout);
-    if (n < 0) return errno == EINTR ? 0 : -qn_code(errno);
     for (int i = 0; i < n; i++) {
         struct kevent *e = &p->events[i];
         if (e->filter == EVFILT_USER) {
@@ -165,22 +199,6 @@ QN_EXPORT int32_t qn_poller_wait(int64_t poller, int32_t mode, int64_t nanos) {
         }
     }
 #else
-    if (mode == QN_WAIT_TIMED && p->pwait2) {
-#ifdef SYS_epoll_pwait2
-        struct timespec ts = {(time_t)(nanos / 1000000000LL), (long)(nanos % 1000000000LL)};
-        n = (int)syscall(SYS_epoll_pwait2, p->pfd, p->events, p->capacity + 1, &ts, NULL, 0);
-#else
-        n = 0;
-#endif
-    } else {
-        int ms = mode == QN_WAIT_FOREVER ? -1 : 0;
-        if (mode == QN_WAIT_TIMED) {
-            int64_t rounded = (nanos + 999999LL) / 1000000LL; /* never early */
-            ms = rounded > 0x7fffffffLL ? 0x7fffffff : (int)rounded;
-        }
-        n = epoll_wait(p->pfd, p->events, p->capacity + 1, ms);
-    }
-    if (n < 0) return errno == EINTR ? 0 : -qn_code(errno);
     for (int i = 0; i < n; i++) {
         struct epoll_event *e = &p->events[i];
         if (e->data.u64 == UINT64_MAX) {

@@ -23,7 +23,7 @@ class NodeZeroCopyReceiveTests {
     fun receivedPayloadIsTheChunkRangeAndAliasesIt() =
         GlobalScope.promise {
             withTimeout(20_000) {
-                val dgram = createDgramSocket("udp4")
+                val dgram = createDgramSocket(DgramKind.V4)
                 val bound = CompletableDeferred<Unit>()
                 val onBound: () -> Unit = { bound.complete(Unit) }
                 dgram.asDynamic().bind(0, "127.0.0.1", onBound)

@@ -24,6 +24,7 @@ import com.ditchoom.transport.Placed
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.shutdownReportOf
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.selects.select
@@ -100,6 +101,12 @@ internal interface UdpBody {
 
     /** Closes every socket and frees the memory; null when it closed, else why not. */
     fun closeSockets(): Failure?
+
+    /** Whether the system has every socket back: a close may leave one to whoever still holds it. */
+    val isGone: Boolean get() = true
+
+    /** Returns once [isGone]. */
+    suspend fun awaitGone() = Unit
 }
 
 /**
@@ -109,6 +116,9 @@ internal interface UdpBody {
  * many datagrams per peer it dropped.
  *
  * Mid-end the app's calls on the link are refused (see [enter]), so the queue the end counts is the queue the end drops.
+ *
+ * A suspending end also waits until the system has the socket back ([UdpBody.awaitGone]), so its port can be bound again, and never
+ * longer than its limit: a handler of the app's that does not return holds the socket, and is not waited for beyond that.
  */
 internal class OwnedUdp(
     private val body: UdpBody,
@@ -145,7 +155,13 @@ internal class OwnedUdp(
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
-    ): OwnedEnd = gracefully()
+    ): OwnedEnd {
+        val limit = limitOf(within)
+        val end = gracefully()
+        // Bounded here, and not by the owner's cancel: that one's limit may run on a test's virtual time (see [awaitGoneUntil]).
+        withContext(NonCancellable) { awaitGoneUntil(limit) }
+        return end
+    }
 
     override suspend fun endImmediately(
         by: ScopeEnd,
@@ -218,14 +234,43 @@ internal class OwnedUdp(
         if (lane.compareAndSet(IDLE, ENDING)) finish(UnfinishedWhy.Immediate)
     }
 
-    /** One socket ending alone, [how]: its own report; it leaves its owner. */
+    /**
+     * One socket ending alone, [how]: its own report; it leaves its owner. Returns once the system has the socket back, or says that it
+     * does not have it at the limit ([UnfinishedWhy.LimitReached]).
+     */
     suspend fun closeAlone(how: Shutdown): ShutdownReport {
+        val limit = limitOf(if (how is Shutdown.Graceful) how.within else Shutdown.Graceful().within)
         val end =
             when (how) {
                 Shutdown.Immediate -> immediately(UnfinishedWhy.Immediate)
                 is Shutdown.Graceful -> gracefullyWithin(how.within)
             }
-        return shutdownReportOf(end.unfinished, end.unseen)
+        awaitGoneUntil(limit)
+        val said = if (end === OwnedEnd.Clean && !body.isGone) heldAtTheLimit() else end
+        return shutdownReportOf(said.unfinished, said.unseen)
+    }
+
+    /** Nothing was left unsent, but somebody still holds the socket: its port may be taken for as long as they do. */
+    private fun heldAtTheLimit(): OwnedEnd = OwnedEnd.of(LinkUnfinished(at, UnfinishedWhy.LimitReached, 0, emptyList()))
+
+    private fun limitOf(within: Duration) = Nanos(clock.now().raw + within.inWholeNanoseconds)
+
+    /**
+     * Returns once the system has the socket back, or at [limit]. Off the caller's dispatcher: the system takes its time in real time, and
+     * under `runTest` the system clock's sleep would be virtual, and over at once.
+     */
+    private suspend fun awaitGoneUntil(limit: Nanos) {
+        if (body.isGone) return
+        withContext(Dispatchers.Default) {
+            val gone = async { body.awaitGone() }
+            val over = async { clock.sleepUntil(limit) }
+            select {
+                gone.onAwait { }
+                over.onAwait { }
+            }
+            gone.cancel()
+            over.cancel()
+        }
     }
 
     private suspend fun gracefullyWithin(within: Duration): OwnedEnd =
@@ -254,10 +299,13 @@ internal class OwnedUdp(
      * is uncancellable, so it keeps the graceful limit on the config's clock: a socket that never takes its queue is cut there.
      */
     suspend fun threw() {
+        val within = Shutdown.Graceful().within
+        val limit = limitOf(within)
         when (onThrow) {
             OnThrow.Cut -> withContext(NonCancellable) { immediately(UnfinishedWhy.Cut) }
-            OnThrow.Finish -> withContext(NonCancellable) { gracefullyWithin(Shutdown.Graceful().within) }
+            OnThrow.Finish -> withContext(NonCancellable) { gracefullyWithin(within) }
         }
+        withContext(NonCancellable) { awaitGoneUntil(limit) }
     }
 
     override fun toString(): String = "OwnedUdp($at)"

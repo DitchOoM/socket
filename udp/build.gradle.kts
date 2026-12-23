@@ -222,6 +222,7 @@ kotlin {
             languageSettings.optIn("com.ditchoom.transport.InternalSocketApi")
             languageSettings.optIn("com.ditchoom.io.ExperimentalIoApi")
             languageSettings.optIn("com.ditchoom.io.InternalIoApi")
+            languageSettings.optIn("com.ditchoom.io.datagram.InternalLinkLoopApi")
             languageSettings.optIn("com.ditchoom.udp.InternalDatagramLoopApi")
         }
         commonMain.dependencies {
@@ -321,6 +322,13 @@ kotlin {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
         }
+        // A test that starts a program does it by fork and exec, which Apple's tvOS and watchOS do not have.
+        targets.names
+            .filter { it.startsWith("macos") || it.startsWith("ios") || it.startsWith("linux") }
+            .forEach { named("${it}Test") { kotlin.srcDir("src/forkTest/kotlin") } }
+        targets.names
+            .filter { it.startsWith("tvos") || it.startsWith("watchos") }
+            .forEach { named("${it}Test") { kotlin.srcDir("src/noForkTest/kotlin") } }
     }
 }
 

@@ -241,6 +241,12 @@ sealed interface CellularStandbyRefusal {
 
     /** No application `Context` was captured, so there is no `ConnectivityManager` to ask. */
     data object NoApplicationContext : CellularStandbyRefusal
+
+    /** `requestNetwork` threw [cause]: the app already holds as many network requests as Android allows (100). */
+    @Value
+    class TooManyRequests(
+        val cause: RuntimeException,
+    ) : CellularStandbyRefusal
 }
 
 /**
@@ -327,6 +333,11 @@ internal class ConnectivityManagerRegistrar(
             StandbyRegistrar.Outcome.Registered
         } catch (e: SecurityException) {
             StandbyRegistrar.Outcome.Refused(CellularStandbyRefusal.MissingPermission(e))
+        } catch (e: RuntimeException) {
+            when (val failure = registerFailureOf(e)) {
+                is RegisterFailure.TooManyRequests -> StandbyRegistrar.Outcome.Refused(CellularStandbyRefusal.TooManyRequests(e))
+                is RegisterFailure.Other -> throw failure.thrown
+            }
         }
 
     override fun unregister(callback: ConnectivityManager.NetworkCallback) {

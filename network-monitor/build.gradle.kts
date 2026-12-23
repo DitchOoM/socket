@@ -309,6 +309,8 @@ kotlin.jvm().compilations.getByName("test") {
             .jvm()
             .compilations["java21"]
             .output.classesDirs
+    // The reader's own helpers (what it reads together, what a recv's errno says) are internal there: the test sees them as a friend.
+    associateWith(kotlin.jvm().compilations["java21"])
 }
 afterEvaluate {
     tasks.named<Test>("jvmTest") {

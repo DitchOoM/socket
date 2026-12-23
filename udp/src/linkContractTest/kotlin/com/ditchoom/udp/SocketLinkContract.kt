@@ -13,15 +13,20 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramHost
 import com.ditchoom.io.datagram.DatagramLayer
 import com.ditchoom.io.datagram.DatagramLink
+import com.ditchoom.io.datagram.DatagramMachine
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.DatagramSlots
 import com.ditchoom.io.datagram.EarlyRefusal
 import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.io.datagram.HostOptions
 import com.ditchoom.io.datagram.LinkAdded
 import com.ditchoom.io.datagram.LinkBindRefused
 import com.ditchoom.io.datagram.LinkFacts
 import com.ditchoom.io.datagram.LinkFamilies
+import com.ditchoom.io.datagram.LinkFragmentation
 import com.ditchoom.io.datagram.LinkHonours
 import com.ditchoom.io.datagram.LinkOpened
 import com.ditchoom.io.datagram.LinkTells
@@ -55,6 +60,9 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
+/** What a link of any peer answers for a target no datagram can go to, before it asks the system. */
+private val NOT_AN_ADDRESS = DatagramRefusal.PeerRefusal.SendFailed(DatagramRefusal.LinkRefusal.Broken.Invalid)
+
 /** Runs [block] on a thread of its own and returns when it has finished. */
 internal expect fun onAnotherThread(block: () -> Unit)
 
@@ -81,9 +89,8 @@ internal abstract class SocketLinkContract {
         peering: Peering = Peering.AnyPeer,
         buffers: SocketBufferSizes = SocketBufferSizes.PlatformDefault,
         binding: NetworkBinding = NetworkBinding.DefaultRoute,
-        share: PortShare = PortShare.Alone,
         fragmentation: Fragmentation = Fragmentation.Allowed,
-    ) = specOf(local, peering, buffers, binding, share, batching, fragmentation)
+    ) = specOf(local, peering, buffers, binding, batching, fragmentation)
 
     protected fun rig(
         local: PeerKey = loopback4(),
@@ -218,7 +225,7 @@ internal abstract class SocketLinkContract {
             a.queue(b.local, bytesOf(2))
             val outcomes = a.flush()
             val refused = assertIs<RecordOutcome.Refused>(outcomes[0])
-            assertSame(DatagramRefusal.PeerRefusal.Unreachable.Host, refused.reason)
+            assertEquals<Any>(NOT_AN_ADDRESS, refused.reason)
             assertSame(RecordOutcome.Sent, outcomes[1])
             assertEquals(listOf<Byte>(2), b.receive(1)[0].second)
         }
@@ -232,7 +239,7 @@ internal abstract class SocketLinkContract {
             a.queue(b.local, bytesOf(2))
             val outcomes = a.flush()
             val refused = assertIs<RecordOutcome.Refused>(outcomes[0])
-            assertTrue(refused.reason is DatagramRefusal.PeerRefusal, "${refused.reason}")
+            assertEquals<Any>(NOT_AN_ADDRESS, refused.reason)
             assertSame(RecordOutcome.Sent, outcomes[1])
             assertEquals(listOf<Byte>(2), b.receive(1)[0].second)
         }
@@ -248,7 +255,7 @@ internal abstract class SocketLinkContract {
             val outcomes = a.flush()
             for (refused in listOf(0, 2, 3)) {
                 val outcome = assertIs<RecordOutcome.Refused>(outcomes[refused], "record $refused of $outcomes")
-                assertIs<DatagramRefusal.PeerRefusal.Unreachable>(outcome.reason)
+                assertEquals<Any>(NOT_AN_ADDRESS, outcome.reason)
             }
             assertEquals(listOf<Any>(RecordOutcome.Sent, RecordOutcome.Sent), listOf(outcomes[1], outcomes[4]))
             assertEquals(listOf(listOf<Byte>(1), listOf<Byte>(4)), b.receive(2).map { it.second })
@@ -389,6 +396,51 @@ internal abstract class SocketLinkContract {
             assertEquals(a.link.capability.send is SendBatching.Segmented, LinkHonours.Segments in a.link.info[LinkFacts.Honours])
         }
 
+    @Test
+    fun aDatagramLargerThanASlotIsToldWithItsSender() {
+        val a = rig()
+        val opened = openOn(engine, spec())
+        val cut = ArrayList<Pair<PeerKey, PeerKey>>()
+        val machine =
+            object : DatagramMachine by SendsOnceTo(emptyList()) {
+                override fun onCut(
+                    from: PeerKey,
+                    on: PeerKey,
+                    now: Nanos,
+                ) {
+                    cut += from to on
+                }
+            }
+        val host = DatagramHost(machine, linkTestFactory, HostOptions.Default.withSlots(DatagramSlots.of(4, 100.bytes)))
+        val waiter = waiterFor(opened.link)
+        try {
+            assertSame(LinkAdded.Added, host.add(opened.local, opened.link))
+            a.queue(opened.local, ByteArray(101))
+            a.flush()
+            waiter.awaitReadable()
+            host.turn(Nanos(0))
+            assertEquals(listOf(a.local to opened.local), cut)
+            assertEquals(1L, host.datagramsTruncated)
+        } finally {
+            waiter.close()
+            host.close(Nanos(1))
+            closeAll()
+        }
+    }
+
+    /** What the link was opened as is what it says, or it says that it cannot tell. */
+    @Test
+    fun theLinkSaysWhetherWhatItSendsMayBeCutOnTheWay() =
+        tidy {
+            for ((asked, says) in listOf(
+                Fragmentation.Allowed to LinkFragmentation.Allowed,
+                Fragmentation.Forbidden to LinkFragmentation.Forbidden,
+            )) {
+                val said = rig(fragmentation = asked).link.info[LinkFacts.Fragmentation]
+                if (said != LinkFragmentation.Unsaid) assertSame(says, said)
+            }
+        }
+
     private fun slotOf(
         rig: LinkRig,
         count: Int,
@@ -516,14 +568,12 @@ internal abstract class SocketLinkContract {
         }
 
     @Test
-    fun anAddressInUseAUnpinnedNetworkAndASiblingPortAreEachRefusedByName() =
+    fun anAddressInUseAndANetworkItCannotRideAreEachRefusedByName() =
         tidy {
             val held = rig()
             assertSame(DatagramRefusal.Address.InUse, (engine.open(spec(held.local)) as Opened.Refused).refusal)
             val pinned = engine.open(spec(loopback4(), binding = NetworkBinding.Interface(1)))
             assertSame(DatagramRefusal.Pin.Unpinnable, (pinned as Opened.Refused).refusal)
-            val beside = engine.open(spec(loopback4(), share = PortShare.BesideWildcard))
-            assertSame(DatagramRefusal.LinkRefusal.Broken.Unsupported, (beside as Opened.Refused).refusal)
         }
 
     @Test
@@ -572,7 +622,7 @@ internal abstract class SocketLinkContract {
     @Test
     fun aLinkThatForbidsFragmentationOpensAndCarriesADatagramThePathTakes() =
         tidy {
-            val a = rig(fragmentation = Fragmentation.DontFragment)
+            val a = rig(fragmentation = Fragmentation.Forbidden)
             val b = rig()
             a.queue(b.local, ByteArray(1200) { 3 })
             a.flush()

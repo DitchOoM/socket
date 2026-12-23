@@ -33,26 +33,11 @@ import kotlin.test.assertTrue
 class DatagramValueClassAllocationTest {
     private val bean = ManagementFactory.getThreadMXBean() as ThreadMXBean
 
-    private inline fun allocatedBytes(block: () -> Unit): Long {
-        val tid = Thread.currentThread().id
-        val before = AllocationWindows.allocatedBytes(tid)
-        block()
-        val after = AllocationWindows.allocatedBytes(tid)
-        return after - before
-    }
-
-    /** Take the minimum over several trials to squeeze out measurement/JIT noise. */
+    /** The smallest of several trials, to squeeze out measurement/JIT noise. */
     private inline fun minAllocatedBytes(
         trials: Int,
         block: () -> Unit,
-    ): Long {
-        var min = Long.MAX_VALUE
-        repeat(trials) {
-            val b = allocatedBytes(block)
-            if (b < min) min = b
-        }
-        return min
-    }
+    ): Long = AllocationWindows.smallestOf(trials, block)
 
     @OptIn(ExperimentalDatagramApi::class)
     @Test

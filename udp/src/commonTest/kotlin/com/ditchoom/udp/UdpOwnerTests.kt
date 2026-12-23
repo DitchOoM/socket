@@ -8,6 +8,7 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -34,7 +35,7 @@ import kotlin.test.assertTrue
  * answer. No timing: each assertion follows a result.
  */
 class UdpOwnerTests {
-    private val config = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
+    private val config = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic()).leaked()
 
     private fun <T> okOf(outcome: Outcome<T>): T? = outcome.fold({ it }, { null })
 

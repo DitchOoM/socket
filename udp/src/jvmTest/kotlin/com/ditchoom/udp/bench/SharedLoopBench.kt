@@ -21,17 +21,19 @@ import com.ditchoom.io.datagram.DatagramWake
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.SendResult
+import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Put
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.udp.DatagramEngine
 import com.ditchoom.udp.DatagramLoop
-import com.ditchoom.udp.DatagramLoops
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.JdkDatagramEngine
 import com.ditchoom.udp.LinkRig
+import com.ditchoom.udp.LoopsOptions
 import com.ditchoom.udp.QnetDatagramEngine
+import com.ditchoom.udp.SharedLinkLoops
 import com.ditchoom.udp.UdpBatching
 import com.ditchoom.udp.loopback4
 import com.ditchoom.udp.natives.InternalQnetApi
@@ -66,6 +68,19 @@ private class PlainEcho : DatagramMachine {
         peer: PeerKey,
         on: PeerKey,
         why: DatagramRefusal.PeerRefusal,
+        now: Nanos,
+    ) = Unit
+
+    override fun onReady(
+        peer: PeerKey,
+        on: PeerKey,
+        info: LinkInfo,
+        now: Nanos,
+    ) = Unit
+
+    override fun onCut(
+        from: PeerKey,
+        on: PeerKey,
         now: Nanos,
     ) = Unit
 
@@ -118,7 +133,13 @@ fun main(args: Array<String>) {
     val heapBefore = heapKiB()
     val before = residentKiB()
     val threadsBefore = mx.threadCount
-    val loops = DatagramLoops(engine, TransportConfig.Default.clocks.monotonic, BufferFactory.deterministic(), args[2].toInt())
+    val loops =
+        SharedLinkLoops(
+            engine,
+            TransportConfig.Default.clocks.monotonic,
+            BufferFactory.deterministic(),
+            LoopsOptions.Default.withThreads(args[2].toInt()),
+        )
     val hosted = List(machines) { loops.host(PlainEcho()) }
     val ends =
         hosted.map { loop ->

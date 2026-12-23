@@ -13,12 +13,14 @@ import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramSlots
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -57,7 +59,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class LinkOwnerTests {
     private val clock = LinkTestClock()
-    private val config = clock.config().withBufferFactory(BufferFactory.Default)
+    private val config = clock.config().withBufferFactory(BufferFactory.Default).leaked()
     private val net = VirtualDatagramNet(BufferFactory.Default)
 
     // Linear memory (wasm) is not garbage collected: the buffers the net's peer links took are given back when the test ends.
@@ -342,7 +344,7 @@ class LinkOwnerTests {
         runTest {
             val engine = VirtualEngine(net)
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            val outcome = owner.openDatagramLinkOn(engine, local(1), LinkPeer.Any, config, OnThrow.Cut, DatagramSlots(2, 64))
+            val outcome = owner.openDatagramLinkOn(engine, local(1), LinkPeer.Any, config, OnThrow.Cut, DatagramSlots.of(2, 64.bytes))
             val a = assertNotNull(okOf(outcome))
             assertEquals(Queued.Taken, a.queue(end(2), payload("a")))
             assertEquals(Queued.Taken, a.queue(end(2), payload("b")))

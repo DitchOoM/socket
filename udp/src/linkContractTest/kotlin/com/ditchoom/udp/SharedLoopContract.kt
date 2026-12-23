@@ -2,17 +2,22 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.Arrived
 import com.ditchoom.io.datagram.DatagramHost
 import com.ditchoom.io.datagram.DatagramMachine
 import com.ditchoom.io.datagram.DatagramOutlet
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.DatagramSlots
 import com.ditchoom.io.datagram.DatagramWake
+import com.ditchoom.io.datagram.HostOptions
 import com.ditchoom.io.datagram.LinkAdded
 import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Put
 import com.ditchoom.transport.InternalSocketApi
@@ -52,6 +57,19 @@ internal class NumberedEcho(
         peer: PeerKey,
         on: PeerKey,
         why: DatagramRefusal.PeerRefusal,
+        now: Nanos,
+    ) = Unit
+
+    override fun onReady(
+        peer: PeerKey,
+        on: PeerKey,
+        info: LinkInfo,
+        now: Nanos,
+    ) = Unit
+
+    override fun onCut(
+        from: PeerKey,
+        on: PeerKey,
         now: Nanos,
     ) = Unit
 
@@ -112,7 +130,7 @@ internal abstract class SharedLoopContract {
     private fun loops(
         threads: Int = 1,
         clock: Clock = this.clock,
-    ) = DatagramLoops(engine, clock, linkTestFactory, threads)
+    ) = SharedLinkLoops(engine, clock, linkTestFactory, LoopsOptions.Default.withThreads(threads))
 
     /** One hosted machine: its loop, its socket's address and how it ended. */
     private class Hosted(
@@ -170,6 +188,25 @@ internal abstract class SharedLoopContract {
         val (from, bytes) = receive(1).single()
         assertEquals(to.at, from)
         return bytes
+    }
+
+    /** One machine asks for smaller slots of its own: it hears what they hold, and the others what the loop's do. */
+    @Test
+    fun aMachineWithSlotsOfItsOwnHearsWhatTheyHold(): TestResult {
+        val loops = loops()
+        return looped(loops) { client ->
+            val small = loops.host(NumberedEcho(21), HostOptions.Default.withSlots(DatagramSlots.of(1, 100.bytes)))
+            val at = small.add(engine)
+            val usual = loops.echo(22)
+            for (to in listOf(at, usual.at)) client.queue(to, ByteArray(1_000) { 4 })
+            assertEquals(List<RecordOutcome>(2) { RecordOutcome.Sent }, client.flush())
+            assertEquals(listOf<Byte>(4, 22), client.receive(1).single().second)
+            client.queue(at, ByteArray(100) { 5 })
+            client.flush()
+            assertEquals(listOf<Byte>(5, 21), client.receive(1).single().second)
+            assertEquals(1L, small.ask { it.datagramsTruncated })
+            assertEquals(0L, usual.loop.ask { it.datagramsTruncated })
+        }
     }
 
     @Test
@@ -253,6 +290,55 @@ internal abstract class SharedLoopContract {
         }
     }
 
+    /** Says goodbye to [to] when it is asked to, and ends its loop in the same call. */
+    private class SaysGoodbye(
+        private val to: PeerKey,
+    ) : DatagramMachine by NumberedEcho(0) {
+        lateinit var loop: DatagramLoop
+        var wish = Wish.Stay
+
+        enum class Wish { Stay, Leave, LeaveAndClose }
+
+        override fun onFlush(
+            out: DatagramOutlet,
+            now: Nanos,
+        ): DatagramWake {
+            if (wish == Wish.Stay) return DatagramWake.Idle
+            if (wish == Wish.LeaveAndClose) loop.close()
+            wish = Wish.Stay
+            out.buffer(PeerKey.Unknown).writeByte(GOODBYE)
+            assertEquals(Put.Taken, out.cut(to))
+            return DatagramWake.Idle
+        }
+
+        companion object {
+            const val GOODBYE: Byte = 77
+        }
+    }
+
+    private fun goodbyeIsHeard(ask: (SaysGoodbye) -> Unit): TestResult {
+        val loops = loops()
+        return looped(loops) { client ->
+            val machine = SaysGoodbye(client.local)
+            val end = CompletableDeferred<LoopEnd>()
+            machine.loop = loops.host(machine) { end.complete(it) }
+            val at = machine.loop.add(engine)
+            machine.loop.post { _, _ -> ask(machine) }
+            assertSame(LoopEnd.Closed, end.await())
+            assertEquals(at to listOf(SaysGoodbye.GOODBYE), client.receive(1).single())
+        }
+    }
+
+    @Test
+    fun whatAMachineWritesInTheFlushThatClosesItsLoopIsSent(): TestResult = goodbyeIsHeard { it.wish = SaysGoodbye.Wish.LeaveAndClose }
+
+    @Test
+    fun whatAMachineWritesAfterTheCommandThatClosesItsLoopIsSent(): TestResult =
+        goodbyeIsHeard {
+            it.wish = SaysGoodbye.Wish.Leave
+            it.loop.close()
+        }
+
     @Test
     fun closingTheLoopsEndsEveryMachineAndOneThatComesAfterIsToldAtOnce(): TestResult {
         val loops = loops(threads = 2)
@@ -272,6 +358,19 @@ internal abstract class SharedLoopContract {
         private val engine: DatagramEngine,
     ) : DatagramMachine by NumberedEcho(16) {
         val again = CompletableDeferred<Opened>()
+
+        override fun onReady(
+            peer: PeerKey,
+            on: PeerKey,
+            info: LinkInfo,
+            now: Nanos,
+        ) = Unit
+
+        override fun onCut(
+            from: PeerKey,
+            on: PeerKey,
+            now: Nanos,
+        ) = Unit
 
         override fun onLinkLost(
             on: PeerKey,
@@ -347,7 +446,7 @@ internal abstract class SharedLoopContract {
                 host.close(now)
                 answer.complete(host.add(opened.local, opened.link))
             }
-            assertSame(LinkAdded.NotDriven, answer.await())
+            assertSame(LinkAdded.HostClosed, answer.await())
             val rig = LinkRig(opened)
             rig.queue(rig.local, bytesOf(4))
             rig.flush()
@@ -388,6 +487,19 @@ internal abstract class SharedLoopContract {
         private val inner: NumberedEcho = NumberedEcho(number),
     ) : DatagramMachine by inner {
         val lost = Channel<PeerKey>(Channel.UNLIMITED)
+
+        override fun onReady(
+            peer: PeerKey,
+            on: PeerKey,
+            info: LinkInfo,
+            now: Nanos,
+        ) = Unit
+
+        override fun onCut(
+            from: PeerKey,
+            on: PeerKey,
+            now: Nanos,
+        ) = Unit
 
         override fun onLinkLost(
             on: PeerKey,
@@ -441,6 +553,29 @@ internal abstract class SharedLoopContract {
             client.queue(at, bytesOf(6))
             client.flush()
             assertEquals(listOf<Byte>(6, 14), client.receive(1).single().second)
+        }
+    }
+
+    /** What came before the loop watched the link is a level and not an edge: the next wait reports it, also when the link is added while the loop turns. */
+    @Test
+    fun aDatagramThatWaitedBeforeItsLinkWasAddedIsHeard(): TestResult {
+        val loops = loops()
+        return looped(loops) { client ->
+            val early = openOn(engine, specOf(loopback4()))
+            client.queue(early.local, bytesOf(8))
+            client.flush()
+            val late = loops.host(NumberedEcho(17))
+            val adds =
+                object : DatagramMachine by NumberedEcho(18) {
+                    override fun onDatagram(
+                        d: Arrived,
+                        now: Nanos,
+                    ) = late.post { host, _ -> assertSame(LinkAdded.Added, host.add(early.local, early.link)) }
+                }
+            val at = loops.host(adds).add(engine)
+            client.queue(at, bytesOf(1))
+            client.flush()
+            assertEquals(early.local to listOf<Byte>(8, 17), client.receive(1).single())
         }
     }
 

@@ -17,3 +17,7 @@ internal class QnetSharedLoopTests : SharedLoopContract() {
         heard: () -> Unit,
     ) = hearOnThisJvmThread(mine, heard)
 }
+
+internal class QnetLoopPollerTests : LoopPollerContract() {
+    override val engine = QnetDatagramEngine(qnetCallsOfThisRuntime(), linkTestFactory)
+}

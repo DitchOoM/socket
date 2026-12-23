@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class, InternalDatagramLoopApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalIoApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.udp
 
@@ -18,7 +18,6 @@ import com.ditchoom.io.datagram.LinkFacts
 import com.ditchoom.io.datagram.LinkFamilies
 import com.ditchoom.io.datagram.LinkGroupReach
 import com.ditchoom.io.datagram.LinkHonours
-import com.ditchoom.io.datagram.LinkInfo
 import com.ditchoom.io.datagram.LinkTells
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PathEpoch
@@ -38,6 +37,8 @@ import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.datagram.SendWait
 import com.ditchoom.io.datagram.Via
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.LinkInfo
 import kotlin.concurrent.Volatile
 
 /**
@@ -89,6 +90,9 @@ internal class QnetDatagramLink(
     private var sendMode = Qn.IO_ONE
     private var receiveMode = Qn.IO_ONE
     private var receiveCoalesced = false
+
+    /** What the next read answers before it asks the kernel: an error that a call answered beside datagrams. [ReceiveResult.Empty] for none. */
+    private var putAside: ReceiveResult = ReceiveResult.Empty
 
     override var capability: LinkCapability = LinkCapability(SendBatching.OneByOne, ReceiveBatching.OneByOne)
         private set
@@ -239,6 +243,13 @@ internal class QnetDatagramLink(
                 }
                 // The interface queue is full though the socket takes writes: a wait for writability would end at once, so the host's timer is the wait.
                 DatagramRefusal.NotNow.NoBuffers -> {
+                    if (!connected && records.target(at).isGroup()) {
+                        // One interface's queue: the datagram is gone, and what leaves by the others goes on.
+                        records.settle(at, RecordOutcome.NoBuffers)
+                        at++
+                        sendWait = SendWait.Open
+                        continue
+                    }
                     sendWait = SendWait.QueueFull
                     records.settle(at, RecordOutcome.NoBuffers)
                     return results.took(at)
@@ -255,13 +266,16 @@ internal class QnetDatagramLink(
     }
 
     // An unconnected record is addressable when its key names an address this socket can reach: an IPv6 key is out of reach of a socket
-    // of IPv4 (the kernel would answer EAFNOSUPPORT, a refusal of that peer and not of the socket).
+    // of IPv4 (the kernel would answer EAFNOSUPPORT, a refusal of that peer and not of the socket). Nor is port 0 one, which one system
+    // refuses as an argument, another as an address, and a third takes.
     private fun addressable(
         records: SendRecords,
         index: Int,
     ): Boolean {
         if (connected) return true
-        val family = records.target(index).family
+        val target = records.target(index)
+        if (target.port == 0) return false
+        val family = target.family
         return family == PeerFamily.V4 || (family == PeerFamily.V6 && socket.family == 6)
     }
 
@@ -281,7 +295,7 @@ internal class QnetDatagramLink(
             is Peering.OnePeer -> peering.peer
         }
 
-    private val unaddressable = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.Unreachable.Host)
+    private val unaddressable = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.SendFailed(DatagramRefusal.LinkRefusal.Broken.Invalid))
 
     private val noInterface = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.Unreachable.Interface)
 
@@ -322,7 +336,8 @@ internal class QnetDatagramLink(
      * What the kernel's refusal of record [at] is about. A datagram that names its own way out (an interface, an address's scope, or the local
      * address a wildcard socket is to answer from) and is refused for it is refused alone: that interface or address is gone or has no route,
      * and the socket and every other peer are as they were. So is a group that no interface routes now.
-     * On a link of any peer the same holds for whatever else the kernel holds against that one target ([forRecordOfAnyPeer]).
+     * On a link of any peer the same holds for whatever else the kernel holds against that one target ([forRecordOfAnyPeer]), and on one
+     * of one peer for word of the path to it ([forRecordOfOnePeer]).
      */
     private fun refusalOfSend(
         code: Int,
@@ -339,8 +354,8 @@ internal class QnetDatagramLink(
                 else -> false
             }
         if (interfaceTrouble) return DatagramRefusal.PeerRefusal.Unreachable.Interface
-        val refusal = refusalOfQnet(code, if (code == Qn.EMSGSIZE) refusedLimit(records.length(at)) else 0)
-        return if (connected) refusal else refusal.forRecordOfAnyPeer()
+        val refusal = refusalOfQnetSend(code, if (code == Qn.EMSGSIZE) refusedLimit(records.length(at)) else 0)
+        return if (connected) refusal.forRecordOfOnePeer() else refusal.forRecordOfAnyPeer()
     }
 
     private fun namesItsWayOut(
@@ -375,6 +390,11 @@ internal class QnetDatagramLink(
     }
 
     private fun receiveAdmitted(into: ReceiveRecords): ReceiveResult {
+        val aside = putAside
+        if (aside !== ReceiveResult.Empty) {
+            putAside = ReceiveResult.Empty
+            return aside
+        }
         val memory =
             (
                 into.memory.nativeMemoryAccess ?: return ReceiveResult.Refused(
@@ -406,25 +426,21 @@ internal class QnetDatagramLink(
                     capability = capabilityNow(socket)
                     continue
                 }
-                return when (val refusal = refusalOfQnet(code, 0)) {
-                    DatagramRefusal.LinkRefusal.Closed -> ReceiveResult.Refused(DatagramRefusal.LinkRefusal.Closed)
-                    // An ICMP error an earlier send to the connected peer drew: a hint about that one peer, which the host tells the
-                    // machine. A socket not connected to one peer cannot say whose it was, and this read carries nothing.
-                    DatagramRefusal.PeerRefusal.Unreachable.Port -> peerRefusedOrEmpty(DatagramRefusal.PeerRefusal.Unreachable.Port)
-                    DatagramRefusal.PeerRefusal.Unreachable.Host -> peerRefusedOrEmpty(DatagramRefusal.PeerRefusal.Unreachable.Host)
-                    DatagramRefusal.LinkRefusal.NetworkGone -> ReceiveResult.Empty
-                    else -> ReceiveResult.Refused(refusal.forPass())
-                }
+                return resultOfError(code)
             }
+            // The kernel forgets an error once it told it, and nothing makes the socket readable for it again.
+            if (code != 0) putAside = resultOfError(code)
             return filled(into, receiveRecords, received, slot, asked, result and Qn.RESULT_BACKLOG != 0L)
         }
     }
 
-    private fun peerRefusedOrEmpty(why: DatagramRefusal.PeerRefusal): ReceiveResult =
-        when (val peering = spec.peering) {
-            is Peering.OnePeer -> ReceiveResult.PeerRefused(peering.peer, why)
-            else -> ReceiveResult.Empty
-        }
+    private fun resultOfError(code: Int): ReceiveResult =
+        refusalOfQnetRead(code).asReceiveResult(
+            when (val peering = spec.peering) {
+                is Peering.OnePeer -> peering.peer
+                Peering.AnyPeer -> PeerKey.Unknown
+            },
+        )
 
     private fun filled(
         into: ReceiveRecords,
@@ -441,7 +457,13 @@ internal class QnetDatagramLink(
             val record = i * Qn.RECV_RECORD
             val word = scratch.getInt(record + Qn.RECV_OUTCOME)
             if (word and Qn.RECV_OUTCOME_MASK == Qn.RECV_TRUNCATED) {
-                into.truncated()
+                into.truncated(
+                    familyOf(scratch.getInt(record + Qn.RECV_FROM)),
+                    scratch.getInt(record + Qn.RECV_FROM + 4),
+                    scratch.getLong(record + Qn.RECV_FROM + 8),
+                    scratch.getLong(record + Qn.RECV_FROM + 16),
+                    scratch.getInt(record + Qn.RECV_FROM + Qn.ADDRESS_SCOPE),
+                )
                 cut++
                 continue
             }
@@ -473,6 +495,7 @@ internal class QnetDatagramLink(
             got++
         }
         if (got + cut == 0) return ReceiveResult.Empty
+        if (putAside !== ReceiveResult.Empty) return results.backlog(got)
         // A full read means the socket may hold more; a coalescing read says so itself.
         return if (backlogged || (!receiveCoalesced && received == asked)) results.backlog(got) else results.got(got)
     }
@@ -548,6 +571,7 @@ internal class QnetDatagramLink(
                     waits = LinkWaits.Readiness(made.fd)
                     memberships.rejoin()
                     chooseBatching()
+                    putAside = ReceiveResult.Empty
                     limit.reopened()
                     pathEpoch = pathEpoch.next()
                     sendWait = SendWait.Open
@@ -644,12 +668,18 @@ private fun infoOf(
     if (socket.source == SendSource.Named) honours += LinkHonours.Source
     if (socket.cutsSegments(spec)) honours += LinkHonours.Segments
     if (socket.fragmentation == FragmentationSaid.PerDatagram) honours += LinkHonours.Fragmentation
+    val peer =
+        when (val peering = spec.peering) {
+            Peering.AnyPeer -> PeerKey.Unknown
+            is Peering.OnePeer -> peering.peer
+        }
     return LinkInfo
-        .Builder()
-        .put(LinkFacts.EarlyRefusal, if (spec.peering is Peering.OnePeer) EarlyRefusal.OnALaterSend else EarlyRefusal.NotGiven)
-        .put(LinkFacts.Tells, tells)
-        .put(LinkFacts.Honours, honours)
-        .put(LinkFacts.Families, socket.families)
-        .put(LinkFacts.Groups, if (spec.bind is LinkBind.Group) platformGroupReach else LinkGroupReach.NotAGroupLink)
-        .build()
+        .Nothing
+        .with(LinkFacts.Peer, peer)
+        .with(LinkFacts.EarlyRefusal, if (spec.peering is Peering.OnePeer) EarlyRefusal.OnALaterSend else EarlyRefusal.NotGiven)
+        .with(LinkFacts.Tells, tells)
+        .with(LinkFacts.Honours, honours)
+        .with(LinkFacts.Fragmentation, setTo(spec.fragmentation))
+        .with(LinkFacts.Families, socket.families)
+        .with(LinkFacts.Groups, if (spec.bind is LinkBind.Group) platformGroupReach else LinkGroupReach.NotAGroupLink)
 }

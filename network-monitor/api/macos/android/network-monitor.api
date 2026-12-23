@@ -132,6 +132,14 @@ public final class com/ditchoom/network/CellularStandbyRefusal$NoApplicationCont
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/network/CellularStandbyRefusal$TooManyRequests : com/ditchoom/network/CellularStandbyRefusal {
+	public fun <init> (Ljava/lang/RuntimeException;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCause ()Ljava/lang/RuntimeException;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/network/CellularStandbyState {
 }
 

@@ -46,6 +46,9 @@ class NetnsRouteResolutionTest {
             via = "primaryNetworkId (netlink first)",
         )
 
+        // The /proc files list the main table alone, so where a rule sends traffic to another one they cannot agree.
+        if (env("NETMON_NETLINK_ONLY") != null) return
+
         // Fallback tier in isolation: forced /proc/net/{route,ipv6_route} + scan against THIS namespace's
         // real /proc + /sys — the branch a normal host never reaches because netlink always answers.
         assertResolvesTo(

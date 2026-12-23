@@ -32,7 +32,7 @@ internal abstract class StubDatagramChannel : DatagramChannel(SelectorProvider.p
 
     override fun disconnect(): DatagramChannel = this
 
-    override fun getRemoteAddress(): SocketAddress = throw UnsupportedOperationException()
+    override fun getRemoteAddress(): SocketAddress? = throw UnsupportedOperationException()
 
     override fun getLocalAddress(): SocketAddress = InetSocketAddress("127.0.0.1", 1)
 

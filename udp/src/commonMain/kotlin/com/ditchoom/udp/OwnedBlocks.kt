@@ -15,7 +15,7 @@ private enum class BlockEnding { Returned, Cancelled, Threw }
  * Runs [block] as [value]'s block, for the socket [owned] holds: when it ends the socket ends. After a return, and after a cancel, it
  * ends gracefully (what is queued is sent first, within [Shutdown.Graceful]'s default limit); after a throw as the socket's own
  * `OnThrow` says, and the throw goes on to the caller. The end is not itself cancellable: the caller's cancel leaves the block, and
- * this waits for the end, which never blocks, so it is short.
+ * this waits for the end, and for the system to have the socket back, no longer than that limit.
  */
 internal suspend fun <T, R> OwnedUdp.runBlock(
     value: T,

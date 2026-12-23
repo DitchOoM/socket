@@ -88,6 +88,55 @@ nw_connection_t _Nullable nw_udp_create_requiring(const char * _Nonnull host, co
     return nw_connection_create(endpoint, params);
 }
 
+// The connections that take over a port share one privacy context: Network.framework answers a peer it already has a connection to with the
+// local port of its own choice, whatever the parameters ask, unless the context differs. One for the process, since it keeps each it is given.
+static nw_privacy_context_t _Nonnull nw_udp_takeover_context(void) API_AVAILABLE(macos(11.0), ios(14.0), watchos(7.0), tvos(14.0))
+{
+    static nw_privacy_context_t context;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ context = nw_privacy_context_create("com.ditchoom.udp"); });
+    return context;
+}
+
+// The peer a replacement of [conn] reaches: the address the connection settled on, and not the name it was made by, which asking the name again
+// could answer with another address (the other family, another record) while the peer, that only ever heard one, answers from the first.
+// A connection that never settled (no route yet) has no such address: the name is asked, as the first connection asked it.
+static nw_endpoint_t _Nonnull nw_udp_peer_to_reach(nw_connection_t _Nonnull conn)
+{
+    nw_path_t path = nw_connection_copy_current_path(conn);
+    nw_endpoint_t settled = path == NULL ? NULL : nw_path_copy_effective_remote_endpoint(path);
+    if (settled != NULL && nw_endpoint_get_type(settled) == nw_endpoint_type_address) return settled;
+    return nw_connection_copy_endpoint(conn);
+}
+
+nw_connection_t _Nullable nw_udp_create_in_place_of(nw_connection_t _Nonnull conn, bool keep_port)
+{
+    nw_parameters_t params = nw_connection_copy_parameters(conn);
+    nw_parameters_set_local_endpoint(params, NULL);
+    if (keep_port) {
+        nw_path_t path = nw_connection_copy_current_path(conn);
+        nw_endpoint_t local = path == NULL ? NULL : nw_path_copy_effective_local_endpoint(path);
+        const struct sockaddr *address = local == NULL ? NULL : nw_endpoint_get_address(local);
+        if (address != NULL) {
+            // The port alone: with the address named, the connection could not follow the route to another interface.
+            char port[8];
+            snprintf(port, sizeof(port), "%u", (unsigned)nw_endpoint_get_port(local));
+            nw_parameters_set_local_endpoint(params, nw_endpoint_create_host(address->sa_family == AF_INET6 ? "::" : "0.0.0.0", port));
+            if (@available(macOS 11.0, iOS 14.0, watchOS 7.0, tvOS 14.0, *)) {
+                nw_parameters_set_privacy_context(params, nw_udp_takeover_context());
+            }
+        }
+    }
+    nw_connection_t next = nw_connection_create(nw_udp_peer_to_reach(conn), params);
+    if (next != NULL) nw_connection_set_queue(next, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
+    return next;
+}
+
+void nw_udp_try_again(nw_connection_t _Nonnull conn)
+{
+    nw_connection_restart(conn);
+}
+
 void nw_udp_set_path_handler(nw_connection_t _Nonnull conn, nw_udp_path_handler_t _Nonnull handler)
 {
     nw_connection_set_path_changed_handler(conn, ^(nw_path_t _Nonnull path) {
@@ -177,8 +226,8 @@ void nw_udp_receive(nw_connection_t _Nonnull conn, nw_udp_receive_handler_t _Non
                 handler(nil, domain, code);
                 return;
             }
-            // content == nil on a final empty message (peer/cancel) — surfaced to Kotlin as a closed
-            // channel (nil + code 0). dispatch_data_t is toll-free bridged to NSData; .bytes is
+            // content == nil and no error (nil + code 0): NwUdpConnection decides what it is, and whether the connection is
+            // replaced. dispatch_data_t is toll-free bridged to NSData; .bytes is
             // contiguous after the implicit flatten.
             handler((NSData *)content, 0, 0);
         });
@@ -189,6 +238,11 @@ void nw_udp_send(nw_connection_t _Nonnull conn, const void * _Nonnull bytes, int
 {
     dispatch_data_t data = dispatch_data_create(bytes, (size_t)len,
         dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+    if (data == NULL) {
+        // No memory for the copy. Network.framework takes a send of nothing and answers it as sent.
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{ handler(1, ENOMEM); });
+        return;
+    }
     nw_connection_send(conn, data, NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT, true,
         ^(nw_error_t _Nullable error) {
             int32_t domain = 0, code = 0; NSString *desc = nil;

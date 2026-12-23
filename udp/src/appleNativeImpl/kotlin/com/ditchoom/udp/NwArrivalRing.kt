@@ -3,22 +3,19 @@
 package com.ditchoom.udp
 
 import platform.Foundation.NSData
-import kotlin.concurrent.atomics.AtomicArray
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
-/** What one receive callback of a Network.framework connection handed over. */
-internal sealed interface NwArrival {
+/** What the oldest slot of an [NwArrivalRing] holds. */
+internal enum class NwArrivalKind {
+    /** Nothing has arrived that the loop has not taken. */
+    Waiting,
+
     /** A datagram, in the memory Network.framework gave it: kept alive until the loop copies it out. */
-    class Datagram(
-        val content: NSData,
-    ) : NwArrival
+    Datagram,
 
     /** The connection was cancelled or failed: no datagram follows. */
-    data object Ended : NwArrival
-
-    /** Nothing has arrived that the loop has not taken. */
-    data object Waiting : NwArrival
+    Ended,
 }
 
 /**
@@ -34,7 +31,13 @@ internal class NwArrivalRing(
     private val capacity: Int,
     firstPosition: Int = 0,
 ) {
-    private val slots = AtomicArray(Array<NwArrival>(capacity) { NwArrival.Waiting })
+    /** One stored block per connection: the slots are made once, and an arrival fills one in. Written by the producer before it moves [added]. */
+    private class Slot {
+        var kind = NwArrivalKind.Waiting
+        var content: NSData = NOTHING
+    }
+
+    private val slots = Array(capacity) { Slot() }
     private val span = 2 * capacity
     private val added = AtomicInt(firstPosition.mod(span))
     private val taken = AtomicInt(firstPosition.mod(span))
@@ -44,23 +47,41 @@ internal class NwArrivalRing(
     /** Producer: whether one more fits. */
     fun hasRoom(): Boolean = (added.load() - taken.load()).mod(span) < capacity
 
-    /** Producer, after [hasRoom]. */
-    fun add(arrival: NwArrival) {
+    /** Producer, after [hasRoom]: a datagram. */
+    fun addDatagram(content: NSData) {
         val at = added.load()
-        slots.storeAt(at % capacity, arrival)
+        val slot = slots[at % capacity]
+        slot.content = content
+        slot.kind = NwArrivalKind.Datagram
         added.store(after(at))
     }
 
-    /** Consumer: the oldest arrival, without taking it. */
-    fun peek(): NwArrival {
-        val at = taken.load()
-        return if (at == added.load()) NwArrival.Waiting else slots.loadAt(at % capacity)
+    /** Producer, after [hasRoom]: the end of the connection. */
+    fun addEnded() {
+        val at = added.load()
+        slots[at % capacity].kind = NwArrivalKind.Ended
+        added.store(after(at))
     }
+
+    /** Consumer: what the oldest arrival is, without taking it. */
+    fun peek(): NwArrivalKind {
+        val at = taken.load()
+        return if (at == added.load()) NwArrivalKind.Waiting else slots[at % capacity].kind
+    }
+
+    /** Consumer: the datagram [peek] answered [NwArrivalKind.Datagram] for. */
+    fun content(): NSData = slots[taken.load() % capacity].content
 
     /** Consumer: drops the arrival [peek] answered, so its memory is released. */
     fun pop() {
         val at = taken.load()
-        slots.storeAt(at % capacity, NwArrival.Waiting)
+        val slot = slots[at % capacity]
+        slot.content = NOTHING
+        slot.kind = NwArrivalKind.Waiting
         taken.store(after(at))
+    }
+
+    private companion object {
+        val NOTHING = NSData()
     }
 }

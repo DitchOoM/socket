@@ -11,15 +11,22 @@ package com.ditchoom.network
  * - **macOS**: [RouteNetworkMonitor] (`PF_ROUTE` route socket).
  * - **Windows / other**: [PollingNetworkMonitor] — no reactive routing socket is
  *   wired yet (a `NotifyAddrChange` seam can replace it later).
+ * - **a program that may not call native code** (`--illegal-native-access=deny`): [PollingNetworkMonitor], which
+ *   says so in [NetworkMonitor.capability].
  *
  * Public because the owning platform module (`com.ditchoom:socket`) delegates its
  * JVM platform-monitor actual (behind `NetworkMonitor.open()`) here across the module boundary.
  */
 fun defaultJvmNetworkMonitor(): NetworkMonitor {
     val os = System.getProperty("os.name").orEmpty().lowercase()
-    return when {
-        os.contains("linux") -> NetlinkNetworkMonitor()
-        os.contains("mac") || os.contains("darwin") -> RouteNetworkMonitor()
-        else -> PollingNetworkMonitor()
+    return try {
+        when {
+            os.contains("linux") -> NetlinkNetworkMonitor()
+            os.contains("mac") || os.contains("darwin") -> RouteNetworkMonitor()
+            else -> PollingNetworkMonitor()
+        }
+    } catch (_: LinkageError) {
+        // [Libc] did not initialise (ExceptionInInitializerError the first time, NoClassDefFoundError after it): no routing socket here.
+        PollingNetworkMonitor()
     }
 }

@@ -5,6 +5,6 @@ package com.ditchoom.udp.natives
 
 /** JDK 21+ shadow of [qnetCallsOfThisRuntime]: the FFM binding. */
 @InternalQnetApi
-fun qnetCallsOfThisRuntime(): QnetCalls = ffmCalls
+fun qnetCallsOfThisRuntime(): QnetCalls = ffmCalls.ready()
 
-private val ffmCalls: QnetCalls by lazy { FfmQnetCalls.create() }
+private val ffmCalls = QnetCallsOnce<QnetCalls> { FfmQnetCalls.create() }

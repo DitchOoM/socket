@@ -11,7 +11,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.transport.InternalSocketApi
 
-/** A process started WITHOUT `--add-opens java.base/java.nio` ([NativeAccessTests] starts it): prints what opening a link answers, twice. */
+/** A process with the flags [NativeAccessTests] starts it with: prints what opening a link answers, twice. */
 internal object NativeAccessChild {
     const val ANSWER = "ANSWER "
 

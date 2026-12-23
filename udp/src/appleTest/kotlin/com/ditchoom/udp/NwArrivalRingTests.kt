@@ -13,19 +13,19 @@ class NwArrivalRingTests {
         for (capacity in intArrayOf(1, 2, 3, 5, 7, 8, 64, 100)) {
             for (start in intArrayOf(0, Int.MAX_VALUE - 2, Int.MAX_VALUE, Int.MIN_VALUE, -1)) {
                 val ring = NwArrivalRing(capacity, firstPosition = start)
-                assertSame(NwArrival.Waiting, ring.peek())
+                assertSame(NwArrivalKind.Waiting, ring.peek())
                 repeat(capacity * 4 + 3) { lap ->
                     for (i in 0 until capacity) {
                         assertTrue(ring.hasRoom(), "capacity $capacity start $start lap $lap fill $i")
-                        ring.add(NwArrival.Ended)
+                        ring.addEnded()
                     }
                     assertFalse(ring.hasRoom(), "capacity $capacity start $start lap $lap full")
                     for (i in 0 until capacity) {
-                        assertSame(NwArrival.Ended, ring.peek())
+                        assertSame(NwArrivalKind.Ended, ring.peek())
                         ring.pop()
                         assertTrue(ring.hasRoom())
                     }
-                    assertSame(NwArrival.Waiting, ring.peek())
+                    assertSame(NwArrivalKind.Waiting, ring.peek())
                 }
             }
         }
@@ -34,13 +34,13 @@ class NwArrivalRingTests {
     @Test
     fun keepsArrivalOrderWhileFillingAndDraining() {
         val ring = NwArrivalRing(3, firstPosition = Int.MAX_VALUE - 1)
-        val order = mutableListOf<NwArrival>()
+        val order = mutableListOf<NwArrivalKind>()
         repeat(10) {
-            ring.add(NwArrival.Ended)
+            ring.addEnded()
             order.add(ring.peek())
             ring.pop()
         }
         assertEquals(10, order.size)
-        assertTrue(order.all { it === NwArrival.Ended })
+        assertTrue(order.all { it === NwArrivalKind.Ended })
     }
 }

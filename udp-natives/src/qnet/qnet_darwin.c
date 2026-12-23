@@ -65,12 +65,14 @@ static int qn_msg_x_state;
  * sends such a batch a datagram at a time inside the call (sendit per message), which this proves on the running one. */
 static int qn_msg_x_named_works(int family, int peer_family) {
     int ok = 0;
-    int receiver = socket(peer_family, SOCK_DGRAM, 0), sender = socket(family, SOCK_DGRAM, 0);
+    int receiver = qn_socket(peer_family, SOCK_DGRAM), sender = qn_socket(family, SOCK_DGRAM);
     struct sockaddr_storage at, wild, mine;
     memset(&at, 0, sizeof at);
     memset(&wild, 0, sizeof wild);
     socklen_t at_len, mine_len = sizeof mine;
     if (receiver < 0 || sender < 0) goto done;
+    fcntl(receiver, F_SETFD, FD_CLOEXEC);
+    fcntl(sender, F_SETFD, FD_CLOEXEC);
     uint8_t target[QN_ADDRESS_BYTES] = {0};
     int32_t record_family = peer_family == AF_INET ? 4 : 6;
     uint64_t hi = 0, lo = 1; /* ::1 */
@@ -271,7 +273,7 @@ static int64_t qn_recv_x(int fd, uint8_t *recs, int32_t count, int32_t size) {
     do {
         r = qn_recvmsg_x(fd, msgs, (unsigned)count, MSG_DONTWAIT);
     } while (r < 0 && errno == EINTR);
-    if (r < 0) return errno == EAGAIN || errno == EWOULDBLOCK ? 0 : qn_result(0, qn_code(errno), 0);
+    if (r < 0) return errno == EAGAIN || errno == EWOULDBLOCK ? 0 : qn_result(0, qn_code_of_read(fd, errno), 0);
     for (ssize_t i = 0; i < r; i++) {
         uint8_t *rec = recs + (size_t)i * QN_RECV_RECORD;
         size_t got = msgs[i].msg_datalen;

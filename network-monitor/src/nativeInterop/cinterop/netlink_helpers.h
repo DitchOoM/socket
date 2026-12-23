@@ -16,7 +16,9 @@
 // <sys/socket.h> is included below only to type the bind shim; it is excluded from binding generation
 // by the def's headerFilter, so no sys/socket.h declaration is exported from this package.
 
+#include <fcntl.h>
 #include <sys/socket.h>
+#include <unistd.h>
 #include <linux/netlink.h>
 #include <linux/rtnetlink.h>
 
@@ -30,6 +32,11 @@
 // Returns 0 on success, -1 with errno set on failure (bind(2)'s contract, unchanged).
 static inline int nm_netlink_bind(int fd, const struct sockaddr_nl *addr) {
     return bind(fd, (const struct sockaddr *)addr, sizeof(struct sockaddr_nl));
+}
+
+// pipe2(2) with O_CLOEXEC: the reader's wake pipe is not for a program this process starts. Kotlin/Native's platform.posix has no pipe2.
+static inline int nm_pipe_cloexec(int *ends) {
+    return pipe2(ends, O_CLOEXEC);
 }
 
 #endif // DITCHOOM_NETLINK_HELPERS_H

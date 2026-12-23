@@ -33,12 +33,16 @@ import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.value
 import platform.posix.AF_INET
 import platform.posix.AF_INET6
+import platform.posix.IPPROTO_IPV6
 import platform.posix.IPPROTO_UDP
+import platform.posix.IPV6_V6ONLY
+import platform.posix.SOCK_CLOEXEC
 import platform.posix.SOCK_DGRAM
 import platform.posix.SOL_SOCKET
 import platform.posix.SO_REUSEADDR
 import platform.posix.SO_REUSEPORT
 import platform.posix.close
+import platform.posix.errno
 import platform.posix.setsockopt
 import platform.posix.sockaddr
 import platform.posix.sockaddr_storage
@@ -53,7 +57,7 @@ import platform.posix.socklen_tVar
 internal actual val defaultDatagramBufferFactory: BufferFactory = BufferPool.io
 
 /**
- * The clocks a datagram channel's ring waits are measured on. [UdpSocket] takes no configuration yet, so this is its
+ * The clocks a datagram channel's pause after a failed read is measured on. [UdpSocket] takes no configuration yet, so this is its
  * default: the process's, as [defaultDatagramBufferFactory] is its default buffers.
  */
 private val datagramClocks: Clocks = Clocks.System
@@ -74,7 +78,8 @@ actual object UdpSocket {
         bufferFactory: BufferFactory,
     ): AnyPeerDatagramChannel {
         val local = at.toEndpoint()
-        val fd = openDatagramSocket(local.family)
+        val fd = openDatagramSocket(local)
+        if (at.isIpv6Alone()) setV6Only(fd)
         // NO SO_REUSEADDR here — see [reuseAddrIsMulticastOnly]. Unicast binds must keep the kernel's
         // duplicate-bind check, or two sockets can share a port and the later binder steals the traffic.
         bindTo(fd, local)
@@ -82,8 +87,9 @@ actual object UdpSocket {
         // fails fast HERE — before the channel exists and before IoUringManager counts the socket.
         val boundLocal =
             localAddressOf(fd) ?: run {
+                val error = UdpBindError.SocketUnavailable(errno) // before close(), which may overwrite errno
                 close(fd)
-                error("getsockname failed for bound UDP socket")
+                throw UdpBindException(local.asBindTo(), error)
             }
         return AnyPeerIoUringDatagramChannel(
             fd = fd,
@@ -106,7 +112,7 @@ actual object UdpSocket {
         val peer = resolve(to.host, to.port) as LinuxSocketAddress
         // Every refusal on the way to a connected socket is reported typed, with the errno read at the
         // failing call, so a sealed reason is constructible on Linux.
-        val fd = socket(if (peer.family == IpFamily.V6) AF_INET6 else AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+        val fd = socket(if (peer.family == IpFamily.V6) AF_INET6 else AF_INET, SOCK_DGRAM or SOCK_CLOEXEC, IPPROTO_UDP)
         if (fd < 0) throw UdpConnectException(connectErrnoToError())
         // NO SO_REUSEADDR here — see [reuseAddrIsMulticastOnly].
         // Bind the local endpoint only when one was named (else the kernel auto-binds on connect).
@@ -155,16 +161,23 @@ actual object UdpSocket {
     ): MulticastDatagramChannel {
         val v6 = family == IpFamily.V6
         val local = LinuxEndpoint(if (v6) WILDCARD_V6 else WILDCARD_V4, port.number())
-        val fd = openDatagramSocket(local.family)
+        val fd = openDatagramSocket(local)
+        if (v6) setV6Only(fd)
         // SO_REUSEADDR + SO_REUSEPORT: several multicast listeners can share the group's well-known port.
-        setReuseAddr(fd)
-        setReusePort(fd)
-        bindTo(fd, local)
+        bindShared(
+            port = local.portNumber,
+            share = {
+                setReuseAddr(fd)
+                setReusePort(fd)
+            },
+            bind = { bindTo(fd, local) },
+        )
         // Same addressed fail-fast as bind(): no channel exists until the bound endpoint is known.
         val boundLocal =
             localAddressOf(fd) ?: run {
+                val error = UdpBindError.SocketUnavailable(errno) // before close(), which may overwrite errno
                 close(fd)
-                error("getsockname failed for bound UDP socket")
+                throw UdpBindException(local.asBindTo(), error)
             }
         val base =
             AnyPeerIoUringDatagramChannel(
@@ -190,11 +203,26 @@ actual object UdpSocket {
         port: Port,
     ): SocketAddress = LinuxSocketAddressResolver.resolve(host, port)
 
-    private fun openDatagramSocket(family: IpFamily): Int {
-        val af = if (family == IpFamily.V6) AF_INET6 else AF_INET
-        val fd = socket(af, SOCK_DGRAM, IPPROTO_UDP)
-        check(fd >= 0) { "socket(AF=$af, SOCK_DGRAM) failed" }
+    /** A datagram socket of [local]'s family, or a typed refusal carrying `socket(2)`'s errno (no descriptor left, no such family here). */
+    private fun openDatagramSocket(local: LinuxEndpoint): Int {
+        val fd = socket(if (local.family == IpFamily.V6) AF_INET6 else AF_INET, SOCK_DGRAM or SOCK_CLOEXEC, IPPROTO_UDP)
+        if (fd < 0) throw UdpBindException(local.asBindTo(), bindErrnoToError())
         return fd
+    }
+
+    private fun BindTo.isIpv6Alone(): Boolean =
+        when (val wanted = address) {
+            is BindAddress.AnyAddress -> wanted.stack == Stack.V6Only
+            is BindAddress.Loopback, is BindAddress.At -> false
+        }
+
+    /** Leaves the port's IPv4 half free: a wildcard IPv6 socket takes IPv4 datagrams too unless it is told not to (`net.ipv6.bindv6only`). */
+    private fun setV6Only(fd: Int) {
+        memScoped {
+            val v = alloc<IntVar>()
+            v.value = 1
+            setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, v.ptr, sizeOf<IntVar>().convert())
+        }
     }
 
     /**
@@ -295,6 +323,7 @@ actual object UdpSocket {
 
 /** Linux native: the epoll engine, over the config's factory (which must give native memory: the engine refuses one that does not). */
 @OptIn(InternalDatagramLoopApi::class)
-internal actual fun platformLinkEngine(factory: com.ditchoom.buffer.BufferFactory): DatagramEngine? = PosixDatagramEngine(factory)
+internal actual fun engineOfThisHost(factory: com.ditchoom.buffer.BufferFactory): EngineFound =
+    readyWith(PosixDatagramEngine(factory), factory)
 
 internal actual suspend fun prepareLinkOpen() = Unit

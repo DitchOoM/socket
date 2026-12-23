@@ -32,7 +32,7 @@ class ConnectedReceiveAfterPortUnreachableTests {
     fun aPeerThatRestartedOnTheSamePortIsHeardAfterTheErrorItsAbsenceDrew() =
         runBlocking(Dispatchers.IO) {
             val port = freePort()
-            val client = UdpSocket.connect(Dial("127.0.0.1", port))
+            val client = UdpSocket.connect(Dial("127.0.0.1", port), bufferFactory = datagramMemory())
             try {
                 withTimeout(15_000) {
                     // Nobody listens: the host answers each of these with ICMP port unreachable.
@@ -74,7 +74,7 @@ class ConnectedReceiveAfterPortUnreachableTests {
     @Test
     fun theAbsenceOfThePeerIsToldByASendOnEveryHostWhereverTheHostFirstSaidIt() =
         runBlocking(Dispatchers.IO) {
-            val client = UdpSocket.connect(Dial("127.0.0.1", freePort()))
+            val client = UdpSocket.connect(Dial("127.0.0.1", freePort()), bufferFactory = datagramMemory())
             try {
                 withTimeout(15_000) {
                     var told = false

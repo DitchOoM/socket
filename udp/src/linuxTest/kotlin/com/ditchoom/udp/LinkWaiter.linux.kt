@@ -17,6 +17,7 @@ import kotlinx.cinterop.convert
 import kotlinx.cinterop.nativeHeap
 import kotlinx.cinterop.toLong
 import kotlinx.cinterop.usePinned
+import platform.posix.EINTR
 import platform.posix.F_SETFL
 import platform.posix.O_NONBLOCK
 import platform.posix.O_RDONLY
@@ -24,6 +25,7 @@ import platform.posix.POLLERR
 import platform.posix.POLLHUP
 import platform.posix.POLLIN
 import platform.posix.close
+import platform.posix.errno
 import platform.posix.fcntl
 import platform.posix.open
 import platform.posix.pipe
@@ -69,7 +71,9 @@ private class PollWaiter(
         udp_put_i32(fdsAddress + 4, POLLIN) // events in the low half, revents (zero) in the high half
         udp_put_i32(fdsAddress + 8, wakeRead)
         udp_put_i32(fdsAddress + 12, POLLIN)
-        val ready = poll(fds, 2.convert(), boundMillis)
+        var ready = poll(fds, 2.convert(), boundMillis)
+        // A signal ends the call with nothing ready long before the bound: that is not the bound passing.
+        while (ready < 0 && errno == EINTR) ready = poll(fds, 2.convert(), boundMillis)
         val socketRevents = udp_get_i32(fdsAddress + 4) ushr 16
         val wakeRevents = udp_get_i32(fdsAddress + 12) ushr 16
         if (wakeRevents != 0) read(wakeRead, sink, 8.convert())

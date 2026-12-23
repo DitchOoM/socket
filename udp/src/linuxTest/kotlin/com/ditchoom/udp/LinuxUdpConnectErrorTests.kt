@@ -20,6 +20,9 @@ class LinuxUdpConnectErrorTests {
     fun aConnectOnAHeldLocalPortReportsAddressInUse() = runBlocking { assertConnectOnAHeldLocalPortReportsAddressInUse() }
 
     @Test
+    fun aReceiveOutlivesAnAbsentPeer() = runBlocking { assertAReceiveOutlivesAnAbsentPeer() }
+
+    @Test
     fun theErrnoClassifiesOntoTheSealedReasonWithTheNumberKept() {
         assertEquals(UdpConnectError.AddressInUse(EADDRINUSE), connectErrnoToError(EADDRINUSE))
         assertEquals(UdpConnectError.LocalAddressUnavailable(EADDRNOTAVAIL), connectErrnoToError(EADDRNOTAVAIL))

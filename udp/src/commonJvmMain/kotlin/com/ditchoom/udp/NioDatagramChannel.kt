@@ -8,6 +8,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramCloseReason
@@ -15,14 +16,17 @@ import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.io.datagram.DatagramReceipt
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.loop.ChannelLoopGroup
 import com.ditchoom.io.loop.edge.ReadinessSeat
+import com.ditchoom.io.loop.interruptPutAside
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -31,7 +35,6 @@ import java.net.InetSocketAddress
 import java.net.PortUnreachableException
 import java.net.SocketOption
 import java.nio.channels.ClosedChannelException
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import java.nio.channels.DatagramChannel as NioChannel
 
@@ -80,7 +83,9 @@ internal abstract class NioDatagramChannelCore(
     protected val channel: NioChannel,
     private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     private val bufferFactory: BufferFactory = defaultDatagramBufferFactory,
-) {
+) : TellsWhenGone {
+    override val gone = SocketGone()
+
     /** Open, or closed and why: [DatagramCloseReason.Normal] by [close], [LoopFailed] when the loop died under it. */
     private val life = AtomicReference<Life>(Life.Open)
 
@@ -90,8 +95,9 @@ internal abstract class NioDatagramChannelCore(
     private val socketCalls =
         SocketCalls {
             runCatching { channel.close() }
-            // The channel is closed now, on whichever thread ran this: the loop is told to drop its key (see ReadinessSeat.channelClosed).
-            seat.channelClosed()
+            // The channel is closed now, on whichever thread ran this: the loop is told to drop its key (see ReadinessSeat.channelClosed),
+            // and the JDK gives the descriptor back as it does.
+            seat.channelClosed(gone::tell)
         }
 
     /** Where a receive or a send waits for readiness. */
@@ -141,7 +147,9 @@ internal abstract class NioDatagramChannelCore(
     private fun applyControlPlane(options: DatagramSendOptions) {
         val tosOpt = ipTosOption
         val dscpCode = options.dscp.codeOr(NO_DSCP)
-        if (tosOpt != null && (options.ecn != EcnPreference.OsDefault || dscpCode != NO_DSCP)) {
+        // The option is the socket's from then on: a send that asks for no mark takes the one of the send before it back.
+        val asks = options.ecn != EcnPreference.OsDefault || dscpCode != NO_DSCP
+        if (tosOpt != null && (asks || appliedTos != Int.MIN_VALUE)) {
             val dscpBits = if (dscpCode != NO_DSCP) dscpCode else 0
             val ecnBits = if (options.ecn != EcnPreference.OsDefault) options.ecn.codepoint else 0
             val tos = (dscpBits shl 2) or ecnBits
@@ -151,7 +159,7 @@ internal abstract class NioDatagramChannelCore(
             }
         }
         val dfOpt = dontFragmentOption
-        val dontFragment = options.fragmentation == Fragmentation.DontFragment
+        val dontFragment = options.fragmentation == Fragmentation.Forbidden
         if (dfOpt != null && dontFragment != appliedDontFragment) {
             @Suppress("UNCHECKED_CAST")
             runCatching { channel.setOption(dfOpt as SocketOption<Boolean>, dontFragment) }
@@ -162,9 +170,10 @@ internal abstract class NioDatagramChannelCore(
     /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one, freed at close. */
     private val scratch = ScratchCell(bufferFactory, receiveBufferSize)
     private val lender = DatagramLender()
+    private val failedReads = FailedReads()
 
-    /** A receive swallowed an ICMP port unreachable that no send has told yet. */
-    private val peerGone = AtomicBoolean(false)
+    /** What a receive heard of a peer that cannot be reached, for the next send to tell. */
+    private val absentPeer = AbsentPeer()
 
     /** The last source seen: a sender's next datagram names the same one, so its wrapper is made once. */
     private var lastPeer = InternedJvmSocketAddress(InetSocketAddress(0))
@@ -196,14 +205,28 @@ internal abstract class NioDatagramChannelCore(
                 // InternedJvmSocketAddress).
                 val sender =
                     try {
-                        socketCalls.during { channel.receive(byteBuffer) } as InetSocketAddress?
-                    } catch (_: PortUnreachableException) {
-                        // An earlier send to the connected peer drew an ICMP port unreachable, which Windows reports once, on this
-                        // read (Linux and Darwin report it on a send). It says nothing about what comes next: a peer that
-                        // restarted on the same port is still heard. The news is kept for the next send, which answers it as the
-                        // contract says (PathGone), as it does where the host reports on the send. This read goes on.
-                        peerGone.set(true)
-                        continue
+                        socketCalls.during { interruptPutAside { channel.receive(byteBuffer) } } as InetSocketAddress?
+                    } catch (e: ClosedChannelException) {
+                        throw e
+                    } catch (e: IOException) {
+                        when (val says = readRefusalOf(e).onARead()) {
+                            // An earlier send to the connected peer drew an ICMP answer, which the host reports once, on this read or on
+                            // a send, whichever comes first. It says nothing about what comes next: a peer that restarted on the same
+                            // port is still heard. That the peer cannot be reached is kept for the next send, which answers it as the
+                            // contract says (PathGone), as it does where the host reports on the send. This read goes on.
+                            is ReadSays.Notice -> {
+                                if (says.why is DatagramRefusal.PeerRefusal.Unreachable) absentPeer.heard()
+                                continue
+                            }
+                            is ReadSays.NotNow -> {
+                                if (says.refusal != DatagramRefusal.NotNow.WouldBlock) {
+                                    failedReads.rest(says.refusal)
+                                    continue
+                                }
+                                null
+                            }
+                            is ReadSays.Ends -> throw e
+                        }
                     }
                 if (sender == null) {
                     // The buffer is the endpoint's own, so holding it across the wait costs nothing; retire at close frees it
@@ -213,6 +236,8 @@ internal abstract class NioDatagramChannelCore(
                 }
                 // Port 0 is no address a caller could answer: passed over, as on the other platforms.
                 if (sender.port == 0) continue
+                failedReads.took()
+                absentPeer.landed()
                 val length = byteBuffer.position()
                 // Expose exactly the received datagram as the readable window [0, length).
                 buffer.position(0)
@@ -244,14 +269,14 @@ internal abstract class NioDatagramChannelCore(
     protected fun transmitToPeer(
         payload: ReadBuffer,
         options: DatagramSendOptions,
-    ): DatagramSend = transmit(payload, options) { channel.write(it) }
+    ): DatagramSend = transmit(payload, options) { interruptPutAside { channel.write(it) } }
 
     /** [transmitToPeer] for an any-peer send: the datagram goes to [to]. */
     protected fun transmitTo(
         payload: ReadBuffer,
         options: DatagramSendOptions,
         to: InetSocketAddress,
-    ): DatagramSend = transmit(payload, options) { channel.send(it, to) }
+    ): DatagramSend = transmit(payload, options) { interruptPutAside { channel.send(it, to) } }
 
     private inline fun transmit(
         payload: ReadBuffer,
@@ -260,7 +285,7 @@ internal abstract class NioDatagramChannelCore(
     ): DatagramSend {
         if (closed) return DatagramSend.Dropped.Closed
         // A read took the host's report of the absent peer (Windows): this send is the one that tells it, once.
-        if (peerGone.compareAndSet(true, false)) {
+        if (absentPeer.take() == AbsentPeer.Word.CannotBeReached) {
             return jvmSendErrorOf(PortUnreachableException(), attempted = 0.bytes, limit = maxPayload).dropOrThrow()
         }
         val length = payload.remaining()
@@ -268,14 +293,17 @@ internal abstract class NioDatagramChannelCore(
         // jvmSendErrorOf also recognizes: this keeps the JVM reporting the same drop for the same condition every other backend
         // does, without a syscall to find out.
         if (length.bytes > maxPayload) return DatagramSend.Dropped.TooBig
-        val bytes = (payload.unwrapFully() as BaseJvmBuffer).byteBuffer
+        val storage = payload.unwrapFully()
+        // An application's own buffer may show no memory the JDK can send from: its bytes are read into one that does.
+        val copy = if (storage is BaseJvmBuffer) ReadBuffer.EMPTY_BUFFER else copied(payload)
+        val bytes = ((if (storage is BaseJvmBuffer) storage else copy.unwrapFully()) as BaseJvmBuffer).byteBuffer
         val start = bytes.position()
         val written =
             try {
                 socketCalls.during {
                     permittingNetworkOnAndroidMain {
                         applyControlPlane(options)
-                        write(bytes)
+                        familyRefusalsAsIo { write(bytes) }
                     }
                 }
             } catch (_: ClosedChannelException) {
@@ -284,9 +312,20 @@ internal abstract class NioDatagramChannelCore(
                 return jvmSendErrorOf(e, attempted = length.bytes, limit = maxPayload).dropOrThrow()
             } finally {
                 bytes.position(start)
+                copy.freeIfNeeded()
             }
         // A zero return is a socket with no room right now: nothing was sent and the payload is untouched.
         return if (written > 0) DatagramSend.Sent else DatagramSend.Dropped.Full
+    }
+
+    /** What [payload] has left, in memory of the channel's factory; [payload] stays where it was. */
+    private fun copied(payload: ReadBuffer): ReadBuffer {
+        val start = payload.position()
+        val copy = bufferFactory.allocate(payload.remaining().bytes)
+        copy.write(payload)
+        payload.position(start)
+        copy.resetForRead()
+        return copy
     }
 
     /**
@@ -294,6 +333,7 @@ internal abstract class NioDatagramChannelCore(
      * waited on its loop it is registered with the loop's selector, and the JDK closes a registered channel's
      * descriptor only when that selector next selects (on the loop, the turn this close wakes). A caller that binds the
      * same port again at once can see `BindException`; `RegisteredChannelCloseTests` pins that JDK behaviour.
+     * [gone] tells when it is free.
      */
     fun close() = end(DatagramCloseReason.Normal)
 
@@ -301,6 +341,7 @@ internal abstract class NioDatagramChannelCore(
     private fun end(reason: DatagramCloseReason) {
         if (!life.compareAndSet(Life.Open, Life.Closed(DatagramReceipt.Closed(reason)))) return
         seat.close()
+        failedReads.close()
         socketCalls.close()
         scratch.retire()
     }

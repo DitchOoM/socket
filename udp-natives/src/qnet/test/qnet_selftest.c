@@ -15,6 +15,7 @@
 #endif
 
 #include <errno.h>
+#include <signal.h>
 #include <sys/socket.h>
 #include <sys/uio.h>
 
@@ -38,6 +39,8 @@ static ssize_t shim_sendmsg(int fd, const struct msghdr *h, int flags) {
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <poll.h>
+#include <pthread.h>
+#include <signal.h>
 #ifdef __linux__
 #include <linux/sock_diag.h>
 #endif
@@ -113,6 +116,29 @@ static int32_t rec_int(const uint8_t *r, int off) {
     int32_t v;
     memcpy(&v, r + off, 4);
     return v;
+}
+
+enum { FIRST_PORT = 12000, LAST_PORT = 32000, MOST_PORTS = 64 };
+
+/* A port no system hands out by itself (Linux starts at 32768, macOS and Windows at 49152), another one each time and in each process. An
+ * ephemeral port is free only for the bind that got it: other processes are given ports by the thousand while tests run, and macOS picks a
+ * wildcard's without looking at sockets bound to one address of it. */
+static int32_t a_port_no_system_hands_out(void) {
+    static uint32_t drawn;
+    if (drawn == 0) drawn = (uint32_t)getpid() * 2654435761u ^ (uint32_t)now_ms();
+    drawn = drawn * 1664525u + 1013904223u;
+    return FIRST_PORT + (int32_t)((drawn >> 8) % (LAST_PORT - FIRST_PORT + 1));
+}
+
+/* Opens the wildcard `spec` asks for on a port no system hands out; one that another process holds, in either family, is passed over. */
+static int open_wildcard_spec(uint8_t *spec) {
+    int fd = -QN_EADDRINUSE;
+    for (int tries = 0; tries < MOST_PORTS && fd == -QN_EADDRINUSE; tries++) {
+        int32_t port = a_port_no_system_hands_out();
+        memcpy(spec + QN_SPEC_BIND + 4, &port, 4);
+        fd = qn_udp_open_socket((int64_t)(uintptr_t)spec);
+    }
+    return fd;
 }
 
 static int open_socket(uint8_t *spec, int family, const uint8_t *peer_local) {
@@ -222,6 +248,28 @@ static void batch_round_trip(int family, int mode, int segments) {
     qn_close(server);
 }
 
+
+#ifdef __linux__
+/* A kernel that says EINVAL to a group and takes each datagram of it alone, as 4.18 to 6.13 do when the datagrams are over the device's MTU.
+ * Every kernel can be made to: a socket that sends no checksums may not send groups. Each datagram goes, and groups are not given up for it. */
+static void refused_group_goes_one_by_one(void) {
+    int server = open_socket(spec_b, 4, NULL);
+    int client = open_socket(spec_a, 4, spec_b + QN_SPEC_LOCAL);
+    int on = 1;
+    CHECK(setsockopt(client, SOL_SOCKET, SO_NO_CHECK, &on, sizeof on) == 0, "SO_NO_CHECK: errno %d", errno);
+    for (int32_t i = 0; i < 9; i++) fill(i, 1200);
+    int64_t r = qn_udp_send(client, 4, QN_IO_SEGMENT, (int64_t)(uintptr_t)send_base, STRIDE,
+                            (int64_t)(uintptr_t)send_records, 9, QN_GSO_MAX_SEGMENTS);
+    CHECK((r & 0xffffffff) == 9 && ((r >> 32) & 0xffff) == 0, "a group refused with EINVAL: took %lld of 9, code %lld",
+          (long long)(r & 0xffffffff), (long long)((r >> 32) & 0xffff));
+    CHECK((r & QN_RESULT_SEGMENT_REFUSED) == 0, "groups were given up for one refusal");
+    int32_t lengths[64];
+    int32_t got = receive_all(0, server, QN_IO_MULTI, 9, lengths);
+    CHECK(got == 9, "received %d of 9", got);
+    qn_close(client);
+    qn_close(server);
+}
+#endif
 
 /* A coalesced receive of `total` bytes (value i in segment i) with `gso` as the segment size: how many datagrams, and
  * the exact length and bytes of each, copied into the slots without touching anything but the slots. */
@@ -760,8 +808,141 @@ static void poller_full_and_unread(void) {
     close(ends[1]);
 }
 
+static void on_signal(int number) { (void)number; }
+
+typedef struct {
+    pthread_t waiter;
+    int write_to; /* what the waiter watches: written after the last signal */
+} signaller;
+
+/* Signals the waiting thread three times, then gives it something to read. */
+static void *signals_then_news(void *arg) {
+    signaller *s = arg;
+    for (int i = 0; i < 3; i++) {
+        usleep(5000);
+        pthread_kill(s->waiter, SIGUSR2);
+    }
+    usleep(5000);
+    if (write(s->write_to, "x", 1) != 1) { }
+    return NULL;
+}
+
+/* A signal (a profiler samples a JVM's threads with one) is no news and no deadline: a wait goes on, for what was left of its time.
+ * Without that, zero told a caller that its time had passed after a few milliseconds of thirty seconds. */
+static void poller_wait_outlasts_signals(void) {
+    struct sigaction ours = {0}, before;
+    ours.sa_handler = on_signal;
+    sigaction(SIGUSR2, &ours, &before);
+    int modes[2] = {QN_WAIT_TIMED, QN_WAIT_FOREVER};
+    for (int i = 0; i < 2; i++) {
+        int ends[2];
+        CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, ends) == 0, "socketpair: %d", errno);
+        int64_t p = qn_poller_open(8);
+        CHECK(qn_poller_add(p, ends[0], 3) == 0, "add");
+        signaller s = {pthread_self(), ends[1]};
+        pthread_t t;
+        pthread_create(&t, NULL, signals_then_news, &s);
+        int32_t r = qn_poller_wait(p, modes[i], 30000000000LL);
+        pthread_join(t, NULL);
+        CHECK(r >> 1 == 1 && qn_poller_ready_at(p, 0) == ((3 << 2) | QN_READABLE), "a signal ended a wait of mode %d with %d", modes[i], r);
+        qn_poller_close(p);
+        close(ends[0]);
+        close(ends[1]);
+    }
+    /* The time is not started again by a signal, and does not end early. */
+    int64_t p = qn_poller_open(8);
+    int nowhere[2];
+    CHECK(pipe(nowhere) == 0, "pipe: %d", errno);
+    signaller s = {pthread_self(), nowhere[1]};
+    pthread_t t;
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    pthread_create(&t, NULL, signals_then_news, &s);
+    CHECK(qn_poller_wait(p, QN_WAIT_TIMED, 60000000LL) == 0, "an idle poller reported something");
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    pthread_join(t, NULL);
+    int64_t waited = (t1.tv_sec - t0.tv_sec) * 1000000000LL + (t1.tv_nsec - t0.tv_nsec);
+    CHECK(waited >= 60000000LL, "a signalled wait of 60 ms ended after %lld ns", (long long)waited);
+    qn_poller_close(p);
+    close(nowhere[0]);
+    close(nowhere[1]);
+    sigaction(SIGUSR2, &before, NULL);
+}
+
+static int64_t wake_in_handler;
+static void wake_on_signal(int number) {
+    (void)number;
+    qn_poller_wake(wake_in_handler);
+}
+
+static void *one_signal(void *arg) {
+    usleep(5000);
+    pthread_kill(*(pthread_t *)arg, SIGUSR2);
+    return NULL;
+}
+
+/* The wake is written by the handler of the signal that interrupts the wait, so it lies between the two kernel calls, and still ends the wait. */
+static void poller_wake_during_an_interruption(void) {
+    struct sigaction ours = {0}, before;
+    ours.sa_handler = wake_on_signal;
+    wake_in_handler = qn_poller_open(8);
+    sigaction(SIGUSR2, &ours, &before);
+    int modes[2] = {QN_WAIT_TIMED, QN_WAIT_FOREVER};
+    for (int i = 0; i < 2; i++) {
+        pthread_t self = pthread_self(), t;
+        pthread_create(&t, NULL, one_signal, &self);
+        int32_t r = qn_poller_wait(wake_in_handler, modes[i], 30000000000LL);
+        CHECK(r == QN_WOKEN, "a wake during an interrupted wait of mode %d gave %d", modes[i], r);
+        pthread_join(t, NULL);
+    }
+    sigaction(SIGUSR2, &before, NULL);
+    qn_poller_close(wake_in_handler);
+}
+
+typedef struct {
+    pthread_t waiter;
+    int over;    /* the wait has ended: set by the waiter */
+    int outlived; /* the storm blew itself out first: set by the storm */
+} storm;
+
+/* A signal every 0.2 ms until the wait is over, or 5 s: a wait that starts its time again at each signal ends only with the storm. */
+static void *signal_storm(void *arg) {
+    storm *s = arg;
+    for (int i = 0; i < 25000; i++) {
+        if (__atomic_load_n(&s->over, __ATOMIC_ACQUIRE)) return NULL;
+        pthread_kill(s->waiter, SIGUSR2);
+        usleep(200);
+    }
+    __atomic_store_n(&s->outlived, 1, __ATOMIC_RELEASE);
+    return NULL;
+}
+
+/* The end of a timed wait is one moment, fixed when it begins: no number of signals moves it, neither way. */
+static void poller_wait_in_a_signal_storm(void) {
+    struct sigaction ours = {0}, before;
+    ours.sa_handler = on_signal;
+    sigaction(SIGUSR2, &ours, &before);
+    int64_t p = qn_poller_open(8);
+    storm s = {pthread_self(), 0, 0};
+    pthread_t t;
+    pthread_create(&t, NULL, signal_storm, &s);
+    int64_t began = qn_poll_clock();
+    int32_t r = qn_poller_wait(p, QN_WAIT_TIMED, 60000000LL);
+    int64_t waited = qn_poll_clock() - began;
+    int outlived = __atomic_load_n(&s.outlived, __ATOMIC_ACQUIRE);
+    __atomic_store_n(&s.over, 1, __ATOMIC_RELEASE);
+    pthread_join(t, NULL);
+    CHECK(r == 0 && waited >= 60000000LL, "a wait of 60 ms in a storm gave %d after %lld ns", r, (long long)waited);
+    CHECK(!outlived, "the signals stretched a wait of 60 ms to %lld ns", (long long)waited);
+    qn_poller_close(p);
+    sigaction(SIGUSR2, &before, NULL);
+}
+
 static void poller(void) {
     poller_full_and_unread();
+    poller_wait_outlasts_signals();
+    poller_wake_during_an_interruption();
+    poller_wait_in_a_signal_storm();
     int64_t p = qn_poller_open(8);
     CHECK(p > 0, "poller open %lld", (long long)p);
     CHECK(qn_poller_wait(p, QN_WAIT_NOW, 0) == 0, "an idle poller reported something");
@@ -920,7 +1101,7 @@ static uint32_t other_local_v4(void) {
 static int open_wildcard(void) {
     memset(spec_b, 0, QN_SPEC_BYTES);
     put_record(spec_b + QN_SPEC_BIND, 6, 0, 0, 0);
-    return qn_udp_open_socket((int64_t)(uintptr_t)spec_b);
+    return open_wildcard_spec(spec_b);
 }
 
 /* Opens a sibling bound to the loopback address of `family` on `port` (QN_SHARE_ADDRESS), connected to `peer` when
@@ -933,13 +1114,10 @@ static int open_sibling(int family, int32_t port, const uint8_t *peer) {
     return qn_udp_open_socket((int64_t)(uintptr_t)spec_a);
 }
 
-/* Opens a wildcard server whose port is also free on the loopback address of `family`, where its siblings bind. The kernel
- * picks a wildcard's ephemeral port knowing nothing of another process's socket bound to one address of that port, so a
- * busy host sometimes hands out a port a sibling cannot take (EADDRINUSE). That is the host's, not the library's: the
- * port is probed with the sibling's own bind (QN_SHARE_ADDRESS), and a port a foreign socket holds is given up for the
- * next one the kernel offers. Anything else a probe meets is a failure. */
+/* Opens a wildcard server whose port is also free on the loopback address of `family`, where its siblings bind: the port is probed with
+ * the sibling's own bind (QN_SHARE_ADDRESS), and one a foreign socket holds (EADDRINUSE) is given up for another. Anything else a probe
+ * meets is a failure. */
 static int open_wildcard_with_free_address(int family, int32_t *port) {
-    enum { MOST_PORTS = 64 };
     for (int tries = 0; tries < MOST_PORTS; tries++) {
         int server = open_wildcard();
         CHECK(server >= 0, "siblings family %d: wildcard open %d", family, server);
@@ -1097,7 +1275,7 @@ static void reply_source(int mode) {
     }
     memset(spec_b, 0, QN_SPEC_BYTES);
     put_record(spec_b + QN_SPEC_BIND, 6, 0, 0, 0);
-    int server = qn_udp_open_socket((int64_t)(uintptr_t)spec_b);
+    int server = open_wildcard_spec(spec_b);
     CHECK(server >= 0, "reply_source: wildcard open %d", server);
     uint8_t target[QN_ADDRESS_BYTES];
     put_record(target, 4, rec_int(spec_b + QN_SPEC_LOCAL, 4), 0, dialed);
@@ -1141,6 +1319,15 @@ static void errno_codes(void) {
         {EPERM, QN_EPERM, "EPERM"},
         {EADDRNOTAVAIL, QN_EADDRNOTAVAIL, "EADDRNOTAVAIL"},
         {EPIPE, QN_EPIPE, "EPIPE"},
+        {ENOTCONN, QN_EABORTED, "ENOTCONN (a read on a socket the system took back)"},
+        {ECONNABORTED, QN_EABORTED, "ECONNABORTED"},
+        {ESHUTDOWN, QN_EABORTED, "ESHUTDOWN"},
+        {EHOSTDOWN, QN_EHOSTUNREACH, "EHOSTDOWN"},
+#ifdef ENONET
+        {ENONET, QN_EHOSTUNREACH, "ENONET"},
+#endif
+        {ENOPROTOOPT, QN_ENOPROTOOPT, "ENOPROTOOPT"},
+        {EPROTO, QN_EPROTO, "EPROTO"},
         {EMFILE, QN_EMFILE, "EMFILE"},
         {ENFILE, QN_ENFILE, "ENFILE"},
         {EDOM, QN_OS + EDOM, "EDOM (unmapped, so its own number)"},
@@ -1149,6 +1336,49 @@ static void errno_codes(void) {
     for (size_t i = 0; i < sizeof table / sizeof table[0]; i++)
         CHECK(qn_code(table[i].err) == table[i].code, "%s maps to %d, want %d", table[i].name, qn_code(table[i].err),
               table[i].code);
+}
+
+/* A read that failed with an error no code names asks the socket: a hang-up is its end, a live one stays what the error said. A path's
+ * error (an ICMP answer, which sets neither) never ends it. */
+static void failed_read_asks_the_socket(void) {
+    int server = qn_socket(AF_INET, SOCK_DGRAM);
+    struct sockaddr_in at;
+    memset(&at, 0, sizeof at);
+    at.sin_family = AF_INET;
+    at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    CHECK(server >= 0 && bind(server, (struct sockaddr *)&at, sizeof at) == 0, "a loopback socket binds");
+    socklen_t at_len = sizeof at;
+    CHECK(getsockname(server, (struct sockaddr *)&at, &at_len) == 0, "its address is known");
+    int client = qn_socket(AF_INET, SOCK_DGRAM);
+    CHECK(client >= 0 && connect(client, (struct sockaddr *)&at, sizeof at) == 0, "a client connects");
+    CHECK(qn_code_of_read(client, EDOM) == QN_OS + EDOM, "a live socket keeps the error's own number");
+    CHECK(qn_code_of_read(client, ECONNREFUSED) == QN_ECONNREFUSED, "a named error is not asked about");
+    CHECK(shutdown(client, SHUT_RDWR) == 0, "the client is shut down");
+    CHECK(qn_code_of_read(client, EDOM) == QN_EABORTED, "an unnamed error on a socket that hung up is its end, got %d", qn_code_of_read(client, EDOM));
+    close(client);
+    CHECK(qn_code_of_read(client, EDOM) == QN_EBADF, "an unnamed error on a descriptor that is none is its end");
+    close(server);
+}
+
+/* The socket qnet makes does not raise SIGPIPE on a send that cannot go (Darwin: the socket asks for EPIPE; elsewhere the send says so). */
+static void send_to_a_gone_socket_is_an_error_not_a_signal(void) {
+    int fd = qn_socket(AF_INET, SOCK_DGRAM);
+    struct sockaddr_in at;
+    memset(&at, 0, sizeof at);
+    at.sin_family = AF_INET;
+    at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    at.sin_port = htons(9);
+    CHECK(fd >= 0 && connect(fd, (struct sockaddr *)&at, sizeof at) == 0, "a datagram socket connects");
+    CHECK(shutdown(fd, SHUT_RDWR) == 0, "it is shut down");
+    struct sigaction ignore, before;
+    memset(&ignore, 0, sizeof ignore);
+    ignore.sa_handler = SIG_DFL; /* the default would end this process, which is what the flag is for */
+    sigaction(SIGPIPE, &ignore, &before);
+    char one = 1;
+    ssize_t sent = send(fd, &one, 1, QN_NOSIGNAL);
+    CHECK(sent < 0 && errno == EPIPE, "a send on a shut socket says EPIPE (got %zd, errno %d)", sent, errno);
+    sigaction(SIGPIPE, &before, NULL);
+    close(fd);
 }
 
 #if QN_KQUEUE && !QN_PUBLIC_SDK_ONLY
@@ -1197,7 +1427,7 @@ static ssize_t counted_sendmsg_x(int fd, const struct qn_msghdr_x *msgs, unsigne
 static void named_batches(void) {
     memset(spec_b, 0, QN_SPEC_BYTES);
     put_record(spec_b + QN_SPEC_BIND, 6, 0, 0, 0);
-    int server = qn_udp_open_socket((int64_t)(uintptr_t)spec_b);
+    int server = open_wildcard_spec(spec_b);
     CHECK(server >= 0, "named_batches: wildcard open %d", server);
     uint8_t at_server[QN_ADDRESS_BYTES];
     put_record(at_server, 4, rec_int(spec_b + QN_SPEC_LOCAL, 4), 0, 0x7f000001);
@@ -1359,12 +1589,14 @@ static int32_t send_asked(int fd, int family, int mode) {
     return (int32_t)((r >> 32) & 0xffff);
 }
 
+/* A wildcard on `port`; 0: on one nobody else holds. A shared one takes the kernel's, as two runs that shared a port would hear each other. */
 static int open_wild(uint8_t *spec, int family, int32_t port, int32_t share, int32_t stack, int32_t tell) {
     memset(spec, 0, QN_SPEC_BYTES);
     put_record(spec + QN_SPEC_BIND, family, port, 0, 0);
     qn_spec_put((int64_t)(uintptr_t)spec, QN_SPEC_SHARE, share);
     qn_spec_put((int64_t)(uintptr_t)spec, QN_SPEC_STACK, stack);
     qn_spec_put((int64_t)(uintptr_t)spec, QN_SPEC_TELL, tell);
+    if (port == 0 && share == QN_SHARE_NONE) return open_wildcard_spec(spec);
     return qn_udp_open_socket((int64_t)(uintptr_t)spec);
 }
 
@@ -1691,10 +1923,21 @@ static void link_local(void) {
     if (crossed > 0) printf("link-local: %d addresses, %d delivered, %d against another interface's scope\n", tried, delivered, crossed);
 }
 
-/* An IPv6 socket of its own family leaves the IPv4 half of its port free. */
+/* An IPv6 socket of its own family leaves the IPv4 half of its port free. The first port tried is one whose IPv4 half a foreign socket
+ * holds, as a busy host's ports may be: it is passed over. A socket that took both halves would hold the IPv4 one of every port. */
 static void one_stack(void) {
-    int only = open_wild(spec_b, 6, 0, QN_SHARE_NONE, QN_STACK_ONLY, 0);
-    int four = open_wild(spec_a, 4, rec_int(spec_b + QN_SPEC_LOCAL, 4), QN_SHARE_NONE, QN_STACK_DUAL, 0);
+    int foreign = open_wild(spec_a, 4, 0, QN_SHARE_NONE, QN_STACK_ONLY, 0);
+    int32_t port = rec_int(spec_a + QN_SPEC_LOCAL, 4);
+    CHECK(foreign >= 0, "one stack: the foreign socket was refused %d", foreign);
+    int only = -1, four = -QN_EADDRINUSE;
+    for (int tries = 0; tries < MOST_PORTS && four == -QN_EADDRINUSE; tries++) {
+        if (only >= 0) qn_close(only);
+        only = open_wild(spec_b, 6, port, QN_SHARE_NONE, QN_STACK_ONLY, 0);
+        if (only >= 0) four = open_wild(spec_a, 4, port, QN_SHARE_NONE, QN_STACK_DUAL, 0);
+        else if (only != -QN_EADDRINUSE) break;
+        port = a_port_no_system_hands_out();
+    }
+    qn_close(foreign);
     CHECK(only >= 0 && four >= 0, "an IPv6-only wildcard and an IPv4 one on its port: %d %d", only, four);
     int value = 0;
     socklen_t len = sizeof value;
@@ -1725,6 +1968,8 @@ static void interface_mtus(void) {
 
 int main(void) {
     errno_codes();
+    failed_read_asks_the_socket();
+    send_to_a_gone_socket_is_an_error_not_a_signal();
     interface_mtus();
     spec_layout();
     spec_network();
@@ -1780,6 +2025,9 @@ int main(void) {
         }
         if (caps & QN_CAP_MULTI) batch_round_trip(family, QN_IO_MULTI, 1);
         if (caps & QN_CAP_GSO) batch_round_trip(family, QN_IO_SEGMENT, QN_GSO_MAX_SEGMENTS);
+#ifdef __linux__
+        if (family == 4 && (caps & QN_CAP_GSO)) refused_group_goes_one_by_one();
+#endif
         if ((caps & QN_CAP_GSO) && (caps & QN_CAP_GRO)) {
             gro_round_trip(family);
             gro_mixed(family);

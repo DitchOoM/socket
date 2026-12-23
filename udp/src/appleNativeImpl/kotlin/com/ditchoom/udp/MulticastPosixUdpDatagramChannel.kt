@@ -57,7 +57,8 @@ internal class MulticastPosixUdpDatagramChannel(
     private val beforeAdmission: suspend () -> Unit = {},
     private val beforeSyscall: suspend () -> Unit = {},
 ) : MulticastDatagramChannel,
-    AnyPeerDatagramChannel by base {
+    AnyPeerDatagramChannel by base,
+    TellsWhenGone by base {
     override val capabilities: DatagramCapabilities = base.capabilities.withMulticast()
 
     /** The `ipv6` flag the `socket_mc_*` shims take: 1 selects the `IPPROTO_IPV6` option, 0 the `IPPROTO_IP` one. */
@@ -174,13 +175,20 @@ internal class MulticastPosixUdpDatagramChannel(
             is MulticastInterface.ByName -> {
                 val idx = socket_if_index(iface.name)
                 if (idx == 0u) throw MulticastException.NoSuchInterface(iface)
-                ResolvedInterface(ipv4Be = socket_if_ipv4_be(idx), ifindex = idx)
+                named(iface, idx)
             }
-            is MulticastInterface.ByIndex -> {
-                val idx = iface.index.toUInt()
-                ResolvedInterface(ipv4Be = socket_if_ipv4_be(idx), ifindex = idx)
-            }
+            is MulticastInterface.ByIndex -> named(iface, iface.index.toUInt())
         }
+
+    /** An IPv4 group is joined on an address, and the address 0 is the kernel's word for its default interface, not for the one named here. */
+    private fun named(
+        iface: MulticastInterface,
+        index: UInt,
+    ): ResolvedInterface {
+        val ipv4Be = socket_if_ipv4_be(index)
+        if (v6 == 0 && ipv4Be == 0u) throw MulticastException.NoSuchInterface(iface)
+        return ResolvedInterface(ipv4Be, index)
+    }
 
     private fun errnoMessage(): String = "errno=$errno ${strerror(errno)?.toKString() ?: ""}"
 }

@@ -8,6 +8,7 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Stack
 import com.ditchoom.address.Zone
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
@@ -21,11 +22,23 @@ import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.Shutdown
+import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.UIntVar
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.sizeOf
+import kotlinx.cinterop.value
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import platform.posix.EINVAL
 import platform.posix.ENODEV
+import platform.posix.IPPROTO_IPV6
+import platform.posix.IPV6_V6ONLY
+import platform.posix.getsockopt
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -40,7 +53,7 @@ import kotlin.test.assertTrue
  * out of the shared `nativeTest` suite because Apple advertises a different (managed) ceiling —
  * capabilities are platform-specific by design (consumers query, never assume).
  */
-@OptIn(ExperimentalDatagramApi::class)
+@OptIn(ExperimentalDatagramApi::class, kotlinx.cinterop.ExperimentalForeignApi::class)
 class LinuxUdpControlPlaneTests {
     private val opened = mutableListOf<Datagrams>()
 
@@ -69,6 +82,89 @@ class LinuxUdpControlPlaneTests {
     private suspend fun Datagrams.recvDatagram() = assertIs<CopiedReceive.Received>(withTimeout(5_000) { receiveCopied() }).datagram
 
     private fun udpTest(body: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(20_000) { body() } }
+
+    /** The options are the socket's: a send that asks for nothing takes back what the one before it asked. */
+    @Test
+    fun aHopLimitAndAMarkAreOneSendsAlone() =
+        udpTest {
+            for (host in listOf("127.0.0.1", "::1")) {
+                val to = bind(host)
+                val from = bind(host)
+                val nine = assertIs<HopLimitPreference.Hops.Made.Ok>(HopLimitPreference.Hops.of(9)).hops
+                val asked = DatagramSendOptions.Default.withHopLimit(nine).withEcn(EcnPreference.Ect0)
+                from.send(to.localAddress, payload("a"))
+                val before = to.recvDatagram()
+                from.send(to.localAddress, payload("b"), asked)
+                val between = to.recvDatagram()
+                from.send(to.localAddress, payload("c"))
+                val after = to.recvDatagram()
+                assertEquals(HopLimit.of(9), between.hopLimit)
+                assertEquals(Ecn.Ect0, between.ecn)
+                assertEquals(before.hopLimit, after.hopLimit, host)
+                assertEquals(before.ecn, after.ecn, host)
+            }
+        }
+
+    /**
+     * An IPv6 socket sends to an IPv4 peer (a mapped address) with IPv4's options: the IPv6 ones (`IPV6_TCLASS`, `IPV6_UNICAST_HOPS`)
+     * do not reach an IPv4 datagram, so a hop limit and a mark set only there are lost on the way. The peer is an IPv4 socket, which
+     * says what arrived, and each option is one send's, as on a socket of one family.
+     */
+    @Test
+    fun anIpv6SocketSendsItsOptionsToAnIpv4Peer() =
+        udpTest {
+            val to = bind()
+            val from = bind(host = "::")
+            val mapped = SocketAddress(IpAddress("::ffff:127.0.0.1"), to.localAddress.port)
+            val nine = assertIs<HopLimitPreference.Hops.Made.Ok>(HopLimitPreference.Hops.of(9)).hops
+            from.send(mapped, payload("a"))
+            val before = to.recvDatagram()
+            from.send(mapped, payload("b"), DatagramSendOptions.Default.withHopLimit(nine).withEcn(EcnPreference.Ect0))
+            val between = to.recvDatagram()
+            from.send(mapped, payload("c"))
+            val after = to.recvDatagram()
+            assertEquals(HopLimit.of(9), between.hopLimit, "the hop limit reached an IPv4 datagram")
+            assertEquals(Ecn.Ect0, between.ecn, "the mark reached an IPv4 datagram")
+            assertEquals(before.hopLimit, after.hopLimit)
+            assertEquals(before.ecn, after.ecn)
+        }
+
+    /** An IPv6-only socket on a port of the system's choice and an IPv4 socket on the same port, whose IPv4 half another process may hold: then another port. */
+    private suspend fun bothHalvesOfOnePort(): Pair<AnyPeerDatagramChannel, AnyPeerDatagramChannel> {
+        repeat(MAX_WILDCARD_DRAWS) {
+            val six = UdpSocket.bind(BindTo.anyAddress(LocalPort.Ephemeral, Stack.V6Only)).also { opened.add(it) }
+            try {
+                return six to UdpSocket.bind(BindTo.anyAddress(six.localAddress.port, Stack.V4Only)).also { opened.add(it) }
+            } catch (refused: UdpBindException) {
+                if (refused.error !is UdpBindError.AddressInUse) throw refused
+                six.close(Shutdown.Graceful())
+            }
+        }
+        error("the IPv4 half of each of $MAX_WILDCARD_DRAWS ports was taken")
+    }
+
+    /** `IPV6_V6ONLY` as the kernel holds it for [channel]. */
+    private suspend fun ipv6AloneOf(channel: AnyPeerDatagramChannel): Int {
+        val used =
+            assertIs<AnyPeerIoUringDatagramChannel>(channel).withDescriptor { fd ->
+                memScoped {
+                    val value = alloc<IntVar>()
+                    val length = alloc<UIntVar>().apply { this.value = sizeOf<IntVar>().convert() }
+                    assertEquals(0, getsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, value.ptr, length.ptr))
+                    value.value
+                }
+            }
+        return assertIs<IoUringDatagramChannelCore.DescriptorUse.Ran<Int>>(used).value
+    }
+
+    @Test
+    fun aSocketOfIpv6AloneLeavesThePortsIpv4HalfFree() =
+        udpTest {
+            val (six, four) = bothHalvesOfOnePort()
+            assertEquals(1, ipv6AloneOf(six))
+            bind().send(SocketAddress(IpAddress("127.0.0.1"), six.localAddress.port), payload("four"))
+            assertEquals("four", four.recvDatagram().payload.readText(4))
+        }
 
     @Test
     fun capabilitiesMatchTheRichLinuxCeiling() =

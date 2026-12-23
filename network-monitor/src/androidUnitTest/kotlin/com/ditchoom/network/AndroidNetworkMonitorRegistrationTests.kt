@@ -2,6 +2,7 @@ package com.ditchoom.network
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -12,6 +13,8 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowConnectivityManager
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
 
 /**
  * Pins *which* `ConnectivityManager` registration the monitor uses, because that choice — not the
@@ -47,9 +50,10 @@ class AndroidNetworkMonitorRegistrationTests {
                     "teardown from stranding it at UNAVAILABLE over a live Wi-Fi link",
             )
             assertEquals(
-                0,
-                RecordingConnectivityManager.requestRegistrations,
-                "registering an INTERNET NetworkRequest on O+ reintroduces the VPN-teardown bug",
+                listOf(true),
+                RecordingConnectivityManager.requests.map { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) },
+                "one more callback hears the end of the networks beside it; it has no say in the state " +
+                    "(AndroidEveryNetworkTests), or the VPN-teardown bug would be back",
             )
         } finally {
             monitor.close()
@@ -67,7 +71,23 @@ class AndroidNetworkMonitorRegistrationTests {
         monitor.close()
         monitor.close()
 
-        assertEquals(1, RecordingConnectivityManager.unregistrations, "a second close must be a no-op")
+        assertEquals(2, RecordingConnectivityManager.unregistrations, "each callback once, and a second close is a no-op")
+    }
+
+    @Test
+    fun aRegistrationThatFailsLeavesNoCallbackBehind() {
+        RecordingConnectivityManager.reset()
+        val permission = SecurityException("no")
+        RecordingConnectivityManager.refuses = permission
+        assertSame(permission, assertFailsWith<NetworkMonitorPermissionException> { NetworkMonitor.android(context) }.cause)
+        assertEquals(1, RecordingConnectivityManager.unregistrations, "the default network's callback was registered already")
+
+        RecordingConnectivityManager.reset()
+        val other = IllegalStateException("no")
+        RecordingConnectivityManager.refuses = other
+        assertSame(other, assertFailsWith<IllegalStateException> { NetworkMonitor.android(context) })
+        assertEquals(1, RecordingConnectivityManager.unregistrations)
+        RecordingConnectivityManager.reset()
     }
 }
 
@@ -79,14 +99,17 @@ class RecordingConnectivityManager : ShadowConnectivityManager() {
         request: NetworkRequest?,
         networkCallback: ConnectivityManager.NetworkCallback?,
     ) {
+        refuses?.let { throw it }
         requestRegistrations++
-        lastRequest = request
+        requests += checkNotNull(request)
+        requestCallbacks += checkNotNull(networkCallback)
         super.registerNetworkCallback(request, networkCallback)
     }
 
     @Implementation
     override fun registerDefaultNetworkCallback(networkCallback: ConnectivityManager.NetworkCallback?) {
         defaultCallbackRegistrations++
+        defaultCallbacks += checkNotNull(networkCallback)
         super.registerDefaultNetworkCallback(networkCallback)
     }
 
@@ -103,13 +126,25 @@ class RecordingConnectivityManager : ShadowConnectivityManager() {
         var unregistrations = 0
         var requestRegistrations = 0
         var defaultCallbackRegistrations = 0
-        var lastRequest: NetworkRequest? = null
+        val requests = ArrayList<NetworkRequest>()
+
+        /** Those that hear of the default network. */
+        val defaultCallbacks = ArrayList<ConnectivityManager.NetworkCallback>()
+
+        /** Those that hear of every network their request fits. */
+        val requestCallbacks = ArrayList<ConnectivityManager.NetworkCallback>()
+
+        /** What a registration for a request throws. */
+        var refuses: RuntimeException? = null
 
         fun reset() {
             requestRegistrations = 0
             unregistrations = 0
             defaultCallbackRegistrations = 0
-            lastRequest = null
+            requests.clear()
+            defaultCallbacks.clear()
+            requestCallbacks.clear()
+            refuses = null
         }
     }
 }

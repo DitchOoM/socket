@@ -12,6 +12,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLayer
 import com.ditchoom.io.datagram.LinkDialRefused
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -39,7 +40,7 @@ import kotlin.test.assertIs
 
 /** [DialCheck] on `connectUdp`, over this platform's own sockets. */
 class DialCheckUdpTests {
-    private val config = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
+    private val config = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic()).leaked()
     private val loopback = IpAddress("127.0.0.1")
     private val refused = IpAddress("192.0.2.1")
 

@@ -163,6 +163,13 @@ internal val UNREACHABLE_PHRASES =
         "Network is down",
         // EHOSTDOWN — the next hop stopped answering neighbour discovery.
         "Host is down",
+        // ENOPROTOOPT, EPROTO, ENONET — ICMP's word on an earlier datagram of a connected socket: the peer's host takes no UDP, a host on
+        // the way could not read the header, the peer's host is isolated (Linux).
+        "Protocol not available",
+        "Protocol error",
+        "Machine is not on the network",
+        // WSAENETRESET (Windows) — an earlier datagram's time to live ran out on the way.
+        "Network dropped connection on reset",
         // EAFNOSUPPORT — "…by protocol family" on Darwin, "…by protocol" on glibc and bionic.
         "Address family not supported",
     )

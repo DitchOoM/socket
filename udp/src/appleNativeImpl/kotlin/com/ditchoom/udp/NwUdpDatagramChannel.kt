@@ -19,8 +19,7 @@ import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.nw.nw_udp_cancel
-import com.ditchoom.udp.nw.nw_udp_receive
+import com.ditchoom.transport.stagedIfManaged
 import com.ditchoom.udp.nw.nw_udp_send
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.IntVar
@@ -34,11 +33,7 @@ import kotlinx.cinterop.toCPointer
 import kotlinx.cinterop.value
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
-import platform.Network.nw_connection_t
+import platform.Foundation.NSData
 import platform.posix.AF_INET
 import platform.posix.IPPROTO_UDP
 import platform.posix.SOCK_DGRAM
@@ -50,7 +45,6 @@ import platform.posix.memcpy
 import platform.posix.socket
 import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.AtomicReference
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Apple (K/N) [OnePeerDatagramChannel] over an `nw_connection_t` in UDP mode — the lift of the
@@ -67,17 +61,20 @@ import kotlin.time.Duration.Companion.seconds
  */
 @ExperimentalDatagramApi
 internal class NwUdpDatagramChannel(
-    private val conn: nw_connection_t,
+    ready: NwUdpWire,
+    /** The end of the connection, as whoever watched it until now may still tell it: it is [ready]'s failure, before this channel or after. */
+    private val terminal: CompletableDeferred<Unit>,
     override val peer: SocketAddress,
     override val localAddress: LocalAddress,
     private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     private val bufferFactory: BufferFactory = defaultDatagramBufferFactory,
-) : OnePeerDatagramChannel {
-    private val closedFlag = AtomicInt(0)
+) : OnePeerDatagramChannel,
+    TellsWhenGone {
+    /** Told when Network.framework says that the connection is cancelled; it lets go of the port a moment later and does not say when. */
+    override val gone = SocketGone()
 
-    // Completes when NW terminally closed/failed (a receive callback delivered nil content or an error).
-    // Set on the libdispatch callback thread, read on the reader coroutine.
-    private val terminal = CompletableDeferred<Unit>()
+    private val conn = NwUdpConnection(ready, ::changed) {}
+    private val closedFlag = AtomicInt(0)
 
     override val isOpen: Boolean get() = closedFlag.value == 0 && !terminal.isCompleted
 
@@ -95,89 +92,161 @@ internal class NwUdpDatagramChannel(
     // (a payload without native memory is copied into a pooled native buffer first, so none is refused).
     override val capabilities: DatagramCapabilities = DatagramCapabilities.None
 
+    /** On Network.framework's queue: the connection changed state. A path that is gone may come back, so only the connection's own end counts. */
+    private fun changed(
+        code: Int,
+        domain: Int,
+        errorCode: Int,
+        pathStatus: Int,
+        unsatisfiedReason: Int,
+    ) {
+        if (code != NW_STATE_FAILED && code != NW_STATE_CANCELLED) return
+        terminal.complete(Unit)
+        if (code == NW_STATE_CANCELLED) gone.tell()
+    }
+
     /**
      * Receive one datagram. The `nw_connection_receive_message` callback fires on a libdispatch (foreign)
-     * thread and does the byte copy there, so the payload lifetime is fenced against it: NW runs the
-     * handler exactly once (data / error / cancel), and we only return after [done] resolves, so the copy
-     * is always finished before the payload is published or freed. On cancellation we cancel the
-     * connection (so the callback fires with nil content — no copy) and wait non-cancellably for it before
-     * unwinding, so the payload is never freed while the callback could still write into it.
+     * thread and does the byte copy there, so the payload lifetime is fenced against it: whoever comes first
+     * settles the receive ([Armed.Receive]), NW's answer or the channel's end, and we only return once it is settled. So the copy
+     * is always finished before the payload is published or freed, and an answer that comes after the end copies nothing.
+     *
+     * A cancelled receive leaves the channel open: the connection is not cancelled (that is the channel's end), so the receive that is
+     * armed stays armed, and the scratch buffer its callback copies into stays held for it. The next receive takes its answer ([Armed]).
+     * A datagram that arrives meanwhile is the next receive's, not lost.
      */
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
+        // Before the closed check: an armed receive holds the scratch buffer, which only a receive that takes it over gives back.
+        when (val before = armed.getAndSet(Armed.None)) {
+            is Armed.Receive -> return receiveInto(scratch.buffer, handler, before)
+            Armed.None -> Unit
+        }
         if (closedFlag.value != 0 || terminal.isCompleted) return closedResult
         when (scratch.acquire()) {
             ScratchCell.Acquired.Held -> Unit
             ScratchCell.Acquired.Retired -> return closedResult
             ScratchCell.Acquired.Overlapped -> return ReceiveStep.Overlapped
         }
-        try {
-            return receiveInto(scratch.buffer, handler)
-        } finally {
-            scratch.release()
-        }
+        val payload = scratch.buffer
+        return receiveInto(payload, handler, armedReceive(payload))
     }
 
     /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one, freed at close. */
-    private val scratch = ScratchCell(bufferFactory, receiveBufferSize)
+    private val scratch = ScratchCell(bufferFactory.stagedIfManaged(), receiveBufferSize)
     private val lender = DatagramLender()
     private val closedResult = DatagramReceipt.Closed()
 
-    private suspend fun receiveInto(
-        payload: PlatformBuffer,
-        handler: DatagramHandler,
-    ): ReceiveStep {
-        val dst = payload.nativeMemoryAccess!!.nativeAddress.toCPointer<ByteVar>()!!
-        val done = CompletableDeferred<Int>()
-        nw_udp_receive(conn) { content, _, errorCode ->
-            if (content == null || errorCode != 0) {
-                terminal.complete(Unit)
-                done.complete(-1)
-            } else {
+    private sealed interface Armed {
+        data object None : Armed
+
+        /** One receive that copies its datagram into [payload]: settled once, by Network.framework's answer or by the channel's [end]. */
+        class Receive(
+            private val payload: PlatformBuffer,
+            private val terminal: CompletableDeferred<Unit>,
+        ) : Armed,
+            NwReceiveSink {
+            /** The datagram's length, or -1 when the connection ended. */
+            val done = CompletableDeferred<Int>()
+            private val dst = payload.nativeMemoryAccess!!.nativeAddress.toCPointer<ByteVar>()!!
+            private val settled = AtomicInt(0)
+
+            override fun datagram(content: NSData) {
+                if (!settled.compareAndSet(0, 1)) return
                 val available = content.length.toInt()
                 val len = if (available > payload.capacity) payload.capacity else available
                 if (len > 0) memcpy(dst, content.bytes, len.convert())
                 done.complete(len)
             }
-        }
-        val n =
-            try {
-                done.await()
-            } catch (e: CancellationException) {
-                nw_udp_cancel(conn)
-                awaitCallbackAfterCancel(done)
-                throw e
+
+            override fun ended(
+                domain: Int,
+                code: Int,
+            ) {
+                terminal.complete(Unit)
+                end()
             }
-        if (n < 0) return closedResult
-        payload.position(0)
-        payload.setLimit(n)
-        // NW reports no per-datagram read control plane. The one memcpy into [payload] (the callback's dispatch_data
-        // is valid only inside the callback, on a foreign thread) is the platform boundary.
-        return lender.lend(payload, peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
+
+            fun end() {
+                if (settled.compareAndSet(0, 1)) done.complete(-1)
+            }
+        }
     }
 
-    /**
-     * Waits for the receive callback NW owes after [nw_udp_cancel]. The wait cannot be abandoned (the
-     * payload is freed after it), so a callback that is late is reported once and the wait
-     * goes on. Only a stalled cancel prints.
-     */
-    private suspend fun awaitCallbackAfterCancel(done: CompletableDeferred<Int>) {
-        withContext(NonCancellable) {
-            try {
-                withTimeout(CALLBACK_GRACE) { done.await() }
-            } catch (_: TimeoutCancellationException) {
-                println(
-                    "[nw-udp] receive callback still pending ${CALLBACK_GRACE} after nw_udp_cancel, peer=$peer closed=${closedFlag.value}",
-                )
-                done.await()
-            }
+    /** A receive that was armed and whose caller was cancelled before its callback came: the next receive takes it over. */
+    private val armed = AtomicReference<Armed>(Armed.None)
+
+    /** The last receive that was armed, for the channel's end to settle. */
+    private val last = AtomicReference<Armed>(Armed.None)
+
+    init {
+        terminal.invokeOnCompletion {
+            conn.cancel()
+            endReceive()
+        }
+    }
+
+    /** Arms one receive of the connection that copies its datagram into [payload]. */
+    private fun armedReceive(payload: PlatformBuffer): Armed.Receive {
+        val receive = Armed.Receive(payload, terminal)
+        // Stored before the end is read, and an end is stored before it takes the receive: one of the two sees the other.
+        last.value = receive
+        conn.receive(receive)
+        if (closedFlag.value != 0 || terminal.isCompleted) receive.end()
+        return receive
+    }
+
+    /** The channel ended: a receive that waits is answered now, whether Network.framework answers it or not. */
+    private fun endReceive() {
+        when (val receive = last.getAndSet(Armed.None)) {
+            is Armed.Receive -> receive.end()
+            Armed.None -> Unit
+        }
+    }
+
+    /** Waits for [receive] and lends the datagram. The scratch buffer is held for this receive; it is given back unless the caller is cancelled. */
+    private suspend fun receiveInto(
+        payload: PlatformBuffer,
+        handler: DatagramHandler,
+        receive: Armed.Receive,
+    ): ReceiveStep {
+        var kept = false
+        try {
+            val n =
+                try {
+                    receive.done.await()
+                } catch (e: CancellationException) {
+                    // The receive stays armed, with the buffer it copies into.
+                    kept = true
+                    armed.value = receive
+                    // A close that came in between found nothing armed: it is for this receive to give the buffer back then.
+                    if (closedFlag.value != 0) closeArmed()
+                    throw e
+                }
+            if (n < 0) return closedResult
+            absentPeer.landed()
+            payload.position(0)
+            payload.setLimit(n)
+            // NW reports no per-datagram read control plane. The one memcpy into [payload] (the callback's dispatch_data
+            // is valid only inside the callback, on a foreign thread) is the platform boundary.
+            return lender.lend(payload, peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
+        } finally {
+            if (!kept) scratch.release()
+        }
+    }
+
+    /** The channel is closed while a receive is armed and nobody waits for it: the buffer goes back once it is settled. */
+    private fun closeArmed() {
+        when (val waiting = armed.getAndSet(Armed.None)) {
+            is Armed.Receive -> waiting.done.invokeOnCompletion { scratch.release() }
+            Armed.None -> Unit
         }
     }
 
     /**
      * What the network said about an earlier datagram, told to the next send: the kernel's own way with a connected socket (an ICMP
-     * unreachable is reported on the send after it). [DatagramSend.Sent] while nothing is waiting to be told.
+     * unreachable is reported on the send after it).
      */
-    private val news = AtomicReference<DatagramSend>(DatagramSend.Sent)
+    private val absentPeer = AbsentPeer()
 
     /** Sends handed to NW whose completion has not come yet; a send past [MAX_IN_FLIGHT] is dropped as full. */
     private val inFlight = AtomicInt(0)
@@ -191,8 +260,7 @@ internal class NwUdpDatagramChannel(
         // Parity guard: NW reports failures in its own (domain, code) namespace, so an oversized payload would surface as a
         // platform error rather than the drop every other backend reports.
         if (len.bytes > maxPayload) return DatagramSend.Dropped.TooBig
-        val told = news.getAndSet(DatagramSend.Sent)
-        if (told !== DatagramSend.Sent) return told
+        if (absentPeer.take() == AbsentPeer.Word.CannotBeReached) return DatagramSend.Dropped.PathGone
         if (inFlight.addAndGet(1) > MAX_IN_FLIGHT) {
             inFlight.addAndGet(-1)
             return DatagramSend.Dropped.Full
@@ -200,13 +268,13 @@ internal class NwUdpDatagramChannel(
         // nw_udp_send copies the bytes into a dispatch_data buffer synchronously, so the caller's buffer (or the native copy staged
         // for one without native memory) is safe the moment that call returns, completion or not: it is borrowed, never kept.
         payload.withNativeWindow { ptr ->
-            nw_udp_send(conn, ptr, len) { errorDomain, errorCode ->
+            nw_udp_send(conn.connection, ptr, len) { errorDomain, errorCode ->
                 inFlight.addAndGet(-1)
                 if (errorCode != 0 && errorDomain == NW_ERROR_DOMAIN_POSIX) {
                     // The datagram was taken and the network refused it afterwards. A path that is gone is the one verdict a caller
                     // acts on, and it is told on the next send; any other refusal is a loss like any other.
                     when (sendErrnoToError(errorCode, attempted = len.bytes, limit = maxPayload)) {
-                        is DatagramSendError.Unreachable, DatagramSendError.PortUnreachable -> news.value = DatagramSend.Dropped.PathGone
+                        is DatagramSendError.Unreachable, DatagramSendError.PortUnreachable -> absentPeer.heard()
                         else -> Unit
                     }
                 }
@@ -218,19 +286,16 @@ internal class NwUdpDatagramChannel(
     override fun close() {
         if (!closedFlag.compareAndSet(0, 1)) return
         scratch.retire()
-        nw_udp_cancel(conn)
+        conn.cancel()
+        endReceive()
+        closeArmed()
     }
 
     companion object {
         private val MAX_UDP_PAYLOAD: ByteCount = 65507.bytes
 
-        private val CALLBACK_GRACE = 5.seconds
-
         /** Datagrams NW may hold between the caller and the wire before a send is dropped as full. */
         private const val MAX_IN_FLIGHT = 128
-
-        /** `nw_error_domain_posix` — the NW error domain whose `code` is a plain POSIX errno. */
-        private const val NW_ERROR_DOMAIN_POSIX = 1
 
         /**
          * Darwin's largest sendable UDP datagram, clamped to the protocol ceiling.
@@ -242,7 +307,7 @@ internal class NwUdpDatagramChannel(
          * Kotlin/Native's `platform.posix`.
          */
         private fun darwinUdpSendCeiling(): ByteCount {
-            val fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+            val fd = closeOnExec(noSigpipe(socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)))
             if (fd < 0) return MAX_UDP_PAYLOAD
             return try {
                 memScoped {

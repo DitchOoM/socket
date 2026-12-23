@@ -30,18 +30,60 @@ internal fun refusalOf(
         else -> sendRefusalOf(e, limit, errnos)
     }
 
+/**
+ * [refusalOf] an exception a read threw. "Operation not permitted" is no filter's word on a datagram that leaves there but the socket's
+ * own: an ICMP answer reads as "Permission denied".
+ */
+@OptIn(InternalIoApi::class)
+internal fun readRefusalOf(
+    e: IOException,
+    errnos: JdkErrnoTable = HostErrnoTable.current,
+): DatagramRefusal =
+    if (udpErrnoOf(e, errnos) == UdpErrnos.EPERM) {
+        DatagramRefusal.LinkRefusal.Broken.Os
+            .of(UdpErrnos.EPERM)
+    } else {
+        refusalOf(e, 0, errnos)
+    }
+
+/**
+ * The errno behind [e]'s words, in Linux's numbers ([UdpErrnos]): this host's own libc table first (a translated libc's words match no
+ * English phrase), then the English words, which are the same on Darwin, glibc and bionic.
+ */
+@OptIn(InternalIoApi::class)
+private fun udpErrnoOf(
+    e: IOException,
+    errnos: JdkErrnoTable,
+): Int {
+    val message = e.message.orEmpty()
+    val told = errnos.errnoOf(message)
+    if (told != JdkErrnoTable.NO_ERRNO) return told
+    return UdpErrnos.ENGLISH.entries
+        .firstOrNull { message.contains(it.key) }
+        ?.value ?: JdkErrnoTable.NO_ERRNO
+}
+
 @OptIn(InternalIoApi::class, InternalDatagramLoopApi::class)
 private fun sendRefusalOf(
     e: IOException,
     limit: Int,
     errnos: JdkErrnoTable,
 ): DatagramRefusal =
-    // The errno first, where this host's table can read it (a translated libc's words match no English phrase); the English words after.
-    when (errnos.errnoOf(e.message.orEmpty())) {
+    when (udpErrnoOf(e, errnos)) {
         UdpErrnos.ENOBUFS -> DatagramRefusal.NotNow.NoBuffers
         UdpErrnos.EAGAIN -> DatagramRefusal.NotNow.WouldBlock
         UdpErrnos.EMSGSIZE ->
             if (limit > 0) DatagramRefusal.PeerRefusal.TooLarge.Over(limit.bytes) else DatagramRefusal.PeerRefusal.TooLarge.LimitUnknown
+        UdpErrnos.ECONNREFUSED -> DatagramRefusal.PeerRefusal.Unreachable.Port
+        UdpErrnos.ENETDOWN, UdpErrnos.ENETUNREACH, UdpErrnos.ENETRESET -> DatagramRefusal.LinkRefusal.NetworkGone
+        UdpErrnos.EHOSTDOWN, UdpErrnos.EHOSTUNREACH, UdpErrnos.ENONET -> DatagramRefusal.PeerRefusal.Unreachable.Host
+        UdpErrnos.ENOPROTOOPT -> DatagramRefusal.PeerRefusal.Unreachable.Protocol
+        UdpErrnos.EPROTO -> DatagramRefusal.PeerRefusal.Unreachable.HeaderRefused
+        UdpErrnos.EACCES, UdpErrnos.EPERM -> DatagramRefusal.PeerRefusal.NotPermitted
+        UdpErrnos.EBADF -> DatagramRefusal.LinkRefusal.Closed
+        UdpErrnos.ECONNABORTED, UdpErrnos.ENOTCONN, UdpErrnos.ESHUTDOWN, UdpErrnos.EPIPE -> DatagramRefusal.LinkRefusal.Broken.Aborted
+        UdpErrnos.EINVAL -> DatagramRefusal.LinkRefusal.Broken.Invalid
+        UdpErrnos.EADDRNOTAVAIL -> DatagramRefusal.Address.Unavailable
         else -> sendRefusalByPhrase(e, limit)
     }
 
@@ -72,6 +114,8 @@ private fun sendRefusalByPhrase(
             }
         is DatagramSendError.NotPermitted -> DatagramRefusal.PeerRefusal.NotPermitted
         is DatagramSendError.SourceAddressUnavailable -> DatagramRefusal.Address.Unavailable
-        is DatagramSendError.OsError -> DatagramRefusal.LinkRefusal.Broken.Os(error.errno)
-        is DatagramSendError.PlatformError, is DatagramSendError.Transport -> DatagramRefusal.LinkRefusal.Broken.Io
+        is DatagramSendError.OsError ->
+            DatagramRefusal.LinkRefusal.Broken.Os
+                .of(error.errno)
+        is DatagramSendError.PlatformError, is DatagramSendError.Transport -> DatagramRefusal.LinkRefusal.Broken.Unnamed
     }

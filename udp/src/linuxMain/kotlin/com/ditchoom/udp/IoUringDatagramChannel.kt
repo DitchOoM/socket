@@ -18,25 +18,25 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.Clocks
-import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.io.datagram.DatagramReceipt
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.loop.uring.IoUringManager
-import com.ditchoom.io.loop.uring.RingCompletion
 import com.ditchoom.io.loop.uring.SocketSeat
-import com.ditchoom.io.loop.uring.linux.io_uring_prep_cancel64
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recvmsg
 import com.ditchoom.io.loop.uring.linux.iovec
 import com.ditchoom.io.loop.uring.linux.msghdr
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.stagedIfManaged
 import com.ditchoom.udp.linux.IPV6_DONTFRAG
 import com.ditchoom.udp.linux.IPV6_HOPLIMIT
 import com.ditchoom.udp.linux.IPV6_PKTINFO
@@ -91,6 +91,7 @@ import platform.posix.IPPROTO_UDP
 import platform.posix.IPV6_TCLASS
 import platform.posix.IP_TOS
 import platform.posix.IP_TTL
+import platform.posix.SOCK_CLOEXEC
 import platform.posix.SOCK_DGRAM
 import platform.posix.close
 import platform.posix.errno
@@ -100,10 +101,12 @@ import platform.posix.sockaddr
 import platform.posix.sockaddr_storage
 import platform.posix.socket
 import kotlin.concurrent.AtomicLong
-import kotlin.time.Duration.Companion.seconds
 
 /** 65535 − 8 (UDP header) − 20 (IPv4 header). Large enough that no real datagram is truncated. */
 private val MAX_UDP_PAYLOAD: ByteCount = 65507.bytes
+
+/** `IP_TTL` and `IPV6_UNICAST_HOPS`: the kernel's own again. */
+private const val KERNELS_OWN_HOPS = -1
 
 /** Ancillary-data scratch — ample for IP_TOS(1) + IP_TTL(4) + IP_PKTINFO(12) each in a cmsghdr. */
 private const val CONTROL_BUFFER_SIZE = 256
@@ -190,7 +193,7 @@ internal abstract class IoUringDatagramChannelCore(
     /** The bound local port, stamped onto an `IP_PKTINFO`-derived [Datagram.localAddress]. */
     private val localPort: Int,
     private val ipv6: Boolean,
-    /** The clocks the re-arm slice of a parked receive or a blocked send is measured on. */
+    /** The clocks the pause after a failed read is measured on. */
     private val clocks: Clocks,
     private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     private val bufferFactory: BufferFactory = defaultDatagramBufferFactory,
@@ -204,7 +207,7 @@ internal abstract class IoUringDatagramChannelCore(
      * nothing and pays an empty suspend call per receive.
      */
     private val beforeSubmit: suspend () -> Unit = {},
-) {
+) : TellsWhenGone {
     /**
      * Who releases the descriptor — the last party out — in one CAS; see [LastOutHandoff].
      *
@@ -218,13 +221,18 @@ internal abstract class IoUringDatagramChannelCore(
      */
     private val handoff = LastOutHandoff()
 
+    override val gone = SocketGone()
+
     /**
      * The `user_data` of this channel's in-flight receive submission, or [NO_OP_IN_FLIGHT].
      *
-     * Written by the receive `prepareOp` and read by [close]'s cancel `prepareOp` — **both on the
+     * Written by the receive `prepareOp` and read by the target of [close]'s cancel — **both on the
      * poller thread**, which is what makes the pair race-free without a lock. See [close].
      */
     private val inFlightReceive = AtomicLong(NO_OP_IN_FLIGHT)
+
+    /** What a receive heard of a peer that cannot be reached, for the next send to tell. */
+    private val absentPeer = AbsentPeer()
 
     /** Connected mode: `recvmsg` skips the source sockaddr and `sendmsg` omits `msg_name`. */
     private val connected get() = connectedPeer != null
@@ -272,6 +280,9 @@ internal abstract class IoUringDatagramChannelCore(
                 setsockopt(fd, IPPROTO_IPV6, IPV6_RECVTCLASS, on.ptr, len)
                 setsockopt(fd, IPPROTO_IPV6, IPV6_RECVHOPLIMIT, on.ptr, len)
                 setsockopt(fd, IPPROTO_IPV6, IPV6_RECVPKTINFO, on.ptr, len)
+                // A datagram of an IPv4 peer on an IPv6 socket says its mark and hop limit in IPv4's messages.
+                setsockopt(fd, IPPROTO_IP, IP_RECVTOS, on.ptr, len)
+                setsockopt(fd, IPPROTO_IP, IP_RECVTTL, on.ptr, len)
             } else {
                 setsockopt(fd, IPPROTO_IP, IP_RECVTOS, on.ptr, len)
                 setsockopt(fd, IPPROTO_IP, IP_RECVTTL, on.ptr, len)
@@ -300,27 +311,33 @@ internal abstract class IoUringDatagramChannelCore(
 
     private fun applyControlPlane(options: DatagramSendOptions) {
         val dscpCode = options.dscp.codeOr(NO_DSCP)
-        if (options.ecn != EcnPreference.OsDefault || dscpCode != NO_DSCP) {
+        // Socket options stay: a send that asks for nothing takes back what the one before it asked.
+        val asks = options.ecn != EcnPreference.OsDefault || dscpCode != NO_DSCP
+        if (asks || appliedTos != Int.MIN_VALUE) {
             val dscpBits = if (dscpCode != NO_DSCP) dscpCode else 0
             val ecnBits = if (options.ecn != EcnPreference.OsDefault) options.ecn.codepoint else 0
             val tos = (dscpBits shl 2) or ecnBits
             if (tos != appliedTos) {
                 setIntOption(if (ipv6) IPPROTO_IPV6 else IPPROTO_IP, if (ipv6) IPV6_TCLASS else IP_TOS, tos)
+                // A dual-stack socket sends an IPv4 datagram (a mapped address) with the IPv4 options, which the IPv6 ones do not reach.
+                if (ipv6) setIntOption(IPPROTO_IP, IP_TOS, tos)
                 appliedTos = tos
             }
         }
-        val dontFragment = options.fragmentation == Fragmentation.DontFragment
+        val dontFragment = options.fragmentation == Fragmentation.Forbidden
         if (dontFragment != appliedDf) {
             if (ipv6) {
                 setIntOption(IPPROTO_IPV6, IPV6_DONTFRAG, if (dontFragment) 1 else 0)
+                setIntOption(IPPROTO_IP, IP_MTU_DISCOVER, if (dontFragment) IP_PMTUDISC_DO else IP_PMTUDISC_DONT)
             } else {
                 setIntOption(IPPROTO_IP, IP_MTU_DISCOVER, if (dontFragment) IP_PMTUDISC_DO else IP_PMTUDISC_DONT)
             }
             appliedDf = dontFragment
         }
-        val hops = options.hopLimit.hopsOr(-1)
-        if (hops >= 0 && hops != appliedTtl) {
+        val hops = options.hopLimit.hopsOr(KERNELS_OWN_HOPS)
+        if (hops != appliedTtl && (hops != KERNELS_OWN_HOPS || appliedTtl != Int.MIN_VALUE)) {
             setIntOption(if (ipv6) IPPROTO_IPV6 else IPPROTO_IP, if (ipv6) IPV6_UNICAST_HOPS else IP_TTL, hops)
+            if (ipv6) setIntOption(IPPROTO_IP, IP_TTL, hops)
             appliedTtl = hops
         }
     }
@@ -377,9 +394,10 @@ internal abstract class IoUringDatagramChannelCore(
         return ControlPlane(ecn, hopLimit, localAddress)
     }
 
-    /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one (the idle re-arm included), freed at close. */
-    private val scratch = ScratchCell(bufferFactory, receiveBufferSize)
+    /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one (the idle re-arm included), freed at close; native also where the factory given is managed, as the kernel writes to its address. */
+    private val scratch = ScratchCell(bufferFactory.stagedIfManaged(), receiveBufferSize)
     private val lender = DatagramLender()
+    private val failedReads = FailedReads(clocks)
     private val closedResult = DatagramReceipt.Closed()
 
     suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
@@ -394,12 +412,13 @@ internal abstract class IoUringDatagramChannelCore(
             while (true) {
                 // Admission, not a flag read: the CAS that observes "open" also counts this receiver in,
                 // so nothing can release the descriptor between here and the poller thread preparing the
-                // submission that names it. Taken per iteration — an idle re-arm that spans a close
-                // leaves and is refused on the next lap rather than pinning the descriptor open.
+                // submission that names it. Taken per iteration: a receive that comes round again leaves in
+                // between and is refused after a close, rather than pinning the descriptor open.
                 when (handoff.enter()) {
                     LastOutHandoff.Admission.Refused -> return closedResult
                     LastOutHandoff.Admission.Admitted -> Unit
                 }
+                var next: NextRead = NextRead.AtOnce
                 val outcome: ReceiveStep? =
                     try {
                         beforeSubmit()
@@ -421,7 +440,7 @@ internal abstract class IoUringDatagramChannelCore(
                             val landed =
                                 when (val queued = receiveNow(msg.ptr)) {
                                     -EAGAIN ->
-                                        submitOnRing(1.seconds, clocks.marks) { sqe, userData ->
+                                        submitOnRing { sqe, userData ->
                                             // Runs on the poller thread — see [close] for why that is what makes
                                             // this safe. Naming the descriptor is conditional on the close not
                                             // having happened yet; a nop wakes this receiver at once instead.
@@ -432,7 +451,7 @@ internal abstract class IoUringDatagramChannelCore(
                                                 io_uring_prep_recvmsg(sqe, fd, msg.ptr, 0u)
                                             }
                                         }
-                                    else -> RingCompletion.Kernel(queued)
+                                    else -> queued
                                 }
                             inFlightReceive.value = NO_OP_IN_FLIGHT
                             // Before the result arms on purpose: a nop completes with 0, which would otherwise read as a valid
@@ -440,36 +459,45 @@ internal abstract class IoUringDatagramChannelCore(
                             if (handoff.closed) {
                                 closedResult
                             } else {
-                                when (landed) {
-                                    // Idle re-arm — our deadline passed with no data; loop and re-submit.
-                                    RingCompletion.DeadlineExpired -> null
-                                    is RingCompletion.Kernel -> {
-                                        val n = landed.result
-                                        when {
-                                            // UDP has no EOF: n >= 0 is a whole datagram (n == 0 is a valid empty one).
-                                            n >= 0 -> {
-                                                val peer =
-                                                    if (connected) {
-                                                        connectedPeer
-                                                    } else {
-                                                        sockaddrToLinuxSocketAddress(addr.ptr.reinterpret<sockaddr>())
-                                                    }
-                                                // Unroutable/unknown source family (spurious CQE) — skip, keep waiting.
-                                                if (peer == null) {
-                                                    null
-                                                } else {
-                                                    val cp = parseControlPlane(msg.ptr)
-                                                    payload.position(0)
-                                                    payload.setLimit(n)
-                                                    // The handler runs while this receiver is still admitted: a close from
-                                                    // inside it waits for the leave below, as for any other party.
-                                                    lender.lend(payload, peer, cp.ecn, cp.localAddress, cp.hopLimit, handler)
-                                                }
+                                when {
+                                    // UDP has no EOF: 0 or more is a whole datagram (0 is a valid empty one).
+                                    landed >= 0 -> {
+                                        failedReads.took()
+                                        absentPeer.landed()
+                                        val peer =
+                                            if (connected) {
+                                                connectedPeer
+                                            } else {
+                                                sockaddrToLinuxSocketAddress(addr.ptr.reinterpret<sockaddr>())
                                             }
-                                            // Socket closed underneath us (EBADF / ECANCELED) or a hard error.
-                                            else -> DatagramReceipt.Closed(DatagramCloseReason.OsError(n))
+                                        // Unroutable/unknown source family (spurious CQE) — skip, keep waiting.
+                                        if (peer == null) {
+                                            null
+                                        } else {
+                                            val cp = parseControlPlane(msg.ptr)
+                                            payload.position(0)
+                                            payload.setLimit(landed)
+                                            // The handler runs while this receiver is still admitted: a close from
+                                            // inside it waits for the leave below, as for any other party.
+                                            lender.lend(payload, peer, cp.ecn, cp.localAddress, cp.hopLimit, handler)
                                         }
                                     }
+                                    else ->
+                                        when (val says = posixReadRefusal(-landed).onARead()) {
+                                            // An ICMP answer to an earlier send, told once, here or to a send: this
+                                            // receive goes on, and the next send says that the peer cannot be reached.
+                                            is ReadSays.Notice -> {
+                                                if (says.why is DatagramRefusal.PeerRefusal.Unreachable) absentPeer.heard()
+                                                null
+                                            }
+                                            // The next read may meet the same error at once.
+                                            is ReadSays.NotNow -> {
+                                                next = NextRead.AfterAPause(says.refusal)
+                                                null
+                                            }
+                                            // The descriptor is gone, or the system took the socket.
+                                            is ReadSays.Ends -> DatagramReceipt.Closed(says.closeReason(landed))
+                                        }
                                 }
                             }
                         }
@@ -478,6 +506,7 @@ internal abstract class IoUringDatagramChannelCore(
                     }
                 if (outcome != null) return outcome
                 // outcome == null → retry with the same payload buffer.
+                failedReads.restBefore(next)
             }
         } finally {
             scratch.release()
@@ -542,6 +571,8 @@ internal abstract class IoUringDatagramChannelCore(
         val len = payload.remaining()
         // Parity guard: the same condition reports the same drop on every backend.
         if (len.bytes > maxPayload) return DatagramSend.Dropped.TooBig
+        // A read took the kernel's report of the absent peer: this send is the one that tells it, once.
+        if (absentPeer.take() == AbsentPeer.Word.CannotBeReached) return DatagramSend.Dropped.PathGone
         // First, so that a source refused *here* leaves the socket exactly as it found it: applyControlPlane's setsockopts are
         // socket-wide and outlive this call, and a send that never happens should not have changed the next one's TOS.
         val pin = sourcePinFor(options.source)
@@ -828,7 +859,7 @@ internal abstract class IoUringDatagramChannelCore(
             val storage = alloc<sockaddr_storage>()
             val portless = LinuxEndpoint(address.ip, 0)
             val len = portless.writeSockaddr(storage)
-            val probeFd = socket(if (ipv6) AF_INET6 else AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+            val probeFd = socket(if (ipv6) AF_INET6 else AF_INET, SOCK_DGRAM or SOCK_CLOEXEC, IPPROTO_UDP)
             if (probeFd < 0) return@memScoped AddressLocality.Unprobed(errno)
             try {
                 if (socket_bind(probeFd, storage.ptr.reinterpret(), len) == 0) {
@@ -892,7 +923,7 @@ internal abstract class IoUringDatagramChannelCore(
     private suspend fun leave() {
         when (handoff.exit()) {
             LastOutHandoff.Departure.NotLast -> Unit
-            LastOutHandoff.Departure.LastOut -> withContext(NonCancellable + Dispatchers.Default) { releaseDescriptor() }
+            LastOutHandoff.Departure.LastOut -> withContext(NonCancellable) { withContext(Dispatchers.Default) { releaseDescriptor() } }
         }
     }
 
@@ -906,8 +937,13 @@ internal abstract class IoUringDatagramChannelCore(
 
     /** Reached by exactly one party — the CAS that lands the word on closed-and-empty. */
     private fun releaseDescriptor() {
-        close(fd)
-        seat.close()
+        try {
+            close(fd)
+            seat.close()
+        } finally {
+            gone.tell()
+            IoUringManager.onCloseEnded()
+        }
     }
 
     /**
@@ -924,8 +960,8 @@ internal abstract class IoUringDatagramChannelCore(
      * it would put the descriptor number back in a submission prepared later on the poller thread —
      * the very hazard being removed. Cancelling by `user_data` names no descriptor at all.
      *
-     * **Why reading [inFlightReceive] inside the `prepareOp` closes the window rather than shrinking
-     * it.** Both this cancel's prepare and a receiver's prepare run in the poller's single drain loop,
+     * **Why the poller reading [inFlightReceive] closes the window rather than shrinking
+     * it.** Both this cancel and a receiver's prepare are taken in the poller's single drain loop,
      * so they are ordered against each other, and either order is correct:
      *
      *  - the receiver prepared first → it stored its `user_data`, which this cancel then reads and
@@ -934,24 +970,21 @@ internal abstract class IoUringDatagramChannelCore(
      *    afterwards, sees `handoff.closed` (set before this request was ever enqueued) and prepares a
      *    nop instead of naming the descriptor.
      *
-     * Read at the call site instead, the first case would race and the receiver would park for its full
-     * idle re-arm. There is one residual: if the ring is full the request is completed `-EBUSY` and its
-     * `prepareOp` never runs, so an in-flight receive is not retired early and returns on its own
-     * deadline. That costs latency, never correctness — the descriptor is still held open by its
-     * admission until that receiver leaves.
+     * Read at the call site instead, the first case would race and the receiver would stay parked: its
+     * receive has no deadline, so this cancel is what ends it. The loop sees it through: it asks again
+     * when the receive was running, and also while the ring takes no entries.
+     *
+     * So the port may still be taken when this returns, for as long as the receiver takes to leave; [gone] tells when it is free.
      */
     fun close() {
         scratch.retire()
+        failedReads.close()
         when (handoff.close()) {
             LastOutHandoff.Closing.AlreadyClosed -> Unit
             LastOutHandoff.Closing.Admitted -> {
-                IoUringManager.submitNoWaitUnsafe { sqe ->
-                    val parked = inFlightReceive.value
-                    when {
-                        parked != NO_OP_IN_FLIGHT -> io_uring_prep_cancel64(sqe, parked.toULong(), 0)
-                        else -> io_uring_prep_nop(sqe)
-                    }
-                }
+                // Before this party leaves, so before anybody can release: a test's end, and whoever else asks, waits for that.
+                IoUringManager.onCloseBegun()
+                IoUringManager.cancelOperation { inFlightReceive.value }
                 when (handoff.exit()) {
                     LastOutHandoff.Departure.NotLast -> Unit
                     // Nobody else was inside, so this is the ordinary close: release inline. Unlike

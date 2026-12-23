@@ -33,6 +33,7 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.value
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import platform.posix.AF_INET
 import platform.posix.AF_INET6
@@ -166,7 +167,7 @@ actual object UdpSocket {
         bindTo(fd, local)
         // Fail fast BEFORE constructing the addressed channel: an AnyPeerDatagramChannel's
         // localAddress is non-null by construction (getsockname failure is a construct-time error).
-        return PosixUdpDatagramChannel(fd, boundAddressOf(fd, local), receiveBufferSize, bufferFactory)
+        return channelOver(fd, local, receiveBufferSize, bufferFactory)
     }
 
     @InternalSocketApi
@@ -203,6 +204,8 @@ actual object UdpSocket {
                 // reason is the one thing this can be — the platform declined to make a socket.
                 ?: throw UdpConnectException(UdpConnectError.SocketUnavailable(ERRNO_NOT_SURFACED))
         trace.mark("created")
+        // Heard from the start of the connection to its end, also between `ready` and the channel that takes it over.
+        val failed = CompletableDeferred<Unit>()
         try {
             // Await NW readiness cancellably: a caller's withTimeout (e.g. the QUIC connect timeout) then
             // actually interrupts a stuck connect, and invokeOnCancellation cancels the NWConnection so a
@@ -213,6 +216,7 @@ actual object UdpSocket {
                 nw_udp_set_state_handler(conn) { state, errorDomain, errorCode, _, pathStatus, unsatisfiedReason, nwEntryNs ->
                     trace.state(state, errorDomain, errorCode, pathStatus, unsatisfiedReason, nwEntryNs.toLong())
                     settle.on(nwConnectVerdict(state, errorDomain, errorCode, pathStatus, unsatisfiedReason))
+                    if (state == NW_STATE_FAILED) failed.complete(Unit)
                 }
                 nw_udp_start(conn)
                 trace.mark("started")
@@ -235,7 +239,8 @@ actual object UdpSocket {
             val peer = peerOf(conn)
             val local = copyConnectionSockaddr(conn, local = true)
             return NwUdpDatagramChannel(
-                conn,
+                NwUdpWire.Connection(conn),
+                failed,
                 peer,
                 local?.let { LocalAddress.of(it) } ?: LocalAddress.Unknown,
                 receiveBufferSize,
@@ -264,11 +269,9 @@ actual object UdpSocket {
         widenSendBuffer(fd)
         if (v6) setV6Only(fd, true)
         bindTo(fd, local)
-        // Same fail-fast as bind(): the addressed base channel requires a non-null localAddress.
-        val boundLocal = boundAddressOf(fd, local)
         // The multicast channel is handed the base channel, not the descriptor: `fd` now has exactly one
         // owner, and the control plane borrows it back through the same admission the data plane passes.
-        val base = PosixUdpDatagramChannel(fd, boundLocal, receiveBufferSize, bufferFactory)
+        val base = channelOver(fd, local, receiveBufferSize, bufferFactory)
         return MulticastPosixUdpDatagramChannel(ipv6 = v6, base = base)
     }
 
@@ -387,7 +390,7 @@ actual object UdpSocket {
 
     /** A datagram socket of [local]'s family, or a typed refusal carrying `socket(2)`'s errno. */
     private fun openSocket(local: AppleEndpoint): Int {
-        val fd = socket(if (local.family == IpFamily.V6) AF_INET6 else AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+        val fd = closeOnExec(noSigpipe(socket(if (local.family == IpFamily.V6) AF_INET6 else AF_INET, SOCK_DGRAM, IPPROTO_UDP)))
         if (fd < 0) throw UdpBindException(local.asBindTo(), bindErrnoToError())
         return fd
     }
@@ -405,6 +408,21 @@ actual object UdpSocket {
                 close(fd)
                 throw UdpBindException(local.asBindTo(), error)
             }
+        }
+    }
+
+    /** The channel over [fd], bound to [local]; a channel needs pipes of its own, and having no descriptor left for one is a refused bind. */
+    private fun channelOver(
+        fd: Int,
+        local: AppleEndpoint,
+        receiveBufferSize: ByteCount,
+        bufferFactory: BufferFactory,
+    ): PosixUdpDatagramChannel {
+        val bound = boundAddressOf(fd, local)
+        return try {
+            PosixUdpDatagramChannel(fd, bound, receiveBufferSize, bufferFactory)
+        } catch (none: PosixUdpDatagramChannel.NoWakePipe) {
+            throw UdpBindException(local.asBindTo(), bindErrnoToError(none.errno))
         }
     }
 
@@ -453,49 +471,9 @@ actual object UdpSocket {
         }
 }
 
-/** What one draw of [drawDualStackPort] came to: the socket bound, or the port taken in the IPv6 table. */
-internal sealed interface PortDraw<out T> {
-    class Bound<out T>(
-        val value: T,
-    ) : PortDraw<T>
-
-    data object Taken : PortDraw<Nothing>
-}
-
-/** How many ports an ephemeral dual-stack bind draws before it gives up: one policy, for [UdpSocket.bind] and [DarwinDatagramEngine]. */
-internal const val MAX_WILDCARD_DRAWS = 8
-
-/**
- * The one draw policy for a dual-stack wildcard bind on Apple, run by [UdpSocket.bind] and [DarwinDatagramEngine] alike.
- *
- * [probe] takes the port from the IPv4 table ([UdpSocket.wildcardPortOwnedForIpv4]) and proves it free there only. The IPv6 table is
- * not asked until [bind] runs, and `[::]:P` is refused when `P` is held there (a `::1`-bound socket, an `IPV6_V6ONLY` one) or taken
- * between the probe's close and the bind. That is the one reason a redraw exists: for an ephemeral request ([requested] is 0) any port
- * both families agree on is correct, so a port the IPv6 table holds is drawn again, at most [MAX_WILDCARD_DRAWS] times in all, each
- * with a fresh probe. A port the caller named is never redrawn: it is the caller's to be refused. Nothing else retries: [probe] failing
- * for any reason, and [bind] refusing for any reason but [PortDraw.Taken], end the draw at once. After the last draw the result is
- * [PortDraw.Taken], and the caller raises its own typed refusal.
- */
-internal inline fun <T> drawDualStackPort(
-    requested: Int,
-    probe: (requested: Int) -> Int,
-    bind: (port: Int) -> PortDraw<T>,
-): PortDraw<T> {
-    repeat(if (requested == 0) MAX_WILDCARD_DRAWS else 1) {
-        val drawn =
-            try {
-                bind(probe(requested))
-            } catch (e: UdpBindException) {
-                if (e.error !is UdpBindError.AddressInUse) throw e
-                PortDraw.Taken
-            }
-        if (drawn is PortDraw.Bound) return drawn
-    }
-    return PortDraw.Taken
-}
-
 /** Apple: a connected socket is a Network.framework connection and an any-peer socket a POSIX socket, both behind [DarwinDatagramEngine], over the config's factory. */
 @OptIn(InternalDatagramLoopApi::class)
-internal actual fun platformLinkEngine(factory: com.ditchoom.buffer.BufferFactory): DatagramEngine? = DarwinDatagramEngine(factory)
+internal actual fun engineOfThisHost(factory: com.ditchoom.buffer.BufferFactory): EngineFound =
+    readyWith(DarwinDatagramEngine(factory), factory)
 
 internal actual suspend fun prepareLinkOpen() = Unit

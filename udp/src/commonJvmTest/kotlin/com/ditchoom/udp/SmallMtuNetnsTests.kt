@@ -10,11 +10,13 @@ package com.ditchoom.udp
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.Fragmentation
+import com.ditchoom.io.datagram.LinkFacts
+import com.ditchoom.io.datagram.LinkFragmentation
 import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import java.io.File
-import java.nio.channels.DatagramChannel
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -80,7 +82,7 @@ internal object SmallMtuProbe {
         val engine = JdkDatagramEngine()
         val receiver = LinkRig(openOn(engine, specOf(loopback4())), slots = 4, slotBytes = 2000)
         val dontFragment =
-            LinkRig(openOn(engine, specOf(loopback4(), fragmentation = Fragmentation.DontFragment)), slots = 4, slotBytes = 2000)
+            LinkRig(openOn(engine, specOf(loopback4(), fragmentation = Fragmentation.Forbidden)), slots = 4, slotBytes = 2000)
         val allowed = LinkRig(openOn(engine, specOf(loopback4(), fragmentation = Fragmentation.Allowed)), slots = 4, slotBytes = 2000)
         val before = limitOf(dontFragment, receiver)
         check(before > SMALL_MTU) { "the namespace's loopback should start large, got $before" }
@@ -93,10 +95,10 @@ internal object SmallMtuProbe {
         dontFragment.queue(receiver.local, ByteArray(1400))
         dontFragment.queue(receiver.local, ByteArray(100) { 7 })
         val outcomes = dontFragment.flush()
-        if (!thisRuntimeHasTheOption()) {
-            // Without the option (before JDK 19) the runtime leaves it to the system, which cuts.
+        if (dontFragment.link.info[LinkFacts.Fragmentation] == LinkFragmentation.Unsaid) {
+            // A runtime without the option (before JDK 19) leaves it to the system, which cuts, and the link says that it does not know.
             assertSame(RecordOutcome.Sent, outcomes[0])
-            println("SMALL-MTU no IP_DONTFRAGMENT on this runtime: the datagram was cut")
+            println("SMALL-MTU unsaid: the datagram was cut")
             return
         }
         val refused = assertIs<RecordOutcome.Refused>(outcomes[0], "the over-large datagram on a don't-fragment link")
@@ -112,9 +114,6 @@ internal object SmallMtuProbe {
         println("SMALL-MTU before=$before refusedLimit=${over.limit.inWholeBytes} after=${limitOf(dontFragment, receiver)}")
         for (rig in listOf(receiver, dontFragment, allowed)) rig.close()
     }
-
-    private fun thisRuntimeHasTheOption(): Boolean =
-        DatagramChannel.open().use { channel -> channel.supportedOptions().any { it.name() == "IP_DONTFRAGMENT" } }
 
     private fun limitOf(
         rig: LinkRig,

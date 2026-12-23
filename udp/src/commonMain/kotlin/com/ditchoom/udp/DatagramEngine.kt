@@ -4,8 +4,11 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.io.datagram.InternalLinkLoopApi
+import com.ditchoom.io.datagram.LinkFragmentation
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -20,8 +23,11 @@ import com.ditchoom.transport.NetworkBinding
  */
 @InternalDatagramLoopApi
 @OptIn(InternalIoApi::class, InternalSocketApi::class)
+@SubclassOptInRequired(InternalDatagramLoopApi::class)
+@MustUseReturnValues
 interface DatagramEngine {
     /** How the loop of many links waits for this engine's ([DatagramLoop]). */
+    @InternalLinkLoopApi
     val linksWaitBy: LinksWaitBy get() = LinksWaitBy.Descriptor
 
     /** Opens the socket [spec] describes, or says why it could not. */
@@ -38,6 +44,7 @@ interface DatagramEngine {
 
 /** What a loop watches an engine's links by. A link that calls back (Network.framework) needs neither, and runs on either loop. Closed. */
 @InternalDatagramLoopApi
+@InternalLinkLoopApi
 enum class LinksWaitBy {
     /** A descriptor, watched by qnet's own poller (kqueue, epoll). */
     Descriptor,
@@ -71,31 +78,72 @@ sealed interface Opened {
 }
 
 /**
- * What one socket is to be: where it binds, what it talks to, which network it rides, and how it batches. Nothing in it
- * is optional by absence: each choice is a value.
+ * What one socket is to be: where it binds, what it talks to, which network it rides, and how it batches. [of] has a choice for everything
+ * but where the socket binds, and each `with` changes one.
  */
 @InternalDatagramLoopApi
 @OptIn(InternalIoApi::class, InternalSocketApi::class, ExperimentalSansIoApi::class)
-class LinkSpec(
+class LinkSpec private constructor(
     val bind: LinkBind,
     val peering: Peering,
     val binding: NetworkBinding,
-    val share: PortShare,
     val buffers: SocketBufferSizes,
     val batching: UdpBatching,
+    /** Whether what the link sends may be cut on the way, unless a datagram asks for its own. */
     val fragmentation: Fragmentation,
     /** Who is told what happens to this socket: [Watch.Off] (nothing, no cost) unless the owner watches. Open facts are told by the engine, the rest by the [com.ditchoom.io.datagram.DatagramHost] that hosts the link. */
-    val watch: Watch = Watch.Off,
+    val watch: Watch,
     /** The name this socket's facts carry: give the same one to `DatagramHost.add`, so one link's facts share a name. */
-    val at: Where.Link = Where.Link("udp"),
-    /** The hop limit of what the link sends, unless a datagram asks for its own; [HopLimit.Unknown] is the system's. */
-    val hopLimit: HopLimit = HopLimit.Unknown,
+    val at: Where.Link,
+    /** The hop limit of what the link sends, unless a datagram asks for its own; [HopLimit.Unknown] is the system's. mDNS wants 255. */
+    val hopLimit: HopLimit,
 ) {
-    /** This spec with another [bind] and [batching]: for an engine that narrows what it was asked before another opens it. */
-    internal fun with(
+    fun withBind(bind: LinkBind): LinkSpec = with(bind = bind)
+
+    fun withPeering(peering: Peering): LinkSpec = with(peering = peering)
+
+    fun withBinding(binding: NetworkBinding): LinkSpec = with(binding = binding)
+
+    fun withBuffers(buffers: SocketBufferSizes): LinkSpec = with(buffers = buffers)
+
+    fun withBatching(batching: UdpBatching): LinkSpec = with(batching = batching)
+
+    fun withFragmentation(fragmentation: Fragmentation): LinkSpec = with(fragmentation = fragmentation)
+
+    fun withWatch(watch: Watch): LinkSpec = with(watch = watch)
+
+    fun withAt(at: Where.Link): LinkSpec = with(at = at)
+
+    fun withHopLimit(hopLimit: HopLimit): LinkSpec = with(hopLimit = hopLimit)
+
+    private fun with(
         bind: LinkBind = this.bind,
+        peering: Peering = this.peering,
+        binding: NetworkBinding = this.binding,
+        buffers: SocketBufferSizes = this.buffers,
         batching: UdpBatching = this.batching,
-    ): LinkSpec = LinkSpec(bind, peering, binding, share, buffers, batching, fragmentation, watch, at, hopLimit)
+        fragmentation: Fragmentation = this.fragmentation,
+        watch: Watch = this.watch,
+        at: Where.Link = this.at,
+        hopLimit: HopLimit = this.hopLimit,
+    ): LinkSpec = LinkSpec(bind, peering, binding, buffers, batching, fragmentation, watch, at, hopLimit)
+
+    @InternalDatagramLoopApi
+    companion object {
+        /** Bound at [bind], for any peer, on the default route, batching as the kernel offers, watched by nobody. */
+        fun of(bind: LinkBind): LinkSpec =
+            LinkSpec(
+                bind,
+                Peering.AnyPeer,
+                NetworkBinding.DefaultRoute,
+                SocketBufferSizes.PlatformDefault,
+                UdpBatching.Newest,
+                Fragmentation.Allowed,
+                Watch.Off,
+                Where.Link("udp"),
+                HopLimit.Unknown,
+            )
+    }
 }
 
 /** Who a socket talks to. */
@@ -110,16 +158,6 @@ sealed interface Peering {
     class OnePeer(
         val peer: PeerKey,
     ) : Peering
-}
-
-/** How a socket holds its port. */
-@InternalDatagramLoopApi
-enum class PortShare {
-    /** The socket is the only one on the port. */
-    Alone,
-
-    /** The socket sits beside a wildcard listener on the same port (a server's per-address sibling). */
-    BesideWildcard,
 }
 
 /** The kernel buffers a socket asks for. */
@@ -142,6 +180,7 @@ sealed interface SocketBufferSizes {
  */
 @InternalDatagramLoopApi
 @OptIn(InternalIoApi::class, InternalSocketApi::class)
+@SubclassOptInRequired(InternalDatagramLoopApi::class)
 interface LinkPaths {
     /** Opens a socket beside the carrying one, bound to [local] and pinned as [binding] says; a second still open is closed first. */
     fun openBeside(
@@ -204,3 +243,11 @@ sealed interface Reopened {
         val refusal: DatagramRefusal.OpenRefusal,
     ) : Reopened
 }
+
+/** The fact of a socket that was set to [asked], or was not opened. */
+@OptIn(InternalIoApi::class)
+internal fun setTo(asked: Fragmentation): LinkFragmentation =
+    when (asked) {
+        Fragmentation.Allowed -> LinkFragmentation.Allowed
+        Fragmentation.Forbidden -> LinkFragmentation.Forbidden
+    }

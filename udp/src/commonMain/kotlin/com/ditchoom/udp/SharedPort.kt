@@ -7,14 +7,14 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.Begins
 import com.ditchoom.io.datagram.receiveEach
+import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
@@ -70,7 +70,7 @@ fun <R> AnyPeerDatagramChannel.share(
         return builder.check().fold(
             ok = {
                 val port = builder.open(handles)
-                scope.launch(start = CoroutineStart.ATOMIC) { port.read(this@share) }
+                scope.startOwed(begins = Begins.WhileActive, work = { port.read(this@share) }) { port.readsOver() }
                 Outcome.ok(port)
             },
             no = { Outcome.failed(it) },
@@ -193,14 +193,16 @@ class SharedPort<out R> internal constructor(
     }
 
     internal suspend fun read(source: AnyPeerDatagramChannel) {
-        try {
-            source.receiveEach { datagram -> router.route(datagram) }
-        } finally {
-            // Whatever ended the read side (close, cancellation, a socket error, a handler that threw): every handle must see it,
-            // or a consumer parked on one would wait for ever.
-            lanes.forEach { it.end() }
-            memory.retire()
-        }
+        source.receiveEach { datagram -> router.route(datagram) }.let { }
+    }
+
+    /**
+     * Whatever ended the read side (close, cancellation, a socket error, a handler that threw): every handle must see it, or a consumer parked
+     * on one would wait for ever.
+     */
+    internal fun readsOver() {
+        lanes.forEach { it.end() }
+        memory.retire()
     }
 }
 

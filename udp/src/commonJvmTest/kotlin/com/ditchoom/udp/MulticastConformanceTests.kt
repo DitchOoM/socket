@@ -45,7 +45,7 @@ class MulticastConformanceTests {
 
     /** Multicast on a port the kernel picks in the bind itself; the caller reads the port back from `localAddress`. */
     private suspend fun bindMc(): MulticastDatagramChannel =
-        UdpSocket.bindMulticast(LocalPort.Ephemeral, IpFamily.V4).also { opened.add(it) }
+        UdpSocket.bindMulticast(LocalPort.Ephemeral, IpFamily.V4, bufferFactory = datagramMemory()).also { opened.add(it) }
 
     private fun payload(text: String): ReadBuffer = BufferFactory.Default.wrap(text.encodeToByteArray())
 
@@ -173,7 +173,13 @@ class MulticastConformanceTests {
                 usableMulticastInterface(wantV6 = true) ?: return@mcTest logSkip("no IPv6 multicast interface for e2e")
             val iface = MulticastInterface.ByName(nif.name)
             // Ephemeral, for the reason given on the IPv4 test above.
-            val receiver = UdpSocket.bindMulticast(LocalPort.Ephemeral, IpFamily.V6).also { opened.add(it) }
+            val receiver =
+                UdpSocket
+                    .bindMulticast(
+                        LocalPort.Ephemeral,
+                        IpFamily.V6,
+                        bufferFactory = datagramMemory(),
+                    ).also { opened.add(it) }
             val port = receiver.localAddress.port.number
             val group = UdpSocket.resolve(Host("ff02::114"), Port(port)) // an unassigned link-local group, same-host scope
             try {
@@ -182,7 +188,7 @@ class MulticastConformanceTests {
                 return@mcTest logSkip("IPv6 join failed on ${nif.name}: ${e.message}")
             }
 
-            val sender = UdpSocket.bindMulticast(LocalPort.Ephemeral, IpFamily.V6).also { opened.add(it) }
+            val sender = UdpSocket.bindMulticast(LocalPort.Ephemeral, IpFamily.V6, bufferFactory = datagramMemory()).also { opened.add(it) }
             runCatching { sender.setOutboundInterface(iface) }
             sender.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops)
             sender.setLoopback(MulticastLoopback.Delivered)

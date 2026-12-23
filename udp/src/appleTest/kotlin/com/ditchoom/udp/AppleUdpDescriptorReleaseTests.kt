@@ -4,6 +4,10 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
+import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -11,6 +15,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -47,6 +52,29 @@ class AppleUdpDescriptorReleaseTests {
                     delay(2.milliseconds)
                     client.close()
                     receiving.await()
+                }
+            } finally {
+                server.close()
+            }
+        }
+
+    /** A close that comes right as the connection is replaced leaves neither of the two open. */
+    @Test
+    fun aConnectedChannelClosedAsItsConnectionIsReplacedReleasesBothDescriptors() =
+        runBlocking {
+            val server = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+            val one = BufferFactory.deterministic().allocate(1.bytes)
+            one.writeByte(1)
+            one.resetForRead()
+            val none = BufferFactory.deterministic().allocate(1.bytes)
+            none.resetForRead()
+            try {
+                assertReleased("udp close as the connection is replaced") {
+                    val client = UdpSocket.connect(Dial("127.0.0.1", server.localAddress.port.number))
+                    client.send(one)
+                    server.send(assertIs<CopiedReceive.Received>(server.receiveCopied()).datagram.peer, none)
+                    assertIs<CopiedReceive.Received>(client.receiveCopied())
+                    client.close()
                 }
             } finally {
                 server.close()

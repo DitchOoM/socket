@@ -1,4 +1,10 @@
-@file:OptIn(ExperimentalForeignApi::class, ExperimentalAtomicApi::class, InternalIoApi::class, InternalDatagramLoopApi::class)
+@file:OptIn(
+    ExperimentalSansIoApi::class,
+    ExperimentalForeignApi::class,
+    ExperimentalAtomicApi::class,
+    InternalIoApi::class,
+    InternalDatagramLoopApi::class,
+)
 
 package com.ditchoom.udp
 
@@ -8,11 +14,11 @@ import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.EarlyRefusal
 import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.LinkFacts
 import com.ditchoom.io.datagram.LinkFamilies
-import com.ditchoom.io.datagram.LinkInfo
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.LoopWake
 import com.ditchoom.io.datagram.PathEpoch
@@ -29,12 +35,11 @@ import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.datagram.SendWait
 import com.ditchoom.io.datagram.from
-import com.ditchoom.udp.nw.nw_udp_cancel
+import com.ditchoom.io.datagram.truncated
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.udp.nw.nw_udp_copy_local_sockaddr
-import com.ditchoom.udp.nw.nw_udp_receive
 import com.ditchoom.udp.nw.nw_udp_send
-import com.ditchoom.udp.nw.nw_udp_set_path_handler
-import com.ditchoom.udp.nw.nw_udp_set_state_handler
 import com.ditchoom.udp.nw.nw_udp_start
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -106,23 +111,29 @@ private sealed interface Arming {
  * [sendWait] says [SendWait.SocketFull], and a completion wakes the loop ([roomWake] is [RoomWake.Signalled]). Receiving is
  * completion-driven: every arrival goes to a ring the loop reads, and wakes it. Network.framework reports a send's failure only on its
  * completion, so a datagram it could not send counts as lost; a connection that failed or was cancelled refuses every later call, for
- * the reason it ended with.
+ * the reason it ended with. A connection that delivers nothing more is replaced under the link
+ * ([NwUdpConnection]).
  *
  * Where Darwin's `sendmsg_x` and `recvmsg_x` would plug in: not here (a connection has no descriptor to batch over) but in the any-peer
  * link, [QnetDatagramLink], by passing the spec's [UdpBatching] through [DarwinDatagramEngine].
  */
 internal class NwDatagramLink(
-    private val connection: nw_connection_t,
+    first: nw_connection_t,
     private val peer: PeerKey,
-) : DatagramLink {
+    fragmentation: Fragmentation,
+) : DatagramLink,
+    NwReceiveSink {
     // Network.framework tells nothing of a datagram but its bytes, and takes nothing for one but its bytes.
     override val info: LinkInfo =
         LinkInfo
-            .Builder()
-            .put(LinkFacts.EarlyRefusal, EarlyRefusal.NotGiven)
-            .put(LinkFacts.Families, if (peer.family == PeerFamily.V4) LinkFamilies.V4 else LinkFamilies.V6)
-            .build()
+            .Nothing
+            .with(LinkFacts.Peer, peer)
+            .with(LinkFacts.EarlyRefusal, EarlyRefusal.NotGiven)
+            .with(LinkFacts.Fragmentation, setTo(fragmentation))
+            .with(LinkFacts.Families, if (peer.family == PeerFamily.V4) LinkFamilies.V4 else LinkFamilies.V6)
 
+    // Not started yet, so neither handler is called before this link is whole.
+    private val connection = NwUdpConnection(NwUdpWire.Connection(first), ::changed, ::pathChanged)
     private val wake = LoopWake()
     private val results = PassResults()
     private val state = AtomicReference<NwLinkState>(NwLinkState.Starting)
@@ -133,7 +144,6 @@ internal class NwDatagramLink(
     private val cancel = AtomicReference<NwCancel>(NwCancel.NotRequested)
     private val arrivals = NwArrivalRing(MAX_ARRIVALS)
     private val completed: (Int, Int) -> Unit = { _, _ -> sendCompleted() }
-    private val arrived: (NSData?, Int, Int) -> Unit = { content, domain, code -> received(content, domain, code) }
     private var limit: PayloadLimit = PayloadLimit.Unknown
 
     // Network.framework follows the route itself (Wi-Fi to cellular) and the connection stays ready, so its path handler is the only
@@ -174,11 +184,7 @@ internal class NwDatagramLink(
 
     /** Starts the connection and waits at most [boundNanos] for it to settle; what it settled as. */
     fun start(boundNanos: Long): NwLinkState {
-        nw_udp_set_state_handler(connection) { code, domain, errorCode, _, pathStatus, unsatisfiedReason, _ ->
-            changed(code, domain, errorCode, pathStatus, unsatisfiedReason)
-        }
-        nw_udp_set_path_handler(connection) { signature -> pathChanged(signature) }
-        nw_udp_start(connection)
+        nw_udp_start(connection.connection)
         dispatch_semaphore_wait(settled, dispatch_time(DISPATCH_TIME_NOW, boundNanos))
         return state.load()
     }
@@ -187,11 +193,17 @@ internal class NwDatagramLink(
     fun localAddress(): PeerKey =
         memScoped {
             val storage = allocArray<ByteVar>(SOCKADDR_BYTES)
-            if (nw_udp_copy_local_sockaddr(connection, storage, SOCKADDR_BYTES) <= 0) PeerKey.Unknown else peerKeyOfSockaddr(storage)
+            if (nw_udp_copy_local_sockaddr(connection.connection, storage, SOCKADDR_BYTES) <=
+                0
+            ) {
+                PeerKey.Unknown
+            } else {
+                peerKeyOfSockaddr(storage)
+            }
         }
 
     /** Arms the first receive, once the connection is ready. */
-    fun arm() = nw_udp_receive(connection, arrived)
+    fun arm() = connection.receive(this)
 
     /** On Network.framework's queue: the connection changed state. */
     private fun changed(
@@ -260,10 +272,11 @@ internal class NwDatagramLink(
                 )
             ).nativeAddress
         var handed = 0
-        nw_connection_batch(connection) {
+        val carrying = connection.connection
+        nw_connection_batch(carrying) {
             while (handed < count && inFlight.incrementAndFetch() <= MAX_IN_FLIGHT) {
                 val at = (base + records.offset(handed)).toCPointer<ByteVar>()
-                if (at == null) inFlight.decrementAndFetch() else nw_udp_send(connection, at, records.length(handed), completed)
+                if (at == null) inFlight.decrementAndFetch() else nw_udp_send(carrying, at, records.length(handed), completed)
                 handed++
             }
         }
@@ -314,20 +327,20 @@ internal class NwDatagramLink(
         var cut = 0
         while (got + cut < into.capacity) {
             val arrival = arrivals.peek()
-            if (arrival is NwArrival.Waiting) break
-            if (arrival is NwArrival.Ended) {
+            if (arrival == NwArrivalKind.Waiting) break
+            if (arrival == NwArrivalKind.Ended) {
                 if (got + cut == 0) return endedReceive()
                 break
             }
-            val content = (arrival as NwArrival.Datagram).content
+            val content = arrivals.content()
             val length = content.length.toInt()
             if (length > slot) {
-                into.truncated()
+                into.truncated(peer)
                 arrivals.pop()
                 cut++
                 continue
             }
-            memcpy((memory + got.toLong() * slot).toCPointer<ByteVar>(), content.bytes, length.convert())
+            if (length > 0) memcpy((memory + got.toLong() * slot).toCPointer<ByteVar>(), content.bytes, length.convert())
             into.fill(got, got * slot, length)
             into.from(got, peer)
             arrivals.pop()
@@ -335,7 +348,7 @@ internal class NwDatagramLink(
         }
         if (arrivals.hasRoom() && arming.compareAndSet(Arming.Paused, Arming.Armed)) arm()
         if (got + cut == 0) return if (state.load() is NwLinkState.Ended) endedReceive() else ReceiveResult.Empty
-        return if (arrivals.peek() is NwArrival.Datagram) results.backlog(got) else results.got(got)
+        return if (arrivals.peek() == NwArrivalKind.Datagram) results.backlog(got) else results.got(got)
     }
 
     /** What an ended connection says to a read: an error an earlier send drew carries nothing to read, anything else is the call's refusal. */
@@ -343,7 +356,7 @@ internal class NwDatagramLink(
         val ended = state.load()
         val refusal = if (ended is NwLinkState.Ended) ended.refusal else DatagramRefusal.LinkRefusal.Closed
         return when (refusal) {
-            DatagramRefusal.PeerRefusal.Unreachable.Port, DatagramRefusal.PeerRefusal.Unreachable.Host -> tellOnce(refusal)
+            is DatagramRefusal.PeerRefusal.Unreachable -> tellOnce(refusal)
             DatagramRefusal.LinkRefusal.NetworkGone -> ReceiveResult.Empty
             else -> ReceiveResult.Refused(refusal.forPass())
         }
@@ -360,21 +373,22 @@ internal class NwDatagramLink(
 
     private var peerAnswer = PeerAnswer.NotTold
 
-    /** On Network.framework's queue: one receive completed. The next is armed only while the ring has room. */
-    private fun received(
-        content: NSData?,
+    /** On Network.framework's queue: a datagram arrived. The next receive is armed only while the ring has room. */
+    override fun datagram(content: NSData) {
+        arrivals.addDatagram(content)
+        if (arrivals.hasRoom()) arm() else arming.store(Arming.Paused)
+        wake.fire()
+    }
+
+    /** On Network.framework's queue: the receive ended. */
+    override fun ended(
         domain: Int,
         code: Int,
     ) {
-        if (content == null || code != 0) {
-            // The connection's own end (a failure, or our cancel) is told by its state handler; an error only a receive saw ends it here.
-            val seen = state.load()
-            if (seen is NwLinkState.Ready) state.compareAndSet(seen, NwLinkState.Ended(nwRefusal(domain, code)))
-            arrivals.add(NwArrival.Ended)
-        } else {
-            arrivals.add(NwArrival.Datagram(content))
-            if (arrivals.hasRoom()) arm() else arming.store(Arming.Paused)
-        }
+        // The connection's own end (a failure, or our cancel) is told by its state handler; an error only a receive saw ends it here.
+        val seen = state.load()
+        if (seen is NwLinkState.Ready) state.compareAndSet(seen, NwLinkState.Ended(nwRefusal(domain, code)))
+        arrivals.addEnded()
         wake.fire()
     }
 
@@ -407,14 +421,14 @@ internal class NwDatagramLink(
     }
 
     private fun cancelOnce() {
-        if (cancel.compareAndSet(NwCancel.Draining, NwCancel.Cancelled)) nw_udp_cancel(connection)
+        if (cancel.compareAndSet(NwCancel.Draining, NwCancel.Cancelled)) connection.cancel()
     }
 
     /** Cancels the connection at once, for a connection that never became a link. */
     fun abandon() {
         state.store(NwLinkState.Ended(DatagramRefusal.LinkRefusal.Closed))
         cancel.store(NwCancel.Cancelled)
-        nw_udp_cancel(connection)
+        connection.cancel()
     }
 
     companion object {

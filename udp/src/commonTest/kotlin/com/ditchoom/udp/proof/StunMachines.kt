@@ -11,6 +11,7 @@ import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramWake
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Put
 import kotlin.random.Random
@@ -106,6 +107,19 @@ internal class StunClientMachine(
         live.removeAll(refused.toSet())
     }
 
+    override fun onReady(
+        peer: PeerKey,
+        on: PeerKey,
+        info: LinkInfo,
+        now: Nanos,
+    ) = Unit
+
+    override fun onCut(
+        from: PeerKey,
+        on: PeerKey,
+        now: Nanos,
+    ) = Unit
+
     override fun onLinkLost(
         on: PeerKey,
         why: DatagramRefusal.LinkRefusal,
@@ -171,6 +185,19 @@ internal class StunServerMachine : DatagramMachine {
         peer: PeerKey,
         on: PeerKey,
         why: DatagramRefusal.PeerRefusal,
+        now: Nanos,
+    ) = Unit
+
+    override fun onReady(
+        peer: PeerKey,
+        on: PeerKey,
+        info: LinkInfo,
+        now: Nanos,
+    ) = Unit
+
+    override fun onCut(
+        from: PeerKey,
+        on: PeerKey,
         now: Nanos,
     ) = Unit
 

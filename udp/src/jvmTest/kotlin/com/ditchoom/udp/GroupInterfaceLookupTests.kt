@@ -48,7 +48,7 @@ class GroupInterfaceLookupTests {
     private var lookups = 0
     private var here = true
     private val joins =
-        JdkMulticast.Joins(channel, LinkSpecBuilder(LinkBind.Group(GroupStack.V4)).build(), limits) {
+        JdkMulticast.Joins(channel, LinkSpec.of(LinkBind.Group.of(GroupStack.V4)), limits) {
             lookups++
             if (here) loopback else null
         }

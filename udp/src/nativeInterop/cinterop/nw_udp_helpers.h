@@ -86,6 +86,13 @@ void nw_udp_set_path_handler(
     nw_connection_t _Nonnull conn,
     nw_udp_path_handler_t _Nonnull handler);
 
+// A new connection to [conn]'s peer with its parameters, not started: from [conn]'s local port when [keep_port], which it is refused
+// (`waiting`, EADDRINUSE) until the system has let go of [conn]'s own socket, a moment after `cancelled`. NULL when none can be made.
+nw_connection_t _Nullable nw_udp_create_in_place_of(nw_connection_t _Nonnull conn, bool keep_port);
+
+// Has a connection that is `waiting` try at once (nw_connection_restart).
+void nw_udp_try_again(nw_connection_t _Nonnull conn);
+
 void nw_udp_start(nw_connection_t _Nonnull conn);
 void nw_udp_cancel(nw_connection_t _Nonnull conn);
 
@@ -97,7 +104,7 @@ int32_t nw_udp_copy_local_sockaddr(nw_connection_t _Nonnull conn, void * _Nonnul
 int32_t nw_udp_copy_remote_sockaddr(nw_connection_t _Nonnull conn, void * _Nonnull out, int32_t cap);
 
 // Receive ONE datagram (nw_connection_receive_message — preserves datagram boundaries). [content] is
-// nil on connection close/cancel; error_code is 0 on success. The NSData bytes are only valid for the
+// nil with error_code 0 when there is no content (NwUdpConnection decides what that is); error_code is 0 on success. The NSData bytes are only valid for the
 // duration of the callback — the handler must copy them out synchronously.
 typedef void (^nw_udp_receive_handler_t)(
     NSData * _Nullable content,

@@ -3,6 +3,7 @@ package com.ditchoom.network
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import java.io.File
 import java.net.NetworkInterface
 import kotlin.system.exitProcess
 
@@ -11,9 +12,8 @@ import kotlin.system.exitProcess
  * [NetlinkNetworkMonitor]'s `AF_NETLINK` event loop re-emits the new primary link when the namespace's
  * routing state changes — not just the construction-time seed (which [NetnsJvmProbe] already covers).
  *
- * Constructs the monitor, awaits the initial primary (`eth-a`), then drives `ip link set eth-a down`
- * from inside the namespace: a `RTMGRP_LINK` event that wakes the monitor's recv loop and drops eth-a's
- * default route, leaving `eth-b` as the sole default. The `networkId` flow must flip to `eth-b`.
+ * Constructs the monitor, awaits the initial primary (`eth-a`), then makes the change of the [Leg] its argument names from
+ * inside the namespace, which leaves `eth-b` as the sole default. The `networkId` flow must flip to `eth-b`.
  *
  * A plain `main()` (not a JUnit test) so the harness can exec it under a JDK 21+ `java` inside
  * `unshare -rnm`, exit code = pass/fail. Self-skips unless `NETMON_REACT_PRIMARY` is set.
@@ -41,9 +41,43 @@ private fun ifIndexOrDie(name: String): Long =
             exitProcess(1)
         }
 
-fun main() {
+private fun ip(vararg args: String) {
+    // inheritIO so any ip error surfaces in the log.
+    val rc = ProcessBuilder("ip", *args).inheritIO().start().waitFor()
+    if (rc != 0) {
+        System.err.println("FAIL: 'ip ${args.joinToString(" ")}' exited $rc")
+        exitProcess(1)
+    }
+}
+
+/** What the reader is put through before the change it must see. */
+private enum class Leg(
+    val argument: String,
+) {
+    /** The primary link goes down: a link event, which also removes its default route. */
+    LinkDown("link-down"),
+
+    /** Only the primary's default route goes: no link or address event tells of it. */
+    RoutesOnly("routes-only"),
+
+    /** So many changes at once that the kernel drops messages and says so once (`ENOBUFS`); then the link goes down. */
+    Overrun("overrun"),
+}
+
+/** Messages the kernel dropped on this process's netlink sockets: `Drops`, the ninth column of `/proc/net/netlink`. */
+private fun droppedMessages(): Long {
+    val pid = ProcessHandle.current().pid().toString()
+    return File("/proc/net/netlink")
+        .readLines()
+        .map { it.trim().split(Regex("\\s+")) }
+        .filter { it.size >= 9 && it[2] == pid }
+        .sumOf { it[8].toLong() }
+}
+
+fun main(args: Array<String>) {
     val primary = rEnv("NETMON_REACT_PRIMARY") ?: return // not under the reactive netns harness — no-op
     val after = rEnv("NETMON_REACT_AFTER") ?: return
+    val leg = Leg.entries.single { it.argument == args.single() }
     val primaryIdx = ifIndexOrDie(primary)
     val afterIdx = ifIndexOrDie(after)
 
@@ -51,17 +85,22 @@ fun main() {
     try {
         runBlocking {
             await(monitor, primaryIdx, "$primary($primaryIdx)")
-            // Drive the change in this namespace: link-down of the current primary (a RTMGRP_LINK event
-            // that also removes eth-a's default route). inheritIO so any ip error surfaces in the log.
-            val rc = ProcessBuilder("ip", "link", "set", primary, "down").inheritIO().start().waitFor()
-            if (rc != 0) {
-                System.err.println("FAIL: 'ip link set $primary down' exited $rc")
-                exitProcess(1)
+            when (leg) {
+                Leg.LinkDown -> ip("link", "set", primary, "down")
+                Leg.RoutesOnly -> ip("route", "del", "default", "dev", primary)
+                Leg.Overrun -> {
+                    val changes = File.createTempFile("netns-overrun", ".batch")
+                    changes.writeText((0 until OVERRUN_CHANGES).joinToString("\n") { "link set $after mtu ${1400 + it % 2}" })
+                    ip("-batch", changes.path)
+                    changes.delete()
+                    check(droppedMessages() > 0) { "the kernel dropped nothing, so nothing was tested" }
+                    ip("link", "set", primary, "down")
+                }
             }
             // The recv loop must react and re-emit the new primary.
-            await(monitor, afterIdx, "$after($afterIdx) after link-down")
+            await(monitor, afterIdx, "$after($afterIdx) after ${leg.argument}")
         }
-        println("JVM reactive probe OK — networkId flipped $primary($primaryIdx) → $after($afterIdx) on link-down")
+        println("JVM reactive probe OK — networkId flipped $primary($primaryIdx) → $after($afterIdx) on ${leg.argument}")
     } catch (e: Throwable) {
         System.err.println("JVM reactive probe FAILED (last state=${monitor.state.value}): ${e.message}")
         exitProcess(1)
@@ -70,4 +109,7 @@ fun main() {
     }
 }
 
-private const val REACT_TIMEOUT_MS = 5_000L
+/** One change is a message of about 2 KB charged to a queue of 208 KB, while each message read costs a look at the whole host. */
+private const val OVERRUN_CHANGES = 20_000
+
+private const val REACT_TIMEOUT_MS = 30_000L

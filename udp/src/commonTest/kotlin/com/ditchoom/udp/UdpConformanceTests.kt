@@ -15,6 +15,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Datagrams
+import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -53,7 +54,7 @@ class UdpConformanceTests {
     }
 
     private suspend fun bind(): AnyPeerDatagramChannel =
-        UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).also {
+        UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), bufferFactory = datagramMemory()).also {
             opened.add(it)
         }
 
@@ -134,9 +135,14 @@ class UdpConformanceTests {
             val server = bind()
             // Connect a client to the server's address; the destination-free send targets the fixed peer.
             val client =
-                UdpSocket.connect(Dial.loopback(server.addr().port), BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).also {
-                    opened.add(it)
-                }
+                UdpSocket
+                    .connect(
+                        Dial.loopback(server.addr().port),
+                        BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                        bufferFactory = datagramMemory(),
+                    ).also {
+                        opened.add(it)
+                    }
             client.send(payload("ping")) // connected: routes to the fixed peer (server)
             val atServer = assertIs<CopiedReceive.Received>(server.recv()).datagram
             assertEquals("ping", atServer.payload.readByteArray(atServer.payload.remaining()).decodeToString())
@@ -205,7 +211,7 @@ class UdpConformanceTests {
                         .withEcn(
                             EcnPreference.Ect0,
                         ).withDscp((Dscp.Code.of(46) as Dscp.Code.Made.Ok).dscp)
-                        .withFragmentation(Fragmentation.DontFragment)
+                        .withFragmentation(Fragmentation.Forbidden)
                         .withHopLimit((HopLimitPreference.Hops.of(10) as HopLimitPreference.Hops.Made.Ok).hops),
             )
             assertEquals("opts", a.recv().text())

@@ -86,12 +86,14 @@ internal class EpollLinkEdgeTests {
     fun everyDescriptorAnEngineOpenedIsClosedOnceWhetherTheLinkWasUsedRefusedReopenedOrClosedTwice() {
         val before = openDescriptors()
         repeat(5) {
-            val a = LinkRig(openOn(engine, specOf(loopback4(), batching = UdpBatching.Newest)))
+            // Ports no system hands out by itself: a reopen closes the socket and binds its port again, and on an ephemeral port
+            // any process of the host may be given it in between (the link is then closed, as it is meant to be).
+            val a = LinkRig(openToBindAgain(engine))
             val taken = engine.open(specOf(a.local)) // the port is held: a failed bind
             assertIs<Opened.Refused>(taken)
-            val connected = LinkRig(openOn(engine, specOf(loopback4(), peering = Peering.OnePeer(a.local))))
-            a.reopen()
-            connected.reopen()
+            val connected = LinkRig(openToBindAgain(engine, Peering.OnePeer(a.local)))
+            assertEquals(Reopened.SameEndpoint, a.reopen())
+            assertEquals(Reopened.SameEndpoint, connected.reopen())
             a.queue(connected.local, bytesOf(1))
             a.flush()
             a.close()
@@ -107,6 +109,41 @@ internal class EpollLinkEdgeTests {
         val a = LinkRig(openOn(engine, specOf(loopback4())))
         a.link.close()
         assertEquals(Reopened.LinkClosed, a.opened.paths.reopen())
+        a.close()
+        assertEquals(before, openDescriptors())
+    }
+
+    @Test
+    fun aReopenThatLosesItsPortClosesTheLinkAndTheNextPassIsRefusedAsClosed() {
+        val before = openDescriptors()
+        val lost = kotlin.concurrent.AtomicInt(0)
+        val calls =
+            object : QnetSocketCalls by LinkedSocketCalls {
+                override fun openSocket(spec: Long): Int =
+                    if (lost.value ==
+                        1
+                    ) {
+                        -platform.posix.EADDRINUSE
+                    } else {
+                        LinkedSocketCalls.openSocket(spec)
+                    }
+            }
+        val factory = BufferFactory.deterministic()
+        val opened =
+            openQnetLink(
+                calls,
+                factory,
+                specOf(loopback4(), batching = UdpBatching.Newest),
+                InterfaceLimits {
+                    LinkedSocketCalls.readInterfaceMtus(factory)
+                },
+            )
+        val a = LinkRig(assertIs<Opened.Link>(opened))
+        lost.value = 1 // another process took the port in the gap between the old socket's close and the new one's bind
+        assertIs<Reopened.Refused>(a.opened.paths.reopen())
+        a.queue(a.local, bytesOf(1))
+        val sent = a.link.send(a.outbox)
+        assertIs<SendResult.Refused>(sent)
         a.close()
         assertEquals(before, openDescriptors())
     }

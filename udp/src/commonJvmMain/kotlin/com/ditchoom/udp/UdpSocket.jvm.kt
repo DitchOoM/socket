@@ -105,7 +105,7 @@ actual object UdpSocket {
         bind: () -> T,
     ): T =
         try {
-            bind()
+            familyRefusalsAsIo(bind)
         } catch (e: IOException) {
             throw UdpBindException(at, jvmBindErrorOf(e), e)
         }
@@ -163,8 +163,10 @@ actual object UdpSocket {
             NioChannel.open().closedIfSetupFails {
                 configureBlocking(false)
                 beforeBind()
-                bind(from.toInetSocketAddress())
-                connect(peer.toInetSocketAddress())
+                familyRefusalsAsIo {
+                    bind(from.toInetSocketAddress())
+                    connect(peer.toInetSocketAddress())
+                }
                 // Connected mode reports the typed maybe-known LocalAddress (no fail-fast contract here).
                 val local =
                     (localAddress as? InetSocketAddress)
@@ -183,7 +185,7 @@ actual object UdpSocket {
         bufferFactory: BufferFactory,
     ): MulticastDatagramChannel {
         // Multicast needs a protocol-family-typed channel: DatagramChannel.join() throws on a channel
-        // opened with the no-arg open(). SO_REUSEADDR before bind lets multiple listeners share the port.
+        // opened with the no-arg open(). SO_REUSEADDR lets multiple listeners share the port.
         val v6 = family == IpFamily.V6
         val at = BindTo.at(IpAddress(if (v6) WILDCARD_V6 else WILDCARD), port)
         return offTheAndroidMainThread(onAbandoned = { it.close() }) { openMulticast(v6, at, receiveBufferSize, bufferFactory) }
@@ -197,9 +199,13 @@ actual object UdpSocket {
     ): MulticastDatagramChannel =
         typedBindFailure(at) {
             NioChannel.open(if (v6) StandardProtocolFamily.INET6 else StandardProtocolFamily.INET).closedIfSetupFails {
-                setOption(StandardSocketOptions.SO_REUSEADDR, true)
                 configureBlocking(false)
-                bind(at.toInetSocketAddress())
+                val local = at.toInetSocketAddress()
+                bindShared(
+                    port = local.port,
+                    share = { setOption(StandardSocketOptions.SO_REUSEADDR, true) },
+                    bind = { bind(local) },
+                )
                 // Same fail-fast-before-construction contract as bind(): multicast is an addressed channel.
                 val base = AnyPeerNioDatagramChannel(this, boundAddress(at), receiveBufferSize, bufferFactory)
                 MulticastNioDatagramChannel(this, base)
@@ -291,4 +297,5 @@ actual object UdpSocket {
 
 /** JVM and Android: the native-first engine (qnet's batched calls where the host has the library, the JDK's channel where it does not, told once). */
 @OptIn(InternalDatagramLoopApi::class)
-internal actual fun platformLinkEngine(factory: com.ditchoom.buffer.BufferFactory): DatagramEngine? = NativeFirstDatagramEngine(factory)
+internal actual fun engineOfThisHost(factory: com.ditchoom.buffer.BufferFactory): EngineFound =
+    readyWith(NativeFirstDatagramEngine(factory), factory)

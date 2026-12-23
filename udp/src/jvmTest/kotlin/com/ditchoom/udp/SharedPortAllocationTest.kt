@@ -79,8 +79,8 @@ class SharedPortAllocationTest {
             val handler = DatagramHandler { shared.router.route(it) }
             val taken = AtomicLong(0)
 
-            fun window(): Long =
-                AllocationWindows.bytesOf {
+            fun window(into: AllocationWindows.Tally) =
+                into.window {
                     for (i in 0 until PER_WINDOW) {
                         val k = i % datagrams.size
                         lender.lend(datagrams[k], senders[k], Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
@@ -96,19 +96,17 @@ class SharedPortAllocationTest {
                 }
             }
             // Warm up: class loading and the first compiles are not a datagram's cost.
-            repeat(40) {
-                window()
+            val warmUp = AllocationWindows.Tally()
+            repeat(80) {
+                window(warmUp)
                 drain()
             }
-            repeat(40) {
-                window()
-                drain()
-            }
-            var smallest = Long.MAX_VALUE
+            val windows = AllocationWindows.Tally()
             repeat(AllocationWindows.WINDOWS) {
-                smallest = minOf(smallest, window())
+                window(windows)
                 drain()
             }
+            val smallest = windows.smallest
             println(
                 "[shared port routing allocation, unclaimed=${policy::class.simpleName}] $smallest B over $PER_WINDOW datagrams, taken=${taken.load()}",
             )

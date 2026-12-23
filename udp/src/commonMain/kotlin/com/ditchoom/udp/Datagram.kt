@@ -2,6 +2,7 @@ package com.ditchoom.udp
 
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -98,20 +99,6 @@ private const val DSCP_MAX = 63
 private const val HOP_LIMIT_MAX = 255
 
 /**
- * Whether the network may split a datagram. [DontFragment] sets the IP Don't-Fragment bit (quiche sets it for PMTU).
- * **Correctness-critical:** a platform without [DatagramCapability.DontFragment] advertises it absent and never silently
- * ignores it.
- */
-@ExperimentalDatagramApi
-enum class Fragmentation {
-    /** The OS default: the datagram may be fragmented. */
-    Allowed,
-
-    /** Set the IP Don't-Fragment bit. */
-    DontFragment,
-}
-
-/**
  * The send-side TTL / hop limit request, distinct from the read-side [HopLimit] (as [EcnPreference] is from [Ecn]): the
  * received "unreported" state cannot be asked for, and "leave the OS default" cannot be read. Advisory.
  */
@@ -180,7 +167,8 @@ class DatagramSendOptions private constructor(
     val ecn: EcnPreference,
     /** DiffServ request. Advisory. */
     val dscp: Dscp,
-    /** [Fragmentation.DontFragment] sets the IP Don't-Fragment bit. Correctness-critical. */
+    /** [Fragmentation.Forbidden] sets the IP Don't-Fragment bit. Correctness-critical: a platform without [DatagramCapability.DontFragment]
+     * advertises it absent and never silently ignores it. */
     val fragmentation: Fragmentation,
     /** TTL / hop limit request. Advisory. */
     val hopLimit: HopLimitPreference,

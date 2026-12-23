@@ -11,6 +11,7 @@ package com.ditchoom.udp
 import com.ditchoom.buffer.MiB
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLayer
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.EngineFellBack
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.sansio.Clock
@@ -23,8 +24,11 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.udp.natives.InternalQnetApi
+import com.ditchoom.udp.natives.QnetCalls
 import com.ditchoom.udp.natives.QnetHost
 import com.ditchoom.udp.natives.QnetLoadRefusal
+import java.io.IOException
+import java.lang.reflect.Proxy
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -47,7 +51,7 @@ internal class NativeFirstEngineTests {
 
     @Test
     fun aHostWithNoNativesOpensTheJdkEngineAndTellsOnceWhatToAdd() {
-        val engine = NativeFirstDatagramEngine(absent)
+        val engine = NativeFirstDatagramEngine({ absent })
         val recorder = Recorder(1.MiB, WhenFull.DropOldest)
         val watch = watched(recorder)
         val first = engine.open(specOf(loopback4(), watch = watch)) as Opened.Link
@@ -68,6 +72,64 @@ internal class NativeFirstEngineTests {
         assertEquals(1, told.size, "the fall-back is told once, not at every open")
         assertEquals(Level.Warning, told[0].level)
         assertTrue(told[0].toString().contains("udp-natives-linux-x64"), "the fact names the artifact to add: ${told[0]}")
+    }
+
+    private val passing = QnetEngineLoad.Absent(QnetLoadRefusal.MayPass(IOException("Too many open files")))
+
+    /** An engine whose sockets are all refused: it hands out no link. */
+    private class Refusing : DatagramEngine {
+        var opens = 0
+
+        override fun open(spec: LinkSpec): Opened {
+            opens++
+            return Opened.Refused(DatagramRefusal.Descriptors.Process)
+        }
+    }
+
+    /** [absent] stands in for the host's own answer: only whether it is asked for again matters. */
+    @Test
+    fun anOpenThatGaveNoLinkAfterALoadThatMayPassLeavesTheNextOneToLookAgain() {
+        val answers = mutableListOf(passing, passing, absent)
+        val fallback = Refusing()
+        val engine = NativeFirstDatagramEngine({ answers.removeAt(0) }, fallback)
+        repeat(4) { assertIs<Opened.Refused>(engine.open(specOf(loopback4()))) }
+        assertEquals(0, answers.size, "each open looked until the host's own answer came, and none after it")
+        assertEquals(4, fallback.opens)
+    }
+
+    /** The loop is made after the first link and has to wait the way that link is driven, whatever a load would answer by then. */
+    @Test
+    fun aLinkThatWasHandedOutDecidesWhatTheLoopWaitsFor() {
+        val calls =
+            Proxy.newProxyInstance(javaClass.classLoader, arrayOf(QnetCalls::class.java)) { _, called, _ -> error("called: $called") }
+        val ready = QnetEngineLoad.Ready(QnetDatagramEngine(calls as QnetCalls))
+        val answers = mutableListOf(passing, ready)
+        val engine = NativeFirstDatagramEngine({ answers.removeAt(0) })
+        val first = engine.open(specOf(loopback4())) as Opened.Link
+        try {
+            assertIs<LinkWaits.Channel>(first.link.waits)
+            assertEquals(LinksWaitBy.Channel, engine.linksWaitBy)
+            val second = engine.open(specOf(loopback4())) as Opened.Link
+            second.link.close()
+            assertIs<LinkWaits.Channel>(second.link.waits)
+        } finally {
+            first.link.close()
+        }
+        assertEquals(1, answers.size, "the first link settled it: nothing is loaded again")
+    }
+
+    /** A loop waits for one kind of link all its life, so what it was told stays, a load that may pass included. */
+    @Test
+    fun whatALoopWasToldToWaitForIsWhatEveryLaterOpenGives() {
+        val answers = mutableListOf(passing)
+        val engine = NativeFirstDatagramEngine({ answers.removeAt(0) })
+        repeat(2) { assertEquals(LinksWaitBy.Channel, engine.linksWaitBy) }
+        val opened = engine.open(specOf(loopback4())) as Opened.Link
+        try {
+            assertIs<LinkWaits.Channel>(opened.link.waits)
+        } finally {
+            opened.link.close()
+        }
     }
 
     /** Whether libditchoom_qnet is built for the host this JVM runs on: the platform table, not what the engine answers. */

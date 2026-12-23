@@ -13,6 +13,8 @@ import platform.posix.EMSGSIZE
 import platform.posix.ENETDOWN
 import platform.posix.ENETUNREACH
 import platform.posix.ENOBUFS
+import platform.posix.ENOPROTOOPT
+import platform.posix.EPROTO
 import platform.posix.EWOULDBLOCK
 import platform.posix.errno
 
@@ -36,6 +38,9 @@ internal fun sendErrnoToError(
         // The local side cannot put a datagram on a path: no route, the interface is gone (ENETDOWN is
         // what Darwin raises when the interface that held the route goes away), the next hop is dead.
         EHOSTUNREACH, ENETUNREACH, ENETDOWN, EHOSTDOWN, EAFNOSUPPORT -> DatagramSendError.Unreachable(code)
+        // ICMP's word on an earlier datagram (connected sockets only): the peer's host takes no UDP, a host on the way could not read the
+        // header, the peer's host is isolated.
+        ENOPROTOOPT, EPROTO, HOST_OFF_THE_NETWORK -> DatagramSendError.Unreachable(code)
         // ICMP port unreachable came back for an earlier datagram (connected sockets only). Its own
         // member: a path exists, so a consumer must not treat it as the path failing.
         ECONNREFUSED -> DatagramSendError.PortUnreachable

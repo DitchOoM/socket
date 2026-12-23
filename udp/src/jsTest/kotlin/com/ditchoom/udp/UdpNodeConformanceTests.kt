@@ -12,9 +12,11 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
@@ -22,8 +24,10 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.promise
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.khronos.webgl.Uint8Array
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
@@ -132,13 +136,42 @@ class UdpNodeConformanceTests {
     @Test
     fun aDatagramFromPortZeroIsPassedOverAndTheNextOneIsDelivered() =
         udpTest {
-            val socket = createDgramSocket("udp4")
+            val socket = createDgramSocket(DgramKind.V4)
             val a = suspendCoroutine { opened -> socket.bind(0, "127.0.0.1") { opened.resume(AnyPeerNodeDatagramChannel(socket)) } }
             opened.add(a)
             val emitter = socket.asDynamic()
             emitter.emit("message", Uint8Array(1), js("({ address: '127.0.0.1', family: 'IPv4', port: 0 })"))
             bind().send(a.addr(), payload("next"))
             assertEquals("next", a.recv().text())
+        }
+
+    /** A socket Node says is not connected or shut down is gone for good: a parked receive ends, and says that the system took it. */
+    @Test
+    fun aSocketTheSystemTookBackEndsAParkedReceiveAndSaysSo() =
+        udpTest {
+            val socket = createDgramSocket(DgramKind.V4)
+            val a = suspendCoroutine { opened -> socket.bind(0, "127.0.0.1") { opened.resume(AnyPeerNodeDatagramChannel(socket)) } }
+            this@UdpNodeConformanceTests.opened.add(a)
+            val parked = async { a.recv() }
+            yield()
+            socket.asDynamic().emit("error", js("({ code: 'ENOTCONN' })"))
+            assertEquals(DatagramCloseReason.TakenBySystem, assertIs<CopiedReceive.Closed>(parked.await()).reason)
+            assertFalse(a.isOpen)
+        }
+
+    /** An ICMP answer to an earlier send is word of the path: the socket reads on, and a receive that was parked still hears the next datagram. */
+    @Test
+    fun anUnreachableAnswerLeavesTheSocketOpen() =
+        udpTest {
+            val socket = createDgramSocket(DgramKind.V4)
+            val a = suspendCoroutine { opened -> socket.bind(0, "127.0.0.1") { opened.resume(AnyPeerNodeDatagramChannel(socket)) } }
+            this@UdpNodeConformanceTests.opened.add(a)
+            val parked = async { a.recv() }
+            yield()
+            socket.asDynamic().emit("error", js("({ code: 'ECONNREFUSED' })"))
+            bind().send(a.addr(), payload("still here"))
+            assertEquals("still here", parked.await().text())
+            assertTrue(a.isOpen)
         }
 
     /** What the system says afterwards about one peer's datagram is not told to the next send, which goes to another peer. */
@@ -273,7 +306,7 @@ class UdpNodeConformanceTests {
                         .withEcn(
                             EcnPreference.Ect0,
                         ).withDscp((Dscp.Code.of(46) as Dscp.Code.Made.Ok).dscp)
-                        .withFragmentation(Fragmentation.DontFragment)
+                        .withFragmentation(Fragmentation.Forbidden)
                         .withHopLimit((HopLimitPreference.Hops.of(10) as HopLimitPreference.Hops.Made.Ok).hops),
             )
             assertEquals("opts", a.recv().text())

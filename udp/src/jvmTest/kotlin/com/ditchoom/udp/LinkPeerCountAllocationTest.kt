@@ -15,7 +15,9 @@ import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.udp.natives.InternalQnetApi
+import com.ditchoom.udp.natives.QnetCalls
 import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
+import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.SocketException
@@ -40,48 +42,103 @@ class LinkPeerCountAllocationTest {
         engine: DatagramEngine,
         peers: Int,
         rounds: Int,
+        handedOver: () -> String,
     ): Long {
         val rig = LinkRig(openOn(engine, specOf(loopback4())), slots = batch, slotBytes = 1500)
         val target = InetSocketAddress(InetAddress.getByName("127.0.0.1"), rig.local.port)
         val payload = ByteBuffer.allocate(64)
-        var cheapest = Long.MAX_VALUE
+        val kept = mutableListOf<AllocationWindows.Round>()
+        var sent = 0L
+        var delivered = 0L
         try {
             for (round in 0 until rounds) {
-                var bytes = 0L
                 var heard = 0
                 val ports = FreePorts()
-                for (first in 0 until peers step batch) {
-                    val count = minOf(batch, peers - first)
-                    repeat(count) {
-                        ports.next().use { sender ->
-                            payload.clear()
-                            sender.send(payload, target)
+                val measured =
+                    AllocationWindows.roundOn {
+                        for (first in 0 until peers step batch) {
+                            val count = minOf(batch, peers - first)
+                            repeat(count) {
+                                ports.next().use { sender ->
+                                    payload.clear()
+                                    sender.send(payload, target)
+                                }
+                            }
+                            sent += count
+                            var got = 0
+                            while (got < count) {
+                                var result: ReceiveResult? = null
+                                it.measure { result = rig.link.receive(rig.inbox) }
+                                when (val r = result) {
+                                    is ReceiveResult.Got -> got += r.count
+                                    is ReceiveResult.Backlog -> got += r.count
+                                    ReceiveResult.Empty ->
+                                        try {
+                                            rig.awaitReadable()
+                                        } catch (silent: AssertionError) {
+                                            // Handed over and not delivered is the link's loss; never handed over, the network's.
+                                            throw AssertionError(
+                                                "$got of $count datagrams came. Of this link: $sent sent, " +
+                                                    "${handedOver()} handed over by the kernel, ${delivered + got} delivered. " +
+                                                    socketNow(rig.local.port),
+                                                silent,
+                                            )
+                                        }
+                                    else -> error("receive: $r")
+                                }
+                                it.measure { rig.inbox.release() }
+                            }
+                            heard += got
+                            delivered += got
                         }
                     }
-                    var got = 0
-                    while (got < count) {
-                        var result: ReceiveResult? = null
-                        bytes += AllocationWindows.bytesOf { result = rig.link.receive(rig.inbox) }
-                        when (val r = result) {
-                            is ReceiveResult.Got -> got += r.count
-                            is ReceiveResult.Backlog -> got += r.count
-                            ReceiveResult.Empty -> rig.awaitReadable()
-                            else -> error("receive: $r")
-                        }
-                        bytes += AllocationWindows.bytesOf { rig.inbox.release() }
-                    }
-                    heard += got
-                }
                 check(heard == peers) { "$heard datagrams of $peers" }
-                if (round > 0) cheapest = minOf(cheapest, bytes)
+                if (round > 0) kept += measured
             }
         } finally {
             rig.close()
         }
-        return cheapest
+        return AllocationWindows.smallest(kept)
     }
 
-    private fun perPeerCount(engine: DatagramEngine): Map<Int, Long> = PEER_COUNTS.associateWith { cheapestRound(engine, it, rounds = 5) }
+    /** The kernel's own row of the socket on [port], with what waits in it and what it dropped; Linux alone has one. */
+    private fun socketNow(port: Int): String {
+        val table = File("/proc/net/udp").takeIf { it.canRead() } ?: return "This system lists no sockets."
+        return table.useLines { lines -> lines.filter { ":%04X ".format(port) in it }.joinToString(prefix = "Its row: ") { it.trim() } }
+    }
+
+    private fun perPeerCount(
+        engine: DatagramEngine,
+        handedOver: () -> String = { "an unknown number" },
+    ): Map<Int, Long> = PEER_COUNTS.associateWith { cheapestRound(engine, it, rounds = 5, handedOver) }
+
+    /** [calls], counting the datagrams the kernel handed over since the last link was opened. */
+    private class CountedReads(
+        private val calls: QnetCalls,
+    ) : QnetCalls by calls {
+        var datagrams = 0L
+            private set
+
+        override fun udpOpenSocket(spec: Long): Int {
+            datagrams = 0L
+            return calls.udpOpenSocket(spec)
+        }
+
+        override fun udpRecv(
+            fd: Int,
+            mode: Int,
+            records: Long,
+            count: Int,
+            size: Int,
+        ): Long = calls.udpRecv(fd, mode, records, count, size).also { datagrams += it and 0xffffffffL }
+
+        override fun udpRecvCoalesced(
+            fd: Int,
+            records: Long,
+            count: Int,
+            size: Int,
+        ): Long = calls.udpRecvCoalesced(fd, records, count, size).also { datagrams += it and 0xffffffffL }
+    }
 
     @Test
     fun theJdkEnginesCostPerDatagramDoesNotGrowWithThePeerCount() {
@@ -95,7 +152,8 @@ class LinkPeerCountAllocationTest {
 
     @Test
     fun theQnetEngineAllocatesNothingPerDatagramAtAnyPeerCount() {
-        val bytes = perPeerCount(QnetDatagramEngine(qnetCallsOfThisRuntime(), BufferFactory.deterministic()))
+        val reads = CountedReads(qnetCallsOfThisRuntime())
+        val bytes = perPeerCount(QnetDatagramEngine(reads, BufferFactory.deterministic())) { "${reads.datagrams}" }
         println("PEERCOUNT qnet $bytes")
         for ((peers, round) in bytes) assertEquals(0L, round, "bytes of a whole round at $peers peers: $bytes")
     }
@@ -107,7 +165,11 @@ class LinkPeerCountAllocationTest {
         val speaker = LinkRig(openOn(JdkDatagramEngine(), specOf(loopback4())), slots = batch)
         try {
             val rounds = List(ROUNDS) { steadyRound(hearer, speaker) }
-            assertEquals(0L, rounds.drop(1).min(), "bytes per round of $batch datagrams: $rounds")
+            assertEquals(
+                0L,
+                AllocationWindows.smallest(rounds.drop(1)),
+                "bytes per round of $batch datagrams: ${AllocationWindows.all(rounds)}",
+            )
         } finally {
             hearer.close()
             speaker.close()
@@ -117,22 +179,22 @@ class LinkPeerCountAllocationTest {
     private fun steadyRound(
         hearer: LinkRig,
         speaker: LinkRig,
-    ): Long {
+    ): AllocationWindows.Round {
         repeat(batch) { speaker.queue(hearer.local, bytesOf(it)) }
         speaker.flush()
-        var bytes = 0L
         var heard = 0
-        while (heard < batch) {
-            var result: ReceiveResult? = null
-            bytes += AllocationWindows.bytesOf { result = hearer.link.receive(hearer.inbox) }
-            when (val r = result) {
-                is ReceiveResult.Got -> heard += r.count
-                is ReceiveResult.Backlog -> heard += r.count
-                ReceiveResult.Empty -> hearer.awaitReadable()
-                else -> error("receive: $r")
+        return AllocationWindows.roundOn { round ->
+            while (heard < batch) {
+                var result: ReceiveResult? = null
+                round.measure { result = hearer.link.receive(hearer.inbox) }
+                when (val r = result) {
+                    is ReceiveResult.Got -> heard += r.count
+                    is ReceiveResult.Backlog -> heard += r.count
+                    ReceiveResult.Empty -> hearer.awaitReadable()
+                    else -> error("receive: $r")
+                }
             }
         }
-        return bytes
     }
 
     /**

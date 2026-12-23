@@ -36,7 +36,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertSame
 
 /**
- * What a link says of itself ([com.ditchoom.io.datagram.LinkInfo]) against what its real sockets do, one fact at a time: a fact that is told
+ * What a link says of itself ([com.ditchoom.sansio.LinkInfo]) against what its real sockets do, one fact at a time: a fact that is told
  * arrives, one that is not stays unknown, an option that is honoured has its effect.
  */
 internal abstract class LinkFactsContract {
@@ -51,17 +51,27 @@ internal abstract class LinkFactsContract {
         bind: LinkBind,
         slotBytes: Int = 1500,
         hops: HopLimit = HopLimit.Unknown,
-    ): LinkRig {
+    ): LinkRig = LinkRig(openOn(engine, roomy(bind, hops)), slots = 1, slotBytes).also { rigs += it }
+
+    private fun roomy(
+        bind: LinkBind,
+        hops: HopLimit = HopLimit.Unknown,
+    ): LinkSpec {
         // Room for a datagram of the largest size: macOS takes none over 9216 bytes with the buffer it gives by default.
         val room = SocketBufferSizes.Sized(send = 1.MiB, receive = 1.MiB)
-        val spec =
-            LinkSpecBuilder(bind)
-                .batching(UdpBatching.OneDatagramPerCall)
-                .buffers(room)
-                .hopLimit(hops)
-                .build()
-        return LinkRig(openOn(engine, spec), slots = 1, slotBytes).also { rigs += it }
+        return LinkSpec
+            .of(bind)
+            .withBatching(UdpBatching.OneDatagramPerCall)
+            .withBuffers(room)
+            .withHopLimit(hops)
     }
+
+    /** A rig on [bind], or null when somebody else holds that port. */
+    private fun rigUnlessHeld(bind: LinkBind): LinkRig? =
+        when (val opened = engine.open(roomy(bind))) {
+            is Opened.Link -> LinkRig(opened, slots = 1).also { rigs += it }
+            is Opened.Refused -> assertSame(DatagramRefusal.Address.InUse, opened.refusal).let { null }
+        }
 
     private fun LinkRig.tells(fact: LinkTells) = fact in link.info[LinkFacts.Tells]
 
@@ -104,9 +114,9 @@ internal abstract class LinkFactsContract {
     private fun onEachWildcard(body: (LinkRig, LinkRig, PeerKey) -> Unit) {
         for ((stack, from) in wildcards) {
             // A family this host has not, or a stack this engine opens none of, is refused by name: other tests hold it to that.
-            if (engine.open(LinkSpecBuilder(LinkBind.At(from)).build()).alsoClosed() is Opened.Refused) continue
-            if (engine.open(LinkSpecBuilder(LinkBind.Wildcard(stack)).build()).alsoClosed() is Opened.Refused) continue
-            val hearer = rig(LinkBind.Wildcard(stack))
+            if (engine.open(LinkSpec.of(LinkBind.At(from))).alsoClosed() is Opened.Refused) continue
+            if (engine.open(LinkSpec.of(LinkBind.Wildcard.of(stack))).alsoClosed() is Opened.Refused) continue
+            val hearer = rig(LinkBind.Wildcard.of(stack))
             val at = if (from.family == PeerFamily.V4) loopback4(hearer.local.port) else loopback6(hearer.local.port)
             body(hearer, rig(LinkBind.At(from)), at)
         }
@@ -154,7 +164,7 @@ internal abstract class LinkFactsContract {
 
     @Test
     fun aHopLimitThatIsHonouredArrivesForOneDatagramAndTheLinksOwnForTheNext() {
-        val groupBind = LinkBind.Group(GroupStack.V4)
+        val groupBind = LinkBind.Group.of(GroupStack.V4)
         val hearer = rig(groupBind)
         val probe = rig(groupBind)
         if (!hearer.tells(LinkTells.HopLimit) || !probe.honours(LinkHonours.HopLimit)) return
@@ -171,8 +181,8 @@ internal abstract class LinkFactsContract {
     @Test
     fun aDualStackLinkThatHonoursAHopLimitDoesSoForAnIpv4Peer() =
         onIpv6(engine) {
-            val hearer = rig(LinkBind.Group(GroupStack.V4))
-            val speaker = rig(LinkBind.Wildcard(WildcardStack.Dual))
+            val hearer = rig(LinkBind.Group.of(GroupStack.V4))
+            val speaker = rig(LinkBind.Wildcard.of(WildcardStack.Dual))
             if (hearer.tells(LinkTells.HopLimit) && speaker.honours(LinkHonours.HopLimit)) {
                 speaker.say(loopback4(hearer.local.port), SendOptions.Plain.hopLimit(7))
                 hearer.await()
@@ -256,7 +266,7 @@ internal abstract class LinkFactsContract {
         at: PeerKey,
         gone: PeerKey,
     ) {
-        val server = rig(LinkBind.Wildcard(stack))
+        val server = rig(LinkBind.Wildcard.of(stack))
         if (!server.honours(LinkHonours.Source)) return
         val hearer = rig(LinkBind.At(at))
         val refused = assertIs<RecordOutcome.Refused>(server.say(hearer.local, from = gone), "from $gone")
@@ -269,27 +279,30 @@ internal abstract class LinkFactsContract {
     fun aWildcardOfIpv6AloneLeavesTheIpv4HalfOfItsPortToAnotherOrIsRefusedByName() = onIpv6(engine) { ipv6Alone() }
 
     private fun ipv6Alone() {
-        when (val opened = engine.open(LinkSpecBuilder(LinkBind.Wildcard(WildcardStack.V6)).build())) {
-            is Opened.Refused -> assertSame(DatagramRefusal.Address.DualStackOnly, opened.refusal)
-            is Opened.Link -> {
-                val six = LinkRig(opened).also { rigs += it }
-                assertSame(LinkFamilies.V6, six.link.info[LinkFacts.Families])
-                val four = rig(LinkBind.Wildcard(WildcardStack.V4, six.local.port))
-                val speaker = rig(LinkBind.At(loopback4()))
-                speaker.say(loopback4(four.local.port))
-                four.await()
-                assertEquals(speaker.local, four.inbox.peer(0))
-            }
+        val asked = engine.open(LinkSpec.of(LinkBind.Wildcard.of(WildcardStack.V6))).alsoClosed()
+        if (asked is Opened.Refused) {
+            assertSame(DatagramRefusal.Address.DualStackOnly, asked.refusal)
+            return
         }
+        val (six, four) =
+            onAPortNoSystemHandsOut { port ->
+                rigUnlessHeld(LinkBind.Wildcard.of(WildcardStack.V6).withPort(port))?.let { six ->
+                    val four = rigUnlessHeld(LinkBind.Wildcard.of(WildcardStack.V4).withPort(port))
+                    if (four == null) six.also { rigs -= it }.close()
+                    four?.let { six to it }
+                }
+            }
+        assertSame(LinkFamilies.V6, six.link.info[LinkFacts.Families])
+        val speaker = rig(LinkBind.At(loopback4()))
+        speaker.say(loopback4(four.local.port))
+        four.await()
+        assertEquals(speaker.local, four.inbox.peer(0))
     }
 
     @Test
     fun aDualStackWildcardOnANamedPortHearsBothFamiliesThere() {
-        // A port of both tables that is free now: drawn by the engine itself, then asked for by name.
-        val drawn = openOn(engine, LinkSpecBuilder(LinkBind.Wildcard(WildcardStack.Dual)).build())
-        val port = drawn.local.port
-        drawn.link.close()
-        val both = rig(LinkBind.Wildcard(WildcardStack.Dual, port))
+        val (port, both) =
+            onAPortNoSystemHandsOut { port -> rigUnlessHeld(LinkBind.Wildcard.of(WildcardStack.Dual).withPort(port))?.let { port to it } }
         assertEquals(port, both.local.port)
         val four = rig(LinkBind.At(loopback4()))
         four.say(loopback4(port))
@@ -306,8 +319,8 @@ internal abstract class LinkFactsContract {
 
     @Test
     fun aDualStackWildcardOnAPortWhoseIpv4HalfIsHeldIsRefusedAsInUse() {
-        val held = rig(LinkBind.Wildcard(WildcardStack.V4))
-        val asked = engine.open(LinkSpecBuilder(LinkBind.Wildcard(WildcardStack.Dual, held.local.port)).build())
+        val held = rig(LinkBind.Wildcard.of(WildcardStack.V4))
+        val asked = engine.open(LinkSpec.of(LinkBind.Wildcard.of(WildcardStack.Dual).withPort(held.local.port)))
         assertSame(DatagramRefusal.Address.InUse, assertIs<Opened.Refused>(asked.alsoClosed()).refusal)
     }
 

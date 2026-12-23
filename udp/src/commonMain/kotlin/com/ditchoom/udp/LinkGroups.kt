@@ -17,6 +17,8 @@ import com.ditchoom.outcome.Value
  */
 @InternalDatagramLoopApi
 @OptIn(InternalIoApi::class)
+@SubclassOptInRequired(InternalDatagramLoopApi::class)
+@MustUseReturnValues
 interface LinkGroups {
     /**
      * Hears what is sent to [group] (its address; the port is the link's own) on the interface [via]. A group is joined interface by
@@ -79,7 +81,7 @@ sealed interface GroupChange {
     /** That one change was refused; the link and its other groups are as they were. */
     @Value
     class Refused(
-        val refusal: DatagramRefusal.OpenRefusal,
+        val refusal: DatagramRefusal.Group,
     ) : GroupChange
 }
 

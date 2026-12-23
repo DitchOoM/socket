@@ -84,6 +84,7 @@ public final class com/ditchoom/udp/natives/QnetCodes {
 	public static final field QN_CAP_SEGMENTS_SHIFT I
 	public static final field QN_CAP_SIBLINGS I
 	public static final field QN_CAUSE_SHIFT I
+	public static final field QN_EABORTED I
 	public static final field QN_EACCES I
 	public static final field QN_EADDRINUSE I
 	public static final field QN_EADDRNOTAVAIL I
@@ -106,6 +107,7 @@ public final class com/ditchoom/udp/natives/QnetCodes {
 	public static final field QN_EPERM I
 	public static final field QN_EPINREFUSED I
 	public static final field QN_EPIPE I
+	public static final field QN_EPROTO I
 	public static final field QN_EUNPINNABLE I
 	public static final field QN_FRAGMENT_ALLOWED I
 	public static final field QN_FRAGMENT_FORBIDDEN I
@@ -208,7 +210,7 @@ public abstract class com/ditchoom/udp/natives/QnetLoadRefusal : java/lang/Illeg
 	public abstract fun getMessage ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/udp/natives/QnetLoadRefusal$AbiMismatch : com/ditchoom/udp/natives/QnetLoadRefusal {
+public final class com/ditchoom/udp/natives/QnetLoadRefusal$AbiMismatch : com/ditchoom/udp/natives/QnetLoadRefusal$Lasting {
 	public fun <init> (II)V
 	public final fun getActual ()I
 	public final fun getExpected ()I
@@ -223,20 +225,34 @@ public final class com/ditchoom/udp/natives/QnetLoadRefusal$Binding : java/lang/
 	public static fun values ()[Lcom/ditchoom/udp/natives/QnetLoadRefusal$Binding;
 }
 
-public final class com/ditchoom/udp/natives/QnetLoadRefusal$LibraryAbsent : com/ditchoom/udp/natives/QnetLoadRefusal {
+public abstract class com/ditchoom/udp/natives/QnetLoadRefusal$Lasting : com/ditchoom/udp/natives/QnetLoadRefusal {
+	public synthetic fun <init> (Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+
+public final class com/ditchoom/udp/natives/QnetLoadRefusal$LibraryAbsent : com/ditchoom/udp/natives/QnetLoadRefusal$Lasting {
 	public fun <init> (Lcom/ditchoom/udp/natives/QnetHost;Ljava/lang/String;)V
 	public final fun getHost ()Lcom/ditchoom/udp/natives/QnetHost;
 	public fun getMessage ()Ljava/lang/String;
 	public final fun getResource ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/udp/natives/QnetLoadRefusal$LibraryUnloadable : com/ditchoom/udp/natives/QnetLoadRefusal {
+public final class com/ditchoom/udp/natives/QnetLoadRefusal$LibraryUnloadable : com/ditchoom/udp/natives/QnetLoadRefusal$Lasting {
 	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
 	public final fun getLibrary ()Ljava/lang/String;
 	public fun getMessage ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/udp/natives/QnetLoadRefusal$MissingSymbol : com/ditchoom/udp/natives/QnetLoadRefusal {
+public final class com/ditchoom/udp/natives/QnetLoadRefusal$LoadStopped : com/ditchoom/udp/natives/QnetLoadRefusal$Lasting {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public fun getMessage ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/udp/natives/QnetLoadRefusal$MayPass : com/ditchoom/udp/natives/QnetLoadRefusal {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public fun getMessage ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/udp/natives/QnetLoadRefusal$MissingSymbol : com/ditchoom/udp/natives/QnetLoadRefusal$Lasting {
 	public fun <init> (Ljava/lang/String;Lcom/ditchoom/udp/natives/QnetLoadRefusal$Binding;)V
 	public fun <init> (Ljava/util/List;Lcom/ditchoom/udp/natives/QnetLoadRefusal$Binding;)V
 	public final fun getBinding ()Lcom/ditchoom/udp/natives/QnetLoadRefusal$Binding;
@@ -245,7 +261,7 @@ public final class com/ditchoom/udp/natives/QnetLoadRefusal$MissingSymbol : com/
 	public final fun getSymbol ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/udp/natives/QnetLoadRefusal$NoQnetForHost : com/ditchoom/udp/natives/QnetLoadRefusal {
+public final class com/ditchoom/udp/natives/QnetLoadRefusal$NoQnetForHost : com/ditchoom/udp/natives/QnetLoadRefusal$Lasting {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
 	public fun getMessage ()Ljava/lang/String;
 	public final fun getOsArch ()Ljava/lang/String;

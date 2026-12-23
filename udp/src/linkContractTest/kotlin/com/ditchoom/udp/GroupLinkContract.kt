@@ -9,8 +9,13 @@ package com.ditchoom.udp
 
 import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.Arrived
+import com.ditchoom.io.datagram.DatagramMachine
+import com.ditchoom.io.datagram.DatagramOutlet
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.DatagramWake
 import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.io.datagram.LinkAdded
 import com.ditchoom.io.datagram.LinkFacts
 import com.ditchoom.io.datagram.LinkFamilies
 import com.ditchoom.io.datagram.LinkGroupReach
@@ -22,7 +27,13 @@ import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.io.datagram.SendOptions
 import com.ditchoom.io.datagram.Via
 import com.ditchoom.io.datagram.receive
+import com.ditchoom.sansio.Nanos
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.test.TestResult
+import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -84,7 +95,7 @@ internal abstract class GroupLinkContract {
         bind: LinkBind,
         hops: HopLimit = HopLimit.Unknown,
     ): LinkRig =
-        LinkRig(openOn(engine, LinkSpecBuilder(bind).batching(UdpBatching.OneDatagramPerCall).hopLimit(hops).build()), slots = 1).also {
+        LinkRig(openOn(engine, LinkSpec.of(bind).withBatching(UdpBatching.OneDatagramPerCall).withHopLimit(hops)), slots = 1).also {
             rigs +=
                 it
         }
@@ -95,7 +106,15 @@ internal abstract class GroupLinkContract {
         sharing: GroupPort = GroupPort.Shared,
         loop: GroupLoop = GroupLoop.HearOwn,
         hops: HopLimit = HopLimit.Unknown,
-    ): LinkRig = open(LinkBind.Group(stack, port, sharing, loop), hops)
+    ): LinkRig =
+        open(
+            LinkBind.Group
+                .of(stack)
+                .withPort(port)
+                .withSharing(sharing)
+                .withLoop(loop),
+            hops,
+        )
 
     private fun LinkRig.say(
         value: Int,
@@ -181,7 +200,7 @@ internal abstract class GroupLinkContract {
         val first = group()
         val port = first.local.port
         val second = group(port = port)
-        val alone = engine.open(LinkSpecBuilder(LinkBind.Group(GroupStack.V4, port)).build())
+        val alone = engine.open(LinkSpec.of(LinkBind.Group.of(GroupStack.V4).withPort(port)))
         assertSame(DatagramRefusal.Address.InUse, assertIs<Opened.Refused>(alone).refusal)
         first.join(v4(1), loopback)
         second.join(v4(1), loopback)
@@ -207,6 +226,47 @@ internal abstract class GroupLinkContract {
         assertEquals(MDNS_PORT, second.local.port)
         assertSame(if (stack == GroupStack.V4) LinkFamilies.V4 else LinkFamilies.V6, first.link.info[LinkFacts.Families])
     }
+
+    /** Says each datagram's first byte to whoever waits for it. */
+    private class TellsWhatItHeard(
+        private val heard: Channel<Int>,
+    ) : DatagramMachine by NumberedEcho(0) {
+        override fun onDatagram(
+            d: Arrived,
+            now: Nanos,
+        ) {
+            heard.trySend(d.payload.get(d.payload.position()).toInt())
+        }
+
+        override fun onFlush(
+            out: DatagramOutlet,
+            now: Nanos,
+        ): DatagramWake = DatagramWake.Idle
+    }
+
+    /** On a shared loop a group's link stands beside an ordinary one of the same machine. */
+    @Test
+    fun aMachineOnASharedLoopHearsItsGroupAndItsOwnAddress(): TestResult =
+        runTest {
+            val loops = SharedLinkLoops(engine, TransportConfig.Default.clocks.monotonic, linkTestFactory)
+            try {
+                val heard = Channel<Int>(Channel.UNLIMITED)
+                val loop = loops.host(TellsWhatItHeard(heard))
+                val toGroup = openOn(engine, LinkSpec.of(LinkBind.Group.of(GroupStack.V4)))
+                val own = openOn(engine, LinkSpec.of(LinkBind.At(loopback4())))
+                assertSame(GroupChange.Done, toGroup.groups.join(v4(1), loopback))
+                val added = CompletableDeferred<List<LinkAdded>>()
+                loop.post { host, _ -> added.complete(listOf(toGroup, own).map { host.add(it.local, it.link) }) }
+                assertEquals(List<LinkAdded>(2) { LinkAdded.Added }, added.await())
+                val speaker = group()
+                speaker.say(41, v4(1, toGroup.local.port), on(loopback))
+                assertEquals(41, heard.receive())
+                speaker.say(42, own.local, SendOptions.Plain)
+                assertEquals(42, heard.receive())
+            } finally {
+                loops.close()
+            }
+        }
 
     @Test
     fun aGroupThatWasLeftIsNotHeardAndCanBeJoinedAgain() {
@@ -277,7 +337,7 @@ internal abstract class GroupLinkContract {
 
     @Test
     fun aGroupLinkOfOnePeerIsAContradictionAndIsRefused() {
-        val spec = LinkSpecBuilder(LinkBind.Group(GroupStack.V4)).peering(Peering.OnePeer(loopback4(9))).build()
+        val spec = LinkSpec.of(LinkBind.Group.of(GroupStack.V4)).withPeering(Peering.OnePeer(loopback4(9)))
         assertIs<Opened.Refused>(engine.open(spec))
     }
 
@@ -323,7 +383,8 @@ internal abstract class GroupLinkContract {
             loud.say(14, v4(1, port), on(via))
             marker.queue(loopback4(port), bytesOf(MARKER))
             marker.flush()
-            val heard = generateSequence { hearer.hear().value.takeIf { it != MARKER } }.toList()
+            // A Wi-Fi access point sends a group's datagram back to its sender, which then hears it twice: once from this host, once from there.
+            val heard = generateSequence { hearer.hear().value.takeIf { it != MARKER } }.toList().distinct()
             assertSame(GroupChange.Done, hearer.opened.groups.leave(v4(1), via))
             val expected =
                 when (loopbackOf) {

@@ -29,3 +29,7 @@ internal fun hearOnThisJvmThread(
         }
     return Reports.Heard
 }
+
+internal class JdkLoopPollerTests : LoopPollerContract() {
+    override val engine = JdkDatagramEngine(linkTestFactory)
+}

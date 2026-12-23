@@ -109,9 +109,9 @@ internal const val NW_UNSATISFIED_LOCAL_NETWORK_DENIED = 3
 // nw_connection_state_t values (nw_udp_helpers.h): 1=waiting, 3=ready, 4=failed, 5=cancelled.
 internal const val NW_STATE_WAITING = 1
 private const val NW_STATE_READY = 3
-private const val NW_STATE_FAILED = 4
-private const val NW_STATE_CANCELLED = 5
-private const val NW_ERROR_DOMAIN_POSIX = 1
+internal const val NW_STATE_FAILED = 4
+internal const val NW_STATE_CANCELLED = 5
+internal const val NW_ERROR_DOMAIN_POSIX = 1
 
 // nw_path_status_t values: 1=satisfied, 2=unsatisfied, 3=satisfiable.
 internal const val NW_PATH_SATISFIED = 1

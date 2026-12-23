@@ -12,6 +12,7 @@ import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.leakkit.CallerPayloads
 import com.ditchoom.transport.ExperimentalDatagramApi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -31,7 +32,8 @@ import kotlin.time.Duration.Companion.seconds
 class SendOwnershipTests {
     private val payloads = CallerPayloads()
 
-    private suspend fun bind(): AnyPeerDatagramChannel = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+    private suspend fun bind(): AnyPeerDatagramChannel =
+        UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), bufferFactory = datagramMemory())
 
     @Test
     fun aSentDatagramLeavesThePayloadWithTheCaller() =
@@ -41,7 +43,9 @@ class SendOwnershipTests {
             try {
                 val payload = payloads.payload(SMALL)
                 assertSame(DatagramSend.Sent, sender.send(receiver.localAddress, payload))
-                val got = assertIs<DatagramReceipt.Received<*>>(withTimeout(WAIT) { receiver.receive { it.copy() } }).value
+                // The datagram comes over a real socket: the wait for it counts real time, not the test's virtual one.
+                val receipt = withContext(Dispatchers.Default) { withTimeout(WAIT) { receiver.receive { it.copy() } } }
+                val got = assertIs<DatagramReceipt.Received<*>>(receipt).value
                 assertIs<com.ditchoom.buffer.PlatformBuffer>(got)
                 assertEquals(SMALL, got.remaining(), "the datagram that arrived")
                 got.freeIfNeeded()

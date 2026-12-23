@@ -30,11 +30,11 @@ internal external interface DgramSocket {
         callback: () -> Unit,
     )
 
-    /** Associate a fixed remote peer; [callback] fires on the `connect` event. */
+    /** Associate a fixed remote peer; [callback] is called once it is, or with the error, which no `error` event tells then. */
     fun connect(
         port: Int,
         address: String,
-        callback: () -> Unit,
+        callback: (error: Any?) -> Unit,
     )
 
     /** Unconnected send: [msg]`[offset, offset+length)` to [address]:[port]; [callback]`(err)`. */
@@ -60,6 +60,11 @@ internal external interface DgramSocket {
 
     /** Set the outgoing IP TTL / hop limit (the one control-plane knob Node `dgram` exposes). */
     fun setTTL(ttl: Int)
+
+    /** The kernel's send buffer (`SO_SNDBUF`), once bound. */
+    fun getSendBufferSize(): Int
+
+    fun setSendBufferSize(size: Int)
 
     /** Join a multicast group; [multicastInterface] is an interface *address* (undefined = kernel default). */
     fun addMembership(
@@ -111,48 +116,55 @@ internal external interface RInfo {
     val port: Int
 }
 
-/**
- * Create a `dgram` socket of [type] (`"udp4"` / `"udp6"`) through nodeModule, loaded on first use.
- *
- * `sendBufferSize` is set explicitly to the UDP payload ceiling so the socket can actually transmit a
- * datagram of the `maxWritableSize` this module advertises. Node otherwise inherits the OS default
- * `SO_SNDBUF` — 9216 on Darwin — and a send at the advertised size fails `EMSGSIZE`. The JVM backend
- * gets the same widening from the JDK internally; this is what puts Node at parity.
- */
-internal fun createDgramSocket(type: String): DgramSocket =
-    nodeModule("dgram").createSocket(js("({ type: type, sendBufferSize: 65507 })")).unsafeCast<DgramSocket>()
+/** What a `dgram` socket is opened for. */
+internal enum class DgramKind(
+    val type: String,
+) {
+    V4("udp4"),
+
+    /** IPv6 alone: the port's IPv4 half stays free. */
+    V6("udp6"),
+
+    /** Both families, on one IPv6 socket. */
+    Dual("udp6"),
+}
 
 /**
- * Create a `dgram` socket of [type] with `reuseAddr: true` — the multicast-listener arrangement so several
- * receivers on one host can bind the same group port (`SO_REUSEADDR`, and `SO_REUSEPORT` where the OS has
- * it). Loaded like [createDgramSocket]'s.
+ * Create a `dgram` socket of [kind] through nodeModule, loaded on first use. With [shared], `reuseAddr: true`: the multicast-listener
+ * arrangement so several receivers on one host can bind the same group port (`SO_REUSEADDR`, and `SO_REUSEPORT` where the OS has it).
  */
-internal fun createDgramMulticastSocket(type: String): DgramSocket =
-    nodeModule("dgram").createSocket(js("({ type: type, reuseAddr: true, sendBufferSize: 65507 })")).unsafeCast<DgramSocket>()
+internal fun createDgramSocket(
+    kind: DgramKind,
+    shared: Boolean = false,
+): DgramSocket {
+    val options: dynamic = js("({})")
+    options.type = kind.type
+    // Node's IPV6_V6ONLY, without which a `udp6` wildcard takes IPv4 datagrams too.
+    options.ipv6Only = kind == DgramKind.V6
+    options.reuseAddr = shared
+    return nodeModule("dgram").createSocket(options).unsafeCast<DgramSocket>()
+}
+
+/** `process.platform`. */
+internal fun nodePlatform(): String = js("process.platform") as String
 
 /**
- * The first address of interface [name] in [os.networkInterfaces()] matching the wanted family
- * (`"IPv6"` when [wantV6], else `"IPv4"`), or `null` if the interface or a matching address is absent —
- * Node names a multicast interface by its address string, not by OS name/index.
+ * How Node names interface [name] in a multicast call, or `null` if the interface has no address of the wanted family. An IPv4 one is
+ * named by its address. An IPv6 one is named by a zone alone (`::%en0`, on Windows `::%12`): libuv takes the interface from the zone, and
+ * an address without one, which is all that `os.networkInterfaces()` gives, means the default interface.
  */
-internal fun nodeInterfaceAddress(
+internal fun nodeInterfaceText(
     name: String,
     wantV6: Boolean,
 ): String? {
     val family = if (wantV6) "IPv6" else "IPv4"
-    val ifaces = nodeModule("os").networkInterfaces()
-    return js(
-        """
-        (function(n, fam, ifaces) {
-            var list = ifaces[n];
-            if (!list) return null;
-            for (var i = 0; i < list.length; i++) {
-                if (list[i].family === fam) return list[i].address;
-            }
-            return null;
-        })(name, family, ifaces)
-        """,
-    ) as String?
+    val addresses = nodeModule("os").networkInterfaces()[name].unsafeCast<Array<dynamic>?>() ?: return null
+    val held = addresses.firstOrNull { it.family == family } ?: return null
+    return when {
+        !wantV6 -> held.address as String
+        nodePlatform() == "win32" -> "::%${held.scopeid}"
+        else -> "::%$name"
+    }
 }
 
 /** Node DNS lookup (numeric result, off the event loop) through nodeModule, loaded on first use. */

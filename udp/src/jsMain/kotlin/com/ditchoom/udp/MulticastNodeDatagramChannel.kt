@@ -10,8 +10,8 @@ import com.ditchoom.transport.PlatformDetail
  * multicast control (`addMembership` / `setMulticastTTL` / `setMulticastLoopback` /
  * `setMulticastInterface`).
  *
- * Node names an interface by its **address string**, not by OS name/index — so [MulticastInterface.ByName]
- * is resolved to an address via `os.networkInterfaces()`, [MulticastInterface.Default] omits it (kernel
+ * Node names an interface by a **string** of its own ([nodeInterfaceText]), not by OS name/index — so [MulticastInterface.ByName]
+ * is looked up in `os.networkInterfaces()`, [MulticastInterface.Default] omits it (kernel
  * default), and [MulticastInterface.ByIndex] is an honest typed [MulticastException] (Node has no v4
  * interface-index API). A synchronous Node throw from any control call is wrapped as [MulticastException].
  */
@@ -21,7 +21,8 @@ internal class MulticastNodeDatagramChannel(
     private val base: AnyPeerNodeDatagramChannel,
     private val ipv6: Boolean,
 ) : MulticastDatagramChannel,
-    AnyPeerDatagramChannel by base {
+    AnyPeerDatagramChannel by base,
+    TellsWhenGone by base {
     override val capabilities: DatagramCapabilities = base.capabilities.withMulticast()
 
     override suspend fun joinGroup(membership: MulticastMembership) {
@@ -79,12 +80,12 @@ internal class MulticastNodeDatagramChannel(
         }
     }
 
-    /** Resolve a [MulticastInterface] to the address string Node wants, or `null` for the kernel default. */
+    /** Resolve a [MulticastInterface] to the string Node wants, or `null` for the kernel default. */
     private fun interfaceAddress(iface: MulticastInterface): String? =
         when (iface) {
             MulticastInterface.Default -> null
             is MulticastInterface.ByName ->
-                nodeInterfaceAddress(iface.name, wantV6 = ipv6)
+                nodeInterfaceText(iface.name, wantV6 = ipv6)
                     ?: throw MulticastException.NoSuchInterface(iface)
             is MulticastInterface.ByIndex ->
                 throw MulticastException.UnsupportedInterface(iface)

@@ -142,7 +142,11 @@ object QnetLibrary {
     }
 
     private val extractionDir: File by lazy {
-        Files.createTempDirectory("ditchoom-qnet").toFile().apply { deleteOnExit() }
+        try {
+            Files.createTempDirectory("ditchoom-qnet").toFile().apply { deleteOnExit() }
+        } catch (failed: java.io.IOException) {
+            throw unpackingStopped(File(System.getProperty("java.io.tmpdir")), UNPACKED_AT_MOST, failed)
+        }
     }
 
     private fun extract(resource: String): File {
@@ -154,9 +158,24 @@ object QnetLibrary {
         val found =
             QnetLibrary::class.java.classLoader?.getResource(resource)
                 ?: throw QnetLoadRefusal.LibraryAbsent(QnetHost.ofThisJvm(), resource)
-        found.openStream().use { input -> dest.outputStream().use { output -> input.copyTo(output) } }
+        try {
+            found.openStream().use { input -> dest.outputStream().use { output -> input.copyTo(output) } }
+        } catch (failed: java.io.IOException) {
+            throw unpackingStopped(dest.parentFile, UNPACKED_AT_MOST, failed)
+        }
         return dest
     }
+
+    /**
+     * What it means that writing to [folder] [failed]: the same at every try ([QnetLoadRefusal.LoadStopped]) when the folder is not there, may
+     * not be written or has no room for [needs] bytes, as the folder itself says; else [failed], which may pass. The exception's own words are
+     * the system's, in its language, so they are not read.
+     */
+    internal fun unpackingStopped(
+        folder: File,
+        needs: Long,
+        failed: Exception,
+    ): Exception = if (folder.canWrite() && folder.usableSpace >= needs) failed else QnetLoadRefusal.LoadStopped(failed)
 
     /**
      * Whether this process can hold [LOAD_DESCRIPTORS] more descriptors right now: that many are opened at once on a file every
@@ -182,4 +201,7 @@ object QnetLibrary {
     }
 
     private const val LOAD_DESCRIPTORS = 8
+
+    /** More than the library's file takes on any host. */
+    private const val UNPACKED_AT_MOST = 4L * 1024 * 1024
 }

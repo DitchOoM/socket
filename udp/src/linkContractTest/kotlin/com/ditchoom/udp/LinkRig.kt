@@ -13,6 +13,7 @@ import com.ditchoom.io.datagram.DatagramInbox
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramOutbox
 import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
@@ -36,10 +37,10 @@ internal fun loopback6(port: Int = 0): PeerKey = PeerKey.v6(port, 0L, 1L)
 /** The bind a test names by a key: no address is the dual-stack wildcard, an all-zero one its family's, anything else that address. */
 internal fun bindOf(local: PeerKey): LinkBind =
     when {
-        local == PeerKey.Unknown -> LinkBind.Wildcard(WildcardStack.Dual)
+        local == PeerKey.Unknown -> LinkBind.Wildcard.of(WildcardStack.Dual)
         local.hi != 0L || local.lo != 0L -> LinkBind.At(local)
-        local.family == PeerFamily.V4 -> LinkBind.Wildcard(WildcardStack.V4, local.port)
-        else -> LinkBind.Wildcard(WildcardStack.V6, local.port)
+        local.family == PeerFamily.V4 -> LinkBind.Wildcard.of(WildcardStack.V4).withPort(local.port)
+        else -> LinkBind.Wildcard.of(WildcardStack.V6).withPort(local.port)
     }
 
 internal fun specOf(
@@ -47,12 +48,19 @@ internal fun specOf(
     peering: Peering = Peering.AnyPeer,
     buffers: SocketBufferSizes = SocketBufferSizes.PlatformDefault,
     binding: NetworkBinding = NetworkBinding.DefaultRoute,
-    share: PortShare = PortShare.Alone,
     batching: UdpBatching = UdpBatching.OneDatagramPerCall,
     fragmentation: Fragmentation = Fragmentation.Allowed,
     watch: Watch = Watch.Off,
     at: Where.Link = Where.Link("udp"),
-) = LinkSpec(bindOf(local), peering, binding, share, buffers, batching, fragmentation, watch, at)
+) = LinkSpec
+    .of(bindOf(local))
+    .withPeering(peering)
+    .withBinding(binding)
+    .withBuffers(buffers)
+    .withBatching(batching)
+    .withFragmentation(fragmentation)
+    .withWatch(watch)
+    .withAt(at)
 
 /**
  * Runs [body] on a host with an IPv6 loopback. A host without one must refuse to open a socket there, by a typed refusal, and never hand out
@@ -83,14 +91,20 @@ internal fun openOn(
  * A loopback link on a port that a test may bind again after it closed the link. No system hands out a port of [PORTS_NO_SYSTEM_HANDS_OUT] by itself
  * (Linux starts at 32,768, macOS and Windows at 49,152), so no other process is given it in between; one that is held is passed over.
  */
-internal fun openToBindAgain(engine: DatagramEngine): Opened.Link {
-    var port = PORTS_NO_SYSTEM_HANDS_OUT.random()
-    repeat(TRIES) {
-        when (val opened = engine.open(specOf(loopback4(port), batching = UdpBatching.Newest))) {
-            is Opened.Link -> return opened
-            is Opened.Refused -> port = PORTS_NO_SYSTEM_HANDS_OUT.random()
-        }
+internal fun openToBindAgain(
+    engine: DatagramEngine,
+    peering: Peering = Peering.AnyPeer,
+): Opened.Link =
+    onAPortNoSystemHandsOut { port ->
+        engine.open(specOf(loopback4(port), peering = peering, batching = UdpBatching.Newest)) as? Opened.Link
     }
+
+/**
+ * What [bind] made of a port of [PORTS_NO_SYSTEM_HANDS_OUT], for a test that needs one port more than once, held each time from the bind on. A
+ * port that another process holds, in either family, is passed over: [bind] closes what it opened there and answers null.
+ */
+internal inline fun <R : Any> onAPortNoSystemHandsOut(bind: (port: Int) -> R?): R {
+    repeat(TRIES) { bind(PORTS_NO_SYSTEM_HANDS_OUT.random())?.let { return it } }
     fail("no port of $PORTS_NO_SYSTEM_HANDS_OUT was free in $TRIES tries")
 }
 

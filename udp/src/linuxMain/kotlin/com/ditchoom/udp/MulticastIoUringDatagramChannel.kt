@@ -38,7 +38,8 @@ internal class MulticastIoUringDatagramChannel(
      */
     private val beforeAdmission: suspend () -> Unit = {},
 ) : MulticastDatagramChannel,
-    AnyPeerDatagramChannel by base {
+    AnyPeerDatagramChannel by base,
+    TellsWhenGone by base {
     override val capabilities: DatagramCapabilities = base.capabilities.withMulticast()
 
     override suspend fun joinGroup(membership: MulticastMembership) = membership(join = true, membership)

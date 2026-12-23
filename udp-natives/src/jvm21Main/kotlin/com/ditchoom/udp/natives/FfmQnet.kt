@@ -163,7 +163,11 @@ fun openFfmQnet(): FfmQnet {
     return try {
         FfmQnet.load()
     } catch (failed: ExceptionInInitializerError) {
-        // FfmQnet's initialiser failed: surface the refusal it carries, not the wrapper.
-        throw failed.cause ?: failed
+        // FfmQnet's initialiser failed: surface the refusal it carries, not the wrapper. Whatever else stopped it (native access denied) lasts
+        // too: the class never initialises again.
+        throw when (val cause = failed.cause) {
+            is QnetLoadRefusal -> cause
+            else -> QnetLoadRefusal.LoadStopped(cause ?: failed)
+        }
     }
 }

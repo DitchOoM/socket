@@ -7,11 +7,23 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.transport.ExperimentalDatagramApi
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
 import kotlinx.coroutines.runBlocking
+import platform.linux.RLIMIT_NOFILE
+import platform.linux.getrlimit
+import platform.linux.rlimit
+import platform.linux.setrlimit
+import platform.posix.EMFILE
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 
 /**
  * `SO_REUSEADDR` must stay **multicast-only** on Linux (see `UdpSocket.setReuseAddr`).
@@ -26,7 +38,7 @@ import kotlin.test.assertFails
  * These assert the kernel-visible behaviour (is the port actually exclusive?), not the setsockopt call,
  * so they stay honest if the implementation is refactored.
  */
-@OptIn(ExperimentalDatagramApi::class)
+@OptIn(ExperimentalDatagramApi::class, ExperimentalForeignApi::class)
 class LinuxUdpBindConformanceTests {
     private val opened = mutableListOf<Datagrams>()
 
@@ -62,6 +74,29 @@ class LinuxUdpBindConformanceTests {
                 runBlocking { bind(port) }
             }
             Unit
+        }
+
+    @Test
+    fun aBindWithNoDescriptorLeftIsTyped() =
+        memScoped {
+            val limit = alloc<rlimit>()
+            check(getrlimit(RLIMIT_NOFILE.convert(), limit.ptr) == 0)
+            val before = limit.rlim_cur
+            // Below every descriptor that is open: the next one the process asks for is past the limit.
+            limit.rlim_cur = 0u
+            check(setrlimit(RLIMIT_NOFILE.convert(), limit.ptr) == 0)
+            val (bound, group) =
+                try {
+                    runBlocking {
+                        assertFailsWith<UdpBindException> { bind() } to
+                            assertFailsWith<UdpBindException> { UdpSocket.bindMulticast(LocalPort.Ephemeral, IpFamily.V4) }
+                    }
+                } finally {
+                    limit.rlim_cur = before
+                    check(setrlimit(RLIMIT_NOFILE.convert(), limit.ptr) == 0)
+                }
+            assertEquals(EMFILE, assertIs<UdpBindError.SocketUnavailable>(bound.error).errno)
+            assertEquals(EMFILE, assertIs<UdpBindError.SocketUnavailable>(group.error).errno)
         }
 
     @Test

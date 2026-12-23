@@ -19,6 +19,7 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.io.datagram.receive
+import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.transport.InternalSocketApi
 import kotlin.test.Test
@@ -60,6 +61,19 @@ internal class GivesUpAfter(
     ) {
         hints++
     }
+
+    override fun onReady(
+        peer: PeerKey,
+        on: PeerKey,
+        info: LinkInfo,
+        now: Nanos,
+    ) = Unit
+
+    override fun onCut(
+        from: PeerKey,
+        on: PeerKey,
+        now: Nanos,
+    ) = Unit
 
     override fun onLinkLost(
         on: PeerKey,
@@ -198,6 +212,19 @@ internal class SendsOnceTo(
     ) {
         refused += peer
     }
+
+    override fun onReady(
+        peer: PeerKey,
+        on: PeerKey,
+        info: LinkInfo,
+        now: Nanos,
+    ) = Unit
+
+    override fun onCut(
+        from: PeerKey,
+        on: PeerKey,
+        now: Nanos,
+    ) = Unit
 
     override fun onLinkLost(
         on: PeerKey,

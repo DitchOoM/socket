@@ -27,6 +27,7 @@ import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.stagedIfManaged
 import com.ditchoom.udp.nw.udp_recv_with_destination
 import com.ditchoom.udp.nw.udp_report_destination
 import com.ditchoom.udp.nw.udp_send_from
@@ -34,6 +35,7 @@ import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CArrayPointer
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.UIntVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
@@ -59,10 +61,15 @@ import platform.posix.F_GETFL
 import platform.posix.F_SETFL
 import platform.posix.MSG_DONTWAIT
 import platform.posix.O_NONBLOCK
+import platform.posix.POLLHUP
 import platform.posix.POLLIN
+import platform.posix.POLLNVAL
+import platform.posix.SOL_SOCKET
+import platform.posix.SO_ERROR
 import platform.posix.close
 import platform.posix.errno
 import platform.posix.fcntl
+import platform.posix.getsockopt
 import platform.posix.memset
 import platform.posix.pipe
 import platform.posix.poll
@@ -131,9 +138,12 @@ internal class PosixUdpDatagramChannel(
     private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     private val bufferFactory: BufferFactory = defaultDatagramBufferFactory,
     private val beforeDispatch: suspend () -> Unit = {},
-) : AnyPeerDatagramChannel {
+) : AnyPeerDatagramChannel,
+    TellsWhenGone {
     /** Who releases the descriptors and the dispatcher — the last party out — in one CAS; see [LastOutHandoff]. */
     private val handoff = LastOutHandoff()
+
+    override val gone = SocketGone()
 
     // Declared before recvDispatcher on purpose: a pipe() this process cannot satisfy must not leave a
     // dispatcher thread running behind a constructor that never returns.
@@ -172,8 +182,9 @@ internal class PosixUdpDatagramChannel(
         }
 
     /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one, freed at close. */
-    private val scratch = ScratchCell(bufferFactory, receiveBufferSize)
+    private val scratch = ScratchCell(bufferFactory.stagedIfManaged(), receiveBufferSize)
     private val lender = DatagramLender()
+    private val failedReads = FailedReads()
     private val closedResult = DatagramReceipt.Closed()
 
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
@@ -193,6 +204,7 @@ internal class PosixUdpDatagramChannel(
                     LastOutHandoff.Admission.Refused -> return closedResult
                     LastOutHandoff.Admission.Admitted -> Unit
                 }
+                var next: NextRead = NextRead.AtOnce
                 val outcome: ReceiveStep? =
                     try {
                         beforeDispatch()
@@ -230,8 +242,25 @@ internal class PosixUdpDatagramChannel(
                                 // Negated: OsError carries a *negative* errno (that is what
                                 // the Linux backend's io_uring `res` already is). Darwin's `recvfrom`
                                 // returns a bare -1, which names nothing, so the errno is read instead.
-                                is Step.Failed -> DatagramReceipt.Closed(DatagramCloseReason.OsError(-step.errno))
+                                is Step.Failed ->
+                                    when (val says = posixReadRefusal(step.errno).onARead()) {
+                                        // Word of an earlier datagram, not of this socket: wait again.
+                                        is ReadSays.Notice -> null
+                                        // The next wait may end at once with the same error. The socket is asked whether it is gone
+                                        // at all (an error that no table names may be its last): its own pending error says so.
+                                        is ReadSays.NotNow ->
+                                            if (pendingErrorEnds(fd)) {
+                                                endedByTheSystem()
+                                            } else {
+                                                next = NextRead.AfterAPause(says.refusal)
+                                                null
+                                            }
+                                        is ReadSays.Ends -> endedBy(says, step.errno)
+                                    }
+                                // The socket hung up or is no descriptor: the system took it, and no read undoes that.
+                                is Step.Gone -> endedByTheSystem()
                                 is Step.Delivered -> {
+                                    failedReads.took()
                                     val peer = sockaddrToAppleSocketAddress(addr.ptr.reinterpret())
                                     if (peer == null) {
                                         null // unroutable family — skip, keep waiting
@@ -250,10 +279,26 @@ internal class PosixUdpDatagramChannel(
                     }
                 if (outcome != null) return outcome
                 // outcome == null → retry with the same payload buffer.
+                failedReads.restBefore(next)
             }
         } finally {
             scratch.release()
         }
+    }
+
+    /** The system took the socket: the channel is closed, and its owner told so. */
+    private fun endedByTheSystem(): ReceiveStep {
+        close()
+        return DatagramReceipt.Closed(DatagramCloseReason.TakenBySystem)
+    }
+
+    /** The socket's own word ended it. */
+    private fun endedBy(
+        says: ReadSays.Ends,
+        errno: Int,
+    ): ReceiveStep {
+        close()
+        return DatagramReceipt.Closed(says.closeReason(-errno))
     }
 
     /**
@@ -278,6 +323,9 @@ internal class PosixUdpDatagramChannel(
 
         /** The wake pipe fired: [close] ran, and this receiver returns closed without a datagram. */
         data object Woken : Step
+
+        /** The socket reports a hang-up or an invalid descriptor, which poll says unasked and which a path's error (ICMP) never sets. */
+        data object Gone : Step
 
         /** The interrupt pipe fired and was drained: a receiver's coroutine was cancelled. */
         data object Interrupted : Step
@@ -321,7 +369,9 @@ internal class PosixUdpDatagramChannel(
             }
             // Any event on the socket — readable, or an error condition poll reports unasked — is a
             // question only the syscall can answer, and its errno is the honest reason.
-            if (watched[SOCKET_SLOT].revents.toInt() == 0) continue
+            val socketEvents = watched[SOCKET_SLOT].revents.toInt()
+            if (socketEvents == 0) continue
+            if (socketEvents and (POLLHUP or POLLNVAL) != 0) return Step.Gone
             val n = udp_recv_with_destination(fd, payload, capacity, addr, destination)
             if (n >= 0) return Step.Delivered(n)
             val code = errno
@@ -379,7 +429,7 @@ internal class PosixUdpDatagramChannel(
     private suspend fun leave() {
         when (handoff.exit()) {
             LastOutHandoff.Departure.NotLast -> Unit
-            LastOutHandoff.Departure.LastOut -> withContext(NonCancellable + Dispatchers.Default) { releaseAll() }
+            LastOutHandoff.Departure.LastOut -> withContext(NonCancellable) { withContext(Dispatchers.Default) { releaseAll() } }
         }
     }
 
@@ -389,6 +439,7 @@ internal class PosixUdpDatagramChannel(
      */
     private fun releaseAll() {
         close(fd)
+        gone.tell()
         close(wake.readEnd)
         close(wake.writeEnd)
         close(interrupt.readEnd)
@@ -495,10 +546,12 @@ internal class PosixUdpDatagramChannel(
     /**
      * Refuses every further party, wakes the ones already inside, and leaves like any of them. It does
      * **not** close the socket: waking is the pipe's job now, so the only party that closes a
-     * descriptor is whichever one [leave] finds to be last out — possibly this one.
+     * descriptor is whichever one [leave] finds to be last out — possibly this one. So the port may still
+     * be taken when this returns, for as long as a receiver takes to leave; [gone] tells when it is free.
      */
     override fun close() {
         scratch.retire()
+        failedReads.close()
         when (handoff.close()) {
             LastOutHandoff.Closing.AlreadyClosed -> Unit
             LastOutHandoff.Closing.Admitted -> {
@@ -584,8 +637,10 @@ internal class PosixUdpDatagramChannel(
                     if (pipe(ends) != 0) {
                         val code = errno
                         owned.forEach { close(it) }
-                        error("pipe() for the receive wake failed: errno $code")
+                        throw NoWakePipe(code)
                     }
+                    closeOnExec(ends[0])
+                    closeOnExec(ends[1])
                     if (nonBlocking) {
                         for (end in listOf(ends[0], ends[1])) fcntl(end, F_SETFL, fcntl(end, F_GETFL) or O_NONBLOCK)
                     }
@@ -593,6 +648,11 @@ internal class PosixUdpDatagramChannel(
                 }
         }
     }
+
+    /** No descriptor was left for a pipe of the receive's wake ([errno]); the socket is closed. */
+    internal class NoWakePipe(
+        val errno: Int,
+    ) : IllegalStateException("pipe() for the receive wake failed: errno $errno")
 
     companion object {
         private val MAX_UDP_PAYLOAD: ByteCount = 65507.bytes
@@ -607,3 +667,19 @@ internal class PosixUdpDatagramChannel(
         private const val NO_TIMEOUT = -1
     }
 }
+
+/**
+ * Whether the pending error of [fd] (`SO_ERROR`, which the read of it clears) is one that ends a socket. The answer goes through the same
+ * decision as a read's own errno, so an ICMP answer to an earlier send, which this error usually is, never ends it.
+ */
+internal fun pendingErrorEnds(fd: Int): Boolean =
+    memScoped {
+        val value = alloc<IntVar>()
+        val length = alloc<UIntVar>()
+        length.value = sizeOf<IntVar>().convert()
+        if (getsockopt(fd, SOL_SOCKET, SO_ERROR, value.ptr, length.ptr) != 0) {
+            posixReadRefusal(errno).onARead() is ReadSays.Ends
+        } else {
+            value.value != 0 && posixReadRefusal(value.value).onARead() is ReadSays.Ends
+        }
+    }

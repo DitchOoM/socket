@@ -108,9 +108,9 @@ class AndroidNetworkMonitorRobolectricTests {
         val before = registeredCallbacks().size
         val monitor = NetworkMonitor.android(context)
         assertEquals(
-            before + 1,
+            before + 2,
             registeredCallbacks().size,
-            "constructing the monitor is the point at which the callback is registered",
+            "constructing the monitor is the point at which its two callbacks are registered",
         )
 
         monitor.close()
@@ -537,14 +537,16 @@ class AndroidNetworkMonitorRobolectricTests {
         val before = registeredCallbacks().toSet()
         val monitor = NetworkMonitor.android(context)
         try {
-            val callback =
-                (registeredCallbacks() - before).singleOrNull()
-                    ?: error("expected exactly one newly registered NetworkCallback")
+            // Only the default network's callback publishes a blocked verdict.
+            val callback = (registeredCallbacks() - before).single { it.hearsBlocked() }
             block(monitor, callback)
         } finally {
             monitor.close()
         }
     }
+
+    private fun ConnectivityManager.NetworkCallback.hearsBlocked(): Boolean =
+        javaClass.declaredMethods.any { it.name == "onBlockedStatusChanged" }
 
     private fun wifi(validated: Boolean = false): NetworkCapabilities =
         capabilities(NetworkCapabilities.TRANSPORT_WIFI, validated = validated)

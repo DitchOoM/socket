@@ -28,12 +28,12 @@ class LinkBatchSizeAllocationTest {
     @Test
     fun aBatchLargerThanAnyBeforeItAllocatesNothing() {
         val sweeps = List(SWEEPS) { sweep() }
-        val cheapest = (2..SLOTS).associateWith { size -> sweeps.minOf { it.getValue(size) } }
+        val cheapest = (2..SLOTS).associateWith { size -> AllocationWindows.smallest(sweeps.map { it.getValue(size) }) }
         assertEquals(emptyMap(), cheapest.filterValues { it > 0L }, "bytes by batch size, after a link's first pass")
     }
 
     /** What each batch size cost a new link, the sizes rising by one. */
-    private fun sweep(): Map<Int, Long> {
+    private fun sweep(): Map<Int, AllocationWindows.Round> {
         val engine = QnetDatagramEngine(qnetCallsOfThisRuntime(), BufferFactory.deterministic())
         val hearer = LinkRig(openOn(engine, specOf(loopback4(), batching = UdpBatching.Newest)), slots = SLOTS)
         val speaker = LinkRig(openOn(engine, specOf(loopback4())), slots = SLOTS)
@@ -49,22 +49,22 @@ class LinkBatchSizeAllocationTest {
         hearer: LinkRig,
         speaker: LinkRig,
         size: Int,
-    ): Long {
+    ): AllocationWindows.Round {
         repeat(size) { speaker.queue(hearer.local, bytesOf(it)) }
         speaker.flush()
         var heard = 0
-        var bytes = 0L
-        while (heard < size) {
-            lateinit var result: ReceiveResult
-            bytes += AllocationWindows.bytesOf { result = hearer.link.receive(hearer.inbox) }
-            when (val r = result) {
-                is ReceiveResult.Got -> heard += r.count
-                is ReceiveResult.Backlog -> heard += r.count
-                ReceiveResult.Empty -> hearer.awaitReadable()
-                else -> error("receive: $r")
+        return AllocationWindows.roundOn {
+            while (heard < size) {
+                lateinit var result: ReceiveResult
+                it.measure { result = hearer.link.receive(hearer.inbox) }
+                when (val r = result) {
+                    is ReceiveResult.Got -> heard += r.count
+                    is ReceiveResult.Backlog -> heard += r.count
+                    ReceiveResult.Empty -> hearer.awaitReadable()
+                    else -> error("receive: $r")
+                }
             }
         }
-        return bytes
     }
 
     private companion object {

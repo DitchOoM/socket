@@ -3,6 +3,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.PayloadLimit
 import com.ditchoom.transport.ExperimentalDatagramApi
 
@@ -22,7 +23,7 @@ internal fun refusedLimitBytes(
 ): Int =
     when (fragmentation) {
         Fragmentation.Allowed -> 0
-        Fragmentation.DontFragment ->
+        Fragmentation.Forbidden ->
             path.fold(
                 known = { limit -> if (attempted > limit.inWholeBytes) limit.inWholeBytes.toInt() else 0 },
                 unknown = { 0 },

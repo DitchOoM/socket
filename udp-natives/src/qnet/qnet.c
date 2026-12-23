@@ -28,6 +28,7 @@
 #define IPV6_PKTINFO 46
 #endif
 #include <stdlib.h>
+#include <poll.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
@@ -79,7 +80,11 @@ static int32_t qn_code(int e) {
         return QN_EAGAIN;
     case EMSGSIZE: return QN_EMSGSIZE;
     case ENETUNREACH: case ENETDOWN: return QN_ENETUNREACH;
-    case EHOSTUNREACH: case EHOSTDOWN: return QN_EHOSTUNREACH;
+    case EHOSTUNREACH: case EHOSTDOWN:
+#ifdef ENONET
+    case ENONET: /* Linux: ICMP "source host isolated" */
+#endif
+        return QN_EHOSTUNREACH;
     case ECONNREFUSED: return QN_ECONNREFUSED;
     case ENOBUFS: return QN_ENOBUFS;
     case EACCES: return QN_EACCES;
@@ -97,8 +102,50 @@ static int32_t qn_code(int e) {
     case EMFILE: return QN_EMFILE;
     case ENFILE: return QN_ENFILE;
     case ENODEV: case ENXIO: return QN_ENODEV;
+    case EPROTO: return QN_EPROTO;
+    case ECONNABORTED: case ENOTCONN: case ESHUTDOWN: return QN_EABORTED;
     default: return e > 0 && e < QN_OS_LIMIT ? QN_OS + e : QN_OTHER;
     }
+}
+
+/* Every socket qnet makes comes from here. On Darwin a send on a socket the system took back (iOS does it to suspended apps) or one whose
+ * peer is gone raises SIGPIPE, which ends the whole process unless the socket asks for the error instead (SO_NOSIGPIPE, and
+ * MSG_NOSIGNAL is not there). On Linux and Android a send names MSG_NOSIGNAL, which QN_NOSIGNAL is. */
+#if defined(SO_NOSIGPIPE)
+#define QN_NOSIGNAL 0
+#elif defined(MSG_NOSIGNAL)
+#define QN_NOSIGNAL MSG_NOSIGNAL
+#else
+#define QN_NOSIGNAL 0
+#endif
+
+static int qn_socket(int family, int type) {
+    int fd = socket(family, type, 0);
+#if defined(SO_NOSIGPIPE)
+    if (fd >= 0) {
+        int on = 1;
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+    }
+#endif
+    if (fd >= 0) fcntl(fd, F_SETFD, FD_CLOEXEC); /* Darwin has no flag on socket(2); where the type names SOCK_CLOEXEC this only repeats it */
+    return fd;
+}
+
+/* The code of a failed read of `fd`. An error the table has no code for is no word on the socket's life, so the socket is asked:
+ * a hang-up or an invalid descriptor is its end (the system took it back), which no later read will undo. A path's error
+ * (ICMP) sets neither, so it never ends a socket here. */
+static int32_t qn_code_of_read(int fd, int e) {
+    int32_t code = qn_code(e);
+    if (code != QN_OTHER && code < QN_OS) return code;
+    struct pollfd asked;
+    asked.fd = fd;
+    asked.events = POLLIN; /* asked for, so Darwin reports a hang-up (it reports none for no events) */
+    asked.revents = 0;
+    if (poll(&asked, 1, 0) > 0) {
+        if (asked.revents & POLLNVAL) return QN_EBADF;
+        if (asked.revents & POLLHUP) return QN_EABORTED;
+    }
+    return code;
 }
 
 /* ---------------------------------------------------------------- addresses */

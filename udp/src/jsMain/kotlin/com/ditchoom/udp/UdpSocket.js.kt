@@ -43,14 +43,50 @@ actual object UdpSocket {
         // own Node Buffer (copied out in NodeDatagramChannelCore), so there is no staging buffer to size
         // or allocate from an injected factory.
         ensureNode()
-        val localHost = at.hostText()
-        val localPort = at.port.number()
-        return createDgramSocket(if (isIpv6(localHost)) UDP6 else UDP4).closedIfSetupFails {
-            awaitBind(this, localPort, localHost) { UdpBindException(at, nodeBindError(it)) }
+        val port = at.port.number()
+        if (at.dgramKind() != DgramKind.Dual) return bound(at, at.dgramKind(), port, at.hostText())
+        return try {
+            bindBothFamilies(at, port)
+        } catch (refused: UdpBindException) {
+            // A host without IPv6 has no socket of both families: the IPv4 one takes every datagram there is.
+            if (refused.error !is UdpBindError.LocalAddressUnavailable) throw refused
+            bound(at, DgramKind.V4, port, WILDCARD_V4)
+        }
+    }
+
+    /**
+     * One socket for both families: `udp6` on `::`. On Darwin it does not own the port's IPv4 half, so the port is taken from the IPv4
+     * table first ([drawDualStackPort]); Linux and Windows refuse a port either half of which is held.
+     */
+    private suspend fun bindBothFamilies(
+        at: BindTo,
+        port: Int,
+    ): AnyPeerDatagramChannel {
+        if (nodePlatform() != "darwin") return bound(at, DgramKind.Dual, port, WILDCARD_V6)
+        val drawn =
+            drawDualStackPort(
+                port,
+                probe = { asked ->
+                    val held = bound(at, DgramKind.V4, asked, WILDCARD_V4)
+                    held.close()
+                    held.localAddress.port.number
+                },
+                bind = { PortDraw.Bound(bound(at, DgramKind.Dual, it, WILDCARD_V6)) },
+            )
+        return (drawn as? PortDraw.Bound)?.value ?: throw UdpBindException(at, UdpBindError.AddressInUse(ERRNO_NOT_SURFACED))
+    }
+
+    private suspend fun bound(
+        at: BindTo,
+        kind: DgramKind,
+        port: Int,
+        host: String,
+    ): AnyPeerDatagramChannel =
+        createDgramSocket(kind).closedIfSetupFails {
+            awaitBind(this, port, host) { UdpBindException(at, nodeBindError(it)) }
             // Addressed by construction: the wrapper reads socket.address() (non-null once bound) eagerly.
             AnyPeerNodeDatagramChannel(this)
         }
-    }
 
     @InternalSocketApi
     actual suspend fun connect(
@@ -63,9 +99,12 @@ actual object UdpSocket {
         // Resolve the peer out of band (numeric literal → no DNS), then pin it as the channel's fixed
         // peer. The socket family follows the resolved remote, so a v6 peer opens a udp6 socket.
         val peer = resolve(to.host, to.port)
-        return createDgramSocket(if (peer.ip.family == IpFamily.V6) UDP6 else UDP4).closedIfSetupFails {
+        val sixes = peer.ip.family == IpFamily.V6
+        val wildcard = if (sixes) WILDCARD_V6 else WILDCARD_V4
+        val host = if (from.dgramKind() == DgramKind.Dual) wildcard else from.hostText()
+        return createDgramSocket(if (sixes) DgramKind.V6 else DgramKind.V4).closedIfSetupFails {
             // A refusal at the bind step of a connect is a refused connect: typed the same way.
-            awaitBind(this, from.port.number(), from.hostText()) { UdpConnectException(nodeConnectError(it)) }
+            awaitBind(this, from.port.number(), host) { UdpConnectException(nodeConnectError(it)) }
             awaitConnect(this, peer.port.number, peer.ip.toString())
             OnePeerNodeDatagramChannel(this, peer)
         }
@@ -82,8 +121,8 @@ actual object UdpSocket {
         val v6 = family == IpFamily.V6
         // reuseAddr:true is the multicast-listener arrangement (several receivers share the group port).
         // Bind the wildcard of the family so joined groups on any interface are received.
-        return createDgramMulticastSocket(if (v6) UDP6 else UDP4).closedIfSetupFails {
-            awaitBind(this, port.number(), null) {
+        return createDgramSocket(if (v6) DgramKind.V6 else DgramKind.V4, shared = true).closedIfSetupFails {
+            awaitBind(this, port.number(), if (v6) WILDCARD_V6 else WILDCARD_V4) {
                 UdpBindException(BindTo.at(IpAddress(if (v6) WILDCARD_V6 else WILDCARD_V4), port), nodeBindError(it))
             }
             val base = AnyPeerNodeDatagramChannel(this)
@@ -99,14 +138,21 @@ actual object UdpSocket {
         return NodeSocketAddressResolver.resolve(host, port)
     }
 
-    private const val UDP4 = "udp4"
-    private const val UDP6 = "udp6"
-
-    // What `dgram` binds when it is given no address.
     private const val WILDCARD_V4 = "0.0.0.0"
     private const val WILDCARD_V6 = "::"
 
-    private fun isIpv6(host: String?): Boolean = host != null && host.contains(':')
+    /** The socket a bind to this address opens. */
+    private fun BindTo.dgramKind(): DgramKind =
+        when (val wanted = address) {
+            is BindAddress.AnyAddress ->
+                when (wanted.stack) {
+                    Stack.Dual -> DgramKind.Dual
+                    Stack.V4Only -> DgramKind.V4
+                    Stack.V6Only -> DgramKind.V6
+                }
+            is BindAddress.Loopback -> if (wanted.family == IpFamily.V6) DgramKind.V6 else DgramKind.V4
+            is BindAddress.At -> if (wanted.address.family == IpFamily.V6) DgramKind.V6 else DgramKind.V4
+        }
 
     private fun LocalPort.number(): Int =
         when (this) {
@@ -114,14 +160,13 @@ actual object UdpSocket {
             is LocalPort.At -> port.number
         }
 
-    /** The address text `dgram` binds, or null for the wildcard it picks when given none (IPv4 first, which a dual-stack bind keeps). */
-    private fun BindTo.hostText(): String? =
+    /** The address text `dgram` binds. */
+    private fun BindTo.hostText(): String =
         when (val wanted = address) {
             is BindAddress.AnyAddress ->
                 when (wanted.stack) {
-                    Stack.Dual -> null
                     Stack.V4Only -> WILDCARD_V4
-                    Stack.V6Only -> WILDCARD_V6
+                    Stack.Dual, Stack.V6Only -> WILDCARD_V6
                 }
             is BindAddress.Loopback ->
                 if (wanted.family ==
@@ -198,7 +243,7 @@ private inline fun <T> DgramSocket.closedIfSetupFails(setup: DgramSocket.() -> T
 private suspend fun awaitBind(
     socket: DgramSocket,
     port: Int,
-    address: String?,
+    address: String,
     // The bind is the first step of `connect` as well as the whole of `bind`, and each reports a
     // refusal in its own sealed type.
     refusal: (error: Any?) -> Throwable,
@@ -208,15 +253,26 @@ private suspend fun awaitBind(
     }
     val onBound: () -> Unit = {
         if (!cont.isCompleted) {
+            socket.widenSendBuffer()
             socket.removeAllListeners() // drop the temp error listener; the channel re-registers its own
             cont.resume(Unit)
         }
     }
-    if (address != null) socket.bind(port, address, onBound) else socket.bind(port, onBound)
+    socket.bind(port, address, onBound)
+}
+
+/**
+ * Raises the send buffer to the UDP payload ceiling where the system's own is smaller (Darwin's 9216 bytes), so that a datagram of the
+ * `maxPayload` this module advertises can go. Linux's own is larger already.
+ */
+internal fun DgramSocket.widenSendBuffer() {
+    val wanted = MAX_UDP_DATAGRAM_SIZE.inWholeBytes.toInt()
+    // Best effort, as on the other engines: the smaller buffer stays, and an oversized send says so.
+    runCatching { if (getSendBufferSize() < wanted) setSendBufferSize(wanted) }
 }
 
 /** Await a `dgram` connect to the (already-resolved, numeric) peer. */
-private suspend fun awaitConnect(
+internal suspend fun awaitConnect(
     socket: DgramSocket,
     port: Int,
     address: String,
@@ -224,10 +280,14 @@ private suspend fun awaitConnect(
     socket.on("error") { error ->
         if (!cont.isCompleted) cont.resumeWithException(UdpConnectException(nodeConnectError(error)))
     }
-    socket.connect(port, address) {
+    socket.connect(port, address) { error ->
         if (!cont.isCompleted) {
-            socket.removeAllListeners()
-            cont.resume(Unit)
+            if (error == null) {
+                socket.removeAllListeners()
+                cont.resume(Unit)
+            } else {
+                cont.resumeWithException(UdpConnectException(nodeConnectError(error)))
+            }
         }
     }
 }
@@ -260,7 +320,7 @@ internal class NodeConnectFailure(
 private fun nodeBindError(error: Any?): UdpBindError =
     when (error.asDynamic().code as? String) {
         "EADDRINUSE" -> UdpBindError.AddressInUse(ERRNO_NOT_SURFACED)
-        "EADDRNOTAVAIL" -> UdpBindError.LocalAddressUnavailable(ERRNO_NOT_SURFACED)
+        "EADDRNOTAVAIL", "EAFNOSUPPORT" -> UdpBindError.LocalAddressUnavailable(ERRNO_NOT_SURFACED)
         "EACCES", "EPERM" -> UdpBindError.NotPermitted(ERRNO_NOT_SURFACED)
         "EMFILE", "ENFILE", "ENOBUFS", "ENOMEM" -> UdpBindError.SocketUnavailable(ERRNO_NOT_SURFACED)
         else -> UdpBindError.Transport(NodeBindFailure(error.toString()))
@@ -273,6 +333,7 @@ internal class NodeBindFailure(
 
 /** The browser and Node open `UdpSocket` over the platform's own API: there is no datagram engine, so `openDatagramLink` answers `NoDatagramEngine`. */
 @OptIn(InternalDatagramLoopApi::class)
-internal actual fun platformLinkEngine(factory: com.ditchoom.buffer.BufferFactory): DatagramEngine? = null
+internal actual fun engineOfThisHost(factory: com.ditchoom.buffer.BufferFactory): EngineFound =
+    EngineFound.Unavailable(if (isNode()) NoEngine.Node else NoEngine.Browser)
 
 internal actual suspend fun prepareLinkOpen() = Unit

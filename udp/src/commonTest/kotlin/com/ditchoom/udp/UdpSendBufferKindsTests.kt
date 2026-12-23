@@ -11,6 +11,8 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.testkit.edge.MemoryKind
+import com.ditchoom.io.testkit.edge.PayloadKind
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -54,8 +56,18 @@ class UdpSendBufferKindsTests {
         runTest(timeout = 60.seconds) {
             withContext(Dispatchers.Default) {
                 withTimeout(20_000) {
-                    val a = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).also { opened.add(it) }
-                    val b = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).also { opened.add(it) }
+                    val a =
+                        UdpSocket
+                            .bind(
+                                BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                                bufferFactory = datagramMemory(),
+                            ).also { opened.add(it) }
+                    val b =
+                        UdpSocket
+                            .bind(
+                                BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                                bufferFactory = datagramMemory(),
+                            ).also { opened.add(it) }
                     body(a, b)
                 }
             }
@@ -105,6 +117,29 @@ class UdpSendBufferKindsTests {
             whole.position(2)
             whole.setLimit(7)
             sendAndCheck(whole.slice(), "slice", b, a)
+        }
+
+    /** What each datagram is received into, and what is sent, in every combination; closed, a pool given for the receives is full again. */
+    @Test
+    fun everyPayloadArrivesOnWhateverMemoryItIsReceivedInto() =
+        runTest(timeout = 60.seconds) {
+            withContext(Dispatchers.Default) {
+                for (kind in MemoryKind.entries) {
+                    val memory = kind.memory()
+                    val ends =
+                        List(2) { UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), bufferFactory = memory.factory) }
+                    try {
+                        val (a, b) = ends
+                        for (payload in PayloadKind.entries) {
+                            val text = "$payload received into $kind"
+                            payload.lend(text.encodeToByteArray()) { withTimeout(20_000) { sendAndCheck(it, text, b, a) } }
+                        }
+                    } finally {
+                        ends.forEach { it.close() }
+                    }
+                    memory.assertHome()
+                }
+            }
         }
 
     @Test

@@ -60,8 +60,8 @@ class UdpWitnessTests {
     @Test
     fun stunOneShotBindingRequestResponse() =
         runBlocking(Dispatchers.IO) {
-            val server = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
-            val client = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+            val server = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), bufferFactory = datagramMemory())
+            val client = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), bufferFactory = datagramMemory())
             try {
                 val serverAddr = server.localAddress
                 val txId = ByteArray(12) { (it + 1).toByte() }

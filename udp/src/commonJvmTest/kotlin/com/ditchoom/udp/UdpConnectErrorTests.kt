@@ -13,6 +13,9 @@ class UdpConnectErrorTests {
     fun aConnectOnAHeldLocalPortReportsAddressInUse() = runBlocking { assertConnectOnAHeldLocalPortReportsAddressInUse() }
 
     @Test
+    fun aReceiveOutlivesAnAbsentPeer() = runBlocking { assertAReceiveOutlivesAnAbsentPeer() }
+
+    @Test
     fun theJdkTypesAndPhrasesClassifyOntoTheSealedReason() {
         val host = HostErrnos.Linux
         assertEquals(UdpConnectError.AddressInUse(98), jvmConnectErrorOf(BindException("Address already in use"), host))

@@ -35,8 +35,9 @@ class LinuxNetworkIdTest {
         metric: Int,
         nlmsgType: Int = 24, // RTM_NEWROUTE
         rtnType: Int = 1, // RTN_UNICAST
+        table: Int = 254, // RT_TABLE_MAIN
     ): ByteArray {
-        val rtmsg = byteArrayOf(2, dstLen.toByte(), 0, 0, 254.toByte(), 0, 0, rtnType.toByte()) + le32(0)
+        val rtmsg = byteArrayOf(2, dstLen.toByte(), 0, 0, table.toByte(), 0, 0, rtnType.toByte()) + le32(0)
         val payload = rtmsg + rtattr(4, oif) + rtattr(6, metric) // RTA_OIF=4, RTA_PRIORITY=6
         val len = 16 + payload.size
         val hdr = le32(len) + le16(nlmsgType) + le16(0) + le32(0) + le32(0)
@@ -45,10 +46,32 @@ class LinuxNetworkIdTest {
 
     private fun doneMsg() = le32(16) + le16(3) + le16(0) + le32(0) + le32(0) // NLMSG_DONE
 
-    private fun scan(bytes: ByteArray): LinuxNetworkMonitor.ChunkScan =
+    private fun scan(
+        bytes: ByteArray,
+        question: LinuxNetworkMonitor.RouteQuestion = LinuxNetworkMonitor.RouteQuestion.Dump,
+    ): LinuxNetworkMonitor.ChunkScan =
         bytes.usePinned { pinned ->
-            LinuxNetworkMonitor.scanDefaultRoutes(pinned.addressOf(0), bytes.size)
+            LinuxNetworkMonitor.scanDefaultRoutes(pinned.addressOf(0), bytes.size, question)
         }
+
+    /** As a host with source routing lists them: the second table's route first, without a metric. */
+    @Test
+    fun aDefaultRouteOfAnotherTableIsNotWhereADumpSaysTrafficGoes() {
+        val second = routeMsg(dstLen = 0, oif = 9, metric = 0, table = 233)
+        val third = routeMsg(dstLen = 0, oif = 8, metric = 0, table = 252) // RT_TABLE_COMPAT: a table above 255
+        val main = routeMsg(dstLen = 0, oif = 3, metric = 100)
+        assertEquals(LinuxNetworkMonitor.DefaultRoute.Via(InterfaceIndex(3), 100), scan(second + third + main + doneMsg()).route)
+        assertEquals(LinuxNetworkMonitor.DefaultRoute.None, scan(second + third + doneMsg()).route)
+    }
+
+    @Test
+    fun whatTheKernelPickedCountsInAnyTableWhenItIsADefaultRoute() {
+        val lookup = LinuxNetworkMonitor.RouteQuestion.Lookup
+        val vpn = LinuxNetworkMonitor.DefaultRoute.Via(InterfaceIndex(9), 0)
+        assertEquals(vpn, scan(routeMsg(dstLen = 0, oif = 9, metric = 0, table = 252), lookup).route)
+        assertEquals(vpn, scan(routeMsg(dstLen = 1, oif = 9, metric = 0), lookup).route)
+        assertEquals(LinuxNetworkMonitor.DefaultRoute.None, scan(routeMsg(dstLen = 24, oif = 9, metric = 0), lookup).route)
+    }
 
     @Test
     fun scanDefaultRoutesPicksLowestMetricDefaultRouteOif() {

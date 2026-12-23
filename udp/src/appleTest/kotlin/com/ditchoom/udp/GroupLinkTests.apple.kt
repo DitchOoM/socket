@@ -51,3 +51,7 @@ internal class DarwinSharedLoopTests : SharedLoopContract() {
         heard: () -> Unit,
     ) = Reports.Printed
 }
+
+internal class DarwinLoopPollerTests : LoopPollerContract() {
+    override val engine = DarwinDatagramEngine(linkTestFactory)
+}

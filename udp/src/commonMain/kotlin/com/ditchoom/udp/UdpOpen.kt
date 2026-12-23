@@ -51,7 +51,6 @@ import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.dialEnd
 import com.ditchoom.transport.endpointsOf
-import com.ditchoom.transport.shutdownReportOf
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
@@ -99,6 +98,12 @@ private class ChannelBody(
         } catch (t: Throwable) {
             End.Threw(t)
         }
+
+    private val gone = if (channel is TellsWhenGone) channel.gone else SocketGone().apply { tell() }
+
+    override val isGone: Boolean get() = gone.isGone
+
+    override suspend fun awaitGone() = gone.await()
 }
 
 private class OwnedAnyPeer(
@@ -133,14 +138,20 @@ private class OwnedMulticast(
 
 /**
  * Ends this channel on its own, [how], and answers its report: always [ShutdownReport.Clean] for a channel (its sends are not queued)
- * unless the close itself failed. The channel leaves its owner. Safe to call twice. On a channel no owner holds it is [close].
+ * unless the close itself failed, or the socket was still held at the limit. The channel leaves its owner. Safe to call twice.
+ *
+ * It returns once the system has the socket back, so the same port can be bound again at once. That takes a receive that is waiting a
+ * moment to end; a handler that does not return holds the socket, and then this returns at [how]'s limit (for [Shutdown.Immediate] the
+ * default one of [Shutdown.Graceful]) with [ShutdownReport.Incomplete]. A plain [close] does not wait: its port may be taken for a moment
+ * after it returned. An Apple channel to one peer rides Network.framework, which does not say when the port is free: it is free a moment
+ * after this returned.
  */
-suspend fun Datagrams.close(how: Shutdown): ShutdownReport {
-    val owned = (this as? OwnedChannel)?.owned
-    if (owned != null) return owned.closeAlone(how)
-    close()
-    return shutdownReportOf(emptyList())
-}
+suspend fun Datagrams.close(how: Shutdown): ShutdownReport =
+    when (this) {
+        is OwnedChannel -> owned.closeAlone(how)
+        // No owner holds it, so its close is one of its own, with the default config's clock.
+        else -> OwnedUdp(ChannelBody(this), LinkNames.next("udp"), OnThrow.Cut, TransportConfig.Default.clocks.monotonic).closeAlone(how)
+    }
 
 private suspend fun <C : Datagrams> ConnectionScope.holdingChannel(
     channel: C,

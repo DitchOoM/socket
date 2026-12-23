@@ -44,6 +44,8 @@
 #define QN_EMFILE 21 /* this process has no descriptor left (RLIMIT_NOFILE) */
 #define QN_ENFILE 22 /* the system's file table is full */
 #define QN_ENODEV 23 /* no such interface (ENODEV, ENXIO) */
+#define QN_EPROTO 24 /* a host on the way could not read a datagram's header (EPROTO: ICMP parameter problem) */
+#define QN_EABORTED 25 /* the system took the socket back: ECONNABORTED, ENOTCONN, ESHUTDOWN, or a hang-up on a socket whose error has no code. It does not come back */
 /* QN_EPINREFUSED carries the platform's own reason, as its QN_E* code shifted left by this. */
 #define QN_CAUSE_SHIFT 8
 /* An error with no code of its own: the system's errno, below QN_OS_LIMIT, added to this. */
@@ -60,7 +62,7 @@
 #define QN_READABLE 1
 #define QN_WRITABLE 2
 
-/* qn_poller_wait result: count << 1 | QN_WOKEN. */
+/* qn_poller_wait result: count << 1 | QN_WOKEN. Zero is the whole time gone by with no news: a signal ends no wait. */
 #define QN_WOKEN 1
 
 /* Send and receive modes. */

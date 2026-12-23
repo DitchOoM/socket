@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
+import android.net.NetworkRequest
 import android.os.Build
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +38,16 @@ import android.net.NetworkCapabilities as AndroidNetworkCapabilities
  * so the verdict is folded into the same published [NetworkState] (as
  * [InternetAccess.Observed.Blocked] ([BlockReason.Suspended])) rather than surfaced beside it — see
  * [androidNetworkState].
+ *
+ * **Every network, not only the default one.** The default network's callback says nothing about the end of another: a phone
+ * back on its Wi-Fi loses mobile two seconds later, and a socket still on mobile is told nothing. So a second callback listens to
+ * all networks that lead to the internet, and [linkAddresses] holds the addresses of each of them until it is lost. It never
+ * touches [state]: which network is the default is the default callback's alone to say, or the end of a VPN would read as being offline.
+ *
+ * It listens and requests nothing: it needs no permission beside `ACCESS_NETWORK_STATE`, and it keeps no radio on. It costs a call
+ * into this process whenever such a network changes, which for the default network is one the process gets already (every few
+ * seconds on Wi-Fi, as the signal changes); beside it there is seldom another. It is one more of the 100 callbacks an application may
+ * have; when there is no room, the monitor goes on with the default network alone.
  *
  * @param context Application context (use `applicationContext` to avoid Activity leaks).
  */
@@ -78,11 +89,40 @@ class AndroidNetworkMonitor(
         context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
     /**
-     * The addresses of the network [state] names, from its `LinkProperties`. Written before the state
-     * naming that network, so a link's addresses are here no later than the state naming it.
+     * The addresses of the network [state] names and of every other that leads to the internet, from their `LinkProperties`.
+     * Written before the state naming a network, so a link's addresses are here no later than the state naming it.
      */
     private val _linkAddresses = MutableStateFlow<LinkAddresses>(LinkAddresses.Reported(emptyMap()))
     override val linkAddresses: StateFlow<LinkAddresses> = _linkAddresses.asStateFlow()
+
+    /** What [linkAddresses] is made of. Written where [currentNetwork] is. */
+    @Volatile
+    private var links: Map<Network, KnownLink> = emptyMap()
+
+    /** Those of them [everyNetwork] has told of, and will tell the end of. */
+    @Volatile
+    private var heard: Set<Network> = emptySet()
+
+    private class KnownLink(
+        val id: NetworkId,
+        val addresses: List<String>,
+    )
+
+    private fun know(
+        network: Network,
+        link: KnownLink,
+    ) = publishLinks(links + (network to link))
+
+    private fun forget(network: Network) {
+        if (network in links) publishLinks(links - network)
+    }
+
+    private fun publishLinks(now: Map<Network, KnownLink>) {
+        links = now
+        _linkAddresses.value = androidLinkAddresses(now.values.map { it.id to it.addresses })
+    }
+
+    private fun addressesOf(network: Network): List<String> = connectivityManager.getLinkProperties(network)?.addressLiterals().orEmpty()
 
     /**
      * The network currently reflected in [state], so a stale
@@ -152,7 +192,7 @@ class AndroidNetworkMonitor(
             ) {
                 // An address added to or removed from the network already named; its identity is unchanged.
                 if (network != currentNetwork) return
-                _linkAddresses.value = androidLinkAddresses(_state.value.networkId, linkProperties.addressLiterals())
+                know(network, KnownLink(_state.value.networkId, linkProperties.addressLiterals()))
             }
 
             override fun onBlockedStatusChanged(
@@ -184,11 +224,43 @@ class AndroidNetworkMonitor(
             }
         }
 
+    private val everyNetwork =
+        object : ConnectivityManager.NetworkCallback() {
+            // onLosing is left alone: the network carries until onLost, so its addresses stay until then.
+
+            override fun onCapabilitiesChanged(
+                network: Network,
+                caps: AndroidNetworkCapabilities,
+            ) {
+                // Its addresses follow in onLinkPropertiesChanged. The same network keeps those it has.
+                heard += network
+                val known = links[network]
+                val id = idOf(network, caps::hasTransport)
+                if (known?.id != id) know(network, KnownLink(id, known?.addresses.orEmpty()))
+            }
+
+            override fun onLinkPropertiesChanged(
+                network: Network,
+                linkProperties: LinkProperties,
+            ) {
+                val known = links[network] ?: return
+                know(network, KnownLink(known.id, linkProperties.addressLiterals()))
+            }
+
+            override fun onLost(network: Network) {
+                heard -= network
+                forget(network)
+            }
+        }
+
+    /** Whether [everyNetwork] is registered. */
+    private enum class Listening { ToEveryNetwork, ToTheDefaultOnly }
+
     /** The link is gone: forget it and record the loss as the observation it is. */
     private fun clear() {
+        currentNetwork?.let(::forget)
         currentNetwork = null
         currentCaps = null
-        _linkAddresses.value = LinkAddresses.Reported(emptyMap())
         observationRelay.record(NetworkState.Offline)
         // No link, no measurement — never let a dead link's last reading linger as if it were current.
         _linkQuality.value = LinkQuality.Unavailable
@@ -209,18 +281,12 @@ class AndroidNetworkMonitor(
         network: Network,
         caps: AndroidNetworkCapabilities?,
     ): NetworkState {
+        val before = currentNetwork
         currentNetwork = network
         currentCaps = caps
         val folded =
             androidNetworkState(
-                id =
-                    androidNetworkId(
-                        hasWifi = caps?.hasTransport(AndroidNetworkCapabilities.TRANSPORT_WIFI) == true,
-                        hasCellular = caps?.hasTransport(AndroidNetworkCapabilities.TRANSPORT_CELLULAR) == true,
-                        hasEthernet = caps?.hasTransport(AndroidNetworkCapabilities.TRANSPORT_ETHERNET) == true,
-                        hasVpn = caps?.hasTransport(AndroidNetworkCapabilities.TRANSPORT_VPN) == true,
-                        handle = network.networkHandle,
-                    ),
+                id = idOf(network) { caps?.hasTransport(it) == true },
                 hasInternet = caps.has(AndroidNetworkCapabilities.NET_CAPABILITY_INTERNET),
                 hasValidated = caps.has(AndroidNetworkCapabilities.NET_CAPABILITY_VALIDATED),
                 hasCaptivePortal = caps.has(AndroidNetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL),
@@ -234,10 +300,23 @@ class AndroidNetworkMonitor(
                 blockedForApp = blockedForApp && network == blockedNetwork,
             )
         // Before the state is published, which the caller does with the value returned.
-        _linkAddresses.value =
-            androidLinkAddresses(folded.networkId, connectivityManager.getLinkProperties(network)?.addressLiterals().orEmpty())
+        know(network, KnownLink(folded.networkId, addressesOf(network)))
+        if (before != null && before != network && before !in heard) forget(before) // nobody would say when it ends
         return folded
     }
+
+    /** [has] says which transports [network] runs over. */
+    private fun idOf(
+        network: Network,
+        has: (Int) -> Boolean,
+    ): NetworkId =
+        androidNetworkId(
+            hasWifi = has(AndroidNetworkCapabilities.TRANSPORT_WIFI),
+            hasCellular = has(AndroidNetworkCapabilities.TRANSPORT_CELLULAR),
+            hasEthernet = has(AndroidNetworkCapabilities.TRANSPORT_ETHERNET),
+            hasVpn = has(AndroidNetworkCapabilities.TRANSPORT_VPN),
+            handle = network.networkHandle,
+        )
 
     /**
      * Publish the RSSI reading these capabilities carry, **after** the state they were folded with.
@@ -278,8 +357,33 @@ class AndroidNetworkMonitor(
             // that is dead rather than degraded, and a caller who wants to survive it can fall back to
             // PollingNetworkMonitor, which needs no permission.
             throw NetworkMonitorPermissionException(cause = e)
+        } catch (e: RuntimeException) {
+            when (val failure = registerFailureOf(e)) {
+                is RegisterFailure.TooManyRequests -> throw NetworkCallbackLimitReached(e)
+                is RegisterFailure.Other -> throw failure.thrown
+            }
         }
     }
+
+    private val listening: Listening = listenToEveryNetwork()
+
+    /** The same permission as the default network's callback, which is registered already. */
+    private fun listenToEveryNetwork(): Listening =
+        try {
+            connectivityManager.registerNetworkCallback(everyInternetNetwork(), everyNetwork)
+            Listening.ToEveryNetwork
+        } catch (e: SecurityException) {
+            connectivityManager.unregisterNetworkCallback(callback)
+            throw NetworkMonitorPermissionException(cause = e)
+        } catch (e: RuntimeException) {
+            when (val failure = registerFailureOf(e)) {
+                RegisterFailure.TooManyRequests -> Listening.ToTheDefaultOnly
+                is RegisterFailure.Other -> {
+                    connectivityManager.unregisterNetworkCallback(callback)
+                    throw failure.thrown
+                }
+            }
+        }
 
     /**
      * Resolves the state synchronously so the constructor returns with a real answer rather than
@@ -305,9 +409,18 @@ class AndroidNetworkMonitor(
     override fun close() {
         if (unregistered.compareAndSet(false, true)) {
             connectivityManager.unregisterNetworkCallback(callback)
+            if (listening == Listening.ToEveryNetwork) connectivityManager.unregisterNetworkCallback(everyNetwork)
         }
     }
 }
+
+/** Every network that leads to the internet, a VPN as well, which a request leaves out unless told otherwise. */
+private fun everyInternetNetwork(): NetworkRequest =
+    NetworkRequest
+        .Builder()
+        .addCapability(AndroidNetworkCapabilities.NET_CAPABILITY_INTERNET)
+        .removeCapability(AndroidNetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+        .build()
 
 /**
  * Pure mapper from the default network's capability bits to a [NetworkState] — the whole Android rung
@@ -406,17 +519,12 @@ internal fun androidNetworkId(
 /** The addresses of [LinkProperties], as the numeric literals the platform prints. */
 private fun LinkProperties.addressLiterals(): List<String> = linkAddresses.mapNotNull { it.address.hostAddress }
 
-/** A view holding the one network the monitor names, [id], carrying [addresses]. */
-internal fun androidLinkAddresses(
-    id: NetworkId,
-    addresses: List<String>,
-): LinkAddresses =
+/** A view holding the networks the monitor knows, each with the addresses it carries. One without an identity is none it can name. */
+internal fun androidLinkAddresses(links: List<Pair<NetworkId, List<String>>>): LinkAddresses =
     LinkAddresses.Reported(
-        when (id) {
-            NetworkId.Unidentified -> emptyMap()
-            is NetworkId.KindOnly, is NetworkId.Link ->
-                mapOf(id to linkAddressesOf(addresses))
-        },
+        links
+            .filter { (id, _) -> id != NetworkId.Unidentified }
+            .associate { (id, addresses) -> id to linkAddressesOf(addresses) },
     )
 
 /**

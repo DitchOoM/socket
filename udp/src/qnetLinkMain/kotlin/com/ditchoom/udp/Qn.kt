@@ -29,6 +29,8 @@ internal object Qn {
     const val EMFILE = 21
     const val ENFILE = 22
     const val ENODEV = 23
+    const val EPROTO = 24
+    const val EABORTED = 25
     const val CAUSE_SHIFT = 8
 
     /** An error with no code of its own: the system's errno added to this. */

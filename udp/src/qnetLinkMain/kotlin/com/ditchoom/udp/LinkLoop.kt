@@ -13,6 +13,7 @@ import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramSlots
 import com.ditchoom.io.datagram.DatagramWake
 import com.ditchoom.io.datagram.HostMemory
+import com.ditchoom.io.datagram.HostOptions
 import com.ditchoom.io.datagram.LinkSeats
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PeerKey
@@ -37,8 +38,8 @@ import com.ditchoom.io.loop.reportOnThisThread
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
-import com.ditchoom.sansio.Watch
 import com.ditchoom.io.loop.Nanos as LoopNanos
 
 /** Work on a [LinkLoop]: runs once on its thread, or is told that the loop ended. */
@@ -78,16 +79,20 @@ internal interface LoopWaiting {
  * its machine's time has come. A pass costs what has news, however many machines wait. What a machine throws ends that machine and no other.
  *
  * The waiting is `:io-loop`'s: [PollingDriver] blocks, and [LoopPort] takes work and deadlines from any thread and wakes the poller only when
- * the loop sleeps past them.
+ * the loop sleeps past them. The poller is opened by the loop's own thread ([LateWaiting]); one that cannot be opened ends the loop
+ * ([LoopEnd.LoopFailed]).
  */
 internal class LinkLoop(
     name: String,
-    private val waiting: LoopWaiting,
+    makeWaiting: () -> LoopWaiting,
     private val clock: Clock,
     factory: BufferFactory,
     slots: DatagramSlots,
+    /** Told on the loop's thread that it failed, before its machines are: what they start then finds another loop. */
+    private val onFailed: () -> Unit,
 ) : LoopPass {
-    private val poller = waiting.poller
+    private val waiting = LateWaiting(makeWaiting)
+    private val poller: Poller = waiting
     private val ready = ReadyTokens(READY_TOKENS)
     private val time = LoopTime { LoopNanos(clock.now().raw) }
     private val port: LoopPort<LinkTask, LoopEnd> = LoopPort(poller, WakeCounter { }, Tasks(), name)
@@ -107,10 +112,10 @@ internal class LinkLoop(
     fun host(
         machine: DatagramMachine,
         factory: BufferFactory,
-        watch: Watch,
+        options: HostOptions,
         ended: LoopEnded,
     ): DatagramLoop {
-        val session = Session(machine, factory, watch, ended)
+        val session = Session(machine, factory, options, ended)
         port.submit(session.opening)
         return session
     }
@@ -148,6 +153,8 @@ internal class LinkLoop(
 
     // ------------------------------------------------------------------------------------------------------------- a pass
 
+    override fun started(now: LoopNanos) = waiting.make()
+
     override fun pass(now: LoopNanos): NextDue {
         passBegan = Nanos(now.value)
         port.fireDue(now)
@@ -179,6 +186,7 @@ internal class LinkLoop(
     /** The wait itself failed: no machine can be served here any more. */
     override fun failed(failure: Throwable) {
         how = LoopEnd.LoopFailed(End.Threw(failure))
+        onFailed()
         while (sessions.isNotEmpty()) sessions[sessions.size - 1].end(how, passBegan)
     }
 
@@ -212,6 +220,7 @@ internal class LinkLoop(
         val token: Int,
     ) : LinkSeat {
         private var write = WriteInterest.None
+        private var watched = Watched.Yes
 
         /** What a link that calls back submits from its own thread: one object, queued at most once. */
         val called: LinkTask =
@@ -223,6 +232,7 @@ internal class LinkLoop(
 
         /** After a turn: the poller watches for room exactly while the link's socket has none. */
         fun look() {
+            if (watched == Watched.No) return
             val full = link.sendWait == SendWait.SocketFull && link.roomWake == RoomWake.Signalled
             val wanted = if (full) WriteInterest.Wanted else WriteInterest.None
             if (wanted == write) return
@@ -232,6 +242,17 @@ internal class LinkLoop(
             } catch (refused: PollerRefused) {
                 lostToThePoller()
             }
+        }
+
+        /** Reading the link failed: off the poller, which would report the failure at once each time, until [watch]. */
+        fun rest() {
+            watched = Watched.No
+            poller.remove(token)
+        }
+
+        /** The rest is over. */
+        fun watch() {
+            if (watched == Watched.No) socketCame()
         }
 
         /** The poller cannot watch the link any more: it is closed, and the machine hears it in its next turn. The others go on. */
@@ -246,6 +267,7 @@ internal class LinkLoop(
 
         override fun socketCame() {
             write = WriteInterest.None
+            watched = Watched.Yes
             when (val ref = waiting.refOf(link)) {
                 is SeatRef.Polled ->
                     try {
@@ -300,6 +322,17 @@ internal class LinkLoop(
         }
     }
 
+    private inline fun seatOf(
+        session: Session,
+        link: DatagramLink,
+        act: (Seat) -> Unit,
+    ) {
+        for (i in session.seats.indices) {
+            val seat = session.seats[i]
+            if (seat.link === link) return act(seat)
+        }
+    }
+
     private fun growSeats() {
         val size = seats.size
         seats = Array(size * 2) { if (it < size) seats[it] else Place.Vacant }
@@ -316,23 +349,27 @@ internal class LinkLoop(
     private inner class Session(
         machine: DatagramMachine,
         factory: BufferFactory,
-        watch: Watch,
+        options: HostOptions,
         private val ended: LoopEnded,
     ) : DatagramLoop {
         val seats = ArrayList<Seat>(1)
         private val fused = Fused(machine)
         private val host =
-            DatagramHost(
+            DatagramHost.onLoop(
                 fused,
                 factory,
-                watch = watch,
+                options,
                 seats =
                     object : LinkSeats {
                         override fun seat(link: DatagramLink): Seated = this@LinkLoop.seat(this@Session, link)
 
                         override fun unseat(link: DatagramLink) = this@LinkLoop.unseat(this@Session, link)
+
+                        override fun rest(link: DatagramLink) = seatOf(this@Session, link) { it.rest() }
+
+                        override fun readAgain(link: DatagramLink) = seatOf(this@Session, link) { it.watch() }
                     },
-                memory = DatagramHost.LinkMemory.Shared(memory),
+                memory = memory,
             )
         private val deadline = port.rearmable { news() }
         private var armed = DatagramWake.Idle
@@ -456,6 +493,9 @@ internal class LinkLoop(
 
     private enum class Turning { No, Yes }
 
+    /** Whether the poller has a seat's link. */
+    private enum class Watched { Yes, No }
+
     private companion object {
         const val READY_TOKENS = 1024
         const val INITIAL_SEATS = 16
@@ -474,11 +514,28 @@ private class Fused(
         fuse = Fuse.Blown
     }
 
+    override fun onReady(
+        peer: PeerKey,
+        on: PeerKey,
+        info: LinkInfo,
+        now: Nanos,
+    ) {
+        if (fuse == Fuse.Whole) machine.onReady(peer, on, info, now)
+    }
+
     override fun onDatagram(
         d: Arrived,
         now: Nanos,
     ) {
         if (fuse == Fuse.Whole) machine.onDatagram(d, now)
+    }
+
+    override fun onCut(
+        from: PeerKey,
+        on: PeerKey,
+        now: Nanos,
+    ) {
+        if (fuse == Fuse.Whole) machine.onCut(from, on, now)
     }
 
     override fun onPeerRefused(

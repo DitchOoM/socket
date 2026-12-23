@@ -31,6 +31,8 @@ object QnetCodes {
     const val QN_EMFILE = 21
     const val QN_ENFILE = 22
     const val QN_ENODEV = 23
+    const val QN_EPROTO = 24
+    const val QN_EABORTED = 25
     const val QN_CAUSE_SHIFT = 8
 
     const val QN_WAIT_FOREVER = 0

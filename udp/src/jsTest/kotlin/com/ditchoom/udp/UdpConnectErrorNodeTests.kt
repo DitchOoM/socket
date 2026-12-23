@@ -7,4 +7,7 @@ import kotlin.test.Test
 class UdpConnectErrorNodeTests {
     @Test
     fun aConnectOnAHeldLocalPortReportsAddressInUse() = runTest { assertConnectOnAHeldLocalPortReportsAddressInUse() }
+
+    @Test
+    fun aReceiveOutlivesAnAbsentPeer() = runTest { assertAReceiveOutlivesAnAbsentPeer() }
 }

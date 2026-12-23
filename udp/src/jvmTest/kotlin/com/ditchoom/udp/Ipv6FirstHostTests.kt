@@ -46,10 +46,11 @@ internal object Ipv6FirstHostChild {
 
     @JvmStatic
     fun main(args: Array<String>) {
-        val binds = listOf(LinkBind.Wildcard(WildcardStack.V4), LinkBind.Group(GroupStack.V4), LinkBind.Wildcard(WildcardStack.Dual))
+        val binds =
+            listOf(LinkBind.Wildcard.of(WildcardStack.V4), LinkBind.Group.of(GroupStack.V4), LinkBind.Wildcard.of(WildcardStack.Dual))
         for (bind in binds) {
             val answer =
-                when (val opened = JdkDatagramEngine().open(LinkSpecBuilder(bind).build())) {
+                when (val opened = JdkDatagramEngine().open(LinkSpec.of(bind))) {
                     is Opened.Refused -> opened.refusal.toString()
                     is Opened.Link -> "opened".also { opened.link.close() }
                 }

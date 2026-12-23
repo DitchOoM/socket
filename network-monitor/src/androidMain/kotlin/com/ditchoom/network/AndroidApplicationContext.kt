@@ -40,7 +40,8 @@ fun NetworkMonitor.Companion.installAndroidApplicationContext(context: Context) 
  *
  * Each call constructs a **new** monitor that registers its own `ConnectivityManager.NetworkCallback`;
  * the caller owns it and must [NetworkMonitor.close] it. `NetworkMonitor.shared()` already
- * calls this at most once per process, so prefer that over calling this repeatedly.
+ * calls this at most once per process, so prefer that over calling this repeatedly. Android allows an app 100 callbacks at a time;
+ * past them this throws an [IllegalStateException] that says so.
  */
 fun NetworkMonitor.Companion.androidOrNull(): NetworkMonitor? = applicationContext.get()?.let(::AndroidNetworkMonitor)
 

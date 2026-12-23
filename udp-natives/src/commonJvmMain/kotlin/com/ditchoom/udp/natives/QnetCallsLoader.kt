@@ -8,6 +8,6 @@ package com.ditchoom.udp.natives
  * @throws QnetLoadRefusal when the library cannot be made ready; [QnetLoadRefusal.LibraryAbsent] names the `udp-natives-<host>` artifact to add.
  */
 @InternalQnetApi
-fun qnetCallsOfThisRuntime(): QnetCalls = jniCalls
+fun qnetCallsOfThisRuntime(): QnetCalls = jniCalls.ready()
 
-private val jniCalls: QnetCalls by lazy { JniQnetCalls.load() }
+private val jniCalls = QnetCallsOnce<QnetCalls> { JniQnetCalls.load() }

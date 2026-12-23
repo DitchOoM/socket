@@ -27,7 +27,8 @@ internal class MulticastNioDatagramChannel(
     private val channel: NioChannel,
     private val base: AnyPeerNioDatagramChannel,
 ) : MulticastDatagramChannel,
-    AnyPeerDatagramChannel by base {
+    AnyPeerDatagramChannel by base,
+    TellsWhenGone by base {
     /** (group address, interface) → live membership, so a leave targets the exact join. */
     private val memberships = mutableMapOf<MembershipPair, MembershipKey>()
 
@@ -36,7 +37,7 @@ internal class MulticastNioDatagramChannel(
     override suspend fun joinGroup(membership: MulticastMembership) {
         val group = membership.group.toInetAddress()
         val nif = resolveInterface(membership.networkInterface, group)
-        val key = MembershipPair(group, nif)
+        val key = MembershipPair(group, nif.index)
         try {
             // NIO has no all-interfaces join: a concrete NetworkInterface is required.
             val membershipKey = channel.join(group, nif)
@@ -55,7 +56,7 @@ internal class MulticastNioDatagramChannel(
         val group = membership.group.toInetAddress()
         val nif = resolveInterface(membership.networkInterface, group)
         val membershipKey =
-            memberships.remove(MembershipPair(group, nif))
+            memberships.remove(MembershipPair(group, nif.index))
                 ?: throw MulticastException.LeaveFailed(membership.group, membership.networkInterface, MulticastFault.NotJoined)
         try {
             membershipKey.drop()
@@ -105,14 +106,18 @@ internal class MulticastNioDatagramChannel(
         iface: MulticastInterface,
         group: InetAddress?,
     ): NetworkInterface =
-        when (iface) {
-            is MulticastInterface.ByName ->
-                NetworkInterface.getByName(iface.name)
-                    ?: throw MulticastException.NoSuchInterface(iface)
-            is MulticastInterface.ByIndex ->
-                NetworkInterface.getByIndex(iface.index)
-                    ?: throw MulticastException.NoSuchInterface(iface)
-            MulticastInterface.Default -> defaultMulticastInterface(group)
+        try {
+            when (iface) {
+                is MulticastInterface.ByName ->
+                    NetworkInterface.getByName(iface.name)
+                        ?: throw MulticastException.NoSuchInterface(iface)
+                is MulticastInterface.ByIndex ->
+                    NetworkInterface.getByIndex(iface.index)
+                        ?: throw MulticastException.NoSuchInterface(iface)
+                MulticastInterface.Default -> defaultMulticastInterface(group)
+            }
+        } catch (e: SocketException) {
+            throw MulticastException.NoSuchInterface(iface)
         }
 
     /** An interface that vanished since it was listed (the JDK throws [SocketException]) is neither up nor multicast-capable. */
@@ -132,7 +137,8 @@ internal class MulticastNioDatagramChannel(
 
     private fun defaultMulticastInterface(group: InetAddress?): NetworkInterface {
         val wantV6 = group?.let { it is java.net.Inet6Address } ?: false
-        val all = NetworkInterface.getNetworkInterfaces().toList()
+        // Android answers null where the JDK throws: a process with no interface at all.
+        val all = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
 
         fun NetworkInterface.hasFamily(): Boolean = inetAddresses.asSequence().any { (it is java.net.Inet6Address) == wantV6 }
 
@@ -145,8 +151,9 @@ internal class MulticastNioDatagramChannel(
 
     private fun SocketAddress.toInetAddress(): InetAddress = toInetSocketAddress().address
 
+    /** By the interface's index: two [NetworkInterface]s of one interface are unequal once it has gained or lost an address. */
     private data class MembershipPair(
         val group: InetAddress,
-        val nif: NetworkInterface,
+        val interfaceIndex: Int,
     )
 }
