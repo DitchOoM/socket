@@ -1,19 +1,23 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, ObsoleteWorkersApi::class, ExperimentalStdlibApi::class)
 
 package com.ditchoom.quic.quiche.core.sched
 
 import com.ditchoom.quic.quiche.currentThreadId
 import com.ditchoom.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
+import kotlin.native.concurrent.ObsoleteWorkersApi
+import kotlin.native.concurrent.Worker
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -68,6 +72,18 @@ class HandlerPoolNativeTests {
                 assertTrue(until.hasNotPassedNow(), "${pool.liveThreads()} pool workers still run after the stop")
                 delay(5)
             }
+        }
+
+    /** A waker found the worker parked; before its wake came the worker woke by itself, saw its pool stopped and ended. */
+    @Test
+    fun aWakeOfAThreadThatEndedMeanwhileIsNothing() =
+        recordedBlocking {
+            val name = "ended-before-its-wake"
+            val handle = CompletableDeferred<PoolThread>()
+            startPoolThread(name) { handle.complete(it) }
+            val ended = handle.await()
+            withTimeout(10.seconds) { while (Worker.activeWorkers.any { it.name == name }) yield() }
+            ended.unpark()
         }
 
     private companion object {
