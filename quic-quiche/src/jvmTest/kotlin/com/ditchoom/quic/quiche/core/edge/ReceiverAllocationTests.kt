@@ -10,9 +10,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamReceiver
-import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamReceive
-import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -65,6 +63,7 @@ class ReceiverAllocationTests {
             // loading and lambda linkage, when a busy host holds one step over the bound) is in one round, a cost per echo in all.
             val row =
                 rowOf(Thread.currentThread().id, ECHO_ROUNDS) { round ->
+                    pingPong.start()
                     pingPong.marks[round + 1].get(WAIT_SECONDS, TimeUnit.SECONDS)
                     ECHOES.toLong()
                 }
@@ -78,21 +77,28 @@ class ReceiverAllocationTests {
         measured { port ->
             val connection = connect(port)
             val stream = connection.open().getOrElse { fail("not opened: $it") }
-            val count = Counting(WARM_BYTES)
+            val count = Counting()
             assertSame(StreamReceive.Receiving, stream.receive.receive(count))
-            if (stream.send.seam.write(byteOf(DOWNLOAD), SendEnd.Finish) !== StreamWrite.Written) fail("the request was not written")
-            // The rounds: a quarter of the download each, from where the warm-up ends (a mark per quarter, the bytes the receiver saw).
-            count.marks[0].get(WAIT_SECONDS, TimeUnit.SECONDS)
+            val request = byteOf(DOWNLOAD)
+
+            // A quarter of the download, sent when it is asked for: none of a round's reads can come before its measurement began.
+            fun quarter(number: Int) {
+                request.position(0)
+                stream.send.trySend(request).fold({}, { fail("the request was not queued: $it") })
+                count.marks[number].get(WAIT_SECONDS, TimeUnit.SECONDS)
+            }
+            quarter(0)
             val row =
                 rowOf(NO_THREAD, DOWNLOAD_ROUNDS) { round ->
                     val calls = count.calls
-                    count.marks[round + 1].get(WAIT_SECONDS, TimeUnit.SECONDS)
+                    quarter(round + 1)
                     val reads = count.calls - calls
                     assertTrue(reads >= MIN_MEASURED_READS, "too few reads measured to weigh a read: $reads")
                     reads
                 }
+            stream.send.tryFinish()
             withTimeout(WAIT_SECONDS.seconds) { count.end.await() }
-            assertTrue(count.bytes == CHUNK.toLong() * CHUNKS, "every byte arrived: ${count.bytes}")
+            assertTrue(count.bytes == QUARTER_BYTES * (DOWNLOAD_ROUNDS + 1), "every byte arrived: ${count.bytes}")
             report("32 MiB one way into a receiver, per call", row)
             row.gate(DOWNLOAD_LANE_GATE, DOWNLOAD_LOOP_GATE, CALLER_GATE)
         }
@@ -126,7 +132,10 @@ class ReceiverAllocationTests {
 
     // ---- the receivers ----------------------------------------------------------------------------------------------
 
-    /** Sends a 64 B ping on start and again each time its echo arrived, from the lane, until the last round's echoes. */
+    /**
+     * Sends a 64 B ping on [start] and again each time its echo arrived, from the lane, until the warm-up's or a round's echoes are in: the next round
+     * waits for its own start, so none of its echoes comes before its measurement began.
+     */
     private class PingPong(
         private val stream: QuicStream,
     ) : QuicStreamReceiver {
@@ -134,7 +143,7 @@ class ReceiverAllocationTests {
         private var got = 0
         private val echoes = AtomicLong()
 
-        /** The first completes when the warm-up's echoes went by, each later one when a further round's did. */
+        /** The first completes when the warm-up's echoes are in, each later one when a further round's are. */
         val marks = List(ECHO_ROUNDS + 1) { CompletableFuture<Unit>() }
 
         fun start() = ping()
@@ -155,8 +164,7 @@ class ReceiverAllocationTests {
                 got -= ECHO
                 val n = echoes.incrementAndGet().toInt()
                 val measured = n - ECHO_WARM_UP
-                if (measured >= 0 && measured % ECHOES == 0) marks[measured / ECHOES].complete(Unit)
-                if (measured < ECHO_ROUNDS * ECHOES) ping()
+                if (measured >= 0 && measured % ECHOES == 0) marks[measured / ECHOES].complete(Unit) else ping()
             }
         }
 
@@ -164,12 +172,10 @@ class ReceiverAllocationTests {
     }
 
     /**
-     * Counts what arrives; [marks] number `n` completes once the warm-up's bytes and `n` quarters of the rest went by. Bytes, not
-     * calls: how many reads a download takes is the loop's batching, which this test does not pin.
+     * Counts what arrives; [marks] number `n` completes once `n + 1` quarters are in. Bytes, not calls: how many reads a download takes is the
+     * loop's batching, which this test does not pin.
      */
-    private class Counting(
-        private val warm: Long,
-    ) : QuicStreamReceiver {
+    private class Counting : QuicStreamReceiver {
         @Volatile var calls = 0L
         var bytes = 0L
         val end = CompletableDeferred<End>()
@@ -180,11 +186,7 @@ class ReceiverAllocationTests {
             calls++
             this.bytes += bytes.remaining()
             bytes.position(bytes.limit())
-            while (next < marks.size &&
-                this.bytes >= warm + next * ((CHUNK.toLong() * CHUNKS - warm) / DOWNLOAD_ROUNDS)
-            ) {
-                marks[next++].complete(Unit)
-            }
+            while (next < marks.size && this.bytes >= (next + 1) * QUARTER_BYTES) marks[next++].complete(Unit)
         }
 
         override fun onEnd(end: End) {
@@ -218,7 +220,7 @@ class ReceiverAllocationTests {
 
     private suspend fun connect(port: Int): QuicConnection = connectCore(port, loops = loops, factory = BufferPool.io).connection.public()
 
-    /** A stream whose first read is the single byte [DOWNLOAD] gets [CHUNKS] KiB back; any other is echoed until its FIN. */
+    /** A stream whose first read is the single byte [DOWNLOAD] gets [QUARTER_BYTES] for each such byte; any other is echoed until its FIN. */
     private suspend fun serveRawStreams(connection: CoreConnection) {
         val chunk = payloadOf(CHUNK)
         connection.handleStreams { stream ->
@@ -227,9 +229,17 @@ class ReceiverAllocationTests {
                     val buffer = first
                     if (buffer.remaining() == 1 && buffer.get(buffer.position()) == DOWNLOAD) {
                         buffer.freeIfNeeded()
-                        repeat(CHUNKS) {
-                            chunk.position(0)
-                            stream.writeFully(chunk, 10.seconds)
+                        var asked = true
+                        while (asked) {
+                            repeat(CHUNKS / (DOWNLOAD_ROUNDS + 1)) {
+                                chunk.position(0)
+                                stream.writeFully(chunk, 10.seconds)
+                            }
+                            asked =
+                                when (val more = stream.read(WAIT_SECONDS.seconds).bufferOrNull()) {
+                                    is ReadBuffer -> true.also { more.freeIfNeeded() }
+                                    else -> false
+                                }
                         }
                     } else {
                         stream.writeFully(buffer, 10.seconds)
@@ -324,7 +334,7 @@ class ReceiverAllocationTests {
         const val ECHOES = 5_000
         const val ECHO_ROUNDS = 4
         const val DOWNLOAD_ROUNDS = 3
-        const val WARM_BYTES = CHUNK.toLong() * CHUNKS / 4
+        const val QUARTER_BYTES = CHUNK.toLong() * CHUNKS / (DOWNLOAD_ROUNDS + 1)
         const val MIN_MEASURED_READS = 100L
         const val NEW_WARM_UP = 500
         const val NEW_STREAMS = 2_000
