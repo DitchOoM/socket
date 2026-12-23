@@ -187,9 +187,11 @@ jobs:
       version: ${{ needs.plan.outputs.version }}
       carry: ${{ needs.reuse.outputs.carry }}
 
+  # `reuse` is skipped in every full dry run, and a plain `if` skips a job as soon as ANY job before it, however far back, was
+  # skipped. So the jobs from here to `stage` name the results they need.
   validate:
     needs: [plan, build-linux, build-apple]
-    if: inputs.dry_run
+    if: ${{ !cancelled() && inputs.dry_run && needs.plan.result == 'success' && needs.build-linux.result == 'success' && needs.build-apple.result == 'success' }}
     uses: ./.github/workflows/validate-artifacts.yaml
     with:
       version: ${{ needs.plan.outputs.version }}
@@ -197,7 +199,7 @@ jobs:
   coordinates:
     name: "Coordinates"
     needs: [plan, validate]
-    if: inputs.dry_run
+    if: ${{ !cancelled() && inputs.dry_run && needs.plan.result == 'success' && needs.validate.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -250,7 +252,7 @@ jobs:
     name: "Stage the bundle for promotion"
     needs: [plan, coordinates]
     # A partial run (reuse_from) stages nothing: its bundle would hold jobs nobody ran on this commit.
-    if: inputs.dry_run && inputs.reuse_from == ''
+    if: ${{ !cancelled() && inputs.dry_run && inputs.reuse_from == '' && needs.plan.result == 'success' && needs.coordinates.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -312,6 +314,19 @@ jobs:
           retention-days: 5
           include-hidden-files: true
           if-no-files-found: error
+
+  # A full dry run that staged nothing is red, whatever skipped the jobs before it.
+  staged:
+    name: "The dry run staged its bundle"
+    needs: stage
+    if: ${{ !cancelled() && inputs.dry_run && inputs.reuse_from == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          STAGE: ${{ needs.stage.result }}
+        run: |
+          [ "$STAGE" = "success" ] || { echo "::error::this dry run staged nothing (stage: ${STAGE}); it cannot be published"; exit 1; }
 
   # Publish run only: nothing is built. Every check that can refuse does so here, before any secret is used.
   promote-verify:
