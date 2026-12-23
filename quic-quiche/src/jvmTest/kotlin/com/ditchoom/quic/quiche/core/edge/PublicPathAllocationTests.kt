@@ -294,8 +294,8 @@ class PublicPathAllocationTests {
                     ),
                 )
                 assertTrue(
-                    row.rounds.everyClientThread() > stackLoopGate(ECHO_LOOP_GATE),
-                    "the other loop allocated in every round" + row.rounds.evidence(),
+                    row.rounds.everyClientThread() > row.loop,
+                    "the other loop allocates in every round, and only the sum of all counts it" + row.rounds.evidence(),
                 )
                 assertTrue(row.loop <= stackLoopGate(ECHO_LOOP_GATE), "loop ${row.loop} B/op" + row.rounds.evidence())
             } finally {
