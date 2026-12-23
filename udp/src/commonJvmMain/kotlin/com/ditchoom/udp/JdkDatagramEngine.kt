@@ -213,8 +213,9 @@ class JdkDatagramEngine internal constructor(
     ) {
         if (bind.sharing == GroupPort.Shared) {
             enable(channel, StandardSocketOptions.SO_REUSEADDR)
-            // Windows has no such option: its SO_REUSEADDR alone shares the port.
-            if (StandardSocketOptions.SO_REUSEPORT in channel.supportedOptions()) enable(channel, StandardSocketOptions.SO_REUSEPORT)
+            // Found by name: Windows has no such option, and Android before 13 not even the JDK's constant for it. There SO_REUSEADDR
+            // alone shares the port.
+            channel.supportedOptions().firstOrNull { it.name() == "SO_REUSEPORT" }?.let { enable(channel, it) }
         }
         channel.setOption(StandardSocketOptions.IP_MULTICAST_LOOP, bind.loop == GroupLoop.HearOwn)
         hops.fold(known = { channel.setOption(StandardSocketOptions.IP_MULTICAST_TTL, it) }, unknown = {})
