@@ -13,6 +13,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnectionEnd
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
@@ -65,8 +66,19 @@ internal class PushedStream :
         quiet = true
     }
 
+    private var cancelledWith: (Throwable) -> Throwable = { it }
+
+    /** A read whose caller is cancelled ends with [thrown] instead of the caller's own cancellation. */
+    fun throwsWhenCancelled(thrown: Throwable) {
+        cancelledWith = { thrown }
+    }
+
     override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
-        if (quiet) withTimeout(deadline) { awaitCancellation() } else inbound.receive()
+        try {
+            if (quiet) withTimeout(deadline) { awaitCancellation() } else inbound.receive()
+        } catch (cancelled: CancellationException) {
+            throw cancelledWith(cancelled)
+        }
 
     override suspend fun writeAvailable(
         buffer: ReadBuffer,

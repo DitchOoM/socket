@@ -21,6 +21,7 @@ import com.ditchoom.http.h3.H3Wire
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Frame
 import com.ditchoom.http.h3.Http3StreamType
+import com.ditchoom.http.h3.PeerConnectionGone
 import com.ditchoom.http.h3.bootstrapClient
 import com.ditchoom.http.h3.clientUniIds
 import com.ditchoom.http.h3.peerStream
@@ -31,11 +32,13 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.WireCode
+import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -43,6 +46,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.withTimeout
@@ -71,6 +75,7 @@ private class Recorded(
     val standingAtLast = CompletableDeferred<ConnectionStanding>()
 
     val started = CompletableDeferred<Unit>()
+    val headCame = CompletableDeferred<Unit>()
     val last = CompletableDeferred<LastEvent>()
     private var heard = false
 
@@ -89,7 +94,9 @@ private class Recorded(
     override fun requestStopped(code: EndCode) = Unit
 
     override fun head(response: ReceivedHead) {
-        if (response.status.code >= 200) heard = true
+        if (response.status.code < 200) return
+        heard = true
+        headCame.complete(Unit)
     }
 
     override fun piece(content: ByteSegments) = content.close()
@@ -137,6 +144,7 @@ class Http3LaneEndsTest {
         val lane: Http3Lane,
         val connection: Http3Connection,
         val calls: CoroutineScope,
+        val quic: FakeQuicConnection,
     )
 
     private suspend fun <R> withPeer(block: suspend CoroutineScope.(Peer) -> R): R =
@@ -154,7 +162,7 @@ class Http3LaneEndsTest {
             // The lane's own scope: its two watches never end by themselves, so the test ends it.
             val calls = CoroutineScope(currentCoroutineContext().minusKey(Job) + SupervisorJob())
             try {
-                block(Peer(wire, control, Http3Lane(http3, calls, com.ditchoom.http.Scheme.Https).watching(), http3, calls))
+                block(Peer(wire, control, Http3Lane(http3, calls, com.ditchoom.http.Scheme.Https).watching(), http3, calls, connection))
             } finally {
                 calls.cancel()
                 http3.close(Shutdown.Immediate)
@@ -303,6 +311,97 @@ class Http3LaneEndsTest {
                 assertIs<LastEvent.Unprocessed>(withTimeout(5.seconds) { events.last.await() })
                 advanceUntilIdle()
                 assertEquals(1, events.lastEvents, "one last event, and no second")
+            }
+        }
+
+    /** A stream that ends a wait with a cancellation nobody named, as any backend may: the GOAWAY's id still says what became of the request. */
+    @Test
+    fun aRequestTheGoAwayRefusesIsNotProcessedWhateverItsStreamThrows() =
+        recordedTest {
+            for (thrown in listOf(CancellationException("unnamed"), PeerConnectionGone(QuicConnectionEnd.Network.Lost))) {
+                withPeer { p ->
+                    val events = Recorded { p.lane.standing }
+                    p.lane.begin(head(), MessageContent.None, events)
+                    events.started.await()
+                    p.wire.throwsWhenCancelled(thrown)
+                    runCurrent()
+                    p.control.push(H3Wire.frame(Http3Frame.GoAway(0)))
+                    val last = assertIs<LastEvent.Unprocessed>(events.last.await(), "$thrown")
+                    assertEquals(Http3ErrorCode.REQUEST_REJECTED, codeOf(assertIs<NotProcessed>(last.why).code))
+                }
+            }
+        }
+
+    /** The GOAWAY is read while the call's open waits for a stream: the stream it then gets is refused, and no byte of the head goes on it. */
+    @Test
+    fun aRequestWhoseStreamOpensAfterTheGoAwaySendsNothingAndIsNotProcessed() =
+        recordedTest {
+            withPeer { p ->
+                p.quic.limitBidiStreamsTo(0)
+                val events = Recorded { p.lane.standing }
+                p.lane.begin(head(), MessageContent.None, events)
+                p.quic.opensWaiting.first { it == 1 }
+                p.control.push(H3Wire.frame(Http3Frame.GoAway(0)))
+                p.connection.goAway.first { it == 0L }
+                p.quic.grantBidiStream()
+                assertIs<NotProcessed>(assertIs<LastEvent.Unprocessed>(events.last.await()).why)
+                assertEquals(emptyList<Int>(), p.wire.written.toList(), "nothing of the request went out")
+            }
+        }
+
+    /** RFC 9114 section 5.2: a server says GOAWAY twice, the second id lower: a request the first one covered is refused by the second. */
+    @Test
+    fun aSecondLowerGoAwayRefusesTheRequestTheFirstOneCovered() =
+        recordedTest {
+            withPeer { p ->
+                val events = Recorded { p.lane.standing }
+                p.lane.begin(head(), MessageContent.None, events)
+                events.started.await()
+                p.control.push(H3Wire.frame(Http3Frame.GoAway(4)))
+                p.connection.goAway.first { it == 4L }
+                runCurrent()
+                assertEquals(0, events.lastEvents, "the first GOAWAY covers the request")
+                p.control.push(H3Wire.frame(Http3Frame.GoAway(0)))
+                assertIs<NotProcessed>(assertIs<LastEvent.Unprocessed>(events.last.await()).why)
+            }
+        }
+
+    /** The head of a covered request and the GOAWAY are there at the same moment, in either order: the answer comes whole. */
+    @Test
+    fun aGoAwayBesideTheHeadOfACoveredRequestLeavesItsAnswerWhole() =
+        recordedTest {
+            for (goAwayFirst in listOf(true, false)) {
+                withPeer { p ->
+                    val events = Recorded { p.lane.standing }
+                    p.lane.begin(head(), MessageContent.None, events)
+                    events.started.await()
+                    val goAway = H3Wire.frame(Http3Frame.GoAway(4))
+                    if (goAwayFirst) p.control.push(goAway)
+                    p.wire.push(H3Wire.headers(":status" to "200"))
+                    if (!goAwayFirst) p.control.push(goAway)
+                    p.connection.goAway.first { it == 4L }
+                    p.wire.push(H3Wire.data("bye"))
+                    p.wire.finish()
+                    val last = assertIs<LastEvent.Ended>(events.last.await(), "GOAWAY first: $goAwayFirst")
+                    assertEquals(End.PeerFinished, last.end)
+                    assertEquals(true, last.headHeard)
+                }
+            }
+        }
+
+    /** A server that began to answer acted on the request, whatever its GOAWAY says after: the call is not told it may be sent again. */
+    @Test
+    fun aRequestWhoseAnswerBeganIsNeverCalledUnprocessed() =
+        recordedTest {
+            withPeer { p ->
+                val events = Recorded { p.lane.standing }
+                p.lane.begin(head(), MessageContent.None, events)
+                events.started.await()
+                p.wire.push(H3Wire.headers(":status" to "200"))
+                events.headCame.await()
+                p.control.push(H3Wire.frame(Http3Frame.GoAway(0)))
+                val last = assertIs<LastEvent.Ended>(events.last.await())
+                assertEquals(Http3ErrorCode.REQUEST_REJECTED, codeOf(assertIs<End.PeerReset>(last.end).code))
             }
         }
 }

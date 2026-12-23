@@ -2,6 +2,7 @@
     com.ditchoom.buffer.InternalBufferApi::class,
     com.ditchoom.http.ExperimentalHttpApi::class,
     com.ditchoom.http.InternalHttpApi::class,
+    kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
 )
 
 package com.ditchoom.http.h3
@@ -31,10 +32,12 @@ import com.ditchoom.http.SilentWait
 import com.ditchoom.http.Unsupported
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Bodies
+import com.ditchoom.http.client.HttpContent
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.Silence
 import com.ditchoom.http.client.get
 import com.ditchoom.http.client.httpClient
+import com.ditchoom.http.client.post
 import com.ditchoom.http.h3.client.H3
 import com.ditchoom.http.h3.client.Http3Connector
 import com.ditchoom.http.quic.withHttp3
@@ -59,8 +62,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -308,6 +313,59 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
                     assertEquals(HttpVersion.Http3, assertIs<Unsupported>(failure).version)
                 } finally {
                     owner.shutdown()
+                }
+            }
+        }
+
+    /**
+     * A server that says GOAWAY with the id of the request it has and never answers it: the request was not processed (RFC 9114 section 5.2),
+     * so the client sends it again on a connection of its own, and the caller has that answer. A POST too.
+     */
+    @Test
+    fun aRequestTheGoAwayRefusesIsAnsweredByTheNextConnection() =
+        runHttp3LoopbackTest {
+            wrapTestBody {
+                withLoopbackQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
+                    val asked = Channel<String>(Channel.UNLIMITED)
+                    val served = AtomicInt(0)
+                    val serverJob =
+                        launch {
+                            connections {
+                                val goes = served.fetchAndAdd(1) % 2 == 0
+                                lateinit var server: Http3LoopbackServer
+                                server =
+                                    Http3LoopbackServer(connectionOptions, diagnostics = diagnostics) { request ->
+                                        asked.trySend("${request.method} ${request.body}")
+                                        if (goes) {
+                                            server.goAway(0)
+                                            awaitCancellation()
+                                        }
+                                        Http3LoopbackServer.Response(200, body = "second")
+                                    }
+                                server.serve(this)
+                            }
+                        }
+                    try {
+                        for (sent in listOf("GET ", "POST order")) {
+                            val owner = ConnectionScope(CoroutineScope(Job()), config = connectionOptions)
+                            try {
+                                val http = owner.httpClient(HttpSettings.Default.withHttp3Only(Quiche, clientQuicOptions))
+                                val url = "https://localhost:$port/x"
+                                val got =
+                                    if (sent == "GET ") {
+                                        http.get(url, Bodies.Text)
+                                    } else {
+                                        http.post(url, HttpContent.of(Bodies.PlainText, "order"), Bodies.Text)
+                                    }
+                                assertEquals("second", assertIs<HttpResult.Success<String>>(got, "$sent: $got").value)
+                                assertEquals(listOf(sent, sent), listOf(asked.receive(), asked.receive()), "asked once of each connection")
+                            } finally {
+                                owner.shutdown()
+                            }
+                        }
+                    } finally {
+                        serverJob.cancel()
+                    }
                 }
             }
         }

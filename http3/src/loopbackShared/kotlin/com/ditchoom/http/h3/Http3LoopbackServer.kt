@@ -18,6 +18,7 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.concurrent.Volatile
@@ -111,13 +112,20 @@ internal class Http3LoopbackServer(
     suspend fun serve(connection: QuicConnection) {
         val link = QuicLink(connection, config)
         pool = link.pool
-        writeControlStreamHeader(link.openUniStream())
+        val control = link.openUniStream()
+        writeControlStreamHeader(control)
+        this.control.complete(control)
         if (qpackCapacity > 0) {
             qpackEncoderStream = link.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_ENCODER) }
             qpackDecoderStream = link.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_DECODER) }
         }
         link.handleStreams { stream -> serveStream(link, stream) }
     }
+
+    private val control = CompletableDeferred<H3Stream>()
+
+    /** Tells the client that no request on stream [firstRefused] or above it is processed (RFC 9114 section 5.2). */
+    suspend fun goAway(firstRefused: Long) = writeFrame(control.await(), Http3Frame.GoAway(firstRefused))
 
     /** One client stream for its life; a failure the arms below do not name is recorded before it escapes. */
     private suspend fun serveStream(

@@ -352,11 +352,11 @@ internal class Http3Lane(
                         sent,
                     )
                 } catch (e: CancellationException) {
-                    tell(End.WeReset(RawCode(Http3ErrorCode.REQUEST_CANCELLED)))
+                    say(End.WeReset(RawCode(Http3ErrorCode.REQUEST_CANCELLED)), Stage.Sent)
                     throw e
                 } catch (t: Throwable) {
                     // Nothing of the request left: a stream that could not be opened.
-                    tell(t.asLaneEnd(Stage.Opening), Stage.Opening)
+                    say(t.asLaneEnd(Stage.Opening), Stage.Opening)
                     return
                 }
             calls.started()
@@ -390,17 +390,17 @@ internal class Http3Lane(
             } catch (e: CancellationException) {
                 stream.endRequest(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
                 when (e) {
-                    is GoAwayRefused -> tell(refusedEnd)
+                    is GoAwayRefused -> tell(stream, refusedEnd)
                     // The upload said why it failed when it cancelled the answer.
                     is UploadFailed -> Unit
                     else -> {
-                        tell(End.WeReset(RawCode(Http3ErrorCode.REQUEST_CANCELLED)))
+                        tell(stream, End.WeReset(RawCode(Http3ErrorCode.REQUEST_CANCELLED)))
                         throw e
                     }
                 }
             } catch (t: Throwable) {
                 stream.endRequest(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
-                tell(t.asLaneEnd(Stage.Sent))
+                tell(stream, t.asLaneEnd(Stage.Sent))
             }
         }
 
@@ -431,6 +431,7 @@ internal class Http3Lane(
                     }
                 val trailers = response.trailers()
                 tell(
+                    stream,
                     if (end is End.Threw) end.cause.asLaneEnd(Stage.Answered) else end,
                     Stage.Answered,
                     if (trailers is Trailers.Received) trailers.fields else Fields.Empty,
@@ -440,7 +441,7 @@ internal class Http3Lane(
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
-                tell(t.asLaneEnd(Stage.Answered))
+                tell(stream, t.asLaneEnd(Stage.Answered))
                 uploading.cancelAndJoin()
             } finally {
                 // The stream is the exchange's to end, once its content is over too.
@@ -505,14 +506,29 @@ internal class Http3Lane(
                 }
                 // Content that cannot be finished resets the request, so the server never reads it as whole.
                 stream.resetQuietly(Http3ErrorCode.INTERNAL_ERROR, ResetWhy.HandlerFailed)
-                tell(end)
+                tell(stream, end)
                 answering.cancel(UploadFailed())
             }
         }
 
+        /**
+         * The request on [stream] ended with [end]. One the server's GOAWAY refuses, and answered nothing of, was not processed (RFC 9114
+         * section 5.2), whatever its own end came to be on the way: the GOAWAY's id says so, not what the stream threw.
+         */
         private fun tell(
+            stream: H3Stream,
             end: End,
             stage: Stage = Stage.Sent,
+            trailers: Fields = Fields.Empty,
+        ) {
+            val ofTheCaller = end is End.Threw && end.cause is ContentLengthMismatch
+            val refused = !answerBegan && !ofTheCaller && connection.refusesRequestOn(stream.streamId.id)
+            say(if (refused) refusedEnd else end, stage, trailers)
+        }
+
+        private fun say(
+            end: End,
+            stage: Stage,
             trailers: Fields = Fields.Empty,
         ) {
             if (told) return
@@ -520,7 +536,8 @@ internal class Http3Lane(
             when (calls) {
                 CallNotice.Silent -> events.ended(end, trailers)
                 is CallNotice.Pool ->
-                    when (val why = refusal(end, stage)) {
+                    // A server that answered some of it acted on it, whatever it says after: sent again, the request would run twice.
+                    when (val why = if (answerBegan) Refusal.No else refusal(end, stage)) {
                         is Refusal.Certain -> calls.events.notProcessed(why.because)
                         Refusal.No -> events.ended(end, trailers)
                     }

@@ -27,7 +27,9 @@ import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.serveHttp3
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout
@@ -36,6 +38,9 @@ import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.ScopedRead
+import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.takenOnto
@@ -252,20 +257,28 @@ class Http3OwnerVirtualTest {
                 pair.runUntil(within = 30.seconds) { h3.goAway.value != null && clock.sleepingWithin(1.seconds) }
                 clock.advance(10.seconds)
                 pair.runUntil(within = 30.seconds) { h3.goAway.value == 4L }
-                // A client that did not honour the GOAWAY: its request names stream 4, which the second GOAWAY refused.
+                // A client that does not honour the GOAWAY (ours does): its request names stream 4, which the second GOAWAY refused.
+                val head = H3Wire.headers(":method" to "GET", ":scheme" to "https", ":authority" to "localhost", ":path" to "/late")
+                val bytes = BufferFactory.deterministic().allocate(head.size.bytes)
+                for (b in head) bytes.writeByte(b.toByte())
+                bytes.resetForRead()
                 val late =
                     async {
-                        runCatching {
-                            h3
-                                .request(
-                                    Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/late")),
-                                ).close()
-                        }.exceptionOrNull()
+                        val stream =
+                            assertIs<StreamOpen.Opened<QuicStream>>(
+                                pair.client.connection
+                                    .public()
+                                    .open(Deadline.UntilClosed),
+                            ).stream
+                        stream.send.seam
+                            .write(bytes, SendEnd.Finish, Deadline.UntilClosed)
+                            .let { }
+                        stream.receive.seam.readNext(Deadline.UntilClosed)
                     }
                 pair.runUntil(within = 30.seconds) { late.isCompleted }
-                val stream = assertIs<Http3StreamException>(late.await(), "the request is refused, not answered")
-                val reset = assertIs<Http3Violation.StreamResetByPeer>(stream.violation)
-                assertEquals(Http3ErrorCode.REQUEST_REJECTED, reset.resetCode, "the peer's typed refusal")
+                val reset = assertIs<ScopedRead.End.PeerReset>(late.await(), "the request is refused, not answered")
+                assertEquals(Http3ErrorCode.REQUEST_REJECTED, reset.code.value, "the peer's typed refusal")
+                bytes.freeIfNeeded()
                 assertEquals(1, handled, "the refused request never ran")
                 release.complete(Unit)
                 pair.runUntil(within = 30.seconds) { ending.isCompleted }

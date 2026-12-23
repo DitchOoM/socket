@@ -670,8 +670,7 @@ class Http3Connection private constructor(
 
         fun arm() {
             val next = goAwayNext.load()
-            val now = _goAway.value
-            if (now != null && streamId >= now) {
+            if (refusesRequestOn(streamId)) {
                 refused()
                 return
             }
@@ -692,6 +691,12 @@ class Http3Connection private constructor(
 
     private object Disposed : DisposableHandle {
         override fun dispose() = Unit
+    }
+
+    /** Whether the server's GOAWAY says it does not process a request on stream [streamId] (RFC 9114 section 5.2). */
+    internal fun refusesRequestOn(streamId: Long): Boolean {
+        val firstRefused = _goAway.value
+        return firstRefused != null && streamId >= firstRefused
     }
 
     /** Whether the server has sent GOAWAY. */
@@ -859,6 +864,11 @@ class Http3Connection private constructor(
         if (!stream.joinFlight(flights)) {
             // This connection began to end between the check and the open: nothing of the request went out.
             stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
+            throw closing()
+        }
+        if (refusesRequestOn(stream.streamId.id)) {
+            // The GOAWAY came between the caller's look and the open: its server would not process this one, so nothing of it goes out.
+            stream.endRequest(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
             throw closing()
         }
         try {
