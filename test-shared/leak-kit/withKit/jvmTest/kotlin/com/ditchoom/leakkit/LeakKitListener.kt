@@ -19,8 +19,8 @@ import kotlin.time.Duration.Companion.seconds
  *  - LEAK: a factory whose connection ended still holds buffers after the guard. Fails the lane.
  *  - HELD: the same, for a factory whose end was not seen (never closed, or not observable here). Fails the lane.
  *  - LATE: buffers held when the test ended, all given back later. Reported.
- *  - UNSEEN: the shared pool grew by more than the tracked factories hold (code that took `BufferPool.io`, not the injected
- *    factory). Reported.
+ *  - UNSEEN: the shared pool grew by more than the tracked factories and the named reserves ([LeakKitHooks.keptOnPurpose]) hold:
+ *    code that took `BufferPool.io`, not the injected factory, and did not give it back. Fails the lane.
  *  - LOOP: memory a loop took for its own life. Reported.
  *
  * Each test process writes its own pair of files in the directory, `report-<pid>.txt` and `violations-<pid>.txt`, one line at a
@@ -44,6 +44,7 @@ class LeakKitListener : TestExecutionListener {
     private val leaked = AtomicInteger()
     private val late = AtomicInteger()
     private val held = AtomicInteger()
+    private val unseen = AtomicInteger()
 
     override fun testPlanExecutionStarted(testPlan: org.junit.platform.launcher.TestPlan) {
         if (!enabled) return
@@ -113,19 +114,13 @@ class LeakKitListener : TestExecutionListener {
                 Thread.sleep(SETTLE_POLL_MILLIS)
                 grew = sharedPoolOut().classes.sumOf { it.out } - before
             }
-            val named = kept()
-            val namedRuns = named.values.sum()
-            if (namedRuns > 0) {
-                report?.add(
-                    "KEPT $name: " + named.entries.filter { it.value > 0 }.joinToString("; ") { "${it.value} run(s) in the ${it.key}" },
-                )
-            }
-            if (grew - tracked - namedRuns > 0) {
-                report?.add(
-                    "UNSEEN $name: the shared pool grew by $grew run(s), tracked factories hold $tracked and named reserves " +
-                        "$namedRuns: ${grew - tracked - namedRuns} taken outside an injected factory (or held by a shared loop); " +
-                        "by size class: ${grownText(id)}; threads alive: ${Thread.getAllStackTraces().keys.count { it.isAlive }}",
-                )
+            val judged = judgeSharedPool(name, grew, tracked, kept()) { "${grownText(id)}; threads alive: ${threadsAlive()}" }
+            judged.kept?.let { report?.add(it) }
+            judged.unseen?.let {
+                unseen.incrementAndGet()
+                violations?.add(it)
+                report?.add(it)
+                LeakVerdicts.named?.invoke(id, it)
             }
         }
         poolBefore.remove(id)
@@ -134,6 +129,8 @@ class LeakKitListener : TestExecutionListener {
         running.removeLastOrNull()
         LeakRegistry.scope = running.lastOrNull() ?: "(outside a test)"
     }
+
+    private fun threadsAlive(): Int = Thread.getAllStackTraces().keys.count { it.isAlive }
 
     private fun grownText(id: String): String {
         val before = poolShapeBefore[id] ?: return "?"
@@ -144,8 +141,8 @@ class LeakKitListener : TestExecutionListener {
         if (!enabled) return
         LeakKitHooks.active = null
         report?.add(
-            "TOTAL pid $pid factories checked=${checked.get()} leaked=${leaked.get()} held=${held.get()} lateGiveBack=${late.get()}" +
-                " dropped(report=${report.dropped}, violations=${violations?.dropped})",
+            "TOTAL pid $pid factories checked=${checked.get()} leaked=${leaked.get()} held=${held.get()} unseen=${unseen.get()}" +
+                " lateGiveBack=${late.get()} dropped(report=${report.dropped}, violations=${violations?.dropped})",
         )
     }
 
@@ -154,6 +151,35 @@ class LeakKitListener : TestExecutionListener {
         const val REPORT_LIMIT = 8L * 1024 * 1024
         const val VIOLATIONS_LIMIT = 1L * 1024 * 1024
     }
+}
+
+/** What the kit says of the shared pool at a test's end: what named reserves [kept], and what is [unseen], which fails the lane. */
+internal class SharedPoolJudged(
+    val kept: String?,
+    val unseen: String?,
+)
+
+/** Of the [grew] runs the shared pool gained in test [name], those neither [tracked] factories nor [kept] reserves account for are unseen. */
+internal fun judgeSharedPool(
+    name: String,
+    grew: Int,
+    tracked: Int,
+    kept: Map<String, Int>,
+    where: () -> String,
+): SharedPoolJudged {
+    val named = kept.filterValues { it > 0 }
+    val namedRuns = named.values.sum()
+    val lost = grew - tracked - namedRuns
+    return SharedPoolJudged(
+        kept = if (named.isEmpty()) null else "KEPT $name: " + named.entries.joinToString("; ") { "${it.value} run(s) in the ${it.key}" },
+        unseen =
+            if (lost <= 0) {
+                null
+            } else {
+                "UNSEEN $name: the shared pool grew by $grew run(s), tracked factories hold $tracked and named reserves $namedRuns: " +
+                    "$lost taken outside an injected factory and not given back; by size class: ${where()}"
+            },
+    )
 }
 
 /** Lines appended to a file one at a time, each on disk when [add] returns, up to [limit] bytes; later lines are only counted. */

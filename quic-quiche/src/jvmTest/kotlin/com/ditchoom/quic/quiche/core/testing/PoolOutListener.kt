@@ -6,6 +6,7 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.conn.Ledgers
+import com.ditchoom.quic.quiche.core.conn.LoopMemory
 import com.ditchoom.quic.quiche.core.edge.IdleReadBank
 import com.ditchoom.quic.quiche.core.edge.OnSetupLane
 import com.ditchoom.quic.quiche.core.edge.PoolRuns
@@ -100,7 +101,15 @@ class PoolOutListener : TestExecutionListener {
         // The leak kit settles each test; what the fixtures hold goes back first, whichever listener the platform calls first.
         com.ditchoom.leakkit.LeakKitHooks.fixturesGiveBack = { FixtureGiveBack.runAll() }
         com.ditchoom.leakkit.LeakKitHooks.keptOnPurpose =
-            { mapOf("idle read bank (IdleRead.kt, at most ${IdleReadBank.SLOTS} runs)" to IdleReadBank.process.held()) }
+            {
+                mapOf(
+                    "idle read bank (IdleRead.kt, at most ${IdleReadBank.SLOTS} runs)" to IdleReadBank.process.held(),
+                    "shared loops' copy slots made on use (LoopMemory, at most ${LoopMemory.COPY_CAP} a loop)" to
+                        PoolRuns.sharedLoopCopyRuns().values.sum(),
+                )
+            }
+        // Where only the kit judges (jvmSimTest, jvmDiagTest), the shared loops are started too: the first test would be charged for them.
+        if (!enabled && System.getProperty("leakkit.dir") != null) warmUp()
         if (!enabled) return
         planStart = System.nanoTime()
         warmUp()

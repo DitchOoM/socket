@@ -1072,8 +1072,8 @@ allprojects {
 }
 
 // The leak kit (test-shared/leak-kit): every config a test opens connections with gets its own tracked buffer factory, and at the
-// end of each test what a factory still holds is named by where it was taken. JVM test tasks named `jvmTest` only; every other
-// target and task (allocation, speed, soak, malloc-check, simulation) runs the common stub, whose `leaked()` is the identity.
+// end of each test what a factory still holds is named by where it was taken. The JVM test tasks of `leakKitTasks` only; every other
+// target and task (allocation, speed, soak, malloc-check) runs the common stub, whose `leaked()` is the identity.
 //
 // WHERE IT IS DECIDED: here, `leakKitOn`, and nowhere else (no flag in a workflow step).
 //   - `-PleakKit` turns it on, `-PleakKit=false` turns it off, whatever the environment.
@@ -1081,8 +1081,9 @@ allprojects {
 //     instrumented run (`leakKitUnmeasured`: the soak/measure tests, glibc malloc-check, the pool-out tap, the fuzz runs), where
 //     the kit's bookkeeping is allocation and a different memory path than the one being measured.
 //   - Locally, neither given: off, and the tests compile `leaked()` as the identity.
-// The kit's JUnit listener writes `build/jvm-logs/leakkit/report-<pid>.txt` (and `violations-<pid>.txt`) as it goes, one file per
-// test process, bounded; `leakKitVerdict` (finalizer of jvmTest) merges them into `report.txt` and fails on LEAK or HELD.
+// The kit's JUnit listener writes `build/jvm-logs/leakkit/<task>/report-<pid>.txt` (and `violations-<pid>.txt`) as it goes, one file
+// per test process, bounded; the task's verdict (`leakKitVerdict` for jvmTest) merges them into `report.txt` and fails on LEAK, HELD
+// or UNSEEN. What an earlier run of the task wrote is kept in `earlier/<n>`.
 // `build/jvm-logs` is what every lane already uploads. `-PleakKitGuardSeconds=<n>` changes how long a held buffer is waited for.
 val leakKitUnmeasured =
     listOf("runMeasureTests", "quicMallocCheck", "poolOutPlant", "poolOutSites", "poolTapJar", "quicFuzzSeconds")
@@ -1097,6 +1098,11 @@ val leakKitOn =
 // webtransport has no JVM target (js, wasm, android), so no jvmTest to run the kit in; io and sans-io do not depend on the transport module
 // the kit's common stub needs, so it would not compile there on JS, wasm or native.
 val leakKitModules = setOf("tcp", "udp", "quic-quiche", "http", "http3", "http1", "http2", "http-tunnel")
+
+// The test tasks that run the kit. jvmSimTest, jvmDiagTest and handshakeSweepTest run :quic-quiche's own test classes under jvmTest's
+// conditions on another native library, so a buffer they lose is judged like jvmTest's.
+val leakKitTasks = listOf("jvmTest", "jvmSimTest", "jvmDiagTest", "handshakeSweepTest")
+val leakKitEarlierRuns = 5
 val leakKitBufferVersion = providers.gradleProperty("bufferVersion").orElse(libs.versions.buffer)
 allprojects {
     if (this != rootProject && name !in leakKitModules) return@allprojects
@@ -1156,60 +1162,76 @@ allprojects {
                 }
             }
         }
-        // Only a task named jvmTest runs the kit: the allocation gates (jvmAllocationTest, coreAllocationTest, http3AllocationTest),
-        // timing, simulation, diagnostic and Lincheck tasks are given no `leakkit.dir`, so the listener stays idle and `leaked()`
-        // stays the identity there. An allocation gate counts the bytes a thread allocates, and the kit's bookkeeping (a tracked
-        // factory per config, a stack captured per buffer) allocates on that thread.
-        val dir = layout.buildDirectory.dir("jvm-logs/leakkit")
-        val jvmTests = tasks.withType<Test>().matching { it.name == "jvmTest" }
-        jvmTests.configureEach {
-            useJUnitPlatform()
-            val out = dir.get().asFile
-            systemProperty("leakkit.dir", out.absolutePath)
-            providers.gradleProperty("leakKitGuardSeconds").orNull?.let { systemProperty("leakkit.guard.seconds", it) }
-            doFirst {
-                out.mkdirs()
-                out.listFiles { f -> f.name.startsWith("report") || f.name.startsWith("violations") }?.forEach { it.delete() }
-            }
-        }
-        // The verdict runs after jvmTest passes or fails (a finalizer), so a red test does not hide a leak and a leak does not hide
-        // a red test. It merges what each test process wrote, then fails on LEAK and HELD, naming the test, the connection, the
-        // take site and the age of each. A process that wrote no TOTAL line died or was stopped before its end: said, not failed
-        // on (the task that ran it has failed already).
-        val verdict =
-            tasks.register("leakKitVerdict") {
+        // The tasks that run the kit, each judged by a verdict of its own. The allocation gates (jvmAllocationTest, coreAllocationTest,
+        // http3AllocationTest), the timing, release-measurement and Lincheck tasks are given no `leakkit.dir`, so the listener stays
+        // idle and `leaked()` stays the identity there: an allocation gate counts the bytes a thread allocates, and the kit's
+        // bookkeeping (a tracked factory per config, a stack captured per buffer) allocates on that thread.
+        for (task in leakKitTasks) {
+            val dir = layout.buildDirectory.dir("jvm-logs/leakkit/$task")
+            val tests = tasks.withType<Test>().matching { it.name == task }
+            tests.configureEach {
+                useJUnitPlatform()
                 val out = dir.get().asFile
-                outputs.upToDateWhen { false }
-                doLast {
-                    val reports = out.listFiles { f -> f.name.startsWith("report-") }?.sortedBy { it.name }.orEmpty()
-                    if (reports.isEmpty()) return@doLast
-                    val merged = File(out, "report.txt")
-                    merged.writeText(reports.joinToString("\n") { "== ${it.name} ==\n" + it.readText() })
-                    val unfinished = reports.filter { r -> r.readLines().none { it.startsWith("TOTAL") } }
-                    unfinished.forEach {
-                        logger.warn(
-                            "leak kit: ${it.name} has no TOTAL line: its test process ended before the end of its tests",
-                        )
-                    }
-                    val bad =
-                        out
-                            .listFiles { f -> f.name.startsWith("violations-") }
-                            ?.sortedBy { it.name }
-                            .orEmpty()
-                            .flatMap { f -> f.readLines().filter { it.isNotBlank() } }
-                    val totals = reports.flatMap { r -> r.readLines().filter { it.startsWith("TOTAL") } }
-                    logger.lifecycle(
-                        "leak kit (${project.path}): ${totals.joinToString("; ").ifEmpty { "no process finished" }}; merged report $merged",
-                    )
-                    if (bad.isNotEmpty()) {
-                        throw GradleException(
-                            "${bad.size} LEAK or HELD finding(s) in ${project.path}:jvmTest (merged report: $merged):\n" +
-                                bad.joinToString("\n") { "  $it" },
-                        )
+                systemProperty("leakkit.dir", out.absolutePath)
+                providers.gradleProperty("leakKitGuardSeconds").orNull?.let { systemProperty("leakkit.guard.seconds", it) }
+                doFirst {
+                    out.mkdirs()
+                    // A second run of the task in one checkout (a lane that calls Gradle twice) keeps what the first one found.
+                    val old = out.listFiles { f -> f.name.startsWith("report") || f.name.startsWith("violations") }.orEmpty()
+                    if (old.isNotEmpty()) {
+                        val earlier = File(out, "earlier")
+                        val kept =
+                            earlier
+                                .listFiles()
+                                .orEmpty()
+                                .mapNotNull { it.name.toIntOrNull() }
+                                .sorted()
+                        val into = File(earlier, "${(kept.lastOrNull() ?: 0) + 1}").apply { mkdirs() }
+                        old.forEach { check(it.renameTo(File(into, it.name))) { "leak kit: $it could not be kept in $into" } }
+                        kept.dropLast(leakKitEarlierRuns - 1).forEach { File(earlier, "$it").deleteRecursively() }
                     }
                 }
             }
-        jvmTests.configureEach { finalizedBy(verdict) }
+            // The verdict runs after the tests pass or fail (a finalizer), so a red test does not hide a leak and a leak does not hide
+            // a red test. It merges what each test process wrote, then fails on LEAK, HELD and UNSEEN, naming the test, the connection,
+            // the take site and the age of each. A process that wrote no TOTAL line died or was stopped before its end: said, not failed
+            // on (the task that ran it has failed already).
+            val verdict =
+                tasks.register(if (task == "jvmTest") "leakKitVerdict" else "${task}LeakKitVerdict") {
+                    val out = dir.get().asFile
+                    val judged = "${project.path.removeSuffix(":")}:$task"
+                    outputs.upToDateWhen { false }
+                    doLast {
+                        val reports = out.listFiles { f -> f.name.startsWith("report-") }?.sortedBy { it.name }.orEmpty()
+                        if (reports.isEmpty()) return@doLast
+                        val merged = File(out, "report.txt")
+                        merged.writeText(reports.joinToString("\n") { "== ${it.name} ==\n" + it.readText() })
+                        val unfinished = reports.filter { r -> r.readLines().none { it.startsWith("TOTAL") } }
+                        unfinished.forEach {
+                            logger.warn(
+                                "leak kit: ${it.name} has no TOTAL line: its test process ended before the end of its tests",
+                            )
+                        }
+                        val bad =
+                            out
+                                .listFiles { f -> f.name.startsWith("violations-") }
+                                ?.sortedBy { it.name }
+                                .orEmpty()
+                                .flatMap { f -> f.readLines().filter { it.isNotBlank() } }
+                        val totals = reports.flatMap { r -> r.readLines().filter { it.startsWith("TOTAL") } }
+                        logger.lifecycle(
+                            "leak kit ($judged): ${totals.joinToString("; ").ifEmpty { "no process finished" }}; merged report $merged",
+                        )
+                        if (bad.isNotEmpty()) {
+                            throw GradleException(
+                                "${bad.size} LEAK, HELD or UNSEEN finding(s) in $judged (merged report: $merged):\n" +
+                                    bad.joinToString("\n") { "  $it" },
+                            )
+                        }
+                    }
+                }
+            tests.configureEach { finalizedBy(verdict) }
+        }
     }
 }
 
@@ -2068,7 +2090,8 @@ project(":quic-quiche") {
             classpath = files(Callable { jvmTestTask.classpath })
             javaLauncher.set(jvmTestTask.javaLauncher)
             jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
-            systemProperties(jvmTestTask.systemProperties - "quic.recvInfoGuard" - "core.coroutines.dump" - "kotlinx.coroutines.debug")
+            val left = setOf("quic.recvInfoGuard", "core.coroutines.dump", "kotlinx.coroutines.debug", "leakkit.dir")
+            systemProperties(jvmTestTask.systemProperties - left)
             // Unset, -ea turns coroutine debug mode on: every dispatch renames its thread, a StringBuilder each.
             systemProperty("kotlinx.coroutines.debug", "off")
             doFirst { environment(jvmTestTask.environment - "QUIC_RECVINFO_GUARD") }
@@ -2090,7 +2113,7 @@ project(":quic-quiche") {
             classpath = files(jvmSimTestImage) + files(Callable { jvmTestTask.classpath.filter { it != publishedNatives } })
             javaLauncher.set(jvmTestTask.javaLauncher)
             jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
-            systemProperties(jvmTestTask.systemProperties)
+            systemProperties(jvmTestTask.systemProperties - "leakkit.dir")
             doFirst { environment(jvmTestTask.environment) }
             filter {
                 seededTests.forEach(::includeTestsMatching)
@@ -2103,7 +2126,7 @@ project(":quic-quiche") {
             classpath = files(Callable { jvmTestTask.classpath })
             javaLauncher.set(jvmTestTask.javaLauncher)
             jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
-            systemProperties(jvmTestTask.systemProperties)
+            systemProperties(jvmTestTask.systemProperties - "leakkit.dir")
             doFirst { environment(jvmTestTask.environment) }
             filter { releaseMeasureTests.forEach(::includeTestsMatching) }
         }
@@ -2114,7 +2137,7 @@ project(":quic-quiche") {
             classpath = files(jvmSimTestImage) + files(Callable { jvmTestTask.classpath.filter { it != publishedNatives } })
             javaLauncher.set(jvmTestTask.javaLauncher)
             jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
-            systemProperties(jvmTestTask.systemProperties)
+            systemProperties(jvmTestTask.systemProperties - "leakkit.dir")
             doFirst { environment(jvmTestTask.environment) }
             filter { sweepTests.forEach(::includeTestsMatching) }
         }
@@ -2124,7 +2147,7 @@ project(":quic-quiche") {
             classpath = files(jvmDiagTestImage) + files(Callable { jvmTestTask.classpath.filter { it != publishedNatives } })
             javaLauncher.set(jvmTestTask.javaLauncher)
             jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
-            systemProperties(jvmTestTask.systemProperties)
+            systemProperties(jvmTestTask.systemProperties - "leakkit.dir")
             doFirst { environment(jvmTestTask.environment) }
             filter { (qlogTests + qlogAlsoTests).forEach(::includeTestsMatching) }
         }
