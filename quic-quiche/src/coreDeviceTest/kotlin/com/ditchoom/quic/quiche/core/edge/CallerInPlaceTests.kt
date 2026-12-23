@@ -15,6 +15,8 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.observe.OpPlace
 import com.ditchoom.quic.quiche.core.sched.SendRule
+import com.ditchoom.quic.quiche.core.sched.StreamSteer
+import com.ditchoom.quic.quiche.core.testing.HeldClock
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -46,8 +48,10 @@ import kotlin.time.Duration.Companion.seconds
 
 /** Callers that are not on a main dispatcher enter the connection and send in place; one that finds another inside leaves its work for them. */
 class CallerInPlaceTests {
+    private val clock = HeldClock()
+
     /** Loops whose sockets lend callers lanes, whatever this host's own rule. */
-    private val loops = LoopSet(1, sends = SendRule.InPlace, stack = testNetStack)
+    private val loops = LoopSet(1, clock = clock, sends = SendRule.InPlace, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -134,35 +138,57 @@ class CallerInPlaceTests {
     /**
      * A caller that finds another caller inside the connection does not enter, hand its work to the loop or wake it: it
      * leaves the work, and the one inside runs it before leaving. The order is forced: the first caller is held inside until
-     * the second has placed its work.
+     * the second has placed its work, and by the loop's clock its stay takes no time.
      */
     @Test
     fun aCallerThatFindsAnotherInsideLeavesItsWorkForThemAndHandsNothingToTheLoop() =
-        recordedBlocking {
-            skipOnMissingNativeLib(CallerInPlaceTests::class) {
-                withEchoServer { port ->
-                    val client = connectCore(port, loops = loops)
-                    val holder = HoldWork()
-                    val left = NoteWork()
-                    val held = holdAsCaller(client.conn, holder)
-                    try {
-                        assertTrue(holder.entered.await(10, TimeUnit.SECONDS), "a caller entered the connection")
-                        val place = withContext(Dispatchers.Default) { client.conn.placed(left, CallerPlace.MayEnter) }
-                        assertEquals(OpPlace.LeftForHolder, place, "the second caller found the first inside and left its work")
-                        assertEquals(1L, left.ranOn.count, "it has not run: the one inside has not left")
-                    } finally {
-                        holder.release.countDown()
-                        held.join()
-                    }
-                    assertTrue(left.ranOn.await(10, TimeUnit.SECONDS), "the one inside ran the left work before leaving")
-                    assertEquals(holder.heldBy, left.thread, "on the thread that was inside, not the loop")
-                    client.connection.close(QuicError.NoError)
-                }
-            }
+        workLeftForACallerInside(stay = 0L) { holder, left ->
+            assertEquals(holder.heldBy, left.thread, "on the thread that was inside, not the loop")
         }
 
+    /** One that was inside for a long step leaves at its bound: the loop runs what was left for it. */
     @Test
-    fun aDatagramThatArrivesWhileACallerIsInsideIsCopiedAndRunNotDropped() =
+    fun workLeftForACallerAtItsBoundIsRunByTheLoop() =
+        workLeftForACallerInside(stay = StreamSteer.LONG_STEP_NANOS) { _, left ->
+            assertTrue(left.thread.startsWith(LOOP_THREAD), "on the loop: ${left.thread}")
+        }
+
+    private fun workLeftForACallerInside(
+        stay: Long,
+        ran: (HoldWork, NoteWork) -> Unit,
+    ) = recordedBlocking {
+        skipOnMissingNativeLib(CallerInPlaceTests::class) {
+            withEchoServer { port ->
+                val client = connectCore(port, loops = loops)
+                val holder = HoldWork()
+                val left = NoteWork()
+                clock.hold()
+                val held = holdAsCaller(client.conn, holder)
+                try {
+                    assertTrue(holder.entered.await(10, TimeUnit.SECONDS), "a caller entered the connection")
+                    val place = withContext(Dispatchers.Default) { client.conn.placed(left, CallerPlace.MayEnter) }
+                    assertEquals(OpPlace.LeftForHolder, place, "the second caller found the first inside and left its work")
+                    assertEquals(1L, left.ranOn.count, "it has not run: the one inside has not left")
+                    clock.moveOn(stay)
+                } finally {
+                    holder.release.countDown()
+                    held.join()
+                    clock.letGo()
+                }
+                assertTrue(left.ranOn.await(10, TimeUnit.SECONDS), "the left work ran")
+                ran(holder, left)
+                client.connection.close(QuicError.NoError)
+            }
+        }
+    }
+
+    @Test
+    fun aDatagramThatArrivesWhileACallerIsInsideIsCopiedAndRunNotDropped() = aDatagramArrivesWhileACallerIsInside(stay = 0L)
+
+    @Test
+    fun aDatagramCopiedForACallerAtItsBoundIsRunNotDropped() = aDatagramArrivesWhileACallerIsInside(stay = StreamSteer.LONG_STEP_NANOS)
+
+    private fun aDatagramArrivesWhileACallerIsInside(stay: Long) =
         recordedBlocking {
             skipOnMissingNativeLib(CallerInPlaceTests::class) {
                 val serverMayWrite = kotlinx.coroutines.CompletableDeferred<Unit>()
@@ -175,6 +201,7 @@ class CallerInPlaceTests {
                 ) { port ->
                     val client = connectCore(port, loops = loops, options = acceptingClientOptions)
                     val holder = HoldWork()
+                    clock.hold()
                     val held = holdAsCaller(client.conn, holder)
                     try {
                         assertTrue(holder.entered.await(10, TimeUnit.SECONDS), "a caller entered the connection")
@@ -183,9 +210,11 @@ class CallerInPlaceTests {
                         withTimeout(10.seconds) {
                             while (client.conn.counts.datagramsCopied == 0L) delay(10)
                         }
+                        clock.moveOn(stay)
                     } finally {
                         holder.release.countDown()
                         held.join()
+                        clock.letGo()
                     }
                     val received = ByteArrayOutputStream()
                     withTimeout(10.seconds) {

@@ -31,6 +31,8 @@ import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.sched.SendRule
+import com.ditchoom.quic.quiche.core.sched.StreamSteer
+import com.ditchoom.quic.quiche.core.testing.HeldClock
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -58,12 +60,11 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * A client that a stateless reset ended gives everything it took back without its caller closing it, also when the reset
  * reaches it while the caller that wrote the datagram it answers is still inside the connection. Then the caller, not the
- * loop, takes the reset in and ends the connection; the loop is not woken by it, and the endpoint, which only a pass of the
+ * loop, takes the reset in and ends the connection, unless it is at its bound; the loop is not woken by it, and the endpoint, which only a pass of the
  * loop lets leave, kept its socket addresses and ids for good.
  *
- * The wake the caller owes the loop is asserted directly ([com.ditchoom.quic.quiche.core.observe.ConnCounts.endsLeftToLoop]); the
- * leak kit's own check of returned memory follows from it but is not always red alone, since any other wake of the loop lets the
- * endpoint leave. The test needs nothing the lanes without the leak kit lack.
+ * That the memory went back is asserted, and the wake the caller owes the loop too
+ * ([com.ditchoom.quic.quiche.core.observe.ConnCounts.servesQueuedOnLoop]), since any other wake of the loop lets the endpoint leave. The test needs nothing the lanes without the leak kit lack.
  *
  * Every step of the order is forced, on any host (the loops are built to send in place whatever the host's own rule):
  * the loop's pass is held before it reads, so the caller's write enters the connection and sends in place; the loop is let go
@@ -71,13 +72,22 @@ import kotlin.time.Duration.Companion.seconds
  * wakes the loop: the connection has no datagram left to send and an end disarms its timer.
  */
 class StatelessResetEndedInPlaceTests {
-    private val loops = LoopSet(1, sends = SendRule.InPlace, stack = testNetStack)
+    private val clock = HeldClock()
+    private val loops = LoopSet(1, clock = clock, sends = SendRule.InPlace, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
 
     @Test
-    fun aResetTakenInByTheCallerStillLetsTheEndedClientGiveEverythingBack() =
+    fun aResetTakenInByTheCallerStillLetsTheEndedClientGiveEverythingBack() = everythingGoesBack(sendTakes = 0L)
+
+    /** The caller's send took a long step, so it leaves at its bound with the reset queued, and the loop takes it in and ends the connection. */
+    @Test
+    fun aResetACallerLeftToTheLoopAtItsBoundLetsTheEndedClientGiveEverythingBack() =
+        everythingGoesBack(sendTakes = StreamSteer.LONG_STEP_NANOS)
+
+    /** A caller is inside for [sendTakes] by the loop's clock, however long the host takes, as the reset comes. */
+    private fun everythingGoesBack(sendTakes: Long) =
         recordedBlocking {
             val key = ResetKey.Shared.drawn()
             val muted = AtomicReference(Muting.Speaking)
@@ -107,7 +117,8 @@ class StatelessResetEndedInPlaceTests {
                 }
                 try {
                     assertTrue(loopHeld.await(WAIT_SECONDS, TimeUnit.SECONDS), "the loop's pass is held before it reads")
-                    gate.arm(client.conn.counts, client.loop.port)
+                    clock.hold()
+                    gate.arm(client.conn.counts, client.loop.port) { clock.moveOn(sendTakes) }
                     servesAsked = client.conn.counts.servesQueuedOnLoop
                     val write =
                         async(Dispatchers.Default) { client.conn.submit(SendsFromInside(stream.streamId, payload), CallerPlace.MayEnter) }
@@ -125,23 +136,20 @@ class StatelessResetEndedInPlaceTests {
                     // (the hold's result, its ask to the loop) is read only once it has left the connection.
                     withTimeout(HANG) { write.join() }
                 } finally {
+                    clock.letGo()
                     loopGoes.countDown()
                 }
                 assertTrue(gate.held(), "the caller was still inside its send when the loop copied the reset for it")
-                // The property itself (memory returned would follow from it, but another wake of the loop hides a missing one): the caller that ended the connection and left it asked the loop to serve it, once.
-                assertEquals(
-                    1L,
-                    client.conn.counts.endsLeftToLoop,
-                    "the caller that ended the connection asked the loop to let its endpoint leave " +
-                        "(copied for it: ${client.conn.counts.datagramsCopied}, in place ${client.conn.counts.enteredInPlace}, " +
-                        "handed to the loop ${client.conn.counts.handedToLoop})",
-                )
-                // The count above is the caller's own bookkeeping; the request itself is counted where the loop is asked to serve, so a
-                // caller that counted its end and never asked the loop is red here.
+                // Nobody closed the client: its endpoint left the loop, and quiche's memory and its runs went back all the same.
+                val unreleased = client.connection.ledgers.liveConns
+                withTimeout(HANG) { unreleased.first { it == 0 } }
+                // Another wake of the loop would hide a missing one from the line above: the caller that left asked for it itself, once.
                 assertEquals(
                     servesAsked + 1,
                     client.conn.counts.servesQueuedOnLoop,
-                    "the loop was asked, once, to serve the connection the caller ended",
+                    "the caller that left asked the loop, once, to serve the connection " +
+                        "(copied for it: ${client.conn.counts.datagramsCopied}, in place ${client.conn.counts.enteredInPlace}, " +
+                        "handed to the loop ${client.conn.counts.handedToLoop}, ended by it ${client.conn.counts.endsLeftToLoop})",
                 )
             } finally {
                 second.close()
@@ -162,6 +170,9 @@ class StatelessResetEndedInPlaceTests {
         private val port =
             java.util.concurrent.atomic
                 .AtomicReference<LoopPort<LoopWork, ConnEnd>?>(null)
+        private val onCopied =
+            java.util.concurrent.atomic
+                .AtomicReference<() -> Unit> {}
         private val waited =
             java.util.concurrent.atomic
                 .AtomicBoolean(false)
@@ -169,7 +180,9 @@ class StatelessResetEndedInPlaceTests {
         fun arm(
             counts: ConnCounts,
             loopPort: LoopPort<LoopWork, ConnEnd>,
+            copied: () -> Unit,
         ) {
+            onCopied.set(copied)
             port.set(loopPort)
             copiedFor.set(counts)
             armed.set(true)
@@ -195,6 +208,7 @@ class StatelessResetEndedInPlaceTests {
                 // leaves only once the loop ran a work of its own after that, so the copy is in the caller's hands when it goes on.
                 val turn = port.get()?.markTurn { Behind(it) }
                 waited.set(turn?.awaitBlocking(HANG) == Turn.Ran)
+                onCopied.get()()
             }
         }
     }
