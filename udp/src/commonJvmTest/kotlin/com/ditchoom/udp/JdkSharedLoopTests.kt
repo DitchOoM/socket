@@ -9,4 +9,23 @@ import com.ditchoom.transport.TransportConfig
 internal class JdkSharedLoopTests : SharedLoopContract() {
     override val engine = JdkDatagramEngine(linkTestFactory)
     override val clock = TransportConfig.Default.clocks.monotonic
+
+    override fun hearOnThisThread(
+        mine: Throwable,
+        heard: () -> Unit,
+    ) = hearOnThisJvmThread(mine, heard)
+}
+
+/** Every report but [mine] still goes where it went. */
+internal fun hearOnThisJvmThread(
+    mine: Throwable,
+    heard: () -> Unit,
+): Reports {
+    val thread = Thread.currentThread()
+    val before = thread.uncaughtExceptionHandler
+    thread.uncaughtExceptionHandler =
+        Thread.UncaughtExceptionHandler { on, failure ->
+            if (failure === mine) heard() else before?.uncaughtException(on, failure)
+        }
+    return Reports.Heard
 }

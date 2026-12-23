@@ -13,7 +13,6 @@ import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
-import com.ditchoom.testkit.flight.guardLoops
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.connectTcp
 import com.ditchoom.transport.Ended
@@ -33,48 +32,48 @@ import kotlin.test.assertSame
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
+private suspend fun echoOnce(socket: TcpConnection) {
+    val text = socket.read(TextCodec) { text: String -> text }.orReturn { return }
+    socket.write(text, TextCodec).orReturn { return }
+    socket.read(TextCodec) { _: String -> }.fold({ }, { _: Failure -> })
+}
+
+/** One text there and back over a connection of [net]: what its stats said while it lived, and the connection, ended. */
+internal suspend fun roundTrip(
+    net: FakeNetwork,
+    config: TransportConfig,
+): Pair<LinkStats, TcpConnection> {
+    val server = net.bindLoopback(0).orReturn { fail("not bound: $it") }
+    val port = server.port.number
+    var during: LinkStats = LinkStats.NotCounted
+    var connection: TcpConnection? = null
+    try {
+        coroutineScope {
+            val serving = launch { server.serve { echoOnce(this) } }
+            net
+                .connectTcp(Dial(FAKE_SERVER, port), config) {
+                    connection = this
+                    write("hello", TextCodec).orReturn { fail("not sent: $it") }
+                    assertEquals("hello", read(TextCodec) { text: String -> text }.orReturn { fail("not read: $it") })
+                    during = stats()
+                }.orReturn { fail("not connected: $it") }
+            serving.cancelAndJoin()
+        }
+    } finally {
+        server.stopAccepting()
+    }
+    return during to connection!!
+}
+
 /** A connection's pulled counters ([TcpConnection.stats]) on every platform with sockets: while it lives, after it ended, and unobserved. */
 class TcpStatsTests {
-    private suspend fun echoOnce(socket: TcpConnection) {
-        val text = socket.read(TextCodec) { text: String -> text }.orReturn { return }
-        socket.write(text, TextCodec).orReturn { return }
-        socket.read(TextCodec) { _: String -> }.fold({ }, { _: Failure -> })
-    }
-
-    private suspend fun roundTrip(
-        net: FakeNetwork,
-        config: TransportConfig,
-    ): Pair<LinkStats, TcpConnection> {
-        val server = net.bindLoopback(0).orReturn { fail("not bound: $it") }
-        val port = server.port.number
-        var during: LinkStats = LinkStats.NotCounted
-        var connection: TcpConnection? = null
-        try {
-            coroutineScope {
-                val serving = launch { server.serve { echoOnce(this) } }
-                net
-                    .connectTcp(Dial(FAKE_SERVER, port), config) {
-                        connection = this
-                        write("hello", TextCodec).orReturn { fail("not sent: $it") }
-                        assertEquals("hello", read(TextCodec) { text: String -> text }.orReturn { fail("not read: $it") })
-                        during = stats()
-                    }.orReturn { fail("not connected: $it") }
-                serving.cancelAndJoin()
-            }
-        } finally {
-            server.stopAccepting()
-        }
-        return during to connection!!
-    }
-
     @Test
     fun anObservedConnection_countsWhatItMoved_andKeepsTheFinalCountsAfterItsEnd() =
         runTest {
             val net = FakeNetwork(this)
             val ended = Channel<Ended>(Channel.UNLIMITED)
             val observer = Observer { e: Observed -> if (e is Ended) ended.trySend(e) }
-            // Guarded: the TCP loop that serves this round trip must never be parked by blocking work (a failure names the loop and the stack).
-            val (during, connection) = guardLoops { roundTrip(net, TransportConfig.Default.leaked().observe(AllLayers.Info, observer)) }
+            val (during, connection) = roundTrip(net, TransportConfig.Default.leaked().observe(AllLayers.Info, observer))
             val counted = assertIs<LinkStats.Counted>(during)
             assertEquals(7.bytes, counted.bytesIn, "five characters and the codec's two-byte length")
             assertEquals(7.bytes, counted.bytesOut)

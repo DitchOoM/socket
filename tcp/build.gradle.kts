@@ -577,6 +577,12 @@ android {
         .getByName("test")
         .resources
         .srcDir("src/commonJvmTest/resources")
+    // And on a device, where the same tests run: packed into the test's own APK.
+    (this as com.android.build.api.dsl.LibraryExtension)
+        .sourceSets
+        .getByName("androidTest")
+        .resources
+        .srcDir("src/commonJvmTest/resources")
     defaultConfig {
         // Same floor as :socket and :network-monitor.
         minSdk = 28

@@ -45,4 +45,9 @@ internal class DarwinSharedLoopTests : SharedLoopContract() {
     override val engine = DarwinDatagramEngine(linkTestFactory)
     override val clock =
         com.ditchoom.transport.TransportConfig.Default.clocks.monotonic
+
+    override fun hearOnThisThread(
+        mine: Throwable,
+        heard: () -> Unit,
+    ) = Reports.Printed
 }

@@ -85,12 +85,29 @@ internal class NumberedEcho(
     }
 }
 
+/** Whether a test can hear what is reported on a thread. */
+internal enum class Reports {
+    Heard,
+
+    /** Native: a report goes to the error stream only. */
+    Printed,
+}
+
 /** Many machines on few threads, over an engine's real sockets. */
 internal abstract class SharedLoopContract {
     protected abstract val engine: DatagramEngine
 
     /** The monotonic clock, unless a test moves time itself. */
     protected abstract val clock: Clock
+
+    /**
+     * Calls [heard] when [mine], and nothing else, is reported on this thread as uncaught, instead of what the platform does
+     * with it: on Android that is the end of the process, as for any failure an app does not catch.
+     */
+    protected abstract fun hearOnThisThread(
+        mine: Throwable,
+        heard: () -> Unit,
+    ): Reports
 
     private fun loops(
         threads: Int = 1,
@@ -346,7 +363,18 @@ internal abstract class SharedLoopContract {
             val other = loops.echo(10)
             val ended = loops.echo(11)
             ended.loop.close()
-            ended.loop.post(tellsGone { error("a command that throws when it is told that it did not run") })
+            val mine = IllegalStateException("a command that throws when it is told that it did not run")
+            val reported = CompletableDeferred<Unit>()
+            ended.loop.post(
+                tellsGone {
+                    when (hearOnThisThread(mine) { reported.complete(Unit) }) {
+                        Reports.Heard -> Unit
+                        Reports.Printed -> reported.complete(Unit)
+                    }
+                    throw mine
+                },
+            )
+            reported.await()
             assertSame(LoopEnd.Closed, ended.end.await())
             assertEquals(listOf<Byte>(2, 10), client.exchange(other, 2))
             loops.close()

@@ -13,15 +13,16 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.CloseableBuffer
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramInbox
 import com.ditchoom.transport.InternalSocketApi
-import java.lang.ref.WeakReference
+import java.lang.reflect.Modifier
+import java.util.Collections
+import java.util.IdentityHashMap
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** What the JDK link took from the factory for its receive tail is given back: when a larger one replaces it, and on close. */
@@ -107,17 +108,17 @@ internal class JdkLinkTailMemoryTests {
         assertEquals(0, recording.live())
     }
 
-    /** Garbage-collected buffers, of which it keeps weak references only: what stays reachable is what the link holds. */
-    private class Forgetful : BufferFactory {
+    /** Garbage-collected buffers, which nobody frees: such a buffer lives for as long as something holds it. */
+    private class Collected : BufferFactory {
         private val leaf = BufferFactory.Default
-        val taken = ArrayList<WeakReference<PlatformBuffer>>()
+        val taken = ArrayList<PlatformBuffer>()
 
         override val allocatesNativeMemory: Boolean get() = leaf.allocatesNativeMemory
 
         override fun allocate(
             size: ByteCount,
             byteOrder: ByteOrder,
-        ): PlatformBuffer = leaf.allocate(size, byteOrder).also { taken += WeakReference(it) }
+        ): PlatformBuffer = leaf.allocate(size, byteOrder).also { taken += it }
 
         override fun wrap(
             array: ByteArray,
@@ -125,24 +126,52 @@ internal class JdkLinkTailMemoryTests {
         ): PlatformBuffer = leaf.wrap(array, byteOrder)
     }
 
+    /**
+     * Whether [holder] reaches [held] through the fields of this library's own objects. Read from the references themselves: a garbage
+     * collector does not say when it is done, and ART keeps what a running method's frame still names. A view of the memory
+     * (a `java.nio` buffer) is not followed: it is not what keeps the buffer.
+     */
+    private fun reaches(
+        holder: Any,
+        held: Any,
+    ): Boolean {
+        val seen = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
+        val open = ArrayDeque(listOf(holder))
+        while (open.isNotEmpty()) {
+            val at = open.removeFirst()
+            if (at === held) return true
+            if (!seen.add(at)) continue
+            var type: Class<*>? = at.javaClass
+            while (type != null && type.name.startsWith("com.ditchoom.")) {
+                for (field in type.declaredFields) {
+                    if (field.type.isPrimitive || Modifier.isStatic(field.modifiers)) continue
+                    field.isAccessible = true
+                    field.get(at)?.let { open += it }
+                }
+                type = type.superclass
+            }
+        }
+        return false
+    }
+
     @Test
     fun anOpenLinkHoldsTheBufferItReadsInto() {
-        val factory = Forgetful()
+        val factory = Collected()
         val engine = JdkDatagramEngine(factory)
-        val receiver = LinkRig(openOn(engine, specOf(loopback4())), slots = 1, slotBytes = 64)
+        val opened = openOn(engine, specOf(loopback4()))
+        val receiver = LinkRig(opened, slots = 1, slotBytes = 64)
         val sender = LinkRig(openOn(engine, specOf(loopback4())), slots = 1, slotBytes = 64)
         try {
             receiveOnce(receiver, sender, ByteArray(10))
             val tail = factory.taken.single()
-            // A buffer nobody holds, dropped after the pass: once it is collected, so is every other that nobody holds.
-            val dropped = WeakReference(BufferFactory.Default.allocate(64.bytes))
-            while (dropped.get() != null) System.gc()
-            assertNotNull(tail.get(), "the tail was collected under an open link, which goes on receiving into its memory")
+            assertTrue(reaches(opened.link, tail), "an open link does not hold its tail, and goes on receiving into its memory")
             receiveOnce(receiver, sender, ByteArray(10))
             assertEquals(1, factory.taken.size, "the second pass uses the same tail")
         } finally {
             receiver.close()
             sender.close()
         }
+        // The look can say no: the closed link has given its tail back.
+        assertFalse(reaches(opened.link, factory.taken.single()), "a closed link still holds its tail")
     }
 }

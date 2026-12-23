@@ -45,4 +45,9 @@ internal class PosixSharedLoopTests : SharedLoopContract() {
     override val engine = PosixDatagramEngine(linkTestFactory)
     override val clock =
         com.ditchoom.transport.TransportConfig.Default.clocks.monotonic
+
+    override fun hearOnThisThread(
+        mine: Throwable,
+        heard: () -> Unit,
+    ) = Reports.Printed
 }

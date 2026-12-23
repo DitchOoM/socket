@@ -11,4 +11,9 @@ import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
 internal class QnetSharedLoopTests : SharedLoopContract() {
     override val engine = QnetDatagramEngine(qnetCallsOfThisRuntime(), linkTestFactory)
     override val clock = TransportConfig.Default.clocks.monotonic
+
+    override fun hearOnThisThread(
+        mine: Throwable,
+        heard: () -> Unit,
+    ) = hearOnThisJvmThread(mine, heard)
 }
