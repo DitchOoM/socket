@@ -1,7 +1,7 @@
 name: Preflight
 
 # The checks without which a run is worthless, in seconds: every workflow file parses, every local `uses:` resolves, the version
-# inputs exist (.github/scripts/preflight-check.py). Every other job of review.yaml and alpha.yaml waits for this one, so it stops a
+# inputs exist (.github/scripts/preflight-check.py), and no job is skipped unsaid (job-skips.py: such a run ends green and incomplete). Every other job of review.yaml and alpha.yaml waits for this one, so it stops a
 # run ONLY for a cause that would fail every job the same way. Script tests run in review.yaml's "CI script tests" and the source
 # checks in source-checks.yaml: both report red beside the build and never stop it (run 6 built nothing because one script test
 # was red).
@@ -24,3 +24,6 @@ jobs:
         run: |
           python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --quiet --user pyyaml
           python3 -I .github/scripts/preflight-check.py .
+      # A job skipped without anybody noticing leaves the run green: an alpha dry run ended so with nothing to publish.
+      - name: No job is skipped silently with one before it
+        run: python3 -I .github/scripts/job-skips.py .

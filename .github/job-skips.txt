@@ -1,0 +1,18 @@
+# Jobs that are skipped together with a job before them, on purpose. .github/scripts/job-skips.py (preflight) names every other one.
+# <workflow> <job> <job before it> <why it is meant>
+build-apple.yaml integration-macos-arm64 link a natives-only call builds the libraries and tests nothing; it runs what `link` made
+build-linux.yaml integration-linux-x64 link a natives-only call builds the libraries and tests nothing; it runs what `link` made
+build-linux.yaml integration-linux-arm64 link as integration-linux-x64
+build-linux.yaml integration-linux-arm64 link-arm64 as integration-linux-x64
+review.yaml consumer-smoke validate a quick run without an API, build or Apple change leaves out `validate` and its consumers (ci-quick-skips.txt)
+review.yaml android-minsdk-consumer validate as consumer-smoke
+review.yaml consumer-smoke-apple validate as consumer-smoke
+merged.yaml publish version flow `draft` or `release` is never `skip`, so it runs whenever this job would
+merged.yaml publish validate flow `draft` or `release` is never `skip`, so it runs whenever this job would
+merged.yaml publish build-linux flow `draft` or `release` is never `skip`, so it runs whenever this job would
+merged.yaml publish build-apple flow `draft` or `release` is never `skip`, so it runs whenever this job would
+merged.yaml publish-harness-images version flow `release` is never `skip`, so it runs whenever this job would
+merged.yaml publish-harness-images build-linux flow `release` is never `skip`, so it runs whenever this job would
+merged.yaml publish-harness-images validate flow `release` is never `skip`, so it runs whenever this job would
+merged.yaml publish-harness-images build-apple flow `release` is never `skip`, so it runs whenever this job would
+merged.yaml publish-harness-images publish its own `if` asks for flow `release` and for this job's success
