@@ -3457,8 +3457,8 @@ profile rules of `:file` changed the first call by nothing that shows (10.4 agai
 
 Rejected:
 - A view of `Dispatchers.IO` as the lane: 530 -> 115 us on the slow phone for a caller on Default at an app's pace, but slower from the main thread on the second: 125 -> 165 back to
-  back, 238 -> 295 paced. The way to the lane is what costs more there (49 -> 84 us), not the way back. When the app's own work holds all of `Dispatchers.IO` such a view still runs (116 us; 679 from
-  the main thread, a pool of its own 476), where a plain `withContext(Dispatchers.IO)` waits until that work ends.
+  back, 238 -> 295 paced. The way to the lane is what costs more there (49 -> 84 us), not the way back. When the app's own work holds all of `Dispatchers.IO` such a view still runs (122 us back to back; 679 from
+  the main thread at an app's pace, a pool of its own 476), where a plain `withContext(Dispatchers.IO)` waits until that work ends.
 - A lane thread that stays awake for 50 or 200 us: 81 -> 16 to 22 back to back, nothing at 5 ms, and it costs battery. A higher thread priority: nothing.
 - `@FastNative` for the kernel's read: 1.6 to 2.7 us against 1.8 to 2.9, and the garbage collector would wait for the copy.
 - 16 reads for one hand-over: 160 us back to back, 590 at an app's pace: worth it only for who knows the next 16 places. No API for it.
