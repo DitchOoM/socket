@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.core.conn.CarriedCell
@@ -18,7 +19,9 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.observe.TraceSection
 import com.ditchoom.quic.quiche.core.observe.traced
+import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.sched.RefusalNews
+import com.ditchoom.quic.quiche.core.sched.ServeStay
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketPin
@@ -174,6 +177,13 @@ internal fun Route.turn(out: SendBatch): Collected =
         is Route.Demux -> demux.turn(out)
     }
 
+/** The clock's reading the last [turn] made, before [sent]: a caller may be inside after. */
+internal fun Route.turnedAt(): Nanos =
+    when (this) {
+        is Route.Fixed -> conn.turnedAt()
+        is Route.Demux -> demux.turnedAt()
+    }
+
 /** What [turn] wrote was sent: the loop leaves the route's connections; [Collected.MoreWaiting] when one has work again. */
 internal fun Route.sent(): Collected =
     when (this) {
@@ -185,17 +195,27 @@ internal fun Route.sent(): Collected =
  * Serves the route into [send] and hands it to [flush] until nothing more waits. The loop leaves the route's connections
  * only once [send] is empty, every datagram sent or dropped: datagrams a full socket refused keep them the loop's, and a
  * caller arriving meanwhile leaves its work for the loop, which sends them first once the socket is writable.
+ *
+ * Work that keeps coming keeps the loop no longer than its bound ([ServeStay]): the loop's other connections have their turn, and the
+ * route the next pass, which [port] is told of. The loop stays inside meanwhile, so nobody enters ahead of it.
  */
 internal inline fun Route.serveAndSend(
     send: SendBatch,
+    port: LoopPort<LoopWork, ConnEnd>,
     flush: () -> Unit,
 ) {
+    var served = 0
+    var began = Nanos(0L)
     while (true) {
         val collected = turn(send)
+        // The readings the serves made: a second serve is common (an ACK that waited for the pass's reply), and costs no reading more.
+        val at = turnedAt()
+        if (served++ == 0) began = at
         if (send.pending > 0) flush()
         if (send.pending > 0) return
         // Only now may a caller enter and send: what the loop wrote is on the wire ahead of it.
         val left = sent()
         if (collected != Collected.MoreWaiting && left != Collected.MoreWaiting) return
+        if (ServeStay.after(served, began, at) == ServeStay.Leaves) return port.poke()
     }
 }

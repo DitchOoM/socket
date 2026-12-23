@@ -81,6 +81,9 @@ internal class TurnClock(
         return this.at
     }
 
+    /** Inside: the instant held last, with no reading of the clock. */
+    fun heldAt(): Nanos = at
+
     /** A caller enters at [at], its own reading; libquiche reads it too until [unpinHere]. */
     fun pinHere(at: Nanos) {
         if (at > this.at) this.at = at

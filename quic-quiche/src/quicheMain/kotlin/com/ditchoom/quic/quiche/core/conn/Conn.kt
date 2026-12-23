@@ -157,6 +157,9 @@ internal class Conn(
         return Collected.Everything
     }
 
+    /** Loop thread, inside: the reading its last [turn] began at. */
+    fun turnedAt(): Nanos = clock.heldAt()
+
     /** Loop thread, with [turn]'s batch sent or dropped: the loop leaves, so no caller sent ahead of it; [Collected.MoreWaiting] to stay, a close out to end. */
     fun sent(): Collected {
         if (hold == LoopHold.SendingClose) return Collected.MoreWaiting.also { hold = LoopHold.In }

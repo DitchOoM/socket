@@ -97,6 +97,11 @@ internal class Demux(
         return admission.afterChunk()
     }
 
+    /** The reading the last [turn] that served every connection made. */
+    private var turnedAt = Nanos(0L)
+
+    fun turnedAt(): Nanos = turnedAt
+
     /** Serves every connection the loop is inside, removes the ended ones, and steps the shutdown; the loop leaves the rest at [sent]. */
     fun turn(out: SendBatch): Collected {
         var i = 0
@@ -114,7 +119,8 @@ internal class Demux(
                 i++
             }
         }
-        when (life.step(clock.now(), unsettled())) {
+        turnedAt = clock.now()
+        when (life.step(turnedAt, unsettled())) {
             ServerStep.Serving -> Unit
             ServerStep.Finish -> endAll(ConnEnd.ServerClosed)
             ServerStep.FinishAtBound -> endAtBound()
