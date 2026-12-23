@@ -28,18 +28,22 @@ internal class KernelCache(
     ): FromCache =
         handle
             .use { fd ->
-                val got = answerOf(into) { address, room -> ditchoom_file_read_cached(fd, address.toCPointer<ByteVar>(), room.toLong(), at) }
-                Outcome.ok(
-                    when {
-                        got > 0 -> FromCache.got(got.toInt())
-                        got == 0L -> FromCache.End
-                        // Old kernels and some volumes have no such call.
-                        else ->
-                            when (-got.toInt()) {
-                                EOPNOTSUPP, ENOSYS, EINVAL -> FromCache.Unsupported
-                                else -> FromCache.Missing
-                            }
-                    },
-                )
+                val got =
+                    answerOf(into) { address, room ->
+                        ditchoom_file_read_cached(fd, address.toCPointer<ByteVar>(), room.toLong(), at)
+                    }
+                Outcome.ok(answered(got))
             }.fold({ it }, { FromCache.Closed })
+
+    private fun answered(got: Long): FromCache =
+        when {
+            got > 0 -> FromCache.got(got.toInt())
+            got == 0L -> FromCache.End
+            // Old kernels and some volumes have no such call.
+            else ->
+                when (-got.toInt()) {
+                    EOPNOTSUPP, ENOSYS, EINVAL -> FromCache.Unsupported
+                    else -> FromCache.Missing
+                }
+        }
 }
