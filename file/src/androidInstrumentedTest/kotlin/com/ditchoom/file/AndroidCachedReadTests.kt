@@ -41,7 +41,7 @@ class AndroidSharedStorageContractTests : FileContract() {
 /** The reads that never wait, with the kernel and the file systems of a device. */
 @RunWith(AndroidJUnit4::class)
 class AndroidCachedReadTests {
-    private fun opened(file: File) = openFile(path(file), Access.Read).fold({ it }, { error("$it") })
+    private fun opened(file: File) = openFile(path(file), Opening.Read).fold({ it }, { error("$it") })
 
     private val OpenFile.reads get() = assertIs<FileCache.Of>(cache).reads
 
@@ -96,12 +96,12 @@ class AndroidCachedReadTests {
     fun theFailuresOfAnOpenAreTyped() {
         val dir = freshIn(context.filesDir)
         val missing = path(File(dir, "missing"))
-        assertEquals(FileFailure.NotFound(missing), openFile(missing, Access.Read).fold({ error("opened") }, { it }))
+        assertEquals(FileFailure.NotFound(missing), openFile(missing, Opening.Read).fold({ error("opened") }, { it }))
         val there = path(File(dir, "there").apply { writeText("x") })
-        assertEquals(FileFailure.AlreadyExists(there), openFile(there, Access.ReadWrite(Create.New)).fold({ error("opened") }, { it }))
+        assertEquals(FileFailure.AlreadyExists(there), openFile(there, Opening.ReadWrite(Create.New)).fold({ error("opened") }, { it }))
         val system = path(File("/system/build.prop"))
         assertTrue(
-            openFile(system, Access.ReadWrite(Create.Existing)).fold({ error("opened") }, { it }) in
+            openFile(system, Opening.ReadWrite(Create.Existing)).fold({ error("opened") }, { it }) in
                 listOf(FileFailure.AccessDenied(system), FileFailure.ReadOnlyVolume),
         )
     }

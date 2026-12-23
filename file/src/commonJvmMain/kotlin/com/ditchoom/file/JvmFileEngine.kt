@@ -75,7 +75,7 @@ internal class JvmFileEngine private constructor(
             guard(path) {
                 val p = path(path)
                 if (Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
-                openFile(path, Access.Read).fold({
+                openFile(path, Opening.Read).fold({
                     Outcome.ok(JvmReadScope(path, it.channel, lane, memory, it.cache) as ReadScope)
                 }, { Outcome.failed(it) })
             }
@@ -89,7 +89,7 @@ internal class JvmFileEngine private constructor(
             guard(path) {
                 val p = path(path)
                 if (Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
-                openFile(path, Access.ReadWrite(create))
+                openFile(path, Opening.ReadWrite(create))
                     .fold({ Outcome.ok(JvmWriteScope(path, it.channel, lane, memory, it.cache) as WriteScope) }, { Outcome.failed(it) })
             }
         }

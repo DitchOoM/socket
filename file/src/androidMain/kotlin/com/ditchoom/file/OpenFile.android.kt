@@ -20,14 +20,14 @@ import java.nio.file.StandardOpenOption
  */
 internal actual fun openFile(
     path: FilePath,
-    access: Access,
+    opening: Opening,
 ): Outcome<OpenFile> {
     val how =
-        when (access) {
-            Access.Read -> OsConstants.O_RDONLY
-            is Access.ReadWrite ->
+        when (opening) {
+            Opening.Read -> OsConstants.O_RDONLY
+            is Opening.ReadWrite ->
                 OsConstants.O_RDWR or
-                    when (access.create) {
+                    when (opening.create) {
                         Create.IfMissing -> OsConstants.O_CREAT
                         Create.New -> OsConstants.O_CREAT or OsConstants.O_EXCL
                         Create.Existing -> 0
@@ -48,10 +48,10 @@ internal actual fun openFile(
         }
     try {
         val channel =
-            when (access) {
-                Access.Read -> FileInputStream(descriptor.fileDescriptor).channel
+            when (opening) {
+                Opening.Read -> FileInputStream(descriptor.fileDescriptor).channel
                 // A stream's channel goes one way only. This is the kernel's own name for the file that is open, so no other can come of it.
-                is Access.ReadWrite ->
+                is Opening.ReadWrite ->
                     FileChannel.open(Paths.get("/proc/self/fd/${descriptor.fd}"), StandardOpenOption.READ, StandardOpenOption.WRITE)
             }
         return Outcome.ok(OpenFile(channel, FileCache.Of(DescriptorReads(OwnDescriptor(descriptor)))))

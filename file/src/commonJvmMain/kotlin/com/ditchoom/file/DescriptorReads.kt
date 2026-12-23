@@ -7,12 +7,12 @@ import java.io.IOException
 import java.nio.channels.FileChannel
 
 /** How a file is opened that is not only appended to. */
-internal sealed interface Access {
-    data object Read : Access
+internal sealed interface Opening {
+    data object Read : Opening
 
     class ReadWrite(
         val create: Create,
-    ) : Access
+    ) : Opening
 }
 
 /** A file as the platform opened it. */
@@ -24,7 +24,7 @@ internal class OpenFile(
 /** Opens the file at [path] with the platform's own call; it may throw what [toFailure] knows. */
 internal expect fun openFile(
     path: FilePath,
-    access: Access,
+    opening: Opening,
 ): Outcome<OpenFile>
 
 /** Whether an open file has reads that never wait for the drive. */

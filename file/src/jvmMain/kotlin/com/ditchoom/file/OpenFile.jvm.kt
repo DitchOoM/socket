@@ -7,14 +7,14 @@ import java.nio.file.StandardOpenOption
 
 internal actual fun openFile(
     path: FilePath,
-    access: Access,
+    opening: Opening,
 ): Outcome<OpenFile> =
     Outcome.ok(
         OpenFile(
-            when (access) {
-                Access.Read -> FileChannel.open(Paths.get(path.text), StandardOpenOption.READ)
-                is Access.ReadWrite ->
-                    FileChannel.open(Paths.get(path.text), StandardOpenOption.READ, StandardOpenOption.WRITE, *access.create.options())
+            when (opening) {
+                Opening.Read -> FileChannel.open(Paths.get(path.text), StandardOpenOption.READ)
+                is Opening.ReadWrite ->
+                    FileChannel.open(Paths.get(path.text), StandardOpenOption.READ, StandardOpenOption.WRITE, *opening.create.options())
             },
         ),
     )
