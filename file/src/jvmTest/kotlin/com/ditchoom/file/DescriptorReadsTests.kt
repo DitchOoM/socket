@@ -92,7 +92,9 @@ class DescriptorReadsTests {
                 reads.close().fold({ }, { error("$it") })
                 8
             }
-        val lane = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "a-lane") }
+        val lane =
+            java.util.concurrent.Executors
+                .newSingleThreadExecutor { Thread(it, "a-lane") }
         try {
             reads = DescriptorReads(descriptor) { close -> lane.submit(close).get() }
             val caller = Thread.currentThread()

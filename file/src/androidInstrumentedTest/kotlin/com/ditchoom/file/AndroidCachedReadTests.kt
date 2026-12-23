@@ -56,7 +56,10 @@ class AndroidCachedReadTests {
      */
     private fun assumeNoSuchReadBefore31(answer: FromCache) {
         if (Build.VERSION.SDK_INT >= 31) {
-            assertTrue(answer != FromCache.Unsupported && answer != FromCache.NoLibrary, "no cached reads on API ${Build.VERSION.SDK_INT}: $answer")
+            assertTrue(
+                answer != FromCache.Unsupported && answer != FromCache.NoLibrary,
+                "no cached reads on API ${Build.VERSION.SDK_INT}: $answer",
+            )
         } else {
             assumeTrue("this kernel has no such read", answer != FromCache.Unsupported && answer != FromCache.NoLibrary)
         }
@@ -111,7 +114,10 @@ class AndroidCachedReadTests {
         val missing = path(File(dir, "missing"))
         assertEquals(FileFailure.NotFound(missing), openFile(missing, Opening.Read, lane).fold({ error("opened") }, { it }))
         val there = path(File(dir, "there").apply { writeText("x") })
-        assertEquals(FileFailure.AlreadyExists(there), openFile(there, Opening.ReadWrite(Create.New), lane).fold({ error("opened") }, { it }))
+        assertEquals(
+            FileFailure.AlreadyExists(there),
+            openFile(there, Opening.ReadWrite(Create.New), lane).fold({ error("opened") }, { it }),
+        )
         val system = path(File("/system/build.prop"))
         assertTrue(
             openFile(system, Opening.ReadWrite(Create.Existing), lane).fold({ error("opened") }, { it }) in

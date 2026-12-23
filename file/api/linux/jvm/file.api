@@ -174,14 +174,6 @@ public final class com/ditchoom/file/FileFailure$NameNotDurable : com/ditchoom/f
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/file/FileFailure$NoLocks : com/ditchoom/file/FileFailure, com/ditchoom/file/FileRejected {
-	public fun <init> (Lcom/ditchoom/file/LockProblem;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getWhy ()Lcom/ditchoom/file/LockProblem;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/file/FileFailure$NoSpace : com/ditchoom/file/FileFailure, com/ditchoom/file/FileUnavailable {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -290,6 +282,8 @@ public final class com/ditchoom/file/FileFeature$Companion {
 	public final fun getDirectories-CYKNmRo ()I
 	public final fun getDirectorySync-CYKNmRo ()I
 	public final fun getFileSystem-CYKNmRo ()I
+	public final fun getLocks-CYKNmRo ()I
+	public final fun getVolumeLocks-CYKNmRo ()I
 }
 
 public final class com/ditchoom/file/FileKind : java/lang/Enum {
@@ -465,14 +459,6 @@ public final class com/ditchoom/file/LentChunks {
 	public final fun take (ILcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/PlatformBuffer;
 }
 
-public final class com/ditchoom/file/LockProblem : java/lang/Enum {
-	public static final field Platform Lcom/ditchoom/file/LockProblem;
-	public static final field Volume Lcom/ditchoom/file/LockProblem;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/file/LockProblem;
-	public static fun values ()[Lcom/ditchoom/file/LockProblem;
-}
-
 public final class com/ditchoom/file/Missing : java/lang/Enum {
 	public static final field Fail Lcom/ditchoom/file/Missing;
 	public static final field Ignore Lcom/ditchoom/file/Missing;
@@ -530,6 +516,7 @@ public final class com/ditchoom/file/ReadAt {
 
 public final class com/ditchoom/file/ReadAt$Companion {
 	public final fun getEnd-bV1tA98 ()I
+	public final fun getNoRoom-bV1tA98 ()I
 	public final fun got-suH5B8s (I)I
 }
 

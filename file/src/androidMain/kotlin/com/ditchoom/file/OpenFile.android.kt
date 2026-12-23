@@ -62,7 +62,9 @@ internal actual fun openFile(
                     is Opening.ReadWrite ->
                         FileChannel.open(Paths.get("/proc/self/fd/${descriptor.fd}"), StandardOpenOption.READ, StandardOpenOption.WRITE)
                 }
-            return Outcome.ok(OpenFile(channel, FileCache.Of(DescriptorReads(OwnDescriptor(descriptor)) { close -> if (!lane.launch(close)) close() })))
+            return Outcome.ok(
+                OpenFile(channel, FileCache.Of(DescriptorReads(OwnDescriptor(descriptor)) { close -> if (!lane.launch(close)) close() })),
+            )
         } catch (e: java.io.IOException) {
             descriptor.close()
             throw e
@@ -103,8 +105,7 @@ private class OwnDescriptor(
         at: Long,
         address: Long,
         count: Int,
-    ): Long =
-        CachedFileRead.read(number, address, count, at).let { if (it == CachedFileRead.NO_LIBRARY) Descriptor.NO_LIBRARY else it }
+    ): Long = CachedFileRead.read(number, address, count, at).let { if (it == CachedFileRead.NO_LIBRARY) Descriptor.NO_LIBRARY else it }
 
     override fun close() = descriptor.close()
 }

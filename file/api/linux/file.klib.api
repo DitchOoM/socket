@@ -42,17 +42,6 @@ final enum class com.ditchoom.file/FileKind : kotlin/Enum<com.ditchoom.file/File
     final fun values(): kotlin/Array<com.ditchoom.file/FileKind> // com.ditchoom.file/FileKind.values|values#static(){}[0]
 }
 
-final enum class com.ditchoom.file/LockProblem : kotlin/Enum<com.ditchoom.file/LockProblem> { // com.ditchoom.file/LockProblem|null[0]
-    enum entry Platform // com.ditchoom.file/LockProblem.Platform|null[0]
-    enum entry Volume // com.ditchoom.file/LockProblem.Volume|null[0]
-
-    final val entries // com.ditchoom.file/LockProblem.entries|#static{}entries[0]
-        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.file/LockProblem> // com.ditchoom.file/LockProblem.entries.<get-entries>|<get-entries>#static(){}[0]
-
-    final fun valueOf(kotlin/String): com.ditchoom.file/LockProblem // com.ditchoom.file/LockProblem.valueOf|valueOf#static(kotlin.String){}[0]
-    final fun values(): kotlin/Array<com.ditchoom.file/LockProblem> // com.ditchoom.file/LockProblem.values|values#static(){}[0]
-}
-
 final enum class com.ditchoom.file/Missing : kotlin/Enum<com.ditchoom.file/Missing> { // com.ditchoom.file/Missing|null[0]
     enum entry Fail // com.ditchoom.file/Missing.Fail|null[0]
     enum entry Ignore // com.ditchoom.file/Missing.Ignore|null[0]
@@ -244,17 +233,6 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.NameNotDurable.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.NameNotDurable.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.NameNotDurable.toString|toString(){}[0]
-    }
-
-    final class NoLocks : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.NoLocks|null[0]
-        constructor <init>(com.ditchoom.file/LockProblem) // com.ditchoom.file/FileFailure.NoLocks.<init>|<init>(com.ditchoom.file.LockProblem){}[0]
-
-        final val why // com.ditchoom.file/FileFailure.NoLocks.why|{}why[0]
-            final fun <get-why>(): com.ditchoom.file/LockProblem // com.ditchoom.file/FileFailure.NoLocks.why.<get-why>|<get-why>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.NoLocks.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.NoLocks.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.NoLocks.toString|toString(){}[0]
     }
 
     final class NoSpace : com.ditchoom.file/FileFailure, com.ditchoom.file/FileUnavailable { // com.ditchoom.file/FileFailure.NoSpace|null[0]
@@ -507,6 +485,10 @@ final value class com.ditchoom.file/FileFeature { // com.ditchoom.file/FileFeatu
             final fun <get-DirectorySync>(): com.ditchoom.file/FileFeature // com.ditchoom.file/FileFeature.Companion.DirectorySync.<get-DirectorySync>|<get-DirectorySync>(){}[0]
         final val FileSystem // com.ditchoom.file/FileFeature.Companion.FileSystem|{}FileSystem[0]
             final fun <get-FileSystem>(): com.ditchoom.file/FileFeature // com.ditchoom.file/FileFeature.Companion.FileSystem.<get-FileSystem>|<get-FileSystem>(){}[0]
+        final val Locks // com.ditchoom.file/FileFeature.Companion.Locks|{}Locks[0]
+            final fun <get-Locks>(): com.ditchoom.file/FileFeature // com.ditchoom.file/FileFeature.Companion.Locks.<get-Locks>|<get-Locks>(){}[0]
+        final val VolumeLocks // com.ditchoom.file/FileFeature.Companion.VolumeLocks|{}VolumeLocks[0]
+            final fun <get-VolumeLocks>(): com.ditchoom.file/FileFeature // com.ditchoom.file/FileFeature.Companion.VolumeLocks.<get-VolumeLocks>|<get-VolumeLocks>(){}[0]
     }
 }
 
@@ -572,6 +554,8 @@ final value class com.ditchoom.file/ReadAt { // com.ditchoom.file/ReadAt|null[0]
     final object Companion { // com.ditchoom.file/ReadAt.Companion|null[0]
         final val End // com.ditchoom.file/ReadAt.Companion.End|{}End[0]
             final fun <get-End>(): com.ditchoom.file/ReadAt // com.ditchoom.file/ReadAt.Companion.End.<get-End>|<get-End>(){}[0]
+        final val NoRoom // com.ditchoom.file/ReadAt.Companion.NoRoom|{}NoRoom[0]
+            final fun <get-NoRoom>(): com.ditchoom.file/ReadAt // com.ditchoom.file/ReadAt.Companion.NoRoom.<get-NoRoom>|<get-NoRoom>(){}[0]
 
         final fun got(kotlin/Int): com.ditchoom.file/ReadAt // com.ditchoom.file/ReadAt.Companion.got|got(kotlin.Int){}[0]
     }

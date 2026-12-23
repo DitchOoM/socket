@@ -103,7 +103,11 @@ internal object StrictCaseBodies {
             List(3) {
                 val start = System.nanoTime()
                 into.resetForWrite()
-                FileSystem.System.read(path(file)) { read(FilePosition.Start, into).fold({ Outcome.Ok }, { error("$it") }) }.fold({ }, { error("$it") })
+                FileSystem.System
+                    .read(
+                        path(file),
+                    ) { read(FilePosition.Start, into).fold({ Outcome.Ok }, { error("$it") }) }
+                    .fold({ }, { error("$it") })
                 (System.nanoTime() - start) / 1000
             }.joinToString(" ", prefix = "first/second/third(us)=")
         }
@@ -133,6 +137,7 @@ internal object StrictCaseBodies {
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
             times.sort()
+
             fun at(p: Int) = times[(times.size * p / 100).coerceAtMost(times.size - 1)]
             "p50=${at(50)} p90=${at(90)} p99=${at(99)} max=${times.last()}"
         }
