@@ -131,7 +131,9 @@ class HandlerEndsMemoryTests {
                 val connection = connectCore(server.port, loops = loops).connection.public()
                 val stream = connection.open().getOrElse { throw AssertionError("no stream: $it") }
                 assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(payload()))
-                stream.receive.seam.read { it.remaining() }.getOrElse { throw AssertionError("nothing to read: $it") }
+                stream.receive.seam
+                    .read { it.remaining() }
+                    .getOrElse { throw AssertionError("nothing to read: $it") }
                 read.complete(Unit)
                 val doing = launch { client(stream) }
                 withTimeout(10.seconds) { doing.join() }
