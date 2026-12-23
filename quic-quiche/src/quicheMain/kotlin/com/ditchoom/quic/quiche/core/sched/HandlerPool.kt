@@ -6,6 +6,7 @@ import com.ditchoom.io.loop.Queue
 import com.ditchoom.io.loop.WorkInbox
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.Runnable
@@ -37,7 +38,7 @@ internal class HandlerPool(
     stallBound: Duration = DEFAULT_STALL_BOUND,
     clock: LoopClock = MonotonicClock,
     /** Where the threads are started from: never the caller's thread, which may be a loop's or a main thread. */
-    private val starter: (Runnable) -> Unit = { Dispatchers.IO.dispatch(EmptyCoroutineContext, it) },
+    private val starter: (Runnable) -> Unit = { STARTS.dispatch(EmptyCoroutineContext, it) },
     /** What runs a ready lane once no thread of the pool does. */
     private val offPool: (Runnable) -> Unit = { Dispatchers.Default.dispatch(EmptyCoroutineContext, it) },
     /** Starts looking at the step a loop's pool runs, from off its thread. */
@@ -281,6 +282,12 @@ internal class HandlerPool(
     }
 
     companion object {
+        /**
+         * Starts each pool's threads. A view of its own: `Dispatchers.IO` runs 64 tasks at once, and an application may have as many
+         * blocked there for long, which would leave every handler placed on a pool not started yet waiting for them.
+         */
+        private val STARTS: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
+
         /** [turnSteps] on a thread that runs only lanes. */
         const val TURN_BUDGET = 64
 
