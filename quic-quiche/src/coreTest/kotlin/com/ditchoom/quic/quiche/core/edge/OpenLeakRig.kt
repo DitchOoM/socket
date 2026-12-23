@@ -59,13 +59,13 @@ internal class OpenEnding(
 )
 
 /**
- * What lazy pruning may leave: a read handed its caller bytes stays in the connection's list until a later read is handed
- * some, and a finished plain-form stream stays listed until the next stream opens. The handed list is pruned from its front
- * only, so one read still in hand holds the ones behind it: under load it reached 437 of 2,000 streams. Heap references
- * only, and a list nothing prunes holds every stream (2,050 at the end of a run) and passes this bound.
+ * What pruning leaves of the reads handed their caller bytes. The connection's list is pruned as the next read is handed some, from its
+ * front, so with streams in flight one read still in hand holds any number behind it: that number says nothing. Once every stream has
+ * ended, [settle] runs one more, whose read prunes the list down to itself; what is left past this is a read nobody lets go.
  */
-internal const val HANDED_BOUND = 1_000
+internal const val HANDED_BOUND = 2
 
+/** A finished plain-form stream stays listed until the next stream opens. */
 internal const val PLAIN_BOUND = 4 * 16
 
 /** Streams of one ending in flight together; what the ends hold for them is bounded by it. */
@@ -210,10 +210,15 @@ internal class OpenLevel(
 internal fun OpenHeld.within(
     base: OpenHeld,
     level: OpenLevel,
+): Boolean = handed <= base.handed + level.handed && withinButHanded(base, level)
+
+/** [within], whatever reads handed their caller bytes the list still names: nothing prunes it until the next read. */
+internal fun OpenHeld.withinButHanded(
+    base: OpenHeld,
+    level: OpenLevel,
 ): Boolean =
     streams <= base.streams + level.streams &&
         parked <= base.parked + level.parked &&
-        handed <= base.handed + level.handed &&
         reads <= base.reads + level.reads &&
         chunks <= base.chunks + level.chunks &&
         datagrams <= base.datagrams + LoopMemory.COPY_CAP &&
@@ -229,6 +234,9 @@ private const val LEASE_SLOT_GROWTH = 256
 private const val LEASE_SLOTS_MAX = 1024
 
 private val SETTLE_WITHIN = 5.seconds
+
+/** The number of the stream that prunes the handed lists. */
+private const val PRUNES = -1
 
 /**
  * Waits, on the wall clock and by condition, until both ends of [run] hold no more than an idle connection plus
@@ -250,7 +258,9 @@ internal suspend fun OpenRun.settle(
             val now = held()
             // An end that ended is not a reading: the last one that was open is what the failure shows.
             if (now.client != null && now.server != null) last = now
-            within = now.within(idle, level)
+            within = now.within(idle, level) { base, to -> within(base, to) }
+            // All but the handed lists settled: one more stream's reads prune them, and the next look counts what is left.
+            if (!within && now.within(idle, level) { base, to -> withinButHanded(base, to) }) ending.opener(this, PRUNES)
             within && (earlier == null || now.growthFrom(earlier) == null)
         }
     // What only grew since [earlier] is the caller's to report, with both stages' counts.
@@ -262,16 +272,17 @@ internal suspend fun OpenRun.settle(
     return last
 }
 
-private fun OpenSnapshot.within(
+private inline fun OpenSnapshot.within(
     idle: OpenSnapshot,
     level: OpenLevel,
+    end: OpenHeld.(OpenHeld, OpenLevel) -> Boolean,
 ): Boolean {
     val c = client
     val s = server
     val ic = idle.client
     val i = idle.server
     if (c == null || s == null || ic == null || i == null) return false
-    return c.within(ic, level) && s.within(i, level) && leased.open <= idle.leased.open
+    return c.end(ic, level) && s.end(i, level) && leased.open <= idle.leased.open
 }
 
 /**
