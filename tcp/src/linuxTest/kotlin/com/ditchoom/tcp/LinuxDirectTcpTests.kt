@@ -42,6 +42,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import platform.posix.AF_UNIX
+import platform.posix.EAGAIN
+import platform.posix.EINTR
+import platform.posix.ENOBUFS
+import platform.posix.ENOMEM
 import platform.posix.F_GETFD
 import platform.posix.SOCK_STREAM
 import platform.posix.fcntl
@@ -292,6 +296,39 @@ class LinuxDirectTcpTests {
                 }
                 next.await()
                 assertEquals(1, copiesMade, "the unsent rest was copied once, from the injected factory")
+            }
+        }
+
+    /** The ring may answer a send that it has to be made again, more than once in a row: the message arrives whole, and the link stays up. */
+    @Test
+    fun aSendTheRingAnswersAgainIsMadeAgainFromTheExactByte() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            for (errno in listOf(EAGAIN, EINTR, ENOBUFS, ENOMEM)) {
+                var refusals = 0
+                val refusing =
+                    RingSend { descriptor, fd, first, count, gaveUp ->
+                        if (refusals < 3) {
+                            refusals++
+                            -errno
+                        } else {
+                            RingSend.Ring.send(descriptor, fd, first, count, gaveUp)
+                        }
+                    }
+                SinkRig(ringSend = refusing).use { rig ->
+                    val write =
+                        async(Dispatchers.Default) {
+                            try {
+                                rig.writer.write(filled(BIG, 5))
+                            } catch (failed: Throwable) {
+                                rig.descriptor.close() // or the peer would wait for ever for the rest
+                                throw failed
+                            }
+                        }
+                    rig.drain(BIG) { i, v -> check(v == ((i * 31 + 5) and 0xFF).toByte()) { "byte $i of the message, errno $errno" } }
+                    assertEquals(BIG, write.await())
+                    assertTrue(refusals > 0, "the ring was never asked")
+                    assertTrue(rig.descriptor.isOpen, "errno $errno ended the link")
+                }
             }
         }
 

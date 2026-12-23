@@ -234,7 +234,7 @@ class LinuxExceptionMappingTests {
 
     @Test
     fun eagain_onARecv_isACallRejected() {
-        // L12: io_uring arms a poll and retries EAGAIN itself on the flags the repo passes, so it cannot surface.
+        // L12: a read or a send that is told EAGAIN goes on (StreamAnswer.Again); only a caller that asks the table itself gets this row.
         val ex = mapErrnoToException(EAGAIN, "recv")
         assertIs<IoFault.CallRejected>(assertIs<TransportException>(ex).failure)
     }
@@ -306,7 +306,7 @@ class LinuxExceptionMappingTests {
         calls.forEach { (op, site) ->
             row("L24 $op", ENOTCONN, op, WhileDialing.Not(site)) { assertEquals(site, assertIs<IoFault.CallRejected>(it).operation) }
         }
-        // L12, L11: never the kernel's answer on a recv or send.
+        // L12: StreamAnswer.Again before it gets here. L11: never the kernel's answer on a recv or send.
         row("L12 recv", EAGAIN, "recv", WhileDialing.Not(SocketOperation.Read)) { assertIs<IoFault.CallRejected>(it) }
         row("L12 send", EAGAIN, "send", WhileDialing.Not(SocketOperation.Write)) { assertIs<IoFault.CallRejected>(it) }
         row("L11", ETIME, "recv", WhileDialing.Not(SocketOperation.Read)) { assertIs<IoFault.CallRejected>(it) }

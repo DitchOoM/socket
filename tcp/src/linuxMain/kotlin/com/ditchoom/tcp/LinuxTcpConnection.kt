@@ -31,7 +31,6 @@ import com.ditchoom.io.loop.uring.expiryAfter
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_connect
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_poll_add
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recv
-import com.ditchoom.io.loop.uring.linux.io_uring_prep_send
 import com.ditchoom.io.loop.uring.linux.sockaddr
 import com.ditchoom.io.loop.uring.linux.socklen_t
 import com.ditchoom.outcome.Outcome
@@ -87,7 +86,6 @@ import kotlinx.coroutines.yield
 import platform.posix.AF_UNSPEC
 import platform.posix.EBADF
 import platform.posix.ECANCELED
-import platform.posix.MSG_NOSIGNAL
 import platform.posix.POLLIN
 import platform.posix.POLLOUT
 import platform.posix.SOCK_CLOEXEC
@@ -696,7 +694,11 @@ class LinuxTcpConnection internal constructor(
                 RingCompletion.DeadlineExpired -> return Waited.TimedOut
             }
 
-        if (result >= 0) return Waited.Ready
+        if (result >= 0) {
+            if (events.toInt() != POLLOUT || saysRoom(result)) return Waited.Ready
+            // Only the peer's half-close, which says nothing about room.
+            return if (descriptor.awaitRoom(fd, lane, until) == RingCompletion.DeadlineExpired) Waited.TimedOut else Waited.Ready
+        }
         val errorCode = -result
         // A close cancels a parked poll: the socket is closed, not its handshake failed.
         if (errorCode == ECANCELED || errorCode == EBADF) throw TransportException(ClosedFault.Closed)
@@ -753,18 +755,13 @@ class LinuxTcpConnection internal constructor(
                     }
                 }
 
-            return when {
-                bytesRead > 0 -> {
-                    readSizing.observe(bytesRead)
-                    buffer.position(bytesRead)
-                    buffer.resetForRead()
-                    buffer
-                }
-                // The peer's end ends reads only: this side may still write, until it closes.
-                // Under TLS that is the peer's close_notify, which nothing else can look like.
-                bytesRead == 0 -> throw if (ssl == null) streamEnd.read(fd) else TransportException(TransportFailure.Closed.EndOfStream)
-                else -> handleReadError(-bytesRead)
-            }
+            // The peer's end ends reads only: this side may still write, until it closes.
+            // Under TLS that is the peer's close_notify, which nothing else can look like.
+            if (bytesRead == 0) throw if (ssl == null) streamEnd.read(fd) else TransportException(TransportFailure.Closed.EndOfStream)
+            readSizing.observe(bytesRead)
+            buffer.position(bytesRead)
+            buffer.resetForRead()
+            return buffer
         } catch (e: Throwable) {
             // However the read ends without bytes for the caller: cancelled, the peer's end (0 bytes), an error or a deadline. Safe to
             // free: submitAndWait ensures the kernel is done with the buffer. Unless the recv completed with bytes anyway: those are
@@ -831,7 +828,11 @@ class LinuxTcpConnection internal constructor(
     ): Int {
         if (fairness.yieldDue()) yield()
         val now = recvNow(fd, ptr, size)
-        if (now != NOTHING_BUFFERED) return now
+        if (now >= 0) return now
+        when (val answer = StreamAnswer.of(-now)) {
+            is StreamAnswer.Ended -> endedBy(answer)
+            is StreamAnswer.Again -> Unit
+        }
         fairness.waited()
         return waitForRecv(fd, ptr, size, timeout, buffer)
     }
@@ -842,31 +843,35 @@ class LinuxTcpConnection internal constructor(
         size: Int,
         timeout: Duration,
         buffer: PlatformBuffer,
-    ): Int =
-        when (
-            val completion =
-                descriptor.submit(
-                    fd,
-                    SocketDescriptor.Lane.Read,
-                    expiryAfter(timeout, config.clocks.marks),
-                    abandoned = { received -> if (received > 0) salvage.hold(buffer, received) },
-                    // The ring's thread has the bytes: a receive parked for a small whole frame has it decoded here, before it is resumed.
-                    onCompleted = { received -> chunks.arrivedIn(buffer, received) },
-                ) { sqe, open ->
-                    io_uring_prep_recv(sqe, open, ptr, size.convert(), 0)
-                }
+    ): Int {
+        val until = expiryAfter(timeout, config.clocks.marks)
+        return descriptor.receiveAgain(
+            fd,
+            until,
+            // Our deadline, not the kernel's ETIMEDOUT (TCP giving up on the peer, which is an errno): the read's own timeout leaf.
+            expired = { throw readTimeout(timeout) },
+            ended = ::endedBy,
         ) {
-            is RingCompletion.Kernel -> completion.result
-            // Our deadline, not the kernel's ETIMEDOUT (TCP giving up on the peer, which is an errno result below): the read's own leaf.
-            RingCompletion.DeadlineExpired -> throw readTimeout(timeout)
+            descriptor.submit(
+                fd,
+                SocketDescriptor.Lane.Read,
+                until,
+                abandoned = { received -> if (received > 0) salvage.hold(buffer, received) },
+                // The ring's thread has the bytes: a receive parked for a small whole frame has it decoded here, before it is resumed.
+                onCompleted = { received -> chunks.arrivedIn(buffer, received) },
+            ) { sqe, open ->
+                io_uring_prep_recv(sqe, open, ptr, size.convert(), 0)
+            }
         }
+    }
 
     private fun readTimeout(deadline: Duration) = TransportException(TransportFailure.Timeout.Read(deadline, LocalStall.Unsupported))
 
-    private fun handleReadError(errorCode: Int): Nothing {
-        val ex = mapErrnoToException(errorCode, "recv")
-        if ((ex is TransportException && ex.failure is TransportFailure.Closed)) closeInternal()
-        throw ex
+    /** The receive ended the reads: throws what [answer] means. */
+    private fun endedBy(answer: StreamAnswer.Ended): Nothing {
+        val failure = receiveFailure(answer)
+        if (failure.failure is TransportFailure.Closed) closeInternal()
+        throw failure
     }
 
     override suspend fun writeAvailable(
@@ -948,56 +953,15 @@ class LinuxTcpConnection internal constructor(
 
         // The readable window in native memory: zero-copy for native memory or a pinnable array, else a staged copy read
         // by index with the source unmoved, so a reader of it on another thread never sees a staged-but-unsent position;
-        // its position is advanced once, by the bytes actually sent, in handleWriteResult. The pin or the copy is held to
+        // its position is advanced once, by the bytes actually sent. The pin or the copy is held to
         // the end of the send, which waits the kernel out.
         return buffer.withNativeAddress { address, _ ->
             val ptr = address.toCPointer<ByteVar>()!!
-            val bytesSent =
-                if (ssl != null) {
-                    sslWrite(fd, ptr, remaining, deadline).toLong()
-                } else {
-                    writeWithIoUring(fd, ptr, remaining, deadline).toLong()
-                }
-            WriteResult.Wrote.of(handleWriteResult(buffer, bytesSent), buffer.remaining())
+            val bytesSent = sslWrite(fd, ptr, remaining, deadline)
+            buffer.position(buffer.position() + bytesSent)
+            WriteResult.Wrote.of(bytesSent, buffer.remaining())
         }
     }
-
-    private fun handleWriteResult(
-        buffer: ReadBuffer,
-        bytesSent: Long,
-    ): Int =
-        when {
-            bytesSent >= 0 -> {
-                buffer.position(buffer.position() + bytesSent.toInt())
-                bytesSent.toInt()
-            }
-            // Any errno here is the kernel's, ETIMEDOUT included (TCP gave up on the peer): our own deadline ended the send as
-            // [RingCompletion.DeadlineExpired], which writeWithIoUring has already answered.
-            else -> handleWriteError((-bytesSent).toInt())
-        }
-
-    private suspend fun writeWithIoUring(
-        fd: Int,
-        ptr: CPointer<ByteVar>,
-        size: Int,
-        timeout: Duration,
-    ): Int =
-        when (
-            val completion =
-                descriptor.submit(fd, SocketDescriptor.Lane.Write, expiryAfter(timeout, config.clocks.marks)) { sqe, open ->
-                    // MSG_NOSIGNAL: a send to a peer that is gone is EPIPE, never the SIGPIPE that ends the process.
-                    io_uring_prep_send(sqe, open, ptr, size.convert(), MSG_NOSIGNAL.convert())
-                }
-        ) {
-            is RingCompletion.Kernel -> completion.result
-            RingCompletion.DeadlineExpired -> {
-                // An opt-in Bounded(d) write passed its deadline and the ring cancelled the send. DESTRUCTIVE
-                // (RFC_WRITE_TIMEOUT_CONTRACT §4): the send buffer is wedged, so close, then surface the uniform typed
-                // Write timeout. An UntilClosed write submits with no deadline and never lands here.
-                closeInternal()
-                throw writeTimeout(timeout)
-            }
-        }
 
     /**
      * SSL write with io_uring polling for non-blocking sockets: every byte of [size], or a throw. OpenSSL keeps what it
@@ -1038,12 +1002,6 @@ class LinuxTcpConnection internal constructor(
     }
 
     private fun writeTimeout(deadline: Duration) = TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
-
-    private fun handleWriteError(errorCode: Int): Nothing {
-        val ex = ourDirection.sendFailure(errorCode, "send")
-        if (endsTheLink(ex)) closeInternal()
-        throw ex
-    }
 
     /** How the peer's bytes ended, told by whichever of this socket's plain sends and receives learned it first. */
     private val streamEnd = LinuxStreamEnd()

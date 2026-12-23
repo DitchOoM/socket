@@ -44,6 +44,7 @@ internal object NativeFailureFile {
                     appendLine("handshake snapshots (${FailureDetail.recent().size}):")
                     FailureDetail.recent().forEach { appendLine("  $it") }
                     appendLine()
+                    appendLine(ErrnosSeen.describe())
                     appendLine(IoUringManager.diagnosticSnapshot())
                     appendLine()
                     appendLine(failure.stackTraceToString())

@@ -41,13 +41,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
-import platform.posix.EAGAIN
 import platform.posix.ECANCELED
 import platform.posix.EINTR
 import platform.posix.MSG_DONTWAIT
 import platform.posix.MSG_NOSIGNAL
 import platform.posix.errno
 import platform.posix.pthread_self
+import platform.posix.pthread_t
 
 /** Gathers one caller sends before the ring takes the rest: it never writes for others without bound. */
 internal const val INLINE_GATHERS = 16
@@ -124,14 +124,18 @@ internal class IoUringGatherSink(
             writer.tally.osCall(count, asked)
             ends.writeBegins()
             val sent = sendNow(fd, first, count)
-            if (sent < 0 && sent != -EAGAIN) {
-                val failure = ourDirection.sendFailure(-sent, "sendmsg")
-                ends.writeFailed(failure)
-                writer.gatherFailed(failure)
+            if (sent < 0) {
+                when (val answer = StreamAnswer.of(-sent)) {
+                    is StreamAnswer.Ended -> sendEnded(answer)
+                    is StreamAnswer.Again -> {
+                        ends.writeReturned()
+                        return Inline.NeedsRing
+                    }
+                }
                 return Inline.Done
             }
             ends.writeReturned()
-            if (sent == -EAGAIN) return Inline.NeedsRing
+            if (sent > 0) room.moved()
             if (!writer.advance(sent.toLong())) return Inline.Done
             // A short send means the send buffer is full: the rest waits for writability, not for another syscall.
             if (sent < asked || sent == 0) return Inline.NeedsRing
@@ -222,18 +226,50 @@ internal class IoUringGatherSink(
             // operation carried, so the owner settles the write (withdrawn whole, or finished from a copy) and goes on.
             val result = if (sent == -ECANCELED && writer.abandonedPending && descriptor.isOpen) 0 else sent
             if (result < 0) {
-                val failure = ourDirection.sendFailure(-result, "sendmsg")
-                ends.writeFailed(failure)
-                writer.gatherFailed(failure)
+                when (val answer = StreamAnswer.of(-result)) {
+                    is StreamAnswer.Ended -> sendEnded(answer)
+                    is StreamAnswer.Again -> sendAgain(answer, caller)
+                }
                 return@launch
             }
             ends.writeReturned()
+            if (result > 0) room.moved()
             // The ring may have completed before this coroutine awaited it, so it never suspended and is still on the calling
             // thread: gatherDone would then write the rest of the queue there, past the caller's budget. Leave the thread first.
             if (pthread_self() == caller) yield()
             writer.gatherDone(result.toLong())
         }
     }
+
+    /** The send said how the connection stands: every write held or owed fails with it. */
+    private fun sendEnded(answer: StreamAnswer.Ended) {
+        val failure = ourDirection.sendFailure(answer, "sendmsg")
+        ends.writeFailed(failure)
+        writer.gatherFailed(failure)
+    }
+
+    /**
+     * Nothing went, and the connection stands: waits for room on the ring, in the write lane, and gives the gather back with no byte written,
+     * so its owner settles a write whose caller gave up meanwhile and sends the rest from the exact byte.
+     */
+    private suspend fun sendAgain(
+        answer: StreamAnswer.Again,
+        caller: pthread_t,
+    ) {
+        ends.writeReturned()
+        try {
+            descriptor.withOpen { fd -> room.awaitAfter(answer, descriptor, fd, callerGaveUp) }
+        } catch (e: Throwable) {
+            // Closed by this side, before or while it waited.
+            writer.gatherFailed(e)
+            return
+        }
+        // As after a send that never suspended: the queue is not written on the caller's thread.
+        if (pthread_self() == caller) yield()
+        writer.gatherDone(0)
+    }
+
+    private val room = SendRoom()
 
     override fun takenCancelled() = closeLink()
 

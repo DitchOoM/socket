@@ -85,7 +85,7 @@ private suspend fun runNoTimeSkipping(
                     "\nand a close this failed test began had not ended within its $timeout budget"
                 }
             throw AssertionError(
-                "${t::class.simpleName}: ${t.message}$left\n${IoUringManager.diagnosticSnapshot()}\nnative snapshot file: $filed",
+                "${t::class.simpleName}: ${t.message}$left\n${ErrnosSeen.describe()}\n${IoUringManager.diagnosticSnapshot()}\nnative snapshot file: $filed",
                 t,
             )
         }

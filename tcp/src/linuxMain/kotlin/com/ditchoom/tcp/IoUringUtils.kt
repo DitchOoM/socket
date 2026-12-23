@@ -121,6 +121,7 @@ internal fun mapErrnoToException(
     operation: String,
     context: WhileDialing = notDialing(operation),
 ): TransportException {
+    ErrnosSeen.note(errorCode, operation)
     val errorMessage = strerror(errorCode)?.toKString() ?: "Unknown error"
     val message = "$operation failed: $errorMessage (errno=$errorCode)"
     val established = endsAnEstablishedLink(context, operation)
@@ -241,8 +242,9 @@ private fun mapPlainErrno(
             connectFailure(context, {
                 context.unmapped(code, detail)
             }) { TransportException(TransportFailure.Connect.HostUnreachable(it, detail)) }
-        // L11, L12 (timeout.c:78,272,337,341, io_uring.c:2044-2049, net.c:427-428,793-794 @ v6.18): ETIME comes only from io_uring timeout ops and EAGAIN is
-        // retried by io_uring itself on the flags the repo passes, so on a recv or send neither can be the kernel's answer: a call the library made wrongly.
+        // L11, L12 (timeout.c:78,272,337,341, io_uring.c:2044-2049, net.c:427-428,793-794 @ v6.18): ETIME comes only from io_uring timeout ops, so on
+        // a recv or send it is a call the library made wrongly. EAGAIN does come from a send or a recv, and never reaches this table there: it is
+        // StreamAnswer.Again. The row stays for a caller that asks the table itself.
         // At a connect (L13, net.c:1797-1803) no path was found for EAGAIN, so it stays raw.
         ETIME, EAGAIN, EWOULDBLOCK ->
             TransportException(

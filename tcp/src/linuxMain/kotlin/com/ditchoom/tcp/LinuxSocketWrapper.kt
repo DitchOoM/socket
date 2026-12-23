@@ -18,7 +18,6 @@ import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
-import com.ditchoom.io.loop.uring.RingCompletion
 import com.ditchoom.io.loop.uring.expiryAfter
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recv
 import com.ditchoom.outcome.Outcome
@@ -151,19 +150,12 @@ open class LinuxSocketWrapper(
                     readWithIoUring(fd, address.toCPointer<ByteVar>()!!, bufferSize, deadline, buffer)
                 }
 
-            return when {
-                bytesRead > 0 -> {
-                    readSizing.observe(bytesRead)
-                    buffer.position(bytesRead)
-                    buffer.resetForRead()
-                    buffer
-                }
-                // The peer's end ends reads only: this side may still write, until it closes.
-                bytesRead == 0 -> throw streamEnd.read(fd)
-                else -> {
-                    handleReadError(-bytesRead)
-                }
-            }
+            // The peer's end ends reads only: this side may still write, until it closes.
+            if (bytesRead == 0) throw streamEnd.read(fd)
+            readSizing.observe(bytesRead)
+            buffer.position(bytesRead)
+            buffer.resetForRead()
+            return buffer
         } catch (e: Throwable) {
             // However the read ends without bytes for the caller: cancelled, the peer's end (0 bytes), an error or a deadline. Safe to
             // free: submitAndWait ensures the kernel is done with the buffer. Unless the recv completed with bytes anyway: those are
@@ -185,7 +177,11 @@ open class LinuxSocketWrapper(
     ): Int {
         if (fairness.yieldDue()) yield()
         val now = recvNow(fd, ptr, size)
-        if (now != NOTHING_BUFFERED) return now
+        if (now >= 0) return now
+        when (val answer = StreamAnswer.of(-now)) {
+            is StreamAnswer.Ended -> endedBy(answer)
+            is StreamAnswer.Again -> Unit
+        }
         fairness.waited()
         return waitForRecv(fd, ptr, size, timeout, buffer)
     }
@@ -196,29 +192,33 @@ open class LinuxSocketWrapper(
         size: Int,
         timeout: Duration,
         buffer: PlatformBuffer,
-    ): Int =
-        when (
-            val completion =
-                descriptor.submit(
-                    fd,
-                    SocketDescriptor.Lane.Read,
-                    expiryAfter(timeout, config.clocks.marks),
-                    abandoned = { received -> if (received > 0) salvage.hold(buffer, received) },
-                    // The ring's thread has the bytes: a receive parked for a small whole frame has it decoded here, before it is resumed.
-                    onCompleted = { received -> chunks.arrivedIn(buffer, received) },
-                ) { sqe, open ->
-                    io_uring_prep_recv(sqe, open, ptr, size.convert(), 0)
-                }
+    ): Int {
+        val until = expiryAfter(timeout, config.clocks.marks)
+        return descriptor.receiveAgain(
+            fd,
+            until,
+            // Our deadline, not the kernel's ETIMEDOUT (TCP giving up on the peer, which is an errno): the read's own timeout leaf.
+            expired = { throw TransportException(TransportFailure.Timeout.Read(timeout, LocalStall.Unsupported)) },
+            ended = ::endedBy,
         ) {
-            is RingCompletion.Kernel -> completion.result
-            // Our deadline, not the kernel's ETIMEDOUT: the read's own timeout leaf.
-            RingCompletion.DeadlineExpired -> throw TransportException(TransportFailure.Timeout.Read(timeout, LocalStall.Unsupported))
+            descriptor.submit(
+                fd,
+                SocketDescriptor.Lane.Read,
+                until,
+                abandoned = { received -> if (received > 0) salvage.hold(buffer, received) },
+                // The ring's thread has the bytes: a receive parked for a small whole frame has it decoded here, before it is resumed.
+                onCompleted = { received -> chunks.arrivedIn(buffer, received) },
+            ) { sqe, open ->
+                io_uring_prep_recv(sqe, open, ptr, size.convert(), 0)
+            }
         }
+    }
 
-    private fun handleReadError(errorCode: Int): Nothing {
-        val ex = mapErrnoToException(errorCode, "recv")
-        if ((ex is TransportException && ex.failure is TransportFailure.Closed)) closeInternal()
-        throw ex
+    /** The receive ended the reads: throws what [answer] means. */
+    private fun endedBy(answer: StreamAnswer.Ended): Nothing {
+        val failure = receiveFailure(answer)
+        if (failure.failure is TransportFailure.Closed) closeInternal()
+        throw failure
     }
 
     override suspend fun writeAvailable(

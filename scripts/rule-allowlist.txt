@@ -660,7 +660,7 @@ tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxCancelledReadKeepsBytesTests.kt|R
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxCancelledWriteTests.kt|RT|3|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxCloseCancelTests.kt|RT|3|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxCloseDuringConnectTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
-tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxDirectTcpTests.kt|RT|12|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxDirectTcpTests.kt|RT|13|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxExceptionSubtypeTests.kt|RT|4|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxHandshakeStallTests.kt|RT|4|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxIpLiteralNameTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
@@ -671,6 +671,7 @@ tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxTlsOpenAlertTests.kt|RT|2|real in
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxServerTlsTests.kt|RT|10|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxTlsChainRejectionTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxTlsDuplexTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxWriteToAHalfClosedPeerTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxTlsPeerResetTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxTlsReconnectTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxTlsTests.kt|RT|1|burn-down: convert to virtual time, platform-only test with a wait; time not measured
@@ -1031,6 +1032,7 @@ quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/core/udp/Socket
 sans-io/src/linuxMain/kotlin/com/ditchoom/sansio/SystemEntropy.linux.kt|Z:inherited-descriptor|2|opens /dev/urandom with O_CLOEXEC, the only source of the library entropy
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxTcpConnection.kt|Z:inherited-descriptor|2|the client socket, made with SOCK_CLOEXEC; LinuxDescriptorsStayHereTests lists every descriptor
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxTcpListener.kt|Z:inherited-descriptor|3|the listener socket and the accepted sockets, made with SOCK_CLOEXEC; LinuxDescriptorsStayHereTests lists every descriptor
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/SendRoom.kt|Z:inherited-descriptor|2|the epoll descriptor of a write that waits for room, made with EPOLL_CLOEXEC and closed when the wait ends
 tcp/src/nativeInterop/cinterop/NWHelpers.def|Z:inherited-descriptor|1|Darwin has no flag on socket(2): the helper puts the descriptor under FD_CLOEXEC before it returns
 udp-natives/src/qnet/qnet.c|Z:inherited-descriptor|1|the datagram socket of the helper, put under FD_CLOEXEC at once (Darwin has no socket flag; SOCK_CLOEXEC where the type names it)
 udp-natives/src/qnet/qnet_poll.c|Z:inherited-descriptor|3|the poller descriptors: EPOLL_CLOEXEC and EFD_CLOEXEC on Linux; a kqueue is put under FD_CLOEXEC at once on Darwin
