@@ -52,7 +52,7 @@ class AppleFailedAfterAnswersTests {
             val conn =
                 nw_helper_create_tcp_connection(
                     host = "127.0.0.1",
-                    port = listener.port().toUShort(),
+                    port = listener.port().number.toUShort(),
                     server_name = "127.0.0.1",
                     security = ConnectionSecurityPlain,
                     anchor_certificates = null,
