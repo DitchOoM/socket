@@ -193,5 +193,12 @@ probe alien "cpu=95 free=0 ci=1 need=40 laneA=free laneB=free"
 with_hosts alien :tcp:jvmTest
 check "a free lane of alien is taken whatever the rest of that machine does" "$([ $rc -eq 0 ] && chose alien-B && echo 0 || echo 1)"
 
+# gate-snapshot.sh asks for this beside a Mac gate.
+probe alien "cpu=5 free=0 laneA=busy laneB=free"
+with_hosts alien compileKotlinLinuxX64 compileTestKotlinLinuxX64
+check "the Linux compile of all modules may go to alien" "$([ $rc -eq 0 ] && chose alien-B && echo 0 || echo 1)"
+with_hosts alien compileKotlinLinuxX64 :tcp:macosArm64Test
+check "with a Mac task beside it it may not" "$([ $rc -ne 0 ] && echo 0 || echo 1)"
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

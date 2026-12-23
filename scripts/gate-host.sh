@@ -23,7 +23,7 @@
 # What cannot run where:
 #   * only Linux-safe JVM tasks (jvm*Test and the allocation/timing/measure JVM tasks) may go to alien; every other
 #     task (Apple, Android, JS, Kotlin/Native, ktlint, ABI, anything not named here) needs a Mac;
-#   * linuxX64/linuxArm64 test, compile and link tasks run ONLY on alien (they cannot run on a Mac);
+#   * linuxX64/linuxArm64 test tasks run ONLY on alien (they cannot run on a Mac); their compile and link tasks run anywhere;
 #   * Docker, the harness, h2spec and interop (fixed ports) run only on alien lane A;
 #   * Lincheck runs on this Mac only;
 #   * allocation, timing, measure and soak tasks run only where CPU use is under GATE_BUSY_LIMIT (70) percent.
@@ -59,19 +59,18 @@ harness_re='[Hh]arness|[Dd]ocker|h2spec|[Ii]nterop'
 # Only the tasks that RUN Linux native tests need Linux; a Mac cross-compiles and links linuxX64/linuxArm64 (compileKotlinLinuxX64, link*).
 linux_native_re='^linux(X64|Arm64)[A-Za-z0-9]*(Tests?|TestBinaries)$'
 linux_neutral_re='^(compile|link)[A-Za-z]*Linux(X64|Arm64)$'
-all_linux=1 lincheck=0 harness=0 timing=0 linux_native=0 any_mac=0 linux_names="" mac_names="" neutral_names=""
+all_linux=1 lincheck=0 harness=0 timing=0 linux_native=0 any_mac=0 linux_names="" mac_names=""
 for t in "${tasks[@]}"; do
   name="${t##*:}"
   if [[ "$name" =~ $linux_native_re ]]; then linux_native=1; linux_names="$linux_names $t"
-  elif [[ "$name" =~ $linux_neutral_re ]]; then neutral_names="$neutral_names $t"
+  elif [[ "$name" =~ $linux_neutral_re ]]; then :
   elif [[ "$name" =~ $linux_ok ]]; then :
   else all_linux=0; any_mac=1; mac_names="$mac_names $t"; fi
   [[ "$name" =~ [Ll]incheck ]] && lincheck=1
   [[ "$name" =~ $harness_re ]] && harness=1
   [[ "$name" =~ Allocation|timingSensitive|[Mm]easure|[Ss]oak|retainedMemory ]] && timing=1
 done
-# A Linux compile or link rides with whatever else is there: with Linux native tests it goes to alien, alone or with Mac tasks to a Mac.
-if [ "$linux_native" -eq 0 ] && [ -n "$neutral_names" ]; then all_linux=0; any_mac=1; mac_names="$mac_names$neutral_names"; fi
+# A Linux compile or link rides with whatever else is there: with Mac tasks it goes to a Mac, otherwise to any machine.
 [ "$linux_native" -eq 1 ] && [ "$any_mac" -eq 1 ] && die "split the list: [${linux_names# }] run Linux native tests, only on alien; [${mac_names# }] need a Mac"
 [ "$linux_native" -eq 1 ] && [ "$lincheck" -eq 1 ] && die "Linux native tasks run only on alien and Lincheck only on this Mac: split them"
 [ "$harness" -eq 1 ] && [ "$lincheck" -eq 1 ] && die "tasks need alien lane A (harness) and this Mac (Lincheck) at once: split them"
