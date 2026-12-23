@@ -187,7 +187,7 @@ internal class RequestsInFlight {
     }
 
     /** Cuts every request still in flight with [code], as a block's end cuts what it left open, and frees their slots. */
-    suspend fun cutAll(
+    fun cutAll(
         code: Long,
         why: ResetWhy,
     ) {
@@ -198,10 +198,7 @@ internal class RequestsInFlight {
         } finally {
             unlock()
         }
-        for (stream in open) {
-            stream.resetQuietly(code, why)
-            stream.leaveFlight()
-        }
+        for (stream in open) stream.endRequest(code, why)
     }
 
     private fun grow() {

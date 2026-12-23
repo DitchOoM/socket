@@ -2,6 +2,7 @@
     com.ditchoom.io.InternalIoApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.transport.InternalSocketApi::class,
+    com.ditchoom.sansio.InternalSansIoApi::class,
 )
 
 package com.ditchoom.http.client
@@ -17,8 +18,11 @@ import com.ditchoom.http.h1.H1Reuse
 import com.ditchoom.http.h1.Http1
 import com.ditchoom.http.h1.Http1Session
 import com.ditchoom.http.tell
+import com.ditchoom.io.Begins
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.within
+import com.ditchoom.io.Droppable
+import com.ditchoom.io.HoldsNothing
+import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -35,7 +39,6 @@ import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.after
 import com.ditchoom.transport.InternalSocketApi
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicInt
@@ -46,6 +49,7 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.resume
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** The pump of a connection not dialled yet: already over. */
 private val NoPump: Job = Job().also { it.complete() }
@@ -112,7 +116,7 @@ internal class Conn(
     settings: HttpSettings,
     memory: BufferFactory,
     replaying: Replaying,
-    /** When it was dialled, on the transport's clock. */
+    /** When it was dialled, on the client's [AgeClock], as [idleSince] and [retireAt]. */
     val born: Long,
     /** Whether it tells facts ([Http1]), and as which link. */
     val watch: HttpWatch = HttpWatch.Off,
@@ -124,7 +128,7 @@ internal class Conn(
     /** Made with its recorder, when it has one, so a call made before the link is up is kept too. */
     val session: Session = Session(protocol, replaying)
     val lease = AtomicLong(FIRST_LEASE)
-    val line = Line(this, pool)
+    val line = Line(this, pool).also { session.watchMoves(it) }
 
     /** When it last went idle, and when it must be retired if still idle: written before the lease is given back. */
     var idleSince = 0L
@@ -239,6 +243,7 @@ internal class Pool(
     internal val state = makings.state
     private val limits = settings.pool
     val clock: Clock = transport.clock
+    private val ages = makings.ages
 
     private fun retired(
         conn: Conn,
@@ -285,25 +290,25 @@ internal class Pool(
 
     /**
      * Takes a connection that is already up on [link], whose first run is on it, as the pool's: idle, ready to be lent. False when there is
-     * no slot free for it, or the pool closed: the connection is the caller's to close. True: it is this pool's, which closes it with [drop]
-     * when its session ended before a run took the link.
+     * no slot free for it, or the pool closed: the connection is the caller's to close. True: it is this pool's, which drops what it
+     * [holds] when its session ended before a run took the link.
      */
     fun adopt(
         link: Transport,
-        drop: suspend () -> Unit,
+        holds: Droppable,
     ): Boolean {
         if (isClosed) return false
-        val now = clock.now().raw
+        val now = ages.now().raw
         val conn = Conn(this, settings, transport.memory, makings.replaying, now, makings.watchOf("h1"))
         conn.idleSince = now
-        conn.retireAt = Nanos(now).after(idleNanos.nanoseconds).raw
+        conn.retireAt = Nanos(now).after(maxOf(limits.idleFor, FIRST_CALL)).raw
         conn.lease.store(Conn.FIRST_LEASE + 1)
         for (slot in slots) {
             val current = slot.load()
             if (current is Conn && current.lease.load() != Conn.RETIRED) continue
             if (!slot.compareAndSet(current, conn)) continue
             dialled.incrementAndFetch()
-            pumpedAhead(conn, link, drop)
+            pumped(conn, link, holds)
             startReaper()
             if (isClosed) stopLending()
             return true
@@ -311,45 +316,20 @@ internal class Pool(
         return false
     }
 
+    /**
+     * Runs [conn]'s session on [link]. The run always begins, also in a pump cancelled before its first turn: it is what ends the call that
+     * waits on the connection. A link that is up already [holds] the socket, which is closed when no run took it.
+     */
     private fun pumped(
         conn: Conn,
         link: Transport,
+        holds: Droppable = HoldsNothing,
     ) {
         dialling()
         conn.pump =
-            scope.launch(pumpOf(settings.dispatcher)) {
-                try {
-                    conn.session.runOn(link).let { }
-                } finally {
-                    linkEnded(conn)
-                    emptied()
-                }
-            }
-    }
-
-    /**
-     * [pumped] for a [link] that is up already. Its pump always runs, also when it was cancelled before it started, and when it is over
-     * [drop] closes the link if no run took it, for a cancelled pump as well: a connection retired or cut before its session's first run
-     * had no other end.
-     */
-    private fun pumpedAhead(
-        conn: Conn,
-        link: Transport,
-        drop: suspend () -> Unit,
-    ) {
-        dialling()
-        conn.pump =
-            scope.launch(pumpOf(settings.dispatcher), CoroutineStart.ATOMIC) {
-                try {
-                    conn.session.runOn(link).let { }
-                } finally {
-                    try {
-                        drop()
-                    } finally {
-                        linkEnded(conn)
-                        emptied()
-                    }
-                }
+            scope.startOwed(holds, pumpOf(settings.dispatcher), Begins.Always, work = { conn.session.runOn(link).let { } }) {
+                linkEnded(conn)
+                emptied()
             }
     }
 
@@ -386,7 +366,7 @@ internal class Pool(
                 try {
                     when (val w = limits.wait) {
                         Deadline.UntilClosed -> permits.acquire()
-                        is Deadline.Within -> clock.within(w.duration, { return BUSY }) { permits.acquire() }
+                        is Deadline.Within -> if (!permits.acquireWithin(w, clock)) return BUSY
                     }
                     // Woken by a permit: if the pool closed meanwhile this call was never sent, and the report must name it.
                     if (isClosed) {
@@ -426,7 +406,7 @@ internal class Pool(
         // The connection this lend dialled, made once however often it looks again for a slot.
         var dial: Slot = Slot.Vacant
         while (true) {
-            val now = clock.now().raw
+            val now = ages.now().raw
             if (!fresh) {
                 val idle = mostRecentIdle()
                 if (idle is Conn) {
@@ -523,7 +503,7 @@ internal class Pool(
         reusable: Boolean,
         keepAlive: Long,
     ) {
-        val now = clock.now().raw
+        val now = ages.now().raw
         var keepFor = idleNanos
         if (keepAlive != NO_KEEP_ALIVE) keepFor = minOf(keepFor, keepAlive - KEEP_ALIVE_MARGIN)
         if (reusable && !isClosed && keepFor > 0 && now - conn.born < lifetimeNanos) {
@@ -573,7 +553,7 @@ internal class Pool(
     }
 
     /**
-     * Closes idle connections once they reach their retire time, on the transport's clock. It ends when none is idle, so a client with none
+     * Closes idle connections once they reach their retire time, on the client's [AgeClock]. It ends when none is idle, so a client with none
      * keeps no timer; the next connection that is given back starts it again.
      */
     private fun startReaper() {
@@ -581,7 +561,7 @@ internal class Pool(
         scope.launch {
             val floor = maxOf(idleNanos, MIN_REAP_NANOS)
             while (!isClosed) {
-                val now = clock.now().raw
+                val now = ages.now().raw
                 var next = Nanos(now).after(floor.nanoseconds).raw
                 var anyIdle = false
                 for (slot in slots) {
@@ -600,7 +580,7 @@ internal class Pool(
                     }
                 }
                 if (!anyIdle) return@launch rest()
-                clock.sleepUntil(Nanos(next))
+                ages.sleepUntil(Nanos(next))
             }
         }
     }
@@ -672,6 +652,9 @@ internal class Pool(
         return Owing(found, firstEnd)
     }
 
+    /** How many permits no call holds (tests). */
+    fun freePermits(): Int = permits.available()
+
     /** How many connections are idle now (tests). */
     fun idleCount(): Int =
         slots.count {
@@ -695,6 +678,9 @@ internal class Pool(
 
         const val NO_KEEP_ALIVE = -1L
         const val FRESH = -1L
+
+        /** A connection dialled for a call is kept this long for it to come, whatever the idle limit says. */
+        val FIRST_CALL = 1.seconds
 
         /** A connection the server keeps for N seconds is retired this much before. */
         const val KEEP_ALIVE_MARGIN = 1_000_000_000L

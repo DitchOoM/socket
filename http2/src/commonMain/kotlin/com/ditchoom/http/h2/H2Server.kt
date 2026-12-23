@@ -148,7 +148,9 @@ public class H2Server(
     internal var dataSlot: ServerSlot = NoServerSlot
 
     // Streams this side reset or refused, newest last, bounded: a frame in flight on one is ignored, not a connection error (§5.1).
-    internal val weReset = IntArray(WE_RESET)
+    // As many as the table has places: a client has no more streams than that until it reads a reset, so within one round trip none of
+    // them falls out while its last frames are on the way.
+    internal val weReset = IntArray(maxOf(WE_RESET, slots.size))
     internal var weResetAt = 0
 
     // RST_STREAMs owed for streams that never had a slot (refused, malformed), written by the next flush; bounded.
@@ -259,8 +261,8 @@ public class H2Server(
      */
     public fun verdict(link: Failure): Failure = this.link.verdict(link)
 
-    /** Records a PING as owed; [onFlush] sends it, and fails the connection if its ACK takes [H2Settings.pingWait]. */
-    override fun probe(now: Nanos): Unit = link.probe()
+    /** Records a PING as owed; [onFlush] sends it, and fails the connection if its ACK is not there [H2Settings.pingWait] after [now]. */
+    override fun probe(now: Nanos): Unit = link.probe(now)
 
     // The connection takes responses while it can still write them: not once it failed or ended.
     private fun taking(): Boolean =
@@ -351,6 +353,7 @@ public class H2Server(
     }
 
     internal companion object {
+        /** The least [weReset] holds: refused streams never had a place, and a small table refuses more than it has. */
         const val WE_RESET = 32
         const val OWED_RESETS = 32
     }

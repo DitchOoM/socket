@@ -5,11 +5,13 @@ import com.ditchoom.buffer.MalformedTextException
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.Utf8Progress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.validateUtf8
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Huffman
 
@@ -288,48 +290,17 @@ internal class SectionBuilder(
     }
 }
 
-/** The octets at `[from, to)` are well-formed UTF-8 (RFC 3629): no overlong form, no surrogate, nothing past U+10FFFF. */
+/**
+ * The octets at `[from, to)` are well-formed UTF-8 (RFC 3629): no overlong form, no surrogate, nothing past U+10FFFF, and no
+ * sequence cut off at [to]. The buffer's own validator reads a word a turn (and native memory in one pass), where this
+ * file's loop read an octet a turn.
+ */
+@OptIn(com.ditchoom.buffer.InternalBufferApi::class)
 internal fun isWellFormedUtf8(
     octets: ReadBuffer,
     from: Int,
     to: Int,
 ): Boolean {
-    var i = from
-    while (i < to) {
-        val b = octets[i].toInt() and 0xFF
-        val extra: Int
-        val min: Int
-        var code: Int
-        when {
-            b < 0x80 -> {
-                i++
-                continue
-            }
-            b in 0xC2..0xDF -> {
-                extra = 1
-                min = 0x80
-                code = b and 0x1F
-            }
-            b in 0xE0..0xEF -> {
-                extra = 2
-                min = 0x800
-                code = b and 0x0F
-            }
-            b in 0xF0..0xF4 -> {
-                extra = 3
-                min = 0x10000
-                code = b and 0x07
-            }
-            else -> return false
-        }
-        if (i + extra >= to) return false
-        for (k in 1..extra) {
-            val c = octets[i + k].toInt() and 0xFF
-            if (c and 0xC0 != 0x80) return false
-            code = (code shl 6) or (c and 0x3F)
-        }
-        if (code < min || code > 0x10FFFF || code in 0xD800..0xDFFF) return false
-        i += extra + 1
-    }
-    return true
+    val progress = octets.validateUtf8(from, to - from)
+    return progress is Utf8Progress.Valid && progress.isBoundary
 }

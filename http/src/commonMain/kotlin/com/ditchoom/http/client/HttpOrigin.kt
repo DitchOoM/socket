@@ -1,3 +1,4 @@
+@file:MustUseReturnValues
 @file:OptIn(com.ditchoom.transport.InternalSocketApi::class)
 
 package com.ditchoom.http.client
@@ -95,9 +96,42 @@ public class HttpOrigin internal constructor(
     /** This origin with the codec chosen once: a codec's module adds the verbs that need none at the call ([CodecHttpOrigin]). */
     public fun <C : HttpCodec> withCodec(codec: C): CodecHttpOrigin<C> = CodecHttpOrigin(this, codec)
 
-    /** Begins a call of [route]: a pooled exchange the generated method fills, then [Exchange.receive]s. */
+    /**
+     * One call of [route], for a binding: [build] says the request, and one of the answer's functions sends it and reads what comes back
+     * ([BuiltRequest.read] and those beside it). What a generated method does, and what a binding written by hand does:
+     *
+     * ```kotlin
+     * class User(val name: String)
+     *
+     * @OptIn(HttpBindingApi::class, ExperimentalSansIoApi::class)
+     * val userRoute = Route(Method.Get, com.ditchoom.sansio.call.ReplaySafety.Safe)
+     *
+     * @OptIn(HttpBindingApi::class)
+     * suspend fun user(users: HttpOrigin, id: Long, decoder: BodyDecoder<User>): Outcome<User> =
+     *     users
+     *         .call(userRoute) {
+     *             path("/users/")
+     *             segment(id)
+     *         }.read(decoder)
+     * ```
+     *
+     * [build] runs in place, once. However it is left before its end (a field that is refused, an encoder that throws, a cancelled caller, a
+     * `return`), what the call held goes back to the client. The answer is for one read, at once: a request nobody
+     * reads is not sent, and what it holds never goes back to the client.
+     */
     @HttpBindingApi
-    public fun begin(route: Route): Exchange = caller.begin(route, origin)
+    public inline fun call(
+        route: Route,
+        build: RequestBuilding.() -> Unit,
+    ): BuiltRequest {
+        val exchange = begin(route)
+        exchange.building { RequestBuilding(exchange).build() }
+        return BuiltRequest(exchange)
+    }
+
+    /** Begins a call of [route]: a pooled exchange, to be filled in [building] and then read. */
+    @PublishedApi
+    internal fun begin(route: Route): Exchange = caller.begin(route, origin)
 
     override fun toString(): String = "HttpOrigin($origin, ${caller.layers.size} interceptors)"
 }

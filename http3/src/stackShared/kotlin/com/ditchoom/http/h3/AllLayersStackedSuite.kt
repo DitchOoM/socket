@@ -44,6 +44,7 @@ import com.ditchoom.io.datagram.DatagramMachine
 import com.ditchoom.io.datagram.DatagramOutlet
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramWake
+import com.ditchoom.io.datagram.HostOptions
 import com.ditchoom.io.datagram.LinkEnded
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.read
@@ -55,6 +56,7 @@ import com.ditchoom.quic.QuicConnected
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Layer
+import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
@@ -216,9 +218,8 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
                 val http =
                     owner.http(TcpConnection.transport(Dial("127.0.0.1", server.port), config), Origin.Http("127.0.0.1", server.port))
                 try {
-                    val exchange = http.begin(Route(Method.Get, ReplaySafety.Safe))
-                    exchange.path("/")
-                    assertEquals("ok", exchange.read(Bodies.Text).orReturn { fail("no response: $it") })
+                    val answer = http.call(Route(Method.Get, ReplaySafety.Safe)) { path("/") }.read(Bodies.Text)
+                    assertEquals("ok", answer.orReturn { fail("no response: $it") })
                 } finally {
                     owner.shutdown(Shutdown.Immediate)
                 }
@@ -274,8 +275,8 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
         val a = PeerKey.v4(5000, 0x0A000001u)
         val b = PeerKey.v4(3478, 0x0A000009u)
         val net = VirtualDatagramNet(memory, latencyNanos = 0L)
-        val hostA = DatagramHost(OneShot(a, b), memory, watch = config.watch)
-        val hostB = DatagramHost(OneShot(b, a, send = false), memory, watch = config.watch)
+        val hostA = DatagramHost(OneShot(a, b), memory, HostOptions.Default.withWatch(config.watch))
+        val hostB = DatagramHost(OneShot(b, a, send = false), memory, HostOptions.Default.withWatch(config.watch))
         hostA.add(a, net.link(a), Where.Link("udp#stack-a"))
         hostB.add(b, net.link(b), Where.Link("udp#stack-b"))
         hostA.turn(Nanos(0))
@@ -302,6 +303,19 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
             peer: PeerKey,
             on: PeerKey,
             why: DatagramRefusal.PeerRefusal,
+            now: Nanos,
+        ) = Unit
+
+        override fun onReady(
+            peer: PeerKey,
+            on: PeerKey,
+            info: LinkInfo,
+            now: Nanos,
+        ) = Unit
+
+        override fun onCut(
+            from: PeerKey,
+            on: PeerKey,
             now: Nanos,
         ) = Unit
 

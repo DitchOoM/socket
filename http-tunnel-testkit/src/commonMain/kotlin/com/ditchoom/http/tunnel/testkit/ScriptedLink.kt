@@ -11,6 +11,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.ByteLink
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
+import com.ditchoom.io.Portion
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.LossKind
@@ -122,11 +123,11 @@ public class ScriptedLink : ByteLink {
     ) = if (end === End.PeerFinished) to.finished() else to.ended(end)
 
     override suspend fun write(
-        segments: List<ReadBuffer>,
+        portion: Portion,
         to: LinkWrites,
     ) {
         if (writesEnd !== NotEnded) return to.ended(writesEnd)
-        for (segment in segments) {
+        for (segment in portion.segments) {
             val copy = BufferFactory.managed().allocate(segment.remaining().bytes)
             copy.write(segment)
             copy.resetForRead()

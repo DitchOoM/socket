@@ -5,15 +5,16 @@
 package com.ditchoom.http.tunnel
 
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.io.Begins
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.pipe.StreamEnder
 import com.ditchoom.io.pipe.TunnelPipe
+import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -46,18 +47,29 @@ internal open class PipeStream(
     override suspend fun closeWrite(): Outcome<Unit> = pipe.closeWrite()
 
     override suspend fun close() {
-        pipe.closeWrite().fold({ }, { })
+        orAborted { pipe.closeWrite().fold({ }, { }) }
         ender.closed()
         val bound = goodbyeLimit(policy)
-        scope
-            .launch { if (!pipe.awaitReadsOver(bound)) ender.unanswered() }
-            // Whichever way the goodbye ends, and also when its scope was over before it began: the reader is gone, and the memory goes back.
-            .invokeOnCompletion { pipe.leave() }
+        // However the goodbye ends the reader is gone, and the memory goes back.
+        scope.startOwed(begins = Begins.WhileActive, work = { if (!pipe.awaitReadsOver(bound)) ender.unanswered() }) { pipe.leave() }
     }
 
     override fun abort() {
         ender.aborted()
         pipe.leave()
+    }
+}
+
+/**
+ * Runs [goodbye], what a graceful close says and waits for. Left before its end (its caller is cancelled as what was written waits for the
+ * peer), the stream is aborted: no finish may follow messages that did not leave, and nobody else ends a stream its caller closed.
+ */
+internal inline fun TunnelStream.orAborted(goodbye: () -> Unit) {
+    try {
+        goodbye()
+    } catch (left: Throwable) {
+        abort()
+        throw left
     }
 }
 

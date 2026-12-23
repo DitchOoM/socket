@@ -74,17 +74,13 @@ class WebTransportStreamAllocationTest {
             check(send.write(Tick, TickCodec) === WebTransportWrite.Written)
             var sent = 0
             val rounds =
-                (1..WARM_UP + ROUNDS).map {
-                    val before = allocated()
-                    repeat(SENDS) { if (send.trySend(Tick, TickCodec) === WebTransportSend.Queued) sent++ }
-                    val after = allocated()
+                AllocationWindows.phasesOn(Thread.currentThread().id, ROUNDS, 1, warm = WARM_UP) { round ->
+                    round.measure(0) { repeat(SENDS) { if (send.trySend(Tick, TickCodec) === WebTransportSend.Queued) sent++ } }
                     delay(DRAIN)
-                    after - before
                 }
+            println("[webtransport stream try-send allocation] $SENDS per round: ${rounds.all(0).joinToString()} B")
             assertTrue(sent > SENDS, "only $sent values were taken")
-            val smallest = rounds.drop(WARM_UP).min()
-            println("[webtransport stream try-send allocation] $SENDS per round: ${rounds.drop(WARM_UP).joinToString()} B")
-            assertEquals(0L, smallest, "try-send rounds ${rounds.joinToString()} B")
+            assertEquals(0L, rounds.smallest(0), "try-send rounds ${rounds.all(0).joinToString()} B")
         }
 
     @Test
@@ -93,19 +89,15 @@ class WebTransportStreamAllocationTest {
             val send = (core.streams.openUni() as? WebTransportStreamOpen.Opened)?.stream ?: fail("no stream was opened")
             check(send.write(Tick, TickCodec) === WebTransportWrite.Written)
             val raw = quic.openUni().getOrElse { fail("no stream was opened: $it") }
-            val ours = ArrayList<Long>()
-            val cores = ArrayList<Long>()
-            repeat(WARM_UP + ROUNDS) { round ->
-                var before = allocated()
-                repeat(SENDS) { check(raw.seam.writeValue(Tick, TickCodec) === StreamWrite.Written) }
-                if (round >= WARM_UP) cores += allocated() - before
-                delay(DRAIN)
-                before = allocated()
-                repeat(SENDS) { check(send.write(Tick, TickCodec) === WebTransportWrite.Written) }
-                if (round >= WARM_UP) ours += allocated() - before
-                delay(DRAIN)
-            }
-            compare("send", SENDS, ours, cores, SENT_EXTRA_MAX_BYTES)
+            // Phase 0 is ours, 1 the core's, in interleaved rounds.
+            val rounds =
+                AllocationWindows.phasesOn(Thread.currentThread().id, ROUNDS, 2, warm = WARM_UP) { round ->
+                    round.measure(1) { repeat(SENDS) { check(raw.seam.writeValue(Tick, TickCodec) === StreamWrite.Written) } }
+                    delay(DRAIN)
+                    round.measure(0) { repeat(SENDS) { check(send.write(Tick, TickCodec) === WebTransportWrite.Written) } }
+                    delay(DRAIN)
+                }
+            compare("send", SENDS, ArrayList(rounds.all(0)), ArrayList(rounds.all(1)), SENT_EXTRA_MAX_BYTES)
         }
 
     @Test
@@ -117,26 +109,37 @@ class WebTransportStreamAllocationTest {
             val (rawSend, raw) = quic.open().getOrElse { fail("no stream was opened: $it") }
             check(rawSend.seam.writeValue(Tick, TickCodec, SendEnd.Finish) === StreamWrite.Written)
             var got = 0L
-            val ours = ArrayList<Long>()
-            val cores = ArrayList<Long>()
+            // Phase 0 is ours, 1 the core's, in interleaved rounds.
+            lateinit var rounds: AllocationWindows.Phases
             notKept {
-                repeat(WARM_UP + ROUNDS) { round ->
-                    var before = allocated()
-                    repeat(
-                        RECEIVES,
-                    ) { raw.seam.read(TickCodec, TickCodec, MAX_FRAME.bytes) { got += it as Int }.fold({ }, { fail("no frame: $it") }) }
-                    if (round >= WARM_UP) cores += allocated() - before
-                    // One decode of each of ours is held past the 20 us, as a paused thread holds it: it costs the stream nothing.
-                    TickCodec.holdNext.set(true)
-                    before = allocated()
-                    repeat(RECEIVES) {
-                        stream.receive.read(TickCodec, TickCodec, MAX_FRAME.bytes) { got += it as Int }.fold({ }, { fail("no frame: $it") })
+                rounds =
+                    AllocationWindows.phasesOn(Thread.currentThread().id, ROUNDS, 2, warm = WARM_UP) { round ->
+                        round.measure(1) {
+                            repeat(
+                                RECEIVES,
+                            ) {
+                                raw.seam
+                                    .read(
+                                        TickCodec,
+                                        TickCodec,
+                                        MAX_FRAME.bytes,
+                                    ) { got += it as Int }
+                                    .fold({ }, { fail("no frame: $it") })
+                            }
+                        }
+                        // One decode of each of ours is held past the 20 us, as a paused thread holds it: it costs the stream nothing.
+                        TickCodec.holdNext.set(true)
+                        round.measure(0) {
+                            repeat(RECEIVES) {
+                                stream.receive
+                                    .read(TickCodec, TickCodec, MAX_FRAME.bytes) { got += it as Int }
+                                    .fold({ }, { fail("no frame: $it") })
+                            }
+                        }
                     }
-                    if (round >= WARM_UP) ours += allocated() - before
-                }
             }
             assertEquals(2L * (WARM_UP + ROUNDS) * RECEIVES * TickCodec.SIZE, got)
-            compare("receive", RECEIVES, ours, cores, RECEIVED_EXTRA_MAX_BYTES)
+            compare("receive", RECEIVES, ArrayList(rounds.all(0)), ArrayList(rounds.all(1)), RECEIVED_EXTRA_MAX_BYTES)
         }
 
     // A read lends the stream's bytes guarded (the lease is a number, the block's receiver inlined): a read that finds its bytes costs
@@ -165,19 +168,18 @@ class WebTransportStreamAllocationTest {
             // method's names to the thread: 112 B, 120 B, 288 B seen), and one that never settles throws: no round is dropped for its size.
             val rounds =
                 settledRounds(ROUNDS) {
-                    raw.seam.readKeeping(atLeast = held) { }.fold({ }, { fail("no bytes held: $it") })
-                    var before = allocated()
-                    raw.read { skip() }.fold({ }, { fail("no bytes: $it") })
-                    val core = allocated() - before
-                    stream.receive.quic
-                        .readKeeping(atLeast = held) { }
-                        .fold({ }, { fail("no bytes held: $it") })
-                    before = allocated()
-                    stream.receive.read { skip() }.fold({ }, { fail("no bytes: $it") })
-                    allocated() - before to core
+                    AllocationWindows.roundOn(phases = 2) { round ->
+                        raw.seam.readKeeping(atLeast = held) { }.fold({ }, { fail("no bytes held: $it") })
+                        round.measure(1) { raw.read { skip() }.fold({ }, { fail("no bytes: $it") }) }
+                        stream.receive.quic
+                            .readKeeping(atLeast = held) { }
+                            .fold({ }, { fail("no bytes held: $it") })
+                        round.measure(0) { stream.receive.read { skip() }.fold({ }, { fail("no bytes: $it") }) }
+                    }
                 }
-            val ours = rounds.map { it.first }
-            val cores = rounds.map { it.second }
+            // Phase 0 is ours, 1 the core's.
+            val ours = AllocationWindows.all(rounds, 0)
+            val cores = AllocationWindows.all(rounds, 1)
             println(
                 "[webtransport stream read allocation] $ROUNDS reads of held bytes: ours ${ours.joinToString()} B; " +
                     "the core's ${cores.joinToString()} B",
@@ -276,8 +278,6 @@ class WebTransportStreamAllocationTest {
     }
 
     // Of the test's one thread: reading it allocates nothing.
-    private fun allocated(): Long = AllocationWindows.allocatedBytes(Thread.currentThread().id)
-
     private fun tlsConfig(): QuicTlsConfig {
         fun path(name: String) =
             java.io

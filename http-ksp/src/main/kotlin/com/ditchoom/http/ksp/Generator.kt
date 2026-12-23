@@ -240,19 +240,20 @@ internal object Generator {
             }
         }
         f.returns(fn.returnType!!.toTypeName())
-        f.addStatement("val call = http.begin(%N)", routeName)
+        // An inline block: what is thrown while the request is said gives the exchange back.
+        f.addCode("return http.call(%N) {\n⇥", routeName)
         val byHole = m.parameters.filter { it.place == Place.Path || it.place == Place.RawPath }.associateBy { it.name }
         for (part in m.template) {
             when (part) {
-                is TemplatePart.Literal -> f.addStatement("call.path(%S)", part.text)
+                is TemplatePart.Literal -> f.addStatement("path(%S)", part.text)
                 is TemplatePart.Hole -> {
                     val p = byHole.getValue(part.name)
                     val v = p.parameter.name!!.asString()
                     val fnName = if (p.place == Place.RawPath) "rawPath" else "segment"
                     if (p.place == Place.Path && p.scalar == Scalar.Integer) {
-                        f.addStatement("call.segment(%L)", long(v, p))
+                        f.addStatement("segment(%L)", long(v, p))
                     } else {
-                        f.addStatement("call.%L(%L)", fnName, text(v, p))
+                        f.addStatement("%L(%L)", fnName, text(v, p))
                     }
                 }
             }
@@ -264,15 +265,15 @@ internal object Generator {
                 when (p.place) {
                     Place.Query ->
                         if (p.scalar == Scalar.Integer) {
-                            CodeBlock.of("call.query(%S, %L)", p.name, long(value, p))
+                            CodeBlock.of("query(%S, %L)", p.name, long(value, p))
                         } else {
-                            CodeBlock.of("call.query(%S, %L)", p.name, text(value, p))
+                            CodeBlock.of("query(%S, %L)", p.name, text(value, p))
                         }
                     else ->
                         if (p.scalar == Scalar.Integer) {
-                            CodeBlock.of("call.header(%T(%S), %L)", FieldName, p.name.lowercase(), long(value, p))
+                            CodeBlock.of("header(%T(%S), %L)", FieldName, p.name.lowercase(), long(value, p))
                         } else {
-                            CodeBlock.of("call.header(%T(%S), %L)", FieldName, p.name.lowercase(), text(value, p))
+                            CodeBlock.of("header(%T(%S), %L)", FieldName, p.name.lowercase(), text(value, p))
                         }
                 }
             }
@@ -287,21 +288,23 @@ internal object Generator {
                 else -> f.addStatement("%L", write(v))
             }
         }
-        m.body?.let { body -> f.addStatement("call.body(%L, %N)", codec(body.codec, true), body.parameter.name!!.asString()) }
+        m.body?.let { body -> f.addStatement("body(%L, %N)", codec(body.codec, true), body.parameter.name!!.asString()) }
         val stream = m.stream
+        f.addCode("⇤}.")
         if (stream != null) {
             // The block runs inside the inline call, on a 2xx only; however it is left, the connection goes back.
-            f.addStatement("return call.readLent { %N() }", stream.name!!.asString())
+            f.addCode("readLent { %N() }", stream.name!!.asString())
         } else {
             val decoder = codec(m.returns.codec, false)
             val suffix = if (m.returns.withHead) "WithHead" else ""
             when (val shape = m.returns.shape) {
-                ReturnShape.Plain -> f.addStatement("return call.read(%L)", decoder)
-                ReturnShape.Result -> f.addStatement("return call.readResult%L(%L)", suffix, decoder)
+                ReturnShape.Plain -> f.addCode("read(%L)", decoder)
+                ReturnShape.Result -> f.addCode("readResult%L(%L)", suffix, decoder)
                 is ReturnShape.ResultOr ->
-                    f.addStatement("return call.readResultOr%L(%L, %N)", suffix, decoder, declaredMap(shape))
+                    f.addCode("readResultOr%L(%L, %N)", suffix, decoder, declaredMap(shape))
             }
         }
+        f.addCode("\n")
         return f.build()
     }
 

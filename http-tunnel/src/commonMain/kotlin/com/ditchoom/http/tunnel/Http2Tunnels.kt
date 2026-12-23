@@ -23,10 +23,12 @@ import com.ditchoom.http.h2.client.Http2Options
 import com.ditchoom.http.h2.client.Http2Response
 import com.ditchoom.http.h2.client.Http2Tunnel
 import com.ditchoom.http.h2.client.connectHttp2
+import com.ditchoom.io.Begins
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -42,7 +44,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.time.Duration.Companion.seconds
@@ -188,16 +189,18 @@ public class Http2Tunnels private constructor(
                                         return answer.await()
                                     }
                                 }
-                            scope.launch {
-                                try {
-                                    answer.complete(owner.connectHttp2(transport, origin, options))
-                                } catch (e: CancellationException) {
-                                    answer.complete(Outcome.failed(End.WeClosed(EndCode.None)))
-                                    throw e
-                                } catch (t: Throwable) {
-                                    answer.complete(Outcome.failed(End.Threw(t)))
-                                }
-                            }
+                            // The dial is every opener's: one that leaves does not end it, and its scope's end answers them all.
+                            scope.startOwed(begins = Begins.WhileActive, work = {
+                                answer.complete(
+                                    try {
+                                        owner.connectHttp2(transport, origin, options)
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (t: Throwable) {
+                                        Outcome.failed(End.Threw(t))
+                                    },
+                                )
+                            }) { answer.complete(Outcome.failed(End.WeClosed(EndCode.None))) }
                             return answer.await()
                         }
                     }
@@ -249,12 +252,10 @@ public class H2PipeStream internal constructor(
 
     /** Says our finish and returns; the goodbye then runs in the opener's scope, bounded by the write policy and five seconds. */
     override suspend fun close() {
-        tunnel.body.closeWrite().fold({ }, { })
+        orAborted { tunnel.body.closeWrite().fold({ }, { }) }
         val bound = goodbyeLimit(writePolicy)
-        scope
-            .launch { tunnel.goodbye(bound).let { } }
-            // Whichever way the goodbye ends, and also when its scope was over before it began: the tunnel is released, once more does nothing.
-            .invokeOnCompletion { tunnel.close() }
+        // However the goodbye ends the tunnel is released; once more does nothing.
+        scope.startOwed(begins = Begins.WhileActive, work = { tunnel.goodbye(bound).let { } }) { tunnel.close() }
     }
 
     override fun abort() = tunnel.close()

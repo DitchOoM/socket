@@ -177,6 +177,15 @@ internal class QuicLink(
 /** An open on [QuicLink.connection], which has no interceptor around it, was answered by one: it cannot be. */
 internal fun neverIntercepted(): Nothing = throw IllegalStateException("HTTP/3's own stream opens run under no interceptor")
 
+/** Told each time QUIC took what a stream sent. The stream itself tells it, so no sender can forget to. */
+internal fun interface SendsWatch {
+    fun requestMoved()
+
+    companion object {
+        val None = SendsWatch { }
+    }
+}
+
 /**
  * One QUIC stream as HTTP/3 reads and writes it, either direction of which may be absent. HTTP/3's frame and instruction
  * readers [receiveNext] and [readNextKeeping] the stream's own bytes in place; a [send] encodes its value straight into
@@ -240,8 +249,29 @@ internal class H3Stream private constructor(
         if (slot != NO_FLIGHT) flights?.markSent(slot)
     }
 
-    /** The request ended: its slot is free. Once only. */
-    fun leaveFlight() {
+    /**
+     * The request this side sent on the stream is over, however it ended: a direction that has not ended is ended here, ours by a reset and
+     * the server's by a stop, each with [errorCode] because of [why], and the slot is free. The one way a client's request leaves flight.
+     * Never suspends; once only.
+     */
+    fun endRequest(
+        errorCode: Long,
+        why: ResetWhy,
+    ) {
+        try {
+            resetSending(errorCode, why)
+            stopReading(errorCode, why)
+        } catch (_: Exception) {
+            // The connection is gone, and the stream with it.
+        } finally {
+            freeSlot()
+        }
+    }
+
+    /** The server no longer counts the request, and its stream goes on: QUIC ends what is left of it when its handler returns. */
+    fun leaveFlightToHandler() = freeSlot()
+
+    private fun freeSlot() {
         val slot = flightSlot.exchange(NO_FLIGHT)
         if (slot != NO_FLIGHT) flights?.leave(slot)
     }
@@ -395,7 +425,14 @@ internal class H3Stream private constructor(
             SendEnd.More -> written(send.seam.writeValue(value, encoder, end, writePolicy))
             SendEnd.Finish -> {
                 sendSide.store(LEFT)
-                val outcome = send.seam.writeValue(value, encoder, end, writePolicy)
+                val outcome =
+                    try {
+                        send.seam.writeValue(value, encoder, end, writePolicy)
+                    } catch (t: Throwable) {
+                        // Cancelled as it waited: whether a FIN will leave is not known, so whoever gives the stream up resets it.
+                        sendSide.compareAndSet(LEFT, OPEN)
+                        throw t
+                    }
                 when (outcome) {
                     // Neither ends the direction: no FIN left, so it stays open, as a refused finish leaves it.
                     is NotNow, is NeverThis -> sendSide.store(OPEN)
@@ -492,9 +529,16 @@ internal class H3Stream private constructor(
             Sending.Absent -> throw UnsupportedOperationException("stream ${streamId.id} has no sending direction")
         }
 
+    private var sends: SendsWatch = SendsWatch.None
+
+    /** [watch] hears of every send of this stream from now on. Its one sender's, before it sends. */
+    fun watchSends(watch: SendsWatch) {
+        sends = watch
+    }
+
     private fun written(outcome: StreamWrite) {
         when (outcome) {
-            StreamWrite.Written -> Unit
+            StreamWrite.Written -> sends.requestMoved()
             // The seam's contract throws for a send after this side ended the direction, as the 4.x seam did.
             Gone.Finished -> throw QuicStreamClosedException(streamId.id, QuicStreamSide.Write)
             // Two writes at once on one stream are this module's own bug: thrown as the read side's ReadRefused is.

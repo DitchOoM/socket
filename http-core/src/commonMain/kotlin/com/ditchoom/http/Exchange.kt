@@ -77,6 +77,13 @@ public fun interface MessageContent {
     public fun writeTo(out: ContentOutlet)
 
     /**
+     * The connection wrote [bytes] more of what it took of this content into its output: a piece it holds back for a window is not written
+     * yet. Told on the machine's lane inside its `onFlush`. Written is not gone: what the link took is the link's to say.
+     */
+    @InternalHttpApi
+    public fun wrote(bytes: Int) {}
+
+    /**
      * The stream this content was written to left the connection before [writeTo] finished it: the peer reset it after answering whole,
      * the connection ended, this side reset it, or a piece passed the declared length. Told on the machine's lane, at most once, and
      * never after the content's own `finish` was taken. Everything the content lent to the connection and the connection did not take is

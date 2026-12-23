@@ -17,25 +17,21 @@ class Shop(
     private val post = Route(Method.Post, ReplaySafety.Unsafe)
 
     /** `GET /orders?page=N`. */
-    suspend fun orders(page: Int): Outcome<String> {
-        val ex = http.begin(get)
-        ex.path("/orders")
-        ex.query("page", page.toLong())
-        return ex.read(Bodies.Text)
-    }
+    suspend fun orders(page: Int): Outcome<String> =
+        http
+            .call(get) {
+                path("/orders")
+                query("page", page.toLong())
+            }.read(Bodies.Text)
 
     /** `GET [path]` as written. */
-    suspend fun get(path: String): Outcome<String> {
-        val ex = http.begin(get)
-        ex.path(path)
-        return ex.read(Bodies.Text)
-    }
+    suspend fun get(path: String): Outcome<String> = http.call(get) { path(path) }.read(Bodies.Text)
 
     /** `POST /orders` with [json]. */
-    suspend fun place(json: String): Outcome<String> {
-        val ex = http.begin(post)
-        ex.path("/orders")
-        ex.body(Bodies.text("application/json"), json)
-        return ex.read(Bodies.Text)
-    }
+    suspend fun place(json: String): Outcome<String> =
+        http
+            .call(post) {
+                path("/orders")
+                body(Bodies.text("application/json"), json)
+            }.read(Bodies.Text)
 }

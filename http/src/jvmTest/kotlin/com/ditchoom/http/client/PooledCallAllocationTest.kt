@@ -60,7 +60,7 @@ class PooledCallAllocationTest {
         val call: suspend () -> Any? = {
             val ex = http.begin(route)
             ex.path("/a")
-            ex.readLent {
+            BuiltRequest(ex).readLent {
                 body
                     .readEach {
                         sink += remaining
@@ -82,7 +82,11 @@ class PooledCallAllocationTest {
         link.feed(response)
         link.discardOutput()
         repeat(WARM_UP * PER_ROUND) { one() }
-        val rounds = LongArray(ROUNDS) { AllocationWindows.bytesOf { repeat(PER_ROUND) { one() } } / PER_ROUND }
+        val rounds =
+            AllocationWindows
+                .roundsOn(longArrayOf(Thread.currentThread().id), ROUNDS) { repeat(PER_ROUND) { one() } }
+                .all(0)
+                .map { it / PER_ROUND }
         val c1 = "-XX:TieredStopAtLevel=1" in ManagementFactory.getRuntimeMXBean().inputArguments
         val best = rounds.min()
         println(

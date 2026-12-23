@@ -16,6 +16,7 @@ import com.ditchoom.http.h3.FakeDatagrams
 import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.carried
+import com.ditchoom.http.h3.onlyC1
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramHandler
@@ -78,11 +79,7 @@ class WebTransportDatagramAllocationTest {
         val perRound =
             recordedBlocking {
                 (1..WARM_UP).forEach { demux.run() }
-                (1..ROUNDS).map {
-                    val before = AllocationWindows.allocatedBytes(id)
-                    demux.run()
-                    AllocationWindows.allocatedBytes(id) - before
-                }
+                AllocationWindows.roundsOn(longArrayOf(id), ROUNDS) { demux.run() }.all(0)
             }
         val smallest = perRound.min()
         println("[webtransport datagram demux allocation] smallest of $ROUNDS rounds: $smallest bytes for $PER_ROUND datagrams")
@@ -116,12 +113,11 @@ class WebTransportDatagramAllocationTest {
                     demux.run()
                     repeat(PER_ROUND) { assertSame(ReceiveStep.Delivered, queued.receiveStep(handler)) }
                 }
-                (1..ROUNDS).map {
-                    val before = AllocationWindows.allocatedBytes(id)
-                    demux.run()
-                    repeat(PER_ROUND) { queued.receiveStep(handler) }
-                    AllocationWindows.allocatedBytes(id) - before
-                }
+                AllocationWindows
+                    .roundsOn(longArrayOf(id), ROUNDS) {
+                        demux.run()
+                        repeat(PER_ROUND) { queued.receiveStep(handler) }
+                    }.all(0)
             }
         val smallest = perRound.min()
         println("[webtransport queued receive allocation] $PER_ROUND datagrams per round: ${perRound.joinToString()} B")
@@ -148,11 +144,7 @@ class WebTransportDatagramAllocationTest {
         val perRound =
             recordedBlocking {
                 repeat(WARM_UP) { demux.run() }
-                (1..ROUNDS).map {
-                    val before = AllocationWindows.allocatedBytes(id)
-                    demux.run()
-                    AllocationWindows.allocatedBytes(id) - before
-                }
+                AllocationWindows.roundsOn(longArrayOf(id), ROUNDS) { demux.run() }.all(0)
             }
         val smallest = perRound.min()
         println("[webtransport full ring allocation] $PER_ROUND datagrams per round: ${perRound.joinToString()} B")
@@ -196,17 +188,17 @@ class WebTransportDatagramAllocationTest {
                                 val id = Thread.currentThread().id
                                 var sent = 0
                                 val rounds =
-                                    (1..WARM_UP + SEND_ROUNDS).map {
-                                        val before = AllocationWindows.allocatedBytes(id)
-                                        repeat(SENDS) {
-                                            if (session.send(payload) === DatagramSend.Sent) sent++
+                                    AllocationWindows.phasesOn(id, SEND_ROUNDS, 1, warm = WARM_UP) { round ->
+                                        round.measure(0) {
+                                            repeat(SENDS) {
+                                                if (session.send(payload) === DatagramSend.Sent) sent++
+                                            }
                                         }
-                                        val after = AllocationWindows.allocatedBytes(id)
                                         delay(20.milliseconds)
-                                        after - before
                                     }
+                                println("[webtransport datagram send allocation] rounds ${rounds.all(0)}")
                                 assertTrue(sent > 0, "nothing was sent")
-                                rounds.drop(WARM_UP)
+                                rounds.all(0)
                             }.getOrElse { fail("not connected: $it") }
                         val smallest = perRound.min()
                         println("[webtransport datagram send allocation] $SENDS sends per round: ${perRound.joinToString()} B")
@@ -256,7 +248,7 @@ class WebTransportDatagramAllocationTest {
         const val PER_ROUND = 20_000
 
         /** What one `demux.run()` itself allocates, whatever it carries: its receive loop. Over it, a datagram would be costing. */
-        const val RUN_BYTES = 512L
+        val RUN_BYTES = if (Runtime.version().feature() == 17 || onlyC1) 368L else 312L
         const val ROUNDS = 8
         const val WARM_UP = 3
         const val QUEUED_PAYLOAD = 31

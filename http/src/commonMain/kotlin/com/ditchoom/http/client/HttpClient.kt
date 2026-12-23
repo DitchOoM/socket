@@ -290,14 +290,16 @@ private fun Caller.exchangeOf(
     track: CallProgress,
 ): Exchange {
     val exchange = begin(Routes.of(method), to)
-    exchange.path(target.text)
-    exchange.asks(
-        asked.versions.or(core.settings.versions),
-        asked.redirects.or(core.settings.redirects),
-        track,
-        asked.silence.or(core.settings.silence),
-    )
-    for (i in asked.names.indices) exchange.header(asked.names[i], asked.values[i])
+    exchange.building {
+        exchange.path(target.text)
+        exchange.asks(
+            asked.versions.or(core.settings.versions),
+            asked.redirects.or(core.settings.redirects),
+            track,
+            asked.silence.or(core.settings.silence),
+        )
+        for (i in asked.names.indices) exchange.header(asked.names[i], asked.values[i])
+    }
     return exchange
 }
 
@@ -310,12 +312,12 @@ private suspend fun Caller.filled(
     when (content) {
         HttpContent.None -> Writing.Not
         is HttpContent.Whole -> {
-            content.fill(exchange)
+            exchange.building { content.fill(exchange) }
             Writing.Not
         }
         is HttpContent.Streamed -> {
             val flow = Outflow(core.pipes.factory, core.dials.clock, track, content.total)
-            exchange.streams(flow, content.contentType)
+            exchange.building { exchange.streams(flow, content.contentType) }
             Writing.By(Writer(flow, currentCoroutineContext(), content.write))
         }
     }
@@ -334,11 +336,11 @@ internal suspend fun <T : Any> Caller.whole(
     val progress = if (content is HttpContent.Streamed) track.counted() else track.follow()
     val exchange = exchangeOf(method, to, target, asked, progress)
     // The common call has nothing beside it: one frame, one wait.
-    if (content === HttpContent.None) return exchange.readResult(decoder)
+    if (content === HttpContent.None) return BuiltRequest(exchange).readResult(decoder)
     val writing = filled(exchange, content, progress)
     val result =
         try {
-            exchange.readResult(decoder)
+            BuiltRequest(exchange).readResult(decoder)
         } catch (e: Throwable) {
             writing.end()
             throw e

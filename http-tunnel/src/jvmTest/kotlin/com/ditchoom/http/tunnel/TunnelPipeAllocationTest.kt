@@ -75,17 +75,15 @@ class TunnelPipeAllocationTest {
                 pipe.deliver(byteSegmentsOfRun(received, untouched))
                 link.read(atLeast = 1) { skip() }.fold({ }, { error("no bytes: $it") })
             }
-            var best = Long.MAX_VALUE
-            repeat(AllocationWindows.WINDOWS) {
-                val before = AllocationWindows.allocatedBytes()
-                repeat(PIECES) {
-                    received.position(0)
-                    received.setLimit(PIECE_BYTES)
-                    pipe.deliver(byteSegmentsOfRun(received, untouched))
-                    link.read(atLeast = 1) { skip() }.fold({ }, { error("no bytes: $it") })
+            val best =
+                AllocationWindows.smallestOf {
+                    repeat(PIECES) {
+                        received.position(0)
+                        received.setLimit(PIECE_BYTES)
+                        pipe.deliver(byteSegmentsOfRun(received, untouched))
+                        link.read(atLeast = 1) { skip() }.fold({ }, { error("no bytes: $it") })
+                    }
                 }
-                best = minOf(best, AllocationWindows.allocatedBytes() - before)
-            }
             // The copy check, outside the measured windows: the block is lent the very buffer the connection received.
             repeat(PIECES) {
                 received.position(0)
@@ -116,21 +114,21 @@ class TunnelPipeAllocationTest {
             for (i in 0 until PIECE_BYTES) payload.writeByte(i.toByte())
             var sameMemory = 0
             var taken = 0
-            var laneBytes = Long.MAX_VALUE
+            val laneWindows = AllocationWindows.Tally()
             val lane =
                 CoroutineScope(Dispatchers.Default).launch {
                     while (true) {
                         wake.receive()
                         // A burst of lane steps, measured on the lane's thread: take what the writer lent, let go of it.
-                        val before = AllocationWindows.allocatedBytes()
-                        while (true) {
-                            val handle = pipe.takeOutbound()
-                            if (handle == TunnelPipe.NONE) break
-                            if (segmentsRunWindow(handle, 0, 0) === payload) sameMemory++
-                            byteSegmentsOf(handle).close()
-                            taken++
+                        laneWindows.window {
+                            while (true) {
+                                val handle = pipe.takeOutbound()
+                                if (handle == TunnelPipe.NONE) break
+                                if (segmentsRunWindow(handle, 0, 0) === payload) sameMemory++
+                                byteSegmentsOf(handle).close()
+                                taken++
+                            }
                         }
-                        laneBytes = minOf(laneBytes, AllocationWindows.allocatedBytes() - before)
                     }
                 }
             repeat(WARM_UP) {
@@ -138,22 +136,20 @@ class TunnelPipeAllocationTest {
                 payload.setLimit(PIECE_BYTES)
                 stream.write(payload).fold({ }, { error("write failed: $it") })
             }
-            var best = Long.MAX_VALUE
-            repeat(AllocationWindows.WINDOWS) {
-                val before = AllocationWindows.allocatedBytes()
-                repeat(PIECES) {
-                    payload.position(0)
-                    payload.setLimit(PIECE_BYTES)
-                    stream.write(payload).fold({ }, { error("write failed: $it") })
+            val best =
+                AllocationWindows.smallestOf {
+                    repeat(PIECES) {
+                        payload.position(0)
+                        payload.setLimit(PIECE_BYTES)
+                        stream.write(payload).fold({ }, { error("write failed: $it") })
+                    }
                 }
-                best = minOf(best, AllocationWindows.allocatedBytes() - before)
-            }
             assertEquals(PIECE_BYTES, payload.position(), "the write left the caller's position short of what it sent")
             lane.cancel()
             println(
                 "[tunnel pipe write] ${best.toDouble() / PIECES} B a write on the writer's thread (a call that suspends); " +
                     "the lane's step " +
-                    "(take, let go) allocates $laneBytes B at best; $taken pieces taken",
+                    "(take, let go) allocates ${laneWindows.smallest} B at best; $taken pieces taken",
             )
             assertEquals(taken, sameMemory, "a piece the lane took was not the caller's own buffer: the write copied")
             assertTrue(
@@ -182,16 +178,14 @@ class TunnelPipeAllocationTest {
                 payload.setLimit(PIECE_BYTES)
                 stream.write(payload).fold({ }, { error("write failed: $it") })
             }
-            var best = Long.MAX_VALUE
-            repeat(AllocationWindows.WINDOWS) {
-                val before = AllocationWindows.allocatedBytes()
-                repeat(PIECES) {
-                    payload.position(0)
-                    payload.setLimit(PIECE_BYTES)
-                    stream.write(payload).fold({ }, { error("write failed: $it") })
+            val best =
+                AllocationWindows.smallestOf {
+                    repeat(PIECES) {
+                        payload.position(0)
+                        payload.setLimit(PIECE_BYTES)
+                        stream.write(payload).fold({ }, { error("write failed: $it") })
+                    }
                 }
-                best = minOf(best, AllocationWindows.allocatedBytes() - before)
-            }
             println("[tunnel pipe write at once] $best B over $PIECES writes the lane took at once")
             assertEquals(0L, best, "a write the lane let go of at once allocates: a continuation, a waiter or a wrapper")
         }

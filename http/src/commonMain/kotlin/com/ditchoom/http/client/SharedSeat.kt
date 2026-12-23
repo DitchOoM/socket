@@ -1,17 +1,18 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class, InternalHttpApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, ExperimentalSansIoApi::class, InternalSocketApi::class, InternalHttpApi::class)
 
 package com.ditchoom.http.client
 
+import com.ditchoom.http.ConnectionStanding
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.NotProcessed
+import com.ditchoom.io.Begins
+import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.decrementAndFetch
@@ -61,7 +62,10 @@ internal class SharedSeat(
     private sealed interface Now {
         object Vacant : Now
 
-        class Dialling : Now {
+        class Dialling(
+            /** The connection this dial was begun beside, still waited for: its late sign of life ends the dial. */
+            val beside: Beside,
+        ) : Now {
             val came = CompletableDeferred<Came>()
 
             val job = CompletableDeferred<Job>()
@@ -100,6 +104,14 @@ internal class SharedSeat(
         ) : Now
     }
 
+    private sealed interface Beside {
+        object Nothing : Beside
+
+        class Suspect(
+            val connection: SharedConnection,
+        ) : Beside
+    }
+
     private val now = AtomicReference<Now>(Now.Vacant)
 
     /** Every connection made here and not over yet: the one in the place, and those that left it. */
@@ -109,22 +121,43 @@ internal class SharedSeat(
     fun tryTake(into: Exchange): Boolean {
         val on = now.load()
         if (on !is Now.On) return false
-        if (!on.connection.take()) {
-            now.compareAndSet(on, Now.Vacant).let { }
-            return false
+        when (on.connection.take()) {
+            Taken.Got -> Unit
+            Taken.NotNow, Taken.Passed -> return false
+            Taken.Gone -> {
+                now.compareAndSet(on, Now.Vacant).let { }
+                return false
+            }
         }
         into.lease.given(on.connection, 0, on.connection.idleNanos())
         return true
     }
 
-    /** Waits for the connection: the dial under way, or one begun here; one that was given up is waited out, and dialled again. */
+    /**
+     * Waits for a connection that takes calls: the one there is, once it gave the sign of life it is asked for, the dial under way, or one
+     * begun here; one that was given up is waited out, and dialled again. A suspect connection whose time is up is not given up: a dial is
+     * begun beside it, and whichever is ready first takes the calls (a late sign of life ends the dial).
+     */
     suspend fun dialled(): Came {
         while (true) {
             when (val at = now.load()) {
-                is Now.On -> return Came.Up
+                is Now.On ->
+                    when (at.connection.settled()) {
+                        Taken.Got -> return Came.Up
+                        Taken.Gone -> now.compareAndSet(at, Now.Vacant).let { }
+                        // Not retired: a sign of life that comes before the new connection is up wins.
+                        Taken.Passed -> {
+                            val next = Now.Dialling(Beside.Suspect(at.connection))
+                            if (now.compareAndSet(at, next)) {
+                                begin(next)
+                                if (next.join()) return awaited(next)
+                            }
+                        }
+                        Taken.NotNow -> Unit
+                    }
                 is Now.Dialling -> if (at.join()) return awaited(at) else at.job.await().join()
                 Now.Vacant -> {
-                    val next = Now.Dialling()
+                    val next = Now.Dialling(Beside.Nothing)
                     if (now.compareAndSet(at, next)) {
                         begin(next)
                         if (next.join()) return awaited(next)
@@ -153,19 +186,38 @@ internal class SharedSeat(
 
     private fun begin(dialling: Now.Dialling) {
         site.holdMore()
-        dialling.job.complete(
-            // It always runs, even when it was given up before it began: it is what says that the dial is over.
-            makings.scope.launch(start = CoroutineStart.ATOMIC) {
-                var seated: Seated = Seated.Failed(NotProcessed(EndCode.None))
-                try {
-                    seated = dial()
-                } finally {
-                    took(dialling, seated)
-                }
-            },
-        )
+        var seated: Seated = Seated.Failed(NotProcessed(EndCode.None))
+        dialling.job.complete(makings.scope.startOwed(begins = Begins.WhileActive, work = { seated = dial() }) { took(dialling, seated) })
         // The client closed between its caller's check and here: it may not have seen this dial.
         if (makings.state.isClosed) close(dialling)
+        when (val beside = dialling.beside) {
+            Beside.Nothing -> Unit
+            is Beside.Suspect ->
+                makings.scope.startOwed(
+                    begins = Begins.WhileActive,
+                    work = { beside.connection.connection.awaitSign() },
+                ) { answered(dialling, beside.connection) }
+        }
+    }
+
+    /**
+     * The connection a dial was begun beside gave its sign of life, or ended: when the dial is still the place's and the connection is
+     * well, it takes the place back, the dial is given up and the callers that waited for the dial go on it. Otherwise it is not the
+     * place's (the dial won, or the place is another's): it takes no new call, says its goodbye when the last it carries ends, and
+     * so is never a live connection that nobody can use or end. The connection the place was given back to stays.
+     */
+    private fun answered(
+        dialling: Now.Dialling,
+        suspect: SharedConnection,
+    ) {
+        val at = now.load()
+        if (at is Now.On && at.connection === suspect) return
+        if (suspect.connection.standing === ConnectionStanding.Open && now.compareAndSet(dialling, Now.On(suspect))) {
+            dialling.came.complete(Came.Up)
+            if (dialling.job.isCompleted) dialling.job.getCompleted().cancel()
+        } else {
+            suspect.retire()
+        }
     }
 
     private fun took(
@@ -176,11 +228,12 @@ internal class SharedSeat(
             is Seated.On -> {
                 val connection = seated.connection
                 add(connection)
-                makings.scope.launch {
-                    connection.connection.awaitEnd().let { }
-                    over(connection)
-                }
-                now.compareAndSet(dialling, Now.On(connection)).let { }
+                makings.scope.startOwed(
+                    begins = Begins.WhileActive,
+                    work = { connection.connection.awaitEnd().let { } },
+                ) { over(connection) }
+                // The place is not this dial's any more (the connection it was begun beside answered): nothing was ever asked of this one.
+                if (!now.compareAndSet(dialling, Now.On(connection))) connection.retireUnused()
                 connection.startReaper()
                 if (makings.state.isClosed) connection.retire()
                 dialling.came.complete(if (makings.state.isClosed) Came.Closed else Came.Up)
@@ -191,12 +244,19 @@ internal class SharedSeat(
                 site.release()
             }
             is Seated.Failed -> {
-                now.compareAndSet(dialling, Now.Vacant).let { }
+                // A dial beside a suspect connection that found no network leaves the place to it: it may answer a moment later.
+                now.compareAndSet(dialling, placeAfterAFailedDial(dialling.beside)).let { }
                 dialling.came.complete(if (makings.state.isClosed) Came.Closed else Came.Failed(seated.why))
                 site.release()
             }
         }
     }
+
+    private fun placeAfterAFailedDial(beside: Beside): Now =
+        when (beside) {
+            Beside.Nothing -> Now.Vacant
+            is Beside.Suspect -> Now.On(beside.connection)
+        }
 
     private fun add(connection: SharedConnection) {
         while (true) {

@@ -23,7 +23,7 @@ class Http1ResultHeadTest {
             async {
                 val ex = o.http.begin(Origin.GET)
                 ex.path("/x")
-                if (withHead) ex.readResultWithHead(Bodies.Text) else ex.readResult(Bodies.Text)
+                if (withHead) BuiltRequest(ex).readResultWithHead(Bodies.Text) else BuiltRequest(ex).readResult(Bodies.Text)
             }
         runCurrent()
         o.open().feed(response)

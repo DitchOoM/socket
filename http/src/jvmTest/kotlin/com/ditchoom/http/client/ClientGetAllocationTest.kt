@@ -50,7 +50,7 @@ class ClientGetAllocationTest {
             answer()
         }
         repeat(WARM_UP * PER_ROUND) { one() }
-        return (0 until ROUNDS).minOf { AllocationWindows.bytesOf { repeat(PER_ROUND) { one() } } / PER_ROUND }
+        return AllocationWindows.smallestOf(ROUNDS) { repeat(PER_ROUND) { one() } } / PER_ROUND
     }
 
     private fun bare(): Long {

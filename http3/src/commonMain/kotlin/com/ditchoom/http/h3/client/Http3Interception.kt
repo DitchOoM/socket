@@ -20,6 +20,7 @@ import com.ditchoom.sansio.call.Repeat
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OpenAttempt
+import com.ditchoom.transport.Releases
 
 /**
  * An interceptor of the connection's config ([com.ditchoom.transport.TransportConfig.withInterceptor]) answered a request with
@@ -41,20 +42,22 @@ internal sealed interface RequestAnswer {
 }
 
 /**
- * One request as the config's interceptors wrap it: [send] is the request itself, once. The exceptions a failed request throws
+ * One request as the config's interceptors wrap it: `send` is the request itself, once. The exceptions a failed request throws
  * ([Http3TransportException], [Http3StreamException]) are an [End.Threw] to an interceptor and come back as the very
  * exception when no interceptor answered otherwise; a failure an interceptor answered of its own is thrown as
  * [Http3RequestIntercepted]. A body that is a buffer is read from where it started on each attempt.
  */
-internal class RequestOpen(
+internal abstract class RequestOpen(
+    closing: Releases,
     private val body: RequestBody,
-    private val send: suspend () -> Http3Response,
-) : OpenAttempt<RequestAnswer, Http3Response>() {
+) : OpenAttempt<RequestAnswer, Http3Response>(closing) {
     private val bodyStart =
         when (body) {
             RequestBody.None -> 0
             is RequestBody.Bytes -> body.content.position()
         }
+
+    protected abstract suspend fun send(): Http3Response
 
     override suspend fun open(): RequestAnswer {
         if (body is RequestBody.Bytes) body.content.position(bodyStart)
@@ -74,6 +77,9 @@ internal class RequestOpen(
         }
 
     override fun join(value: Http3Response): RequestAnswer = RequestAnswer.Sent(value)
+
+    /** The rest of the response is not wanted: the server is told to stop sending it. */
+    override suspend fun release(value: Http3Response) = value.cancel()
 
     override fun foreign(failure: Failure): RequestAnswer = RequestAnswer.Threw(Http3RequestIntercepted(failure))
 
@@ -123,10 +129,15 @@ internal class NoSessionMade(
     override fun toString(): String = "Failure/Unavailable/WebTransport/NotEstablished($answer)"
 }
 
-/** One session open as the config's interceptors wrap it: a CONNECT that made no session is repeated when nothing it said rules that out. */
+/**
+ * One session open as the config's interceptors wrap it: a CONNECT that made no session is repeated when nothing it said rules that out.
+ * [close] ends a session they do not answer, and is nothing for a block's value, whose session has ended.
+ */
 internal class SessionOpen<R>(
+    closing: Releases,
+    private val close: suspend (R) -> Unit,
     private val connect: suspend () -> WebTransportConnect<R>,
-) : OpenAttempt<WebTransportConnect<R>, WebTransportConnect.Established<R>>() {
+) : OpenAttempt<WebTransportConnect<R>, WebTransportConnect.Established<R>>(closing) {
     override suspend fun open(): WebTransportConnect<R> = connect()
 
     override fun split(answer: WebTransportConnect<R>): CallResult<WebTransportConnect.Established<R>> =
@@ -136,6 +147,8 @@ internal class SessionOpen<R>(
         }
 
     override fun join(value: WebTransportConnect.Established<R>): WebTransportConnect<R> = value
+
+    override suspend fun release(value: WebTransportConnect.Established<R>) = close(value.value)
 
     override fun foreign(failure: Failure): WebTransportConnect<R> = WebTransportConnect.Intercepted(failure)
 

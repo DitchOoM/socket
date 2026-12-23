@@ -1,5 +1,10 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.http.client
 
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.within
+import com.ditchoom.sansio.Clock
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.atomics.AtomicReference
@@ -45,6 +50,27 @@ internal class Permits(
     suspend fun acquire() {
         if (tryAcquire()) return
         suspendCancellableCoroutine(::enqueue)
+    }
+
+    /**
+     * As [acquire], for at most [wait] on [clock]: whether a permit is the caller's. The wait runs in a coroutine of its own, whose permit
+     * may come as the time is up, which is a permit all the same, or as the caller is cancelled, who never hears of it: it goes back then.
+     */
+    suspend fun acquireWithin(
+        wait: Deadline.Within,
+        clock: Clock,
+    ): Boolean {
+        var held = false
+        try {
+            clock.within(wait, { }) {
+                acquire()
+                held = true
+            }
+        } catch (e: Throwable) {
+            if (held) release()
+            throw e
+        }
+        return held
     }
 
     /** Gives a permit back: to the oldest waiter, else to the free count. */

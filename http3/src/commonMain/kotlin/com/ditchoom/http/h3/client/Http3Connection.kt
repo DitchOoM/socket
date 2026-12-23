@@ -102,7 +102,9 @@ import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.http.h3.wireType
 import com.ditchoom.http.stopsRequestContent
 import com.ditchoom.http.tell
+import com.ditchoom.io.Begins
 import com.ditchoom.io.IoDsl
+import com.ditchoom.io.startOwed
 import com.ditchoom.io.within
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
@@ -339,7 +341,10 @@ class Http3Connection private constructor(
         val chain = config.interceptorChain
         // No interceptor: the request itself, with no wrapper and no extra suspension.
         if (chain === Interceptors.None) return send(request)
-        val open = RequestOpen(request.body) { send(request) }
+        val open =
+            object : RequestOpen(config.releases, request.body) {
+                override suspend fun send() = send(request)
+            }
         val call =
             OpenCall(
                 OpenKind.Request,
@@ -371,13 +376,7 @@ class Http3Connection private constructor(
                     Upload.Library { Http3StreamWriter.writeBody(stream, body.content, Http3DataPiece(), SendEnd.Finish) },
                 )
             } else {
-                try {
-                    readResponse(stream, request.method.token)
-                } catch (cancelled: CancellationException) {
-                    // A caller that gives up (withTimeout, a cancelled job) ends its own request, by name: the server stops sending a response nobody reads.
-                    cutQuietly(stream, Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
-                    throw cancelled
-                }
+                readResponse(stream, request.method.token)
             }
         }
     }
@@ -445,7 +444,10 @@ class Http3Connection private constructor(
     ): Http3Response {
         val chain = config.interceptorChain
         if (chain === Interceptors.None) return send(method, authority, path, scheme, headers, body)
-        val open = RequestOpen(RequestBody.None) { send(method, authority, path, scheme, headers, body) }
+        val open =
+            object : RequestOpen(config.releases, RequestBody.None) {
+                override suspend fun send() = send(method, authority, path, scheme, headers, body)
+            }
         // A body written in pieces by a function cannot be known to be written twice: only a request that never left is sent again.
         return open.unwrap(
             open.through(chain, OpenCall(OpenKind.Request, OpenTarget.Named("$method $authority$path"), ReplaySafety.Unsafe)),
@@ -475,8 +477,8 @@ class Http3Connection private constructor(
     }
 
     /**
-     * Runs [exchange], a request on [stream]; the request stays in flight until its response is closed, and leaves flight when
-     * [exchange] ends without one.
+     * Runs [exchange], a request on [stream]; the request stays in flight until its response is closed, and is ended here when
+     * [exchange] ends without one: a caller that gives up (`withTimeout`, a cancelled job) as an answer that did not come.
      */
     private suspend inline fun inFlight(
         stream: H3Stream,
@@ -485,7 +487,7 @@ class Http3Connection private constructor(
         try {
             exchange()
         } catch (t: Throwable) {
-            stream.leaveFlight()
+            stream.endRequest(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
             throw t
         }
 
@@ -621,7 +623,7 @@ class Http3Connection private constructor(
         contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
         val chain = config.interceptorChain
         if (chain === Interceptors.None) return webTransportClient().connect(request, block)
-        return SessionOpen { webTransportClient().connect(request, block) }.through(chain, sessionCall(request))
+        return SessionOpen<R>(config.releases, { }) { webTransportClient().connect(request, block) }.through(chain, sessionCall(request))
     }
 
     /**
@@ -632,7 +634,9 @@ class Http3Connection private constructor(
     suspend fun connectWebTransport(request: WebTransportRequest): WebTransportConnect<WebTransportSession> {
         val chain = config.interceptorChain
         if (chain === Interceptors.None) return webTransportClient().connect(request, scope)
-        return SessionOpen { webTransportClient().connect(request, scope) }.through(chain, sessionCall(request))
+        return SessionOpen<WebTransportSession>(config.releases, {
+            it.close().let { }
+        }) { webTransportClient().connect(request, scope) }.through(chain, sessionCall(request))
     }
 
     /** A CONNECT that made no session changed nothing at the server, so it is safe to send again. */
@@ -858,7 +862,7 @@ class Http3Connection private constructor(
             stream.flightSent()
             link.watch.requestStarted(H3Role.Client, stream, head, headers)
         } catch (t: Throwable) {
-            stream.leaveFlight()
+            stream.endRequest(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
             throw t
         }
         return stream
@@ -876,7 +880,7 @@ class Http3Connection private constructor(
     }
 
     /** A block over this connection ended: the requests still in flight are cut, as QUIC cuts the streams a block left open. */
-    internal suspend fun cutRequestsInFlight() = flights.cutAll(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
+    internal fun cutRequestsInFlight() = flights.cutAll(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
 
     /** What a request answers when this connection is closing: the connection's end, by this side, with no error. */
     private fun closing() =
@@ -1169,18 +1173,13 @@ class Http3Connection private constructor(
     ) = Http3StreamWriter.writeStreamType(stream, type)
 
     /**
-     * Handles every stream the peer opens with [route] until the connection ends; a [peerSettings] still waiting learns the connection closed first.
+     * Handles every stream the peer opens with [route] until the connection ends; a [peerSettings] still waiting learns the connection closed first,
+     * also when the connection's scope was over before the router began.
      */
     private fun startRouter() {
-        scope.launch {
-            try {
-                link.handleStreams { stream -> route(stream) }
-            } finally {
-                if (!peerSettingsDeferred.isCompleted) {
-                    peerSettingsDeferred.completeExceptionally(
-                        Http3StreamException(Http3Violation.ConnectionClosedBeforeSettings),
-                    )
-                }
+        scope.startOwed(begins = Begins.Always, work = { link.handleStreams { stream -> route(stream) } }) {
+            if (!peerSettingsDeferred.isCompleted) {
+                peerSettingsDeferred.completeExceptionally(Http3StreamException(Http3Violation.ConnectionClosedBeforeSettings))
             }
         }
     }

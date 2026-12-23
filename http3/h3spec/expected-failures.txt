@@ -1,7 +1,7 @@
 # The h3spec cases our server is KNOWN to fail, one per line: <h3spec description> TAB <why>. run-h3spec.sh holds the
 # run to exactly this list: a case missing from it that fails, and a case on it that passes, both fail the lane.
 # The list is empty: the 14 QUIC transport cases (RFC 9000, owned by quiche) the lane once listed pass since quiche is
-# patched in quic-quiche/build.gradle.kts (patchQuicheMalformedTransportParamIsInvalid, patchQuicheTransportParamErrorIsClosed,
-# patchQuicheFirstCloseIsInitial, patchQuicheTruncatedFrameIsFrameEncodingError, patchQuicheReservedBitsMustBeZero, patchQuicheAckBeforeAnySendIsAnError). The
+# patched in quic-quiche/patches/ (0072-malformed-transport-param-is-invalid.patch, 0073-transport-param-error-is-closed.patch,
+# 0074-first-close-is-initial.patch, 0075-truncated-frame-is-frame-encoding-error.patch, 0076-reserved-bits-must-be-zero.patch, 0077-ack-before-any-send-is-an-error.patch). The
 # in-process rows (H3SpecTransportRows, quic-quiche coreTest) hold each one to the RFC's code; a case that deviates again
 # goes back on this list with the Deviation the ledger names.

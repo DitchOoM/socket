@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalCoroutinesApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, ExperimentalCoroutinesApi::class)
 
 package com.ditchoom.http.client
 
@@ -20,6 +20,7 @@ import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.ClientRig.Companion.A
 import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.pipebuf.CountedMemory
+import com.ditchoom.io.HoldsNothing
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Unavailable
@@ -79,14 +80,22 @@ class Http3FirstTest {
                     throw e
                 }
             answer.fold({}, { return Outcome.failed(it) })
-            val made = Http2Shared(rig().net(QUIC), H2Settings.Default, Scheme.Https, Replaying.Off, HttpWatch.Off, FieldHiding.Off)
-            made.open(scope, Dispatchers.Unconfined) {}.let { }
-            return Outcome.ok(made)
+            val made =
+                Http2Shared(rig().net(QUIC), H2Settings.Default, Scheme.Https, Replaying.Off, HttpWatch.Off, FieldHiding.Off, 10.seconds) {}
+            made.open(scope, Dispatchers.Unconfined, HoldsNothing).let { }
+            return Outcome.ok(OfHttp3(made))
         }
 
         fun up() = dials.last().complete(Outcome.Ok).let { }
 
         fun fails(why: Failure) = dials.last().complete(Outcome.failed(why)).let { }
+    }
+
+    /** An HTTP/2 machine under the name of HTTP/3. */
+    private class OfHttp3(
+        made: ClientConnection,
+    ) : ClientConnection by made {
+        override val version: HttpVersion get() = HttpVersion.Http3
     }
 
     private class Rig(
@@ -253,6 +262,49 @@ class Http3FirstTest {
             r.rig.cut()
         }
 
+    /** RFC 9114 section 8.1: "the requested operation cannot be served over HTTP/3. The peer should retry over HTTP/1.1." */
+    @Test
+    fun aServerThatWantsHttp11SaidOverHttp3IsAskedOverHttp11FromThenOn() =
+        runTest {
+            val r = Rig()
+            val call = async { r.rig.http.get(url, Bodies.Discard) }
+            runCurrent()
+            r.quic.up()
+            runCurrent()
+            peer(r.rig, QUIC).rst(1, VERSION_FALLBACK)
+            runCurrent()
+            val link = r.rig.link(A)
+            runCurrent()
+            link.flush()
+            assertTrue(link.written().startsWith("GET /x HTTP/1.1\r\n"), "the request is said again, in HTTP/1.1")
+            link.feed("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+            runCurrent()
+            assertEquals(200, call.await().status())
+            val next = async { r.rig.http.get(url, Bodies.Discard) }
+            runCurrent()
+            link.feed("HTTP/1.1 201 Created\r\nContent-Length: 0\r\n\r\n")
+            runCurrent()
+            assertEquals(201, next.await().status())
+            assertEquals(1, r.quic.dials.size, "QUIC is not dialled again to hear the same")
+            r.rig.cut()
+        }
+
+    @Test
+    fun aCallThatMayUseOnlyHttp3IsNotSentOverHttp11() =
+        runTest {
+            val r = Rig()
+            val only = HttpRequest.of(com.ditchoom.http.Method.Get, url).withVersions(Versions.Only(HttpVersion.Http3))
+            val call = async { r.rig.http.send(only, Bodies.Discard) }
+            runCurrent()
+            r.quic.up()
+            runCurrent()
+            peer(r.rig, QUIC).rst(1, VERSION_FALLBACK)
+            runCurrent()
+            assertIs<HttpResult.NoResponse>(call.await())
+            assertEquals(0, r.rig.offers.size)
+            r.rig.cut()
+        }
+
     @Test
     fun aCallThatWaitsForTheSameTcpDialKeepsItWhenQuicWins() =
         runTest {
@@ -373,6 +425,8 @@ class Http3FirstTest {
         }
 
     private companion object {
+        const val VERSION_FALLBACK = 0x0110
+
         /** Where the scripted HTTP/3 connections are played. */
         val QUIC = Origin.Https("quic.test")
     }

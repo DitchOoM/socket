@@ -177,9 +177,6 @@ internal fun H2Client.find(id: Int): Slot {
     return NoSlot
 }
 
-// A stream this side has not opened: an id at or above the next one (server-opened ids are even: never valid).
-internal fun H2Client.isIdle(stream: Int): Boolean = stream >= nextId || stream and 1 == 0
-
 // §5.1, closed: a live stream whose response ended is closed to the peer's frames; one with no state is asked of the link's ring.
 internal fun H2Client.closedKind(
     stream: Int,

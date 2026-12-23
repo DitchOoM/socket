@@ -357,7 +357,10 @@ public class HttpSettings private constructor(
     /** These settings saying [userAgent] in each request that has no `User-Agent` of its own. */
     public fun withUserAgent(userAgent: UserAgent): HttpSettings = with(userAgent = userAgent)
 
-    /** These settings pumping connections on [dispatcher], whatever transport the client runs on. */
+    /**
+     * These settings pumping connections on [dispatcher], whatever transport the client runs on. A thread of your own is closed after the
+     * client: what waits on a closed one may never go on, and neither does who waits for it.
+     */
     public fun withDispatcher(dispatcher: CoroutineDispatcher): HttpSettings =
         with(dispatcher = dispatcher, choices = choices.with(pump = PumpChoice.Chosen))
 

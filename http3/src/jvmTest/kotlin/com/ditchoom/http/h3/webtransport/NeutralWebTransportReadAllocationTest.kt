@@ -103,20 +103,28 @@ class NeutralWebTransportReadAllocationTest {
             val neutral = neutralOver(stream.receive)
             delay(DRAIN * 25)
             var sink = 0L
-            val ours = ArrayList<Long>()
-            val cores = ArrayList<Long>()
-            repeat(WARM_UP + ROUNDS) { round ->
-                var before = allocated()
-                repeat(
-                    READS,
-                ) { raw.ioRead(atLeast = TickCodec.SIZE) { sink += readLong() + readLong() }.fold({ }, { fail("no bytes: $it") }) }
-                if (round >= WARM_UP) cores += allocated() - before
-                before = allocated()
-                repeat(
-                    READS,
-                ) { neutral.ioRead(atLeast = TickCodec.SIZE) { sink += readLong() + readLong() }.fold({ }, { fail("no bytes: $it") }) }
-                if (round >= WARM_UP) ours += allocated() - before
-            }
+            // Phase 0 is ours, 1 the core's, in interleaved rounds.
+            val rounds =
+                AllocationWindows.phasesOn(Thread.currentThread().id, ROUNDS, 2, warm = WARM_UP) { round ->
+                    round.measure(1) {
+                        repeat(
+                            READS,
+                        ) { raw.ioRead(atLeast = TickCodec.SIZE) { sink += readLong() + readLong() }.fold({ }, { fail("no bytes: $it") }) }
+                    }
+                    round.measure(0) {
+                        repeat(
+                            READS,
+                        ) {
+                            neutral
+                                .ioRead(
+                                    atLeast = TickCodec.SIZE,
+                                ) { sink += readLong() + readLong() }
+                                .fold({ }, { fail("no bytes: $it") })
+                        }
+                    }
+                }
+            val ours = rounds.all(0)
+            val cores = rounds.all(1)
             val extra = ours.sorted()[ours.size / 2] - cores.sorted()[cores.size / 2]
             println(
                 "[neutral webtransport read allocation] $READS reads per round, ours ${ours.joinToString()} B; " +
@@ -213,8 +221,6 @@ class NeutralWebTransportReadAllocationTest {
             }
         }
     }
-
-    private fun allocated(): Long = AllocationWindows.allocatedBytes()
 
     private fun tlsConfig(): QuicTlsConfig {
         fun path(name: String) =

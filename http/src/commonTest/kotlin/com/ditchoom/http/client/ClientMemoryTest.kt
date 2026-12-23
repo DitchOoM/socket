@@ -10,6 +10,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
@@ -30,14 +31,23 @@ import com.ditchoom.sansio.SentBytes
 import com.ditchoom.sansio.TransferTotal
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.testkit.MachineHarness
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainCoroutineDispatcher
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -114,6 +124,60 @@ class ClientMemoryTest {
                 heldAfter { rig ->
                     val no = "HTTP/1.1 400 Bad Request\r\nx-why: size\r\ncontent-length: 2\r\n\r\nno"
                     answered(rig, no) { post(url, HttpContent.of(Bodies.PlainText, "one"), Bodies.Text) }.let { }
+                }
+            assertEquals(0, held)
+        }
+
+    /** The test's own thread, as a main thread: what a call encodes goes to a worker and comes back. */
+    private class AMainThread(
+        private val on: CoroutineDispatcher,
+    ) : MainCoroutineDispatcher() {
+        override val immediate: MainCoroutineDispatcher get() = this
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) = on.dispatch(context, block)
+    }
+
+    @Test
+    fun aCallFromAMainThreadCancelledAsItsContentWasEncoded() =
+        runTest {
+            val held =
+                heldAfter { rig ->
+                    lateinit var call: Job
+                    val encoder =
+                        object : BodyEncoder<String> by Bodies.PlainText {
+                            override fun encode(
+                                value: String,
+                                buffers: BufferFactory,
+                            ): ReadBuffer = Bodies.PlainText.encode(value, buffers).also { call.cancel() }
+                        }
+                    call =
+                        launch(AMainThread(StandardTestDispatcher(testScheduler)), CoroutineStart.LAZY) {
+                            rig.http.post(url, HttpContent.of(encoder, "one"), Bodies.Text).let { }
+                        }
+                    call.join()
+                }
+            assertEquals(0, held)
+        }
+
+    @Test
+    fun aCallWhoseContentCannotBeEncoded() =
+        runTest {
+            class Unencodable : RuntimeException()
+            val held =
+                heldAfter { rig ->
+                    val encoder =
+                        object : BodyEncoder<String> by Bodies.PlainText {
+                            override fun encode(
+                                value: String,
+                                buffers: BufferFactory,
+                            ): ReadBuffer = throw Unencodable()
+                        }
+                    // The client's memory is used, so that there is something to hold.
+                    answered(rig, small) { get(url, Bodies.Text) }.let { }
+                    assertFailsWith<Unencodable> { rig.http.post(url, HttpContent.of(encoder, "one"), Bodies.Text) }
                 }
             assertEquals(0, held)
         }
@@ -448,7 +512,7 @@ class ClientMemoryTest {
 }
 
 /** Counts the buffers made and not freed. */
-private class CountedMemory(
+internal class CountedMemory(
     private val inner: BufferFactory = BufferFactory.managed(),
 ) : BufferFactory by inner {
     var held = 0

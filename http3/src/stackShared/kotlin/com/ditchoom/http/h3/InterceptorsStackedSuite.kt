@@ -358,9 +358,8 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                                 Origin.Http("127.0.0.1", port),
                             ).intercept(call)
                     try {
-                        val exchange = http.begin(Route(Method.Get, ReplaySafety.Safe))
-                        exchange.path("/")
-                        assertEquals("ok", exchange.read(Bodies.Text).orReturn { fail("no response: $it") })
+                        val answer = http.call(Route(Method.Get, ReplaySafety.Safe)) { path("/") }.read(Bodies.Text)
+                        assertEquals("ok", answer.orReturn { fail("no response: $it") })
                     } finally {
                         owner.shutdown(Shutdown.Immediate)
                     }
@@ -384,9 +383,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                         settings = HttpSettings.Default.withReplay(recorder),
                     )
                 try {
-                    val exchange = http.begin(Route(Method.Get, ReplaySafety.Safe))
-                    exchange.path("/")
-                    val answer = exchange.read(Bodies.Text)
+                    val answer = http.call(Route(Method.Get, ReplaySafety.Safe)) { path("/") }.read(Bodies.Text)
                     assertTrue(answer.fold({ false }, { true }), "the call answered a failure")
                 } finally {
                     owner.shutdown(Shutdown.Immediate)

@@ -43,12 +43,10 @@ private class UserApiImpl(
 
   private val encoder2: BodyEncoder<NewUser> = JsonBody.encoder(json, serializer<NewUser>())
 
-  override suspend fun user(id: Long): Outcome<User> {
-    val call = http.begin(route0_user)
-    call.path("/users/")
-    call.segment(id)
-    return call.read(decoder0)
-  }
+  override suspend fun user(id: Long): Outcome<User> = http.call(route0_user) {
+    path("/users/")
+    segment(id)
+  }.read(decoder0)
 
   override suspend fun search(
     text: String,
@@ -56,46 +54,36 @@ private class UserApiImpl(
     order: Order,
     page: Int?,
     trace: String,
-  ): Outcome<List<User>> {
-    val call = http.begin(route1_search)
-    call.path("/users")
-    call.query("q", text)
-    for (element in tags) call.query("tags", element)
-    call.query("order", order.name)
-    if (page != null) call.query("page", page.toLong())
-    call.header(FieldName("x-trace"), trace)
-    return call.read(decoder1)
-  }
+  ): Outcome<List<User>> = http.call(route1_search) {
+    path("/users")
+    query("q", text)
+    for (element in tags) query("tags", element)
+    query("order", order.name)
+    if (page != null) query("page", page.toLong())
+    header(FieldName("x-trace"), trace)
+  }.read(decoder1)
 
-  override suspend fun create(user: NewUser): Outcome<User> {
-    val call = http.begin(route2_create)
-    call.path("/users")
-    call.body(encoder2, user)
-    return call.read(decoder0)
-  }
+  override suspend fun create(user: NewUser): Outcome<User> = http.call(route2_create) {
+    path("/users")
+    body(encoder2, user)
+  }.read(decoder0)
 
-  override suspend fun upload(path: String, content: ReadBuffer): Outcome<Unit> {
-    val call = http.begin(route3_upload)
-    call.path("/files/")
-    call.rawPath(path)
-    call.body(Bodies.OctetStream, content)
-    return call.read(Bodies.Discard)
-  }
+  override suspend fun upload(path: String, content: ReadBuffer): Outcome<Unit> = http.call(route3_upload) {
+    path("/files/")
+    rawPath(path)
+    body(Bodies.OctetStream, content)
+  }.read(Bodies.Discard)
 
-  override suspend fun props(name: String): Outcome<String> {
-    val call = http.begin(route4_props)
-    call.path("/dav/")
-    call.segment(name)
-    return call.read(Bodies.Text)
-  }
+  override suspend fun props(name: String): Outcome<String> = http.call(route4_props) {
+    path("/dav/")
+    segment(name)
+  }.read(Bodies.Text)
 
-  override suspend fun delete(id: Long, key: String): Outcome<Unit> {
-    val call = http.begin(route5_delete)
-    call.path("/users/")
-    call.segment(id)
-    call.header(FieldName("idempotency-key"), key)
-    return call.read(Bodies.Discard)
-  }
+  override suspend fun delete(id: Long, key: String): Outcome<Unit> = http.call(route5_delete) {
+    path("/users/")
+    segment(id)
+    header(FieldName("idempotency-key"), key)
+  }.read(Bodies.Discard)
 
   private companion object {
     public val route0_user: Route = Route(Method.Get, ReplaySafety.Safe)

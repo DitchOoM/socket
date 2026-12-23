@@ -78,10 +78,11 @@ class MainThreadSafetyTest {
             val callerOn =
                 runBlocking {
                     withContext(Dispatchers.Main) {
-                        val call = http.begin(Route(Method.Post, ReplaySafety.Unsafe))
-                        call.path("/upload")
-                        call.body(encoder, big)
-                        call.read(Bodies.Discard)
+                        http
+                            .call(Route(Method.Post, ReplaySafety.Unsafe)) {
+                                path("/upload")
+                                body(encoder, big)
+                            }.read(Bodies.Discard)
                         Thread.currentThread().name
                     }
                 }

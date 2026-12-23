@@ -31,7 +31,7 @@ import kotlin.time.Duration.Companion.seconds
  * shutdown waits for ever. The lane's own scope is cancelled first in each row.
  */
 class Http3LaneCancelledScopeTest {
-    private suspend fun cancelledThen(end: (Http3Lane) -> Unit) =
+    private suspend fun cancelledThen(end: (lane: Http3Lane, control: PushedStream) -> Unit) =
         coroutineScope {
             val control = PushedStream()
             control.push(listOf(Http3StreamType.CONTROL.toInt()) + H3Wire.frame(Http3Frame.Settings(emptyList())))
@@ -46,7 +46,7 @@ class Http3LaneCancelledScopeTest {
             val lane = Http3Lane(http3, calls, Scheme.Https).watching()
             try {
                 calls.cancel()
-                end(lane)
+                end(lane, control)
                 withContext(Dispatchers.Default) { withTimeout(10.seconds) { lane.awaitEnd() } }
             } finally {
                 control.finish()
@@ -56,13 +56,20 @@ class Http3LaneCancelledScopeTest {
     @Test
     fun anAbortAfterTheScopeWasCancelledStillEndsTheConnection() =
         recordedTest {
-            cancelledThen { it.abort() }
+            cancelledThen { lane, _ -> lane.abort() }
+        }
+
+    /** Nobody closes the lane: its connection ends by itself. */
+    @Test
+    fun aConnectionThatEndsAfterTheScopeWasCancelledIsHeardByWhoWaits() =
+        recordedTest {
+            cancelledThen { _, control -> control.finish() }
         }
 
     @Test
     fun aDrainAfterTheScopeWasCancelledStillEndsTheConnection() =
         recordedTest {
-            cancelledThen { lane ->
+            cancelledThen { lane, _ ->
                 // drain suspends until the end; start it on its own and let the test await the end itself
                 CoroutineScope(Job()).launch { lane.drain() }
             }

@@ -1,9 +1,11 @@
-@file:OptIn(ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.client
 
 import com.ditchoom.http.NeitherConnected
 import com.ditchoom.http.Origin
+import com.ditchoom.io.Begins
+import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -15,7 +17,6 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
@@ -143,16 +144,14 @@ internal class Http3Race(
 
     private fun begin(race: Now.Running) {
         site.holdMore()
-        // It always runs, even when the client is over by now: it is what says that the race is.
-        makings.scope.launch(start = CoroutineStart.ATOMIC) {
-            var end: RaceEnd = RaceEnd.Closed
-            try {
-                end = coroutineScope { decide(async { quic.dialled() }, async(start = CoroutineStart.LAZY) { tcp() }) }
-            } finally {
-                now.compareAndSet(race, Now.None).let { }
-                race.end.complete(end)
-                site.release()
-            }
+        var end: RaceEnd = RaceEnd.Closed
+        makings.scope.startOwed(begins = Begins.WhileActive, work = {
+            end =
+                coroutineScope { decide(async { quic.dialled() }, async(start = CoroutineStart.LAZY) { tcp() }) }
+        }) {
+            now.compareAndSet(race, Now.None).let { }
+            race.end.complete(end)
+            site.release()
         }
         if (makings.state.isClosed) race.end.complete(RaceEnd.Closed).let { }
     }
@@ -212,16 +211,11 @@ internal class Http3Race(
     /** What QUIC came to within its head start; [Came.NotYet] when it is still dialling. */
     private suspend fun soon(http3: Deferred<Came>): Came {
         val over = CompletableDeferred<Came>()
-        // The client's own, not a child of the race: a clock may resume a cancelled sleeper only when its time comes.
-        val sleeper =
-            makings.scope.launch {
-                clock.sleepUntil(clock.now().after(HEAD_START))
-                over.complete(Came.NotYet)
-            }
+        val headStart = clock.wakeAt(clock.now().after(HEAD_START), makings.scope.coroutineContext) { over.complete(Came.NotYet) }
         return select {
             http3.onAwait { it }
             over.onAwait { it }
-        }.also { sleeper.cancel() }
+        }.also { headStart.cancel() }
     }
 
     private fun isUp(came: Came): Boolean = came === Came.Up || came === Came.Http11

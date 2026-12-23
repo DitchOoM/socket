@@ -174,7 +174,7 @@ class StreamTest {
             val again = o.http.begin(Origin.GET)
             assertSame(first, again)
             again.path("/b")
-            val next = async { again.read(Bodies.Text) }
+            val next = async { BuiltRequest(again).read(Bodies.Text) }
             runCurrent()
             assertEquals("GET /b HTTP/1.1", link.requestLine())
             link.feed(Origin.ok("two"))

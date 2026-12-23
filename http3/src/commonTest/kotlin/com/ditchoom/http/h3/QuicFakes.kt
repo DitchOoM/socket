@@ -364,6 +364,9 @@ internal class FakeSend(
     var gateAfterValues: Int = Int.MAX_VALUE
     private var valueWrites = 0
 
+    /** Returns once the peer has room for that many bytes more: how fast an encoded value ([writeValue]) is taken. */
+    var pace: suspend (bytes: Int) -> Unit = {}
+
     /** Completed when a write first waits at [writeGate]: the moment a test may deliver what arrives while it waits. */
     val gateReached = CompletableDeferred<Unit>()
 
@@ -465,6 +468,7 @@ internal class FakeSend(
         encoder.encode(encoded, value, EncodeContext.Empty)
         check(encoded.position() == size.toIntOrThrow()) { "the encoder stated $size bytes and wrote ${encoded.position()}" }
         encoded.resetForRead()
+        pace(encoded.remaining())
         return take(encoded, fin = end == SendEnd.Finish)
     }
 
@@ -696,7 +700,12 @@ internal class FakeQuicConnection(
         return ENDED
     }
 
+    /** How many times [close] was called: a second one is harmless to the connection and shows two owners that each thought it theirs. */
+    var closes = 0
+        private set
+
     override suspend fun close(how: Shutdown): ShutdownReport {
+        closes++
         closeErrorCode.complete(0L)
         // A closed connection is an ended one: whoever waits for its end hears it.
         ended.complete(QuicConnectionEnd.ByASide.ByLocal(QuicError.NoError))

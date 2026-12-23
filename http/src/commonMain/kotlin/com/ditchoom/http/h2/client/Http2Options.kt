@@ -34,6 +34,7 @@ public class Http2Options private constructor(
 
     public fun withReadPolicy(policy: Deadline): Http2Options = Http2Options(settings, slotWait, writePolicy, policy, dispatcher)
 
+    /** These options with [dispatcher]. A thread of your own is closed after every connection on it: what waits on a closed one may never go on. */
     public fun withDispatcher(dispatcher: CoroutineDispatcher): Http2Options =
         Http2Options(settings, slotWait, writePolicy, readPolicy, dispatcher)
 

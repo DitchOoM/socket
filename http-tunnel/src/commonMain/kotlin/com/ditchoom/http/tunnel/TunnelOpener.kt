@@ -96,7 +96,10 @@ public sealed interface TunnelOpen {
 /** Why a tunnel did not open. A sealed set: the caller handles each, and none is a thrown exception. */
 @ExperimentalHttpApi
 public sealed interface TunnelRefusal {
-    /** The server answered the request without switching: its status and fields, as the answer's own head (a 426, a 404, a 403). */
+    /**
+     * The server answered the request without switching: its status and fields, as the answer's own head (a 426, a 404, a 403). The [head]
+     * is a copy and the caller's: its fields are a `FieldList` in the connection's memory, which `release()` gives back.
+     */
     @Value
     public class Declined(
         public val head: ResponseHead,

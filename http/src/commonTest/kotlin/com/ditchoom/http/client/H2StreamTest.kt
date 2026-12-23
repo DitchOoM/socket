@@ -92,7 +92,11 @@ class H2StreamTest {
             feed(frame(SETTINGS, 0, 0) + frame(SETTINGS, ACK, 0))
         }
 
-        fun feed(b: ByteArray) = h.feed(buffer(b))
+        // The server answers what it read: the requests go out first.
+        fun feed(b: ByteArray) {
+            h.flush().let { }
+            h.feed(buffer(b))
+        }
 
         fun open(events: ResponseEvents<ReceivedHead>): H2Stream {
             val f = FieldList(BufferFactory.managed())

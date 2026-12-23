@@ -4,6 +4,7 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.Arrival
+import com.ditchoom.io.Begins
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
@@ -11,6 +12,7 @@ import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.datagram.Datagrams
+import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.DeadlinePassed
@@ -73,13 +75,9 @@ internal class NeutralWebTransportSession(
     private val scope = CoroutineScope(SupervisorJob())
 
     init {
-        scope.launch {
-            try {
-                session.handleStreams { hold(this) }
-            } finally {
-                bidi.close()
-                uni.close()
-            }
+        scope.startOwed(begins = Begins.Always, work = { session.handleStreams { hold(this) }.let { } }) {
+            bidi.close()
+            uni.close()
         }
     }
 

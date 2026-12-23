@@ -579,7 +579,7 @@ public class H1Client(
         var length = -1L
         var chunkedOnly = 0
         var expectContinue = EXPECT_NONE
-        var closes = if (head.version.minor == 0) CLOSE else KEEP
+        var asks = ConnectionAsk.Nothing
         for (i in 0 until fields.size) {
             when {
                 fields.nameIs(i, FieldNames.ContentLength) -> {
@@ -594,7 +594,7 @@ public class H1Client(
                 }
                 fields.nameIs(i, FieldNames.Expect) ->
                     if (fields.valueBytes(i) { b, from, to -> tokenIs(b, from, to, CONTINUE) }) expectContinue = EXPECT_CONTINUE
-                fields.nameIs(i, FieldNames.Connection) -> closes = connectionAsks(fields, i, closes)
+                fields.nameIs(i, FieldNames.Connection) -> asks = asks and connectionAsk(fields, i)
             }
         }
         val framing: Int
@@ -628,7 +628,12 @@ public class H1Client(
         offered = 0
         headOut = false
         chunkEndOwed = 0
-        requestCloses = closes
+        requestCloses =
+            when (asks) {
+                ConnectionAsk.Close -> CLOSE
+                ConnectionAsk.KeepAlive -> KEEP
+                ConnectionAsk.Nothing -> if (head.version.minor == 0) CLOSE else KEEP
+            }
         responseCloses = KEEP
         responseBytes = 0
         heard = NOT_ONE_BYTE
@@ -743,27 +748,38 @@ public class H1Client(
 }
 
 /**
- * RFC 9112 §9.3 for a request this side sends, one Connection line at a time: `close` closes after it, `keep-alive`
- * keeps an HTTP/1.0 one open; a value that is not a list closes.
+ * What the Connection lines of one head ask of its connection (RFC 9112 §9.3), weakest first. Lines are joined by [and], which takes the
+ * stronger: it never forgets a `close`, whatever the order of the lines.
  */
-internal fun connectionAsks(
-    fields: Fields,
-    index: Int,
-    current: Int,
-): Int {
-    var asks = current
-    fields.valueBytes(index) { b, from, to ->
-        val scan =
-            forEachListElement(b, from, to) { start, end ->
-                if (tokenIs(b, start, end, "close")) asks = CLOSE_ASKED
-                if (tokenIs(b, start, end, "keep-alive") && asks != CLOSE_ASKED) asks = 0
-            }
-        if (scan == Scan.Malformed) asks = CLOSE_ASKED
-    }
-    return if (asks == CLOSE_ASKED) 1 else asks
+internal enum class ConnectionAsk {
+    Nothing,
+    KeepAlive,
+    Close,
+    ;
+
+    infix fun and(other: ConnectionAsk): ConnectionAsk = if (other > this) other else this
 }
 
-private const val CLOSE_ASKED = 2
+/** What the Connection line at [index] of [fields] asks; a value that is not a list closes. */
+internal fun connectionAsk(
+    fields: Fields,
+    index: Int,
+): ConnectionAsk = fields.valueBytes(index) { b, from, to -> connectionAsk(b, from, to) }
+
+/** What the Connection value in [b] from [from] to [to] asks; a value that is not a list closes. */
+internal fun connectionAsk(
+    b: ReadBuffer,
+    from: Int,
+    to: Int,
+): ConnectionAsk {
+    var asks = ConnectionAsk.Nothing
+    val scan =
+        forEachListElement(b, from, to) { start, end ->
+            if (tokenIs(b, start, end, "close")) asks = asks and ConnectionAsk.Close
+            if (tokenIs(b, start, end, "keep-alive")) asks = asks and ConnectionAsk.KeepAlive
+        }
+    return if (scan == Scan.Malformed) ConnectionAsk.Close else asks
+}
 
 internal fun tokenIs(
     b: ReadBuffer,

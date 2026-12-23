@@ -45,7 +45,8 @@ class H2EarlyAnswerRig : HttpClientRig {
                 if (script.after == AfterAnswer.StopsReading) frame(RST_STREAM, 0, 1, int32(0)) else ByteArray(0)
 
         if (script.at == AnswerAt.WithTheLastPiece) content.releaseAll()
-        rig.feed(head)
+        // The answer is read in the turn that would write the last piece, before it.
+        rig.h.feed(buffer(head))
         val heardBeforeRoom = events.finalStatus != 0
         // The room opens after the head, unless the server asks for no more content: then only after its whole answer and stop.
         val opens = script.at == AnswerAt.WhileAWriteWaits

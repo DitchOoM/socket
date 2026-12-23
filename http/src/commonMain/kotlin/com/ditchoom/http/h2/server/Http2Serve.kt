@@ -24,8 +24,10 @@ import com.ditchoom.http.server.ServerRequest
 import com.ditchoom.http.server.ServerResponseBody
 import com.ditchoom.http.server.headWithLength
 import com.ditchoom.http.server.noContentFor
+import com.ditchoom.io.Begins
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.IoDsl
+import com.ditchoom.io.startOwed
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
@@ -237,7 +239,8 @@ internal class ServedServer(
     override suspend fun stopAccepting() {
         listener.stopAccepting()
         // The goodbye of every connection is under way, in the background, bounded as a graceful shutdown is.
-        serving.launch { members.shutdown() }
+        // A server that ended meanwhile has said it already.
+        serving.startOwed(begins = Begins.WhileActive, work = { members.shutdown().let { } }) { }
     }
 
     override suspend fun drain(

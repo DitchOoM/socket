@@ -122,6 +122,10 @@ internal class H2Link(
     var headFlags = 0
     var headAt = 0
 
+    // The highest stream with an octet of its HEADERS on the wire. Heads go out in stream order, so to the peer every stream of ours above
+    // it is still idle (§5.1), whether or not it has an id here.
+    var lastBegun = 0
+
     // The smallest DATA frame a server writes while more waits; a client writes any size.
     val minSend = if (role == H2Role.Server) abuse.minDataFrame.toIntClamped() else 1
     val smallMeter = Meter.of(abuse.smallFrames)
@@ -142,6 +146,9 @@ internal class H2Link(
     // The time of the turn being run, on the session's clock: stalls and pings tell how long they lasted from it. Turn code only.
     var nowRaw = 0L
     var pingSentAt = 0L
+
+    // How long the last probe's PING took to be answered, in nanoseconds: zero before any was. Turn code only.
+    var roundTrip = 0L
 
     // The bounds of §10.5, counted on the turn's clock: resets (both ways), empty frames, PRIORITY frames.
     val resetMeter = Meter.of(abuse.resets)
@@ -258,9 +265,14 @@ internal class H2Link(
             else -> link
         }
 
-    /** Records a PING as owed; [onFlush] sends it, and fails the connection if its ACK takes [H2Settings.pingWait]. */
-    fun probe() {
-        if (ping == PingState.None) ping = PingState.Owed
+    /**
+     * Records a PING as owed; [onFlush] sends it, and fails the connection if its ACK is not there [H2Settings.pingWait] after [now]: a
+     * link that takes no octets for that long is as dead as one that answers none.
+     */
+    fun probe(now: Nanos) {
+        if (ping != PingState.None) return
+        ping = PingState.Owed
+        probeAt = now.after(settings.pingWait).raw
     }
 
     // ── inbound ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -377,7 +389,7 @@ internal class H2Link(
         goodbye = Goodbye.Announced
         when (val gap = goodbyeGap) {
             GoodbyeGap.OneRoundTrip -> {
-                probe()
+                probe(now)
                 writeProbe(out, now).discard()
             }
             is GoodbyeGap.Fixed -> goodbyeAt = now.after(gap.wait).raw
@@ -426,7 +438,8 @@ internal class H2Link(
             }
             at = settingsAt
         }
-        if (ping == PingState.Sent) {
+        // A goodbye's PING is no reason to fail: once it is late the last GOAWAY goes out without it.
+        if (ping == PingState.Sent || (ping == PingState.Owed && goodbye != Goodbye.Announced)) {
             if (now.raw >= probeAt) {
                 failBound(End.Lost(LossKind.KeepAliveUnanswered)).discard()
                 return Next.abort(failCode)

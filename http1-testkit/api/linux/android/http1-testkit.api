@@ -48,6 +48,7 @@ public final class com/ditchoom/http/h1/testkit/ScriptedContent : com/ditchoom/h
 	public final fun getFinished ()Z
 	public fun gone (Lcom/ditchoom/outcome/End;)V
 	public fun writeTo (Lcom/ditchoom/http/ContentOutlet;)V
+	public fun wrote (I)V
 }
 
 public abstract class com/ditchoom/http/h1/testkit/contract/Http1KeepAliveContract {

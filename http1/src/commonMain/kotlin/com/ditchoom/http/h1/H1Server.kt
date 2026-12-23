@@ -168,7 +168,7 @@ public class H1Server(
         var length = -1L
         var codings = 0
         var chunkedOnly = 0
-        var closes = 0
+        var asks = ConnectionAsk.Nothing
         var connection = 0
         for (i in 0 until fields.size) {
             when {
@@ -184,7 +184,7 @@ public class H1Server(
                 }
                 fields.nameIs(i, FieldNames.Connection) -> {
                     connection = F_RESP_CONNECTION
-                    closes = connectionAsks(fields, i, closes)
+                    asks = asks and connectionAsk(fields, i)
                 }
             }
         }
@@ -215,13 +215,13 @@ public class H1Server(
         slotContent[slot] = if (framing == OUT_NONE) MessageContent.None else content
         slotFraming[slot] = framing
         slotDeclared[slot] = if (framing == OUT_LENGTH) length else 0
-        slotFlags[slot] = flags or F_ANSWERED or connection or (if (closes == 1) F_RESP_CLOSES else 0)
+        slotFlags[slot] = flags or F_ANSWERED or connection or (if (asks == ConnectionAsk.Close) F_RESP_CLOSES else 0)
         if (flags and (F_EXPECT or F_CONTINUE_SENT or F_REQ_DONE) == F_EXPECT) {
             // Answered before 100 Continue: the client may never send the content, so none of it is read, whenever its
             // bytes came, and the connection closes after the answer (RFC 9110 §10.1.1).
             slotFlags[slot] = slotFlags[slot] or F_DROP_CONTENT
             if (inRequestCall == NO && reading == YES && readSeq == exchange.sequence) dropContent()
-        } else if (closes == 1 || framing == OUT_UNTIL_CLOSE) {
+        } else if (asks == ConnectionAsk.Close || framing == OUT_UNTIL_CLOSE) {
             // The connection ends after this answer: no request after it is read from now on, whenever its bytes came.
             if (reading == YES) {
                 stopAfterContent = YES

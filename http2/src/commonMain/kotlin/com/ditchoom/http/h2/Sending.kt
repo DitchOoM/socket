@@ -61,12 +61,12 @@ internal open class SendSide {
 
     // Where the bytes that go into DATA frames are counted for the app (a call that asked for progress); [TransferMeter.Off] otherwise.
     var upload: com.ditchoom.sansio.TransferMeter = com.ditchoom.sansio.TransferMeter.Off
-}
 
-// [n] content bytes went into the output handed to the link: sent. A piece the windows hold back is still queued.
-internal fun SendSide.wrote(n: Int) {
-    val meter = upload
-    if (meter !== com.ditchoom.sansio.TransferMeter.Off) meter.sent(n.toLong())
+    /** [n] content bytes went into the output handed to the link: sent. A piece the windows hold back is still queued. */
+    open fun wrote(n: Int) {
+        val meter = upload
+        if (meter !== com.ditchoom.sansio.TransferMeter.Off) meter.sent(n.toLong())
+    }
 }
 
 // Tells when [slot] begins to wait for a window to open, and when it may send again: told only for a watched connection.
@@ -330,6 +330,7 @@ internal fun H2Link.continueHead(out: Outlet): Boolean {
         val blocks = encoder.blocks
         if (blocks is BlocksWritten.On) blocks.written(out, headAt, headAt + n, at)
         headAt += n
+        if (headStream > lastBegun) lastBegun = headStream
     }
     headOpen = Owed.No
     headStalled = Owed.No

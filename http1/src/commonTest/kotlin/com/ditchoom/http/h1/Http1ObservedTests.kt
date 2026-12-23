@@ -8,6 +8,8 @@ import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
 import com.ditchoom.http.h1.testkit.requestHead
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.CloseAsker
@@ -171,6 +173,20 @@ class Http1ObservedTests {
         assertEquals(Level.Warning, ended.level, "a cut body looks the same: the fact says so")
         assertEquals(H1Framing.UntilClose, told().one<H1Responded>().framing)
         assertIs<End.PeerFinished>(ends.single())
+    }
+
+    /** Only the server's finish ends a body that runs until the close: any other end of the link is where it was cut. */
+    @Test
+    fun aBodyThatRunsUntilTheServerClosesIsCutByAnyOtherEndOfTheLink() {
+        for (end in listOf(End.PeerReset(EndCode.None), End.Lost(LossKind.PeerUnanswered), End.Lost(LossKind.EndUnconfirmed))) {
+            val (client, h) = rig()
+            client.send(get(), MessageContent.None, events)
+            h.flush()
+            h.feed("HTTP/1.1 200 OK\r\n\r\nabc")
+            h.end(end)
+            assertIs<H1Outcome.Cut>(told().filterIsInstance<H1ExchangeEnded>().last().outcome)
+            assertEquals(end, ends.last())
+        }
     }
 
     @Test

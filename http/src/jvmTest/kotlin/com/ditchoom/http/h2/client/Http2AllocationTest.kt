@@ -28,6 +28,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -98,17 +99,15 @@ class Http2AllocationTest {
                 repeat(CHUNKS) { body.read(atLeast = 1) { skip() }.fold({ chunks++ }, { fail("no bytes: $it") }) }
                 rig.peer.discard()
             }
-            var best = Long.MAX_VALUE
-            repeat(AllocationWindows.WINDOWS) {
-                val before = AllocationWindows.allocatedBytes()
-                repeat(ROUNDS) {
-                    frames.position(0)
-                    rig.peer.feed(frames)
-                    repeat(CHUNKS) { body.read(atLeast = 1) { skip() }.fold({ chunks++ }, { fail("no bytes: $it") }) }
-                    rig.peer.discard()
+            val best =
+                AllocationWindows.smallestOf {
+                    repeat(ROUNDS) {
+                        frames.position(0)
+                        rig.peer.feed(frames)
+                        repeat(CHUNKS) { body.read(atLeast = 1) { skip() }.fold({ chunks++ }, { fail("no bytes: $it") }) }
+                        rig.peer.discard()
+                    }
                 }
-                best = minOf(best, AllocationWindows.allocatedBytes() - before)
-            }
             println("[h2 read] $best B over ${ROUNDS * CHUNKS} DATA chunks fed and read ($chunks read in all)")
             assertTrue(chunks >= (WARM_UP + ROUNDS) * CHUNKS)
             assertEquals(0L, best, "a DATA chunk fed and read allocates: a wrapper, a box or a copy per chunk")
@@ -137,26 +136,25 @@ class Http2AllocationTest {
                 }
                 rig.peer.discard()
             }
-            var best = Long.MAX_VALUE
-            repeat(AllocationWindows.WINDOWS) {
-                val before = AllocationWindows.allocatedBytes()
-                repeat(ROUNDS) {
-                    frames.position(0)
-                    rig.peer.feed(frames)
-                    repeat(CHUNKS) {
-                        body.read(atLeast = 1) { retain() }.fold({
-                            it.close()
-                            kept++
-                        }, { fail("no bytes: $it") })
+            val best =
+                AllocationWindows.smallestOf {
+                    repeat(ROUNDS) {
+                        frames.position(0)
+                        rig.peer.feed(frames)
+                        repeat(CHUNKS) {
+                            body.read(atLeast = 1) { retain() }.fold({
+                                it.close()
+                                kept++
+                            }, { fail("no bytes: $it") })
+                        }
+                        rig.peer.discard()
                     }
-                    rig.peer.discard()
                 }
-                best = minOf(best, AllocationWindows.allocatedBytes() - before)
-            }
             println("[h2 kept] ${best.toDouble() / (ROUNDS * CHUNKS)} B a DATA chunk kept and closed ($kept kept in all)")
+            val pinned = if ("-XX:TieredStopAtLevel=1" in ManagementFactory.getRuntimeMXBean().inputArguments) KEPT_CHUNK_C1 else KEPT_CHUNK
             assertTrue(
-                best <= KEPT_CHUNK_MAX_BYTES * ROUNDS * CHUNKS,
-                "a kept DATA chunk allocates ${best.toDouble() / (ROUNDS * CHUNKS)} B, over the pinned $KEPT_CHUNK_MAX_BYTES B",
+                best <= pinned * ROUNDS * CHUNKS,
+                "a kept DATA chunk allocates ${best.toDouble() / (ROUNDS * CHUNKS)} B, over the pinned $pinned B",
             )
             rig.exchange.reset(
                 com.ditchoom.http.h2
@@ -179,19 +177,17 @@ class Http2AllocationTest {
                 }
                 rig.peer.discard()
             }
-            var best = Long.MAX_VALUE
-            repeat(AllocationWindows.WINDOWS) {
-                val before = AllocationWindows.allocatedBytes()
-                repeat(ROUNDS) {
-                    repeat(CHUNKS) {
-                        payload.position(0)
-                        payload.setLimit(CHUNK_BYTES)
-                        body.write(payload).fold({ }, { fail("write failed: $it") })
+            val best =
+                AllocationWindows.smallestOf {
+                    repeat(ROUNDS) {
+                        repeat(CHUNKS) {
+                            payload.position(0)
+                            payload.setLimit(CHUNK_BYTES)
+                            body.write(payload).fold({ }, { fail("write failed: $it") })
+                        }
+                        rig.peer.discard()
                     }
-                    rig.peer.discard()
                 }
-                best = minOf(best, AllocationWindows.allocatedBytes() - before)
-            }
             println("[h2 write] $best B over ${ROUNDS * CHUNKS} writes the lane took at once")
             assertEquals(0L, best, "a write the lane took at once allocates: a continuation, a waiter or a wrapper")
             rig.exchange.reset(
@@ -212,7 +208,6 @@ class Http2AllocationTest {
             // One write more than the grants let through: the writer is still waiting when the last window ends. Were it to end inside
             // that window, its last write would not wait again and the window would measure one suspension less than the others.
             val total = WARM_UP + AllocationWindows.WINDOWS * ROUNDS + 1
-            var measured = Long.MAX_VALUE
             var writes = 0
             val writer =
                 launch(Dispatchers.Unconfined) {
@@ -228,15 +223,14 @@ class Http2AllocationTest {
                 rig.peer.feed(grants)
                 rig.peer.discard()
             }
-            repeat(AllocationWindows.WINDOWS) {
-                val before = AllocationWindows.allocatedBytes()
-                repeat(ROUNDS) {
-                    grants.position(0)
-                    rig.peer.feed(grants)
-                    rig.peer.discard()
+            val measured =
+                AllocationWindows.smallestOf {
+                    repeat(ROUNDS) {
+                        grants.position(0)
+                        rig.peer.feed(grants)
+                        rig.peer.discard()
+                    }
                 }
-                measured = minOf(measured, AllocationWindows.allocatedBytes() - before)
-            }
             writer.cancelAndJoin()
             println("[h2 write waiting] ${measured.toDouble() / ROUNDS} B a write that waited for the window ($writes writes)")
             assertTrue(
@@ -268,20 +262,18 @@ class Http2AllocationTest {
                 }, { fail("$it") })
                 connection.peer.discard()
             }
-            var best = Long.MAX_VALUE
-            repeat(AllocationWindows.WINDOWS) {
-                val before = AllocationWindows.allocatedBytes()
-                repeat(ROUNDS) {
-                    val call = connection.connection.send(get).fold({ it }, { fail("no stream: $it") })
-                    connection.peer.feed(responses[next++])
-                    call.response().fold({ r ->
-                        r.body.read(atLeast = 1) { skip() }.fold({ seen++ }, { fail("no bytes: $it") })
-                        r.close()
-                    }, { fail("$it") })
-                    connection.peer.discard()
+            val best =
+                AllocationWindows.smallestOf {
+                    repeat(ROUNDS) {
+                        val call = connection.connection.send(get).fold({ it }, { fail("no stream: $it") })
+                        connection.peer.feed(responses[next++])
+                        call.response().fold({ r ->
+                            r.body.read(atLeast = 1) { skip() }.fold({ seen++ }, { fail("no bytes: $it") })
+                            r.close()
+                        }, { fail("$it") })
+                        connection.peer.discard()
+                    }
                 }
-                best = minOf(best, AllocationWindows.allocatedBytes() - before)
-            }
             println("[h2 exchange] ${best.toDouble() / ROUNDS} B an exchange: send, head, one chunk, close ($seen exchanges)")
             assertTrue(
                 best <= EXCHANGE_MAX_BYTES * ROUNDS,
@@ -338,6 +330,9 @@ class Http2AllocationTest {
          * so that a written piece is not reported as failed when a reset arrives before the writer runs again.
          */
         const val EXCHANGE_MAX_BYTES = 3_640L
-        const val KEPT_CHUNK_MAX_BYTES = 288L
+
+        /** The piece a caller keeps and its count; C2 removes 104 B of what C1 allocates. */
+        const val KEPT_CHUNK = 176L
+        const val KEPT_CHUNK_C1 = 280L
     }
 }

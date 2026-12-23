@@ -65,12 +65,10 @@ class RedirectAllocationTest {
         }
 
     private suspend inline fun best(call: suspend () -> Unit): Long {
-        var best = Long.MAX_VALUE
-        repeat(AllocationWindows.WINDOWS) {
-            val before = AllocationWindows.allocatedBytes()
-            repeat(CALLS) { call() }
-            best = minOf(best, AllocationWindows.allocatedBytes() - before)
-        }
+        val best =
+            AllocationWindows.smallestOf {
+                repeat(CALLS) { call() }
+            }
         return best
     }
 

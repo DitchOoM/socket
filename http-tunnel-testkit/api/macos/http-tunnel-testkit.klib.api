@@ -180,7 +180,7 @@ final class com.ditchoom.http.tunnel.testkit/ScriptedLink : com.ditchoom.io/Byte
     final suspend fun close() // com.ditchoom.http.tunnel.testkit/ScriptedLink.close|close(){}[0]
     final suspend fun finish(com.ditchoom.io/LinkWrites) // com.ditchoom.http.tunnel.testkit/ScriptedLink.finish|finish(com.ditchoom.io.LinkWrites){}[0]
     final suspend fun read(com.ditchoom.buffer/WriteBuffer, com.ditchoom.io/LinkReads) // com.ditchoom.http.tunnel.testkit/ScriptedLink.read|read(com.ditchoom.buffer.WriteBuffer;com.ditchoom.io.LinkReads){}[0]
-    final suspend fun write(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, com.ditchoom.io/LinkWrites) // com.ditchoom.http.tunnel.testkit/ScriptedLink.write|write(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>;com.ditchoom.io.LinkWrites){}[0]
+    final suspend fun write(com.ditchoom.io/Portion, com.ditchoom.io/LinkWrites) // com.ditchoom.http.tunnel.testkit/ScriptedLink.write|write(com.ditchoom.io.Portion;com.ditchoom.io.LinkWrites){}[0]
 
     sealed interface Written { // com.ditchoom.http.tunnel.testkit/ScriptedLink.Written|null[0]
         final class Bytes : com.ditchoom.http.tunnel.testkit/ScriptedLink.Written { // com.ditchoom.http.tunnel.testkit/ScriptedLink.Written.Bytes|null[0]

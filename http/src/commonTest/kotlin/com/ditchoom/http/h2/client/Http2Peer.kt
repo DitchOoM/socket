@@ -144,6 +144,9 @@ internal class Http2Peer(
         increment: Int,
     ) = send(frame(WINDOW_UPDATE, 0, stream, int32(increment)))
 
+    /** The acknowledgement of [ping], a PING the client wrote. */
+    fun pong(ping: Frame) = send(frame(PING, ACK, 0, ping.payload))
+
     fun finish() = link.finish()
 
     /**
@@ -203,6 +206,7 @@ internal class Http2Peer(
         const val HEADERS = 0x1
         const val RST_STREAM = 0x3
         const val SETTINGS = 0x4
+        const val PING = 0x6
         const val GOAWAY = 0x7
         const val WINDOW_UPDATE = 0x8
         const val ACK = 0x1
@@ -213,6 +217,7 @@ internal class Http2Peer(
         const val REFUSED_STREAM = 0x7
         const val CANCEL = 0x8
         const val INTERNAL_ERROR = 0x2
+        const val HTTP_1_1_REQUIRED = 0xd
         private const val HEADER = 9
         private const val PREFACE = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
 

@@ -279,7 +279,8 @@ internal class Reception(
         fault =
             when (wait) {
                 W_CONTENT -> Fault.None
-                W_UPLOAD -> Fault.Is(Silent(SilentWait.Upload, limit))
+                // An answer that had begun is cut in its content, whatever of the request was still to go.
+                W_UPLOAD -> if (status != 0) Fault.None else Fault.Is(Silent(SilentWait.Upload, limit))
                 else -> Fault.Is(Silent(SilentWait.Head, limit))
             }
         placement.cut(lease)
@@ -358,8 +359,9 @@ internal class Reception(
 
     /** Waits for the attempt: [cont] is resumed by the lane, or here when it ended before anyone waited. */
     fun submit(cont: CancellableContinuation<Unit>) {
-        if (!waiter.compareAndSet(Unasked, cont)) return cont.resume(Unit)
+        // First of all: a caller that is cancelled already leaves the attempt too, also one that ended before anyone waited.
         cont.invokeOnCancellation(cancelled)
+        if (!waiter.compareAndSet(Unasked, cont)) return cont.resume(Unit)
         // One that is gone is told its end, or was left by this caller.
         placement.submit(seq)
     }
@@ -572,17 +574,28 @@ internal class Reception(
         }
         if (offered == OFFER_PIECE && out.finish(Fields.Empty) == Put.Taken) {
             offered = OFFER_DONE
-            requestOut()
         }
     }
 
-    /** The last byte of the request is out: the head, or for a head that came already the content, is what is waited for. */
-    private fun requestOut() {
-        if (silenceNs != 0L) watching(if (status != 0) W_CONTENT else W_HEAD)
+    /** Lane only: whether the connection took the request's content to its end. */
+    fun sending(): Sending {
+        val flow = content
+        val isEnded = if (flow is RequestContent.Written) flow.outflow.isFinished else offered == OFFER_DONE
+        return if (isEnded) Sending.Ended else Sending.Content
     }
 
+    /** The link took more of [turn]'s request, or brought more of its response: the only two ways an attempt moves. */
+    fun moved(turn: Turn) {
+        if (admits(turn)) progress()
+    }
+
+    /** The link took the last byte of [turn]'s request: the head, or for a head that came already the content, is what is waited for. */
+    fun requestLeft(turn: Turn) {
+        if (silenceNs != 0L && admits(turn)) watching(if (status != 0) W_CONTENT else W_HEAD)
+    }
+
+    // The connection took them over. That is no progress: they wait in its own queue for the link ([moved]).
     private fun took(bytes: Long) {
-        progress()
         contentTaken += bytes
         tracking.sent(bytes)
     }
@@ -596,7 +609,8 @@ internal class Reception(
             flow.writeTo(out, ::took)
             if (silenceNs != 0L) {
                 when {
-                    flow.isFinished -> requestOut()
+                    flow.isFinished -> watching(W_UPLOAD)
+                    // The end is taken, not gone: [requestLeft] says when it is.
                     // The connection has no room: it is the server that does not take it. Otherwise the application has not given the next piece.
                     flow.isHeld -> watching(W_UPLOAD)
                     else -> watching(W_APP)
@@ -835,4 +849,16 @@ private fun copied(from: com.ditchoom.sansio.Fields): FieldList {
     val list = FieldList(com.ditchoom.io.keptMemory())
     for (i in 0 until from.size) list.addBinary(from.name(i), from.value(i))
     return list
+}
+
+/** What an HTTP/1.1 exchange still has to send. */
+internal sealed interface Sending {
+    /** Nothing: a request without content, one whose last byte left, or no exchange. */
+    object Idle : Sending
+
+    /** Content its writer has not ended. */
+    object Content : Sending
+
+    /** Content the machine took to its end, some of it still on its way into the link. */
+    object Ended : Sending
 }

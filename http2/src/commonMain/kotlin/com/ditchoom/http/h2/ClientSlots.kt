@@ -69,6 +69,11 @@ internal class Slot : SendSide() {
     // The server answered "no" (an error status) while the request content was going out: the content stopped, and
     // RST_STREAM(NO_ERROR) is owed once the response is whole (§8.1), so the response is read to its end first.
     var stopped = Owed.No
+
+    override fun wrote(n: Int) {
+        super.wrote(n)
+        content.wrote(n)
+    }
 }
 
 internal const val NOT_STALLED = -1L

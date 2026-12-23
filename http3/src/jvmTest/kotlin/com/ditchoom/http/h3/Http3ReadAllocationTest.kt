@@ -44,11 +44,12 @@ class Http3ReadAllocationTest {
             recordedBlocking {
                 repeat(WARM_UP) { checkChunk(reader.nextFrame()) }
                 // The least of rounds run on settled code: a one-off charge (a JIT compile request) lands in one round, not all.
-                settledRounds(ROUNDS) {
-                    val before = AllocationWindows.allocatedBytes(Thread.currentThread().id)
-                    repeat(MEASURED) { checkChunk(reader.nextFrame()) }
-                    (AllocationWindows.allocatedBytes(Thread.currentThread().id) - before).toDouble() / MEASURED
-                }.min()
+                AllocationWindows
+                    .smallest(
+                        settledRounds(
+                            ROUNDS,
+                        ) { AllocationWindows.roundOn { it.measure { repeat(MEASURED) { checkChunk(reader.nextFrame()) } } } },
+                    ).toDouble() / MEASURED
             }
         println("[http3 read allocation] %.1f bytes per %d-byte DATA chunk".format(perChunk, PAYLOAD))
         PerfEvidence.record(
@@ -59,7 +60,7 @@ class Http3ReadAllocationTest {
             "bytes",
             MAX_BYTES_PER_CHUNK,
         )
-        assertTrue(perChunk < MAX_BYTES_PER_CHUNK, "reading a DATA chunk allocated %.1f bytes".format(perChunk))
+        assertTrue(perChunk <= MAX_BYTES_PER_CHUNK, "reading a DATA chunk allocated %.1f bytes".format(perChunk))
     }
 
     @Test
@@ -141,9 +142,15 @@ class Http3ReadAllocationTest {
         const val MEASURED = 50_000
         const val ROUNDS = 5
 
-        // 512 with escape analysis off: the frame, its view of the lent bytes and the read's suspend frames; less as
-        // the JIT removes some. Half a chunk, so a copy of any chunk fails it.
-        const val MAX_BYTES_PER_CHUNK = 600.0
+        // The frame, its view of the lent bytes and the read's suspend frames, less what the JIT removes (512 with escape analysis off).
+        // JDK 17's compiler leaves one frame more.
+        // C1 only (no escape analysis): 296 on JDK 25.
+        val MAX_BYTES_PER_CHUNK =
+            when {
+                Runtime.version().feature() == 17 -> 304.0
+                onlyC1 -> 296.0
+                else -> 240.0
+            }
 
         fun readerOf(stream: H3Stream): Http3StreamReader = Http3StreamReader(stream)
 

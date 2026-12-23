@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.sansio.InternalSansIoApi::class)
+
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.pool.ByteSegments
@@ -15,6 +17,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.LinkMoves
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
@@ -33,7 +36,8 @@ internal class Line(
 ) : Op(),
     Placement,
     ResponseEvents<ReceivedResponse>,
-    MessageContent {
+    MessageContent,
+    LinkMoves {
     // The attempt that has the connection's place: written by the lease's holder, before it reserves and submits.
     private var placed: Receiver = Receiver.Nobody
     private var placedTurn = Turn(0)
@@ -46,6 +50,10 @@ internal class Line(
     private var servingLease = 0L
     private var servingSeq = Seq(0)
     private val tap = UploadTap(conn.session, conn.hiding)
+
+    // Lane only: how far the link was when it was last heard of, and whether the exchange's content was taken to its end.
+    private var takenBefore = 0L
+    private var sending: Sending = Sending.Idle
 
     /** Whether the pool's end cut the attempt this connection last served before any response head came (read after its pump ended). */
     fun owes(): Boolean = placed.let { it is Reception && it.owes }
@@ -74,6 +82,7 @@ internal class Line(
 
     override fun submit(seq: Seq) = conn.session.submit(seq).let { }
 
+    /** A caller that leaves ends its connection with it, a dial it started too (as OkHttp and curl do): nobody else waits for that one. */
     override fun left(
         seq: Seq,
         lease: Long,
@@ -101,6 +110,7 @@ internal class Line(
         servingTurn = placedTurn
         servingLease = placedLease
         servingSeq = placedSeq
+        sending = if (r.hasContent) Sending.Content else Sending.Idle
         val begun = conn.machine.send(r.head, if (r.hasContent) this else MessageContent.None, this)
         if (begun == Begun.Started) return
         // The connection is closing: nothing of this request was written.
@@ -139,6 +149,28 @@ internal class Line(
         r.endDelivery(begun, end.asEnd())
     }
 
+    // ── what the link moves: all of it is this exchange's, since the connection carries one at a time ────────────────────
+
+    override fun arrived() {
+        val r = serving
+        if (r is Reception) r.moved(servingTurn)
+    }
+
+    override fun left(
+        written: Long,
+        taken: Long,
+    ) {
+        val r = serving
+        val moved = taken > takenBefore
+        takenBefore = taken
+        if (r !is Reception) return
+        if (moved) r.moved(servingTurn)
+        if (sending === Sending.Ended && taken == written) {
+            sending = Sending.Idle
+            r.requestLeft(servingTurn)
+        }
+    }
+
     // ── the exchange ─────────────────────────────────────────────────────────────────────────────────────────────
 
     override fun head(response: ReceivedResponse) {
@@ -156,7 +188,9 @@ internal class Line(
     override fun writeTo(out: ContentOutlet) {
         val r = serving
         // While the session records, what the connection takes of the content is kept; otherwise the outlet is the connection's own.
-        if (r is Reception) r.writeContent(servingTurn, tap.over(out, servingSeq)) else pool.refuseLate()
+        if (r !is Reception) return pool.refuseLate()
+        r.writeContent(servingTurn, tap.over(out, servingSeq))
+        if (sending === Sending.Content) sending = r.sending()
     }
 
     override fun ended(

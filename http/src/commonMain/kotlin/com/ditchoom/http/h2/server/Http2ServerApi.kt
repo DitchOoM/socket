@@ -92,6 +92,7 @@ public class Http2ServerOptions private constructor(
     public fun withWritePolicy(policy: Deadline): Http2ServerOptions =
         Http2ServerOptions(settings, readPolicy, policy, dispatcher, workers, idleWait)
 
+    /** These options with [dispatcher]. A thread of your own is closed after the server: what waits on a closed one may never go on. */
     public fun withDispatcher(dispatcher: CoroutineDispatcher): Http2ServerOptions =
         Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers, idleWait)
 

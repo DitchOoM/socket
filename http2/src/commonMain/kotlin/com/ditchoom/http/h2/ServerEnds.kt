@@ -193,7 +193,7 @@ internal fun H2Server.find(id: Int): ServerSlot {
 // Streams this side reset or refused, remembered so the frames the client had in flight are ignored, not a connection error (§5.1).
 internal fun H2Server.noteReset(stream: Int) {
     weReset[weResetAt] = stream
-    weResetAt = (weResetAt + 1) % H2Server.WE_RESET
+    weResetAt = (weResetAt + 1) % weReset.size
 }
 
 internal fun H2Server.wasReset(stream: Int): Boolean {

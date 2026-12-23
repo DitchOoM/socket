@@ -25,13 +25,17 @@ import com.ditchoom.http.h1.H1Settings
 import com.ditchoom.http.h1.ReceivedResponse
 import com.ditchoom.http.nameIs
 import com.ditchoom.http.valueText
+import com.ditchoom.io.Begins
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.WorkEnd
 import com.ditchoom.io.pipe.StreamEnder
 import com.ditchoom.io.pipe.TunnelPipe
+import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Limits
@@ -49,7 +53,8 @@ import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Want
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -75,26 +80,24 @@ public class Http1Tunnels(
         val machines = Http1Machines(settings, head, request, pipe, answer, transport.memory, scope)
         val session = Session(machines, Limits.Default, Reconnect.Never)
         machines.session = session
+        var last: Failure = End.WeClosed(EndCode.None)
         val running =
-            scope.launch {
-                val closed = session.runOn(transport)
-                // The link is over: whoever still waits is answered, and the stream's ends are told.
-                pipe.readsEnded(
-                    when (val last = closed.last) {
-                        is End -> last
-                        else -> End.Lost(com.ditchoom.outcome.LossKind.Other)
-                    },
-                )
-                val opened = answer.isCompleted && answer.getCompleted() is TunnelOpen.Opened
-                answer.complete(TunnelOpen.Refused(TunnelRefusal.Unavailable(closed.last)))
-                // An opened stream's reader still has what arrived to read: it is the stream's to release.
-                if (!opened) pipe.release()
+            scope.startOwed(begins = Begins.WhileActive, work = { last = session.runOn(transport).last }) { how ->
+                // The link is over, or never was: whoever still waits is answered, and the stream's ends are told.
+                val end = if (how is WorkEnd.Threw) End.Threw(how.thrown) else last
+                pipe.readsEnded(if (end is End) end else End.Lost(LossKind.Other))
+                answer.complete(TunnelOpen.Refused(TunnelRefusal.Unavailable(end)))
             }
+        // The pipe is this call's until its caller has the stream: from then on what arrived is the stream's to release.
         return try {
-            answer.await()
-        } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
-            session.close(Duration0, EndCode.None)
+            answer.await().also { if (it !is TunnelOpen.Opened) pipe.release() }
+        } catch (cancelled: CancellationException) {
+            // An answer that came already is nobody's, and one that comes later finds this in its place ([refused]).
+            val left = TunnelOpen.Refused(TunnelRefusal.Unavailable(End.WeClosed(EndCode.None)))
+            if (!answer.complete(left)) answer.getCompleted().giveBackHead()
+            session.close(Duration.ZERO, EndCode.None)
             running.cancel()
+            pipe.release()
             throw cancelled
         }
     }
@@ -116,8 +119,6 @@ public class Http1Tunnels(
         }
     }
 }
-
-private val Duration0 = kotlin.time.Duration.ZERO
 
 /** The session's machine for one HTTP/1.1 tunnel. */
 @ExperimentalHttpApi
@@ -176,14 +177,14 @@ internal class Http1TunnelMachine(
                     }
                 if (!switching) {
                     if (status.code >= 200) {
-                        answer.complete(TunnelOpen.Refused(TunnelRefusal.Declined(response.toHead(memory))))
+                        refused(TunnelRefusal.Declined(response.toHead(memory)))
                         // The exchange is answered and this connection has nothing more to carry.
                         abortOwed = true
                     }
                     return
                 }
                 if (request is TunnelRequest.Upgrade && !names(response.fields, request.protocol.text)) {
-                    answer.complete(TunnelOpen.Refused(TunnelRefusal.WrongProtocol(response.toHead(memory))))
+                    refused(TunnelRefusal.WrongProtocol(response.toHead(memory)))
                     abortOwed = true
                     return
                 }
@@ -220,6 +221,12 @@ internal class Http1TunnelMachine(
         end: Failure,
         now: Nanos,
     ) = client.onEnd(end, now)
+
+    /** Answers the open with [why]; its caller may have left, and the head is given back then. */
+    private fun refused(why: TunnelRefusal) {
+        val refusal = TunnelOpen.Refused(why)
+        if (!answer.complete(refusal)) refusal.giveBackHead()
+    }
 
     // RFC 9110 section 7.8: the Upgrade field of the 101 lists what the server switched to.
     private fun names(
@@ -284,8 +291,8 @@ internal class Tunnelled(
     ) {
         if (held != TunnelPipe.NONE) byteSegmentsOf(held).close()
         held = TunnelPipe.NONE
-        pipe.readsEnded(if (end is End) end else End.Lost(com.ditchoom.outcome.LossKind.Other))
-        pipe.endWrites(if (end is End) end else End.Lost(com.ditchoom.outcome.LossKind.Other))
+        pipe.readsEnded(if (end is End) end else End.Lost(LossKind.Other))
+        pipe.endWrites(if (end is End) end else End.Lost(LossKind.Other))
     }
 }
 
@@ -295,9 +302,23 @@ internal class Http1Ender(
 ) : StreamEnder {
     override fun closed() = session.close(GOODBYE, EndCode.None)
 
-    override fun aborted() = session.close(kotlin.time.Duration.ZERO, EndCode.None)
+    override fun aborted() = session.close(Duration.ZERO, EndCode.None)
 
     private companion object {
         val GOODBYE = 1.seconds
     }
+}
+
+/** Nobody hears this answer: the memory of the head it carries goes back. */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+private fun TunnelOpen.giveBackHead() {
+    if (this !is TunnelOpen.Refused) return
+    val fields =
+        when (val refusal = why) {
+            is TunnelRefusal.Declined -> refusal.head.fields
+            is TunnelRefusal.WrongProtocol -> refusal.head.fields
+            else -> return
+        }
+    if (fields is FieldList) fields.release()
 }

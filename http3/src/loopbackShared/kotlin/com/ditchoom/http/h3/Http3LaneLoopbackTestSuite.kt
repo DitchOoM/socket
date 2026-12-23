@@ -68,6 +68,10 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
 
         override fun started() = Unit
 
+        override fun requestMoved() = Unit
+
+        override fun requestLeft() = Unit
+
         override fun head(response: ReceivedHead) {
             if (response.status.code >= 200) status = response.status.code
         }

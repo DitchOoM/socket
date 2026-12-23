@@ -70,6 +70,7 @@ kotlin {
     // No sockets here (the TCP actuals throw, as in a JS browser): these suites bind and dial a real listener.
     val socketTests =
         listOf(
+            "com.ditchoom.http.tunnel.EveryRunOfATunnelComesBackTest",
             "com.ditchoom.http.tunnel.Http2ServerTunnelTests",
             "com.ditchoom.http.tunnel.Http2ServedTunnelContractTests",
         )

@@ -759,7 +759,7 @@ class Http3ServerConnection internal constructor(
                 // A CONNECT's head is read as text, whole (WebTransport's, rare): its fields are copied to the heap, the section given back.
                 val all = section.asList()
                 section.release()
-                stream.leaveFlight()
+                stream.leaveFlightToHandler()
                 pseudo(all, ":authority")
                 awaitHandshakeConfirmed(stream)
                 if (serveWebTransport(stream, reader, all) == ConnectServed.NotWebTransport) refuseConnect(stream)
@@ -832,7 +832,7 @@ class Http3ServerConnection internal constructor(
             throw e
         } finally {
             reader.release()
-            stream.leaveFlight()
+            stream.leaveFlightToHandler()
         }
     }
 

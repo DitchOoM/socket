@@ -92,6 +92,18 @@ internal class EncoderMemory(
         byteOrder: ByteOrder,
     ): PlatformBuffer = client.allocate(size, byteOrder).also { made.add(it) }
 
+    /** What [encoder] makes of [value] with this memory. One that throws keeps nothing: what it took here is freed, again when it did so itself (freeing twice does nothing). */
+    fun <T> encoded(
+        encoder: BodyEncoder<T>,
+        value: T,
+    ): ReadBuffer =
+        try {
+            encoder.encode(value, this)
+        } catch (e: Throwable) {
+            for (buffer in made) buffer.freeIfNeeded()
+            throw e
+        }
+
     /** [view] of the application's own buffer is the call's to free, and the buffer is not. */
     fun note(view: ReadBuffer) {
         made.add(view)
@@ -101,6 +113,14 @@ internal class EncoderMemory(
     fun origin(content: ReadBuffer): Made {
         for (buffer in made) if (buffer === content) return Made.Here(buffer)
         return Made.Not
+    }
+
+    /** [content] is sent by nobody: it is freed when it was made here. */
+    fun giveBack(content: ReadBuffer) {
+        when (val from = origin(content)) {
+            is Made.Here -> from.buffer.freeIfNeeded()
+            Made.Not -> Unit
+        }
     }
 }
 

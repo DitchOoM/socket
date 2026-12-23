@@ -53,6 +53,10 @@ class Http3LaneStreamLimitTest {
             started.complete(Unit)
         }
 
+        override fun requestMoved() = Unit
+
+        override fun requestLeft() = Unit
+
         override fun head(response: ReceivedHead) = Unit
 
         override fun piece(content: ByteSegments) = content.close()

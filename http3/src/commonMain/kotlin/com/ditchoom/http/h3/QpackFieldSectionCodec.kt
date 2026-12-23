@@ -140,7 +140,7 @@ public object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
             Huffman.encode(value, from, to, buffer)
         } else {
             QpackPrefixedInteger.encode(buffer, raw.toLong(), prefixBits = 7)
-            for (i in from until to) buffer.writeByte(value[i])
+            buffer.write(value, from, raw) // one range copy (absolute offsets), not one byte a turn
         }
     }
 

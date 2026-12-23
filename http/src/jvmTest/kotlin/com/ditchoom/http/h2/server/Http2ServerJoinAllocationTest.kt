@@ -66,12 +66,10 @@ class Http2ServerJoinAllocationTest {
                 lane.release()
             }
             repeat(WARM_UP) { one() }
-            var best = Long.MAX_VALUE
-            repeat(AllocationWindows.WINDOWS) {
-                val before = AllocationWindows.allocatedBytes()
-                repeat(ROUNDS) { one() }
-                best = minOf(best, AllocationWindows.allocatedBytes() - before)
-            }
+            val best =
+                AllocationWindows.smallestOf {
+                    repeat(ROUNDS) { one() }
+                }
             println(
                 "[h2 server joined exchange] ${best.toDouble() / ROUNDS} B an exchange whose body is joined: request head, join, head-only answer",
             )
@@ -85,6 +83,6 @@ class Http2ServerJoinAllocationTest {
         const val PIECE_BYTES = 64
         const val ROUNDS = 8
         const val WARM_UP = 400
-        const val JOINED_EXCHANGE_MAX_BYTES = 8_448L
+        const val JOINED_EXCHANGE_MAX_BYTES = 8_264L
     }
 }

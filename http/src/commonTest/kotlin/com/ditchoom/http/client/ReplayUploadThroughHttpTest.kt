@@ -106,7 +106,7 @@ class ReplayUploadThroughHttpTest {
                         val ex = http.begin(Origin.POST)
                         ex.path("/up")
                         ex.body(Bodies.OctetStream, content)
-                        answers += ex.read(Bodies.Text)
+                        answers += BuiltRequest(ex).read(Bodies.Text)
                     }
             }
             return job

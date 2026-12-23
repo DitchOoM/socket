@@ -25,7 +25,6 @@ import com.ditchoom.http.tell
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Outlet
-import com.ditchoom.sansio.after
 
 // What the link writes: the preface, the control frames owed, GOAWAY (RFC 9113 §3.4, §6).
 
@@ -134,7 +133,6 @@ internal fun H2Link.writeProbe(
     ping = PingState.Sent
     pingSentAt = now.raw
     watch.tell(Http2, Level.Info) { link -> H2PingSent(link) }
-    probeAt = now.after(settings.pingWait).raw
     return true
 }
 

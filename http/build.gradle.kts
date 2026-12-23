@@ -55,6 +55,7 @@ kotlin {
     // No sockets here (the TCP actuals throw, as in a JS browser): the loopback tests bind and dial a real listener.
     val socketTests =
         listOf(
+            "com.ditchoom.http.EveryRunComesBackTest",
             "com.ditchoom.http.h2.server.Http2ServerLoopbackTest",
             "com.ditchoom.http.h2.server.Http2ServerContractTest",
             "com.ditchoom.http.client.contract.Http11LoopbackContractTest",
@@ -127,6 +128,8 @@ kotlin {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
             implementation(project(":sans-io-testkit"))
+            // cancelledAtEveryStep: an open whose caller leaves at any of its steps.
+            implementation(project(":io-testkit"))
             // The server contract every version's server answers (HttpServerContract), run here against the HTTP/2 server.
             implementation(project(":http-testkit"))
         }

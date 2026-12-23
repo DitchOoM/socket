@@ -26,19 +26,15 @@ public fun FeedApi(http: HttpOrigin): FeedApi = FeedApiImpl(http)
 private class FeedApiImpl(
   private val http: HttpOrigin,
 ) : FeedApi {
-  override suspend fun <T> export(since: Long, read: suspend HttpResponse.() -> T): HttpResult<T> {
-    val call = http.begin(route0_export)
-    call.path("/export")
-    call.query("since", since)
-    return call.readLent { read() }
-  }
+  override suspend fun <T> export(since: Long, read: suspend HttpResponse.() -> T): HttpResult<T> = http.call(route0_export) {
+    path("/export")
+    query("since", since)
+  }.readLent { read() }
 
-  override suspend fun <T> logs(id: Long, read: suspend HttpResponse.() -> T): HttpResult<T> {
-    val call = http.begin(route1_logs)
-    call.path("/logs/")
-    call.segment(id)
-    return call.readLent { read() }
-  }
+  override suspend fun <T> logs(id: Long, read: suspend HttpResponse.() -> T): HttpResult<T> = http.call(route1_logs) {
+    path("/logs/")
+    segment(id)
+  }.readLent { read() }
 
   private companion object {
     public val route0_export: Route = Route(Method.Get, ReplaySafety.Safe)

@@ -13,6 +13,7 @@ import com.ditchoom.http.h3.Http3FrameContext
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamReader
 import com.ditchoom.http.h3.ReceivedSection
+import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
@@ -82,12 +83,20 @@ class Http3Response internal constructor(
      */
     val body: ByteIn get() = content.body
 
-    /** Release the underlying reader's buffers. Idempotent at the [Http3StreamReader] level. */
+    /**
+     * Gives the response's memory back and ends the request: of a [body] not read to its end the server is told to send no more
+     * (STOP_SENDING, RFC 9114 §4.1.1). Idempotent.
+     */
     fun close() {
+        release()
+        stream.endRequest(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.LeftUnread)
+    }
+
+    /** Gives back the response's memory only: its stream is still somebody's to end. The reader gives the stream back what it holds. */
+    internal fun release() {
         reader.release()
         headerFields.release()
         content.release()
-        stream.leaveFlight()
     }
 
     /**
@@ -97,11 +106,7 @@ class Http3Response internal constructor(
      * response (e.g. the body is no longer wanted) rather than draining it to completion.
      */
     suspend fun cancel() {
-        // The reader gives the stream back what it holds before the stream is stopped.
-        reader.release()
-        headerFields.release()
-        content.release()
-        stream.reset(Http3ErrorCode.REQUEST_CANCELLED)
-        stream.leaveFlight()
+        release()
+        stream.endRequest(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
     }
 }

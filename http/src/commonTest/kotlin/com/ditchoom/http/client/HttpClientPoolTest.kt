@@ -328,7 +328,7 @@ class HttpClientPoolTest {
                 rig.http.core.sites
                     .count(),
             )
-            val calls = listOf(async { rig.http.get(url, Bodies.Discard) }, async { early.readResult(Bodies.Discard) })
+            val calls = listOf(async { rig.http.get(url, Bodies.Discard) }, async { BuiltRequest(early).readResult(Bodies.Discard) })
             runCurrent()
             val peer = peer(rig, A)
             for (stream in listOf(1, 3)) peer.head(stream, 200, end = true)

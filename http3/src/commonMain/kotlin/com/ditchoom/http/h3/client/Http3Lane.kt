@@ -49,13 +49,17 @@ import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.Http3TransportFailure
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.ResetWhy
+import com.ditchoom.http.h3.SendsWatch
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.nameIs
 import com.ditchoom.http.stopsRequestContent
+import com.ditchoom.io.Begins
 import com.ditchoom.io.readEach
+import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.RawCode
@@ -175,34 +179,38 @@ internal class Http3Lane(
 
     /**
      * Starts the two watches the pool's reads need (GOAWAY, and the connection's end); the connector calls it once, right after the connection
-     * is made. Without it [awaitEnd] never answers and [standing] never leaves [ConnectionStanding.Open] for [ConnectionStanding.Ended].
+     * is made. They tell the pool sooner; who waits in [awaitEnd] hears the end also when this lane's scope was over before it.
      */
     fun watching(): Http3Lane {
         scope.launch { connection.goAway.collect { changes.update { it + 1 } } }
-        scope.launch { noteEnd() }
+        // Whoever waits notes the end too, so nobody depends on this one having run.
+        @Suppress("LAUNCH_WITHOUT_END")
+        scope.launch { noteEnd().let { } }
         return this
     }
 
-    // The connection's end, once, as the pool's reads see it.
-    private suspend fun noteEnd() {
+    // The connection's end, as the pool's reads see it: whoever hears it first says it to the others.
+    private suspend fun noteEnd(): Failure {
         val why = connection.awaitEnd().asFailure()
-        finished.store(ConnectionStanding.Ended(why))
-        over.complete(why)
-        changes.update { it + 1 }
+        if (finished.compareAndSet(ConnectionStanding.Open, ConnectionStanding.Ended(why))) {
+            over.complete(why)
+            changes.update { it + 1 }
+        }
+        return over.await()
     }
 
     // A close the lane asks for runs although its scope was cancelled first (an app that cancels and then shuts down): it starts regardless,
     // and the end is noted here too, since the watch that notes it lives in that scope.
     private fun closing(how: Shutdown) {
-        scope.launch(start = CoroutineStart.ATOMIC) {
+        scope.startOwed(begins = Begins.Always, work = {
             withContext(NonCancellable) {
                 try {
-                    connection.close(how)
+                    connection.close(how).let { }
                 } finally {
-                    noteEnd()
+                    noteEnd().let { }
                 }
             }
-        }
+        }) { }
     }
 
     override val standing: ConnectionStanding
@@ -228,20 +236,16 @@ internal class Http3Lane(
         val counted = prepared is Prepared.Ready && takeSlot()
         val job =
             // It always runs, even when it was given up before it began: it is what says the call's one last event.
-            scope.launch(start = CoroutineStart.ATOMIC) {
-                try {
-                    when {
-                        prepared is Prepared.Refused -> events.notProcessed(prepared.why)
-                        !counted || !isActive -> events.notProcessed(NotProcessed(EndCode.None))
-                        else -> {
-                            val ready = prepared as Prepared.Ready
-                            Exchange(ready.parts, request, content, events, ready.bound, CallNotice.Pool(events)).run()
-                        }
+            scope.startOwed(begins = Begins.Always, work = {
+                when {
+                    prepared is Prepared.Refused -> events.notProcessed(prepared.why)
+                    !counted || !currentCoroutineContext().isActive -> events.notProcessed(NotProcessed(EndCode.None))
+                    else -> {
+                        val ready = prepared as Prepared.Ready
+                        Exchange(ready.parts, request, content, events, ready.bound, CallNotice.Pool(events)).run()
                     }
-                } finally {
-                    if (counted) release()
                 }
-            }
+            }) { if (counted) release() }
         return Begun(job)
     }
 
@@ -274,7 +278,7 @@ internal class Http3Lane(
     }
 
     override suspend fun awaitEnd(): Failure {
-        val why = over.await()
+        val why = noteEnd()
         // Every call that ran heard its last event before its slot was released.
         changes.first { active.load() == 0 }
         return why
@@ -378,9 +382,9 @@ internal class Http3Lane(
                         goAwayWatch.dispose()
                     }
                 }
+                stream.endRequest(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.LeftUnread)
             } catch (e: CancellationException) {
-                withContext(NonCancellable) { stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled) }
-                stream.leaveFlight()
+                stream.endRequest(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
                 when (e) {
                     is GoAwayRefused -> tell(refusedEnd)
                     // The upload said why it failed when it cancelled the answer.
@@ -391,7 +395,7 @@ internal class Http3Lane(
                     }
                 }
             } catch (t: Throwable) {
-                stream.leaveFlight()
+                stream.endRequest(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
                 tell(t.asLaneEnd(Stage.Sent))
             }
         }
@@ -427,12 +431,16 @@ internal class Http3Lane(
                     Stage.Answered,
                     if (trailers is Trailers.Received) trailers.fields else Fields.Empty,
                 )
+                // An answer that came whole leaves the content going; after any other the call is over, and nobody gives more of it.
+                if (end !== End.PeerFinished) uploading.cancelAndJoin()
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
                 tell(t.asLaneEnd(Stage.Answered))
+                uploading.cancelAndJoin()
             } finally {
-                response.close()
+                // The stream is the exchange's to end, once its content is over too.
+                response.release()
             }
             // The exchange's response is over: a GOAWAY from here on refuses nothing of it.
             goAwayWatch.dispose()
@@ -447,6 +455,7 @@ internal class Http3Lane(
             val outlet = Outlet()
             var offered = 0L
             val piece = Http3DataPiece()
+            stream.watchSends(calls)
             try {
                 while (true) {
                     val seen = wakes.value
@@ -469,6 +478,7 @@ internal class Http3Lane(
                         is Staged.End -> {
                             if (bound.fitAtEnd(offered) != BodyFit.Fits) throw bound.mismatch(offered)
                             if (staged.trailers.size == 0) stream.finish() else connection.writeTrailers(stream, staged.trailers)
+                            if (!told) calls.requestLeft()
                             return
                         }
                         Staged.Nothing -> wakes.first { it != seen }
@@ -478,7 +488,10 @@ internal class Http3Lane(
                 throw e
             } catch (t: Throwable) {
                 outlet.clear()
-                if (t.isNoErrorStop()) return
+                if (t.isNoErrorStop()) {
+                    if (!told) calls.requestLeft()
+                    return
+                }
                 // Content that cannot be finished resets the request, so the server never reads it as whole.
                 stream.resetQuietly(Http3ErrorCode.INTERNAL_ERROR, ResetWhy.HandlerFailed)
                 tell(if (t is ContentLengthMismatch) End.Threw(t) else t.asLaneEnd(Stage.Sent))
@@ -547,8 +560,13 @@ internal class Http3Lane(
     private enum class Stage { Opening, Sent, Answered }
 
     /** Who hears an exchange's start and its refusals: nobody (the lane of the contract) or the pool's call. */
-    private sealed interface CallNotice {
+    private sealed interface CallNotice : SendsWatch {
         fun started() = Unit
+
+        override fun requestMoved() = Unit
+
+        /** QUIC took the last of the request that will go. */
+        fun requestLeft() = Unit
 
         object Silent : CallNotice
 
@@ -556,6 +574,10 @@ internal class Http3Lane(
             val events: CallEvents,
         ) : CallNotice {
             override fun started() = events.started()
+
+            override fun requestMoved() = events.requestMoved()
+
+            override fun requestLeft() = events.requestLeft()
         }
     }
 
@@ -583,7 +605,8 @@ internal class Http3Lane(
         return when (end) {
             is End.PeerClosed -> Refusal.Certain(NotProcessed(end.code))
             is End.WeClosed -> Refusal.Certain(NotProcessed(end.code))
-            is End.Lost -> Refusal.Certain(NotProcessed(EndCode.None))
+            // A peer that refused us for good refuses the next connection too: told as it is, so the request is not sent again.
+            is End.Lost -> Refusal.Certain(if (end.retry === FailureFacts.Retry.NotAsIs) end else NotProcessed(EndCode.None))
             is End.Threw ->
                 when (val cause = end.cause) {
                     is Http3StreamException -> Refusal.Certain(cause.violation.asRejection())

@@ -21,7 +21,8 @@ internal expect fun defaultPump(): CoroutineDispatcher
  * one task at a time: the pump's coroutines (the lane, the reader, the writer) hand work to each other several times a
  * request, and on a view a hand-off made while it runs is queued behind it instead of waking another of the
  * dispatcher's threads (on `Dispatchers.Default` that wake, and the worker it starts spinning, was half of a request's
- * CPU, and most of it at 64 calls at once). Unconfined already runs inline, and has no view.
+ * CPU, and most of it at 64 calls at once). Unconfined already runs inline, and has no view. A view of a closed executor does not
+ * refuse its work: kotlinx runs it on `Dispatchers.IO` (see `startOwed`), so the dispatcher is closed after its connections ended.
  */
 internal fun pumpOf(dispatcher: CoroutineDispatcher): CoroutineDispatcher =
     when {

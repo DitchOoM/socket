@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.http.h3.client
 
 import com.ditchoom.buffer.BufferFactory
@@ -50,13 +52,13 @@ import com.ditchoom.http.h3.webtransport.handOverBoth
 import com.ditchoom.http.h3.webtransport.run
 import com.ditchoom.http.h3.webtransport.tell
 import com.ditchoom.http.tell
+import com.ditchoom.io.Begins
+import com.ditchoom.io.startOwed
 import com.ditchoom.sansio.Where
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 
@@ -131,7 +133,7 @@ internal sealed interface WebTransportClient {
                 is Establish.NotEstablished -> opened.why
                 is Establish.Open -> {
                     // The session runs in the connection's scope until the caller closes it or the connection ends.
-                    scope.launch(start = CoroutineStart.ATOMIC) { opened.run { it.awaitEnd() } }
+                    scope.startOwed(begins = Begins.Always, work = { opened.run { it.awaitEnd() }.let { } }) { }
                     WebTransportConnect.Established(opened.session, opened.session.facts)
                 }
             }
@@ -261,6 +263,10 @@ internal sealed interface WebTransportClient {
                     stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.PeerStalled(connection.config.readPolicy.toDuration()))
                     core.notEstablished(stream)
                     return fail(stream, WebTransportConnectFailure.DeadlinePassed)
+                } catch (cancelled: CancellationException) {
+                    // Before the stream is reset, by who called this: the reader gives back what it holds of it.
+                    reader.release()
+                    throw cancelled
                 }
             if (head.status !in 200..299) {
                 reader.release()

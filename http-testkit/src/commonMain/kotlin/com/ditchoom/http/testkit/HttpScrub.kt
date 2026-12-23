@@ -227,18 +227,20 @@ internal class HttpScrub(
                             exchanges.map { ex ->
                                 launch {
                                     delay(ex.at)
-                                    val call = http.begin(Route(Method(ex.request.method), ReplaySafety.Unsafe))
-                                    call.path(ex.request.target)
-                                    for (f in ex.request.fields) {
-                                        if (f.name.startsWith(":") || f.name.lowercase() in Written) continue
-                                        try {
-                                            call.header(FieldName(f.name), f.value)
-                                        } catch (reserved: FieldReserved) {
-                                            // The connection writes this field itself.
+                                    val call =
+                                        http.call(Route(Method(ex.request.method), ReplaySafety.Unsafe)) {
+                                            path(ex.request.target)
+                                            for (f in ex.request.fields) {
+                                                if (f.name.startsWith(":") || f.name.lowercase() in Written) continue
+                                                try {
+                                                    header(FieldName(f.name), f.value)
+                                                } catch (reserved: FieldReserved) {
+                                                    // The connection writes this field itself.
+                                                }
+                                            }
+                                            val sent = ex.request.body
+                                            if (sent is HttpBody.Held) body(Bodies.bytes(contentType(ex.request.fields)), sent.read())
                                         }
-                                    }
-                                    val sent = ex.request.body
-                                    if (sent is HttpBody.Held) call.body(Bodies.bytes(contentType(ex.request.fields)), sent.read())
                                     // Only that it was read: a buffer answered here would be this run's to free. One the app gave up is
                                     // given up again, when it was.
                                     if (ex.response.end == AnswerEnd.GivenUp) {

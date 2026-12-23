@@ -95,16 +95,20 @@ private suspend fun AppRun.shop(
 ) {
     val owner = ConnectionScope(backgroundScope, config)
     val http = owner.http(transport(ShopOrigin.dial), ShopOrigin, settings = httpSettings)
-    val get = http.begin(Route(Method.Get, ReplaySafety.Safe))
-    get.path("/orders?token=$query")
-    get.header(FieldName("authorization"), bearer)
-    get.header(FieldName("x-trace"), header)
-    get.header(FieldName("x-basic"), login)
-    val _ = get.read(Bodies.Text)
-    val post = http.begin(Route(Method.Post, ReplaySafety.Unsafe))
-    post.path("/orders")
-    post.body(Bodies.text("application/json"), "{\"card\":\"$body\"}")
-    val _ = post.read(Bodies.Text)
+    val _ =
+        http
+            .call(Route(Method.Get, ReplaySafety.Safe)) {
+                path("/orders?token=$query")
+                header(FieldName("authorization"), bearer)
+                header(FieldName("x-trace"), header)
+                header(FieldName("x-basic"), login)
+            }.read(Bodies.Text)
+    val _ =
+        http
+            .call(Route(Method.Post, ReplaySafety.Unsafe)) {
+                path("/orders")
+                body(Bodies.text("application/json"), "{\"card\":\"$body\"}")
+            }.read(Bodies.Text)
 }
 
 private fun canned(extra: List<Pair<String, String>> = emptyList()) =

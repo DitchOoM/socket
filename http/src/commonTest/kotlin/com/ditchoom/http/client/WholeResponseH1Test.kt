@@ -142,7 +142,7 @@ internal class H1Rig : WholeResponseRig {
         ex.path("/$number")
         return when (taking) {
             Taking.Whole ->
-                ex.read(Bodies.Text).fold({
+                BuiltRequest(ex).read(Bodies.Text).fold({
                     got.append(it)
                     Outcome.Ok
                 }, { Outcome.failed(it) })

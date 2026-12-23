@@ -188,21 +188,22 @@ class TunnelStreamBufferTests {
     @Test fun h2LostPlain() = inTest { measure(Protocol.H2, MemoryKind.Plain, Ending.ConnectionLost) }
 
     @Test fun h2LostPool() = inTest { measure(Protocol.H2, MemoryKind.Pool, Ending.ConnectionLost) }
+}
 
-    private object FourLetters : Codec<String> {
-        override val wireSize: WireSize = WireSize.exact(4.bytes)
+/** A message of four letters. */
+internal object FourLetters : Codec<String> {
+    override val wireSize: WireSize = WireSize.exact(4.bytes)
 
-        override fun encode(
-            buffer: WriteBuffer,
-            value: String,
-            context: EncodeContext,
-        ) {
-            buffer.writeText(value)
-        }
-
-        override fun decode(
-            buffer: ReadBuffer,
-            context: DecodeContext,
-        ): String = buffer.readText(4)
+    override fun encode(
+        buffer: WriteBuffer,
+        value: String,
+        context: EncodeContext,
+    ) {
+        buffer.writeText(value)
     }
+
+    override fun decode(
+        buffer: ReadBuffer,
+        context: DecodeContext,
+    ): String = buffer.readText(4)
 }

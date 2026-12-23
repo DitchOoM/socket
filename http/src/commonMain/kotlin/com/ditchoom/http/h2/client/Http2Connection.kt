@@ -19,6 +19,7 @@ import com.ditchoom.http.nameIs
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.IoDsl
+import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.io.within
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.Outcome
@@ -30,7 +31,6 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext

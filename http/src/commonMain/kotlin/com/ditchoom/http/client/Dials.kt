@@ -6,6 +6,8 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.http.Origin
+import com.ditchoom.io.Clocks
+import com.ditchoom.io.Droppable
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -13,6 +15,7 @@ import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Watch
 import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.DialledAhead
+import com.ditchoom.tcp.NetworkTime
 import com.ditchoom.tcp.Reach
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpOptions
@@ -39,21 +42,20 @@ internal sealed interface Learns {
 }
 
 /**
- * What a dial whose server picks the version came to. A link that is up is its dial's until a session's run takes it: `drop` closes it
- * when none did (no session is to run on it, or the one that was to ended before its first run), also for a caller that was cancelled,
- * and does nothing once one did.
+ * What a dial whose server picks the version came to. A link that is up is its dial's until a session's run takes it: dropping what it `holds`
+ * closes it when none did (no session is to run on it, or the one that was to ended before its first run).
  */
 internal sealed interface Picked {
     /** The link is up and speaks HTTP/2: [transport]'s first run is on it. */
     class Http2(
         val transport: Transport,
-        val drop: suspend () -> Unit,
+        val holds: Droppable,
     ) : Picked
 
     /** The link is up and speaks HTTP/1.1: the server picked it, or picked nothing. */
     class Http11(
         val transport: Transport,
-        val drop: suspend () -> Unit,
+        val holds: Droppable,
     ) : Picked
 
     /** No link: unreachable, refused, untrusted. */
@@ -66,6 +68,9 @@ internal sealed interface Picked {
 internal interface Dials {
     /** Every connection the client makes shares it. */
     val clock: Clock
+
+    /** What tells the time the device slept, which [clock] does not count. */
+    val calendar: Calendar
 
     val memory: BufferFactory
 
@@ -91,6 +96,7 @@ internal class TransportDials(
     constructor(one: Transport) : this(one, { one })
 
     override val clock: Clock get() = shared.clock
+    override val calendar: Calendar get() = Calendar.None
     override val memory: BufferFactory get() = shared.memory
 
     override fun watch(): Watch = shared.watch()
@@ -112,6 +118,7 @@ internal class GivenDials(
     private val to: (Dial, ClientTls) -> Transport,
 ) : Dials {
     override val clock: Clock get() = config.clocks.monotonic
+    override val calendar: Calendar get() = Calendar.Is(config.clocks.wall)
     override val memory: BufferFactory get() = config.bufferFactory
 
     override fun watch(): Watch = config.watch
@@ -164,6 +171,20 @@ internal class SocketDials(
     private val probe = transportTo(Origin.Http("localhost"), ClientTls.Plaintext, Http1Alpn)
 
     override val clock: Clock get() = probe.clock
+
+    // Of the same clocks as [clock]: a simulated network has both.
+    override val calendar: Calendar get() = Calendar.Is(clocks().wall)
+
+    private fun clocks(): Clocks =
+        when (reach) {
+            Reach.Os -> config.clocks
+            is Reach.Through ->
+                when (val time = reach.network.time()) {
+                    NetworkTime.Process -> config.clocks
+                    is NetworkTime.Simulated -> time.clocks
+                }
+        }
+
     override val memory: BufferFactory get() = config.bufferFactory
 
     override fun watch(): Watch = probe.watch()
@@ -201,9 +222,9 @@ internal class SocketDials(
                 if (agreed(it) ==
                     Http2Alpn
                 ) {
-                    Picked.Http2(it.transport, it::drop)
+                    Picked.Http2(it.transport, it)
                 } else {
-                    Picked.Http11(it.transportHolding(held), it::drop)
+                    Picked.Http11(it.transportHolding(held), it)
                 }
             }, { Picked.Failed(it) })
 

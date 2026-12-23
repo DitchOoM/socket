@@ -374,34 +374,15 @@ private fun persistenceOf(
     f: FieldTable,
     http10: Boolean,
 ): Persistence {
-    var close = false
-    var keepAlive = false
+    var asks = ConnectionAsk.Nothing
     for (i in 0 until f.count) {
-        if (f.id(i) != Ids.CONNECTION) continue
-        val scan =
-            forEachListElement(f.buffer, f.valueStart(i), f.valueEnd(i)) { start, end ->
-                if (sameToken(f.buffer, start, end, "close")) close = true
-                if (sameToken(f.buffer, start, end, "keep-alive")) keepAlive = true
-            }
-        // A Connection value that is not a list asks for nothing this side can honour: the connection closes.
-        if (scan == Scan.Malformed) close = true
+        if (f.id(i) == Ids.CONNECTION) asks = asks and connectionAsk(f.buffer, f.valueStart(i), f.valueEnd(i))
     }
-    return when {
-        close -> Persistence.Close
-        http10 && !keepAlive -> Persistence.Close
-        else -> Persistence.KeepAlive
+    return when (asks) {
+        ConnectionAsk.Close -> Persistence.Close
+        ConnectionAsk.KeepAlive -> Persistence.KeepAlive
+        ConnectionAsk.Nothing -> if (http10) Persistence.Close else Persistence.KeepAlive
     }
-}
-
-private fun sameToken(
-    b: ReadBuffer,
-    from: Int,
-    to: Int,
-    token: String,
-): Boolean {
-    if (to - from != token.length) return false
-    for (i in token.indices) if (Syntax.lower(b[from + i].toInt() and 0xFF) != token[i].code) return false
-    return true
 }
 
 private fun copyFields(

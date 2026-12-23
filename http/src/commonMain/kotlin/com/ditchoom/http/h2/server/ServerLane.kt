@@ -37,9 +37,11 @@ import com.ditchoom.http.server.ServerRequest
 import com.ditchoom.http.server.ServerResponseBody
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.OwedWork
 import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.WorkEnd
 import com.ditchoom.io.pipe.PieceInbox
 import com.ditchoom.io.pipe.StreamEnder
 import com.ditchoom.io.pipe.TunnelPipe
@@ -123,7 +125,8 @@ internal class ServerLane(
     val kind: RequestKind,
 ) : RequestEvents,
     MessageContent,
-    StreamEnder {
+    StreamEnder,
+    OwedWork {
     val pipe = TunnelPipe(core.pipes.factory, core.clock, H2_FRAME_BYTES)
     val respond = AtomicReference<RespondAsk>(RespondAsk.None)
     val reset = AtomicReference<ServerResetAsk>(ServerResetAsk.None)
@@ -150,6 +153,12 @@ internal class ServerLane(
         pipe.wakeWith(core.session.laneWake)
         pipe.endWith(this)
     }
+
+    /** The request's handler, as its connection runs it. */
+    override suspend fun work() = core.serve(this)
+
+    /** The machine keeps the stream's place until it is told that the handler is done. */
+    override fun onEnd(how: WorkEnd) = release()
 
     // ── the handler's side ───────────────────────────────────────────────────────────────────────────────────────────
 

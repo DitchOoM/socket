@@ -189,6 +189,7 @@ internal class ServedTunnelPeer : TunnelPeer {
 
     override suspend fun accept(): BidiStream {
         arrived.await().decision.complete(Decision.Accept)
+        @Suppress("LOST_ON_CANCEL") // The deferred keeps it, and the handler that made it waits for its end.
         return stream.await()
     }
 

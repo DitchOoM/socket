@@ -269,7 +269,7 @@ class HttpOwnerTest {
                 )
             val ex = http.begin(Origin.GET)
             ex.path("/a")
-            assertIs<ScopeEnded>(ex.read(Bodies.Text).failure())
+            assertIs<ScopeEnded>(BuiltRequest(ex).read(Bodies.Text).failure())
         }
 
     @Test

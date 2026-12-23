@@ -75,7 +75,11 @@ class StreamAllocationTest {
 
     private inline fun perPiece(feedOne: () -> Unit): LongArray {
         repeat(WARM_UP * PER_ROUND) { feedOne() }
-        return LongArray(ROUNDS) { AllocationWindows.bytesOf { repeat(PER_ROUND) { feedOne() } } / PER_ROUND }
+        return AllocationWindows
+            .roundsOn(longArrayOf(Thread.currentThread().id), ROUNDS) { repeat(PER_ROUND) { feedOne() } }
+            .all(0)
+            .map { it / PER_ROUND }
+            .toLongArray()
     }
 
     @Test
@@ -84,7 +88,7 @@ class StreamAllocationTest {
         val call: suspend () -> Any? = {
             val ex = http.begin(route)
             ex.path("/export")
-            ex.readLent {
+            BuiltRequest(ex).readLent {
                 body
                     .readEach {
                         sink += remaining
@@ -142,6 +146,7 @@ class StreamAllocationTest {
             }
         }
         consume.startCoroutine(completion)
+        h.flush().let { } // the request goes out, and is answered
         h.feed(wire(frameHead(1, 0x1, 0x4, 1) + byteArrayOf(0x88.toByte())))
         val frame = BufferFactory.managed().allocate((9 + PIECE).bytes)
         for (b in frameHead(PIECE, 0x0, 0, 1)) frame.writeByte(b)

@@ -36,7 +36,7 @@ public interface BodyEncoder<in T> {
 
     /**
      * [value] as bytes, position to limit, that the call owns until it ends (and sends again on a retry), in a buffer
-     * from [buffers] (the client's) when it needs one.
+     * from [buffers] (the client's) when it needs one. When this throws, what it allocated from [buffers] is freed by the call.
      */
     public fun encode(
         value: T,
@@ -81,7 +81,8 @@ public object Bodies {
             value: ReadBuffer,
             buffers: BufferFactory,
         ): ReadBuffer {
-            // Of a pooled buffer the slice holds a share: the call gives it back when it is over.
+            // Of a pooled buffer the slice holds a share, which the call gives back when it is over. Of a received piece it holds nothing and is
+            // good for as long as the piece is held.
             val view = value.slice()
             if (buffers is EncoderMemory) buffers.note(view)
             return view

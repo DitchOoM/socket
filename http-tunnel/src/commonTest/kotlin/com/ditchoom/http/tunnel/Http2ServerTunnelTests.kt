@@ -26,6 +26,7 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h2.ExtendedConnectUse
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2ServerSettings
+import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.http.h2.RequestKind
 import com.ditchoom.http.h2.client.connectHttp2
@@ -50,12 +51,17 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -98,6 +104,7 @@ class Http2ServerTunnelTests {
         settings: H2ServerSettings = H2ServerSettings.Default.withExtendedConnect(ExtendedConnectUse.On),
         policy: com.ditchoom.io.Deadline = com.ditchoom.io.Deadline.UntilClosed,
         config: TransportConfig = TransportConfig.Default.leaked(),
+        client: H2Settings = H2Settings.Default,
         handler: suspend Http2ServerExchange.() -> Responded,
     ): Rig {
         val owner = ConnectionScope(CoroutineScope(SupervisorJob()), config)
@@ -113,7 +120,7 @@ class Http2ServerTunnelTests {
         val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), TransportConfig.Default.leaked())
         val request =
             TunnelRequest.Upgrade(Authority("127.0.0.1:${server.port}"), RequestTarget("/chat"), ProtocolName.WebSocket, Scheme.Http)
-        return Rig(owner, server, Http2Tunnels(transport, scope), scope, request)
+        return Rig(owner, server, Http2Tunnels(transport, scope, client), scope, request)
     }
 
     private suspend fun Rig.finish() {
@@ -146,6 +153,34 @@ class Http2ServerTunnelTests {
     private fun inServerTest(body: suspend CoroutineScope.() -> Unit) =
         inTest {
             withTimeout(30.seconds) { body() }
+        }
+
+    /** The client's window is shut: a message of the server's waits to leave, its close waits for that, and the closer is cancelled. */
+    @Test
+    fun aServersCloseCancelledAsItWaitsResetsTheStream() =
+        inServerTest {
+            val opened = CompletableDeferred<Unit>()
+            val left = CompletableDeferred<Unit>()
+            val rig =
+                rig(client = H2Settings.Default.withStreamWindow(6.bytes)) {
+                    val tunnel = acceptTunnel().ok()
+                    // A reset before the client has its stream would answer its open instead.
+                    opened.await()
+                    coroutineScope {
+                        val writing = launch { repeat(2) { tunnel.write("four", FourLetters).let { } } }
+                        // Six bytes went, which is all the window has.
+                        while (writing.isActive && tunnel.scopedSends.owedBytes() != 2L) yield()
+                        launch(start = CoroutineStart.UNDISPATCHED) { tunnel.close() }.cancelAndJoin()
+                        writing.join()
+                    }
+                    left.complete(Unit)
+                    tunnel.ended()
+                }
+            val stream = rig.stream()
+            opened.complete(Unit)
+            left.await()
+            assertIs<End.PeerReset>(stream.readEach { })
+            rig.finish()
         }
 
     @Test

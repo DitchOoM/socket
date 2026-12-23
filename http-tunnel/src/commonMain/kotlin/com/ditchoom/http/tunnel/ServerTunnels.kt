@@ -104,9 +104,14 @@ public class H2ServedTunnelStream internal constructor(
     override suspend fun closeWrite(): Outcome<Unit> = stream.closeWrite()
 
     override suspend fun close() {
-        stream.closeWrite().fold({ }, { })
-        if (!stream.awaitPeerEnd(goodbyeLimit(writePolicy))) stream.reset(H2StreamCode(H2Code.Cancel))
-        stream.leave()
+        try {
+            orAborted {
+                stream.closeWrite().fold({ }, { })
+                if (!stream.awaitPeerEnd(goodbyeLimit(writePolicy))) abort()
+            }
+        } finally {
+            stream.leave()
+        }
     }
 
     override fun abort(): Unit = stream.reset(H2StreamCode(H2Code.Cancel))

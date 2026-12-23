@@ -172,7 +172,8 @@ internal fun H2Link.onFrame(
                 if (ping == PingState.Sent && payload == probePayload) {
                     ping = PingState.None
                     finalGoAway()
-                    val took = (nowRaw - pingSentAt).nanoseconds
+                    roundTrip = nowRaw - pingSentAt
+                    val took = roundTrip.nanoseconds
                     watch.tell(Http2, Level.Info) { link -> H2PingAcked(link, took) }
                 }
             } else {

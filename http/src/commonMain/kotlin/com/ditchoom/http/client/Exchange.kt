@@ -7,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.FieldNotAllowed
+import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
@@ -22,14 +23,16 @@ import com.ditchoom.http.Silent
 import com.ditchoom.http.Status
 import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpResult
-import com.ditchoom.http.api.HttpResultOr
-import com.ditchoom.http.api.WithHead
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.valueBytes
+import com.ditchoom.io.Begins
+import com.ditchoom.io.heldUntilReturned
+import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
@@ -51,26 +54,37 @@ import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.MainCoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.seconds
 
+/** Runs [build], a step of the request before it is sent. However it is left before its end (a throw, a cancel, a `return`), nobody sends the request, and the exchange goes back. */
+@PublishedApi
+internal inline fun Exchange.building(build: () -> Unit) {
+    try {
+        build()
+        built()
+    } finally {
+        // Nothing is kept across [build] to know it by: a caller that waits in there has no larger frame for it.
+        dropUnbuilt()
+    }
+}
+
 /**
  * One call of a generated method, staged: the request target and fields ([path], [segment], [query], [header]), the
  * content ([body]), then [read] or [readResult] (the content decoded whole) or [readLent] (the content lent to a block),
- * which run the call through the client's interceptors and answer. Pooled by its [HttpOrigin] and valid from [HttpOrigin.begin]
- * until that call returns; generated code is its only caller.
+ * which run the call through the client's interceptors and answer. Pooled by its [HttpOrigin] and valid from its beginning
+ * until the reading returns. A binding never sees it: [HttpOrigin.call] shows it a [RequestBuilding], then a [BuiltRequest].
  *
  * It is also the call's [CallInfo] and terminal [Attempt]: one object per call in flight, reused, so a call allocates
  * only what its values need (the target text, the head, the decoded value). A connection never reaches it: the lane
  * answers one attempt's reception, and a late answer reaches no other attempt.
  */
 @ExperimentalHttpApi
-@HttpBindingApi
-public class Exchange internal constructor(
+@PublishedApi
+internal class Exchange(
     private var http: Caller,
 ) : CallInfo,
     Attempt<Any> {
@@ -102,6 +116,9 @@ public class Exchange internal constructor(
 
     override var id: CallId = CallId(0)
         private set
+
+    /** Whether the last step of the request was built to its end ([building]). */
+    private var step: Built = Built.InPart
     override val replay: ReplaySafety get() = draft.replay
     override val resume: Resume get() = Resume.FromStart
 
@@ -171,6 +188,30 @@ public class Exchange internal constructor(
     internal fun dispose() {
         reception.discard()
         draft.release()
+    }
+
+    private sealed interface Built {
+        object InPart : Built
+
+        object Whole : Built
+    }
+
+    @PublishedApi
+    internal fun built() {
+        step = Built.Whole
+    }
+
+    /** [building] was left. */
+    @PublishedApi
+    internal fun dropUnbuilt() {
+        if (step === Built.InPart) neverSent()
+        step = Built.InPart
+    }
+
+    /** No attempt was made and nobody reads this: its memory goes back, and no other call has it. */
+    private fun neverSent() {
+        core.exchanges.drop(this)
+        dispose()
     }
 
     internal fun begin(
@@ -265,86 +306,9 @@ public class Exchange internal constructor(
         value: B,
     ) {
         val memory = EncoderMemory(buffers)
-        val bytes = offMain { encoder.encode(value, memory) }
+        val bytes = offMain(memory::giveBack) { memory.encoded(encoder, value) }
         draft.sends(bytes, memory.origin(bytes), encoder.contentType)
         tracking.uploads(TransferTotal.Known(bytes.remaining().bytes))
-    }
-
-    /**
-     * Runs the call through the client's interceptors and answers: the content decoded by [decoder] for a 2xx, else
-     * why not. A response with no length is whole when the server closes (see [HttpOrigin]). The exchange goes back to its pool
-     * when this returns, and is dropped when the caller is cancelled.
-     */
-    @Suppress("UNCHECKED_CAST")
-    public suspend inline fun <T : Any> read(decoder: BodyDecoder<T>): Outcome<T> {
-        // Inlined: a suspend function that answers an Outcome is never a tail call on the JVM, so the generated method
-        // has a frame, and the wait for the response is in that one.
-        if (start(decoder)) suspendCancellableCoroutine { submit(it) }
-        if (!settle(currentCoroutineContext())) finish()
-        return take() as Outcome<T>
-    }
-
-    /**
-     * [read], answered as an [HttpResult]: the exact status of a success, every other status as its case with the response's head
-     * and the start of its content, content that does not decode as `Unreadable` (a copy of its start, as far as [HttpSettings.evidence] keeps it for one failure), a
-     * request that never left as `NotSent` and one that left without a usable response as `NoResponse`. Never throws for the
-     * network; a cancelled caller still gets its `CancellationException`.
-     */
-    public suspend inline fun <T : Any> readResult(decoder: BodyDecoder<T>): HttpResult<T> {
-        asResult()
-        if (start(decoder)) suspendCancellableCoroutine { submit(it) }
-        if (!settle(currentCoroutineContext())) finish()
-        return resulted(false, emptyMap()) as HttpResult<T>
-    }
-
-    /**
-     * [readResult] for a call with its own error type: a status [declared] names (code to [DeclaredStatus]) comes back as
-     * [HttpResultOr.Refused], its content read when the case has a decoder; content that does not decode is `Unreadable`.
-     */
-    public suspend inline fun <T : Any, E : Any> readResultOr(
-        decoder: BodyDecoder<T>,
-        declared: Map<Int, DeclaredStatus<E>>,
-    ): HttpResultOr<T, E> {
-        asResult()
-        declares(declared)
-        if (start(decoder)) suspendCancellableCoroutine { submit(it) }
-        if (!settle(currentCoroutineContext())) finish()
-        return resulted(false, declared) as HttpResultOr<T, E>
-    }
-
-    /** [readResult] whose success also holds the response's head. */
-    public suspend inline fun <T : Any> readResultWithHead(decoder: BodyDecoder<T>): HttpResult<WithHead<T>> {
-        asResult()
-        asksHead()
-        if (start(decoder)) suspendCancellableCoroutine { submit(it) }
-        if (!settle(currentCoroutineContext())) finish()
-        return resulted(true, emptyMap()) as HttpResult<WithHead<T>>
-    }
-
-    /** [readResultOr] whose success also holds the response's head. */
-    public suspend inline fun <T : Any, E : Any> readResultOrWithHead(
-        decoder: BodyDecoder<T>,
-        declared: Map<Int, DeclaredStatus<E>>,
-    ): HttpResultOr<WithHead<T>, E> {
-        asResult()
-        asksHead()
-        declares(declared)
-        if (start(decoder)) suspendCancellableCoroutine { submit(it) }
-        if (!settle(currentCoroutineContext())) finish()
-        return resulted(true, declared) as HttpResultOr<WithHead<T>, E>
-    }
-
-    /**
-     * Runs the call and lends a 2xx to [read], which reads its content in place as it comes ([HttpResponse.body]) and answers the call's value;
-     * any other answer is its own case, and [read] does not run. However [read] is left (a value, a throw, a cancel, a `return` from the
-     * function around the call) the connection goes back: used again when the content was read to its end, or nearly.
-     */
-    @com.ditchoom.io.ExperimentalIoApi
-    public suspend inline fun <T> readLent(read: HttpResponse.() -> T): HttpResult<T> {
-        // As [read]: the wait for the head is in the generated method's own frame.
-        if (startLent()) suspendCancellableCoroutine { submit(it) }
-        if (!settleLent(currentCoroutineContext())) finishLent()
-        return lentOrOver().reading(read)
     }
 
     /** As [start], for a call whose 2xx goes to a block. */
@@ -368,15 +332,7 @@ public class Exchange internal constructor(
     }
 
     @PublishedApi
-    internal suspend fun finishLent() {
-        try {
-            finish()
-        } catch (e: Throwable) {
-            // An interceptor may throw over a response that had begun: nobody reads it.
-            giveUpLent()
-            throw e
-        }
-    }
+    internal suspend fun finishLent() = finish()
 
     /** The call as far as its head: a 2xx for the block, or its result. */
     @PublishedApi
@@ -443,7 +399,14 @@ public class Exchange internal constructor(
         stage = Stage.Whole
         // Under interceptors the steps wait for the attempt they are asked for.
         if (bound !== this) return false
-        val stepped = attire()
+        val stepped =
+            try {
+                attire()
+            } catch (e: Throwable) {
+                // A step is the application's code, and nothing was sent.
+                neverSent()
+                throw e
+            }
         if (stepped is Stepped.Refused) {
             result = notAllowed(stepped)
             stage = Stage.Refused
@@ -469,21 +432,44 @@ public class Exchange internal constructor(
             return false
         }
         if (isMain(context)) return false
-        result = answers.read(reception, decoder)
+        result =
+            try {
+                answers.read(reception, decoder)
+            } catch (e: Throwable) {
+                unread()
+                throw e
+            }
         return true
     }
 
     /** What [start] and [settle] left: the interceptors or a wait for a permit, the retry, or a decode off the main thread. */
     @PublishedApi
     internal suspend fun finish() {
-        result =
-            when (stage) {
-                Stage.Tried -> answerOffMain()
-                Stage.Retry -> attempts()
-                Stage.Redirected -> redirected()
-                Stage.Whole -> if (bound === this) attempts() else bound.run()
-                Stage.Refused -> result
-            }
+        try {
+            result =
+                when (stage) {
+                    Stage.Tried -> answerOffMain()
+                    Stage.Retry -> attempts()
+                    Stage.Redirected -> redirected()
+                    Stage.Whole -> if (bound === this) attempts() else bound.run()
+                    Stage.Refused -> result
+                }
+        } catch (e: Throwable) {
+            unread()
+            throw e
+        }
+    }
+
+    /**
+     * The call is over and nobody reads its answer: an interceptor, a step or a stage threw, or its caller was cancelled, before any attempt,
+     * in one or between two. Whatever had begun for the caller's block is left, and what the call holds goes back.
+     */
+    private fun unread() {
+        giveUpLent()
+        // Of an attempt that ended, the content is the call's: one that was left gave it up.
+        if (life.isOver) reception.releaseContent()
+        result = NO_RESULT
+        recycle()
     }
 
     /** The call's answer; the exchange goes back to its pool. */
@@ -526,8 +512,10 @@ public class Exchange internal constructor(
             is NotProcessed -> Repeat.Always
             // Went silent after the request left: the server may be acting on it still; asking again is the application's word.
             is Silent -> Repeat.Never
-            is Unavailable -> Repeat.WhenSafe
+            // A failure whose own facts say the same call fails the same way (a peer's alert about our certificate, say) is not tried again.
+            is Unavailable -> if (why is FailureFacts && why.retry === FailureFacts.Retry.NotAsIs) Repeat.Never else Repeat.WhenSafe
             is End.ByUs -> Repeat.Never
+            is End.Lost -> if (why.retry === FailureFacts.Retry.NotAsIs) Repeat.Never else Repeat.WhenSafe
             is End.ByPeer, is End.Broke -> Repeat.WhenSafe
             is Rejected -> Repeat.Never
         }
@@ -552,7 +540,7 @@ public class Exchange internal constructor(
             ran = GAVE_UP
             return attempts().also { ran = it }
         } finally {
-            life.endRun()
+            if (life.endRun()) giveBack()
         }
     }
 
@@ -721,7 +709,8 @@ public class Exchange internal constructor(
 
     /**
      * The server would not serve the request on this connection, and so did not act on it: 421 (RFC 9110 section 15.5.20) wants another
-     * connection, HTTP_1_1_REQUIRED (RFC 9113 section 7) one that speaks HTTP/1.1. The origin's shared connection takes no more calls.
+     * connection, HTTP_1_1_REQUIRED (RFC 9113 section 7) and H3_VERSION_FALLBACK (RFC 9114 section 8.1) one that speaks HTTP/1.1. A server that
+     * acts on a request and says so all the same has it twice, a POST too; browsers take that risk as well. The origin's shared connection takes no more calls.
      */
     private fun asksForAnotherConnection(r: Reception): Boolean {
         if (!isRepeatable()) return false
@@ -734,13 +723,20 @@ public class Exchange internal constructor(
                 is End.PeerClosed -> end.code
                 else -> EndCode.None
             }
-        val http11 = last === HopEnd.Unanswered && code == H2Code.Http11Required
+        val http11 = last === HopEnd.Unanswered && wantsHttp11(on, code)
         if (!misdirected && !http11) return false
         if (http11 && versions is Versions.Only) return false
         if (http11) journey.site.http11Only()
         if (on is SharedConnection) on.retire()
         return true
     }
+
+    private fun wantsHttp11(
+        on: Slot,
+        code: EndCode,
+    ): Boolean =
+        code == H2Code.Http11Required ||
+            (code is WireCode && code.wire == H3_VERSION_FALLBACK && on is SharedConnection && on.connection.version == HttpVersion.Http3)
 
     /** Whether the request's content can still be said whole. */
     private fun isRepeatable(): Boolean {
@@ -904,21 +900,24 @@ public class Exchange internal constructor(
         r.owns(draft.giveUpFields(goesOn = false))
         r.owns(draft.giveUpContent(goesOn = false))
         val clock = core.dials.clock
-        core.scope
-            .launch {
-                clock.sleepUntil(clock.now().after(LEFTOVER_WITHIN))
-                if (!content.isOver) r.cut()
-            }.invokeOnCompletion { r.discard() }
+        core.scope.startOwed(begins = Begins.WhileActive, work = {
+            clock.sleepUntil(clock.now().after(LEFTOVER_WITHIN))
+            if (!content.isOver) r.cut()
+        }) { r.discard() }
     }
 
+    /** The call is over, whichever way: every ending comes through here, and what it holds goes back once. A run still under way does it as it ends. */
     private fun recycle() {
-        // An attempt the caller left may still be read by its lane, or a run still be under way: never pooled again.
+        if (life.endCall()) giveBack()
+    }
+
+    private fun giveBack() {
+        // An attempt the caller left may still be read by its lane, and a run may have outlived its call: never pooled again.
         if (!life.isOver) {
-            if (life.hasLeft && !life.isRunning) {
-                reception.discard()
-                journey.close()
-            }
-            return
+            journey.close()
+            if (life.hasLeft) return reception.discard()
+            core.exchanges.drop(this)
+            return dispose()
         }
         lease.over()
         journey.close()
@@ -936,8 +935,16 @@ public class Exchange internal constructor(
 
     override fun toString(): String = "Exchange($draft, $reception)"
 
-    private suspend inline fun <R> offMain(crossinline block: () -> R): R =
-        if (onMain()) withContext(workOf(settings.dispatcher)) { block() } else block()
+    /** [block], off a main thread. What it made goes to [lost] when the caller is cancelled as it comes back and never gets it. */
+    private suspend inline fun <R> offMain(
+        noinline lost: (R) -> Unit,
+        crossinline block: () -> R,
+    ): R =
+        if (onMain()) {
+            heldUntilReturned<R, R>({ lost(it) }) { hold -> withContext(workOf(settings.dispatcher)) { block().also { hold(it) } } }
+        } else {
+            block()
+        }
 
     @Suppress("NOTHING_TO_INLINE")
     private suspend inline fun onMain(): Boolean = isMain(currentCoroutineContext())
@@ -945,6 +952,9 @@ public class Exchange internal constructor(
     private fun isMain(context: CoroutineContext): Boolean = context[ContinuationInterceptor] is MainCoroutineDispatcher
 
     private companion object {
+        /** RFC 9114 section 8.1. The client has no HTTP/3 of its own: a connector brings it. */
+        const val H3_VERSION_FALLBACK = 0x0110L
+
         val NO_RESULT: CallResult<Any> = CallResult.ok(Unit)
 
         /** A run its interceptor left. */

@@ -28,10 +28,13 @@ import com.ditchoom.http.h2.H2Client
 import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.H2TunnelOpen
 import com.ditchoom.http.h2.pipe.PipeMemory
+import com.ditchoom.io.Begins
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Limits
@@ -65,7 +68,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
@@ -133,6 +135,8 @@ internal class Http2Core(
     /** What the lane saw unanswered when the link ended, for the report. */
     val unfinished = AtomicReference<List<RequestUnfinished>>(emptyList())
 
+    // Private, and ended only once the pump is over: no job but the pump's own ever ends it first, so a pump that does not begin cannot be
+    // forced in a test. A scope handed in from outside would need one.
     private val scope = CoroutineScope(SupervisorJob() + pumpOf(options.dispatcher))
     private val over = AtomicReference<Over>(Over.No)
     private val held = AtomicReference<Placement>(Placement.Nowhere)
@@ -142,31 +146,33 @@ internal class Http2Core(
     private val asked = AtomicBoolean(false)
     private val pump = AtomicReference<Job>(Job().also { it.complete() })
 
-    /** Runs the session on the transport until its link ends. */
+    /** Runs the session on the transport until its link ends. The run always begins: it is what ends the requests that wait on it. */
     fun start() {
+        var last: Failure = End.WeFinished
         pump.store(
-            scope.launch {
-                var end: Failure = End.WeFinished
+            scope.startOwed(begins = Begins.Always, work = {
                 try {
-                    end = session.runOn(transport).last
+                    last = session.runOn(transport).last
                 } catch (e: CancellationException) {
                     throw e
                 } catch (t: Throwable) {
-                    end = End.Threw(t)
-                } finally {
-                    over.store(Over.Yes(end))
-                    dialed.complete(Dialed.Failed(end))
-                    asks.close()
-                    while (true) {
-                        val taken = asks.tryReceive()
-                        if (!taken.isSuccess) break
-                        val ask = taken.getOrThrow()
-                        if (ask is Ask.Open) ask.stream.refuse(unprocessed(end))
-                    }
-                    if (!asked.load()) finish { UnfinishedWhy.PeerGone(endOf(end)) }.let { }
+                    last = End.Threw(t)
                 }
-            },
+            }) { ended(last) },
         )
+    }
+
+    private fun ended(end: Failure) {
+        over.store(Over.Yes(end))
+        dialed.complete(Dialed.Failed(end))
+        asks.close()
+        while (true) {
+            val taken = asks.tryReceive()
+            if (!taken.isSuccess) break
+            val ask = taken.getOrThrow()
+            if (ask is Ask.Open) ask.stream.refuse(unprocessed(end))
+        }
+        if (!asked.load()) finish { UnfinishedWhy.PeerGone(endOf(end)) }.let { }
     }
 
     /** Whether this connection no longer has a place in its owner: it left when it ended (or was never placed). */
@@ -281,6 +287,8 @@ internal class Http2Core(
         fun unprocessed(end: Failure): Failure =
             when {
                 end is End.PeerClosed -> NotProcessed(end.code)
+                // A peer that refused us for good refuses the next connection too: told as it is, so the request is not sent again.
+                end is End.Lost && end.retry === FailureFacts.Retry.NotAsIs -> end
                 end === End.PeerFinished || end is End.Lost -> NotProcessed(EndCode.None)
                 else -> end
             }

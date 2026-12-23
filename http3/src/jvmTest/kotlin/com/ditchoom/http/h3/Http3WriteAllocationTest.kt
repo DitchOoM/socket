@@ -36,11 +36,12 @@ class Http3WriteAllocationTest {
                 response.sendHeaders(Status(200))
                 repeat(WARM_UP) { response.writeBody(chunk) }
                 // The least of rounds run on settled code: a one-off charge (a JIT compile request) lands in one round, not all.
-                settledRounds(ROUNDS) {
-                    val before = AllocationWindows.allocatedBytes(Thread.currentThread().id)
-                    repeat(MEASURED) { response.writeBody(chunk) }
-                    (AllocationWindows.allocatedBytes(Thread.currentThread().id) - before).toDouble() / MEASURED
-                }.min()
+                AllocationWindows
+                    .smallest(
+                        settledRounds(
+                            ROUNDS,
+                        ) { AllocationWindows.roundOn { it.measure { repeat(MEASURED) { response.writeBody(chunk) } } } },
+                    ).toDouble() / MEASURED
             }
         println("[http3 send allocation, $through] %.1f bytes per %d-byte DATA chunk".format(perChunk, PAYLOAD))
         PerfEvidence.record(
@@ -52,7 +53,7 @@ class Http3WriteAllocationTest {
             maxBytes,
         )
         assertTrue(send.taken > 0, "the stream took no bytes: the test proves nothing")
-        assertTrue(perChunk < maxBytes, "sending a DATA chunk allocated %.1f bytes".format(perChunk))
+        assertTrue(perChunk <= maxBytes, "sending a DATA chunk allocated %.1f bytes".format(perChunk))
     }
 
     private companion object {
@@ -61,8 +62,8 @@ class Http3WriteAllocationTest {
         const val MEASURED = 20_000
         const val ROUNDS = 5
 
-        // HTTP/3's own share, 64 measured: the suspend frames of the body write and the stream's send (504 before A7, with
-        // a frame object and a staged copy per chunk). A staged copy of the chunk, or a frame object per chunk, fails it.
-        const val MAX_BYTES_PER_CHUNK = 100.0
+        // HTTP/3's own share: nothing, where the stream takes the chunk at once.
+        // C1 only (no escape analysis): the one frame the stream takes the chunk in, 56 B.
+        val MAX_BYTES_PER_CHUNK = if (onlyC1) 56.0 else 0.0
     }
 }

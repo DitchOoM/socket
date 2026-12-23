@@ -62,6 +62,8 @@ import com.ditchoom.sansio.Probe
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.Where
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
 
 /**
  * The client role of one HTTP/2 connection (RFC 9113), a sans-io [Machine] over one ordered byte stream: TLS with
@@ -112,7 +114,8 @@ public class H2Client(
     // client's stream rules, which the link asks as it reads and writes.
     internal val rules =
         object : H2Streams {
-            override fun isIdle(stream: Int): Boolean = stream >= nextId || stream and 1 == 0
+            // For the server a stream is idle until its HEADERS leave, not until it has an id (§5.1); even ids are its own, and it opens none.
+            override fun isIdle(stream: Int): Boolean = stream > link.lastBegun || stream and 1 == 0
 
             override fun headersStart(stream: Int): Int {
                 val slot = find(stream)
@@ -174,7 +177,7 @@ public class H2Client(
             override fun lastStreamId(): Int = 0
         }
 
-    internal val link = H2Link(H2Role.Client, settings, factory, watch, rules, hiding = hiding)
+    internal val link: H2Link = H2Link(H2Role.Client, settings, factory, watch, rules, hiding = hiding)
     internal val heads = ClientHeads(link.encoder, scheme)
     internal val head = Head(link.decoder)
     internal val endCancelled = End.WeReset(H2Code.Cancel)
@@ -385,6 +388,13 @@ public class H2Client(
             else -> LaneStart.Started
         }
 
+    /**
+     * How long a caller should wait for the sign of life a probe asks for: [floor], or twice the round trip of the last probe's PING
+     * when that was longer. Before any probe was answered nothing was measured and it is [floor].
+     */
+    @InternalHttpApi
+    public fun waitForSign(floor: Duration): Duration = maxOf(floor, (link.roundTrip * 2).nanoseconds)
+
     /** Closes the connection in order: GOAWAY now, no new streams, the link finished once the streams in flight end. */
     public fun close(by: CloseAsker = CloseAsker.App): Unit = link.close(by)
 
@@ -424,8 +434,8 @@ public class H2Client(
             slot.offered
         }
 
-    /** Records a PING as owed; [onFlush] sends it, and fails the connection if its ACK takes [H2Settings.pingWait]. */
-    override fun probe(now: Nanos): Unit = link.probe()
+    /** Records a PING as owed; [onFlush] sends it, and fails the connection if its ACK is not there [H2Settings.pingWait] after [now]. */
+    override fun probe(now: Nanos): Unit = link.probe(now)
 
     // ── the Machine: the link reads and writes; the rules above are asked ─────────────────────────────────────────────
 

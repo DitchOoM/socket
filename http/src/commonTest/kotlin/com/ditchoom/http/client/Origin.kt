@@ -71,7 +71,7 @@ internal class Origin(
     suspend fun get(path: String): Outcome<String> {
         val ex = http.begin(GET)
         ex.path(path)
-        return ex.read(Bodies.Text)
+        return BuiltRequest(ex).read(Bodies.Text)
     }
 
     suspend fun post(
@@ -83,7 +83,7 @@ internal class Origin(
         ex.path(path)
         if (idempotencyKey.isNotEmpty()) ex.header(com.ditchoom.sansio.FieldName("idempotency-key"), idempotencyKey)
         ex.body(Bodies.PlainText, text)
-        return ex.read(Bodies.Text)
+        return BuiltRequest(ex).read(Bodies.Text)
     }
 
     companion object {
@@ -96,7 +96,7 @@ internal class Origin(
         ): Outcome<String> {
             val ex = http.begin(GET)
             ex.path(path)
-            return ex.read(Bodies.Text)
+            return BuiltRequest(ex).read(Bodies.Text)
         }
 
         fun ok(

@@ -14,7 +14,9 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnectionEnd
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -56,7 +58,15 @@ internal class PushedStream :
         inbound.trySend(Outcome.failed(End.PeerFinished))
     }
 
-    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = inbound.receive()
+    private var quiet = false
+
+    /** The peer says nothing more: a read from now on waits until its deadline. */
+    fun goesQuiet() {
+        quiet = true
+    }
+
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
+        if (quiet) withTimeout(deadline) { awaitCancellation() } else inbound.receive()
 
     override suspend fun writeAvailable(
         buffer: ReadBuffer,

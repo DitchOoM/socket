@@ -487,7 +487,7 @@ class HttpClientCallTest {
     ): HttpResult<T> {
         val call = http.at(PLAIN).begin(Route(Method.Get, ReplaySafety.Safe))
         call.path("/photo")
-        return call.readLent { read() }
+        return BuiltRequest(call).readLent { read() }
     }
 
     @Test

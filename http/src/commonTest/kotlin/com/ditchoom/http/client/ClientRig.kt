@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalCoroutinesApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, ExperimentalCoroutinesApi::class)
 
 package com.ditchoom.http.client
 
@@ -8,6 +8,7 @@ import com.ditchoom.http.Origin
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.h2.client.Frame
 import com.ditchoom.http.h2.client.Http2Peer
+import com.ditchoom.io.HoldsNothing
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Transport
@@ -24,11 +25,14 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.assertIs
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Instant
 
 /** What the server of an https origin answers a dial with. */
 internal sealed interface Server {
@@ -59,8 +63,19 @@ internal class ClientRig(
     val offers = ArrayList<List<ApplicationProtocol>>()
     var held: CompletableDeferred<Unit> = CompletableDeferred(Unit)
     override val clock: VirtualClock = VirtualClock()
+
+    /** The calendar on the wall: it goes with [clock], and on through a sleep of the device, and is set when someone sets it. */
+    val wall = Wall(clock)
+    override val calendar: Calendar = Calendar.Is(wall)
     val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
     val http = owner.httpClientOver(this, settings(HttpSettings.Default.withDispatcher(Dispatchers.Unconfined)), pause = pause)
+
+    /** The coroutines of the client that are still running, from its owner down. */
+    fun running(): Int =
+        http.core.scope.coroutineContext[Job]!!
+            .countActive()
+
+    private fun Job.countActive(): Int = children.sumOf { (if (it.isActive) 1 else 0) + it.countActive() }
 
     fun net(origin: Origin): VirtualTransport = nets.getOrPut(origin) { VirtualTransport(clock, LinkInfo.ByteStream, 1 shl 20, memory) }
 
@@ -76,8 +91,8 @@ internal class ClientRig(
                     offers.add(offer)
                     held.await()
                     when (val server = servers[origin] ?: Server.Http2) {
-                        Server.Http2 -> Picked.Http2(net(origin)) {}
-                        Server.Http11 -> Picked.Http11(net(origin)) {}
+                        Server.Http2 -> Picked.Http2(net(origin), HoldsNothing)
+                        Server.Http11 -> Picked.Http11(net(origin), HoldsNothing)
                         is Server.Refuses -> Picked.Failed(server.why)
                     }
                 }
@@ -110,6 +125,19 @@ internal class ClientRig(
         val A = Origin.Https("a.test")
         val B = Origin.Https("b.test")
         val PLAIN = Origin.Http("plain.test")
+    }
+}
+
+/** A calendar over [clock] that the test moves alone: the device slept, or its date was set. */
+internal class Wall(
+    private val clock: VirtualClock,
+) : kotlin.time.Clock {
+    private var apart = Duration.ZERO
+
+    override fun now(): Instant = Instant.fromEpochSeconds(1_800_000_000) + clock.now().raw.nanoseconds + apart
+
+    fun moves(by: Duration) {
+        apart += by
     }
 }
 

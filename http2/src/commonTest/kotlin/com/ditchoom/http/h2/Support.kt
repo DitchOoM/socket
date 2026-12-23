@@ -284,7 +284,11 @@ class Rig(
         if (hello.isNotEmpty()) feed(hello)
     }
 
-    fun feed(b: ByteArray) = h.feed(buffer(b))
+    /** The server's [b], sent after what the client had to say went out: it answers no stream it has not seen (`h.feed` alone sends it before). */
+    fun feed(b: ByteArray) {
+        h.flush()
+        h.feed(buffer(b))
+    }
 
     fun open(
         head: RequestHead,

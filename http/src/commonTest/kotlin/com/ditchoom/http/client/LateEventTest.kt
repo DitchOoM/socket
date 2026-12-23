@@ -62,7 +62,7 @@ class LateEventTest {
                 ex: Exchange,
                 got: StringBuilder,
             ): Outcome<Unit> =
-                ex.read(Bodies.Text).fold({
+                BuiltRequest(ex).read(Bodies.Text).fold({
                     got.append(it)
                     Outcome.Ok
                 }, { Outcome.failed(it) })
@@ -145,7 +145,7 @@ class LateEventTest {
                     val ex = o.http.intercept(again).begin(Origin.POST)
                     ex.path("/")
                     ex.body(Bodies.PlainText, "the content")
-                    ex.read(Bodies.Text)
+                    BuiltRequest(ex).read(Bodies.Text)
                 }
             runCurrent()
             assertTrue(o.open().written().endsWith("\r\n\r\nthe content"))
@@ -177,7 +177,7 @@ class LateEventTest {
                 async {
                     val ex = o.http.intercept(twice).begin(Origin.GET)
                     ex.path("/")
-                    ex.read(Bodies.Text)
+                    BuiltRequest(ex).read(Bodies.Text)
                 }
             runCurrent()
             o.open().feed(Origin.ok("one"))
@@ -214,7 +214,7 @@ class LateEventTest {
             val o = Origin()
             val ex = o.http.begin(Origin.GET)
             ex.path("/a")
-            val call = async { ex.read(Bodies.Text) }
+            val call = async { BuiltRequest(ex).read(Bodies.Text) }
             runCurrent()
             val conn = ex.lease.on as Conn
             val link = o.open()

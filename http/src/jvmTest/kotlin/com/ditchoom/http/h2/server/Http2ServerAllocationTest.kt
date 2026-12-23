@@ -80,17 +80,15 @@ class Http2ServerAllocationTest {
                 repeat(CHUNKS) { body.read(atLeast = 1) { skip() }.fold({ chunks++ }, { fail("no bytes: $it") }) }
                 rig.peer.discard()
             }
-            var best = Long.MAX_VALUE
-            repeat(AllocationWindows.WINDOWS) {
-                val before = AllocationWindows.allocatedBytes()
-                repeat(ROUNDS) {
-                    frames.position(0)
-                    rig.peer.feed(frames)
-                    repeat(CHUNKS) { body.read(atLeast = 1) { skip() }.fold({ chunks++ }, { fail("no bytes: $it") }) }
-                    rig.peer.discard()
+            val best =
+                AllocationWindows.smallestOf {
+                    repeat(ROUNDS) {
+                        frames.position(0)
+                        rig.peer.feed(frames)
+                        repeat(CHUNKS) { body.read(atLeast = 1) { skip() }.fold({ chunks++ }, { fail("no bytes: $it") }) }
+                        rig.peer.discard()
+                    }
                 }
-                best = minOf(best, AllocationWindows.allocatedBytes() - before)
-            }
             println("[h2 server read] $best B over ${ROUNDS * CHUNKS} DATA chunks fed and read ($chunks read in all)")
             assertTrue(chunks >= (WARM_UP + ROUNDS) * CHUNKS)
             assertEquals(0L, best, "a request DATA chunk fed and read allocates: a wrapper, a box or a copy per chunk")
@@ -116,19 +114,17 @@ class Http2ServerAllocationTest {
                 }
                 rig.peer.discard()
             }
-            var best = Long.MAX_VALUE
-            repeat(AllocationWindows.WINDOWS) {
-                val before = AllocationWindows.allocatedBytes()
-                repeat(ROUNDS) {
-                    repeat(CHUNKS) {
-                        payload.position(0)
-                        payload.setLimit(CHUNK_BYTES)
-                        body.write(payload).fold({ }, { fail("write failed: $it") })
+            val best =
+                AllocationWindows.smallestOf {
+                    repeat(ROUNDS) {
+                        repeat(CHUNKS) {
+                            payload.position(0)
+                            payload.setLimit(CHUNK_BYTES)
+                            body.write(payload).fold({ }, { fail("write failed: $it") })
+                        }
+                        rig.peer.discard()
                     }
-                    rig.peer.discard()
                 }
-                best = minOf(best, AllocationWindows.allocatedBytes() - before)
-            }
             println("[h2 server write] $best B over ${ROUNDS * CHUNKS} writes the lane took at once")
             assertEquals(0L, best, "a response write the lane took at once allocates: a continuation, a waiter or a wrapper")
             lane.askReset(H2Code.Cancel)
@@ -156,12 +152,10 @@ class Http2ServerAllocationTest {
                 seen++
             }
             repeat(WARM_UP) { one() }
-            var best = Long.MAX_VALUE
-            repeat(AllocationWindows.WINDOWS) {
-                val before = AllocationWindows.allocatedBytes()
-                repeat(ROUNDS) { one() }
-                best = minOf(best, AllocationWindows.allocatedBytes() - before)
-            }
+            val best =
+                AllocationWindows.smallestOf {
+                    repeat(ROUNDS) { one() }
+                }
             println(
                 "[h2 server exchange] ${best.toDouble() / ROUNDS} B an exchange: request head, handler, head-only answer ($seen exchanges)",
             )

@@ -20,7 +20,9 @@ internal fun retryOf(why: Failure): Retry =
         is Rejected -> Retry.NotAsIs
         is End.ByPeer -> Retry.Transient
         is End.ByUs -> Retry.NotAsIs
-        is End.Lost, is End.Truncated -> Retry.Transient
+        // What the loss says: a peer that refused for good (a TLS alert about our certificate) is not tried again as it is.
+        is End.Lost -> why.retry
+        is End.Truncated -> Retry.Transient
         // The peer breaks its protocol, sends more than a bound allows, or code on our side threw: the same again.
         is End.Violated, is End.Overrun, is End.Threw -> Retry.NotAsIs
     }

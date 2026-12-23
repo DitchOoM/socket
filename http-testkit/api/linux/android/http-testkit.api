@@ -455,6 +455,7 @@ public final class com/ditchoom/http/testkit/client/GatedContent : com/ditchoom/
 	public fun gone (Lcom/ditchoom/outcome/End;)V
 	public final fun releaseAll ()V
 	public fun writeTo (Lcom/ditchoom/http/ContentOutlet;)V
+	public fun wrote (I)V
 }
 
 public final class com/ditchoom/http/testkit/client/HeardCall : com/ditchoom/http/ResponseEvents {

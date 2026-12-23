@@ -29,6 +29,7 @@ import com.ditchoom.http.h2.pipe.PipeMemory
 import com.ditchoom.http.server.ServedConnection
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -60,7 +61,6 @@ import com.ditchoom.transport.Placed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -175,10 +175,7 @@ internal class ServedCore(
     ): RequestEvents {
         val lane = ServerLane(this, stream, request.toHead(memory), request.kind)
         lanes.add(lane)
-        // ATOMIC: the handler's `finally` runs (and tells the machine its handler returned) even when the scope ended first.
-        work.launch(start = CoroutineStart.ATOMIC) {
-            if (lane.expectation === Expectation.Unknown) refuseExpectation(lane) else runHandler(lane)
-        }
+        work.startOwed(lane)
         started.fetchAndAdd(1)
         active.fetchAndAdd(1)
         return lane
@@ -209,14 +206,13 @@ internal class ServedCore(
         }
     }
 
+    /** Serves the request of [lane], which releases itself when this is over, however it ended ([ServerLane.onEnd]). */
+    suspend fun serve(lane: ServerLane) = if (lane.expectation === Expectation.Unknown) refuseExpectation(lane) else runHandler(lane)
+
     // RFC 9110 section 10.1.1: an expectation this server does not meet is answered 417 and the request is not run.
     private suspend fun refuseExpectation(lane: ServerLane) {
-        try {
-            val head = ResponseHead(Status.ExpectationFailed, HttpVersion.Http2, Fields.Empty)
-            if (lane.answer(head, MessageContent.None)) lane.responded.await()
-        } finally {
-            lane.release()
-        }
+        val head = ResponseHead(Status.ExpectationFailed, HttpVersion.Http2, Fields.Empty)
+        if (lane.answer(head, MessageContent.None)) lane.responded.await()
     }
 
     private suspend fun runHandler(lane: ServerLane) {
@@ -229,8 +225,6 @@ internal class ServedCore(
         } catch (_: Throwable) {
             // A handler that threw has its own stream reset (RFC 9113 section 5.4.2), never the connection.
             lane.askReset(H2Code.InternalError)
-        } finally {
-            lane.release()
         }
     }
 

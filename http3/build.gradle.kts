@@ -655,6 +655,10 @@ fun org.gradle.api.tasks.testing.Test.configureHttp3Gate(gates: String = http3Al
     // how busy the host's compiler threads are. A loaded runner's C2 queue once held a gate's caller in C1 for every round.
     jvmArgs("-Xbatch")
     filter { includeTestsMatching(gates) }
+    // Each gate in a JVM of its own: one that ran before another changed what the other counted (the lane's share, 656 B and then 712 B).
+    // By file name too, or every other test class gets a JVM that runs nothing.
+    forkEvery = 1
+    include("**/*AllocationTest.class")
     testLogging {
         events("passed", "skipped", "failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

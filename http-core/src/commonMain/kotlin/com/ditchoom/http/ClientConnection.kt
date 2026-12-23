@@ -1,7 +1,11 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
 package com.ditchoom.http
 
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Nanos
 
 /** Which HTTP versions a call may use for an origin. */
 @ExperimentalHttpApi
@@ -35,12 +39,27 @@ public sealed interface Versions {
     }
 }
 
-/** What a pool may still do with a [ClientConnection]. It only ever moves down this list. */
+/**
+ * What a pool may still do with a [ClientConnection]: only an [Open] one is lent. It only ever moves down this list, but for [Suspect], which
+ * a sign of life makes [Open] again.
+ */
 @InternalHttpApi
 public sealed interface ConnectionStanding {
     /** It takes new calls. One that finds every stream running waits inside the connection for the next free one. */
     public object Open : ConnectionStanding {
         override fun toString(): String = "ConnectionStanding.Open"
+    }
+
+    /**
+     * Calls on it ended without a word from the peer for longer than it is given, and it has been asked for a sign of life: the path may be
+     * dead with nothing to say so. No call is put on it meanwhile, and none needs to go elsewhere before [worthWaiting]: a healthy peer
+     * answers within a round trip. The calls it carries go on; without an answer in time it ends.
+     */
+    public class Suspect(
+        /** The time, on the connection's clock, after which a new call is better off on another connection. */
+        public val worthWaiting: Nanos,
+    ) : ConnectionStanding {
+        override fun toString(): String = "ConnectionStanding.Suspect"
     }
 
     /** It takes no new call (a GOAWAY either way, no stream ids left); the calls it carries go on. */
@@ -64,6 +83,16 @@ public sealed interface ConnectionStanding {
 public interface CallEvents : ResponseEvents<ReceivedHead> {
     /** The call has its stream: from here its request goes out as the connection can write it. */
     public fun started()
+
+    /**
+     * The transport took more of this call's request (or of what stands before it in the connection's own output). It is the one progress
+     * of an upload: a connection tells it as the bytes go, never for a piece it only took over, so a large body in one buffer that is still
+     * moving is told of many times, and one the peer does not take is not.
+     */
+    public fun requestMoved()
+
+    /** The transport took the last byte of this call's request that will go: from now on only the peer is waited for. At most once. */
+    public fun requestLeft()
 
     /**
      * Instead of [ended]: the peer certainly did not act on the request, so it may be sent again whatever its method. [why] is
@@ -102,6 +131,9 @@ public interface ClientConnection {
      * step is to ask for another. A call begun as this changes is not lost: it hears [CallEvents.notProcessed].
      */
     public val standing: ConnectionStanding
+
+    /** Waits while [standing] is [ConnectionStanding.Suspect]. A connection that never is has nothing to wait for. */
+    public suspend fun awaitSign(): Unit = Unit
 
     /**
      * Asks for one call of [request] with [content] ([MessageContent.None] for none). Whatever comes of it, a refusal too, comes to [events].

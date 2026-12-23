@@ -117,7 +117,7 @@ class ProcessorTest {
         assertEquals(KotlinCompilation.ExitCode.OK, c.result.exitCode, c.result.messages)
         golden("UserApiClient.kt.txt", c.generated.getValue("UserApiClient.kt"))
         // A raw path value is written once, where its hole is.
-        assertEquals(1, Regex("call\\.rawPath\\(path\\)").findAll(c.generated.getValue("UserApiClient.kt")).count())
+        assertEquals(1, Regex("rawPath\\(path\\)").findAll(c.generated.getValue("UserApiClient.kt")).count())
     }
 
     @Test
@@ -534,8 +534,8 @@ class ProcessorTest {
             )
         assertEquals(KotlinCompilation.ExitCode.OK, c.result.exitCode, c.result.messages)
         val code = c.generated.getValue("RoomApiClient.kt")
-        assertTrue(code.contains("call.readResult("), code)
-        assertTrue(code.contains("call.readResultOr("), code)
+        assertTrue(code.contains(".readResult("), code)
+        assertTrue(code.contains(".readResultOr("), code)
         assertTrue(
             code.contains("404 to DeclaredStatus.Fixed(RoomRefused.NoSuchRoom)") &&
                 code.contains("499 to DeclaredStatus.Fixed(RoomRefused.Gone)"),

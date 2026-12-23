@@ -85,11 +85,12 @@ class Http3LaneAllocationTest {
         return RequestHead(Method.Get, RequestTarget("/a"), HttpVersion.Http3, list)
     }
 
-    /** Bytes per call of one round of [PER_ROUND] calls, on this thread. */
-    private suspend fun roundOf(call: suspend () -> Unit): Long {
-        val before = AllocationWindows.allocatedBytes()
-        repeat(PER_ROUND) { call() }
-        return (AllocationWindows.allocatedBytes() - before) / PER_ROUND
+    /** [PER_ROUND] calls, through a function of their own: the calls keep the shape (and the allocation) the limits were measured with. */
+    private suspend fun callsOf(
+        windows: AllocationWindows.Tally,
+        call: suspend () -> Unit,
+    ) {
+        windows.window { repeat(PER_ROUND) { call() } }
     }
 
     @Test
@@ -133,14 +134,14 @@ class Http3LaneAllocationTest {
                         throughLane()
                     }
                     // Alternating rounds, one connection: both variants see the same JIT state and the same fake.
-                    var least = Long.MAX_VALUE to Long.MAX_VALUE
+                    val straightWindows = AllocationWindows.Tally()
+                    val laneWindows = AllocationWindows.Tally()
                     repeat(ROUNDS) {
-                        val s = roundOf(straight)
-                        val l = roundOf(throughLane)
-                        least = minOf(least.first, s) to minOf(least.second, l)
+                        callsOf(straightWindows, straight)
+                        callsOf(laneWindows, throughLane)
                     }
                     coroutineContext.job.cancelChildren()
-                    least
+                    straightWindows.smallest / PER_ROUND to laneWindows.smallest / PER_ROUND
                 }
             }
         val share = viaLane - direct
@@ -161,14 +162,13 @@ class Http3LaneAllocationTest {
         const val ROUNDS = 5
         const val PER_ROUND = 500
 
-        // What the lane adds to the same exchange made straight on the connection, per request. Measured over repeated runs: C2 656 B after the no-content exchange became one coroutine (840 to 872 before; the
-        // difference of two minima of 5 rounds, each carrying the fake's own noise of some tens of bytes, so a ceiling and not an equality),
+        // What the lane adds to the same exchange made straight on the connection, per request. Measured over repeated runs: C2 656 B after the no-content exchange became one coroutine (840 to 872 before),
         // C1 1902 B (2374 before). A per-request GOAWAY collector coroutine took 1112 B (C2) and 2471 B (C1) of this before it became one handler.
-        const val LANE_SHARE_C2 = 700L
-        const val LANE_SHARE_C1 = 1950L
+        const val LANE_SHARE_C2 = 656L
+        const val LANE_SHARE_C1 = 1902L
 
         // JDK 17 measures 712 B for the same exchange (same value at commit 590c8ca614, so not a rise): its compiler lays out the lane's objects
-        // differently, and 700 was never reachable there. Newer JDKs measure 656.
+        // differently. Newer JDKs measure 656.
         const val LANE_SHARE_C2_JDK17 = 712L
     }
 }

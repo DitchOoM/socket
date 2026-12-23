@@ -168,6 +168,7 @@ internal class LentContent(
     fun leave() {
         inbox.leave()
         // The piece a read stopped in is the reads' own.
+        reads.leave()
         reads.close()
     }
 

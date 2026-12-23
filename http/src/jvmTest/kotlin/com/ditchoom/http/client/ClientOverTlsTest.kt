@@ -262,7 +262,7 @@ class ClientOverTlsTest {
         return text.toString()
     }
 
-    private companion object {
+    internal companion object {
         private val store: ByteArray by lazy {
             val dir =
                 kotlin.io.path

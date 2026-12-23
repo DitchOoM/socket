@@ -127,6 +127,7 @@ public final class com/ditchoom/http/h2/H2Client : com/ditchoom/http/ClientLane,
 	public final fun tunnel (Lcom/ditchoom/http/h2/ExtendedConnect;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;)Lcom/ditchoom/http/h2/H2TunnelOpen;
 	public final fun unfinished ()Ljava/util/List;
 	public final fun verdict (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/Failure;
+	public final fun waitForSign-wmV0flA (J)J
 }
 
 public final class com/ditchoom/http/h2/H2CloseAsked : com/ditchoom/sansio/Fact, com/ditchoom/http/h2/Http2Observed {

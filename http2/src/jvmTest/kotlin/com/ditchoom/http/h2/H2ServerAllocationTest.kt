@@ -134,7 +134,7 @@ class H2ServerAllocationTest {
         check(sink > before) { "the handler saw nothing: $server" }
         assertEquals(3, content.next)
         repeat(WARM_UP) { round() }
-        val perRound = LongArray(ROUNDS) { AllocationWindows.bytesOf { round() } }
+        val perRound = AllocationWindows.roundsOn(longArrayOf(Thread.currentThread().id), ROUNDS) { round() }.all(0)
         assertEquals(0L, perRound.min(), "bytes per round of $PER_ROUND exchange pairs: ${perRound.toList()}")
         h.assertNothingKept()
     }

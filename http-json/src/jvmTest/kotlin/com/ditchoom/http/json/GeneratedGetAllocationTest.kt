@@ -83,11 +83,7 @@ class GeneratedGetAllocationTest {
     private val handCall: suspend () -> Any? = { handPing().getOrElse { error("$it") } }
 
     /** What the processor writes for `ping`, by hand. */
-    private suspend fun handPing(): Outcome<Unit> {
-        val call = http.begin(route)
-        call.path("/ping")
-        return call.read(Bodies.Discard)
-    }
+    private suspend fun handPing(): Outcome<Unit> = http.call(route) { path("/ping") }.read(Bodies.Discard)
 
     private val lentRead: suspend HttpResponse.() -> Int = {
         body.readEach { skip() }
@@ -98,11 +94,8 @@ class GeneratedGetAllocationTest {
     private val lentAnswer = wire("HTTP/1.1 200 OK\r\ncontent-length: 4\r\n\r\nabcd")
 
     /** What the processor writes for `lent`, by hand. */
-    private suspend fun <T> handLent(read: suspend HttpResponse.() -> T): HttpResult<T> {
-        val call = http.begin(route)
-        call.path("/lent")
-        return call.readLent { read() }
-    }
+    private suspend fun <T> handLent(read: suspend HttpResponse.() -> T): HttpResult<T> =
+        http.call(route) { path("/lent") }.readLent { read() }
 
     private val decoder = JsonBody.decoder(Json, Item.serializer())
     private val content = wire("{\"id\":7,\"name\":\"seven\"}")
@@ -135,11 +128,11 @@ class GeneratedGetAllocationTest {
     ): LongArray {
         repeat(WARM_UP * PER_ROUND) { once(call, response) }
         val id = Thread.currentThread().id
-        return LongArray(ROUNDS) {
-            val start = AllocationWindows.allocatedBytes(id)
-            repeat(PER_ROUND) { once(call, response) }
-            (AllocationWindows.allocatedBytes(id) - start) / PER_ROUND
-        }
+        return AllocationWindows
+            .roundsOn(longArrayOf(id), ROUNDS) { repeat(PER_ROUND) { once(call, response) } }
+            .all(0)
+            .map { it / PER_ROUND }
+            .toLongArray()
     }
 
     @AfterTest
@@ -200,7 +193,7 @@ class GeneratedGetAllocationTest {
         val c1 = "-XX:TieredStopAtLevel=1" in ManagementFactory.getRuntimeMXBean().inputArguments
         println("ALLOC per call (${if (c1) "C1" else "C2"}): generated lent GET=$generated B, the same call by hand=$hand B")
         assertEquals(hand, generated, "the generated method costs ${generated - hand} B over the same call by hand")
-        // Pinned from JDK 25 on Apple silicon (456 B under C2, 512 B under C1): a regression of the lend itself fails here too.
+        // Pinned from JDK 25 on Apple silicon (448 B under C2, 504 B under C1): a regression of the lend itself fails here too.
         assertTrue(generated <= LENT_CEILING, "a lent GET: $generated B per call > $LENT_CEILING B")
     }
 
@@ -209,6 +202,6 @@ class GeneratedGetAllocationTest {
         const val ROUNDS = 8
         const val PER_ROUND = 2_000
         const val SUCCESS_BYTES = 24L
-        const val LENT_CEILING = 520L
+        const val LENT_CEILING = 504L
     }
 }

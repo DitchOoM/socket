@@ -173,7 +173,7 @@ class PoolTest {
                     ex.segment("a b/ü")
                     ex.query("q", "x&y=z")
                     ex.query("n", 7)
-                    ex.read(Bodies.Text)
+                    BuiltRequest(ex).read(Bodies.Text)
                 }
             runCurrent()
             val link = o.open()
@@ -550,7 +550,7 @@ class PoolTest {
                 async {
                     val ex = http.begin(Origin.GET)
                     ex.path("/a")
-                    ex.read(Bodies.Text)
+                    BuiltRequest(ex).read(Bodies.Text)
                 }
             runCurrent()
             val link = o.open()
@@ -596,7 +596,7 @@ class PoolTest {
                 async {
                     val ex = o.http.begin(Origin.GET)
                     ex.path("/a")
-                    ex.read<String> { content, _ ->
+                    BuiltRequest(ex).read<String> { content, _ ->
                         content.readByte()
                         throw refused
                     }
@@ -621,7 +621,7 @@ class PoolTest {
                 async {
                     val ex = o.http.begin(Origin.GET)
                     ex.path("/a")
-                    ex.read<String> { _, _ -> throw bug }
+                    BuiltRequest(ex).read<String> { _, _ -> throw bug }
                 }
             runCurrent()
             o.open().feed(Origin.ok("{}"))

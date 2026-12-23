@@ -249,6 +249,7 @@ final enum class com.ditchoom.http/UploadCount : kotlin/Enum<com.ditchoom.http/U
 abstract fun interface com.ditchoom.http/MessageContent { // com.ditchoom.http/MessageContent|null[0]
     abstract fun writeTo(com.ditchoom.http/ContentOutlet) // com.ditchoom.http/MessageContent.writeTo|writeTo(com.ditchoom.http.ContentOutlet){}[0]
     open fun gone(com.ditchoom.outcome/End) // com.ditchoom.http/MessageContent.gone|gone(com.ditchoom.outcome.End){}[0]
+    open fun wrote(kotlin/Int) // com.ditchoom.http/MessageContent.wrote|wrote(kotlin.Int){}[0]
 
     final object Companion { // com.ditchoom.http/MessageContent.Companion|null[0]
         final val None // com.ditchoom.http/MessageContent.Companion.None|{}None[0]
@@ -307,6 +308,8 @@ abstract interface com.ditchoom.http/BegunCall { // com.ditchoom.http/BegunCall|
 
 abstract interface com.ditchoom.http/CallEvents : com.ditchoom.http/ResponseEvents<com.ditchoom.http/ReceivedHead> { // com.ditchoom.http/CallEvents|null[0]
     abstract fun notProcessed(com.ditchoom.outcome/Failure) // com.ditchoom.http/CallEvents.notProcessed|notProcessed(com.ditchoom.outcome.Failure){}[0]
+    abstract fun requestLeft() // com.ditchoom.http/CallEvents.requestLeft|requestLeft(){}[0]
+    abstract fun requestMoved() // com.ditchoom.http/CallEvents.requestMoved|requestMoved(){}[0]
     abstract fun started() // com.ditchoom.http/CallEvents.started|started(){}[0]
 }
 
@@ -320,6 +323,7 @@ abstract interface com.ditchoom.http/ClientConnection { // com.ditchoom.http/Cli
     abstract fun begin(com.ditchoom.http/RequestHead, com.ditchoom.http/MessageContent, com.ditchoom.http/CallEvents): com.ditchoom.http/BegunCall // com.ditchoom.http/ClientConnection.begin|begin(com.ditchoom.http.RequestHead;com.ditchoom.http.MessageContent;com.ditchoom.http.CallEvents){}[0]
     abstract suspend fun awaitEnd(): com.ditchoom.outcome/Failure // com.ditchoom.http/ClientConnection.awaitEnd|awaitEnd(){}[0]
     abstract suspend fun drain() // com.ditchoom.http/ClientConnection.drain|drain(){}[0]
+    open suspend fun awaitSign() // com.ditchoom.http/ClientConnection.awaitSign|awaitSign(){}[0]
 }
 
 abstract interface com.ditchoom.http/ClientConnector { // com.ditchoom.http/ClientConnector|null[0]
@@ -1062,6 +1066,15 @@ sealed interface com.ditchoom.http/ConnectionStanding { // com.ditchoom.http/Con
             final fun <get-why>(): com.ditchoom.outcome/Failure // com.ditchoom.http/ConnectionStanding.Ended.why.<get-why>|<get-why>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.http/ConnectionStanding.Ended.toString|toString(){}[0]
+    }
+
+    final class Suspect : com.ditchoom.http/ConnectionStanding { // com.ditchoom.http/ConnectionStanding.Suspect|null[0]
+        constructor <init>(com.ditchoom.sansio/Nanos) // com.ditchoom.http/ConnectionStanding.Suspect.<init>|<init>(com.ditchoom.sansio.Nanos){}[0]
+
+        final val worthWaiting // com.ditchoom.http/ConnectionStanding.Suspect.worthWaiting|{}worthWaiting[0]
+            final fun <get-worthWaiting>(): com.ditchoom.sansio/Nanos // com.ditchoom.http/ConnectionStanding.Suspect.worthWaiting.<get-worthWaiting>|<get-worthWaiting>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.http/ConnectionStanding.Suspect.toString|toString(){}[0]
     }
 
     final object Draining : com.ditchoom.http/ConnectionStanding { // com.ditchoom.http/ConnectionStanding.Draining|null[0]

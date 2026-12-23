@@ -1,5 +1,7 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -12,6 +14,10 @@ import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Interceptor
 import com.ditchoom.sansio.call.RetryPolicy
 import com.ditchoom.sansio.call.retry
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TlsAlert
+import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TlsIoPhase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -32,6 +38,13 @@ class RetryTableTest {
     private object Unreachable : Unavailable
 
     private object Untrusted : Rejected
+
+    @OptIn(InternalSocketApi::class)
+    private fun refusedBy(alert: TlsAlert): Failure =
+        com.ditchoom.transport.Unreachable(
+            TlsFault.RefusedByPeer(alert, TlsIoPhase.Handshake),
+            Dialed.Target(Dial("example.test", 443)),
+        )
 
     private class Row(
         val name: String,
@@ -59,6 +72,11 @@ class RetryTableTest {
         listOf(
             dial("dial refused", 3, 1, Unreachable),
             dial("certificate not trusted", 1, 1, Untrusted),
+            // A peer's alert is judged by its number, the same one table whichever transport met it: refused for good is one try, may pass is retried.
+            dial("peer sent unknown_ca", 1, 1, refusedBy(TlsAlert.UnknownCa)),
+            dial("peer sent certificate_required", 1, 1, refusedBy(TlsAlert.CertificateRequired)),
+            dial("peer sent handshake_failure", 1, 1, refusedBy(TlsAlert.HandshakeFailure)),
+            dial("peer sent internal_error", 3, 1, refusedBy(TlsAlert.InternalError)),
             dial("link reset before the request", 3, 3, End.PeerReset(EndCode.None)),
             Row("link lost before the head", 3, 1) { it.open().lose() },
             Row("link finished before the head", 3, 1) { it.open().finish() },
@@ -111,7 +129,7 @@ class RetryTableTest {
             async {
                 val ex = http.begin(route)
                 ex.path("/a")
-                ex.read(Bodies.Text)
+                BuiltRequest(ex).read(Bodies.Text)
             }
         repeat(8) {
             runCurrent()
