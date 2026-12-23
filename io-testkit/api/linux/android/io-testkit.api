@@ -64,6 +64,7 @@ public final class com/ditchoom/io/testkit/FakeFileSystem : com/ditchoom/file/Fi
 	public final fun setSlow-LRDsOJo (J)V
 	public fun syncDirectory-OE-M3js (Ljava/lang/String;Lcom/ditchoom/file/Durability;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun text (Ljava/lang/String;)Ljava/lang/String;
+	public fun withBufferFactory (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/file/FileEngine;
 }
 
 public final class com/ditchoom/io/testkit/FakeSync {
@@ -105,7 +106,7 @@ public abstract class com/ditchoom/io/testkit/FileContract {
 	public final fun aFileWithTheLongestNameThereIsCanBeReplaced ()V
 	public final fun aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded ()V
 	public final fun aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole ()V
-	public final fun aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy ()V
+	public final fun aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForByAndIsGivenUpWithItsBlock ()V
 	public final fun aLockOfWhatIsNotThereIsNotFoundAndMakesNothing ()V
 	public final fun aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable ()V
 	public final fun aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay ()V
@@ -136,6 +137,7 @@ public abstract class com/ditchoom/io/testkit/FileContract {
 	public final fun truncateCutsAndExtendsWithZeros ()V
 	public final fun twoAppendersOfOneFileEachSayWhereTheirOwnBytesLanded ()V
 	public final fun whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes ()V
+	public final fun whatIsReadWithoutNamingItsMemoryTakesItFromTheFactoryTheFilesWereGiven ()V
 	public final fun whatIsWrittenIsReadBack ()V
 	public final fun whatTheBlockOfAListingThrowsReachesItsCaller ()V
 }

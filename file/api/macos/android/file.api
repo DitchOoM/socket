@@ -88,6 +88,7 @@ public abstract interface class com/ditchoom/file/FileEngine {
 	public abstract fun openWrite-OE-M3js (Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun openWrite-OE-M3js$default (Lcom/ditchoom/file/FileEngine;Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun syncDirectory-OE-M3js (Ljava/lang/String;Lcom/ditchoom/file/Durability;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun withBufferFactory (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/file/FileEngine;
 }
 
 public final class com/ditchoom/file/FileEngine$DefaultImpls {
@@ -156,6 +157,14 @@ public final class com/ditchoom/file/FileFailure$InvalidPath : com/ditchoom/file
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/file/FileFailure$Locked : com/ditchoom/file/FileFailure, com/ditchoom/file/FileUnavailable {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPath-5WqABvM ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/file/FileFailure$NameNotDurable : com/ditchoom/file/FileFailure, com/ditchoom/file/FileRejected {
 	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/outcome/Failure;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -165,10 +174,27 @@ public final class com/ditchoom/file/FileFailure$NameNotDurable : com/ditchoom/f
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/file/FileFailure$NoLocks : com/ditchoom/file/FileFailure, com/ditchoom/file/FileRejected {
+	public fun <init> (Lcom/ditchoom/file/LockProblem;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Lcom/ditchoom/file/LockProblem;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/file/FileFailure$NoSpace : com/ditchoom/file/FileFailure, com/ditchoom/file/FileUnavailable {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getWritten-6dmygjs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/file/FileFailure$NotDurable : com/ditchoom/file/FileFailure, com/ditchoom/file/FileRejected {
+	public fun <init> (Lcom/ditchoom/file/Durability;Lcom/ditchoom/file/Durability;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAsked ()Lcom/ditchoom/file/Durability;
+	public final fun getReached ()Lcom/ditchoom/file/Durability;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -263,7 +289,6 @@ public final class com/ditchoom/file/FileFeature {
 public final class com/ditchoom/file/FileFeature$Companion {
 	public final fun getDirectories-CYKNmRo ()I
 	public final fun getDirectorySync-CYKNmRo ()I
-	public final fun getDurableSync-CYKNmRo ()I
 	public final fun getFileSystem-CYKNmRo ()I
 }
 
@@ -297,6 +322,11 @@ public final class com/ditchoom/file/FileLock {
 	public final fun getPath-5WqABvM ()Ljava/lang/String;
 	public final fun release (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/file/FileLockKt {
+	public static final fun lock-9bpoA3w (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun takenLock-7nXqohY (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/file/FileLoss {
@@ -392,10 +422,10 @@ public final class com/ditchoom/file/FileSystem {
 	public static synthetic fun delete-OE-M3js$default (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lcom/ditchoom/file/Missing;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun getEngine ()Lcom/ditchoom/file/FileEngine;
 	public final fun listEach-OE-M3js (Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun lock-LgQ-22I (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun metadata-LgQ-22I (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun move-GPEkSv0 (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun syncDirectory-OE-M3js (Ljava/lang/String;Lcom/ditchoom/file/Durability;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun withBufferFactory (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/file/FileSystem;
 }
 
 public final class com/ditchoom/file/FileSystem$Companion {
@@ -440,32 +470,6 @@ public final class com/ditchoom/file/LentChunks {
 	public static final field INSTANCE Lcom/ditchoom/file/LentChunks;
 	public final fun giveBack (Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/buffer/BufferFactory;)V
 	public final fun take (ILcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/PlatformBuffer;
-}
-
-public abstract interface class com/ditchoom/file/LockAnswer {
-}
-
-public final class com/ditchoom/file/LockAnswer$Held : com/ditchoom/file/LockAnswer {
-	public fun <init> (Lcom/ditchoom/file/FileLock;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getLock ()Lcom/ditchoom/file/FileLock;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/file/LockAnswer$HeldByAnother : com/ditchoom/file/LockAnswer {
-	public static final field INSTANCE Lcom/ditchoom/file/LockAnswer$HeldByAnother;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/file/LockAnswer$Unsupported : com/ditchoom/file/LockAnswer {
-	public fun <init> (Lcom/ditchoom/file/LockProblem;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getWhy ()Lcom/ditchoom/file/LockProblem;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/file/LockProblem : java/lang/Enum {
@@ -542,6 +546,7 @@ public final class com/ditchoom/file/ReadDone {
 
 public abstract interface class com/ditchoom/file/ReadScope {
 	public abstract fun close-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getBufferFactory ()Lcom/ditchoom/buffer/BufferFactory;
 	public abstract fun getPath-5WqABvM ()Ljava/lang/String;
 	public abstract fun read-5pAoGfs (JLcom/ditchoom/buffer/WriteBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun readChunk-9ZoUFGk (JILcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -559,10 +564,6 @@ public final class com/ditchoom/file/Saved {
 	public final fun getDurability ()Lcom/ditchoom/file/Durability;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/file/SyncRecordKt {
-	public static final fun atLeast-hjJ88XU (Ljava/lang/Object;Lcom/ditchoom/file/Durability;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/file/SystemFileSystem_jvmKt {

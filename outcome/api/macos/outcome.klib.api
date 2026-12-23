@@ -211,8 +211,10 @@ sealed interface com.ditchoom.outcome/End : com.ditchoom.outcome/Failure { // co
     sealed interface ByUs : com.ditchoom.outcome/End // com.ditchoom.outcome/End.ByUs|null[0]
 
     final class Lost : com.ditchoom.outcome/End.Broke { // com.ditchoom.outcome/End.Lost|null[0]
-        constructor <init>(com.ditchoom.outcome/LossKind) // com.ditchoom.outcome/End.Lost.<init>|<init>(com.ditchoom.outcome.LossKind){}[0]
+        constructor <init>(com.ditchoom.outcome/LossKind, com.ditchoom.outcome/LossCause = ...) // com.ditchoom.outcome/End.Lost.<init>|<init>(com.ditchoom.outcome.LossKind;com.ditchoom.outcome.LossCause){}[0]
 
+        final val cause // com.ditchoom.outcome/End.Lost.cause|{}cause[0]
+            final fun <get-cause>(): com.ditchoom.outcome/LossCause // com.ditchoom.outcome/End.Lost.cause.<get-cause>|<get-cause>(){}[0]
         final val why // com.ditchoom.outcome/End.Lost.why|{}why[0]
             final fun <get-why>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/End.Lost.why.<get-why>|<get-why>(){}[0]
 
@@ -323,6 +325,21 @@ sealed interface com.ditchoom.outcome/FactsOf { // com.ditchoom.outcome/FactsOf|
 }
 
 sealed interface com.ditchoom.outcome/Failure // com.ditchoom.outcome/Failure|null[0]
+
+sealed interface com.ditchoom.outcome/LossCause { // com.ditchoom.outcome/LossCause|null[0]
+    final class Failed : com.ditchoom.outcome/LossCause { // com.ditchoom.outcome/LossCause.Failed|null[0]
+        constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.outcome/LossCause.Failed.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
+
+        final val failure // com.ditchoom.outcome/LossCause.Failed.failure|{}failure[0]
+            final fun <get-failure>(): com.ditchoom.outcome/Failure // com.ditchoom.outcome/LossCause.Failed.failure.<get-failure>|<get-failure>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.outcome/LossCause.Failed.toString|toString(){}[0]
+    }
+
+    final object Unnamed : com.ditchoom.outcome/LossCause { // com.ditchoom.outcome/LossCause.Unnamed|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.outcome/LossCause.Unnamed.toString|toString(){}[0]
+    }
+}
 
 sealed interface com.ditchoom.outcome/OriginalSize { // com.ditchoom.outcome/OriginalSize|null[0]
     abstract val bytes // com.ditchoom.outcome/OriginalSize.bytes|{}bytes[0]

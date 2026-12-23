@@ -111,7 +111,9 @@ public abstract interface class com/ditchoom/outcome/End$ByUs : com/ditchoom/out
 }
 
 public final class com/ditchoom/outcome/End$Lost : com/ditchoom/outcome/End$Broke {
-	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (ILcom/ditchoom/outcome/LossCause;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (ILcom/ditchoom/outcome/LossCause;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getCause ()Lcom/ditchoom/outcome/LossCause;
 	public final fun getWhy-0OPBoro ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -468,6 +470,20 @@ public final class com/ditchoom/outcome/LimitExceeded : com/ditchoom/outcome/Rej
 	public final fun getAllowed ()J
 	public final fun getAsked ()J
 	public final fun getWhich-455H-uU ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/outcome/LossCause {
+}
+
+public final class com/ditchoom/outcome/LossCause$Failed : com/ditchoom/outcome/LossCause {
+	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
+	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/LossCause$Unnamed : com/ditchoom/outcome/LossCause {
+	public static final field INSTANCE Lcom/ditchoom/outcome/LossCause$Unnamed;
 	public fun toString ()Ljava/lang/String;
 }
 
