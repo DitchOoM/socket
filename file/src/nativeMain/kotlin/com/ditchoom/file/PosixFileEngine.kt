@@ -73,7 +73,6 @@ import platform.posix.rmdir
 import platform.posix.set_posix_errno
 import platform.posix.stat
 import platform.posix.unlink
-import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
@@ -306,46 +305,21 @@ internal open class PosixHandle(
     private val fd: Int,
     val lane: FileLane,
 ) {
-    // In-flight calls, with the high bit set once closing.
-    private val state = AtomicInt(0)
+    private val uses = Uses()
 
     /** Runs [op] with the descriptor, or answers [FileFailure.Closed] when the handle is closing. */
     inline fun <T> use(op: (Int) -> Outcome<T>): Outcome<T> {
-        if (!enter()) return Outcome.failed(FileFailure.Closed)
+        if (!uses.enter()) return Outcome.failed(FileFailure.Closed)
         try {
             return op(fd)
         } finally {
-            leave()
-        }
-    }
-
-    fun enter(): Boolean {
-        while (true) {
-            val s = state.load()
-            if (s < 0) return false
-            if (state.compareAndSet(s, s + 1)) return true
-        }
-    }
-
-    fun leave() {
-        while (true) {
-            val s = state.load()
-            if (state.compareAndSet(s, s - 1)) {
-                // On the lane if it has a place, since a close may wait; there is nobody left to tell how it went.
-                if (s - 1 == CLOSING && !lane.launch { close(fd) }) close(fd)
-                return
-            }
+            // On the lane if it has a place, since a close may wait; there is nobody left to tell how it went.
+            if (uses.leave() && !lane.launch { close(fd) }) close(fd)
         }
     }
 
     /** What the system said to the close, when no call was under way: with one, the descriptor goes when the last of them returns. */
-    suspend fun closeHandle(): Outcome<Unit> {
-        while (true) {
-            val s = state.load()
-            if (s < 0) return Outcome.Ok
-            if (state.compareAndSet(s, s or CLOSING)) return if (s == 0) lane.always { closeNow() } else Outcome.Ok
-        }
-    }
+    suspend fun closeHandle(): Outcome<Unit> = if (uses.close() == Uses.Close.Now) lane.always { closeNow() } else Outcome.Ok
 
     /** Never a second time: a close that failed has let the number go, and a signal does not keep it from that (`close(2)`). */
     private fun closeNow(): Outcome<Unit> {
@@ -364,18 +338,6 @@ internal open class PosixHandle(
             syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
             if (durability == Durability.None) Outcome.ok(durability) else syncs.settle(durability, syncDescriptor(fd, durability, path))
         }
-
-    private companion object {
-        const val CLOSING = Int.MIN_VALUE
-    }
-}
-
-/** How the bytes of one open file are read into memory the system can be given. */
-internal fun interface Reads {
-    suspend fun read(
-        at: FilePosition,
-        into: WriteBuffer,
-    ): Outcome<ReadAt>
 }
 
 /** The platform's reads of the file [handle] has open. */

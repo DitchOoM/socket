@@ -49,7 +49,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Instant
 
 /**
- * The JVM and Android engine: `FileChannel` positioned calls on a [FileLane] of platform threads, never virtual ones ([newSystemLane] says which).
+ * The JVM and Android engine: `FileChannel` positioned calls on a [FileLane] of platform threads, never virtual ones.
  * Every blocking call, `open` and `stat` included, runs on the lane.
  *
  * Failures come from the JDK's exception types; the JDK gives no errno, so the few that arrive only as a
@@ -75,7 +75,9 @@ internal class JvmFileEngine private constructor(
             guard(path) {
                 val p = path(path)
                 if (Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
-                Outcome.ok(JvmReadScope(path, FileChannel.open(p, StandardOpenOption.READ), lane, memory) as ReadScope)
+                openFile(path, Access.Read).fold({
+                    Outcome.ok(JvmReadScope(path, it.channel, lane, memory, it.cache) as ReadScope)
+                }, { Outcome.failed(it) })
             }
         }
 
@@ -87,14 +89,8 @@ internal class JvmFileEngine private constructor(
             guard(path) {
                 val p = path(path)
                 if (Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
-                Outcome.ok(
-                    JvmWriteScope(
-                        path,
-                        FileChannel.open(p, StandardOpenOption.READ, StandardOpenOption.WRITE, *create.options()),
-                        lane,
-                        memory,
-                    ) as WriteScope,
-                )
+                openFile(path, Access.ReadWrite(create))
+                    .fold({ Outcome.ok(JvmWriteScope(path, it.channel, lane, memory, it.cache) as WriteScope) }, { Outcome.failed(it) })
             }
         }
 
@@ -127,13 +123,6 @@ internal class JvmFileEngine private constructor(
 
     /** What tells the file at [at] from any other, where the system has such a thing. */
     private fun keyOf(at: Path): String = "${Files.readAttributes(at, BasicFileAttributes::class.java).fileKey()}"
-
-    private fun Create.options(): Array<StandardOpenOption> =
-        when (this) {
-            Create.IfMissing -> arrayOf(StandardOpenOption.CREATE)
-            Create.New -> arrayOf(StandardOpenOption.CREATE_NEW)
-            Create.Existing -> emptyArray()
-        }
 
     override suspend fun metadata(path: FilePath): Outcome<FileMetadata> =
         lane.run {
@@ -294,6 +283,13 @@ internal class JvmFileEngine private constructor(
     override suspend fun lock(path: FilePath): Outcome<FileLock> = locks.lock(path)
 }
 
+internal fun Create.options(): Array<StandardOpenOption> =
+    when (this) {
+        Create.IfMissing -> arrayOf(StandardOpenOption.CREATE)
+        Create.New -> arrayOf(StandardOpenOption.CREATE_NEW)
+        Create.Existing -> emptyArray()
+    }
+
 /**
  * What `FileChannel.force` reaches at [path] when it does not throw. On a Mac the JDK falls back to a plain `fsync` where the volume
  * refuses `F_FULLFSYNC`, and does not say so (`FileDispatcherImpl.c`): only a volume whose kind is known to take it counts.
@@ -338,18 +334,24 @@ internal open class JvmHandle(
     /** Called once, as the handle closes, before the descriptor is released. */
     protected open fun closing() {}
 
+    /** Called once on the lane, after the channel is closed: lets go of what else has the file open. */
+    protected open fun letGo(): Outcome<Unit> = Outcome.Ok
+
     suspend fun close(): Outcome<Unit> {
         if (!closed.compareAndSet(false, true)) return Outcome.Ok
         closing()
         // On the lane's threads, since a network volume or shared storage takes what was written now. A read in flight answers Closed.
         return lane.always {
-            try {
-                channel.close()
-                Outcome.Ok
-            } catch (e: IOException) {
-                // The descriptor is released either way.
-                Outcome.failed(e.toFailure(path))
-            }
+            val closed =
+                try {
+                    channel.close()
+                    Outcome.Ok
+                } catch (e: IOException) {
+                    // The descriptor is released either way.
+                    Outcome.failed(e.toFailure(path))
+                }
+            val rest = letGo()
+            closed.fold({ rest }, { closed })
         }
     }
 
@@ -383,19 +385,36 @@ internal open class JvmReadScope(
     channel: FileChannel,
     lane: FileLane,
     final override val bufferFactory: BufferFactory,
+    private val cache: FileCache = FileCache.None,
 ) : JvmHandle(path, channel, lane),
     ReadScope {
     override suspend fun size(): Outcome<ByteCount> = lane.run { openOr { Outcome.ok(channel.size().bytes) } }
 
+    private val onLane =
+        Reads { at, into ->
+            lane.run {
+                openOr {
+                    val got = intoMemory(into, bufferFactory) { channel.read(it.jvmBytes(), at.fromStart) }
+                    Outcome.ok(if (got <= 0) ReadAt.End else ReadAt.got(got))
+                }
+            }
+        }
+
+    private val reads: Reads =
+        when (cache) {
+            FileCache.None -> onLane
+            is FileCache.Of -> CacheFirst(cache.reads, onLane, MOST_IN_PLACE)
+        }
+
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt> =
-        lane.run {
-            openOr {
-                val got = intoMemory(into, bufferFactory) { channel.read(it.jvmBytes(), at.fromStart) }
-                Outcome.ok(if (got <= 0) ReadAt.End else ReadAt.got(got))
-            }
+    ): Outcome<ReadAt> = reads.read(at, into)
+
+    override fun letGo(): Outcome<Unit> =
+        when (cache) {
+            FileCache.None -> Outcome.Ok
+            is FileCache.Of -> cache.reads.close()
         }
 
     // Read-ahead: after two reads in sequence the next chunk is read on the lane while the caller uses this one. The handle owns
@@ -443,7 +462,12 @@ internal open class JvmReadScope(
         at: Long,
         want: Int,
         memory: BufferFactory,
-    ): Outcome<PlatformBuffer> = lane.make({ it.freeIfNeeded() }) { openOr { fetch(at, want, memory) } }
+    ): Outcome<PlatformBuffer> =
+        when (cache) {
+            // The chunk may be in memory as a whole or in part, which the read finds out.
+            is FileCache.Of if want <= MOST_IN_PLACE -> plainChunk(this, FilePosition.endOf(at.bytes), want, memory)
+            else -> lane.make({ it.freeIfNeeded() }) { openOr { fetch(at, want, memory) } }
+        }
 
     /** Notes where the stream stands after [answer]; after two reads in sequence that came back full, starts the next one ahead. */
     private fun followUp(
@@ -538,7 +562,8 @@ internal class JvmWriteScope(
     channel: FileChannel,
     lane: FileLane,
     memory: BufferFactory,
-) : JvmReadScope(path, channel, lane, memory),
+    cache: FileCache = FileCache.None,
+) : JvmReadScope(path, channel, lane, memory, cache),
     WriteScope {
     override suspend fun write(
         at: FilePosition,
