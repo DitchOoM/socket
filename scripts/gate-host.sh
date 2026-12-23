@@ -17,6 +17,10 @@
 # (top on macOS, /proc/stat on Linux; never the load average, which macOS inflates with waiting threads) and its free
 # slots (the slot lock files of gate-snapshot.sh, tried without keeping them).
 #
+# A machine named in its own ~/.config/gate-shared-machine is SHARED and has at most 3 slots, whatever GATE_HOSTS says (as in
+# gate-snapshot.sh). A machine that runs a CI job (a GitHub runner's Runner.Worker process, which lives as long as its job) counts as
+# busy until the job ends: the job is another project's, socket has no runner of its own.
+#
 # What cannot run where:
 #   * only Linux-safe JVM tasks (jvm*Test and the allocation/timing/measure JVM tasks) may go to alien; every other
 #     task (Apple, Android, JS, Kotlin/Native, ktlint, ABI, anything not named here) needs a Mac;
@@ -81,7 +85,11 @@ fi
 # ---- probes, one background job per machine
 probe_text() { # <root> <slots> <alien 1|0>: prints "cpu=<busy %> free=<n> [laneA=free|busy laneB=free|busy]"
   cat <<PROBE
-root='$1'; slots=$2
+root='$1'; slots=$2; ci=0
+named="\$HOME/.config/gate-shared-machine"
+if [ \$slots -gt 3 ] && [ -s "\$named" ] && [ "\$(scutil --get ComputerName 2>/dev/null || hostname)" = "\$(cat "\$named")" ]; then slots=3; fi
+# The program itself, not a command line that mentions it.
+[ -z "\$(ps -axo command= 2>/dev/null | awk '\$1 ~ /\\/Runner\\.Worker\$/')" ] || ci=1
 if [ "\${GATE_HOST_OS:-\$(uname -s)}" = Darwin ]; then
   idle=\$(top -l 2 -n 0 -s 1 2>/dev/null | grep 'CPU usage' | tail -1 | sed -E 's/.* ([0-9.]+)% idle.*/\1/')
 else
@@ -97,7 +105,7 @@ while [ \$i -lt \$slots ]; do
   if [ ! -e "\$f" ] || python3 -c 'import fcntl,sys; f=open(sys.argv[1],"a"); fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)' "\$f" 2>/dev/null; then free=\$((free+1)); fi
   i=\$((i+1))
 done
-out="cpu=\$cpu free=\$free"
+out="cpu=\$cpu free=\$free slots=\$slots ci=\$ci"
 if [ $3 -eq 1 ]; then
   a=busy; b=busy; c=busy
   flock -n "\$HOME/prepush/lock" true 2>/dev/null && a=free
@@ -134,6 +142,8 @@ while [ "$i" -lt "$n" ]; do
   if [ -z "$res" ] || [ "$res" = unreachable ]; then verdict="skipped: unreachable"
   else
     cpu="$(sed -n 's/.*cpu=\([0-9?]*\).*/\1/p' <<<"$res")"; free="$(sed -n 's/.*free=\([0-9]*\).*/\1/p' <<<"$res")"
+    capped="$(sed -n 's/.* slots=\([0-9]*\).*/\1/p' <<<"$res")"; slots="${capped:-$slots}"
+    ci_job=0; case " $res " in *' ci=1 '*) ci_job=1 ;; esac
     if [ -z "$cpu" ] || [ "$cpu" = "?" ]; then cpu=""; verdict="skipped: could not read CPU use"
     elif [ "$is_alien" -eq 1 ]; then
       if [ "$all_linux" -eq 0 ] && [ "$harness" -eq 0 ]; then verdict="not eligible: has tasks that need a Mac"
@@ -147,7 +157,8 @@ while [ "$i" -lt "$n" ]; do
           [ -n "$lane" ] || lane=B
         fi
         any_eligible=1
-        if [ "$timing" -eq 1 ] && [ "$cpu" -ge "$busy_limit" ]; then verdict="eligible but busy: CPU $cpu% is over $busy_limit% for a timing/allocation task"
+        if [ "$ci_job" -eq 1 ]; then verdict="eligible but busy: a CI job of another project runs there"
+        elif [ "$timing" -eq 1 ] && [ "$cpu" -ge "$busy_limit" ]; then verdict="eligible but busy: CPU $cpu% is over $busy_limit% for a timing/allocation task"
         elif [ "$st" != free ]; then if [ "$harness" -eq 1 ]; then verdict="eligible but lane A is held"; else verdict="eligible but every lane (B, C, A) is held"; fi
         else verdict="free: lane $lane"; fi
       fi
@@ -157,7 +168,8 @@ while [ "$i" -lt "$n" ]; do
       elif [ "$lincheck" -eq 1 ] && [ "$name" != local ]; then verdict="not eligible: Lincheck runs on this Mac"
       else
         any_eligible=1
-        if [ "$timing" -eq 1 ] && [ "$cpu" -ge "$busy_limit" ]; then verdict="eligible but busy: CPU $cpu% is over $busy_limit% for a timing/allocation task"
+        if [ "$ci_job" -eq 1 ]; then verdict="eligible but busy: a CI job of another project runs there"
+        elif [ "$timing" -eq 1 ] && [ "$cpu" -ge "$busy_limit" ]; then verdict="eligible but busy: CPU $cpu% is over $busy_limit% for a timing/allocation task"
         elif [ "$free" -le 0 ]; then verdict="eligible but all $slots slots busy"
         else verdict="free: $free of $slots slots"; fi
       fi

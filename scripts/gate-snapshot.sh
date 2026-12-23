@@ -38,8 +38,11 @@
 # The summary ends with "left behind: N worktrees, N bundles", checked after cleanup.
 #
 # Concurrency: one lock per repo+sha (flock, else a python fcntl helper). A second gate of the same commit waits
-# for the first; different commits run in parallel. Agents run one gate at a time. GATE_SNAPSHOT_SLOTS=<n> adds a
-# counting lock (n slot files tried in turn) across all gates under the root; remote mode sets it to 4 (GATE_SNAPSHOT_REMOTE_SLOTS overrides).
+# for the first; different commits run in parallel. Agents run one gate at a time. Every gate also takes one of the machine's slots
+# (n slot files under the root, tried in turn) and waits while all are taken: 8, or GATE_SNAPSHOT_SLOTS=<n>; remote mode sets it to 4
+# (GATE_SNAPSHOT_REMOTE_SLOTS overrides). A gate that could go without a slot starved the CI jobs of another project on the same Mac.
+# A SHARED machine, one whose name stands in its ~/.config/gate-shared-machine (`scutil --get ComputerName` on a Mac, else `hostname`),
+# also serves somebody else: at most 3 slots, whatever was asked for, and the gate runs at nice 15 or more.
 # Disk guard: refuses to start with under GATE_SNAPSHOT_MIN_GB (default 20) GB free on the snapshot root.
 # Never touches the caller's working tree, index or branches (the commit is only read).
 #
@@ -55,6 +58,14 @@
 set -uo pipefail
 
 die() { echo "gate-snapshot: $*" >&2; exit 2; }
+
+shared_slots=3
+shared_machine() { # does this machine also serve somebody else
+  local named="$HOME/.config/gate-shared-machine" me
+  [ -s "$named" ] || return 1
+  me="$(scutil --get ComputerName 2>/dev/null || hostname)"
+  [ "$me" = "$(cat "$named")" ]
+}
 
 here="$(cd "$(dirname "$0")" && pwd)"
 self="$here/$(basename "$0")"
@@ -341,7 +352,14 @@ mkdir -p "$logdir" || die "cannot create $logdir"
 logdir="$(cd "$logdir" && pwd -P)"
 tasks="$*"
 
-# Lock per repo+sha, then (optionally) one of N slots under the root.
+# Lock per repo+sha, then one of the machine's slots under the root.
+slots="${GATE_SNAPSHOT_SLOTS:-8}"
+case "$slots" in *[!0-9]* | 0*) die "GATE_SNAPSHOT_SLOTS must be a number from 1, not '$slots'" ;; esac
+if shared_machine; then
+  [ "$slots" -le "$shared_slots" ] || slots="$shared_slots"
+  renice 15 -p $$ >/dev/null 2>&1 || true # refused when it runs at a higher one already
+  echo "gate-snapshot: this machine is shared: at most $slots gates at once, at low priority"
+fi
 mkdir -p "$root/.locks"
 sweep_root
 exec 9>"$root/.locks/$repo_name-$sha12.lock"
@@ -352,20 +370,18 @@ else
   python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null ||
     { echo "gate-snapshot: another gate of $sha12 is running; waiting for its lock"; python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'; }
 fi
-if [ -n "${GATE_SNAPSHOT_SLOTS:-}" ]; then
-  while :; do
-    i=0 got=0
-    while [ "$i" -lt "$GATE_SNAPSHOT_SLOTS" ]; do
-      exec 8>"$root/.locks/slot-$i.lock"
-      if python3 -c 'import fcntl; fcntl.flock(8, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null; then got=1; break; fi
-      exec 8>&-
-      i=$((i + 1))
-    done
-    [ "$got" -eq 1 ] && break
-    echo "gate-snapshot: all $GATE_SNAPSHOT_SLOTS gate slots busy; waiting"
-    sleep "${GATE_SNAPSHOT_SLOT_POLL:-10}"
+while :; do
+  i=0 got=0
+  while [ "$i" -lt "$slots" ]; do
+    exec 8>"$root/.locks/slot-$i.lock"
+    if python3 -c 'import fcntl; fcntl.flock(8, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null; then got=1; break; fi
+    exec 8>&-
+    i=$((i + 1))
   done
-fi
+  [ "$got" -eq 1 ] && break
+  echo "gate-snapshot: all $slots gate slots busy; waiting"
+  sleep "${GATE_SNAPSHOT_SLOT_POLL:-10}"
+done
 
 daemons() { ps -axo pid=,command= 2>/dev/null | awk '/org.gradle.launcher.daemon.bootstrap.GradleDaemon|KotlinCompileDaemon/ && !/awk/ {print $1}' | sort; }
 daemons_before="$(daemons)"

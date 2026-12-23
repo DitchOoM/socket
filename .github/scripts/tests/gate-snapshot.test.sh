@@ -23,9 +23,9 @@ has() { printf '%s' "$OUT" | grep -q -- "$1"; }
 # A gate's stdout goes through a fifo the test holds open read-write, so the test can block on a line the script
 # itself prints (readiness) instead of guessing with sleeps or polling files; nothing is lost if the script writes first.
 # The hang stub writes "ready <sha>" to the GW_READY fifo once it is blocked, so the test also knows Gradle is up.
-# fifo_open <n> <path>: opens fd <n>.   await <n> <text>: reads lines from fd <n> until one contains <text>.
+# fifo_open <n> <path>: opens fd <n>.   await <n> <text>: reads lines from fd <n> until one contains <text>; fails after 60 s without a line.
 fifo_open() { mkfifo "$2"; eval "exec $1<>\"\$2\""; }
-await() { local line; while IFS= read -r -u "$1" line; do case "$line" in *"$2"*) return 0 ;; esac; done; return 1; }
+await() { local line; while IFS= read -r -t 60 -u "$1" line; do case "$line" in *"$2"*) return 0 ;; esac; done; return 1; }
 
 bin="$tmp/bin" root="$tmp/root" logs="$tmp/logs" rroot="$tmp/rroot" rhome="$tmp/rhome"
 mkdir -p "$bin" "$root" "$logs" "$rroot" "$rhome/git"
@@ -50,8 +50,14 @@ for a in "$@"; do case "$a" in -q) ;; *) args+=("${a#*:}") ;; esac; done
 [ -z "${SCP_LOG:-}" ] || wc -c < "${args[0]}" | tr -d ' ' >> "$SCP_LOG"
 cp "${args[0]}" "${args[1]}"
 STUB
+# This machine is called "test mac"; its HOME names no shared machine unless a test writes the file.
+cat > "$bin/scutil" <<'STUB'
+#!/usr/bin/env bash
+echo "test mac"
+STUB
 chmod +x "$bin"/*
-export PATH="$bin:$PATH"
+export PATH="$bin:$PATH" HOME="$tmp/home"
+mkdir -p "$HOME/.config"
 
 # The fake repo: a stub gradlew whose behaviour the environment picks.
 repo="$tmp/fake"
@@ -63,6 +69,7 @@ cat > "$repo/gradlew" <<'STUB'
 #!/usr/bin/env bash
 echo "$PWD" > "${GW_OUT:?}/pwd"
 printf '%s\n' "$@" > "$GW_OUT/args"
+ps -o nice= -p $$ | tr -d ' ' > "$GW_OUT/nice"
 echo started > "$GW_OUT/started-$(git rev-parse --short=12 HEAD)"
 mkdir -p build/test-results/jvmTest build/core-flight/b1 build/reports/problems
 echo "<testsuite/>" > build/test-results/jvmTest/r.xml
@@ -322,6 +329,37 @@ OUT="$(cat "$tmp/alien-explicit.out")"
 check "--host alien asks gate-host for one of the box's lanes (no plain remote copy of this Mac's paths)" "$(has 'gate-host: alien' && ! has 'cannot copy the script' && ! has 'host=alien commit' && echo 0 || echo 1)"
 OUT="$(env -u GATE_SNAPSHOT_HOST GATE_SNAPSHOT_REMOTE_ROOT="$tmp/fake-remote-root" GATE_HOSTS=fakehost:2 GATE_SNAPSHOT_HOST=auto bash "$script" --repo "$repo" --log "$logs/auto-env" "$sha3" -- :sans-io:jvmTest 2>&1)"; rc=$?
 check "GATE_SNAPSHOT_HOST=auto is the same as the default" "$([ "$rc" -eq 0 ] && has 'auto chose fakehost:' && echo 0 || echo 1)"
+
+# --- slots: a gate waits for one by default, and a shared machine has 3
+sroot="$tmp/sroot"; mkdir -p "$sroot/.locks"
+slot_pids=()
+hold_slot() { # <index>: holds a real slot lock
+  python3 -c 'import fcntl,sys,time; f=open(sys.argv[1],"a"); fcntl.flock(f, fcntl.LOCK_EX); print("held", flush=True); time.sleep(300)' "$sroot/.locks/slot-$1.lock" >"$tmp/slot.$1" &
+  slot_pids[$1]=$!; bg_pids+=($!)
+  while ! grep -q held "$tmp/slot.$1" 2>/dev/null; do sleep 0.05; done
+}
+slot_gate() { # <n>: starts a gate in the background whose output is read from fd <n>
+  fifo_open "$1" "$tmp/slot-out.$1"
+  env -u GATE_SNAPSHOT_SLOTS GATE_SNAPSHOT_ROOT="$sroot" GATE_SNAPSHOT_SLOT_POLL=0.2 bash "$script" --repo "$repo" --host local --log "$logs/slots-$1" "$sha2" -- :t >"$tmp/slot-out.$1" 2>&1 &
+  gate_pid=$!; bg_pids+=("$gate_pid")
+}
+for i in 0 1 2 3 4 5 6 7; do hold_slot $i; done
+slot_gate 6
+await 6 'all 8 gate slots busy; waiting'
+check "a --host local gate with no GATE_SNAPSHOT_SLOTS waits while 8 gates run" "$?"
+kill "${slot_pids[5]}"
+await 6 'result=PASS'; wait "$gate_pid"
+check "it runs once a slot is free" "$?"
+echo "test mac" > "$HOME/.config/gate-shared-machine"
+slot_gate 7 # slot 5 of 8 is free, slots 0 to 2 are not
+await 7 'all 3 gate slots busy; waiting'
+check "a shared machine has 3 slots: the free sixth one is not used" "$?"
+kill "${slot_pids[1]}"
+await 7 'result=PASS'; wait "$gate_pid"
+check "the shared machine's gate runs in its freed slot, at nice 15 or more" "$([ "$(cat "$out/nice")" -ge 15 ] && echo 0 || echo 1)"
+OUT="$(GATE_SNAPSHOT_SLOTS=0 gate --log "$logs/slots-0" "$sha2" -- :t)"; rc=$?
+check "GATE_SNAPSHOT_SLOTS=0 is refused, not waited for without end" "$([ "$rc" -eq 2 ] && has 'must be a number from 1' && echo 0 || echo 1)"
+rm -f "$HOME/.config/gate-shared-machine"
 
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]
