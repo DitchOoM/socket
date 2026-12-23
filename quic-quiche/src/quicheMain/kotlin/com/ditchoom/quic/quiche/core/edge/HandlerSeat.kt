@@ -207,6 +207,24 @@ internal class HandlerSeat(
             is WorkersLane.Unmade -> CrowdWord.ON_THE_LOOP
         }
 
+    /** Any thread, for a failure's text: the connection's lanes, where its streams are together, and the pool. */
+    fun described(): String {
+        val now = seat.load()
+        val onLoop =
+            when (val made = now.loop) {
+                is LoopLane.Made -> made.lane.described()
+                is LoopLane.Unmade -> "none"
+            }
+        val onWorkers =
+            when (val made = now.workers) {
+                is WorkersLane.Made -> made.lane.described()
+                is WorkersLane.Unmade -> "none"
+            }
+        val crowd = together()
+        return "crowd=${crowd.side} outings=${crowd.outings}\n    loop lane: $onLoop\n    workers lane: $onWorkers\n    " +
+            "pool: ${home.pool.described()}"
+    }
+
     /** A use that entered the pool ended. */
     fun left() = home.pool.leave()
 

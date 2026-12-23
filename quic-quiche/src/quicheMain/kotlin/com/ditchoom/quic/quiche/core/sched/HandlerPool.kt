@@ -196,6 +196,14 @@ internal class HandlerPool(
             is HandlerThreads.Own, is HandlerThreads.Driven -> false
         }
 
+    /** Any thread, for a failure's text: the pool's life, its threads and what waits for them. */
+    fun described(): String {
+        val fed = feeds.load().joinToString("+") { it.ring.waiting().toString() }
+        val each = workers.withIndex().joinToString("") { (i, worker) -> "\n    worker $i: ${worker.described()}" }
+        return "life=${life.load()::class.simpleName} start=${started.load()::class.simpleName} " +
+            "liveThreads=${liveThreads.load()} parked=${parkedCount.load()} anywhereEmpty=${anywhere.looksEmpty()} fromLoops=$fed$each"
+    }
+
     /** A worker counts itself parked, or uncounts itself having found work before anyone woke it. */
     fun parked() = parkedCount.incrementAndFetch()
 

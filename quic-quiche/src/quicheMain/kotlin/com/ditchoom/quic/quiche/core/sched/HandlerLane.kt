@@ -204,5 +204,16 @@ internal class HandlerLane(
             is LaneClaim.Idle, is LaneClaim.Ready -> false
         }
 
+    /** Any thread, for a failure's text: who holds the lane, and the steps queued in each source. */
+    fun described(): String {
+        val owner =
+            when (claim.load()) {
+                is LaneClaim.Idle -> "nobody"
+                is LaneClaim.Ready -> "a ready queue"
+                is LaneClaim.Held -> "a worker"
+            }
+        return "owner=$owner fromLoop=${fromLoop.size()} fromHolder=${fromHolder.size()} fromOthers=${othersQueued.load()}"
+    }
+
     override fun toString(): String = "HandlerLane($connection)"
 }

@@ -228,6 +228,21 @@ internal class PoolWorker(
         return true
     }
 
+    /** Any thread, for a failure's text: whether the thread started, how it rests, what it holds and what waits in its ring. */
+    fun described(): String {
+        val on =
+            when (thread.load()) {
+                is WorkerThread.Started -> "started"
+                is WorkerThread.Unstarted -> "never started"
+            }
+        val holds =
+            when (val lane = holding.load()) {
+                is HandlerLane -> "$lane in ${siteOf(stepContext.load())}"
+                is ReadyTake.None -> "nothing"
+            }
+        return "thread=$on rest=${rest.load()} holds=$holds ring=${ring.waiting()}"
+    }
+
     private fun giveBack(lane: HandlerLane) {
         lane.unhold()
         pool.gaveBack(lane, this)

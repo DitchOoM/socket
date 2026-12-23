@@ -157,11 +157,13 @@ internal class OpenHeld(
     val plain: Int,
     /** Each stream the table still has, with where each direction stands. */
     val entries: List<String>,
+    /** Where the end's handlers stand: its lanes, the pool's threads and what waits for them. */
+    val handlers: String,
 ) {
     override fun toString(): String =
         "streams=$streams parked=$parked handed=$handed readBuffers=$reads sendChunks=$chunks " +
             "datagramBuffers=$datagrams otherBuffers=$other$otherSizes plain=$plain" +
-            if (entries.isEmpty()) "" else "\n      " + entries.joinToString("\n      ")
+            if (entries.isEmpty()) "" else "\n      " + entries.joinToString("\n      ") + "\n    handlers: " + handlers
 }
 
 /** What the process holds in its lease table, which every connection in it shares. */
@@ -205,6 +207,7 @@ private class OpenHeldProbe(
                 otherSizes = factory.otherSizes(),
                 plain = plain,
                 entries = entries,
+                handlers = core.handlers.described(),
             ),
         )
     }
