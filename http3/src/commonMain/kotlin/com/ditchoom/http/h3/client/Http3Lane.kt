@@ -107,8 +107,9 @@ import kotlin.concurrent.atomics.AtomicReference
  * - **Pulling content waits for a wake.** A [MessageContent] that offers nothing is asked again after [flush], which the call layer
  *   (whoever made the content ready) calls; HTTP/1.1 and HTTP/2 are asked again at every flush of their driver, which HTTP/3 has none of.
  * - **Early answer.** An error status (4xx, 5xx) before the content went out stops it: only the sending side is reset with
- *   `H3_NO_ERROR`, the response goes on. Any other status keeps the exchange full duplex. The server's STOP_SENDING(`H3_NO_ERROR`)
- *   ends the content without a failure.
+ *   `H3_NO_ERROR`, the response goes on. Any other status keeps the exchange full duplex. The server's STOP_SENDING ends
+ *   the content without a failure, whatever its code: the response's direction says what became of the request. The one exception is
+ *   `H3_REQUEST_REJECTED` before any response began: nothing of the request was processed, and the call hears that at once.
  * - **Ends are the protocol's own.** A request the server did not act on (a GOAWAY at or below its stream, a reset with
  *   `H3_REQUEST_REJECTED`) ends with `End.PeerReset(H3_REQUEST_REJECTED)`, the HTTP/2 `REFUSED_STREAM` counterpart; any other reset
  *   ends with its code; a lost connection with the connection's own end; a violation of the peer with the [Http3Violation].
@@ -335,6 +336,9 @@ internal class Http3Lane(
     ) {
         private var told = false
 
+        /** Whether a head of the response came, an interim one included. */
+        private var answerBegan = false
+
         suspend fun run() {
             val sent = if (content === MessageContent.None) SendEnd.Finish else SendEnd.More
             val stream =
@@ -411,13 +415,13 @@ internal class Http3Lane(
                     connection.readResponse(
                         stream,
                         request.method.token,
-                    ) { status, fields -> view.over(status, fields).also { events.head(it) } }
+                    ) { status, fields -> view.over(status, fields).also { headCame(it) } }
                 } catch (t: Throwable) {
                     uploading.cancelAndJoin()
                     throw t
                 }
             try {
-                events.head(view.over(response.status.code, response.namedHeaders))
+                headCame(view.over(response.status.code, response.namedHeaders))
                 if (stopsRequestContent(response.status.code)) {
                     uploading.stopIfRunning { stream.resetSending(Http3ErrorCode.NO_ERROR, ResetWhy.AnsweredEarly) }
                 }
@@ -445,6 +449,11 @@ internal class Http3Lane(
             // The exchange's response is over: a GOAWAY from here on refuses nothing of it.
             goAwayWatch.dispose()
             uploading.join()
+        }
+
+        private fun headCame(head: ReceivedHead) {
+            answerBegan = true
+            events.head(head)
         }
 
         // The request's content: pulled as it is offered, written in place, one piece at a time.
@@ -488,13 +497,15 @@ internal class Http3Lane(
                 throw e
             } catch (t: Throwable) {
                 outlet.clear()
-                if (t.isNoErrorStop()) {
-                    if (!told) calls.requestLeft()
+                val end = if (t is ContentLengthMismatch) End.Threw(t) else t.asLaneEnd(Stage.Sent)
+                val refused = !answerBegan && refusal(end, Stage.Sent) is Refusal.Certain
+                if (stream.isStopByPeer(t) && end is End.PeerReset && !refused) {
+                    if (!told) calls.requestStopped(end.code)
                     return
                 }
                 // Content that cannot be finished resets the request, so the server never reads it as whole.
                 stream.resetQuietly(Http3ErrorCode.INTERNAL_ERROR, ResetWhy.HandlerFailed)
-                tell(if (t is ContentLengthMismatch) End.Threw(t) else t.asLaneEnd(Stage.Sent))
+                tell(end)
                 answering.cancel(UploadFailed())
             }
         }
@@ -568,6 +579,9 @@ internal class Http3Lane(
         /** QUIC took the last of the request that will go. */
         fun requestLeft() = Unit
 
+        /** The server took no more of the content, with [code]. */
+        fun requestStopped(code: EndCode) = Unit
+
         object Silent : CallNotice
 
         class Pool(
@@ -578,6 +592,8 @@ internal class Http3Lane(
             override fun requestMoved() = events.requestMoved()
 
             override fun requestLeft() = events.requestLeft()
+
+            override fun requestStopped(code: EndCode) = events.requestStopped(code)
         }
     }
 
@@ -668,12 +684,6 @@ internal class Http3Lane(
     private class GoAwayRefused : CancellationException("the server's GOAWAY refused the request")
 
     private val refusedEnd = End.PeerReset(RawCode(Http3ErrorCode.REQUEST_REJECTED))
-
-    private fun Throwable.isNoErrorStop(): Boolean {
-        if (this !is Http3TransportException) return false
-        val why = failure
-        return why is Http3TransportFailure.Gone.PeerStopped && why.code.value == Http3ErrorCode.NO_ERROR
-    }
 
     /** How a failure out of the exchange ends it, by [stage]: the peer's reset by its code, a lost connection by the connection's end. */
     private fun Throwable.asLaneEnd(stage: Stage): End =

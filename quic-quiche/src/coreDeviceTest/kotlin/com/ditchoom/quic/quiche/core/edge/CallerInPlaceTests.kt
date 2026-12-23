@@ -63,6 +63,8 @@ class CallerInPlaceTests {
                     val connection = client.connection
                     val before = client.loop.callerCounts.loopWakes
                     val payload = Random(11).nextBytes(ECHO_BYTES)
+                    val sent = sendWithTheLoopHeld(client, io, payload)
+                    assertTrue(sent.sendsInPlace > 0 && sent.sendsByThread.keys.none { it.startsWith(LOOP_THREAD) }, "$sent")
                     withContext(Dispatchers.Default) {
                         val stream = connection.openStream()
                         repeat(ECHOES) { assertContentEquals(payload, echoOver(stream, payload), "echo $it") }
@@ -71,17 +73,15 @@ class CallerInPlaceTests {
                     val inPlace = client.loop.callerCounts.sendsInPlace
                     val enteredInPlace = client.conn.counts.enteredInPlace
                     val sendsByThread = io.sendsByThread()
-                    val onCallers = sendsByThread.filterKeys { it.startsWith("DefaultDispatcher") }.values.sum()
                     val breakdown =
                         "[core in-place] $ECHOES echoes of $ECHO_BYTES B: caller-caused loop wakes=$wakes, in-place sends=$inPlace, " +
                             "caller entries=$enteredInPlace, left for holder=${client.conn.counts.leftForHolder}, " +
                             "handed to loop=${client.conn.counts.handedToLoop}, deferred=${client.loop.callerCounts.sendsDeferred}, " +
                             "sends by thread=$sendsByThread"
                     println(breakdown)
-                    assertTrue(inPlace > 0 && onCallers > 0, "callers sent in place: $sendsByThread")
-                    // A measurement, not a gate: how often the loop is asleep when a thread other than itself has news for it (a
-                    // datagram's arrival, a lane busy when a caller came, a timer armed earlier than its sleep) depends on how fast
-                    // this machine runs the loop between two echoes. The orders that matter are forced in the tests below.
+                    // Measurements, not gates: how often a caller's read finds something to send, and how often the loop is asleep when a
+                    // thread other than itself has news for it (a datagram's arrival, a lane busy when a caller came, a timer armed
+                    // earlier than its sleep), depends on how fast this machine runs the loop between two echoes.
                     println("[core in-place] wakes per echo=${wakes.toDouble() / ECHOES}")
                     connection.close(QuicError.NoError)
                 }

@@ -2,6 +2,7 @@
 
 package com.ditchoom.http
 
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -93,6 +94,12 @@ public interface CallEvents : ResponseEvents<ReceivedHead> {
 
     /** The transport took the last byte of this call's request that will go: from now on only the peer is waited for. At most once. */
     public fun requestLeft()
+
+    /**
+     * Instead of [requestLeft]: the peer stopped taking this call's content, with [code] (HTTP/3's STOP_SENDING). No more of it goes, and
+     * only the peer is waited for: its answer, or its reset, says what became of the call. At most once.
+     */
+    public fun requestStopped(code: EndCode)
 
     /**
      * Instead of [ended]: the peer certainly did not act on the request, so it may be sent again whatever its method. [why] is

@@ -166,6 +166,7 @@ actual object UdpSocket {
         // SO_REUSEADDR + SO_REUSEPORT: several multicast listeners can share the group's well-known port.
         bindShared(
             port = local.portNumber,
+            picked = PickedPort.SharedOnceBound,
             share = {
                 setReuseAddr(fd)
                 setReusePort(fd)

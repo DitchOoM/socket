@@ -50,6 +50,14 @@ public sealed interface SilentWait {
     public object Upload : SilentWait {
         override fun toString(): String = "Upload"
     }
+
+    /** The server stopped taking the request content, with [code] (HTTP/3's STOP_SENDING), and then said nothing of the response. */
+    @Value
+    public class HeadAfterStop(
+        public val code: EndCode,
+    ) : SilentWait {
+        override fun toString(): String = "HeadAfterStop(code=${code.describe()})"
+    }
 }
 
 /**

@@ -135,6 +135,7 @@ task :http2-testkit linuxX64Test
 task :http2-testkit testDebugUnitTest
 task :http2-testkit wasmJsBrowserTest
 task :http2-testkit wasmJsNodeTest
+task :http3 http3AllocationC1Test
 task :http3 http3AllocationTest
 task :http3 jsBrowserTest
 task :http3 jsNodeTest

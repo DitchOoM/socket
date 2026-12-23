@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.observe.OpPlace
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.CallerSend
 import com.ditchoom.quic.quiche.core.sched.HostKernel
@@ -32,7 +33,7 @@ import kotlin.test.assertTrue
 
 /**
  * Which threads send: under [SendRule.ByLoop] no caller enters a connection or sends, however its work reaches the
- * connection, and every datagram leaves from a loop thread; under [SendRule.InPlace] the same calls send in place.
+ * connection, and every datagram leaves from a loop thread; under [SendRule.InPlace] a caller whose work sends does it itself.
  */
 class SendRuleTests {
     @Test
@@ -69,12 +70,36 @@ class SendRuleTests {
         }
 
     @Test
-    fun underInPlaceTheSameWritersSendInPlace() =
+    fun underInPlaceACallersWorkLeavesFromItsOwnThread() =
+        recordedBlocking {
+            skipOnMissingNativeLib(SendRuleTests::class) {
+                val sent = sentWithTheLoopHeld(SendRule.InPlace)
+                assertEquals(OpPlace.InPlace, sent.place, "$sent")
+                assertEquals(1L, sent.entered, "the caller entered the connection: $sent")
+                assertTrue(sent.sendsInPlace > 0, "the caller sent: $sent")
+                assertEquals(sent.sendsInPlace, sent.sendsByThread.values.sum(), "nothing else sent: $sent")
+                assertTrue(sent.sendsByThread.keys.none { it.startsWith(LOOP_THREAD) }, "no loop sent: $sent")
+            }
+        }
+
+    @Test
+    fun underByLoopTheSameWorkWaitsForTheLoop() =
+        recordedBlocking {
+            skipOnMissingNativeLib(SendRuleTests::class) {
+                val sent = sentWithTheLoopHeld(SendRule.ByLoop)
+                assertEquals(OpPlace.HandedToLoop, sent.place, "$sent")
+                assertEquals(0L, sent.entered, "$sent")
+                assertEquals(emptyMap(), sent.sendsByThread, "nobody sent while the loop was held: $sent")
+            }
+        }
+
+    /** A stream's writes are the loop's to hand over under either rule: how often a caller finds something to send is this host's timing. */
+    @Test
+    fun underInPlaceTheSameBulkStreamsAllFinish() =
         recordedBlocking {
             skipOnMissingNativeLib(SendRuleTests::class) {
                 val run = bulk(SendRule.InPlace, STREAMS_SMALL, BYTES_SMALL)
-                assertTrue(run.clientEntered > 0 && run.clientInPlace > 0, "no caller sent in place on the client: $run")
-                assertTrue(run.offLoop().isNotEmpty(), "every datagram left from a loop thread: $run")
+                assertEquals(STREAMS_SMALL, run.finishedMillis.size, "a stream did not finish: $run")
             }
         }
 
@@ -90,6 +115,22 @@ class SendRuleTests {
                 assertEquals(emptyMap(), run.offLoop(), "datagrams sent off a loop thread: $run")
             }
         }
+
+    private suspend fun sentWithTheLoopHeld(rule: SendRule): SentWithTheLoopHeld {
+        val loops = LoopSet(1, sends = rule, stack = testNetStack)
+        try {
+            var sent: SentWithTheLoopHeld? = null
+            withCoreEchoServer(sends = rule) { server ->
+                val io = arrayOfNulls<RecordingIo>(1)
+                val client = connectCore(server.port, loops = loops) { RecordingIo(it).also { made -> io[0] = made } }
+                sent = sendWithTheLoopHeld(client, checkNotNull(io[0]), Random(1).nextBytes(SENT_BYTES))
+                client.connection.close(QuicError.NoError)
+            }
+            return checkNotNull(sent)
+        } finally {
+            loops.close()
+        }
+    }
 
     /** What one run of [bulk] saw. */
     private class Run(
@@ -154,6 +195,7 @@ class SendRuleTests {
     }
 
     private companion object {
+        const val SENT_BYTES = 1_000
         const val STREAMS_SMALL = 2
         const val BYTES_SMALL = 2 shl 20
         const val STREAMS_BULK = 8

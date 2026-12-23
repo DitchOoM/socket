@@ -13,12 +13,12 @@ import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.ReceiverPlace
 import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.core.conn.ConnWork
+import com.ditchoom.quic.quiche.core.conn.HandedOnceWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.deliveredOnLane
 import com.ditchoom.quic.quiche.core.observe.discardedOnLane
 import com.ditchoom.quic.quiche.core.sched.HandlerSite
-import com.ditchoom.quic.quiche.core.sched.QueuedOnce
 import com.ditchoom.quic.quiche.core.stream.Awaits
 import com.ditchoom.quic.quiche.core.stream.Retry
 import com.ditchoom.quic.quiche.core.stream.StreamTable
@@ -76,7 +76,7 @@ internal class StreamInbox(
     private val deliver = Runnable { deliverOnLane() }
 
     /** The read-again work, queued at most once: the lane hands it after each call and the loop when send room is made. */
-    private val again = QueuedOnce<ConnWork>(Again())
+    private val again = Again()
 
     override fun run(inside: Inside) = guarded({ failed(inside.streams) }) { began(inside) }
 
@@ -339,9 +339,8 @@ internal class StreamInbox(
     }
 
     /** Back inside after a delivery: reads what quiche held meanwhile, since no new datagram may come to wake the reader. */
-    private inner class Again : ConnWork() {
-        override fun run(inside: Inside) {
-            again.running()
+    private inner class Again : HandedOnceWork() {
+        override fun runs(inside: Inside) {
             when (retry(inside.streams)) {
                 Retry.Again -> inside.streams.park(stream, this@StreamInbox, Awaits.Reply)
                 Retry.Held -> inside.streams.park(stream, this@StreamInbox, Awaits.Nothing)
@@ -349,7 +348,8 @@ internal class StreamInbox(
             }
         }
 
-        override fun gone(end: ConnEnd) = connectionEnded(end)
+        /** With a call out the receiver is told once that call hands this again. */
+        override fun refused(end: ConnEnd) = connectionEnded(end)
     }
 
     /** No call follows one that threw: this reads the stream no more. */

@@ -505,7 +505,9 @@ class Http3Connection private constructor(
      * - An error status (4xx, 5xx) before the content went out stops it: [upload] is cancelled, only the sending direction is reset
      *   with `H3_NO_ERROR` (the response goes on arriving on the other one), and the response is the caller's at once.
      * - Any other final status leaves the exchange full duplex: the content goes on, and the response is returned once it is sent.
-     * - The server's STOP_SENDING with `H3_NO_ERROR` ends the upload without a failure: it answered, or will, and says it needs no more.
+     * - The server's STOP_SENDING ends the upload and is no failure of the request, whatever its code: the response's direction says what
+     *   became of it, with an answer or with a reset, however the two ends arrive. A server that then sends neither is waited for as long
+     *   as [TransportConfig.readPolicy] says, which has no limit of its own unless one is set.
      * - An upload that throws, or a caller that cancels, resets the request (`H3_INTERNAL_ERROR`, `H3_REQUEST_CANCELLED`) so the server
      *   never sees a FIN that makes cut content look complete, and the caller gets what the upload threw.
      */
@@ -527,7 +529,7 @@ class Http3Connection private constructor(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (t: Throwable) {
-                            if (t.isNoErrorStop()) {
+                            if (stream.isStopByPeer(t)) {
                                 sent.store(1)
                             } else {
                                 failure.store(UploadEnd.Threw(t))
@@ -575,13 +577,6 @@ class Http3Connection private constructor(
         }
     }
 
-    // The server's STOP_SENDING with H3_NO_ERROR (RFC 9114 §4.1): it needs no more of the content.
-    private fun Throwable.isNoErrorStop(): Boolean {
-        if (this !is Http3TransportException) return false
-        val why = this.failure
-        return why is Http3TransportFailure.Gone.PeerStopped && why.code.value == Http3ErrorCode.NO_ERROR
-    }
-
     /** The content of a request, as [answeringWhileSending] runs it: our own write of a buffer, or the caller's lambda with its sink. */
     private sealed interface Upload {
         val run: suspend () -> Unit
@@ -594,6 +589,15 @@ class Http3Connection private constructor(
             val body: Http3RequestBody,
             override val run: suspend () -> Unit,
         ) : Upload
+    }
+
+    /** The content a caller's lambda sends: going, or ended by us ([End.WeReset]) or by the server's stop ([End.PeerReset]). */
+    private sealed interface Content {
+        data object Going : Content
+
+        class Ended(
+            val end: End,
+        ) : Content
     }
 
     /** How a request's upload ended, as the answering scope keeps it: nothing thrown, or what it threw. */
@@ -1003,8 +1007,8 @@ class Http3Connection private constructor(
      * streaming [request] overload. Each [write] emits DATA frames of at most 16 KiB; the
      * framework FINs the stream after the body lambda returns.
      *
-     * When the server answers with an error status while the body is still going out, or asks us to stop with
-     * STOP_SENDING H3_NO_ERROR, the body is not cancelled: [write] answers the end from then on (a write that was waiting
+     * When the server answers with an error status while the body is still going out, or stops it with
+     * STOP_SENDING, the body is not cancelled: [write] answers the end from then on (a write that was waiting
      * answers it too), exactly as an HTTP/2 body does ([End.WeReset] for our stop, [End.PeerReset] for theirs), and the
      * lambda is free to return.
      */
@@ -1012,33 +1016,37 @@ class Http3Connection private constructor(
         private val stream: H3Stream,
     ) {
         private val piece = Http3DataPiece()
-        private val ended = AtomicInt(NOT_ENDED)
-        private val weStopped: Outcome<Unit> = Outcome.failed(End.WeReset(RawCode(Http3ErrorCode.NO_ERROR)))
-        private val theyStopped: Outcome<Unit> = Outcome.failed(End.PeerReset(RawCode(Http3ErrorCode.NO_ERROR)))
+        private val content = AtomicReference<Content>(Content.Going)
 
-        internal fun answered() = ended.store(WE_STOPPED)
+        internal fun answered() = content.store(Content.Ended(End.WeReset(RawCode(Http3ErrorCode.NO_ERROR))))
 
         /**
          * Send [chunk]'s remaining bytes as DATA frames, from [chunk]'s own memory: it is read in place and never moved.
          * Answers [Outcome.ok] when they went, or the end of the request's content (see the class) when it ended first.
          */
         suspend fun write(chunk: ReadBuffer): Outcome<Unit> {
-            if (ended.load() != NOT_ENDED) return endedWith()
+            val before = content.load()
+            if (before is Content.Ended) return Outcome.failed(before.end)
             return try {
                 Http3StreamWriter.writeBody(stream, chunk, piece, SendEnd.More)
                 Outcome.ok(Unit)
             } catch (e: Http3TransportException) {
-                if (e.isNoErrorStop()) ended.compareAndSet(NOT_ENDED, THEY_STOPPED)
-                if (ended.load() == NOT_ENDED) throw e
-                endedWith()
+                val why = e.failure
+                if (why is Http3TransportFailure.Gone.PeerStopped) {
+                    content.compareAndSet(Content.Going, Content.Ended(End.PeerReset(why.code)))
+                }
+                endedOrThrow(e)
             } catch (e: QuicStreamClosedException) {
                 // The direction we reset on the answer: a write that waited for room is woken by that reset.
-                if (ended.load() == NOT_ENDED) throw e
-                endedWith()
+                endedOrThrow(e)
             }
         }
 
-        private fun endedWith(): Outcome<Unit> = if (ended.load() == WE_STOPPED) weStopped else theyStopped
+        private fun endedOrThrow(e: Exception): Outcome<Unit> =
+            when (val now = content.load()) {
+                Content.Going -> throw e
+                is Content.Ended -> Outcome.failed(now.end)
+            }
     }
 
     /** Encode and write one QPACK encoder-stream instruction (RFC 9204 §4.3) on our encoder uni stream. */
@@ -1553,11 +1561,6 @@ class Http3Connection private constructor(
     private suspend fun drain(stream: H3Stream) = stream.discardToEnd(Duration.INFINITE)
 
     companion object {
-        // How a request body's content ended, as Http3RequestBody keeps it.
-        private const val NOT_ENDED = 0
-        private const val WE_STOPPED = 1
-        private const val THEY_STOPPED = 2
-
         /** `:method`, `:scheme`, `:authority` and `:path`: the fields every request head starts with. */
         private const val PSEUDO_FIELDS = 4
 

@@ -785,6 +785,19 @@ allprojects {
     }
 }
 
+// The one way a test starts a JVM of its own (test-shared/child-jvm): it gets the options its test names and nothing of the worker's
+// recordings or agents.
+allprojects {
+    if (name !in setOf("udp", "tcp", "network-monitor", "quic-quiche")) return@allprojects
+    pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
+            sourceSets.matching { it.name == "jvmTest" }.configureEach {
+                kotlin.srcDir(rootProject.layout.projectDirectory.dir("test-shared/child-jvm/kotlin"))
+            }
+        }
+    }
+}
+
 // Failure evidence (testkit's FailureEvidenceListener, FailureBundles): every JVM test of these modules runs on the JUnit Platform, whose
 // listener writes a bundle under `<module>/build/core-flight` for each failed test: the failure and its stack, every thread's stack, the
 // coroutines alive, and the facts of the test's failure ring (the layers of every config it opened through `leaked()`), named in
@@ -3640,6 +3653,55 @@ gradle.projectsEvaluated {
                 .executablePath
         commandLine(listOf(java.asFile.path, "scripts/FfmFirstUseCheck.java") + jars)
     }
+}
+
+// ─── checkAndroidApi ────────────────────────────────────────────────────────────────────────────
+//
+// The classes of the published Android archives name no java.* or javax.* member that the oldest Android supported (minSdk 28) has not,
+// but for the accepted ones, whose guard the check looks for in the compiled code. CI runs the same check on the archives it is about
+// to publish (validate-artifacts.yaml); this builds them here. The rules are scripts/AndroidApiCheck.java (its self-test runs first).
+val checkAndroidApi =
+    tasks.register("checkAndroidApi") {
+        group = "verification"
+        description = "Fails when a published Android class names a JDK member that Android API 28 does not have"
+    }
+gradle.projectsEvaluated {
+    val aarTasks =
+        allprojects
+            .filter { it.plugins.hasPlugin("maven-publish") }
+            .mapNotNull { p -> p.tasks.findByName("bundleReleaseAar") as? AbstractArchiveTask }
+    val sdk = System.getenv("ANDROID_HOME") ?: "ANDROID_HOME-is-not-set"
+    val androidJar = "$sdk/platforms/android-28/android.jar"
+    // The class file API came with JDK 24, as for checkFfmFirstUse.
+    val java =
+        project.extensions
+            .getByType<JavaToolchainService>()
+            .launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) }
+            .get()
+            .executablePath
+            .asFile
+            .path
+    val aars =
+        aarTasks.map {
+            it.archiveFile
+                .get()
+                .asFile.path
+        }
+    val script = "scripts/AndroidApiCheck.java"
+    val selfTest =
+        tasks.register<Exec>("checkAndroidApiSelfTest") {
+            doFirst { check(File(androidJar).isFile) { "$androidJar is missing: sdkmanager \"platforms;android-28\"" } }
+            workingDir = layout.projectDirectory.asFile
+            commandLine(java, script, "--selftest", androidJar)
+        }
+    val archives =
+        tasks.register<Exec>("checkAndroidApiArchives") {
+            dependsOn(selfTest)
+            dependsOn(aarTasks.map { "${it.project.path}:${it.name}" })
+            workingDir = layout.projectDirectory.asFile
+            commandLine(listOf(java, script, androidJar, "--published") + aars)
+        }
+    checkAndroidApi.configure { dependsOn(archives) }
 }
 
 // ─── checkResourceClashes ───────────────────────────────────────────────────────────────────────

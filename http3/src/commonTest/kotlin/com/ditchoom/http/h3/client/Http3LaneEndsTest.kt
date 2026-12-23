@@ -86,6 +86,8 @@ private class Recorded(
 
     override fun requestLeft() = Unit
 
+    override fun requestStopped(code: EndCode) = Unit
+
     override fun head(response: ReceivedHead) {
         if (response.status.code >= 200) heard = true
     }

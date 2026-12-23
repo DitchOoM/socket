@@ -528,7 +528,8 @@ GRADLE
   ! grep -qv $'\tpass\t' "$out/summary.tsv"
 }
 
-# review.yaml ci-scripts + checks-tests' seven-defaults step + ktlintCheck. Fails fast.
+# review.yaml ci-scripts + checks-tests' seven-defaults step + ktlintCheck + the test task coverage of linux-native-tests + the Android API
+# check of validate-artifacts. Fails fast.
 linux_cheap() {
   local out="$1" t0 rc=0
   t0=$(date +%s)
@@ -545,7 +546,8 @@ linux_cheap() {
     printf '%s\0' .github/scripts/tests/*.test.sh | xargs -0 -P 8 -I{} bash -c \
       't="{}"; log="'"$out"'/script-tests/$(basename "$t").log"; bash "$t" > "$log" 2>&1 || { cat "$log"; echo "FAILED $t"; exit 1; }'
     scripts/ownership-checks.sh "${GRADLE_COMMON[@]}"
-    ./gradlew ktlintCheck -PlinuxTargets=false "${GRADLE_COMMON[@]}" --max-workers=12 -q
+    scripts/test-coverage-here.sh
+    ./gradlew ktlintCheck checkAndroidApi -PlinuxTargets=false "${GRADLE_COMMON[@]}" --max-workers=12 -q
   ) > "$out/cheap.log" 2>&1 || rc=$?
   if [ "$rc" -ne 0 ]; then
     grep -E '^FAILED|violation|^e: |Lint error|\.kt:[0-9]+:[0-9]+' "$out/cheap.log" | head -30 || tail -30 "$out/cheap.log"

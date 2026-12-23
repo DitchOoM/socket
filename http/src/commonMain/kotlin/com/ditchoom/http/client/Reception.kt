@@ -207,6 +207,9 @@ internal class Reception(
     private val verdict = AtomicInt(V_OPEN)
     private val slot = AtomicInt(-1)
 
+    /** What the wait for the head is called when it goes silent. Written before [waiting] says [W_HEAD], read after. */
+    private var headWait: SilentWait = SilentWait.Head
+
     /** Whether the client's silence limit, not the peer or a link, ended this attempt. */
     val isSilent: Boolean get() = verdict.load() == V_SILENT
 
@@ -281,7 +284,7 @@ internal class Reception(
                 W_CONTENT -> Fault.None
                 // An answer that had begun is cut in its content, whatever of the request was still to go.
                 W_UPLOAD -> if (status != 0) Fault.None else Fault.Is(Silent(SilentWait.Upload, limit))
-                else -> Fault.Is(Silent(SilentWait.Head, limit))
+                else -> Fault.Is(Silent(headWait, limit))
             }
         placement.cut(lease)
         return SilenceWatch.NEVER
@@ -328,6 +331,7 @@ internal class Reception(
         contentTaken = 0
         heard = false
         fault = Fault.None
+        headWait = SilentWait.Head
         interims = 0
         tooLarge = 0
         begun = Delivery.Decoded
@@ -592,6 +596,16 @@ internal class Reception(
     /** The link took the last byte of [turn]'s request: the head, or for a head that came already the content, is what is waited for. */
     fun requestLeft(turn: Turn) {
         if (silenceNs != 0L && admits(turn)) watching(if (status != 0) W_CONTENT else W_HEAD)
+    }
+
+    /** The peer took no more of [turn]'s content, with [code]: its answer is waited for from now on, whatever the application still has to give. */
+    fun requestStopped(
+        turn: Turn,
+        code: EndCode,
+    ) {
+        if (!admits(turn)) return
+        headWait = SilentWait.HeadAfterStop(code)
+        requestLeft(turn)
     }
 
     // The connection took them over. That is no progress: they wait in its own queue for the link ([moved]).

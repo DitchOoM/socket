@@ -310,6 +310,7 @@ abstract interface com.ditchoom.http/CallEvents : com.ditchoom.http/ResponseEven
     abstract fun notProcessed(com.ditchoom.outcome/Failure) // com.ditchoom.http/CallEvents.notProcessed|notProcessed(com.ditchoom.outcome.Failure){}[0]
     abstract fun requestLeft() // com.ditchoom.http/CallEvents.requestLeft|requestLeft(){}[0]
     abstract fun requestMoved() // com.ditchoom.http/CallEvents.requestMoved|requestMoved(){}[0]
+    abstract fun requestStopped(com.ditchoom.outcome/EndCode) // com.ditchoom.http/CallEvents.requestStopped|requestStopped(com.ditchoom.outcome.EndCode){}[0]
     abstract fun started() // com.ditchoom.http/CallEvents.started|started(){}[0]
 }
 
@@ -1559,6 +1560,17 @@ sealed interface com.ditchoom.http/RetryHint { // com.ditchoom.http/RetryHint|nu
 }
 
 sealed interface com.ditchoom.http/SilentWait { // com.ditchoom.http/SilentWait|null[0]
+    final class HeadAfterStop : com.ditchoom.http/SilentWait { // com.ditchoom.http/SilentWait.HeadAfterStop|null[0]
+        constructor <init>(com.ditchoom.outcome/EndCode) // com.ditchoom.http/SilentWait.HeadAfterStop.<init>|<init>(com.ditchoom.outcome.EndCode){}[0]
+
+        final val code // com.ditchoom.http/SilentWait.HeadAfterStop.code|{}code[0]
+            final fun <get-code>(): com.ditchoom.outcome/EndCode // com.ditchoom.http/SilentWait.HeadAfterStop.code.<get-code>|<get-code>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/SilentWait.HeadAfterStop.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http/SilentWait.HeadAfterStop.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/SilentWait.HeadAfterStop.toString|toString(){}[0]
+    }
+
     final object Content : com.ditchoom.http/SilentWait { // com.ditchoom.http/SilentWait.Content|null[0]
         final fun toString(): kotlin/String // com.ditchoom.http/SilentWait.Content.toString|toString(){}[0]
     }

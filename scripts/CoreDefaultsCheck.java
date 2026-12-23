@@ -1860,6 +1860,8 @@ public class CoreDefaultsCheck {
         SEAMS.put("SetupLaneProof", "ready");
         SEAMS.put("LoopWork", "sched");
         SEAMS.put("ConnWork", "conn");
+        // Work handed again and again: both its ways out of the queue clear its flag before the subclass runs.
+        SEAMS.put("HandedOnceWork", "conn");
         SEAMS.put("Waiter", "stream");
         SEAMS.put("BatchWaiter", "conn");
         SEAMS.put("ConnSink", "conn");

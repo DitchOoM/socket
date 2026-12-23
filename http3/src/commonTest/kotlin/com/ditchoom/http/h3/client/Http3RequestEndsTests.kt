@@ -30,6 +30,7 @@ import com.ditchoom.io.testkit.OpenCase
 import com.ditchoom.io.testkit.cancelledAtEveryStep
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.QuicStream
@@ -190,6 +191,8 @@ class Http3RequestEndsTests {
         override fun requestMoved() = Unit
 
         override fun requestLeft() = Unit
+
+        override fun requestStopped(code: EndCode) = Unit
 
         override fun notProcessed(why: Failure) = error("processed: $why")
 

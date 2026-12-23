@@ -200,7 +200,11 @@ class JdkDatagramEngine internal constructor(
             // Named in full, a wildcard too: `InetSocketAddress(port)` is the IPv6 wildcard on Android, which an IPv4 channel does not take.
             val local = address.toInetSocketAddress()
             val shares = bind is LinkBind.Group && bind.sharing == GroupPort.Shared
-            if (shares) bindShared(address.port, { share(channel) }, { channel.bind(local) }) else channel.bind(local)
+            if (shares) {
+                bindShared(address.port, pickedPortOfThisHost, share = { share(channel) }, bind = { channel.bind(local) })
+            } else {
+                channel.bind(local)
+            }
             if (peer != null) channel.connect(peer)
             channel.configureBlocking(false)
             ready = true

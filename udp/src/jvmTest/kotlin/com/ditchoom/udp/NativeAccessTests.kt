@@ -1,11 +1,8 @@
 package com.ditchoom.udp
 
-import java.io.File
-import java.lang.management.ManagementFactory
-import java.util.concurrent.TimeUnit
+import com.ditchoom.testshared.ChildJvm
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.fail
 
 /**
  * On a JDK before 21 the JNI backend reads a direct buffer's address through `java.nio`, which needs
@@ -46,26 +43,9 @@ class NativeAccessTests {
     private fun answersOfAChild(
         vararg flags: String,
         child: Class<*> = NativeAccessChild::class.java,
-    ): List<String> {
-        val kept =
-            ManagementFactory.getRuntimeMXBean().inputArguments.filterNot {
-                it.startsWith("--add-opens") || it.startsWith("java.base/") || it.startsWith("--enable-native-access")
-            }
-        val java = File(System.getProperty("java.home"), "bin/java").path
-        val command = listOf(java) + kept + flags + listOf("-cp", System.getProperty("java.class.path"), child.name)
-        val process = ProcessBuilder(command).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().readLines()
-        if (!process.waitFor(CHILD_SECONDS, TimeUnit.SECONDS)) {
-            process.destroyForcibly()
-            fail("the child did not exit within $CHILD_SECONDS s:\n${output.joinToString("\n")}")
-        }
-        val answers = output.filter { it.startsWith(NativeAccessChild.ANSWER) }.map { it.removePrefix(NativeAccessChild.ANSWER) }
-        if (answers.isEmpty()) fail("the child exited ${process.exitValue()} without an answer:\n${output.joinToString("\n")}")
-        return answers
-    }
+    ): List<String> = ChildJvm.answers(child, NativeAccessChild.ANSWER, flags.toList())
 
     private companion object {
         const val OPENS = "--add-opens=java.base/java.nio=ALL-UNNAMED"
-        const val CHILD_SECONDS = 60L
     }
 }

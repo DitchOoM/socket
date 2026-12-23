@@ -7,10 +7,13 @@ title: Migrating from 5.0.0-alpha11 to 5.0.0-alpha12
 
 **Do you need to do anything?** Yes, if your code
 
-- has a `when` without `else` over `TlsFault`, `FileFailure`, `QuicConnectionEnd` or `QuicSocketFault`, or over `TlsSetupStep`,
+- has a `when` without `else` over `TlsFault`, `FileFailure`, `QuicConnectionEnd` or `QuicSocketFault`, or over `TlsSetupStep` or `SilentWait`,
 - reads `TrustFailure.Alerted.alert`, or catches `NoCommonProtocol` as a `Rejected`,
 - calls `sync` of an open file,
 - names `Fragmentation`, or uses an API behind one of the opt-in markers in the tables at the end.
+
+`SilentWait.HeadAfterStop(code)` is new: an HTTP/3 server stopped taking the request's content, with `code`, and then sent no answer
+within the silence limit.
 
 The compiler finds every site but one: a `when` that has an `is Rejected` branch still compiles, and `NoCommonProtocol` no longer
 goes there.
@@ -183,7 +186,7 @@ Only code that opted in to these markers is concerned. They may change in any re
 | | `LinkBind.Group(…)`, `LinkBind.Wildcard(…)` | `LinkBind.Group.of(…)`, `LinkBind.Wildcard.of(…)` |
 | | `GroupChange.Refused` with an `OpenRefusal` | with a `DatagramRefusal.Group` |
 | `@InternalIoApi` | `ByteLink.write(List<…>, …)` | `ByteLink.write(Portion, …)`; `writeAll(list, …)` cuts a list into portions |
-| `@InternalHttpApi` | `CallEvents` | two more functions to implement: `requestMoved()` and `requestLeft()` |
+| `@InternalHttpApi` | `CallEvents` | three more functions: `requestMoved()`, `requestLeft()` and `requestStopped(code)`. A `ClientConnection` of your own calls the last instead of `requestLeft()` when its peer stops taking the content |
 | | `ConnectionStanding` | one more case, `Suspect` |
 | | `MessageContent` | `wrote(bytes)`, with a default: the connection wrote so many bytes of the content |
 | `@InternalQuicApi` | `QuicListener.closeAll()` without an answer | it answers a `ShutdownReport` |

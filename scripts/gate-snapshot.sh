@@ -481,6 +481,13 @@ if [ "${GATE_OWNERSHIP:-on}" != off ] && [ -x "$wt/scripts/ownership-checks.sh" 
   echo "gate-snapshot: main sources are compiled with the ownership checks of $owners"
   extra+=(--init-script "$wt/build-logic/ownership/check.init.gradle" "-Pownership.home=$owners")
 fi
+# CI's test-coverage check (a test task that no workflow runs and no list names is red), on the task list this run writes as it is configured.
+# GATE_TEST_COVERAGE=off skips it.
+coverage=
+if [ "${GATE_TEST_COVERAGE:-on}" != off ] && [ -x "$wt/scripts/test-coverage-here.sh" ] && ! has --configuration-cache; then
+  coverage="$logdir/test-tasks.txt"
+  extra+=(--init-script "$wt/scripts/gate-graph.init.gradle" "-Dgate.graph.out=$coverage")
+fi
 has --scan --no-scan || extra+=(--no-scan)
 has --watch-fs --no-watch-fs || extra+=(--no-watch-fs)
 has --max-workers || extra+=(--max-workers=4)
@@ -532,6 +539,13 @@ gradle_pid=""
 wait "$tee_pid" 2>/dev/null
 tee_pid=""
 rm -f "$fifo"
+if [ -n "$coverage" ] && [ "$hung" -eq 0 ] && { [ -s "$coverage" ] || [ "$status" -eq 0 ]; }; then # a build that failed as it was configured lists nothing
+  "$wt/scripts/test-coverage-here.sh" --listing "$coverage" 2>&1 | tee "$logdir/test-coverage.log"
+  if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+    echo "gate-snapshot: the test-coverage check is red" >&2
+    [ "$status" -ne 0 ] || status=1
+  fi
+fi
 # The cache must never hand a gate an old verdict: a test, lint, ABI or check task that says FROM-CACHE makes the gate red.
 guard="$(awk '/^> Task /{ n=$3; sub(/^.*:/,"",n); if ($NF=="FROM-CACHE" && n !~ /^(compile|cinterop|link|ksp|kspCommon|generate|transform|commonize)/) print $3 }' "$logdir/gradle.log" 2>/dev/null | head -5 | tr '\n' ' ')"
 if [ -n "$guard" ]; then

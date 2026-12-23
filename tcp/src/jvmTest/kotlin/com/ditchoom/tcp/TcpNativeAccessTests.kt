@@ -3,15 +3,12 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.testshared.ChildJvm
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import java.io.File
-import java.lang.management.ManagementFactory
-import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.fail
 
 /** A program may run where native access is refused outright (JDK 24 and newer). TCP needs none: it only goes without what `tcp-natives` measures. */
 class TcpNativeAccessTests {
@@ -21,25 +18,8 @@ class TcpNativeAccessTests {
         assertEquals(List(2) { "opened" }, answersOfAChild("--illegal-native-access=deny"))
     }
 
-    private fun answersOfAChild(flag: String): List<String> {
-        val kept = ManagementFactory.getRuntimeMXBean().inputArguments.filterNot { it.startsWith("--enable-native-access") }
-        val java = File(System.getProperty("java.home"), "bin/java").path
-        val command =
-            listOf(java) + kept + flag + listOf("-cp", System.getProperty("java.class.path"), TcpNativeAccessChild::class.java.name)
-        val process = ProcessBuilder(command).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().readLines()
-        if (!process.waitFor(CHILD_SECONDS, TimeUnit.SECONDS)) {
-            process.destroyForcibly()
-            fail("the child did not exit within $CHILD_SECONDS s:\n${output.joinToString("\n")}")
-        }
-        val answers = output.filter { it.startsWith(TcpNativeAccessChild.ANSWER) }.map { it.removePrefix(TcpNativeAccessChild.ANSWER) }
-        if (answers.isEmpty()) fail("the child exited ${process.exitValue()} without an answer:\n${output.joinToString("\n")}")
-        return answers
-    }
-
-    private companion object {
-        const val CHILD_SECONDS = 60L
-    }
+    private fun answersOfAChild(flag: String): List<String> =
+        ChildJvm.answers(TcpNativeAccessChild::class.java, TcpNativeAccessChild.ANSWER, listOf(flag))
 }
 
 /** A process with the flag [TcpNativeAccessTests] starts it with: prints what a listener and a connection to it answer, twice. */

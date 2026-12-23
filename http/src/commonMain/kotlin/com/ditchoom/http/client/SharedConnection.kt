@@ -16,6 +16,7 @@ import com.ditchoom.io.startOwed
 import com.ditchoom.io.within
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -314,6 +315,8 @@ internal class SharedCall(
     override fun requestMoved() = reception.moved(turn)
 
     override fun requestLeft() = reception.requestLeft(turn)
+
+    override fun requestStopped(code: EndCode) = reception.requestStopped(turn, code)
 
     override fun head(response: ReceivedHead) = reception.head(turn, response)
 

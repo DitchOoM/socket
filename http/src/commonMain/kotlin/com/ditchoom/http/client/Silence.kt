@@ -21,10 +21,17 @@ import kotlin.time.Duration.Companion.seconds
  * not give the next piece of its request, does not count. The end is `HttpResult.NoResponse` of [com.ditchoom.http.Silent] (or, for content
  * already begun, an incomplete one ending in `End.Lost(LossKind.CallSilent)`); HTTP/1.1 ends the connection, HTTP/2 and HTTP/3 reset only the
  * stream. After an upgrade or a CONNECT the protocol that took over sets its own. Connecting has its own budget.
+ *
+ * An HTTP/3 server that stops the request's content (STOP_SENDING) still owes the answer, whatever its code, unless it says that the request
+ * was not processed: the wait for it counts from the stop, as the client meets it at its next write, and goes silent as
+ * [com.ditchoom.http.SilentWait.HeadAfterStop].
  */
 @ExperimentalHttpApi
 public sealed interface Silence {
-    /** No limit: a call waits for as long as the peer and the application do. */
+    /**
+     * No limit: a call waits for as long as the peer and the application do. One whose content the server stopped and that hears nothing
+     * more ends with its caller (`withTimeout`) or with its connection.
+     */
     public object Off : Silence {
         override fun toString(): String = "Silence.Off"
     }

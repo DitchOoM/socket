@@ -23,6 +23,7 @@ import com.ditchoom.http.h3.clientUniIds
 import com.ditchoom.http.h3.uniSinks
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
@@ -56,6 +57,8 @@ class Http3LaneStreamLimitTest {
         override fun requestMoved() = Unit
 
         override fun requestLeft() = Unit
+
+        override fun requestStopped(code: EndCode) = Unit
 
         override fun head(response: ReceivedHead) = Unit
 

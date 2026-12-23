@@ -4,6 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.loop.Pushed
+import com.ditchoom.io.loop.Shut
 import com.ditchoom.io.loop.WorkInbox
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.End
@@ -98,6 +100,32 @@ class StreamInboxAgainTests {
         lane.runRest()
         assertEquals(1, receiver.ended.size)
         assertEquals(1, host.left, "the receiver's seat is given back once")
+    }
+
+    /**
+     * The loop delivers more before it ran the read-again work of the call before, and the connection ends with that call out: the end
+     * finds the work queued and the receiver busy, so the call's return is what tells the receiver, and gives the bytes it left back.
+     */
+    @Test
+    fun theConnectionsEndIsToldAfterACallThatWasOutWithTheReadAgainWorkStillQueued() {
+        val counted = RefusingFactory(IllegalStateException())
+        val ending = LoopInboxHost(counted)
+        val leaves = TakesNothing()
+        val inbox = StreamInbox(ending, other, lane, leaves, QuicAppErrorCode(1L), NoRoomSource)
+        table.entry(other).park(inbox, Awaits.Reply)
+        repeat(2) {
+            api.streamRecvSteps.addLast(StreamRecvStep.data(100, false))
+            inbox.retry(table)
+            if (it == 0) lane.runNext()
+        }
+        ending.loop.shut(ConnEnd.Released) { it.gone(ConnEnd.Released) }
+        table.endAll(ConnEnd.Released)
+        assertEquals(emptyList(), leaves.ended, "a call is out")
+        lane.runRest()
+        assertEquals(1, leaves.ended.size, "the receiver hears the end once")
+        assertEquals(1, ending.left, "its seat is given back once")
+        ending.idle.close()
+        assertEquals(0, counted.unfreed(), "the bytes it left went back")
     }
 
     /** The stream's buffer refuses to show the bytes that came: the stream is given up on the loop, and the receiver hears that. */
@@ -213,7 +241,10 @@ class StreamInboxAgainTests {
 
         override fun handToLoop(work: ConnWork) {
             handed += work
-            loop.push(work)
+            when (val pushed = loop.push(work)) {
+                is Shut -> work.gone(pushed.end)
+                is Pushed.Open -> Unit
+            }
         }
 
         override fun stopReading(

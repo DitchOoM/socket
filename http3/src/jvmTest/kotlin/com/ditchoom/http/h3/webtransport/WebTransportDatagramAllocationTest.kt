@@ -247,8 +247,12 @@ class WebTransportDatagramAllocationTest {
     private companion object {
         const val PER_ROUND = 20_000
 
-        /** What one `demux.run()` itself allocates, whatever it carries: its receive loop. Over it, a datagram would be costing. */
-        val RUN_BYTES = if (Runtime.version().feature() == 17 || onlyC1) 368L else 312L
+        /**
+         * What one `demux.run()` itself allocates, whatever it carries: its receive loop. Over it, a datagram would be costing.
+         * 56 B of it are the one coroutine frame of `receiveDatagrams`, which JDK 25's C2 removes and JDK 21's keeps.
+         * JDK 17's has done either.
+         */
+        val RUN_BYTES = if (Runtime.version().feature() < 25 || onlyC1) 368L else 312L
         const val ROUNDS = 8
         const val WARM_UP = 3
         const val QUEUED_PAYLOAD = 31

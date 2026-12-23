@@ -203,6 +203,7 @@ actual object UdpSocket {
                 val local = at.toInetSocketAddress()
                 bindShared(
                     port = local.port,
+                    picked = pickedPortOfThisHost,
                     share = { setOption(StandardSocketOptions.SO_REUSEADDR, true) },
                     bind = { bind(local) },
                 )

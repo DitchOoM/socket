@@ -2,6 +2,14 @@ import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.classfile.Attributes;
+import java.lang.classfile.CodeElement;
+import java.lang.classfile.Instruction;
+import java.lang.classfile.MethodModel;
+import java.lang.classfile.attribute.CodeAttribute;
+import java.lang.classfile.instruction.ConstantInstruction;
+import java.lang.classfile.instruction.FieldInstruction;
+import java.lang.classfile.instruction.InvokeInstruction;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -27,12 +35,15 @@ import javax.tools.ToolProvider;
  * constant-pool reference against the minSdk android.jar by exact name and descriptor, the way the runtime links.
  *
  *     java scripts/AndroidApiCheck.java <android.jar> <classes dir> [<classes dir>...]
- *     java scripts/AndroidApiCheck.java <android.jar> --published <Maven repository>
+ *     java scripts/AndroidApiCheck.java <android.jar> --published <Maven repository or .aar>...
  *     java scripts/AndroidApiCheck.java --selftest <android.jar>
  *
  * With --published it reads the classes of every .aar in the repository, which is what an app gets: a class shared by
  * the JVM and Android that names a JDK-only one compiles for both and throws a NoClassDefFoundError, a
- * NoSuchFieldError or a NoSuchMethodError on the device.
+ * NoSuchFieldError or a NoSuchMethodError on the device. The root build's checkAndroidApi task runs it on the .aar files it builds.
+ *
+ * A reference that older Android never reaches is accepted by class and member, with what keeps it away: a guard that the check looks
+ * for in the compiled code, so that a guard somebody removes is red. Needs a JDK 25 (the class file API).
  *
  * Otherwise only the classes under the given directories are scanned, so the argument names the production classes of the
  * core, not their tests. Scanning no class at all is a failure: a scan that matched nothing must not look clean.
@@ -53,13 +64,41 @@ public class AndroidApiCheck {
     /** Linked by D8's desugaring of invokedynamic, so the runtime never resolves them. */
     static final Set<String> DESUGARED = Set.of("java/lang/invoke/LambdaMetafactory", "java/lang/invoke/StringConcatFactory");
 
-    /** A class that may name members starting with [member] although the android.jar has none: [why]. */
-    record Accepted(String user, String member, String why) {}
+    /** A class that may name members starting with [member] although the android.jar has none: [why], kept true by [guard]. */
+    record Accepted(String user, String member, Guard guard, String why) {}
+
+    /** What keeps older Android away from an accepted reference. */
+    sealed interface Guard {
+        /** Nothing the check can see: a person looked. */
+        record Reviewed() implements Guard {}
+
+        /** Every use of the member lies in a try that catches [error], which the older runtime throws there. */
+        record Catches(String error) implements Guard {}
+
+        /** The class is an object, and every read of its instance outside it is in [reader] (class.method), right after the instructions [after]. */
+        record ObjectReadOnlyAfter(String reader, List<String> after) implements Guard {}
+    }
+
+    /** SDK_INT is 29 or more, or the call was tried and is there. */
+    static final Guard PUBLIC_ALPN = new Guard.ObjectReadOnlyAfter("com/ditchoom/tcp/EngineAlpn_androidKt.alpnOfThisRuntime",
+        List.of("android/os/Build$VERSION.SDK_INT", "29", "IF_ICMPGE", "com/ditchoom/tcp/EngineAlpn_androidKt.hasPublicAlpn", "IFEQ"));
 
     /** By class and member, never a class as a whole. One that no published class needs any more fails the check too. */
     static final List<Accepted> ACCEPTED = List.of(
-        new Accepted("com/ditchoom/io/loop/ConsumerScan", "java/nio/channels/Selector.select",
-            "made only where a look at the runtime found these methods (API 33); older Android scans the selected keys"));
+        new Accepted("com/ditchoom/io/loop/ConsumerScan", "java/nio/channels/Selector.select", new Guard.Reviewed(),
+            "made only where a look at the runtime found these methods (API 33); older Android scans the selected keys"),
+        new Accepted("com/ditchoom/tcp/EngineAlpn$Standard",
+            "javax/net/ssl/SSLParameters.setApplicationProtocols([Ljava/lang/String;)V", PUBLIC_ALPN,
+            "chosen from API 29 on; API 28 takes EngineAlpn.Hidden or Absent"),
+        new Accepted("com/ditchoom/tcp/EngineAlpn$Standard",
+            "javax/net/ssl/SSLEngine.getApplicationProtocol()Ljava/lang/String;", PUBLIC_ALPN,
+            "chosen from API 29 on; API 28 takes EngineAlpn.Hidden or Absent"),
+        new Accepted("com/ditchoom/tcp/EngineAlpn_androidKt",
+            "javax/net/ssl/SSLParameters.getApplicationProtocols()[Ljava/lang/String;", new Guard.Catches("java/lang/NoSuchMethodError"),
+            "the look at the runtime itself: API 28 throws and is answered no"));
+
+    /** The bytes of every scanned class, for the guards. */
+    static final Map<String, byte[]> SCANNED = new TreeMap<>();
 
     /** The entries of [ACCEPTED] that this run needed. */
     static final Set<Accepted> USED = new HashSet<>();
@@ -76,7 +115,7 @@ public class AndroidApiCheck {
         List<Path> roots = new ArrayList<>();
         boolean published = args[1].equals("--published");
         if (published) {
-            for (int i = 2; i < args.length; i++) roots.addAll(archivesUnder(Paths.get(args[i])));
+            for (int i = 2; i < args.length; i++) roots.addAll(archivesUnder(Paths.get(args[i]))); // a file is its own only entry
         } else {
             for (int i = 1; i < args.length; i++) roots.add(Paths.get(args[i]));
         }
@@ -89,6 +128,11 @@ public class AndroidApiCheck {
         if (!missing.isEmpty()) {
             System.err.println("AndroidApiCheck: " + missing.size() + " JDK reference(s) absent from " + args[0] + ":");
             missing.forEach((reference, users) -> System.err.println("  " + reference + "  <-  " + users));
+            System.exit(1);
+        }
+        List<String> open = brokenGuards(USED);
+        if (!open.isEmpty()) {
+            open.forEach(o -> System.err.println("AndroidApiCheck: " + o));
             System.exit(1);
         }
         for (Accepted a : ACCEPTED) {
@@ -122,9 +166,49 @@ public class AndroidApiCheck {
                 + ", Paths.get flagged=" + flagsPathsGet + ", all=" + missing.keySet());
             return 1;
         }
-        System.out.println("AndroidApiCheck selftest ok: planted Path.of is caught, Paths.get is not");
+        for (GuardCase c : GUARD_CASES) {
+            SCANNED.clear();
+            Path dir = Files.createTempDirectory("android-api-selftest");
+            Path file = Files.writeString(dir.resolve("Chooser.java"), GUARDED_SOURCE.formatted(c.choose, c.look));
+            if (compiler.run(null, null, null, "--release", "21", "-d", dir.toString(), file.toString()) != 0) return 1;
+            scan(List.of(dir), new TreeMap<>());
+            List<String> broken = brokenGuards(List.of(
+                new Accepted("New", "java/nio/file/Path.of", new Guard.ObjectReadOnlyAfter("Chooser.choose",
+                    List.of("Chooser.sdk", "29", "IF_ICMPGE", "Chooser.look", "IFEQ")), "planted"),
+                new Accepted("Chooser", "java/nio/file/Path.of", new Guard.Catches("java/lang/NoSuchMethodError"), "planted")));
+            if (broken.size() != c.broken) {
+                System.err.println("AndroidApiCheck selftest FAILED: " + c.name + ": expected " + c.broken + " broken guard(s), got " + broken);
+                return 1;
+            }
+        }
+        System.out.println("AndroidApiCheck selftest ok: planted Path.of is caught, Paths.get is not, " + GUARD_CASES.size() + " guard cases");
         return 0;
     }
+
+    /** A program with the two guards, as [choose] and [look] have them: how many the check must call gone. */
+    record GuardCase(String name, String choose, String look, int broken) {}
+
+    static final String GUARDED_SOURCE = """
+        class New { static final New INSTANCE = new New(); Object path() { return java.nio.file.Path.of("x"); } }
+        class Chooser {
+            static int sdk;
+            static Object choose() { %s }
+            static boolean look() { %s }
+        }
+        """;
+
+    static final List<GuardCase> GUARD_CASES = List.of(
+        new GuardCase("both guards", "return sdk >= 29 || look() ? New.INSTANCE : null;",
+            "try { return java.nio.file.Path.of(\"x\") != null; } catch (NoSuchMethodError e) { return false; }", 0),
+        new GuardCase("no version check", "return New.INSTANCE;",
+            "try { return java.nio.file.Path.of(\"x\") != null; } catch (NoSuchMethodError e) { return false; }", 1),
+        new GuardCase("a lower version", "return sdk >= 28 || look() ? New.INSTANCE : null;",
+            "try { return java.nio.file.Path.of(\"x\") != null; } catch (NoSuchMethodError e) { return false; }", 1),
+        new GuardCase("a second reader", "return sdk >= 29 || look() ? New.INSTANCE : New.INSTANCE;",
+            "try { return java.nio.file.Path.of(\"x\") != null; } catch (NoSuchMethodError e) { return false; }", 1),
+        new GuardCase("no catch", "return sdk >= 29 || look() ? New.INSTANCE : null;", "return java.nio.file.Path.of(\"x\") != null;", 1),
+        new GuardCase("a call before the try", "return sdk >= 29 || look() ? New.INSTANCE : null;",
+            "java.nio.file.Path.of(\"x\"); try { return java.nio.file.Path.of(\"x\") != null; } catch (NoSuchMethodError e) { return false; }", 1));
 
     static boolean isJdk(String owner) {
         return owner.startsWith("java/") || owner.startsWith("javax/") || isJdkOnly(owner);
@@ -148,9 +232,7 @@ public class AndroidApiCheck {
             }
             for (Path file : classes) {
                 scanned++;
-                try (InputStream in = Files.newInputStream(file)) {
-                    check(ClassFile.read(in), missing);
-                }
+                check(Files.readAllBytes(file), missing);
             }
         }
         return scanned;
@@ -166,14 +248,16 @@ public class AndroidApiCheck {
                 for (ZipEntry e = classes.getNextEntry(); e != null; e = classes.getNextEntry()) {
                     if (!e.getName().endsWith(".class")) continue;
                     scanned++;
-                    check(ClassFile.read(new ByteArrayInputStream(classes.readAllBytes())), missing);
+                    check(classes.readAllBytes(), missing);
                 }
             }
         }
         return scanned;
     }
 
-    static void check(ClassFile cf, Map<String, Set<String>> missing) {
+    static void check(byte[] bytes, Map<String, Set<String>> missing) throws IOException {
+        ClassFile cf = ClassFile.read(new ByteArrayInputStream(bytes));
+        SCANNED.put(cf.name, bytes);
         for (Reference ref : cf.references) {
             if (!isJdk(ref.owner) || DESUGARED.contains(ref.owner)) continue;
             if (!resolves(ref) && !accepted(cf.name, ref.text())) {
@@ -191,6 +275,76 @@ public class AndroidApiCheck {
             }
         }
         return found;
+    }
+
+    /** What is wrong with the guards of [accepted], one line each. */
+    static List<String> brokenGuards(Iterable<Accepted> accepted) {
+        List<String> broken = new ArrayList<>();
+        for (Accepted a : accepted) {
+            String what = a.user + " -> " + a.member + " is accepted because of a guard that is gone: ";
+            switch (a.guard) {
+                case Guard.Reviewed() -> {}
+                case Guard.Catches(String error) -> {
+                    for (Step use : steps(a.user)) {
+                        if (use.text.startsWith(a.member) && !use.caught.contains(error)) {
+                            broken.add(what + use.method + " uses it outside a try that catches " + error);
+                        }
+                    }
+                }
+                case Guard.ObjectReadOnlyAfter(String reader, List<String> after) -> {
+                    int reads = 0;
+                    for (String type : SCANNED.keySet()) {
+                        if (type.equals(a.user)) continue;
+                        List<Step> steps = steps(type);
+                        for (int i = 0; i < steps.size(); i++) {
+                            Step read = steps.get(i);
+                            if (!read.text.equals(a.user + ".INSTANCE")) continue;
+                            reads++;
+                            List<String> before = new ArrayList<>();
+                            for (int k = Math.max(0, i - after.size()); k < i; k++) if (steps.get(k).method.equals(read.method)) before.add(steps.get(k).text);
+                            if (!read.method.equals(reader) || !before.equals(after)) {
+                                broken.add(what + read.method + " reads the object after " + before + ", not in " + reader + " after " + after);
+                            }
+                        }
+                    }
+                    if (reads == 0) broken.add(what + "no scanned class reads the object, so nothing shows the guard");
+                }
+            }
+        }
+        return broken;
+    }
+
+    /** One instruction of [method] (class.name): the member it names (a method with its descriptor when the JDK declares it), its constant, or its opcode. */
+    record Step(String method, String text, Set<String> caught) {}
+
+    static List<Step> steps(String type) {
+        List<Step> steps = new ArrayList<>();
+        for (MethodModel method : java.lang.classfile.ClassFile.of().parse(SCANNED.get(type)).methods()) {
+            CodeAttribute code = method.findAttribute(Attributes.code()).orElse(null);
+            if (code == null) continue;
+            int at = 0;
+            for (CodeElement element : code) {
+                if (!(element instanceof Instruction i)) continue;
+                String text = switch (i) {
+                    case FieldInstruction f -> f.owner().asInternalName() + "." + f.name().stringValue();
+                    case InvokeInstruction v -> {
+                        String owner = v.owner().asInternalName();
+                        yield owner + "." + v.name().stringValue() + (isJdk(owner) ? v.type().stringValue() : "");
+                    }
+                    case ConstantInstruction c -> String.valueOf(c.constantValue());
+                    default -> i.opcode().name();
+                };
+                Set<String> caught = new HashSet<>();
+                for (var handler : code.exceptionHandlers()) {
+                    if (at >= code.labelToBci(handler.tryStart()) && at < code.labelToBci(handler.tryEnd())) {
+                        handler.catchType().ifPresent(c -> caught.add(c.asInternalName()));
+                    }
+                }
+                steps.add(new Step(type + "." + method.methodName().stringValue(), text, caught));
+                at += i.sizeInBytes();
+            }
+        }
+        return steps;
     }
 
     /** Every release archive of a Maven repository, the Android form of every module in it. */

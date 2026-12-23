@@ -509,6 +509,13 @@ internal class H3Stream private constructor(
         }
     }
 
+    /**
+     * Whether [failure] is the peer's stop of this stream's sending direction, whatever its code. It ends what this side sends and says
+     * nothing of the other direction: what became of the exchange is what the peer sends there, a whole answer (RFC 9114 §4.1) or a reset.
+     */
+    fun isStopByPeer(failure: Throwable): Boolean =
+        failure is Http3TransportException && failure.failure is Http3TransportFailure.Gone.PeerStopped && sendSide.load() == GONE
+
     private fun stopReading(
         errorCode: Long,
         why: ResetWhy,

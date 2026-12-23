@@ -7,11 +7,15 @@ import kotlin.test.assertEquals
 class SharedBindOrderTests {
     private enum class Step { Shared, Bound }
 
-    private fun stepsFor(port: Int): List<Step> = buildList { bindShared(port, share = { add(Step.Shared) }, bind = { add(Step.Bound) }) }
+    private fun stepsFor(
+        port: Int,
+        picked: PickedPort,
+    ): List<Step> = buildList { bindShared(port, picked, share = { add(Step.Shared) }, bind = { add(Step.Bound) }) }
 
     @Test
-    fun aPortTheSystemPicksIsSharedOnceItIsPickedAndANamedOneBeforeTheBind() {
-        assertEquals(listOf(Step.Bound, Step.Shared), stepsFor(0))
-        assertEquals(listOf(Step.Shared, Step.Bound), stepsFor(5353))
+    fun aPortTheSystemPicksIsSharedWhenItsSystemTakesItAndANamedOneBeforeTheBind() {
+        assertEquals(listOf(Step.Bound, Step.Shared), stepsFor(0, PickedPort.SharedOnceBound))
+        assertEquals(listOf(Step.Shared, Step.Bound), stepsFor(0, PickedPort.SharedBeforeTheBind))
+        for (picked in PickedPort.entries) assertEquals(listOf(Step.Shared, Step.Bound), stepsFor(5353, picked))
     }
 }

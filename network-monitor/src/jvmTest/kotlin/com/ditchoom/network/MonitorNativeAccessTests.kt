@@ -1,11 +1,9 @@
 package com.ditchoom.network
 
+import com.ditchoom.testshared.ChildJvm
 import java.io.File
-import java.lang.management.ManagementFactory
-import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.fail
 
 /** A program may run where native access is refused outright (JDK 24 and newer): the monitor that listens to the kernel cannot be made there, the one that polls can. */
 class MonitorNativeAccessTests {
@@ -16,28 +14,10 @@ class MonitorNativeAccessTests {
     }
 
     private fun answersOfAChild(flag: String): List<String> {
-        val kept = ManagementFactory.getRuntimeMXBean().inputArguments.filterNot { it.startsWith("--enable-native-access") }
-        val java = File(System.getProperty("java.home"), "bin/java").path
         // The JDK 21 classes ahead of the ones they shadow, as the jar has them.
         val (newer, base) = System.getProperty("java.class.path").split(File.pathSeparator).partition { "java21" in it }
-        val classpath = (newer + base).joinToString(File.pathSeparator)
-        val process =
-            ProcessBuilder(listOf(java) + kept + flag + listOf("-cp", classpath, MonitorNativeAccessChild::class.java.name))
-                .redirectErrorStream(true)
-                .start()
-        val output = process.inputStream.bufferedReader().readLines()
-        if (!process.waitFor(CHILD_SECONDS, TimeUnit.SECONDS)) {
-            process.destroyForcibly()
-            fail("the child did not exit within $CHILD_SECONDS s:\n${output.joinToString("\n")}")
-        }
-        val answers =
-            output.filter { it.startsWith(MonitorNativeAccessChild.ANSWER) }.map { it.removePrefix(MonitorNativeAccessChild.ANSWER) }
-        if (answers.isEmpty()) fail("the child exited ${process.exitValue()} without an answer:\n${output.joinToString("\n")}")
-        return answers
-    }
-
-    private companion object {
-        const val CHILD_SECONDS = 60L
+        val classPath = (newer + base).joinToString(File.pathSeparator)
+        return ChildJvm.answers(MonitorNativeAccessChild::class.java, MonitorNativeAccessChild.ANSWER, listOf(flag), classPath)
     }
 }
 

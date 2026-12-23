@@ -50,6 +50,17 @@ private fun ip(vararg args: String) {
     }
 }
 
+/**
+ * Runs [command] with every thread of this process stopped (`SIGSTOP`), so nothing reads the monitor's socket meanwhile: a reader that runs
+ * takes what waits at once and, on a fast host, is never behind. The shell continues the process however [command] ended.
+ */
+private fun whileThisProcessIsStopped(command: String) {
+    val pid = ProcessHandle.current().pid()
+    val shell = "trap 'kill -CONT $pid' EXIT; kill -STOP $pid && $command"
+    val rc = ProcessBuilder("sh", "-c", shell).inheritIO().start().waitFor()
+    check(rc == 0) { "'$command' exited $rc" }
+}
+
 /** What the reader is put through before the change it must see. */
 private enum class Leg(
     val argument: String,
@@ -91,7 +102,7 @@ fun main(args: Array<String>) {
                 Leg.Overrun -> {
                     val changes = File.createTempFile("netns-overrun", ".batch")
                     changes.writeText((0 until OVERRUN_CHANGES).joinToString("\n") { "link set $after mtu ${1400 + it % 2}" })
-                    ip("-batch", changes.path)
+                    whileThisProcessIsStopped("ip -batch '${changes.path}'")
                     changes.delete()
                     check(droppedMessages() > 0) { "the kernel dropped nothing, so nothing was tested" }
                     ip("link", "set", primary, "down")
@@ -109,7 +120,7 @@ fun main(args: Array<String>) {
     }
 }
 
-/** One change is a message of about 2 KB charged to a queue of 208 KB, while each message read costs a look at the whole host. */
+/** One change is a message of about 2 KB charged to a queue of 208 KB by default (`net.core.rmem_default`) that nobody reads: room for 40 MB. */
 private const val OVERRUN_CHANGES = 20_000
 
 private const val REACT_TIMEOUT_MS = 30_000L

@@ -70,6 +70,7 @@
 # --- Task NAMES the Linux host's coverage check does not answer for (it runs with --every-name): where each is run, one line a name ---
 *:handshakeSweepTest  # :quic-quiche only: the quiche JVM tests leg runs it by name
 *:http3AllocationTest  # :http3 only: the allocation-gates job and the JDK 17 gates run it by name
+*:http3AllocationC1Test  # :http3 only: the allocation-gates job runs it by name
 *:jvmAllocationNarrowCacheTest  # the allocation-gates job runs it by name
 *:lincheckTest  # the lincheck and lincheck-quiche jobs run it by name, module by module
 *:linuxX64MeasureTest  # :quic-quiche only: the measurement job runs it by name (non-gating)

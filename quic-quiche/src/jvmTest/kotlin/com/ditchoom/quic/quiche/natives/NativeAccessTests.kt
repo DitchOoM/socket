@@ -1,11 +1,8 @@
 package com.ditchoom.quic.quiche.natives
 
-import java.io.File
-import java.lang.management.ManagementFactory
-import java.util.concurrent.TimeUnit
+import com.ditchoom.testshared.ChildJvm
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.fail
 
 /**
  * On a JDK before 21 the JNI backend reads a direct buffer's address through `java.nio`, which needs
@@ -20,23 +17,6 @@ class NativeAccessTests {
         assertEquals(List(2) { refusal }, answersWithoutTheFlag())
     }
 
-    private fun answersWithoutTheFlag(): List<String> {
-        val kept =
-            ManagementFactory.getRuntimeMXBean().inputArguments.filterNot { it.startsWith("--add-opens") || it.startsWith("java.base/") }
-        val java = File(System.getProperty("java.home"), "bin/java").path
-        val command = listOf(java) + kept + listOf("-cp", System.getProperty("java.class.path"), NativeAccessChild::class.java.name)
-        val process = ProcessBuilder(command).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().readLines()
-        if (!process.waitFor(CHILD_SECONDS, TimeUnit.SECONDS)) {
-            process.destroyForcibly()
-            fail("the child did not exit within $CHILD_SECONDS s:\n${output.joinToString("\n")}")
-        }
-        val answers = output.filter { it.startsWith(NativeAccessChild.ANSWER) }.map { it.removePrefix(NativeAccessChild.ANSWER) }
-        if (answers.isEmpty()) fail("the child exited ${process.exitValue()} without an answer:\n${output.joinToString("\n")}")
-        return answers
-    }
-
-    private companion object {
-        const val CHILD_SECONDS = 60L
-    }
+    private fun answersWithoutTheFlag(): List<String> =
+        ChildJvm.answers(NativeAccessChild::class.java, NativeAccessChild.ANSWER, options = emptyList())
 }

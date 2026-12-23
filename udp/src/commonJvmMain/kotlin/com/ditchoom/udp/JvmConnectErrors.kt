@@ -184,3 +184,9 @@ internal enum class HostErrnos(
             }
     }
 }
+
+internal val pickedPortOfThisHost: PickedPort =
+    when (HostErrnos.current) {
+        HostErrnos.Windows -> PickedPort.SharedBeforeTheBind
+        HostErrnos.Linux, HostErrnos.Darwin, HostErrnos.Unknown -> PickedPort.SharedOnceBound
+    }

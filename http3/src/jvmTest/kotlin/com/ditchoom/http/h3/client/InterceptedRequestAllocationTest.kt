@@ -90,6 +90,8 @@ class InterceptedRequestAllocationTest {
         val INTERCEPTED =
             when {
                 Runtime.version().feature() == 17 -> 384L
+                // JDK 21's C2 keeps the 24 B StringBuilder that makes the call's name; JDK 25's folds it into the string.
+                Runtime.version().feature() < 25 && !onlyC1 -> 272L
                 onlyC1 -> 424L // C1 only, JDK 25
                 else -> 248L
             }

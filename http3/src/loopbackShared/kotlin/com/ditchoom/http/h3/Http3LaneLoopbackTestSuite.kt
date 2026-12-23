@@ -34,6 +34,7 @@ import com.ditchoom.http.h3.client.Http3Connector
 import com.ditchoom.http.quic.withHttp3
 import com.ditchoom.http.quic.withHttp3Only
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.quiche.Quiche
@@ -71,6 +72,8 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
         override fun requestMoved() = Unit
 
         override fun requestLeft() = Unit
+
+        override fun requestStopped(code: EndCode) = Unit
 
         override fun head(response: ReceivedHead) {
             if (response.status.code >= 200) status = response.status.code
