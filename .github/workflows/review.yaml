@@ -18,9 +18,12 @@ on:
   # `gh workflow run review.yaml --ref ci/<name>`. A ci/** branch that also has a pull request starts two runs
   # per push, the pull request's and the push's: they share a concurrency group (below), so only the newer
   # one finishes. Nothing here publishes (merged.yaml does, and only for a pull request merged into main).
+  # A branch that only measures something ends in `-probe`, or is not under ci/ at all (measure/*): its push starts nothing
+  # here, it dispatches what it needs.
   push:
     branches:
       - 'ci/**'
+      - '!ci/**-probe'
     paths-ignore:
       - '**.md'
   workflow_dispatch:
