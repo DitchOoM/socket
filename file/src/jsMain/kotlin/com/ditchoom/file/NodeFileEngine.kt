@@ -362,7 +362,7 @@ private open class NodeReadScope(
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt> = intoMemory(into, bufferFactory) { readInto(it, at) }
+    ): Outcome<ReadAt> = if (into.hasRemaining()) intoMemory(into, bufferFactory) { readInto(it, at) } else Outcome.ok(ReadAt.NoRoom)
 
     private suspend fun readInto(
         into: WriteBuffer,

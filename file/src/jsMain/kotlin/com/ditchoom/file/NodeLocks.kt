@@ -13,7 +13,7 @@ import kotlin.coroutines.suspendCoroutine
  * - On Linux, a Unix socket's file answers whether its owner lives: the kernel refuses a connection to it (ECONNREFUSED) exactly
  *   when no process listens on it any more. That is a proof, which a process id in a file is not (ids are reused, and
  *   mean something else in another container).
- * - Elsewhere, nothing: LockProblem.Platform.
+ * - Elsewhere, nothing: FileFeature.Locks.
  */
 
 /** `O_EXLOCK` from Apple's `sys/fcntl.h`, which Node names no constant for and passes on. */
@@ -30,7 +30,7 @@ internal suspend fun nodeLock(path: FilePath): Outcome<FileLock> {
     return when (platformName()) {
         "darwin" -> lockOnOpen(path, file)
         "linux" -> OwnerSockets(path, FilePath.of(file.text + ".node").fold({ it }, { return Outcome.failed(it) })).lock()
-        else -> Outcome.failed(FileFailure.NoLocks(LockProblem.Platform))
+        else -> Outcome.failed(FileFailure.Unsupported(FileFeature.Locks))
     }
 }
 
@@ -71,7 +71,7 @@ private suspend fun lockOnOpen(
                 is Said.Error ->
                     return when (opened.name) {
                         "EAGAIN" -> Outcome.failed(FileFailure.Locked(path))
-                        "ENOTSUP", "EOPNOTSUPP", "ENOLCK" -> Outcome.failed(FileFailure.NoLocks(LockProblem.Volume))
+                        "ENOTSUP", "EOPNOTSUPP", "ENOLCK" -> Outcome.failed(FileFailure.Unsupported(FileFeature.VolumeLocks))
                         else -> Outcome.failed(opened.failure(path))
                     }
             }
@@ -112,12 +112,12 @@ private class OwnerSockets(
 
     suspend fun lock(): Outcome<FileLock> {
         // `fs.statfs` is Node 18.15; without it nothing says which volume this is.
-        if (fs.statfs == undefined) return Outcome.failed(FileFailure.NoLocks(LockProblem.Platform))
+        if (fs.statfs == undefined) return Outcome.failed(FileFailure.Unsupported(FileFeature.Locks))
         val beside = home.parent
         val volume = if (beside == null) "." else beside.text
         val type = call(path) { cb -> fs.statfs(volume, cb) }.fold({ (it.type as Number).toDouble() }, { return Outcome.failed(it) })
         // On a volume that another machine can mount too, a refused connection says nothing about an owner over there.
-        if (type !in LOCAL_VOLUMES) return Outcome.failed(FileFailure.NoLocks(LockProblem.Volume))
+        if (type !in LOCAL_VOLUMES) return Outcome.failed(FileFailure.Unsupported(FileFeature.VolumeLocks))
         while (true) {
             val attempt = attempt()
             if (attempt is Try.Done) return attempt.outcome

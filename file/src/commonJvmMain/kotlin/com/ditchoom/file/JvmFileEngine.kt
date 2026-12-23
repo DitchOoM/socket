@@ -75,7 +75,7 @@ internal class JvmFileEngine private constructor(
             guard(path) {
                 val p = path(path)
                 if (Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
-                openFile(path, Opening.Read).fold({
+                openFile(path, Opening.Read, lane).fold({
                     Outcome.ok(JvmReadScope(path, it.channel, lane, memory, it.cache) as ReadScope)
                 }, { Outcome.failed(it) })
             }
@@ -89,7 +89,7 @@ internal class JvmFileEngine private constructor(
             guard(path) {
                 val p = path(path)
                 if (Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
-                openFile(path, Opening.ReadWrite(create))
+                openFile(path, Opening.ReadWrite(create), lane)
                     .fold({ Outcome.ok(JvmWriteScope(path, it.channel, lane, memory, it.cache) as WriteScope) }, { Outcome.failed(it) })
             }
         }
@@ -409,7 +409,7 @@ internal open class JvmReadScope(
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt> = reads.read(at, into)
+    ): Outcome<ReadAt> = if (into.hasRemaining()) reads.read(at, into) else Outcome.ok(ReadAt.NoRoom)
 
     override fun letGo(): Outcome<Unit> =
         when (cache) {

@@ -588,8 +588,17 @@ public class CoreDefaultsCheck {
     // `if (why is End) why else <some End>` tells whoever reads the end something the code did not know: a file's failed read was told as an idle
     // timeout, and another as a peer that finished. `Failure.asEnd()` (sans-io) is the one place that makes an end of a failure; it keeps it as the
     // end's cause.
+    //
+    // THIS RULE IS A TRIPWIRE, A GUESS FROM TEXT, NOT A PROOF. It finds three shapes (`if (why is End) why else End..`, `why as? End ?: End..`, `is End -> why` straight followed by `else -> End..`) and
+    // misses these four, which only the compiler
+    // plugin (a check of the types: an End made from a Failure that is not an End and not by `asEnd()`) can see:
+    //   1. the negated test:        `if (why !is End) End.Lost(LossKind.Other) else why`
+    //   2. the cast in parentheses: `(why as? End) ?: End.PeerFinished`
+    //   3. a `when` with a branch between `is End ->` and `else ->`: `is End -> why`, `is DeadlinePassed -> ...`, `else -> End.Lost(..)`
+    //   4. the test and the new end in two statements: `if (why is End) return why` and, on the next line, `return End.PeerFinished`
+    // A shape the rule hits that keeps the cause is not a finding: `if (why is End) why else why.asEnd()` (the else makes its end of the failure).
     static final Pattern CAUSE_DROPPED =
-        Pattern.compile("\\bis\\s+End\\s*\\)\\s*(?:return\\s+)?[\\w.]+\\s+else\\s+[A-Za-z]|\\bas\\?\\s*End\\s*\\?:|\\bis\\s+End\\s*->[^\\n]*\\n\\s*else\\s*->[^\\n]*(?:\\bEnd\\.|\\bLinkFailures\\.)");
+        Pattern.compile("\\bis\\s+End\\s*\\)\\s*(?:return\\s+)?[\\w.]+\\s+else\\s+(?![\\w.]*\\basEnd\\b)[A-Za-z]|\\bas\\?\\s*End\\s*\\?:|\\bis\\s+End\\s*->[^\\n]*\\n\\s*else\\s*->[^\\n]*(?:\\bEnd\\.|\\bLinkFailures\\.)");
 
     static List<Finding> ruleCauseDropped(String path, String source) {
         List<Finding> out = new ArrayList<>();
@@ -1032,7 +1041,7 @@ public class CoreDefaultsCheck {
             System.err.println("SELFTEST: rule CE misses an end that drops its failure");
             failures++;
         }
-        if (!ruleCauseDropped(prod, "val a = f.asEnd()\nif (f is End) stop(f)\nval b = when (f) {\n    is End -> f\n    else -> f.asEnd()\n}\n").isEmpty()) {
+        if (!ruleCauseDropped(prod, "val a = f.asEnd()\nif (f is End) stop(f)\nval b = when (f) {\n    is End -> f\n    else -> f.asEnd()\n}\nfun c(why: Failure): End = if (why is End) why else why.asEnd()\n").isEmpty()) {
             System.err.println("SELFTEST: rule CE hits an end that has its failure");
             failures++;
         }

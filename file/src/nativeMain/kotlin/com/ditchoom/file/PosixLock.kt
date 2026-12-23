@@ -55,7 +55,7 @@ internal fun posixLock(
         if (failed == 0) continue
         return when (failed) {
             EAGAIN, EACCES -> Outcome.failed(FileFailure.Locked(path))
-            ENOLCK, ENOTSUP, EOPNOTSUPP, EINVAL, ENOSYS -> Outcome.failed(FileFailure.NoLocks(LockProblem.Volume))
+            ENOLCK, ENOTSUP, EOPNOTSUPP, EINVAL, ENOSYS -> Outcome.failed(FileFailure.Unsupported(FileFeature.VolumeLocks))
             else -> Outcome.failed(failureOf(failed, path))
         }
     }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Each case of AndroidMainThreadTests runs in a process this service has to itself: a first read, a descriptor table and a
+             StrictMode report are per process. The service ends its process when it has answered. -->
+        <service
+            android:name="com.ditchoom.file.StrictCaseService"
+            android:process=":strictcase"
+            android:exported="false"/>
+    </application>
+</manifest>

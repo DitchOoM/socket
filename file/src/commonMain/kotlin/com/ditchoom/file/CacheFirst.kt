@@ -37,6 +37,9 @@ internal value class FromCache private constructor(
         /** This file's volume, or this system, has no such read. */
         val Unsupported = FromCache(-2)
 
+        /** The library of this system's reads was not found: there are none, and that is not the volume's doing. */
+        val NoLibrary = FromCache(-4)
+
         /** The file is closed. */
         val Closed = FromCache(-3)
 
@@ -79,6 +82,8 @@ internal class CacheFirst(
         at: FilePosition,
         into: WriteBuffer,
     ): Outcome<ReadAt> {
+        // A full buffer is no end of the file, and no read at all.
+        if (!into.hasRemaining()) return Outcome.ok(ReadAt.NoRoom)
         if (into.remaining() > inPlace || asking.load() == Asking.Pointless) return misses.read(at, into)
         // A read that never suspends would neither see a cancellation nor let anybody else on the thread.
         if (inARow.addAndFetch(1) % READS_IN_A_ROW == 0) return afterTheOthers(at, into)
@@ -105,7 +110,7 @@ internal class CacheFirst(
             when (answer) {
                 FromCache.End -> return if (got == 0) Outcome.ok(ReadAt.End) else Outcome.ok(ReadAt.got(got))
                 // What is wrong with the read, if anything, the plain one says.
-                FromCache.Unsupported -> asking.store(Asking.Pointless)
+                FromCache.Unsupported, FromCache.NoLibrary -> asking.store(Asking.Pointless)
                 // The next read meets it when this one has bytes to answer.
                 FromCache.Closed -> return if (got == 0) Outcome.failed(FileFailure.Closed) else Outcome.ok(ReadAt.got(got))
                 FromCache.Missing -> {}

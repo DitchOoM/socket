@@ -12,16 +12,6 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
 
-/** Why there is no lock to be had. */
-@ExperimentalIoApi
-enum class LockProblem {
-    /** The volume keeps no locks, or (Node on Linux) is not one of the local file systems on which an owner's death can be proven. */
-    Volume,
-
-    /** The platform gives this engine no lock: Node on anything but Linux and macOS. */
-    Platform,
-}
-
 /** A lock an engine took, until [release]: what [lock] holds while its block runs. A program never has one, so none can be used after it ended. */
 @InternalIoApi
 @ExperimentalIoApi
@@ -52,7 +42,7 @@ private val RELEASED: suspend () -> Unit = {}
  * ```
  *
  * It never waits: when another has the lock the block does not run, and the answer is [FileFailure.Locked]. Where no lock can be had it is
- * [FileFailure.NoLocks], and whether somebody uses the path is not known. A [path] with nothing at it is [FileFailure.NotFound].
+ * [FileFailure.Unsupported] ([FileFeature.Locks] or [FileFeature.VolumeLocks]), and whether somebody uses the path is not known. A [path] with nothing at it is [FileFailure.NotFound].
  *
  * The lock keeps out those who ask for the same lock through this function, in any process of this machine and in this one; it stops nobody from
  * reading, writing or deleting the files without asking.
@@ -72,7 +62,7 @@ private val RELEASED: suspend () -> Unit = {}
  * **Which engines keep each other out.** On a Mac all of them. On Linux and Android the JVM and native ones; Node on Linux has no
  * system lock and keeps out only other Node processes: it holds a Unix socket in `<lock file>.node/`, whose refusal of a
  * connection is the kernel's word that its owner is dead. That works across containers that share the directory, not across machines,
- * so on a network volume it answers [LockProblem.Volume].
+ * so on a network volume it answers [FileFeature.VolumeLocks].
  *
  * On iOS a lock held in an app group container while the app is suspended gets the app killed by the system: end the block before, or
  * keep the data in the app's own container.

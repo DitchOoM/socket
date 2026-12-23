@@ -70,7 +70,7 @@ interface FileEngine {
         durability: Durability,
     ): Outcome<Durability>
 
-    /** Takes the lock of [path] if nobody has it, without waiting: [FileFailure.Locked] when somebody does, [FileFailure.NoLocks] where there are none. */
+    /** Takes the lock of [path] if nobody has it, without waiting: [FileFailure.Locked] when somebody does, [FileFailure.Unsupported] where there are none. */
     suspend fun lock(path: FilePath): Outcome<FileLock>
 
     /** The same files (and the same threads and locks), with the memory of [factory]. */

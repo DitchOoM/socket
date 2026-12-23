@@ -94,7 +94,7 @@ internal class JvmLocks(
                 return Attempt.Done(Outcome.failed(FileFailure.Locked(path)))
             } catch (e: IOException) {
                 drop(key, channel)
-                return Attempt.Done(if (e.saysNoLocks()) Outcome.failed(FileFailure.NoLocks(LockProblem.Volume)) else throw e)
+                return Attempt.Done(if (e.saysNoLocks()) Outcome.failed(FileFailure.Unsupported(FileFeature.VolumeLocks)) else throw e)
             }
         if (lock == null) {
             // Another process has it, so nothing in this one does, and closing the file ends no lock.

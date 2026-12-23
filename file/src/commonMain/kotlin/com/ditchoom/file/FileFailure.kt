@@ -95,7 +95,10 @@ sealed interface FileFailure {
         override fun toString(): String = "Failure/Rejected/FileFailure.InvalidPath(why=$why)"
     }
 
-    /** This platform's engine has no [what]: a browser has no file system at all. */
+    /**
+     * This platform's engine, or this volume, has no [what]: a browser has no file system at all, a network volume may keep no locks
+     * ([FileFeature.VolumeLocks]), and where no lock can be had whether somebody uses a path is not known.
+     */
     @Value
     class Unsupported(
         val what: FileFeature,
@@ -167,15 +170,6 @@ sealed interface FileFailure {
     ) : FileFailure,
         FileRejected {
         override fun toString(): String = "Failure/Rejected/FileFailure.NameNotDurable(path=$path, why=$why)"
-    }
-
-    /** No lock of the path can be had here, for [why]; whether somebody uses it is not known. */
-    @Value
-    class NoLocks(
-        val why: LockProblem,
-    ) : FileFailure,
-        FileRejected {
-        override fun toString(): String = "Failure/Rejected/FileFailure.NoLocks(why=$why)"
     }
 
     /** Somebody has the lock of [path]: another process, or this one in another [lock]. */
@@ -263,6 +257,8 @@ value class FileFeature(
             FileSystem -> "FileSystem"
             Directories -> "Directories"
             DirectorySync -> "DirectorySync"
+            Locks -> "Locks"
+            VolumeLocks -> "VolumeLocks"
             else -> "FileFeature($id)"
         }
 
@@ -275,5 +271,11 @@ value class FileFeature(
 
         /** Syncing a directory ([FileSystem.syncDirectory]): Windows gives a program no way to. */
         val DirectorySync: FileFeature = FileFeature(3)
+
+        /** File locks ([FileSystem.lock]): the platform gives this engine none (Node on anything but Linux and macOS). */
+        val Locks: FileFeature = FileFeature(4)
+
+        /** File locks on this path's volume: it keeps none, or (Node on Linux) is not one of the local file systems on which an owner's death can be proven. */
+        val VolumeLocks: FileFeature = FileFeature(5)
     }
 }

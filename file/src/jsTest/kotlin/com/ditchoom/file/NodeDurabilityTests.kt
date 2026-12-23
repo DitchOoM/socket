@@ -195,7 +195,7 @@ class NodeDurabilityTests {
             val real = fs.statfs
             fs.statfs = { at: dynamic, cb: dynamic -> real.call(fs, at) { why: dynamic, said: dynamic -> cb(why, js("({type: 0x6969})")) } }
             try {
-                assertEquals(LockProblem.Volume, assertIs<FileFailure.NoLocks>(ask(freshDir())).why)
+                assertEquals(FileFeature.VolumeLocks, assertIs<FileFailure.Unsupported>(ask(freshDir())).what)
             } finally {
                 fs.statfs = real
             }

@@ -24,6 +24,7 @@ import com.ditchoom.file.FilePath
 import com.ditchoom.file.FilePosition
 import com.ditchoom.file.FileSystem
 import com.ditchoom.file.Missing
+import com.ditchoom.file.ReadAt
 import com.ditchoom.file.ReadScope
 import com.ditchoom.file.WriteScope
 import com.ditchoom.file.append
@@ -183,6 +184,33 @@ abstract class FileContract {
                     past.freeIfNeeded()
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
+        }
+
+    /** A full buffer is not the end of a file: the read does not ask the file, whatever is at the place. */
+    @Test
+    @JupiterTest
+    fun aReadWithNoRoomLeftIsNoRoomAndNeverTheEnd() =
+        runTest {
+            val rig = rig()
+            val path = rig.seed("n", "abcdef")
+            rig.fs
+                .read(path) {
+                    val full = BufferFactory.Default.allocate(4.bytes)
+                    repeat(4) { full.writeByte(1) }
+                    // Inside the file, at its end and far past it: the same answer.
+                    for (place in listOf(0L, 6L, 1000L)) {
+                        val answer = read(FilePosition.Start + place.bytes, full).ok()
+                        assertEquals(ReadAt.NoRoom, answer, "at $place")
+                        assertFalse(answer.isEnd, "no room is not the end of the file (at $place)")
+                        assertEquals(0, answer.count)
+                        assertEquals(4, full.position(), "nothing moved (at $place)")
+                    }
+                    // With room again the same file is read as before.
+                    full.resetForWrite()
+                    assertEquals(4, read(FilePosition.Start, full).ok().count)
+                    full.freeIfNeeded()
+                    Outcome.Ok
+                }.ok()
         }
 
     @Test

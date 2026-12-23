@@ -125,6 +125,24 @@ class CacheFirstTests {
         }
 
     @Test
+    fun aLibraryThatIsNotThereIsAskedOnceToo() =
+        runTest {
+            val drive = Drive { Outcome.ok(ReadAt.got(8)) }
+            val reads = CacheFirst(Scripted(listOf(FromCache.NoLibrary)), drive, 8)
+            repeat(3) { assertEquals(8, reads.read(FilePosition.Start, room).fold({ it.count }, { error("$it") })) }
+            assertEquals(3, drive.asked)
+        }
+
+    /** A full buffer is not the end of the file: nobody is asked, in memory or on the lane. */
+    @Test
+    fun aBufferWithNoRoomLeftIsNoRoomAndAsksNobody() =
+        runTest {
+            val full = BufferFactory.managed().allocate(2.bytes).also { repeat(2) { _ -> it.writeByte(1) } }
+            val answer = CacheFirst(Scripted(emptyList()), refused, 8).read(FilePosition.Start + 100.bytes, full)
+            assertEquals(ReadAt.NoRoom, answer.fold({ it }, { error("$it") }))
+        }
+
+    @Test
     fun aLargeReadIsNotCopiedOnTheCallersThread() =
         runTest {
             val drive = Drive { Outcome.ok(ReadAt.got(8)) }

@@ -8,6 +8,7 @@ import java.nio.file.StandardOpenOption
 internal actual fun openFile(
     path: FilePath,
     opening: Opening,
+    lane: FileLane,
 ): Outcome<OpenFile> =
     Outcome.ok(
         OpenFile(

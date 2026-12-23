@@ -413,7 +413,7 @@ private open class PosixReadScope(
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt> = intoMemory(into, bufferFactory) { reads.read(at, it) }
+    ): Outcome<ReadAt> = if (into.hasRemaining()) intoMemory(into, bufferFactory) { reads.read(at, it) } else Outcome.ok(ReadAt.NoRoom)
 
     override suspend fun close(): Outcome<Unit> = closeHandle()
 }

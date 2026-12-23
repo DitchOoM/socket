@@ -575,7 +575,7 @@ class FakeFileSystem(
             at: FilePosition,
             into: WriteBuffer,
         ): Outcome<ReadAt> {
-            require(into.hasRemaining()) { "a read needs room for at least one byte" }
+            if (!into.hasRemaining()) return Outcome.ok(ReadAt.NoRoom)
             return step(FileCall.Read) {
                 when {
                     closed -> Outcome.failed(FileFailure.Closed)
