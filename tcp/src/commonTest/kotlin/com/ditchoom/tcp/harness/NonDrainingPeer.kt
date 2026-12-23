@@ -22,7 +22,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -72,7 +74,8 @@ class NonDrainingPeer private constructor(
         }
         // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
         runCatching { server.close() }
-        scope.cancel()
+        // The accept loop ends before its test does: a connection it was just handing over is closed by then.
+        scope.coroutineContext.job.cancelAndJoin()
     }
 
     companion object {

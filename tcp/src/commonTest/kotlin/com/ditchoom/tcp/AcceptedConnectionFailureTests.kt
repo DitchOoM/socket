@@ -30,10 +30,7 @@ import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
@@ -131,20 +128,20 @@ class AcceptedConnectionFailureTests {
                 )
             val accepted = server.bindLoopback()
             val client = TransportConfig.Default.leaked().withConnectTimeout(5.seconds)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            try {
-                val doomed = TcpConnection.connect(Dial(LOOPBACK_V4, server.port()), client).orReturn { error("no connection: $it") }
-                doomed.abort()
-                val keeper = TcpConnection.connect(Dial(LOOPBACK_V4, server.port()), client).orReturn { error("no connection: $it") }
-                // The flow is cold: nothing was accepted before this, so the reset connection waited in the backlog.
-                val serving = scope.launch { serveEchoing(server, accepted) }
-                keeper.write { writeText("still served") }.orThrow()
-                assertEquals("still served", keeper.readString(deadline = 10.seconds))
-                keeper.close()
-                serving.cancelAndJoin()
-            } finally {
-                scope.cancel()
-                server.close()
+            withServers { scope ->
+                try {
+                    val doomed = TcpConnection.connect(Dial(LOOPBACK_V4, server.port()), client).orReturn { error("no connection: $it") }
+                    doomed.abort()
+                    val keeper = TcpConnection.connect(Dial(LOOPBACK_V4, server.port()), client).orReturn { error("no connection: $it") }
+                    // The flow is cold: nothing was accepted before this, so the reset connection waited in the backlog.
+                    val serving = scope.launch { serveEchoing(server, accepted) }
+                    keeper.write { writeText("still served") }.orThrow()
+                    assertEquals("still served", keeper.readString(deadline = 10.seconds))
+                    keeper.close()
+                    serving.cancelAndJoin()
+                } finally {
+                    server.close()
+                }
             }
         }
 

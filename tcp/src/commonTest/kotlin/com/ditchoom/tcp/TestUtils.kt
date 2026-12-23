@@ -17,9 +17,14 @@ import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.reflect.KClass
@@ -72,6 +77,25 @@ internal expect fun runTestNoTimeSkipping(
     timeout: Duration = 30.seconds,
     block: suspend CoroutineScope.() -> Unit,
 ): TestRunResult
+
+/**
+ * Runs [block] with a scope for the servers and handlers of a test, and returns when everything in it has ended, however the block ends.
+ * A cancel alone returns at once, and what the servers still hold closes later (a UDP socket closed while a receive waits is released by
+ * that receive's coroutine): the native Linux runner then counts a socket as left open. One that fails does not end the others. A handler that does not end within [ENDS_WITHIN] is left to the runner's own
+ * checks, which say what it still holds.
+ */
+internal suspend fun <T> withServers(block: suspend CoroutineScope.(servers: CoroutineScope) -> T): T {
+    val servers = SupervisorJob()
+    try {
+        return coroutineScope { block(CoroutineScope(servers + Dispatchers.Default)) }
+    } finally {
+        servers.cancel()
+        // Off the caller's dispatcher: under `runTest` the limit would be virtual, and over at once.
+        withContext(NonCancellable + Dispatchers.Default) { withTimeoutOrNull(ENDS_WITHIN) { servers.join() } }
+    }
+}
+
+private val ENDS_WITHIN = 10.seconds
 
 /**
  * Returns once the kernel holds [connections] completed handshakes for the listener on [port] that nothing has accepted. A

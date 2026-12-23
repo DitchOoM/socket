@@ -4,11 +4,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertIs
@@ -28,34 +24,34 @@ class AcceptLogTests {
             val elsewhere = PlatformTcpListener.allocate()
             elsewhere.bindLoopback()
             val accepts = AcceptLog()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            try {
-                val served = scope.async { serverFlow.serveEach(accepts) { it.readBuffer(5.seconds) } }
+            withServers { scope ->
+                try {
+                    val served = scope.async { serverFlow.serveEach(accepts) { it.readBuffer(5.seconds) } }
 
-                val stranger = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-                stranger.open(Dial("127.0.0.1", server.port()))
-                stranger.close()
+                    val stranger = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+                    stranger.open(Dial("127.0.0.1", server.port()))
+                    stranger.close()
 
-                // The test's own client is connected elsewhere, so the stranger is the only peer this
-                // server can accept: which one it sees first is then not a race.
-                val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-                client.open(Dial("127.0.0.1", elsewhere.port()))
-                accepts.client(client)
+                    // The test's own client is connected elsewhere, so the stranger is the only peer this
+                    // server can accept: which one it sees first is then not a race.
+                    val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+                    client.open(Dial("127.0.0.1", elsewhere.port()))
+                    accepts.client(client)
 
-                val failure = assertIs<AssertionError>(runCatching { served.await() }.exceptionOrNull())
-                val message = failure.message.orEmpty()
-                assertContains(message, "#1 is NOT this test's client", message = message)
-                assertContains(
-                    message,
-                    "this test's client connected from local port ${client.localPort()} to ${elsewhere.port()}",
-                    message = message,
-                )
-                assertContains(message, "server handler for #1 threw", message = message)
-                client.close()
-            } finally {
-                scope.cancel()
-                server.close()
-                elsewhere.close()
+                    val failure = assertIs<AssertionError>(runCatching { served.await() }.exceptionOrNull())
+                    val message = failure.message.orEmpty()
+                    assertContains(message, "#1 is NOT this test's client", message = message)
+                    assertContains(
+                        message,
+                        "this test's client connected from local port ${client.localPort()} to ${elsewhere.port()}",
+                        message = message,
+                    )
+                    assertContains(message, "server handler for #1 threw", message = message)
+                    client.close()
+                } finally {
+                    server.close()
+                    elsewhere.close()
+                }
             }
         }
 }

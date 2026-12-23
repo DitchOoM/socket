@@ -21,10 +21,6 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -49,86 +45,87 @@ class OneRingForTcpAndUdpTests {
             val socketsBefore = IoUringManager.activeSockets
             val ringsBefore = IoUringManager.ringsCreated.value
             val workersBefore = IoUringManager.pollerDispatchersCreated.value
-            val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val udpServer = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
-            val udpClient =
-                UdpSocket.connect(
-                    Dial("127.0.0.1", udpServer.localAddress.port.number),
-                    BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
-                )
-            val tcpServer = TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
-            var client: TcpConnection? = null
-            val request = BufferFactory.Default.allocate(64.bytes)
-            try {
-                serverScope.launch {
-                    tcpServer.serve {
-                        val peer = this
-                        try {
-                            while (true) {
-                                peer
-                                    .read(Deadline.Within(30.seconds)) {
-                                        peer.writeFully(unguarded(), 30.seconds)
-                                    }.fold({ }, { break })
+            withServers { servers ->
+                val udpServer = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+                val udpClient =
+                    UdpSocket.connect(
+                        Dial("127.0.0.1", udpServer.localAddress.port.number),
+                        BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                    )
+                val loopback = BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)
+                val tcpServer = TcpListener.bind(loopback).orReturn { error("not bound: $it") }
+                var client: TcpConnection? = null
+                val request = BufferFactory.Default.allocate(64.bytes)
+                try {
+                    servers.launch {
+                        tcpServer.serve {
+                            val peer = this
+                            try {
+                                while (true) {
+                                    peer
+                                        .read(Deadline.Within(30.seconds)) {
+                                            peer.writeFully(unguarded(), 30.seconds)
+                                        }.fold({ }, { break })
+                                }
+                            } finally {
+                                peer.close()
                             }
-                        } finally {
-                            peer.close()
                         }
                     }
-                }
-                serverScope.launch {
-                    while (true) {
-                        val got = udpServer.receiveCopied() as? CopiedReceive.Received ?: break
-                        udpServer.send(got.datagram.peer, got.datagram.payload)
-                        got.datagram.payload.freeIfNeeded()
+                    servers.launch {
+                        while (true) {
+                            val got = udpServer.receiveCopied() as? CopiedReceive.Received ?: break
+                            udpServer.send(got.datagram.peer, got.datagram.payload)
+                            got.datagram.payload.freeIfNeeded()
+                        }
                     }
-                }
-                val tcpClient = TcpConnection.connect(Dial("127.0.0.1", tcpServer.port)).orReturn { error("no connection: $it") }
-                client = tcpClient
-                repeat(64) { request.writeByte(1) }
-                request.resetForRead()
+                    val tcpClient = TcpConnection.connect(Dial("127.0.0.1", tcpServer.port)).orReturn { error("no connection: $it") }
+                    client = tcpClient
+                    repeat(64) { request.writeByte(1) }
+                    request.resetForRead()
 
-                // One round trip each, interleaved, so both transports have operations on the ring together.
-                repeat(3) {
-                    request.position(0)
-                    udpClient.send(request)
-                    request.position(0)
-                    tcpClient.writeFully(request, 10.seconds)
-                    var tcpRead = 0
-                    while (tcpRead < 64) {
-                        tcpRead +=
-                            tcpClient
-                                .read(Deadline.Within(10.seconds)) {
-                                    val n = remaining
-                                    skip()
-                                    n
-                                }.fold({ it }, { error("tcp read: $it") })
+                    // One round trip each, interleaved, so both transports have operations on the ring together.
+                    repeat(3) {
+                        request.position(0)
+                        udpClient.send(request)
+                        request.position(0)
+                        tcpClient.writeFully(request, 10.seconds)
+                        var tcpRead = 0
+                        while (tcpRead < 64) {
+                            tcpRead +=
+                                tcpClient
+                                    .read(Deadline.Within(10.seconds)) {
+                                        val n = remaining
+                                        skip()
+                                        n
+                                    }.fold({ it }, { error("tcp read: $it") })
+                        }
+                        (udpClient.receiveCopied() as CopiedReceive.Received).datagram.payload.freeIfNeeded()
                     }
-                    (udpClient.receiveCopied() as CopiedReceive.Received).datagram.payload.freeIfNeeded()
-                }
 
-                assertEquals(1, IoUringManager.liveRings, "TCP and UDP of one process are on one ring")
-                assertEquals(
-                    ringsBefore + 1,
-                    IoUringManager.ringsCreated.value,
-                    "one ring was created for the TCP and the UDP operations together",
-                )
-                assertTrue(
-                    IoUringManager.pollerDispatchersCreated.value - workersBefore <= 1,
-                    "at most one poller thread was started for the two transports",
-                )
-                // Two UDP channels, the TCP server, its accepted socket and the TCP client: one count, in one engine.
-                assertTrue(
-                    IoUringManager.activeSockets - socketsBefore >= 5,
-                    "the engine counts the UDP channels and the TCP sockets together " +
-                        "(counted ${IoUringManager.activeSockets - socketsBefore})",
-                )
-            } finally {
-                client?.close()
-                tcpServer.stopAccepting()
-                udpClient.close()
-                udpServer.close()
-                serverScope.cancel()
-                request.freeIfNeeded()
+                    assertEquals(1, IoUringManager.liveRings, "TCP and UDP of one process are on one ring")
+                    assertEquals(
+                        ringsBefore + 1,
+                        IoUringManager.ringsCreated.value,
+                        "one ring was created for the TCP and the UDP operations together",
+                    )
+                    assertTrue(
+                        IoUringManager.pollerDispatchersCreated.value - workersBefore <= 1,
+                        "at most one poller thread was started for the two transports",
+                    )
+                    // Two UDP channels, the TCP server, its accepted socket and the TCP client: one count, in one engine.
+                    assertTrue(
+                        IoUringManager.activeSockets - socketsBefore >= 5,
+                        "the engine counts the UDP channels and the TCP sockets together " +
+                            "(counted ${IoUringManager.activeSockets - socketsBefore})",
+                    )
+                } finally {
+                    client?.close()
+                    tcpServer.stopAccepting()
+                    udpClient.close()
+                    udpServer.close()
+                    request.freeIfNeeded()
+                }
             }
         }
 }
