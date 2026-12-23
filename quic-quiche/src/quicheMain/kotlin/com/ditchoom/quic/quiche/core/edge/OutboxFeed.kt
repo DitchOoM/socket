@@ -151,6 +151,8 @@ internal class OutboxFeed(
 
     override fun stoppedByPeer(code: QuicAppErrorCode) = outbox.over(Gone.PeerStopped(code))
 
+    override fun resetByUs() = outbox.resetHere()
+
     override fun gone(end: ConnEnd) = connectionEnded(end)
 
     private fun drain(table: StreamTable): Retry {

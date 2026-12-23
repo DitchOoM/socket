@@ -145,7 +145,10 @@ internal class StreamTable(
         stopped(id)
     }
 
-    /** Our side of [id] ends with a reset that carries [code], because of [why]: what quiche had of it is in the book first. */
+    /**
+     * Our side of [id] ends with a reset that carries [code], because of [why]: what quiche had of it is in the book first. Whoever asked for the
+     * reset, the queue that still holds memory is told here, before a spent stream goes.
+     */
     fun resetSend(
         id: QuicStreamId,
         code: QuicAppErrorCode,
@@ -153,6 +156,7 @@ internal class StreamTable(
     ) {
         book.cut(io, id)
         io.shutdown(id, ShutdownSide.Write, code.value, why)
+        entries.getOrDefault(id.id, absent).holder.resetByUs()
         sendEnded(id, Side.Reset(code))
     }
 

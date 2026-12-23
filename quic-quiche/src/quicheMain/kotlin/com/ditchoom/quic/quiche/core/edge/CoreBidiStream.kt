@@ -84,3 +84,10 @@ internal class CoreBidiStream(
         receive.linked({ cut(it) }) {}
     }
 }
+
+/** Its handler failed: every direction it has is abandoned with [code], what waits in them with it. */
+internal fun CoreIncoming.handlerFailed(code: QuicAppErrorCode) =
+    when (this) {
+        is CoreBidiStream -> abandon(code)
+        is CoreReceiveStream -> stop(code)
+    }

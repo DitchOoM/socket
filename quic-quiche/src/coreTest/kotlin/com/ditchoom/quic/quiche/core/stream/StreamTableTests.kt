@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.stream
 
 import com.ditchoom.io.LocalStall
+import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.QuicRole
@@ -69,6 +70,30 @@ class StreamTableTests {
         table.takeIncoming { incoming += it }
         assertEquals(listOf(QuicStreamId(1L)), incoming)
         assertEquals(2, reader.retries)
+    }
+
+    /** A send queue that holds memory while nothing of it waits. */
+    private class Holding : Waiter {
+        var resets = 0
+
+        override fun retry(table: StreamTable): Retry = Retry.Settled
+
+        override fun connectionEnded(end: ConnEnd) = Unit
+
+        override fun resetByUs() {
+            resets++
+        }
+    }
+
+    @Test
+    fun aResetOfOursReachesTheQueueThatHoldsMemoryBeforeItsStreamGoes() {
+        val id = QuicStreamId(1L)
+        val queue = Holding()
+        table.entry(id).holdQueue(queue)
+        table.receiveEnded(id, Side.Finished)
+        table.resetSend(id, QuicAppErrorCode(2L), AbortWhy.AppAsked)
+        assertEquals(1, queue.resets)
+        assertEquals(0, table.liveStreams(), "the stream is over, so nothing reaches its queue later")
     }
 
     @Test

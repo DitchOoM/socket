@@ -388,6 +388,34 @@ class SendChunksShutDuringAJoinLincheckTest : SendChunksModel(closeIgnoringTheGa
     }
 }
 
+/** The stream's owner closes the queue as the loop does, with the sender at work: every chunk still goes back once. */
+class SendChunksShutFromBothSidesLincheckTest : SendChunksModel(closeIgnoringTheGate = false, memory = MemoryModel.SequentialConsistency) {
+    @Operation(nonParallelGroup = "owner")
+    fun shutByOwner() = shut()
+
+    @Test
+    fun aCloseByTheOwnerAndOneByTheLoopFreeEveryChunkOnce() {
+        sendChunksOptions(memory)
+            .sequentialSpecification(SendChunksSpec::class.java)
+            .addCustomScenario {
+                initial { actor(SendChunksShutFromBothSidesLincheckTest::copy) }
+                parallel {
+                    thread {
+                        actor(SendChunksShutFromBothSidesLincheckTest::copy)
+                        actor(SendChunksShutFromBothSidesLincheckTest::copy)
+                    }
+                    thread {
+                        actor(SendChunksShutFromBothSidesLincheckTest::drain)
+                        actor(SendChunksShutFromBothSidesLincheckTest::shut)
+                    }
+                    thread { actor(SendChunksShutFromBothSidesLincheckTest::shutByOwner) }
+                }
+            }.iterations(0)
+            .invocationsPerIteration(LincheckBudget.scaled(3_000))
+            .check(this::class)
+    }
+}
+
 /** The control: a loop that loses a byte of an own chunk. The byte-order audit must catch it. */
 class SendChunksLosingAByteLincheckTest : SendChunksModel(closeIgnoringTheGate = false, records = LoopRecords.SkipsAnOwnChunkByte) {
     @Test
@@ -412,4 +440,6 @@ class SendChunksSpec {
     fun drain() = Unit
 
     fun shut() = Unit
+
+    fun shutByOwner() = Unit
 }

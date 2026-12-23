@@ -50,9 +50,9 @@ internal value class HandlerResetCode(
  *
  * - A new stream's handler coroutine is made on a pool thread: the loop only resumes the acceptor with the stream.
  * - A handler that fails (throws while its connection is open and it is not cancelled, a `CancellationException` of its
- *   own, such as a timeout's, included) is reported as [HandlerObservation.Failed] and then its stream is reset with
- *   [resetCode]; an `Error` is also told to the thread's uncaught handler, as the process tier is. Other streams and the
- *   connection go on.
+ *   own, such as a timeout's, included) is reported as [HandlerObservation.Failed] and its stream is reset with
+ *   [resetCode], unless the handler reset it as it ended; an `Error` is also told to the thread's uncaught handler, as
+ *   the process tier is. Other streams and the connection go on.
  * - Nothing cancels a handler: once the connection ends its stream calls stop waiting, and each handler runs to its
  *   own return, after the endpoint's close has returned too if it is that long.
  * - The caller resumes from a pool thread, or from the default dispatcher once the endpoint has stopped: never from a

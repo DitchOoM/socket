@@ -169,6 +169,29 @@ abstract class SendOutboxContract {
             assertEquals(GateEntry.Closed, outbox.loopEnters())
         }
 
+    /** The caller's reset and the loop's word of it both come while the sender is inside: the sender's leave gives each chunk back, once. */
+    @Test
+    fun aResetToldTwiceWhileASenderWritesGivesEachChunkBackOnce() {
+        val memory = EachOnce()
+        val held = make(TestOutboxHost(memory), SenderGate())
+        assertSame(Queued.All, held.queue(native(bytes(0, 100)), 0, WriteEnd.More))
+        var whileInside = 0
+        held.place(
+            Unit,
+            Meanwhile(3_000) {
+                held.resetHere()
+                held.resetHere()
+                whileInside = memory.out()
+            },
+            WriteEnd.More,
+        )
+        assertTrue(whileInside > 0, "a chunk went back under the sender that writes into it")
+        held.resetHere()
+        held.letGo()
+        assertEquals(0, memory.out())
+        assertEquals(0, memory.givenTwice())
+    }
+
     @Test
     fun anEndAnswersTheWaitingSenderWithItsWhyAndEverySendAfter() =
         recordedBlocking {
@@ -280,6 +303,29 @@ class OneBufferOutboxContractTests : SendOutboxContract() {
         host: OutboxHost,
         gate: SenderGate,
     ): SendOutbox = OneBufferOutbox(host, QuicStreamId(0), gate)
+}
+
+/** Writes [count] bytes, and does [meanwhile] in the middle of it. */
+private class Meanwhile(
+    private val count: Int,
+    private val meanwhile: () -> Unit,
+) : com.ditchoom.buffer.codec.Encoder<Unit> {
+    override fun encode(
+        buffer: com.ditchoom.buffer.WriteBuffer,
+        value: Unit,
+        context: com.ditchoom.buffer.codec.EncodeContext,
+    ) {
+        repeat(count / 2) { buffer.writeByte(1) }
+        meanwhile()
+        repeat(count - count / 2) { buffer.writeByte(2) }
+    }
+
+    override fun wireSize(
+        value: Unit,
+        context: com.ditchoom.buffer.codec.EncodeContext,
+    ): com.ditchoom.buffer.codec.WireSize =
+        com.ditchoom.buffer.codec.WireSize
+            .exact(count.bytes)
 }
 
 /** [count] bytes, the low bytes of [from] counting up, its size stated. */

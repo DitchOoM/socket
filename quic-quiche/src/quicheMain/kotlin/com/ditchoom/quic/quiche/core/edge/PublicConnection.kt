@@ -474,8 +474,8 @@ internal class CoreQuicConnection(
     private suspend inline fun sendOnly(wait: Deadline): StreamOpen<CoreSendStream> = streams.openSending(core, wait)
 
     /**
-     * Runs [handler] on [stream], then completes the stream it returned from. A throw is [onThrow]'s: the stream is reset by
-     * the caller ([OnThrow.Cut]), finished as if the handler had returned ([OnThrow.Finish]), or the connection is cut
+     * Runs [handler] on [stream], then completes the stream it returned from. A throw is [onThrow]'s: the stream is reset
+     * ([OnThrow.Cut]), finished as if the handler had returned ([OnThrow.Finish]), or the connection is cut
      * ([StreamOnThrow.CutConnection]); a cancelled handler resets its stream once what it wrote is acknowledged.
      */
     private suspend fun handle(
@@ -489,7 +489,7 @@ internal class CoreQuicConnection(
                     failure,
                     onThrow,
                     cancelled = { if (stream is CoreBidiStream) stream.abandonAfterAcked(codes.writeCut) },
-                    cut = {},
+                    cut = { stream.handlerFailed(codes.handlerFailed) },
                     finish = {
                         when (stream) {
                             is CoreBidiStream -> stream.complete()

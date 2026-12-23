@@ -34,6 +34,9 @@ internal interface Waiter {
     /** The peer asked for no more, with [code], while the operation was not parked and its queue still held memory. */
     fun stoppedByPeer(code: QuicAppErrorCode) = Unit
 
+    /** We reset the stream's sending side while the operation was not parked and its queue still held memory. */
+    fun resetByUs() = Unit
+
     /** Whether a read's caller still has to take bytes it was handed; nothing else ever holds any. */
     fun inHand(): InHand = InHand.No
 
