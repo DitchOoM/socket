@@ -27,9 +27,12 @@ class InitialBacklogTests {
 
     private fun from(n: Int) = PathKey(4, 1000 + n, 0L, 0x7F000001L)
 
+    /** The eight-byte id whose bytes are [n]'s. */
+    private fun cid(n: Long) = CidRead().apply { set(n, 0L, 0L, 8) }
+
     private fun InitialBacklog.holdNumbered(n: Int): Held {
         datagram.putInt(0, n)
-        return hold(datagram, 1200, from(n), ArrivedOn.Unreported, SocketTicket.FIRST)
+        return hold(cid(n.toLong()), datagram, 1200, from(n), ArrivedOn.Unreported, SocketTicket.FIRST)
     }
 
     private fun InitialBacklog.dropChecked(n: Int) {
@@ -86,7 +89,7 @@ class InitialBacklogTests {
         val backlog = InitialBacklog(capacity = 8, CountingChunks())
         assertEquals(
             Held.Full,
-            backlog.hold(nativeBytes(2048), InitialBacklog.SLOT_BYTES + 1, from(0), ArrivedOn.Unreported, SocketTicket.FIRST),
+            backlog.hold(cid(0), nativeBytes(2048), InitialBacklog.SLOT_BYTES + 1, from(0), ArrivedOn.Unreported, SocketTicket.FIRST),
         )
     }
 
@@ -94,10 +97,45 @@ class InitialBacklogTests {
     fun eachHeldInitialKeepsTheSocketItArrivedOn() {
         val backlog = InitialBacklog(capacity = 8, CountingChunks())
         val on = SocketTicket.of(index = 5, generation = 3)
-        backlog.hold(datagram, 1200, from(0), ArrivedOn.Unreported, SocketTicket.FIRST)
-        backlog.hold(datagram, 1200, from(1), ArrivedOn.Unreported, on)
+        backlog.hold(cid(0), datagram, 1200, from(0), ArrivedOn.Unreported, SocketTicket.FIRST)
+        backlog.hold(cid(1), datagram, 1200, from(1), ArrivedOn.Unreported, on)
         assertEquals(SocketTicket.FIRST, backlog.oldestOn())
         backlog.dropOldest()
         assertEquals(on, backlog.oldestOn())
+    }
+
+    @Test
+    fun aHeldInitialIsKnownByItsIdAndItsSenderWhicheverSocketItArrivedOn() {
+        val backlog = InitialBacklog(capacity = 8, CountingChunks())
+        backlog.hold(cid(7), datagram, 1200, from(0), ArrivedOn.Unreported, SocketTicket.FIRST)
+        backlog.hold(cid(7), datagram, 1200, from(0), ArrivedOn.Unreported, SocketTicket.of(index = 5, generation = 3))
+        backlog.hold(cid(7), datagram, 1200, from(1), ArrivedOn.Unreported, SocketTicket.FIRST)
+        assertEquals(2, backlog.heldOf(cid(7), from(0)), "the same id from the same address, on either socket")
+        assertEquals(1, backlog.heldOf(cid(7), from(1)), "the same id from another address is another client's")
+        assertEquals(0, backlog.heldOf(cid(8), from(0)), "another id from the same address is another connection's")
+    }
+
+    @Test
+    fun aHeldInitialIsNoLongerKnownOnceItLeftAndAWaveLeavesNothingBehind() {
+        val backlog = InitialBacklog(capacity = 3 * InitialBacklog.SLOTS_PER_CHUNK, CountingChunks())
+        repeat(2) {
+            val wave = 2 * InitialBacklog.SLOTS_PER_CHUNK + 5
+            for (n in 0 until wave) assertEquals(Held.Yes, backlog.holdNumbered(n))
+            for (n in 0 until wave) assertEquals(1, backlog.heldOf(cid(n.toLong()), from(n)))
+            for (n in 0 until wave) {
+                backlog.dropChecked(n)
+                assertEquals(0, backlog.heldOf(cid(n.toLong()), from(n)), "it left: started, or refused")
+                if (n + 1 < wave) assertEquals(1, backlog.heldOf(cid(n + 1L), from(n + 1)), "the next one still waits")
+            }
+        }
+    }
+
+    @Test
+    fun anIdThatSharesAnotherIdsCounterIsNotTakenForIt() {
+        val backlog = InitialBacklog(capacity = 8, CountingChunks())
+        // Sixteen counters for a capacity of eight: a few hundred ids land on every one of them.
+        for (n in 0 until 8) backlog.holdNumbered(n)
+        for (n in 8L until 400L) assertEquals(0, backlog.heldOf(cid(n), from(0)), "id $n is not held")
+        for (n in 0 until 8) assertEquals(1, backlog.heldOf(cid(n.toLong()), from(n)))
     }
 }

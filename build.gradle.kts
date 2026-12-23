@@ -2946,6 +2946,10 @@ allprojects {
 val flightJob = providers.environmentVariable("GITHUB_JOB").orElse("local")
 // jvmAllocationC1Test is the same gates with C2 off: it runs with no ring, no probes and no coroutine debug mode, as jvmAllocationTest
 // does (with them on, kotlinx.coroutines' CoroutineId renamed the thread on every resume: ~88 B per echo on :tcp's loop thread).
+val gatesOnWindows: Boolean =
+    org.gradle.internal.os.OperatingSystem
+        .current()
+        .isWindows
 val probeFreeTasks =
     setOf(
         "coreAllocationTest",
@@ -2957,6 +2961,27 @@ val probeFreeTasks =
         // Measures what a connection retains: no coroutine debug registry, flight ring or loop guard on the path.
         "retainedMemoryTest",
     )
+
+/**
+ * Starts the JVM [java] with [arguments] and nothing to run (`-version`). A JVM that cannot start runs no gate, and Gradle's word for it is
+ * only "finished with non-zero exit value 1", once for each test class: 6,664 times in the 78 minutes of CI run 51211728496.
+ * Left out are the arguments that name files of the test run (logs, agents), which are not there yet, and system properties.
+ */
+fun startsGateJvm(
+    gate: String,
+    java: String,
+    arguments: List<String>,
+    workingDir: File,
+) {
+    val ofTheRun = listOf("-D", "-Xlog", "-XX:ErrorFile", "-XX:HeapDumpPath", "-XX:LogFile", "-javaagent", "-agentpath", "-agentlib")
+    val started = arguments.filter { argument -> ofTheRun.none { argument.startsWith(it) } }
+    val run = ProcessBuilder(listOf(java) + started + "-version").directory(workingDir).redirectErrorStream(true).start()
+    val said = run.inputStream.bufferedReader().readText()
+    if (run.waitFor() != 0) {
+        throw GradleException("$gate: no gate can run, its JVM does not start: $java ${started.joinToString(" ")}\n$said")
+    }
+}
+
 // -PcoroutineDump=off runs every test task without the probes, to time a suite with and without them.
 val coroutineDump = providers.gradleProperty("coroutineDump").getOrElse("on")
 allprojects {
@@ -2984,17 +3009,21 @@ allprojects {
             // that covers every descriptor a test JVM holds (65,536) makes the selector allocate nothing, on every host and at any load.
             // A Windows handle is four times its place in the process's table: 16,000 open at once, and the next socket's handle is past
             // 65,536 and boxed again (measured: 0 B a wake at handle 1272, 16 B at 65,540; 0 B at both with the wider cache, 20 MB).
+            // The cache is made before the JVM is up, in the young generation, and no collection can run by then: 20 MB does not fit the
+            // one a 16 GB host gives JDK 21 (12 MB of its 256 MB first heap), and the JVM ends at its start. So it is given the room.
             if (name in probeFreeTasks && name != "jvmAllocationNarrowCacheTest") {
-                val covered =
-                    if (org.gradle.internal.os.OperatingSystem
-                            .current()
-                            .isWindows
-                    ) {
-                        1_048_576
-                    } else {
-                        65_536
-                    }
-                jvmArgs("-XX:AutoBoxCacheMax=$covered")
+                if (gatesOnWindows) {
+                    jvmArgs("-XX:AutoBoxCacheMax=1048576", "-XX:NewSize=64m")
+                } else {
+                    jvmArgs("-XX:AutoBoxCacheMax=65536")
+                }
+            }
+            if (name in probeFreeTasks) {
+                doFirst("its JVM starts") {
+                    val gate = this as org.gradle.api.tasks.testing.Test
+                    val launcher = gate.javaLauncher.get()
+                    startsGateJvm(gate.path, launcher.executablePath.asFile.path, gate.allJvmArgs, gate.workingDir)
+                }
             }
             // Assertions turn coroutine debug mode on, which renames the resuming thread per step: not the production path.
             systemProperty("kotlinx.coroutines.debug", "off")
@@ -3007,6 +3036,37 @@ allprojects {
         if (name !in probeFreeTasks && coroutineDump != "off") {
             systemProperty("core.coroutines.dump", "on")
             systemProperty("kotlinx.coroutines.debug", "on")
+        }
+    }
+    // `gateJvmsStart`: the JVM of every gate task starts with that task's arguments, in seconds and with nothing compiled, on the JDK the
+    // task runs on, or on each of -PgateJvmsStartOn=<n>[,<n>] (a lane has the gates of its own JDK only). CI runs it early on every OS.
+    val starting = tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name in probeFreeTasks }
+    val onVersions =
+        providers
+            .gradleProperty("gateJvmsStartOn")
+            .orNull
+            ?.split(",")
+            .orEmpty()
+    tasks.register("gateJvmsStart") {
+        group = "verification"
+        description = "Starts the JVM of every allocation and timing gate with that gate's arguments"
+        val toolchains = project.extensions.findByType<JavaToolchainService>()
+        val jvms =
+            starting.flatMap { gate ->
+                val asked =
+                    onVersions.map { version ->
+                        checkNotNull(toolchains) { "$path: no Java toolchains to find JDK $version with" }
+                            .launcherFor { languageVersion.set(JavaLanguageVersion.of(version.trim())) }
+                            .get()
+                    }
+                asked.ifEmpty { listOf(gate.javaLauncher.get()) }.map { jdk ->
+                    val java = jdk.executablePath.asFile.path
+                    { startsGateJvm("${gate.path} on JDK ${jdk.metadata.languageVersion}", java, gate.allJvmArgs, gate.workingDir) }
+                }
+            }
+        doLast {
+            jvms.forEach { it() }
+            if (jvms.isNotEmpty()) logger.lifecycle("$path: ${jvms.size} gate JVMs start")
         }
     }
     // An instrumented test process inherits the device's environment, so the resume trail's switch reaches it as an

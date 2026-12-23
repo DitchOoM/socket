@@ -29,12 +29,39 @@ private class Chunk(
     private val froms = Array(InitialBacklog.SLOTS_PER_CHUNK) { EMPTY }
     private val tos = Array<ArrivedOn>(InitialBacklog.SLOTS_PER_CHUNK) { ArrivedOn.Unreported }
     private val ons = IntArray(InitialBacklog.SLOTS_PER_CHUNK)
+
+    // Each held Initial's destination id, as [CidRead] holds one.
+    private val c0 = LongArray(InitialBacklog.SLOTS_PER_CHUNK)
+    private val c1 = LongArray(InitialBacklog.SLOTS_PER_CHUNK)
+    private val c2 = LongArray(InitialBacklog.SLOTS_PER_CHUNK)
+    private val cidLengths = IntArray(InitialBacklog.SLOTS_PER_CHUNK)
+    private val hashes = LongArray(InitialBacklog.SLOTS_PER_CHUNK)
     private var read = 0
     private var written = 0
 
     fun hasRoom(): Boolean = written < InitialBacklog.SLOTS_PER_CHUNK
 
+    /** How many of the Initials held here name [cid] and came [from]. */
+    fun heldOf(
+        cid: CidRead,
+        from: PathKey,
+    ): Int {
+        var count = 0
+        for (i in read until written) {
+            if (hashes[i] == cid.hash && names(i, cid) && froms[i] == from) count++
+        }
+        return count
+    }
+
+    private fun names(
+        slot: Int,
+        cid: CidRead,
+    ): Boolean = cidLengths[slot] == cid.length && c0[slot] == cid.c0 && c1[slot] == cid.c1 && c2[slot] == cid.c2
+
+    fun oldestHash(): Long = hashes[read]
+
     fun put(
+        cid: CidRead,
         datagram: NativeBytes,
         length: Int,
         from: PathKey,
@@ -46,6 +73,11 @@ private class Chunk(
         froms[written] = from
         tos[written] = to
         ons[written] = on.value
+        c0[written] = cid.c0
+        c1[written] = cid.c1
+        c2[written] = cid.c2
+        cidLengths[written] = cid.length
+        hashes[written] = cid.hash
         written++
     }
 
@@ -80,7 +112,8 @@ private enum class Tail { Room, Full }
  * The Initials waiting for an admission chunk, oldest first, in chunks of [SLOTS_PER_CHUNK] slots: holding one copies it
  * into the next free slot. The backlog starts with one chunk and takes another from [chunks] only while Initials wait
  * past the ones it has, up to [capacity] slots; a chunk emptied is kept for the next wave, so the backlog holds the
- * chunks of its largest wave and a wave no larger allocates nothing. A sub-part of [Admission]; loop thread only.
+ * chunks of its largest wave and a wave no larger allocates nothing. Each held Initial is known by its destination id and
+ * its sender while it waits ([heldOf]), and no longer once it left ([dropOldest]). A sub-part of [Admission]; loop thread only.
  */
 @LoopOnly
 internal class InitialBacklog(
@@ -91,6 +124,12 @@ internal class InitialBacklog(
     private val spare = ArrayList<Chunk>()
     private val maxChunks = (capacity + SLOTS_PER_CHUNK - 1) / SLOTS_PER_CHUNK
     private var made = 0
+
+    /**
+     * How many held Initials' ids fall on each of a power of two of counters, at least two for each slot of [capacity]: an id
+     * whose counter is zero names no held Initial, and is told so without looking at one.
+     */
+    private val named = IntArray(maxOf(MIN_COUNTERS, (2 * minOf(capacity, MAX_COUNTED) - 1).takeHighestOneBit() shl 1))
 
     init {
         when (val first = chunks()) {
@@ -103,11 +142,25 @@ internal class InitialBacklog(
     var size = 0
         private set
 
+    /** How many of the Initials held name [cid] and came [from]: the copies and the other parts of one client's first flight. */
+    fun heldOf(
+        cid: CidRead,
+        from: PathKey,
+    ): Int {
+        if (named[counterOf(cid.hash)] == 0) return 0
+        var count = 0
+        for (i in filling.indices) count += filling[i].heldOf(cid, from)
+        return count
+    }
+
+    private fun counterOf(hash: Long): Int = hash.toInt() and (named.size - 1)
+
     /**
-     * Copies the first [length] bytes of [datagram], which came [from] and arrived [to] on the socket [on] names, to the
-     * back of the backlog.
+     * Copies the first [length] bytes of [datagram], whose destination id is [cid], which came [from] and arrived [to] on
+     * the socket [on] names, to the back of the backlog.
      */
     fun hold(
+        cid: CidRead,
         datagram: NativeBytes,
         length: Int,
         from: PathKey,
@@ -115,7 +168,8 @@ internal class InitialBacklog(
         on: SocketTicket,
     ): Held {
         if (size == capacity || length > SLOT_BYTES || tail() == Tail.Full) return Held.Full
-        filling[filling.size - 1].put(datagram, length, from, to, on)
+        filling[filling.size - 1].put(cid, datagram, length, from, to, on)
+        named[counterOf(cid.hash)]++
         size++
         return Held.Yes
     }
@@ -133,6 +187,7 @@ internal class InitialBacklog(
 
     fun dropOldest() {
         val head = filling[0]
+        named[counterOf(head.oldestHash())]--
         size--
         when (head.dropOldest()) {
             Emptied.No -> Unit
@@ -169,6 +224,12 @@ internal class InitialBacklog(
         /** A chunk is one of the buffer pool's size classes, packed with slots. */
         const val CHUNK_BYTES = 128 * 1024
         const val SLOTS_PER_CHUNK = CHUNK_BYTES / SLOT_BYTES
+
+        /** The fewest id counters a backlog keeps. */
+        private const val MIN_COUNTERS = 16
+
+        /** Past this capacity the counters grow no more: they only spare a look, and a larger backlog looks more often. */
+        private const val MAX_COUNTED = 1 shl 16
     }
 }
 

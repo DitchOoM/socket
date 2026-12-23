@@ -934,6 +934,12 @@ jobs:
       # cross-build is REQUIRED in build-linux.yaml's natives job now, and this job `needs:` it, so
       # by the time these steps run the artifact exists unless the artifact round-trip itself broke.
       # That is a defect worth a red step, not a silent skip.
+      # Before anything is compiled: a gate whose JVM cannot start runs nothing, and this OS found that out after 78 minutes (run
+      # 51211728496). On both JDKs of these legs, so the one leg of a quick run checks the full run's JDK 21 as well.
+      - name: Every gate's JVM starts
+        timeout-minutes: 10
+        run: ./gradlew gateJvmsStart "-PgateJvmsStartOn=21,25" --continue --no-configuration-cache ${{ matrix.args }}
+
       # Compile while build-linux is still producing the DLL (5.7 min of waiting in run 47814934511): the Kotlin
       # compile needs no native, and the test step below then starts with its classes up to date.
       - name: Compile the JVM tests while the DLL is built

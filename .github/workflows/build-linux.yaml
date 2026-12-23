@@ -2387,6 +2387,10 @@ jobs:
               -keystore "$JAVA_HOME/lib/security/cacerts" \
               -storepass changeit -noprompt
 
+      - name: Every gate's JVM starts
+        timeout-minutes: 10
+        run: .github/scripts/gradle-retry.sh gateJvmsStart -PlinuxTargets=false --continue --no-configuration-cache ${{ inputs.gradle-args }}
+
       - name: Take compile outputs of an earlier run
         continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store

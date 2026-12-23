@@ -66,7 +66,6 @@ kotlin {
         macosArm64()
         iosArm64()
         iosSimulatorArm64()
-        iosX64()
         tvosArm64()
         tvosSimulatorArm64()
         watchosDeviceArm64()
