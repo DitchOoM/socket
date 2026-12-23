@@ -11,7 +11,7 @@ import javax.net.ssl.SSLSession
  * [engine], failing the test at the second of two equal calls that both moved no byte and left it asking for the same:
  * within one read, a caller that repeats such a call repeats it for ever. New bytes, or a new read, start anew ([startsAnew]).
  */
-internal class NoRepeatEngine(
+internal open class NoRepeatEngine(
     private val engine: SSLEngine,
 ) : SSLEngine() {
     private var idle = ""
