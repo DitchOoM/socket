@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.buffer.writeBytes
@@ -171,7 +172,7 @@ internal class InMemoryTlsPair {
     suspend fun clientReads(): String =
         try {
             val data = client.unwrap(10.seconds, Whose.Callers)
-            data.readText(data.remaining())
+            data.readText(data.remaining()).also { data.freeIfNeeded() }
         } catch (e: TransportException) {
             if (e.failure !is TlsFault) throw e
             "failed: ${e.message}"

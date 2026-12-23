@@ -2,6 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.io.read
 import com.ditchoom.io.write
@@ -86,6 +87,7 @@ class TlsHandshakeReadAheadTests {
                             break
                         }
                     read += data.readText(data.remaining())
+                    data.freeIfNeeded()
                 }
                 assertEquals(FIRST + SECOND, read.joinToString(""), "reads after the $protocol handshake: $read")
             }

@@ -83,6 +83,7 @@ internal abstract class ScopedUnreadTests(
             rig.send("c")
             again.join()
             assertEquals(listOf("ab", "abc"), seen)
+            rig.close()
         }
 
     @Test
