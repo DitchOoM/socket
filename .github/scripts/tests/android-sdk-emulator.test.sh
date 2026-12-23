@@ -37,6 +37,10 @@ if ! command -v timeout >/dev/null; then
   printf '#!/usr/bin/env bash\nshift\nexec "$@"\n' >"$tmp/bin/timeout"
   chmod +x "$tmp/bin/timeout"
 fi
+# Emulators of other work on this machine are not the test's: ps shows the one that the test started, and no other.
+real_ps="$(command -v ps)"
+printf '#!/usr/bin/env bash\n"%s" "$@" | awk -v own="$(cat "%s/own" 2>/dev/null)" '"'"'NR == 1 || $1 == own'"'"'\n' "$real_ps" "$tmp" >"$tmp/bin/ps"
+chmod +x "$tmp/bin/ps"
 run() { PATH="$tmp/bin:$PATH" ANDROID_HOME="$sdk" EMULATOR_RECHECK_WAIT_S=1 bash "$script" verify 29 2>&1; }
 
 echo 0 >"$tmp/fail-times"; : >"$tmp/runs"
@@ -56,6 +60,7 @@ fi
 # Another emulator still running: a process whose command is .../qemu-system-x86_64-headless.
 bash -c 'exec -a /sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64-headless sleep 30' &
 other=$!
+echo "$other" >"$tmp/own"
 echo 1 >"$tmp/fail-times"; : >"$tmp/runs"
 out=$(run); rc=$?
 if [ "$rc" = 0 ] && grep -q "passed 1 s later" <<<"$out" && grep -q "qemu-system-x86_64-headless" <<<"$out" &&
