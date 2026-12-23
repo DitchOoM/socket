@@ -461,7 +461,7 @@ internal class HoldModel(
 
         override fun resumeWith(result: Result<ReadNext>) {
             resumed.incrementAndFetch()
-            if (result.getOrNull() === ReadNext.Cancelled) cancelled.incrementAndFetch()
+            if (result.getOrNull() is ReadNext.Cancelled) cancelled.incrementAndFetch()
             if (result.getOrNull() is ReadNext.Unmet) short.incrementAndFetch()
         }
 

@@ -6,7 +6,12 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.address.Dial
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.readText
@@ -30,13 +35,20 @@ import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.Silence
 import com.ditchoom.http.client.get
 import com.ditchoom.http.client.httpClient
+import com.ditchoom.http.h3.client.H3
 import com.ditchoom.http.h3.client.Http3Connector
 import com.ditchoom.http.quic.withHttp3
 import com.ditchoom.http.quic.withHttp3Only
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.IncomingStreams
+import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.QuicStreamLimit
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
@@ -47,6 +59,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -298,4 +311,35 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
                 }
             }
         }
+
+    /** quiche's streams and connection, held to the rows the fakes are held to ([CancelledWaitContract]). */
+    @Test
+    fun aCancelledWaitOfQuicheEndsWithItsJobsOwnCancellation() =
+        runHttp3LoopbackTest {
+            wrapTestBody {
+                val oneStream = serverQuicOptions.withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1u)))
+                withLoopbackQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = oneStream) {
+                    val serverJob = launch { connections { awaitCancellation() } }
+                    try {
+                        val filler = BufferFactory.deterministic().allocate(FILLER_BYTES.bytes)
+                        repeat(FILLER_BYTES) { filler.writeByte(0) }
+                        filler.resetForRead()
+                        connectQuic(Quiche, Dial("localhost", port), H3, clientQuicOptions, connectionOptions) {
+                            val stream = assertIs<StreamOpen.Opened<QuicStream>>(open(Deadline.UntilClosed)).stream
+                            coroutineScope {
+                                CancelledWaitContract.aStreamsWaits(this, stream, filler)
+                                CancelledWaitContract.aConnectionsWaits(this, this@connectQuic)
+                            }
+                        }.getOrElse { fail("not connected: $it") }
+                        filler.freeIfNeeded()
+                    } finally {
+                        serverJob.cancel()
+                    }
+                }
+            }
+        }
+
+    private companion object {
+        const val FILLER_BYTES = 256 * 1024
+    }
 }

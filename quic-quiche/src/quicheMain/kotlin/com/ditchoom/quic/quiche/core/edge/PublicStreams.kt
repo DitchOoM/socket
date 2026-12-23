@@ -109,7 +109,7 @@ internal class CoreReceiveStream(
             // Our stop answered the read it found waiting; a receiver that took the stream did otherwise.
             is ReadNext.Closed ->
                 endedByUs { raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended) }
-            is ReadNext.Cancelled -> raiseReadCancelled()
+            is ReadNext.Cancelled -> raiseReadCancelled(next)
             is ReadNext.Busy -> readInProgress()
             is ReadNext.Refused ->
                 if (next.failure is Raised.ReadRefused) End.Lost(QuicLoss.ReadRefused) else raise(next.failure, QuicCloseCircumstance.Ended)

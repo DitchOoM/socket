@@ -188,7 +188,7 @@ internal class CoreReadSeam(
             is ReadNext.Unmet -> next.end
             is ReadNext.DeadlinePassed -> ScopedRead.DeadlinePassed
             is ReadNext.Closed -> raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
-            is ReadNext.Cancelled -> raiseReadCancelled()
+            is ReadNext.Cancelled -> raiseReadCancelled(next)
             is ReadNext.Busy -> raise(Raised.ReadInProgress(id), QuicCloseCircumstance.Ended)
             is ReadNext.Refused -> raise(next.failure, QuicCloseCircumstance.Ended)
         }

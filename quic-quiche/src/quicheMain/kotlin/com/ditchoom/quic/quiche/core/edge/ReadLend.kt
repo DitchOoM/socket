@@ -110,7 +110,7 @@ internal class ReadLend(
                 next
             } else {
                 cancelledAfter(next)
-                ReadNext.Cancelled
+                ReadNext.Cancelled(cancellationOf(read.caller.context))
             }
         connection.ops.took(read.mark, stream.id, taken)
         return taken

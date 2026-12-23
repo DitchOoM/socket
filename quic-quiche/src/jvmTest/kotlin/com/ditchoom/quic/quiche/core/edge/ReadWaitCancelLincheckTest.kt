@@ -78,7 +78,7 @@ abstract class ReadWaitCancelModel(
     fun cancels() {
         val read = latest.load() ?: return
         jobCancelled.store(1)
-        if (control == Control.CancelsWithoutTheHold) read.waiting.answered(ReadNext.Cancelled) else hold.cancelledAt(read.waiting.epoch)
+        if (control == Control.CancelsWithoutTheHold) read.waiting.cancelled() else hold.cancelledAt(read.waiting.epoch)
     }
 
     @Validate

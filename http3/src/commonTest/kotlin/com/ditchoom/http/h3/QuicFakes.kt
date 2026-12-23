@@ -580,7 +580,8 @@ internal class FakeQuicConnection(
 
     /** The peer lets this side have [streams] bidirectional streams open until it grants more: an open waits for credit, as QUIC's does. */
     fun limitBidiStreamsTo(streams: Int) {
-        bidiCredits = Semaphore(streams)
+        // A semaphore has a permit at least: with no stream allowed, the one it has is taken.
+        bidiCredits = if (streams == 0) Semaphore(1, acquiredPermits = 1) else Semaphore(streams)
     }
 
     /** The peer's MAX_STREAMS: one more bidirectional stream may be opened. */

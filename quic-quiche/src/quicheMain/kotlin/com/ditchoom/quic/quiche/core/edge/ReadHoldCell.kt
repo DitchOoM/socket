@@ -89,12 +89,12 @@ internal abstract class ReadHoldCell {
     fun cancelledAt(epoch: Int) {
         val now = hold.load()
         if (now is ReadHold.BeingRested.For && now.waiting.epoch == epoch) {
-            if (hold.compareAndSet(now, ReadHold.BeingRested.Alone)) now.waiting.answered(ReadNext.Cancelled)
+            if (hold.compareAndSet(now, ReadHold.BeingRested.Alone)) now.waiting.cancelled()
             return
         }
         if (now !is ReadHold.Waiting || now.epoch != epoch || !hold.compareAndSet(now, ReadHold.Idle)) return
         toLoop()
-        now.answered(ReadNext.Cancelled)
+        now.cancelled()
     }
 
     /**

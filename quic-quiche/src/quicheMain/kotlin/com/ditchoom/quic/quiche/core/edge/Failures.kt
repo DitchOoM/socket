@@ -77,11 +77,15 @@ internal fun Continuation<*>.resumeThrown(failure: Exception) = resumeWithExcept
 internal fun raiseCancelled(context: CoroutineContext): Nothing = throw context.job.getCancellationException()
 
 /** Resumes a caller whose job was cancelled while it waited, cancelled: it throws its job's cancellation. */
+internal fun Continuation<*>.resumeCancelled() = resumeWithException(cancellationOf(context))
+
+/** What cancelled the job of [context]: a caller that is told anything else cannot say who ended its wait. */
 @OptIn(InternalCoroutinesApi::class)
-internal fun Continuation<*>.resumeCancelled() = resumeWithException(context[Job]?.getCancellationException() ?: CancellationException())
+internal fun cancellationOf(context: CoroutineContext): CancellationException =
+    context[Job]?.getCancellationException() ?: CancellationException()
 
 /** Raises, on the caller's thread, the cancellation of a read whose caller's job was cancelled while it waited. */
-internal fun raiseReadCancelled(): Nothing = throw CancellationException()
+internal fun raiseReadCancelled(read: ReadNext.Cancelled): Nothing = throw read.cause
 
 /** The exception a zero-length timeout throws, which is what a stream deadline raises everywhere else. */
 @Suppress("UNUSED_PARAMETER") // the bound is the caller's; the exception type is the contract
