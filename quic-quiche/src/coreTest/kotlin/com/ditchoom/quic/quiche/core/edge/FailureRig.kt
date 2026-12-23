@@ -40,6 +40,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -79,7 +81,11 @@ internal class FailureRig(
         return withTimeout(5.seconds) { work.passes.await() }
     }
 
-    fun stop() = loops.close()
+    /** Stops the rig's loop and returns once it has stopped, the connection's end run and its buffers back. */
+    suspend fun stop() =
+        withContext(NonCancellable) {
+            withTimeout(10.seconds) { loops.stop().done.awaitAll() }
+        }
 
     companion object {
         suspend fun start(
@@ -223,6 +229,23 @@ internal class ThrowingLoopWork(
     override fun run(port: LoopPort<LoopWork, ConnEnd>) = throw planted
 
     override fun gone(end: ConnEnd) = Unit
+}
+
+/** Holds the loop's thread until released. */
+internal class HoldLoop : LoopWork() {
+    val inside = CompletableDeferred<Unit>()
+    private val released = AtomicInt(0)
+
+    fun release() = released.store(1)
+
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) {
+        inside.complete(Unit)
+        while (released.load() == 0) Unit
+    }
+
+    override fun gone(end: ConnEnd) {
+        inside.complete(Unit)
+    }
 }
 
 /** Answers on the loop thread with the number of passes the loop has made. */

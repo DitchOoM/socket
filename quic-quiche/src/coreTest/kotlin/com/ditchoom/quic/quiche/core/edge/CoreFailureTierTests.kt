@@ -18,11 +18,13 @@ import com.ditchoom.quic.quiche.core.observe.failure
 import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import kotlin.random.Random
@@ -51,7 +53,7 @@ class CoreFailureTierTests {
             val broken = connection.openStream()
             val healthy = connection.openStream()
 
-            // The buffer the broken stream reads into is taken by its first read, and nothing else is allocated meanwhile.
+            // Counted while armed: the chunk the write is copied to, and the buffer its first read takes.
             factory.armed = true
             val failure =
                 try {
@@ -67,6 +69,26 @@ class CoreFailureTierTests {
             assertIs<EdgeEnd.Open>(connection.end(), "the connection did not end")
         }
         assertEquals(0, factory.unfreed(), "the connection's end gives back the buffer of a read that threw")
+    }
+
+    /** The rig itself: what a test counts after it is counted after the loop ended the connection, however late the loop is. */
+    @Test
+    fun theRigsStopWaitsForALoopThatIsLate() {
+        val factory = RefusingFactory(IllegalStateException("never armed"))
+        withFailureRig(factory = factory) { rig ->
+            val hold = HoldLoop()
+            rig.loop.port.submit(hold)
+            withTimeout(10.seconds) { hold.inside.await() }
+            val stopping = launch(start = CoroutineStart.UNDISPATCHED) { rig.stop() }
+            try {
+                assertTrue(stopping.isActive, "stop returned while the loop still had the connection")
+                assertTrue(factory.unfreed() > 0, "the connection holds buffers of its factory")
+            } finally {
+                hold.release()
+            }
+            stopping.join()
+            assertEquals(0, factory.unfreed(), "stop returned, so the loop gave everything back")
+        }
     }
 
     @Test
