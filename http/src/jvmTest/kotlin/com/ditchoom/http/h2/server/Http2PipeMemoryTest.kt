@@ -23,6 +23,9 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import java.lang.management.ManagementFactory
+import javax.management.ObjectName
+import kotlin.math.roundToLong
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
@@ -206,24 +209,33 @@ class Http2PipeMemoryTest {
         assertTrue(first !== second, "one buffer given back twice was handed to two streams")
     }
 
-    /** What the live heap holds after a collection, settled: the same bytes on any machine, as a slope between two counts. */
-    private fun settledHeap(): Long {
-        repeat(4) {
-            System.gc()
-            Thread.sleep(20)
-        }
-        val runtime = Runtime.getRuntime()
-        return runtime.totalMemory() - runtime.freeMemory()
-    }
-
+    /**
+     * What each of [EACH] more idle connections keeps alive, by class: the live objects before and after them. Only what every
+     * connection holds counts, a whole number of objects of a class each, so what the rest of the process makes or drops in
+     * between (a class loaded, another test's leftovers) is no part of it unless it is an object a connection.
+     */
     private fun heldPerIdleConnection(served: (PipeMemory) -> Unit): Long {
         fun connections(count: Int): List<PipeMemory> = List(count) { PipeMemory(BufferFactory.managed()).also(served) }
-        val few = connections(FEW_IDLE)
-        val heapFew = settledHeap()
-        val many = connections(MANY_IDLE)
-        val heapMany = settledHeap()
-        assertTrue(few.size + many.size > 0)
-        return (heapMany - heapFew) / (MANY_IDLE - FEW_IDLE)
+        val warm = connections(WARM_IDLE)
+        val before = LiveObjects.histogram()
+        val more = connections(EACH)
+        val after = LiveObjects.histogram()
+        assertTrue(warm.size + more.size > 0)
+        val held = heldByEach(LiveObjects.byClass(before), LiveObjects.byClass(after), EACH)
+        println("[h2 idle connection] each holds " + held.joinToString { "${it.objects} x ${it.type} (${it.bytes} B)" })
+        return held.sumOf { it.bytes }
+    }
+
+    @Test
+    fun whatTheProcessMakesBesideTheConnectionsIsNotTheirs() {
+        val before = mapOf("Pipe" to LiveObjects.Row(500, 12_000), "byte[]" to LiveObjects.Row(90_000, 9_000_000))
+        val after =
+            mapOf(
+                "Pipe" to LiveObjects.Row(2_500, 60_000), // one of 24 B each
+                "byte[]" to LiveObjects.Row(90_900, 9_228_000), // 228 kB from elsewhere, which read as 114 B a connection
+                "Loaded" to LiveObjects.Row(1, 40_000),
+            )
+        assertEquals(listOf(HeldByEach("Pipe", 1, 24)), heldByEach(before, after, 2_000))
     }
 
     @Test
@@ -253,9 +265,54 @@ class Http2PipeMemoryTest {
 
     private companion object {
         const val IDLE_JOIN_BYTES = 8192
-        const val FEW_IDLE = 500
-        const val MANY_IDLE = 2500
-        const val NO_POOL_MAX_BYTES = 160L
+        const val WARM_IDLE = 500
+        const val EACH = 2_000
+        const val NO_POOL_MAX_BYTES = 96L
         const val JOINED_MAX_BYTES = 3_700L
+    }
+}
+
+/** One class's part of what each connection holds: [objects] of [type], [bytes] in all. */
+private data class HeldByEach(
+    val type: String,
+    val objects: Long,
+    val bytes: Long,
+)
+
+private fun heldByEach(
+    before: Map<String, LiveObjects.Row>,
+    after: Map<String, LiveObjects.Row>,
+    connections: Int,
+): List<HeldByEach> =
+    after.mapNotNull { (type, now) ->
+        val was = before[type] ?: LiveObjects.Row(0, 0)
+        val made = now.instances - was.instances
+        val each = (made.toDouble() / connections).roundToLong()
+        if (each <= 0) null else HeldByEach(type, each, each * (now.bytes - was.bytes) / made)
+    }
+
+/**
+ * The objects alive in this JVM after a full collection, by class, as the JVM itself counts them. A reading is kept as the one text it is
+ * and taken apart after the last one ([byClass]): a table of it, an entry for each class, would be counted by the next reading.
+ */
+private object LiveObjects {
+    data class Row(
+        val instances: Long,
+        val bytes: Long,
+    )
+
+    fun histogram(): String =
+        ManagementFactory.getPlatformMBeanServer().invoke(
+            ObjectName("com.sun.management:type=DiagnosticCommand"),
+            "gcClassHistogram",
+            arrayOf<Any>(emptyArray<String>()),
+            arrayOf("[Ljava.lang.String;"),
+        ) as String
+
+    /** Its rows, each `12:  2500  60000  com.example.Type (module)`. */
+    fun byClass(histogram: String): Map<String, Row> {
+        val rows = histogram.lines().map { it.trim().split(Regex("\\s+")) }.filter { it.size >= 4 && it[0].endsWith(":") }
+        check(rows.isNotEmpty()) { "the JVM answered no class histogram: $histogram" }
+        return rows.associate { it[3] to Row(it[1].toLong(), it[2].toLong()) }
     }
 }
