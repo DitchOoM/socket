@@ -7,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
@@ -23,6 +24,7 @@ import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CompletableDeferred
@@ -39,7 +41,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
@@ -62,23 +63,16 @@ class CoreLoopWritesTests {
         pair.close()
     }
 
-    /** The loop's sends since [watch], as the pass each was made in and the datagrams it carried. Loop thread. */
+    /** The datagrams of each of the loop's sends since [clear]. Loop thread. */
     private class SendLog(
         private val real: DatagramBatchIo,
     ) : DatagramBatchIo by real {
         val datagrams = ArrayList<Int>()
-        val passes = ArrayList<Long>()
-        private var pass: () -> Long = { -1L }
 
-        fun watch(pass: () -> Long) {
-            datagrams.clear()
-            passes.clear()
-            this.pass = pass
-        }
+        fun clear() = datagrams.clear()
 
         override fun send(batch: SendBatch): SendBatchResult {
             datagrams += batch.pending
-            passes += pass()
             return real.send(batch)
         }
     }
@@ -143,8 +137,13 @@ class CoreLoopWritesTests {
         }
     }
 
+    /**
+     * On real sockets and the machine's clock, what a step itself does: it sends nothing and enters no connection. How much of
+     * what it wrote one pass may send is the pacer's and the congestion window's, which the machine's speed moves; that all of
+     * it leaves in the step's own pass is asserted on time that stands still, below.
+     */
     @Test
-    fun whatAStepsStreamsWriteLeavesTogetherInThePassThatRanIt() =
+    fun aStepThatWritesSendsNothingItself() =
         run { port ->
             val logs = ArrayList<SendLog>()
             val client = connectCore(port, loops = loops, options = options) { real -> SendLog(real).also { logs += it } }
@@ -157,8 +156,7 @@ class CoreLoopWritesTests {
                     s.awaitEcho(MESSAGE)
                 }
                 val inPlace = client.conn.counts.enteredInPlace
-                log.watch { client.loop.counts.passes }
-                val pass = client.loop.counts.passes
+                log.clear()
                 coroutineScope {
                     for (s in streams) {
                         launch(start = CoroutineStart.UNDISPATCHED) {
@@ -168,11 +166,53 @@ class CoreLoopWritesTests {
                     }
                     assertEquals(emptyList(), log.datagrams.toList(), "a step sends nothing itself")
                 }
-                assertEquals(pass, log.passes.first(), "the writes left in the pass that made them")
-                assertTrue(log.datagrams.first() >= STREAMS * MESSAGE / 1_500, "together: ${log.datagrams}")
                 assertEquals(inPlace, client.conn.counts.enteredInPlace, "no step entered the connection itself")
             }
         }
+
+    /**
+     * Sixty streams write in one step of a pass, on virtual time that stands still in it: nothing leaves before the step ends,
+     * and the server gets every byte from what left in that pass alone. Whatever the client sends in a later pass, the link
+     * keeps, so a byte left over for one never arrives. The connection is at rest before the step: nothing of the warm-up
+     * is owed.
+     */
+    @Test
+    fun whatAStepsStreamsWriteLeavesTogetherInThePassThatRanIt() =
+        VirtualPair.with(options.withPmtuDiscovery(PmtuDiscovery.Off)) { pair ->
+            var arrived = 0
+            val server = pair.accept().public()
+            val serving = launch { server.handleStreams { (this as QuicStream).receive.seam.readEach { arrived += it.remaining() } } }
+            try {
+                val c = pair.client.connection.public()
+                val streams = ArrayList<QuicStream>()
+                val opening = launch(c.dispatcher) { repeat(STREAMS) { streams += c.openOrFail() } }
+                pair.runUntil { opening.isCompleted }
+                pair.runFor(1.seconds)
+                val step = launch(c.dispatcher) { writeInOneStep(pair, streams) }
+                pair.runUntil { step.isCompleted }
+                pair.runFor(1.seconds)
+                assertEquals(STREAMS * MESSAGE, arrived, "the server got from the step's pass what the step wrote")
+            } finally {
+                serving.cancel()
+            }
+        }
+
+    /** One step on the client's loop: writes on each of [streams]; from then on the link carries only what leaves in this pass. */
+    private suspend fun writeInOneStep(
+        pair: VirtualPair,
+        streams: List<QuicStream>,
+    ) {
+        val loop = pair.client.loop.counts
+        val pass = loop.passes
+        val sent = pair.sent.size
+        pair.forge = { end, datagram ->
+            if (end == End.Client && loop.passes != pass) pair.hold(End.Client)
+            datagram
+        }
+        for (s in streams) assertIs<StreamWrite.Written>(s.send.seam.writeAndFree(bytes(MESSAGE), policy = WRITE))
+        assertEquals(pass, loop.passes, "the writes were one step of one pass")
+        assertEquals(sent, pair.sent.size, "nothing leaves before the step ends")
+    }
 
     @Test
     fun aWriteOnAnotherConnectionFromALoopsThreadIsThatConnectionsLoopsToSend() =

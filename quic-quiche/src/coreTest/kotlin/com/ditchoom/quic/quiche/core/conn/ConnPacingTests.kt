@@ -81,6 +81,34 @@ class ConnPacingTests {
         assertEquals(NextDue.at(written + 300 * ms), next, "the loop wakes at the held datagram's time")
     }
 
+    /**
+     * The thread stands still inside the write for longer than the allowance, where libquiche reads its own clock: the
+     * next datagram is stamped with the time it was written, which is no pacing. On a slow iOS simulator a stall of
+     * 1.02 ms after a step's first datagram was read as a hold, and sixty streams' writes left as two datagrams and the rest.
+     */
+    @Test
+    fun aStallInsideTheWriteIsNotTakenForThePacersHold() {
+        val stall = 1_020_000L
+        val rig = Rig(dueTimes = longArrayOf(0, stall, stall, stall, stall))
+        rig.api.onSend = { nth -> if (nth == 2) rig.conn.clock.at = Nanos(stall) }
+
+        rig.pass(now = 0)
+
+        assertEquals(listOf(5), rig.batches, "every datagram was due when it was written: they leave together")
+    }
+
+    /** The stall is not taken off what the pacer asks for: a datagram due past the allowance from then is still held. */
+    @Test
+    fun aDatagramDueLaterThanAStallInsideTheWriteIsStillHeld() {
+        val rig = Rig(dueTimes = longArrayOf(0, 2 * ms, 5 * ms, 6 * ms))
+        rig.api.onSend = { nth -> if (nth == 2) rig.conn.clock.at = Nanos(2 * ms) }
+
+        val next = rig.pass(now = 0)
+
+        assertEquals(listOf(3), rig.batches, "two due datagrams and the first one that is not")
+        assertEquals(NextDue.at(5 * ms), next)
+    }
+
     @Test
     fun aTimeOnAnotherClockIsNotObeyed() {
         // The first datagram stamped on some other clock, hours ahead: the connection runs unpaced, its datagrams go at once.
@@ -163,11 +191,15 @@ class ConnPacingTests {
         val api = PacedApi(StubQuicheApi(), dueTimes)
         private val io = FakeIo()
         var sent = 0
+
+        /** The datagrams of each send. */
+        val batches = ArrayList<Int>()
         val conn = ConnRig(api, rules = rules, io = io, clock = VirtualClock(base = ClockBase.Libquiche))
 
         init {
             io.onSend = { pending ->
                 sent += pending
+                batches += pending
                 SendBatchResult.AllTaken
             }
             repeat(dueTimes.size) { api.stub.connSendQueue.addLast(1200) }
@@ -199,12 +231,16 @@ class ConnPacingTests {
         var sendCalls = 0
         private var written = 0
 
+        /** Told which datagram, from one, quiche is about to write. */
+        var onSend: (Int) -> Unit = { }
+
         override fun connSend(
             conn: QuicheConn,
             buf: Long,
             bufLen: Int,
             sendInfo: QuicheSendInfo,
         ): Int {
+            onSend(sendCalls + 1)
             val length = stub.connSend(conn, buf, bufLen, sendInfo)
             if (length > 0) sendCalls++
             return length

@@ -52,6 +52,9 @@ internal class Egress(
     /** When quiche wants the last datagram it wrote on the wire, on the loop's clock. */
     private var lastDueNanos = 0L
 
+    /** The latest the loop's clock is known to have reached when the last datagram was written: its write's start, or later. */
+    private var lastReadNanos = 0L
+
     /** Why a write ended as [Wrote.ClockMismatch]: libquiche paces on another clock, [mismatchOffset] apart. */
     fun mismatch(): PacingClockMismatch = PacingClockMismatch(mismatchOffset)
 
@@ -126,9 +129,10 @@ internal class Egress(
     }
 
     /**
-     * Writes quiche's output into [out] at the pace [pacer] holds it to, judged at the time the write began: quiche's
-     * pacer reads its clock when it writes, and a starved turn can begin seconds before its write. The connection's
-     * first datagram judges the clocks first; a connection on another clock that does not end is written unpaced.
+     * Writes quiche's output into [out] at the pace [pacer] holds it to. Each datagram is judged at [lastReadNanos], not at
+     * the write's start: where quiche reads its own clock, a thread stalled inside the write gets a stamp of now that lies
+     * past the allowance from the start, and that is no pacing. The connection's first datagram judges the clocks first; a
+     * connection on another clock that does not end is written unpaced.
      */
     fun writePaced(
         out: SendBatch,
@@ -161,7 +165,7 @@ internal class Egress(
                         is MismatchResponse.Fail -> return flight.passed(Wrote.ClockMismatch)
                     }
                 is ClockVerdict.Unjudged, is ClockVerdict.Pinned, is ClockVerdict.Agrees ->
-                    when (pacer.sent(lastDueNanos, at)) {
+                    when (pacer.sent(lastDueNanos, Nanos(lastReadNanos))) {
                         is Due.Now -> Unit
                         is Due.Hold -> return flight.passed(Wrote.Paced)
                     }
@@ -242,12 +246,13 @@ internal class Egress(
      * quiche read its clock, a cold one's by milliseconds. A time more than [UNREAD_AHEAD] past [from] may be a pacer's:
      * only then is the clock read, and the datagram is recorded no later than now, when it is in the batch.
      */
-    private fun sentAt(from: Nanos): Nanos =
-        when {
-            lastDueNanos <= from.value -> from
-            lastDueNanos - from.value <= UNREAD_AHEAD -> Nanos(lastDueNanos)
-            else -> Nanos(minOf(lastDueNanos, maxOf(from.value, clock.now().value)))
-        }
+    private fun sentAt(from: Nanos): Nanos {
+        lastReadNanos = from.value
+        if (lastDueNanos <= from.value) return from
+        if (lastDueNanos - from.value <= UNREAD_AHEAD) return Nanos(lastDueNanos)
+        lastReadNanos = maxOf(from.value, clock.now().value)
+        return Nanos(minOf(lastDueNanos, lastReadNanos))
+    }
 
     private fun kept(
         out: SendBatch,
