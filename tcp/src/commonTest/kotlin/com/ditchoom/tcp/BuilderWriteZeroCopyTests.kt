@@ -14,6 +14,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
@@ -25,7 +26,9 @@ import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -74,6 +77,8 @@ internal class Pattern(
             repeat(period % 4) { writeByte(0x5A) }
             resetForRead()
         }
+
+    fun free() = bytes.freeNativeMemory()
 
     /** This pattern's bytes for [offset] of the stream: at most [atMost], fewer where the period ends. Valid until the next call. */
     fun at(
@@ -138,6 +143,9 @@ class BuilderWriteZeroCopyTests {
             val accepted = CompletableDeferred<TcpConnection>()
             val scope = CoroutineScope(Dispatchers.Default)
             val job = scope.launch { flow.collect { accepted.complete(it) } }
+            val patterns = mutableListOf<Pattern>()
+
+            fun toFree(pattern: Pattern) = pattern.also { patterns += it }
             val client =
                 TcpConnection.allocate(
                     TransportConfig.Default
@@ -152,11 +160,12 @@ class BuilderWriteZeroCopyTests {
                 // A write that finds the peer's window full waits for the peer to read (as it should), so the peer reads while
                 // the write runs: where the kernel's buffers are small (Windows loopback) a write first, read after, never ends.
                 val built = CompletableDeferred<Unit>()
+                val pattern = toFree(Pattern())
                 val written =
                     scope.async {
                         client
                             .write {
-                                Pattern().writeTo(this, size)
+                                pattern.writeTo(this, size)
                                 built.complete(Unit)
                             }.orThrow()
                     }
@@ -164,7 +173,7 @@ class BuilderWriteZeroCopyTests {
                 written.invokeOnCompletion { built.complete(Unit) }
                 built.await()
                 if (written.isCompleted) written.await()
-                val arrived = CountedBytes(Pattern())
+                val arrived = CountedBytes(toFree(Pattern()))
                 while (arrived.read < size) arrived.accept(peer.readBuffer(10.seconds))
                 written.await()
                 assertEquals(size, arrived.read)
@@ -174,6 +183,9 @@ class BuilderWriteZeroCopyTests {
                 peer.close()
                 server.close()
                 job.cancel()
+                // Not while a write that failed or was cut off still fills from it: the scope's own work has ended by then.
+                scope.coroutineContext[Job]?.cancelAndJoin()
+                patterns.forEach { it.free() }
             }
         }
         return memory
@@ -183,25 +195,36 @@ class BuilderWriteZeroCopyTests {
     @Test
     fun theReaderFollowsPiecesThatEndAnywhere() {
         val size = 4099
+        val pattern = Pattern(SHORT)
+        val sent = BufferFactory.deterministic().allocate(size.bytes)
+        pattern.writeTo(sent, size)
         for (cut in 1..13) {
-            val sent = BufferFactory.deterministic().allocate(size.bytes)
-            Pattern(SHORT).writeTo(sent, size)
-            sent.resetForRead()
-            val arrived = CountedBytes(Pattern(SHORT))
-            while (sent.hasRemaining()) arrived.accept(sent.readBytes(minOf(cut, sent.remaining())))
+            sent.position(0)
+            sent.setLimit(size)
+            val arrived = CountedBytes(pattern)
+            while (sent.hasRemaining()) {
+                val piece = sent.readBytes(minOf(cut, sent.remaining()))
+                arrived.accept(piece)
+                piece.freeIfNeeded()
+            }
             assertEquals(size, arrived.read, "pieces of $cut")
         }
+        sent.freeNativeMemory()
+        pattern.free()
     }
 
     /** What the comparison is for: a run that is missing, sent twice, or sent before its turn, and one wrong byte at either end. */
     @Test
     fun theReaderRefusesARunOutOfOrderAndAWrongByte() {
         val run = 1024
+        val pattern = Pattern(SHORT)
+        val whole = BufferFactory.deterministic().allocate((4 * run).bytes)
+        pattern.writeTo(whole, 4 * run)
 
-        fun stream(vararg runs: Int): PlatformBuffer {
-            val whole = BufferFactory.deterministic().allocate((4 * run).bytes)
-            Pattern(SHORT).writeTo(whole, 4 * run)
-            whole.resetForRead()
+        fun sending(
+            vararg runs: Int,
+            check: (PlatformBuffer) -> Unit,
+        ) {
             val sent = BufferFactory.deterministic().allocate((runs.size * run).bytes)
             for (at in runs) {
                 whole.setLimit(4 * run)
@@ -210,17 +233,21 @@ class BuilderWriteZeroCopyTests {
                 sent.write(whole)
             }
             sent.resetForRead()
-            return sent
+            check(sent)
+            sent.freeNativeMemory()
         }
-        CountedBytes(Pattern(SHORT)).accept(stream(0, 1, 2, 3))
-        for (wrong in listOf(stream(0, 2, 3), stream(0, 1, 1, 2), stream(0, 2, 1, 3))) {
-            assertFailsWith<AssertionError> { CountedBytes(Pattern(SHORT)).accept(wrong) }
+        sending(0, 1, 2, 3) { CountedBytes(pattern).accept(it) }
+        for (wrong in listOf(intArrayOf(0, 2, 3), intArrayOf(0, 1, 1, 2), intArrayOf(0, 2, 1, 3))) {
+            sending(*wrong) { assertFailsWith<AssertionError> { CountedBytes(pattern).accept(it) } }
         }
         for (at in listOf(0, SHORT - 1, SHORT, 4 * run - 1)) {
-            val sent = stream(0, 1, 2, 3)
-            sent.set(at, (sent.get(at) + 1).toByte())
-            assertFailsWith<AssertionError>("a wrong byte at $at") { CountedBytes(Pattern(SHORT)).accept(sent) }
+            sending(0, 1, 2, 3) { sent ->
+                sent.set(at, (sent.get(at) + 1).toByte())
+                assertFailsWith<AssertionError>("a wrong byte at $at") { CountedBytes(pattern).accept(sent) }
+            }
         }
+        whole.freeNativeMemory()
+        pattern.free()
     }
 
     @Test
