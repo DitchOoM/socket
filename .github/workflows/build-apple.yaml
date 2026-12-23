@@ -686,6 +686,13 @@ jobs:
       # side in the one simulator. The test step below closes that half (`testArgs`).
       # UNQUALIFIED, like the test task, so a new module's binary is linked here without a list.
       # tvOS/watchOS have not shown these stalls and were not measured, so they keep one invocation.
+      # The JVM gates run on Linux and Windows; a Mac starts their JVMs, so that a developer's machine is not where it shows. In this shard,
+      # which compiles nothing.
+      - name: Every gate's JVM starts
+        if: ${{ matrix.shard.name == 'ktlint' }}
+        timeout-minutes: 10
+        run: .github/scripts/gradle-retry.sh gateJvmsStart --continue --no-configuration-cache ${{ inputs.gradle-args }}
+
       # Every Apple test task the build declares is run by a workflow or listed with a reason (.github/test-elsewhere.txt): a module
       # added later cannot go untested unseen. A Mac declares the Apple targets, so the listing has to be taken here.
       - name: Every Apple test task is run by a workflow or listed with a reason

@@ -2210,6 +2210,10 @@ jobs:
               -keystore "$JAVA_HOME/lib/security/cacerts" \
               -storepass changeit -noprompt
 
+      - name: Every gate's JVM starts
+        timeout-minutes: 10
+        run: .github/scripts/gradle-retry.sh gateJvmsStart -PlinuxTargets=false --continue --no-configuration-cache ${{ inputs.gradle-args }}
+
       - name: Compile every module's JVM tests
         id: compile_gates
         continue-on-error: true # the step that runs the gates compiles again and is the verdict; one module that does not compile must not cost the others
