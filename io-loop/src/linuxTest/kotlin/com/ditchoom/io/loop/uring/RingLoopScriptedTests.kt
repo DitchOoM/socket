@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -102,7 +103,11 @@ class RingLoopScriptedTests {
             assertEquals(0, nop(), "the next ring works")
         }
 
-    /** A turn whose queue is full asks the kernel more than once, and counts as one refusal: the ring has as long as with one operation. */
+    /**
+     * A turn whose queue is full asks the kernel more than once, and counts as one refusal: the ring has as long as with one operation.
+     * The loop is held in its first wait until every operation is queued: its pauses take no time here, so it could give the ring up
+     * while the test still submits, and what comes after that starts a ring of its own, with sleeps of its own.
+     */
     @Test
     fun aRefusedSubmitOfAFullQueueEndsTheRingNoSooner() =
         onAFreshRing {
@@ -112,11 +117,18 @@ class RingLoopScriptedTests {
                     liftAfterRefusals.value = 5 * SLEEPS_BEFORE_GIVING_UP.size
                 }
             withKernel(kernel) { engine ->
+                val allQueued = CompletableDeferred<Unit>()
+                kernel.onWait.value = { runBlocking { allQueued.await() } }
                 val refused =
-                    List(engine.queueDepth + 100) {
-                        async(start = CoroutineStart.UNDISPATCHED) { assertFailsWith<IoUringFailure> { nop(engine) }.errno }
+                    try {
+                        List(engine.queueDepth + 100) {
+                            async(start = CoroutineStart.UNDISPATCHED) { assertFailsWith<IoUringFailure> { nop(engine) }.errno }
+                        }
+                    } finally {
+                        allQueued.complete(Unit)
                     }
                 assertEquals(setOf(EBADFD), withTimeout(WAIT) { refused.awaitAll() }.toSet())
+                assertEquals(1, engine.ringsCreated.value, "one ring had every operation")
                 assertEquals(SLEEPS_BEFORE_GIVING_UP, kernel.pauses)
             }
         }

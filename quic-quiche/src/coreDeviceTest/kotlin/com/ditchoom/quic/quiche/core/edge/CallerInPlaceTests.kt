@@ -93,6 +93,9 @@ class CallerInPlaceTests {
      * leaves the connection only once its batch went to the socket. One that left first let a caller's later packet
      * number reach the peer before the loop's ACK, and the peer's acknowledgement of the later one set quiche's loss
      * timer for the earlier: a timer per echo, which callers armed earlier than the loop slept and so woke it.
+     *
+     * The two writes are on two streams: a stream has one sender, and a second write on it answers SenderBusy while the first is still in
+     * its call, which it can be when the loop already sends its bytes.
      */
     @Test
     fun aCallerNeverSendsAheadOfDatagramsTheLoopWroteAndHasNotSent() =
@@ -106,13 +109,14 @@ class CallerInPlaceTests {
                     val payload = Random(3).nextBytes(ECHO_BYTES)
                     withContext(Dispatchers.Default) {
                         val stream = client.connection.openStream()
+                        val another = client.connection.openStream()
                         assertContentEquals(payload, echoOver(stream, payload), "the first echo")
                         io.holdNextLoopSend()
                         // A main-thread caller hands its write to the loop, which writes it; that send waits in [HeldLoopSend].
                         val handed = async { withContext(MainCaller) { stream.writeFully(bytes(payload), 10.seconds) } }
                         assertTrue(io.holding.await(10, TimeUnit.SECONDS), "the loop sent, and its send is held")
                         val placedBefore = counts.enteredInPlace + counts.leftForHolder + counts.handedToLoop
-                        val written = async { stream.writeFully(bytes(payload), 10.seconds) }
+                        val written = async { another.writeFully(bytes(payload), 10.seconds) }
                         withTimeout(10.seconds) {
                             while (counts.enteredInPlace + counts.leftForHolder + counts.handedToLoop == placedBefore) delay(1)
                         }

@@ -3880,6 +3880,11 @@ jobs:
           await-natives-producer: "quiche natives (Linux/Android/Windows)"
           github-token: ${{ github.token }}
 
+      # The compiler links inside the Gradle daemon, which keeps what the 25 links before took (8 GB) and starts the largest one on top:
+      # 15.4 GB of Java processes on this 16 GB runner, which died of it twice (run 51362706208, exit 143). A new daemon peaks at 10.3.
+      - name: End the first call's Gradle daemon, whose memory the largest link needs
+        run: ./gradlew --stop
+
       - name: Link every module's arm64 test binary
         id: store_compile
         run: >-

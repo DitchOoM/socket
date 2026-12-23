@@ -11,6 +11,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.readBytes
@@ -60,29 +61,64 @@ internal class RecordingMemory(
 }
 
 /**
- * Checks, piece by piece, that the bytes are the ones [BuilderWriteZeroCopyTests] writes: every four bytes the big-endian
- * offset they start at, zeros after the last whole four. A link may end a piece anywhere, inside a number too.
+ * The bytes [BuilderWriteZeroCopyTests] writes: [period] bytes, each four the big-endian offset they start at, over and over. They are
+ * filled and compared a block at a time, because a debug native binary on a busy machine needs tens of seconds for 16 MiB int by int.
+ * An odd period lets no run of a power of two bytes pass for another one: a lost, repeated or swapped run does not match.
  */
-internal class CountedBytes(
-    private val size: Int,
+internal class Pattern(
+    val period: Int = 64 * 1024 - 15,
 ) {
-    private val numbers = size - size % 4
+    val bytes: PlatformBuffer =
+        BufferFactory.deterministic().allocate(period.bytes).apply {
+            for (at in 0 until period - 3 step 4) writeInt(at)
+            repeat(period % 4) { writeByte(0x5A) }
+            resetForRead()
+        }
 
+    /** This pattern's bytes for [offset] of the stream: at most [atMost], fewer where the period ends. Valid until the next call. */
+    fun at(
+        offset: Int,
+        atMost: Int,
+    ): ReadBuffer {
+        val from = offset % period
+        bytes.setLimit(period)
+        bytes.position(from)
+        bytes.setLimit(from + minOf(atMost, period - from))
+        return bytes
+    }
+
+    fun writeTo(
+        out: WriteBuffer,
+        size: Int,
+    ) {
+        var written = 0
+        while (written < size) {
+            val block = at(written, size - written)
+            written += block.remaining()
+            out.write(block)
+        }
+    }
+}
+
+/** Checks, piece by piece, that the bytes are the ones of [pattern]. A link may end a piece anywhere, inside a number too. */
+internal class CountedBytes(
+    private val pattern: Pattern,
+) {
     var read = 0
         private set
 
     fun accept(piece: ReadBuffer) {
+        val end = piece.limit()
         while (piece.hasRemaining()) {
-            if (read % 4 == 0 && read + 4 <= numbers && piece.remaining() >= 4) {
-                val number = piece.readInt()
-                if (number != read) fail("in order at $read: $number")
-                read += 4
-            } else {
-                val expected = if (read < numbers) (read - read % 4 ushr 24 - 8 * (read % 4)).toByte() else 0
-                val byte = piece.readByte()
-                if (byte != expected) fail("in order at $read: byte $byte, expected $expected")
-                read++
-            }
+            val expected = pattern.at(read, piece.remaining())
+            val block = expected.remaining()
+            val next = piece.position() + block
+            piece.setLimit(next)
+            val wrong = piece.mismatch(expected)
+            if (wrong >= 0) fail("in order at ${read + wrong}: byte ${piece.get(piece.position() + wrong)}")
+            piece.position(next)
+            piece.setLimit(end)
+            read += block
         }
     }
 }
@@ -120,21 +156,15 @@ class BuilderWriteZeroCopyTests {
                     scope.async {
                         client
                             .write {
-                                var left = size
-                                while (left >= 4) {
-                                    writeInt(size - left)
-                                    left -= 4
-                                }
-                                repeat(left) { writeByte(0) }
+                                Pattern().writeTo(this, size)
                                 built.complete(Unit)
                             }.orThrow()
                     }
-                // Nothing is sent before the block ends, and a debug native binary takes seconds to fill 16 MiB int by int: the
-                // peer's read deadline measures the link only from here. A write that fails first ends the test as itself.
+                // Nothing is sent before the block ends: the peer's read deadline measures the link only from here. A write that fails first ends the test as itself.
                 written.invokeOnCompletion { built.complete(Unit) }
                 built.await()
                 if (written.isCompleted) written.await()
-                val arrived = CountedBytes(size)
+                val arrived = CountedBytes(Pattern())
                 while (arrived.read < size) arrived.accept(peer.readBuffer(10.seconds))
                 written.await()
                 assertEquals(size, arrived.read)
@@ -155,18 +185,42 @@ class BuilderWriteZeroCopyTests {
         val size = 4099
         for (cut in 1..13) {
             val sent = BufferFactory.deterministic().allocate(size.bytes)
-            for (at in 0 until size - size % 4 step 4) sent.writeInt(at)
-            repeat(size % 4) { sent.writeByte(0) }
+            Pattern(SHORT).writeTo(sent, size)
             sent.resetForRead()
-            val arrived = CountedBytes(size)
+            val arrived = CountedBytes(Pattern(SHORT))
             while (sent.hasRemaining()) arrived.accept(sent.readBytes(minOf(cut, sent.remaining())))
             assertEquals(size, arrived.read, "pieces of $cut")
         }
-        val swapped = BufferFactory.deterministic().allocate(8.bytes)
-        swapped.writeInt(4)
-        swapped.writeInt(0)
-        swapped.resetForRead()
-        assertFailsWith<AssertionError> { CountedBytes(8).accept(swapped) }
+    }
+
+    /** What the comparison is for: a run that is missing, sent twice, or sent before its turn, and one wrong byte at either end. */
+    @Test
+    fun theReaderRefusesARunOutOfOrderAndAWrongByte() {
+        val run = 1024
+
+        fun stream(vararg runs: Int): PlatformBuffer {
+            val whole = BufferFactory.deterministic().allocate((4 * run).bytes)
+            Pattern(SHORT).writeTo(whole, 4 * run)
+            whole.resetForRead()
+            val sent = BufferFactory.deterministic().allocate((runs.size * run).bytes)
+            for (at in runs) {
+                whole.setLimit(4 * run)
+                whole.position(at * run)
+                whole.setLimit((at + 1) * run)
+                sent.write(whole)
+            }
+            sent.resetForRead()
+            return sent
+        }
+        CountedBytes(Pattern(SHORT)).accept(stream(0, 1, 2, 3))
+        for (wrong in listOf(stream(0, 2, 3), stream(0, 1, 1, 2), stream(0, 2, 1, 3))) {
+            assertFailsWith<AssertionError> { CountedBytes(Pattern(SHORT)).accept(wrong) }
+        }
+        for (at in listOf(0, SHORT - 1, SHORT, 4 * run - 1)) {
+            val sent = stream(0, 1, 2, 3)
+            sent.set(at, (sent.get(at) + 1).toByte())
+            assertFailsWith<AssertionError>("a wrong byte at $at") { CountedBytes(Pattern(SHORT)).accept(sent) }
+        }
     }
 
     @Test
@@ -185,5 +239,9 @@ class BuilderWriteZeroCopyTests {
     fun aMultiRunBuilderWriteIsBuiltInTheLinksMemoryAndCopiesNothing() {
         val memory = run(300 * 1024)
         assertEquals(0L, memory.copiedBytes)
+    }
+
+    private companion object {
+        const val SHORT = 1021
     }
 }

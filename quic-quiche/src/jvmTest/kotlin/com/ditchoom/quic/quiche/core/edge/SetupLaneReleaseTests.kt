@@ -34,7 +34,7 @@ import kotlin.time.Duration.Companion.seconds
  * the caller left and its cancellation reaches the block's next suspension, the hand's release when the caller left and
  * the block returns without suspending again, the caller when the result landed first, and the hand's release when the
  * caller's bound passed first. Each order is forced by hand-offs: the block blocks the lane until the caller has left,
- * and a caller's bound is counted on a virtual clock that passes only when the test says.
+ * and a caller's bound is counted on a clock that moves only when the test says.
  */
 class SetupLaneReleaseTests {
     @Test
@@ -155,9 +155,8 @@ class SetupLaneReleaseTests {
 
     /**
      * Runs [block] on the lane for a caller waiting at most [bound], holding the lane until the caller left: cancelled
-     * when [bound] is infinite, else answered late. A finite [bound] is counted on a virtual clock that passes only once
-     * the lane took the block, so the order is forced, not raced. Returns once the lane ended the block, its release
-     * included.
+     * when [bound] is infinite, else answered late. A [bound] is counted on a clock that moves only once the lane took the
+     * block, so the order is forced, not raced. Returns once the lane ended the block, its release included.
      */
     private suspend fun CoroutineScope.callerLeavesWhileHeld(
         bound: Duration,
@@ -167,13 +166,12 @@ class SetupLaneReleaseTests {
         val onLane = CompletableDeferred<Unit>()
         // Blocks the lane, not suspends: the block cannot go on until the caller left.
         val held = CountDownLatch(1)
-        val bounds = TestCoroutineScheduler()
-        val callerContext = if (bound == Duration.INFINITE) Dispatchers.IO else StandardTestDispatcher(bounds)
+        val clock = HandClock()
         try {
             val caller =
-                launch(callerContext, start = CoroutineStart.UNDISPATCHED) {
+                launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
                     val answer =
-                        OnSetupLane.within(Until.after(bound, Clocks.System), release) {
+                        OnSetupLane.within(Until.after(bound, clock.clocks()), release) {
                             onLane.complete(Unit)
                             held.await()
                             block()
@@ -187,7 +185,7 @@ class SetupLaneReleaseTests {
                 caller.cancelAndJoin()
             } else {
                 // The lane took the block: only now does the caller's bound pass.
-                bounds.advanceUntilIdle()
+                clock.advance(bound)
                 caller.join()
             }
             assertEquals(emptyList(), made.toList(), "step CallerLeft: the held block made nothing yet")

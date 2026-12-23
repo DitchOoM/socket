@@ -29,7 +29,11 @@ attempts="${GRADLE_RETRY_ATTEMPTS:-3}"
 gradle_command="${GRADLE_RETRY_COMMAND:-./gradlew}"
 # X's last: BSD mktemp (macOS) only replaces trailing X's.
 log="$(mktemp "${RUNNER_TEMP:-/tmp}/gradle-retry.log.XXXXXX")"
-trap 'rm -f "$log"' EXIT
+# Says in words when the machine runs out of memory: a runner that dies of it leaves only "exit code 143". On stderr:
+# callers parse this script's stdout.
+bash "$(dirname "$0")/memory-watch.sh" >&2 &
+memory_watch=$!
+trap 'kill "$memory_watch" 2>/dev/null; wait "$memory_watch" 2>/dev/null; rm -f "$log"' EXIT
 
 # Rate limited (429), unavailable (502/503/504), or the connection died mid-fetch. All are answers
 # about the SERVER's availability, none is an answer about this commit.
