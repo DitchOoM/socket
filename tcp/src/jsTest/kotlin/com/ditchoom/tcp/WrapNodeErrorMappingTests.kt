@@ -10,7 +10,9 @@ import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.SocketOperation
+import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TlsIoPhase
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import kotlin.test.Test
@@ -273,5 +275,93 @@ class WrapNodeErrorMappingTests {
         assertIs<TransportFailure.Connect.DescriptorsExhausted>(failureOf("ENFILE", dialing))
         assertIs<TransportFailure.Resource.OutOfMemory>(failureOf("ENOMEM", WhileDialing.Not(SocketOperation.Accept)))
         assertIs<TransportFailure.Connect.OutOfMemory>(failureOf("ENOMEM", dialing))
+    }
+
+    // ==================== a peer's TLS alert: by the number in OpenSSL's text, or by the alert in Node's code ====================
+
+    /** What Node's error says for each alert the peer sent: OpenSSL's text ends in `SSL alert number N`, and the reason is in the code. */
+    @Test
+    fun aPeersAlertIsTypedByItsNumberWithTheTablesAdvice() {
+        val rows =
+            listOf(
+                Triple("ERR_SSL_TLSV1_ALERT_UNKNOWN_CA", 48, FailureFacts.Retry.NotAsIs),
+                Triple("ERR_SSL_SSLV3_ALERT_CERTIFICATE_EXPIRED", 45, FailureFacts.Retry.NotAsIs),
+                Triple("ERR_SSL_SSLV3_ALERT_BAD_CERTIFICATE", 42, FailureFacts.Retry.NotAsIs),
+                Triple("ERR_SSL_TLSV13_ALERT_CERTIFICATE_REQUIRED", 116, FailureFacts.Retry.NotAsIs),
+                Triple("ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION", 70, FailureFacts.Retry.NotAsIs),
+                Triple("ERR_SSL_SSLV3_ALERT_HANDSHAKE_FAILURE", 40, FailureFacts.Retry.NotAsIs),
+                Triple("ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR", 80, FailureFacts.Retry.Transient),
+            )
+        for ((code, number, retry) in rows) {
+            for (context in listOf(dialing, WhileDialing.Not(SocketOperation.Read))) {
+                val withText =
+                    nodeError(
+                        code,
+                        "error:0A000418:SSL routines:ssl3_read_bytes:alert:../ssl/record/rec_layer_s3.c:1586:SSL alert number $number",
+                    )
+                val fault =
+                    assertIs<TlsFault.RefusedByPeer>(
+                        assertIs<TransportException>(wrapNodeError(withText, context, NodeHost.Other)).failure,
+                        code,
+                    )
+                assertEquals(TlsAlert(number), fault.alert, code)
+                if (context === dialing) assertEquals<FailureFacts.Retry>(retry, fault.retry, code)
+                // Without the text the code's own alert says the same.
+                val codeOnly =
+                    assertIs<TlsFault.RefusedByPeer>(
+                        assertIs<TransportException>(wrapNodeError(nodeError(code), context, NodeHost.Other)).failure,
+                        code,
+                    )
+                assertEquals(TlsAlert(number), codeOnly.alert, code)
+            }
+        }
+    }
+
+    /** Words that name no alert tell none: the platform's own failure, never a guess from a word. */
+    @Test
+    fun anSslErrorThatNamesNoAlertIsThePlatformsOwn() {
+        val result =
+            wrapNodeError(
+                nodeError("ERR_SSL_WRONG_VERSION_NUMBER", "error:0A00010B:SSL routines:ssl3_get_record:wrong version number"),
+                dialing,
+                NodeHost.Other,
+            )
+        assertIs<TlsFault.Platform>(assertIs<TransportException>(result).failure)
+    }
+
+    /** The alert is told with the moment the call met it: a write's alert is a write's, an accept's came before the peer was known. */
+    @Test
+    fun anAlertKeepsThePhaseOfItsCall() {
+        val phases =
+            mapOf(
+                SocketOperation.Read to TlsIoPhase.Read,
+                SocketOperation.Write to TlsIoPhase.Write,
+                SocketOperation.Accept to TlsIoPhase.Handshake,
+            )
+        for ((site, phase) in phases) {
+            for (number in 1..255) {
+                val text = "error:0A000438:SSL routines:ssl3_read_bytes:tlsv1 alert:SSL alert number $number"
+                val mapped = wrapNodeError(nodeError("ERR_SSL_TLSV1_ALERT_UNKNOWN", text), WhileDialing.Not(site), NodeHost.Other)
+                val fault = assertIs<TlsFault.RefusedByPeer>(assertIs<TransportException>(mapped).failure, "alert $number, $site")
+                assertEquals(TlsFault.RefusedByPeer(TlsAlert(number), phase), fault, "alert $number, $site")
+            }
+        }
+    }
+
+    /** OpenSSL writes `SSL alert number N` for any alert it received, so every byte comes out as the refusal of the peer with that number. */
+    @Test
+    fun everyAlertByteComesOutAsTheSameRefusal() {
+        for (number in 1..255) {
+            val text = "error:0A000438:SSL routines:ssl3_read_bytes:tlsv1 alert:../ssl/record/rec_layer_s3.c:1586:SSL alert number $number"
+            val fault =
+                assertIs<TlsFault.RefusedByPeer>(
+                    assertIs<TransportException>(
+                        wrapNodeError(nodeError("ERR_SSL_TLSV1_ALERT_UNKNOWN", text), dialing, NodeHost.Other),
+                    ).failure,
+                    "alert $number",
+                )
+            assertEquals(TlsAlert(number), fault.alert, "alert $number")
+            assertEquals<FailureFacts.Retry>(TlsAlert(number).retryAfter(TlsIoPhase.Handshake), fault.retry, "alert $number")
+        }
     }
 }

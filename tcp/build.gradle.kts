@@ -6,6 +6,7 @@ import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
 import java.nio.channels.OverlappingFileLockException
 import java.nio.file.StandardOpenOption
+import java.util.Base64
 import javax.inject.Inject
 
 plugins {
@@ -184,6 +185,7 @@ abstract class AppleTestCertificate
             val config = File(work, "req.cnf")
             val key = File(work, "key.pem")
             val cert = File(work, "cert.pem")
+            val store = File(work, "both.p12")
             config.writeText(
                 listOf(
                     "[req]",
@@ -217,6 +219,21 @@ abstract class AppleTestCertificate
                     cert.path,
                 )
             }
+            exec.exec {
+                commandLine(
+                    "/usr/bin/openssl",
+                    "pkcs12",
+                    "-export",
+                    "-inkey",
+                    key.path,
+                    "-in",
+                    cert.path,
+                    "-passout",
+                    "pass:test",
+                    "-out",
+                    store.path,
+                )
+            }
             val out =
                 outputDir
                     .get()
@@ -229,7 +246,9 @@ abstract class AppleTestCertificate
                     "/** Made by the build's generateAppleTestCertificate task (tcp/build.gradle.kts). */\n" +
                     "internal object CompliantTestCertificatePem {\n" +
                     "    const val CERT: String = $q${cert.readText()}$q\n\n" +
-                    "    const val KEY: String = $q${key.readText()}$q\n" +
+                    "    const val KEY: String = $q${key.readText()}$q\n\n" +
+                    "    /** Both as PKCS#12, with the password `test`, in base64. */\n" +
+                    "    const val P12: String = \"${Base64.getEncoder().encodeToString(store.readBytes())}\"\n" +
                     "}\n",
             )
         }
@@ -323,8 +342,12 @@ kotlin {
                     "IPv6SocketTests",
                     // Binds a loopback TCP listener and dials it: the byte-link rules over a real socket.
                     "TcpByteLinkContractTests",
+                    // Sends one large buffer over loopback TCP and TLS to a peer that does not read at first.
+                    "TcpUploadMovesTests",
+                    "TlsUploadMovesTests",
                     // Binds a loopback TCP listener and dials it: the BidiStream rules over a real socket, plain and under TLS.
                     "TcpBidiStreamContractTests",
+                    "edge.TcpBufferKindsTests",
                     "TcpTlsBidiStreamContractTests",
                     // Starts a loopback TLS server and dials it: the half-close rules over a real socket.
                     "TcpTlsHalfCloseContractTests",
@@ -351,7 +374,9 @@ kotlin {
         browser {
             testTask {
                 filter.excludeTestsMatching("com.ditchoom.tcp.TcpByteLinkContractTests")
+                filter.excludeTestsMatching("com.ditchoom.tcp.TcpUploadMovesTests")
                 filter.excludeTestsMatching("com.ditchoom.tcp.TcpBidiStreamContractTests")
+                filter.excludeTestsMatching("com.ditchoom.tcp.edge.TcpBufferKindsTests")
                 filter.excludeTestsMatching("com.ditchoom.tcp.TcpTlsHalfCloseContractTests")
             }
         }
@@ -359,8 +384,10 @@ kotlin {
             testTask {
                 // Binds a loopback TCP listener and dials it: the byte-link rules over a real socket.
                 filter.excludeTestsMatching("com.ditchoom.tcp.TcpByteLinkContractTests")
+                filter.excludeTestsMatching("com.ditchoom.tcp.TcpUploadMovesTests")
                 // Binds a loopback TCP listener and dials it: the BidiStream rules over a real socket.
                 filter.excludeTestsMatching("com.ditchoom.tcp.TcpBidiStreamContractTests")
+                filter.excludeTestsMatching("com.ditchoom.tcp.edge.TcpBufferKindsTests")
                 // Starts a loopback TLS server and dials it: the half-close rules over a real socket.
                 filter.excludeTestsMatching("com.ditchoom.tcp.TcpTlsHalfCloseContractTests")
             }
@@ -552,6 +579,13 @@ kotlin {
                 kotlin.srcDir(posixNativeTestDir)
             }
         }
+        // A test that starts a program does it by fork and exec, which Apple's tvOS and watchOS do not have.
+        targets.names
+            .filter { it.startsWith("macos") || it.startsWith("ios") || it.startsWith("linux") }
+            .forEach { named("${it}Test") { kotlin.srcDir("src/forkTest/kotlin") } }
+        targets.names
+            .filter { it.startsWith("tvos") || it.startsWith("watchos") }
+            .forEach { named("${it}Test") { kotlin.srcDir("src/noForkTest/kotlin") } }
     }
 }
 

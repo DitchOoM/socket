@@ -24,6 +24,7 @@ import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.Dialling
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NameResolution
+import com.ditchoom.transport.PeerProof
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -38,6 +39,7 @@ import com.ditchoom.transport.tls.TlsVersion
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSNumber
 import platform.Network.nw_connection_t
+import kotlin.concurrent.AtomicReference
 
 /**
  * Client socket implementation using Apple's Network.framework.
@@ -78,7 +80,7 @@ internal class NWTcpConnection internal constructor(
         config.tls?.let { tls ->
             handshake =
                 try {
-                    nwHandshake(ready.conn, tls)
+                    nwHandshake(ready.conn, tls).also { shookHands(PeerProof.atHandshakeEnd(it.version, tls.certificateCheck)) }
                 } catch (e: Throwable) {
                     ready.release.abort()
                     throw e
@@ -131,7 +133,8 @@ internal class NWTcpConnection internal constructor(
 
     /**
      * The server's `no_application_protocol` alert (RFC 7301 §3.2), or null for another failure. Security reports
-     * that alert only as the generic errSSLFatalAlert: every other alert TLS 1.3 defines has a code of its own.
+     * that alert only as the generic errSSLFatalAlert, which it also gives missing_extension, ech_required and any unlisted number: with an
+     * offer out, a refused offer is the likely one, and it is an answer about the one dial, never a verdict.
      */
     private fun alpnRefusal(
         errorDomain: Int,
@@ -177,6 +180,8 @@ internal class NWTcpConnection internal constructor(
         val useTls = tlsConfig != null
         val trace = NwStateTrace("NW TCP connect to $endpoint:$port (tls=$useTls)")
         trace.mark("create begun")
+        // Written by Security.framework's queue before the handshake goes on, read when it has ended.
+        val check = AtomicReference<ChainCheck>(ChainCheck.NotRun)
         val conn =
             nw_helper_create_tcp_connection(
                 host = endpoint,
@@ -199,6 +204,7 @@ internal class NWTcpConnection internal constructor(
                 keep_alive = NSNumber(bool = config.options.keepAlive),
                 alpn = tlsConfig?.applicationProtocols?.map { it.name },
                 identity = identity,
+                judged = { status -> check.value = ChainCheck.of(status) },
             ) ?: throw TransportException(IoFault.ConnectionNotCreated)
         trace.mark("created")
         // One state handler for the connection's whole life, installed before it starts: a `failed` that arrives right after
@@ -227,7 +233,7 @@ internal class NWTcpConnection internal constructor(
                         when (val withheld = withheldAccess(nw_helper_unsatisfied_reason(conn))) {
                             WithheldAccess.None ->
                                 alpnRefusal(errorDomain, errorCode)
-                                    ?: mapSocketException(errorDomain, errorDesc, WhileDialing.To(dialed), errorCode)
+                                    ?: mapSocketException(errorDomain, errorDesc, WhileDialing.To(dialed), errorCode, check.value)
                             is WithheldAccess.Known -> withheld.connectFailure(dialed)
                         }
                     },

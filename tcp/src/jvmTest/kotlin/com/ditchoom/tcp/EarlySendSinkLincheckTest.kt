@@ -136,6 +136,19 @@ abstract class EarlySendModel {
         sink.completed(TransportException(ClosedFault.Closed))
     }
 
+    /** The platform says the link failed, and answers no send for it. */
+    @Operation(nonParallelGroup = LINK)
+    fun linkFails() {
+        linkFailed = true
+        sink.linkFailed(TransportException(ClosedFault.Closed))
+    }
+
+    @Volatile
+    private var linkFailed = false
+
+    @Volatile
+    private var strandedByTheLink = false
+
     /** A close asks to wait for the sends in flight; once. */
     @Operation(nonParallelGroup = CLOSE)
     fun close() {
@@ -147,6 +160,8 @@ abstract class EarlySendModel {
     /** After everything: the platform answers every send still in flight, and the last write is made. */
     @Operation(nonParallelGroup = NW)
     fun finish() {
+        // Before any answer that is still owed: a failed link owes none, so every write is over by now.
+        if (linkFailed) strandedByTheLink = (0..IDS).any { ended[it].get() != submitted[it].get() }
         while (true) {
             sends.poll() ?: break
             completedCount.incrementAndGet()
@@ -155,7 +170,7 @@ abstract class EarlySendModel {
         // A write made now: after a recorded failure it must fail and start no send.
         val before = sendCount.get()
         write(IDS, 1)
-        if (sink.failure() != null) afterFailureSent = sendCount.get() - before
+        if (sink.failure() != null || linkFailed) afterFailureSent = sendCount.get() - before
         while (true) {
             sends.poll() ?: break
             completedCount.incrementAndGet()
@@ -174,6 +189,7 @@ abstract class EarlySendModel {
             maxOutstanding.get() <= 3,
         ) { "${maxOutstanding.get()} sends in the platform: past the early bound (2) plus the one late gather" }
         if (!finished) return
+        check(!strandedByTheLink) { "a write still waited for a send's answer after the link had failed" }
         check(completedCount.get() == sendCount.get()) { "sent ${sendCount.get()}, completed ${completedCount.get()}" }
         check(sink.sendsOutstanding == 0) { "${sink.sendsOutstanding} sends still counted after all completed" }
         for (id in 0..IDS) {
@@ -181,7 +197,7 @@ abstract class EarlySendModel {
                 "write $id: submitted ${submitted[id].get()}, ended ${ended[id].get()} (stranded or doubled)"
             }
         }
-        if (sink.failure() != null) {
+        if (sink.failure() != null || linkFailed) {
             check(failedWrites[IDS].get() == 1 && afterFailureSent == 0) {
                 "a write after a recorded failure must fail and start no send (failed ${failedWrites[IDS].get()}, sent $afterFailureSent)"
             }
@@ -193,6 +209,7 @@ abstract class EarlySendModel {
         const val IDS = 3
         const val NW = "nw"
         const val CLOSE = "close"
+        const val LINK = "link"
     }
 }
 
@@ -244,6 +261,17 @@ private fun earlyOptions(): ModelCheckingOptions =
                 thread {
                     actor(EarlySendModel::close)
                 }
+            }
+            post { actor(EarlySendModel::finish) }
+        }.addCustomScenario {
+            // Two late gathers, one after the other, and a link that fails around either.
+            parallel {
+                thread {
+                    actor(EarlySendModel::big, 0)
+                    actor(EarlySendModel::big, 1)
+                }
+                thread { actor(EarlySendModel::completeOk) }
+                thread { actor(EarlySendModel::linkFails) }
             }
             post { actor(EarlySendModel::finish) }
         }

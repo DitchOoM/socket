@@ -56,11 +56,8 @@ class TcpLoopCallbackAllocationTest {
                 }
                 repeat(WARM_UP) { roundTrip() }
                 val id = loopThread.get()
-                var smallest = Long.MAX_VALUE
-                repeat(AllocationWindows.WINDOWS) {
-                    // The loop's thread allocates while the client's round trips drive it; the client's own bytes are not this thread's.
-                    smallest = minOf(smallest, AllocationWindows.bytesOn(id) { repeat(ROUNDS) { roundTrip() } })
-                }
+                // The loop's thread allocates while the client's round trips drive it; the client's own bytes are not this thread's.
+                val smallest = AllocationWindows.smallestOn(id) { repeat(ROUNDS) { roundTrip() } }
                 AllocationWindows.assertLoopBytes(
                     0L,
                     smallest,

@@ -172,10 +172,7 @@ class TcpSuspendHandlerAllocationTest {
             }
             repeat(WARM_UP) { roundTrip() }
             val id = thread.id.get()
-            var smallest = Long.MAX_VALUE
-            repeat(AllocationWindows.WINDOWS) {
-                smallest = minOf(smallest, AllocationWindows.bytesOn(id) { repeat(ROUNDS) { roundTrip() } })
-            }
+            val smallest = AllocationWindows.smallestOn(id) { repeat(ROUNDS) { roundTrip() } }
             val perEcho = smallest.toDouble() / ROUNDS
             println("ALLOC\t$shape\t${"%.1f".format(perEcho)}\tB/echo\tsmallest=$smallest over $ROUNDS")
             if (expected != null) {

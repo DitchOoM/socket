@@ -201,6 +201,17 @@ internal fun openSocketsReport(): String =
         append(IoUringManager.diagnosticSnapshot())
     }
 
+/** `tcp_info.tcpi_state` of [fd], which is one of this process's TCP sockets. */
+@OptIn(ExperimentalForeignApi::class)
+internal fun tcpStateOf(fd: Int): Int =
+    memScoped {
+        val info = allocArray<ByteVar>(TCP_INFO_BYTES)
+        val size = alloc<socklen_tVar>()
+        size.value = TCP_INFO_BYTES.convert()
+        check(getsockopt(fd, IPPROTO_TCP, TCP_INFO, info, size.ptr) == 0) { "fd $fd has no TCP_INFO" }
+        info[0].toInt()
+    }
+
 private const val DESCRIPTORS_LISTED = 4096
 private const val TCP_INFO = 11 // linux/tcp.h
 private const val TCP_INFO_BYTES = 256

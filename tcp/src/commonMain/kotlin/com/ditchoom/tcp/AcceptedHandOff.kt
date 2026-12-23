@@ -1,6 +1,10 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.io.Begins
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.heldUntilReturned
+import com.ditchoom.io.startOwed
+import com.ditchoom.io.takeOnce
 import com.ditchoom.io.within
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -13,9 +17,7 @@ import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.acceptEnd
-import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
@@ -89,7 +91,7 @@ private object HandshakeTimedOut : RuntimeException("the handshake did not finis
  *
  * - [acceptEach] gives each accepted connection ([Raw]) to the function it is passed; one past [maxPending] handshakes in
  *   flight is closed by [closeRaw] unread.
- * - Each handshake runs on its own coroutine, started [CoroutineStart.ATOMIC]: a flow collected and cancelled between an accept
+ * - Each handshake runs on its own coroutine, which always begins ([Begins.Always]): a flow collected and cancelled between an accept
  *   and that coroutine's first dispatch must still run [handshake], which closes what it was given, or nobody would.
  * - [handshake] owns its [Raw] from the call: on any failure, cancellation included, it has closed everything of it. A
  *   failure other than a cancellation is reported by [refused] and the listener goes on.
@@ -111,7 +113,7 @@ internal fun <Raw> handshakenFlow(
             val owner = this
             val ready =
                 Channel<TcpConnection>(Channel.BUFFERED) { undelivered ->
-                    owner.launch(start = CoroutineStart.ATOMIC) { withContext(NonCancellable) { undelivered.close() } }
+                    owner.startOwed(takeOnce(undelivered) { it.close() }, begins = Begins.WhileActive, work = { }) { }
                 }
             val pending = AtomicInt(0)
             val accepting =
@@ -122,35 +124,31 @@ internal fun <Raw> handshakenFlow(
                             pending.addAndFetch(-1)
                             closeRaw(raw)
                         } else {
-                            handshakes.launch(start = CoroutineStart.ATOMIC) {
-                                try {
-                                    val socket =
-                                        try {
-                                            // A cancel or the timeout as the handshake returns drops its socket: it is closed here.
-                                            heldUntilReturned<TcpConnection, TcpConnection>({ it.close() }) { hold ->
-                                                clock.within(timeout, { throw HandshakeTimedOut }) { handshake(raw).also(hold) }
-                                            }
-                                        } catch (e: HandshakeTimedOut) {
-                                            refused(raw, TransportException(TlsFault.HandshakeTimedOut(timeout)))
-                                            return@launch
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Throwable) {
-                                            refused(
-                                                raw,
-                                                (e as? TransportException)?.takeIf { it.failure is TransportFailure.Tls }
-                                                    ?: TransportException(
-                                                        TlsFault.HandshakeFailed(PlatformDetail.of(e.message)),
-                                                        e,
-                                                    ),
-                                            )
-                                            return@launch
+                            handshakes.startOwed(begins = Begins.Always, work = {
+                                val socket =
+                                    try {
+                                        // A cancel or the timeout as the handshake returns drops its socket: it is closed here.
+                                        heldUntilReturned<TcpConnection, TcpConnection>({ it.close() }) { hold ->
+                                            clock.within(timeout, { throw HandshakeTimedOut }) { handshake(raw).also { hold(it) } }
                                         }
-                                    ready.send(socket)
-                                } finally {
-                                    pending.addAndFetch(-1)
-                                }
-                            }
+                                    } catch (e: HandshakeTimedOut) {
+                                        refused(raw, TransportException(TlsFault.HandshakeTimedOut(timeout)))
+                                        return@startOwed
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Throwable) {
+                                        refused(
+                                            raw,
+                                            (e as? TransportException)?.takeIf { it.failure is TransportFailure.Tls }
+                                                ?: TransportException(
+                                                    TlsFault.HandshakeFailed(PlatformDetail.of(e.message)),
+                                                    e,
+                                                ),
+                                        )
+                                        return@startOwed
+                                    }
+                                ready.send(socket)
+                            }) { pending.addAndFetch(-1) }
                         }
                     }
                 }

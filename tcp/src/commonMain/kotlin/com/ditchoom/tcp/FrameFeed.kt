@@ -105,10 +105,15 @@ class FrameFeed<T>(
     private fun onLoopThread(): Boolean = port?.onLoopThread() == true
 
     private val stage = AtomicInt(LOOP)
+
+    @Suppress("UNDELIVERED_ELEMENT") // Nobody waits in a receive, and [release] frees what is left.
     private val queued = Channel<PlatformBuffer>(Channel.UNLIMITED)
     private val queuedBytes = AtomicLong(0L)
     private val worker = AtomicBoolean(false)
     private val over = AtomicBoolean(false)
+
+    /** Whether the handler was told its end: the one thing [fail] does not decide, so a throw of the handler still ends with its [onEnd]. */
+    private val told = AtomicBoolean(false)
     private val inPass = AtomicInt(0)
     private val released = AtomicBoolean(false)
     private val paused = AtomicBoolean(false)
@@ -279,10 +284,18 @@ class FrameFeed<T>(
         return queuedBytes.load() < backlogLimit() && paused.compareAndSet(expectedValue = true, newValue = false)
     }
 
-    /** The connection's reads ended, as [end] says: a suspended handler is cancelled, the handler is told once, what the feed holds goes back. */
+    /**
+     * The connection's reads ended, as [end] says: a suspended handler is cancelled, the handler is told once, what the feed holds goes back.
+     * A feed that [fail]ed already told its handler [End.Threw], and a later end is not told again.
+     */
     fun onEnd(end: End) {
-        if (!over.compareAndSet(expectedValue = false, newValue = true)) return
-        scope.cancel()
+        if (over.compareAndSet(expectedValue = false, newValue = true)) scope.cancel()
+        tell(end)
+    }
+
+    /** The handler's [TcpFrameHandler.onEnd], once, whichever way the feed ended first. */
+    private fun tell(end: End) {
+        if (!told.compareAndSet(expectedValue = false, newValue = true)) return
         try {
             handler.onEnd(end)
         } catch (_: Throwable) {
@@ -326,6 +339,8 @@ class FrameFeed<T>(
     private fun fail(thrown: Throwable) {
         if (over.compareAndSet(expectedValue = false, newValue = true)) {
             scope.cancel()
+            // "Called once, last": a handler that threw is told how its connection ends, before the end the connection's own reset brings.
+            tell(End.Threw(thrown))
             failed(thrown)
         }
     }
@@ -352,17 +367,21 @@ class FrameFeed<T>(
         }
         // A frame began in an earlier chunk: its bytes and this chunk's go together.
         val joined = join(held, chunk)
-        carry = null
+        carry = joined
         val stopped = drain(joined)
-        if (stopped == Stopped.Suspended) {
-            carry = joined
-            parked = Parked.InCarry
-        } else if (joined.remaining() > 0) {
-            carry = joined
-        } else {
-            joined.freeIfNeeded()
-        }
+        if (stopped == Stopped.Suspended) parked = Parked.InCarry else dropReadCarry()
         return stopped
+    }
+
+    /**
+     * The carry goes back once every byte of it was read. A joined chunk is the carry before its first frame is handled, so that
+     * [release] frees it when the handler throws or is cancelled.
+     */
+    private fun dropReadCarry() {
+        val held = carry ?: return
+        if (held.remaining() > 0) return
+        held.freeIfNeeded()
+        carry = null
     }
 
     private fun drain(held: ReadBuffer): Stopped {
@@ -458,7 +477,9 @@ class FrameFeed<T>(
     private fun handlerFinished(result: Result<Unit>) {
         view.end()
         result.exceptionOrNull()?.let { fail(it) }
-        // Atomic: a connection that ended cancelled the scope, and what is parked must still go back.
+        // Atomic: a connection that ended cancelled the scope, and what is parked must still go back. Not startOwed: [afterThePass] is ours and
+        // refuses nothing, and a frame whose handler suspends would cost 16 B more.
+        @Suppress("ATOMIC_START")
         scope.launch(afterThePass, start = CoroutineStart.ATOMIC) { afterParked() }
     }
 
@@ -494,13 +515,7 @@ class FrameFeed<T>(
                 if (!over.load() && was.chunk.remaining() > 0) carry = keep(was.chunk)
                 port?.giveBack(was.chunk) ?: was.chunk.freeIfNeeded()
             }
-            Parked.InCarry -> {
-                val held = carry
-                if (held != null && held.remaining() == 0) {
-                    held.freeIfNeeded()
-                    carry = null
-                }
-            }
+            Parked.InCarry -> dropReadCarry()
             Parked.Nothing -> Unit
         }
         parked = Parked.Nothing
@@ -573,6 +588,8 @@ class FrameFeed<T>(
 
     private fun wakeWorker() {
         if (!worker.compareAndSet(expectedValue = false, newValue = true)) return
+        // The scope ends only with the feed ([onEnd], [fail]), and then who ended it frees what is queued.
+        @Suppress("LAUNCH_WITHOUT_END")
         scope.launch { work() }
     }
 
@@ -623,9 +640,9 @@ class FrameFeed<T>(
             return
         }
         val joined = join(held, chunk)
-        carry = null
+        carry = joined
         drainOnWorker(joined)
-        if (joined.remaining() > 0) carry = joined else joined.freeIfNeeded()
+        dropReadCarry()
     }
 
     private suspend fun drainOnWorker(held: ReadBuffer) {

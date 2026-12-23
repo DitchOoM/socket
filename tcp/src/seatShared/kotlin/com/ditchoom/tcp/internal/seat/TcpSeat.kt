@@ -127,7 +127,10 @@ internal class TcpSeat(
             reader.expire(due, stall)
         }
 
-    val reader: SeatReader = SeatReader(channel, chunks, { submit(Job.ArmRead) }, deadlines = readDeadline)
+    /** How the peer's side ended, told by the first of this seat's reads and writes that learns it. */
+    private val ends = StreamEnds { known -> reader.ended(known) }
+
+    val reader: SeatReader = SeatReader(channel, chunks, { submit(Job.ArmRead) }, deadlines = readDeadline, ends = ends)
 
     private val gathers =
         SeatGathers(
@@ -137,6 +140,7 @@ internal class TcpSeat(
             clock = loop.clock,
             start = SendCost.platformStart,
             limit = limit,
+            ends = ends,
         )
 
     /** Every write on the channel: inline while it is free, packed while one is in flight (see [SeatGathers]). */
@@ -177,11 +181,7 @@ internal class TcpSeat(
     fun push(
         feed: com.ditchoom.tcp.FrameFeed<*>,
         ends: PushEnds,
-    ): PushInstall {
-        // The loop reads for the receiver alone, and lends what it reads: no pool handle, nothing allocated for a read.
-        chunks.readFor(Whose.Librarys)
-        return reader.push(feed, ends).also { if (it === PushInstall.Installed) submit(Job.StartPush) }
-    }
+    ): PushInstall = reader.push(feed, ends).also { if (it === PushInstall.Installed) submit(Job.StartPush) }
 
     /** Any thread: the loop reads again for a receiver that stopped reading (it had a backlog, or a handler suspended). */
     fun resumePush() = submit(Job.ArmRead)

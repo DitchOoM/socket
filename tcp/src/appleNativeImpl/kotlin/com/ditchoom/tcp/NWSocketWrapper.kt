@@ -37,9 +37,11 @@ import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.GoodbyeOutcome
+import com.ditchoom.transport.HeardAlert
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.PeerProof
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.PlatformVerifyError
@@ -47,12 +49,15 @@ import com.ditchoom.transport.PresentedChain
 import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketOperation
+import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TlsIoPhase
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
+import com.ditchoom.transport.fault
 import com.ditchoom.transport.tls.Tls
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CompletableDeferred
@@ -102,6 +107,14 @@ internal open class NWSocketWrapper(
     override val tls: Tls get() = Tls.None
     internal var connection: nw_connection_t = null
         private set
+
+    /** What is known of the peer: nothing until a dial's handshake is done, then what it and the data say. */
+    private val peer = AtomicReference<PeerProof>(PeerProof.None)
+
+    /** A dial's handshake is done, and [proof] is what it says of the peer; before the connection is adopted. */
+    internal fun shookHands(proof: PeerProof) {
+        peer.value = proof
+    }
 
     /** Takes over [conn], released through [release], which the connection's state handler also reports its failure to. */
     internal fun adopt(
@@ -291,6 +304,7 @@ internal open class NWSocketWrapper(
             when {
                 // After this side's close the bytes are the drain's, not a reader's: they are dropped, not queued for a read that is over.
                 data != null && data.length.toInt() > 0 && !closedLocally -> {
+                    peer.value = peer.value.opened()
                     readSizing.observe(data.length.toInt())
                     // Zero-copy: wrap NSData directly using NSDataBuffer. NW can hand over the last
                     // bytes together with the error that ended the connection (a RST behind data); the
@@ -311,7 +325,8 @@ internal open class NWSocketWrapper(
                 // The error before `is_complete`: NW reports a peer's RST as is_complete together with
                 // ECONNRESET, and reading `is_complete` first turned the reset into a clean EOF.
                 errorDomain != 0 -> {
-                    val failure = mapSocketException(errorDomain, errorDesc, WhileDialing.Not(SocketOperation.Read), errorCode)
+                    val failure =
+                        mapSocketException(errorDomain, errorDesc, WhileDialing.Not(SocketOperation.Read), errorCode, peer = peer.value)
                     // Kept before the close, whoever waited for this receive: a read cancelled meanwhile never sees it, and a closeWrite must not
                     // answer that this side closed.
                     endedByError = failure
@@ -341,7 +356,7 @@ internal open class NWSocketWrapper(
      */
     private fun packerFor(conn: nw_connection_t): PackingWriter {
         packerCell.value?.let { return it.writer }
-        val nw = NwGatherSink(conn)
+        val nw = NwGatherSink(conn, peer)
         val sink = EarlySendSink(nw).also { nw.sink = it }
         val made =
             Sending(
@@ -351,7 +366,17 @@ internal open class NWSocketWrapper(
                 },
                 sink,
             )
-        return if (packerCell.compareAndSet(null, made)) made.writer else packerCell.value!!.writer
+        if (!packerCell.compareAndSet(null, made)) return packerCell.value!!.writer
+        failsWithConnection(sink::linkFailed)
+        return made.writer
+    }
+
+    /** [NwConnectionRelease.failsWithIt] of this connection. */
+    private fun failsWithConnection(end: (Throwable) -> Unit) {
+        when (val held = holding) {
+            is Holding.Connection -> held.release.failsWithIt(end)
+            Holding.Unset -> Unit
+        }
     }
 
     /** The writer of this connection and the sink that records a send which failed after its write returned. */
@@ -474,6 +499,7 @@ internal open class NWSocketWrapper(
             // The first call sends the final context; a second sends nothing.
             if (ourDirection.end()) {
                 val sent = CompletableDeferred<Unit>()
+                failsWithConnection { sent.completeExceptionally(it) }
                 nw_helper_send_tcp_final(conn) { domain, code, description ->
                     if (domain ==
                         0
@@ -481,7 +507,7 @@ internal open class NWSocketWrapper(
                         sent.complete(Unit)
                     } else {
                         sent.completeExceptionally(
-                            mapSocketException(domain, description, WhileDialing.Not(SocketOperation.Shutdown), code),
+                            mapSocketException(domain, description, WhileDialing.Not(SocketOperation.Shutdown), code, peer = peer.value),
                         )
                     }
                 }
@@ -584,6 +610,10 @@ internal open class NWSocketWrapper(
             errorString: String?,
             context: WhileDialing,
             errorCode: Int = 0,
+            /** What this connection's own chain check said, if it ran. */
+            check: ChainCheck = ChainCheck.NotRun,
+            /** What is known of the peer of an open connection. */
+            peer: PeerProof = PeerProof.None,
         ): TransportException {
             val message = errorString ?: "Socket error"
             // The code decides, never the words of the text: the shim writes "POSIX error %d: strerror", "DNS error %d" and
@@ -591,21 +621,26 @@ internal open class NWSocketWrapper(
             return when (errorDomain) {
                 SocketErrorTypeDns -> unknownHostOf(context, message, errorDomain, errorCode)
                 SocketErrorTypeTls -> {
-                    when {
-                        context is WhileDialing.To && errorCode in SEC_TRUST_REFUSALS ->
-                            TransportException(
-                                TransportFailure.Tls.ServerCertificateRejected(
-                                    PeerCertificateRejection.ChainNotVerified(
-                                        serverName = context.dialed.dial.identity.certificateHost,
-                                        verdict = ChainVerdict(chainFaultOf(errorCode), PlatformVerifyError.SecTrust(errorCode, message)),
-                                        trustStore = TrustStoreUsed.SystemAnchors,
-                                        chain = PresentedChain.NotReported,
-                                    ),
+                    if (context is WhileDialing.To && check is ChainCheck.Refused) {
+                        TransportException(
+                            TransportFailure.Tls.ServerCertificateRejected(
+                                PeerCertificateRejection.ChainNotVerified(
+                                    serverName = context.dialed.dial.identity.certificateHost,
+                                    verdict = ChainVerdict(chainFaultOf(check.status), PlatformVerifyError.SecTrust(check.status, message)),
+                                    trustStore = TrustStoreUsed.SystemAnchors,
+                                    chain = PresentedChain.NotReported,
                                 ),
-                            )
-                        errorCode == ERR_SSL_PEER_HANDSHAKE_FAIL || errorCode == ERR_SSL_PEER_PROTOCOL_VERSION ->
-                            TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text(message)))
-                        else -> TransportException(TlsFault.Platform(PlatformDetail.Text(message)))
+                            ),
+                        )
+                    } else {
+                        val phase = context.tlsPhase
+                        val said = PlatformDetail.Text(message)
+                        TransportException(
+                            appleHeardAlert(errorCode, phase).fault(phase, peer) {
+                                // Network.framework's word for its chain check, though none of ours refused: no verdict.
+                                if (errorCode in SEC_TRUST_REFUSALS) TlsFault.HandshakeFailed(said) else TlsFault.Platform(said)
+                            },
+                        )
                     }
                 }
                 SocketErrorTypePosix -> mapPosixError(errorCode, message, context)
@@ -727,9 +762,28 @@ internal open class NWSocketWrapper(
     }
 }
 
+/** What a connection's own check of the server's chain said: evidence of this connection, unlike the status its handshake ends with. */
+internal sealed interface ChainCheck {
+    /** No check ran: none was asked for, a session was resumed, or the handshake ended before the certificate came. */
+    data object NotRun : ChainCheck
+
+    data object Trusted : ChainCheck
+
+    /** Security.framework refused the chain with [status]. */
+    class Refused(
+        val status: Int,
+    ) : ChainCheck
+
+    companion object {
+        /** The shim's word: 0 for a chain accepted, else the status. */
+        fun of(judged: Int): ChainCheck = if (judged == 0) Trusted else Refused(judged)
+    }
+}
+
 /**
  * The `errSSL*` statuses (SecBase.h) Network.framework fails a handshake with when Security.framework's trust
- * evaluation refused the server's chain. NW reports most refusals, an untrusted root included, as `errSSLBadCert`.
+ * evaluation refused the peer's chain. NW reports most refusals, an untrusted root included, as `errSSLBadCert`. The verdict
+ * comes from the connection's own check ([ChainCheck]).
  */
 internal val SEC_TRUST_REFUSALS =
     setOf(
@@ -744,15 +798,66 @@ internal val SEC_TRUST_REFUSALS =
 
 internal fun chainFaultOf(status: Int): ChainFault =
     when (status) {
-        ERR_SSL_X_CERT_CHAIN_INVALID, ERR_SSL_UNKNOWN_ROOT_CERT, ERR_SSL_NO_ROOT_CERT -> ChainFault.UntrustedIssuer
-        ERR_SSL_CERT_EXPIRED -> ChainFault.Expired
-        ERR_SSL_CERT_NOT_YET_VALID -> ChainFault.NotYetValid
-        ERR_SSL_HOST_NAME_MISMATCH -> ChainFault.NameMismatch
+        ERR_SSL_X_CERT_CHAIN_INVALID, ERR_SSL_UNKNOWN_ROOT_CERT, ERR_SSL_NO_ROOT_CERT, ERR_SEC_NOT_TRUSTED, ERR_SEC_CREATE_CHAIN_FAILED ->
+            ChainFault.UntrustedIssuer
+        ERR_SSL_CERT_EXPIRED, ERR_SEC_CERTIFICATE_EXPIRED -> ChainFault.Expired
+        ERR_SSL_CERT_NOT_YET_VALID, ERR_SEC_CERTIFICATE_NOT_VALID_YET -> ChainFault.NotYetValid
+        ERR_SSL_HOST_NAME_MISMATCH, ERR_SEC_HOST_NAME_MISMATCH -> ChainFault.NameMismatch
         else -> ChainFault.Other
     }
 
-private const val ERR_SSL_PEER_HANDSHAKE_FAIL = -9824
-private const val ERR_SSL_PEER_PROTOCOL_VERSION = -9836
+/**
+ * The alert the peer sent in [phase], from the `errSSLPeer*` statuses of SecBase.h (the ones Security.framework raises for an alert it
+ * received: -9819 to -9840 in the order of the RFC's alert numbers). Three of the statuses do not mean what their names say, as every
+ * alert sent for real shows (AppleTlsAlertFoldingTests): `errSSLPeerBadCert` comes for `certificate_unknown`, `errSSLPeerCertUnknown` for
+ * `certificate_required`, and `errSSLBadCert`, the word for our own chain check, for `bad_certificate`. Such a status is told as the alerts
+ * it may stand for; the last only on an open connection, where no check of ours can be meant. The reserved `no_certificate` (41) and
+ * `bad_certificate_hash_value` (114), which no peer of TLS 1.2 or 1.3 has a reason to send, come under them too. A status that names no
+ * peer alert is [HeardAlert.NotTold]: never a guess.
+ */
+internal fun appleHeardAlert(
+    status: Int,
+    phase: TlsIoPhase,
+): HeardAlert =
+    when {
+        status == ERR_SSL_PEER_BAD_CERT -> HeardAlert.OneOf(listOf(TlsAlert.BadCertificate, TlsAlert(46)))
+        status == ERR_SSL_PEER_CERT_UNKNOWN -> HeardAlert.OneOf(listOf(TlsAlert(46), TlsAlert.CertificateRequired))
+        status == ERR_SSL_BAD_CERT && phase != TlsIoPhase.Handshake -> HeardAlert.OneOf(listOf(TlsAlert.BadCertificate))
+        else -> peerAlertStatuses[status]?.let { HeardAlert.numbered(it) } ?: HeardAlert.NotTold
+    }
+
+private const val ERR_SSL_PEER_BAD_CERT = -9825
+private const val ERR_SSL_PEER_CERT_UNKNOWN = -9829
+
+private val peerAlertStatuses =
+    mapOf(
+        -9819 to 10, // errSSLPeerUnexpectedMsg
+        -9820 to 20, // errSSLPeerBadRecordMac
+        -9821 to 21, // errSSLPeerDecryptionFail
+        -9822 to 22, // errSSLPeerRecordOverflow
+        -9823 to 30, // errSSLPeerDecompressFail
+        -9824 to 40, // errSSLPeerHandshakeFail
+        -9826 to 43, // errSSLPeerUnsupportedCert
+        -9827 to 44, // errSSLPeerCertRevoked
+        -9828 to 45, // errSSLPeerCertExpired
+        -9831 to 48, // errSSLPeerUnknownCA
+        -9832 to 49, // errSSLPeerAccessDenied
+        -9833 to 50, // errSSLPeerDecodeError
+        -9834 to 51, // errSSLPeerDecryptError
+        -9835 to 60, // errSSLPeerExportRestriction
+        -9836 to 70, // errSSLPeerProtocolVersion
+        -9837 to 71, // errSSLPeerInsufficientSecurity
+        -9838 to 80, // errSSLPeerInternalError
+        -9839 to 90, // errSSLPeerUserCancelled
+        -9840 to 100, // errSSLPeerNoRenegotiation
+    )
+
+// What SecTrustEvaluateWithError refuses a chain with (SecBase.h).
+private const val ERR_SEC_CREATE_CHAIN_FAILED = -25318
+private const val ERR_SEC_HOST_NAME_MISMATCH = -67602
+private const val ERR_SEC_CERTIFICATE_EXPIRED = -67818
+private const val ERR_SEC_CERTIFICATE_NOT_VALID_YET = -67819
+private const val ERR_SEC_NOT_TRUSTED = -67843
 private const val ERR_SSL_X_CERT_CHAIN_INVALID = -9807
 private const val ERR_SSL_BAD_CERT = -9808
 private const val ERR_SSL_UNKNOWN_ROOT_CERT = -9812

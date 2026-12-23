@@ -39,8 +39,6 @@ import kotlin.time.Duration.Companion.seconds
 class ConnectShapeAllocationTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
-    private fun allThreadsAllocated(): Long = AllocationWindows.allocatedBytes(threads.allThreadIds).sumOf { maxOf(it, 0L) }
-
     @Test
     fun theBlockFormCostsNextToNothingOverTheLongLivedForm() =
         runBlocking {
@@ -64,21 +62,18 @@ class ConnectShapeAllocationTest {
                     socket.close()
                 }
 
-                suspend fun perConnect(form: suspend () -> Unit): Long {
-                    val before = allThreadsAllocated()
-                    repeat(CONNECTS) { form() }
-                    return (allThreadsAllocated() - before) / CONNECTS
-                }
                 repeat(WARM_UP) {
                     block()
                     longLived()
                 }
-                val blockBytes = mutableListOf<Long>()
-                val longLivedBytes = mutableListOf<Long>()
-                repeat(ROUNDS) {
-                    blockBytes += perConnect(::block)
-                    longLivedBytes += perConnect(::longLived)
-                }
+                // Every thread of the process, alternating the two forms in each round; phase 0 is the block form, 1 the long-lived one.
+                val rounds =
+                    AllocationWindows.phasesOn(AllocationWindows.ALL_THREADS, ROUNDS, 2) { round ->
+                        round.measure(0) { repeat(CONNECTS) { block() } }
+                        round.measure(1) { repeat(CONNECTS) { longLived() } }
+                    }
+                val blockBytes = rounds.all(0).map { it / CONNECTS }
+                val longLivedBytes = rounds.all(1).map { it / CONNECTS }
                 println(
                     "connect + round trip + close, bytes per connect: block min ${blockBytes.min()} $blockBytes, " +
                         "long-lived min ${longLivedBytes.min()} $longLivedBytes",

@@ -5,17 +5,10 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * The Android main thread, or null on a desktop JVM. Looked up once, by reflection, because this
- * source set is shared with the desktop JVM, which has no `android.os.Looper`.
+ * Whether the calling thread is the Android main thread (never on a desktop JVM). Each platform answers for itself (`Looper.getMainLooper()` on Android, none
+ * on a desktop JVM): this source set is shared by both.
  */
-internal val androidMainThread: Thread? =
-    runCatching {
-        val looperClass = Class.forName("android.os.Looper")
-        val mainLooper = looperClass.getMethod("getMainLooper").invoke(null)
-        looperClass.getMethod("getThread").invoke(mainLooper) as Thread
-    }.getOrNull()
-
-internal fun onAndroidMainThread(): Boolean = androidMainThread != null && Thread.currentThread() === androidMainThread
+internal expect fun onAndroidMainThread(): Boolean
 
 /**
  * Runs [block] on [Dispatchers.IO] when called on the Android main thread, and in place otherwise.

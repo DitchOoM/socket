@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.tcp
 
@@ -8,16 +8,16 @@ import com.ditchoom.address.Sni
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
-import com.ditchoom.tcp.internal.seat.Whose
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.after
 import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.PeerCertificateRejection
-import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.PeerProof
 import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TlsIoPhase
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
@@ -30,13 +30,27 @@ import com.ditchoom.transport.tls.ProtocolNegotiation
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsResumption
 import com.ditchoom.transport.tls.TlsVersion
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
-import java.lang.reflect.InvocationTargetException
-import java.lang.reflect.Method
+import java.security.cert.CertPathValidatorException
+import java.security.cert.CertificateException
+import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult
+import javax.net.ssl.SSLException
 import javax.net.ssl.SSLParameters
 import kotlin.time.Duration
 
@@ -70,6 +84,8 @@ internal class JvmTlsHandler(
     private val side: TlsSide,
     private val rawRead: suspend (CiphertextRoom, Duration) -> Int,
     private val rawWrite: suspend (BaseJvmBuffer, Duration) -> Int,
+    /** The connection's clock ([TlsRecords]). */
+    private val clock: Clock,
     private val bufferFactory: BufferFactory = TcpConfig.Default.bufferFactory,
     /** Where lent reads' plaintext goes ([TlsRecords]): pooled chunks, back in the pool when the read's block is done. */
     private val plaintexts: ReadBufferSource = ReadBufferSource(TcpConfig.Default.withBufferFactory(bufferFactory)),
@@ -83,6 +99,10 @@ internal class JvmTlsHandler(
     private val contexts: TlsClientContexts = TlsClientContexts.Process,
     /** Seam for tests: the engine the handshake drives, given the one built from [config]. */
     private val engineFor: (SSLEngine) -> SSLEngine = { it },
+    /** How long the answer to the peer's KeyUpdate may take to leave ([TlsRecords]): the connection's write policy. */
+    private val answerWithin: Duration,
+    /** Seam for tests: the seats handshakes take, the process's unless a test brings its own. */
+    private val lanes: HandshakeLanes = HandshakeLanes.Process,
 ) {
     private lateinit var engine: SSLEngine
 
@@ -96,40 +116,150 @@ internal class JvmTlsHandler(
     var settled: Tls = Tls.None
         private set
 
+    /** Who ends the handshake: the first to say so. */
+    private enum class Ending {
+        /** Nobody yet. */
+        Open,
+
+        /** The handshake itself: settled, or failed with a verdict its caller is told even if the budget rings meanwhile. */
+        ByItself,
+
+        /** The caller left (its budget rang, or it was cancelled): what the handshake still comes to is dropped, and it frees what it holds. */
+        ByCaller,
+    }
+
+    private val ending = AtomicReference(Ending.Open)
+
+    /** Completed as the caller leaves: an alert still waiting at the socket is given up then ([sayWhy]). */
+    private val callerGone = CompletableDeferred<Unit>()
+
+    /**
+     * Shakes hands, on [handshakeThreads] and never on the caller's thread (which may be a UI thread): the first SSLContext.init in a
+     * process reads the platform's trust store from disk, the engine draws its randomness, and a trust check may block for as
+     * long as it likes (a revocation lookup), in the JDK's delegated task or inside Conscrypt's unwrap. No cancel ends such a
+     * call, so the caller does not wait for it: cancelled, it leaves at once, and the handshake ends by itself when the call returns.
+     */
     suspend fun handshake(timeout: Duration) {
-        // On Dispatchers.IO, never the caller's thread (which may be a UI thread): the first
-        // SSLContext.init in a process reads the platform trust store from disk (default trust
-        // managers), the entropy source is read to seed the engine's SecureRandom, and beginHandshake
-        // builds the ClientHello (random, session id, key share).
+        // The moment the budget ends, read once: whatever is still sent for a handshake that failed is bound by it.
+        val until = clock.now().after(timeout)
+        // A seat on this end's lane: waiting for one is the caller's wait, so its budget ends it. A lane whose threads are all held by
+        // checks that outlived their callers refuses here, typed.
+        val seat =
+            when (side) {
+                is TlsSide.Client -> lanes.dials
+                is TlsSide.Server -> lanes.accepts
+            }.admit()
+
+        // The scope is this call's own, so only the cancel below ends it; a handshake cancelled before its first turn made no engine and no
+        // records, so its release would find nothing. The seat is given back by the completion, which comes also then.
+        @Suppress("LAUNCH_WITHOUT_END")
+        val shaking = CoroutineScope(currentCoroutineContext().minusKey(Job) + handshakeThreads).async { shakeHands(timeout, until) }
+        shaking.invokeOnCompletion { seat.threadReturned() }
+        try {
+            shaking.await()
+        } catch (e: CancellationException) {
+            if (ending.compareAndSet(Ending.Open, Ending.ByCaller)) {
+                shaking.cancel()
+                throw e
+            }
+            // It had ended when the cancel came. A failure is still the answer (a certificate refused is no timeout); it takes no wait on the
+            // peer: the alert that tells it why is given up.
+            callerGone.complete(Unit)
+            withContext(NonCancellable) { shaking.await() }
+            throw e
+        } finally {
+            // The seat is free as the caller leaves; a thread still inside a check it cannot leave is counted apart.
+            if (shaking.isCompleted) seat.threadReturned()
+            seat.callerLeft()
+        }
+    }
+
+    /** The handshake, to its end or its failure as the caller is told it. */
+    private suspend fun shakeHands(
+        timeout: Duration,
+        until: Nanos,
+    ) {
         // JSSE stamps a session with the JVM's own wall clock, so a resumption is judged against that clock, not a simulation's.
         val began = providerWallMillis()
-        engine =
-            withContext(Dispatchers.IO) {
-                engineFor(
-                    when (side) {
-                        is TlsSide.Client -> newClientEngine(side)
-                        is TlsSide.Server -> newServerEngine(side.tls)
-                    },
-                ).also { it.beginHandshake() }
-            }
-        records = TlsRecords(engine, rawRead, rawWrite, bufferFactory, plaintexts, ciphertextBytes, partials)
+        try {
+            makeEngine()
+        } catch (e: Throwable) {
+            // Our own side's (an identity that cannot be read): whatever certificate trouble is behind it, the peer refused nothing.
+            throw ended(e) { e }
+        }
         try {
             doHandshake(timeout)
-        } catch (e: javax.net.ssl.SSLHandshakeException) {
-            throw alpnRefusal(e) ?: refusedChain(e) ?: TransportException(TlsFault.HandshakeFailed(PlatformDetail.of(e.message)), e)
-        } catch (e: javax.net.ssl.SSLException) {
-            throw alpnRefusal(e) ?: refusedChain(e) ?: TransportException(TlsFault.Platform(PlatformDetail.of(e.message)), e)
-        } catch (e: TransportException) {
-            if (e.failure !is TransportFailure.Tls) throw e
-            throw alpnRefusal(e) ?: refusedChain(e) ?: e
-        } catch (e: java.security.cert.CertificateException) {
-            // Conscrypt lets the trust manager's verdict out of the engine bare, not wrapped in an SSLHandshakeException.
-            throw refusedChain(e) ?: e
-        } catch (e: java.security.cert.CertPathValidatorException) {
-            throw refusedChain(e) ?: e
+            val version = jsseVersion(engine.session.protocol)
+            settled = Tls.Negotiated(negotiation(), version, resumption(began, version), peerCertificates())
+            if (side is TlsSide.Client) records.shookHands(PeerProof.atHandshakeEnd(version, config.certificateCheck))
+        } catch (e: Throwable) {
+            throw ended(e) { told(e).also { sayWhy(e, until) } }
         }
-        val version = jsseVersion(engine.session.protocol)
-        settled = Tls.Negotiated(negotiation(), version, resumption(began, version), peerCertificates())
+        if (!ending.compareAndSet(Ending.Open, Ending.ByItself)) release()
+    }
+
+    /**
+     * What the handshake that failed with [e] throws: [said], unless its caller left first. It has ended before [said] is worked out,
+     * which reads the trust store: from here on the failure is the answer, whatever rings meanwhile.
+     */
+    private inline fun ended(
+        e: Throwable,
+        said: () -> Throwable,
+    ): Throwable {
+        if (ending.compareAndSet(Ending.Open, Ending.ByItself)) return said()
+        release()
+        return e
+    }
+
+    /**
+     * Tells the peer why this side ends the handshake: the alert its engine made leaves before the socket closes, so the peer reads a
+     * reason and not a cut connection. Once, only while the caller stays, and not past [until], the end of the handshake's budget.
+     * Whether it left changes nothing of [e], which is what the caller is told.
+     */
+    private suspend fun sayWhy(
+        e: Throwable,
+        until: Nanos,
+    ) {
+        // Only an engine that failed made an alert: one that asks for the same again, or a link that ended, has nothing to say.
+        val causes = generateSequence(e) { it.cause?.takeIf { next -> next !== it } }.take(MAX_CAUSES)
+        if (causes.none { it is SSLException || it is CertificateException || it is CertPathValidatorException }) return
+        try {
+            coroutineScope {
+                // Before the limits are watched: an alert the socket takes at once leaves even as the budget ends.
+                val sending = launch(start = CoroutineStart.UNDISPATCHED) { records.sendLastAlert() }
+                val left = launch { callerGone.await().also { sending.cancel() } }
+                val elapsed = launch { clock.sleepUntil(until).also { sending.cancel() } }
+                sending.join()
+                left.cancel()
+                elapsed.cancel()
+            }
+        } catch (_: Exception) {
+            // swallowed-cause-ok: the peer went, or takes nothing more; the failure that ended the handshake is the one told
+        }
+    }
+
+    /** [e] of a handshake as its caller is told it. */
+    private fun told(e: Throwable): Throwable =
+        when (e) {
+            // The chain first: a refusal of ours is told by what our check threw, whatever alert the words around it name.
+            is SSLException -> refusedChain(e) ?: alpnRefusal(e) ?: TransportException(tlsFault(e, TlsIoPhase.Handshake), e)
+            is TransportException -> if (e.failure is TransportFailure.Tls) refusedChain(e) ?: alpnRefusal(e) ?: e else e
+            // Conscrypt lets the trust manager's verdict out of the engine bare, not wrapped in an SSLHandshakeException.
+            is CertificateException, is CertPathValidatorException -> refusedChain(e) ?: e
+            else -> e
+        }
+
+    private fun makeEngine() {
+        engine =
+            engineFor(
+                when (side) {
+                    is TlsSide.Client -> newClientEngine(side)
+                    is TlsSide.Server -> newServerEngine(side.tls)
+                },
+            )
+        // Builds the ClientHello (random, session id, key share).
+        engine.beginHandshake()
+        records = TlsRecords(engine, rawRead, rawWrite, clock, bufferFactory, plaintexts, ciphertextBytes, partials, answerWithin)
     }
 
     /** What the peer presented: reported only to a server, which asked for it. */
@@ -151,14 +281,14 @@ internal class JvmTlsHandler(
         }
 
     /** A refused chain as this end's typed rejection, or null when [failure] is not one. */
-    private suspend fun refusedChain(failure: Throwable): TransportException? =
+    private fun refusedChain(failure: Throwable): TransportException? =
         when (side) {
             is TlsSide.Client -> chainRejection(failure, side.host)
             is TlsSide.Server -> clientChainRejection(failure, side.tls.clientTrust)
         }
 
     /** A client's refused chain, or a required certificate it did not send, as [ClientCertificateRejectedException]; null for any other failure. */
-    private suspend fun clientChainRejection(
+    private fun clientChainRejection(
         failure: Throwable,
         clientTrust: TrustStoreUsed?,
     ): TransportException? {
@@ -169,10 +299,8 @@ internal class JvmTlsHandler(
                 failure,
             )
         }
-        return withContext(Dispatchers.IO) {
-            JvmChainRejection.of(failure, "the client", clientTrust)?.let {
-                TransportException(TransportFailure.Tls.ClientCertificateRejected(it), failure)
-            }
+        return JvmChainRejection.of(failure, "the client", clientTrust)?.let {
+            TransportException(TransportFailure.Tls.ClientCertificateRejected(it), failure)
         }
     }
 
@@ -218,15 +346,13 @@ internal class JvmTlsHandler(
     }
 
     /** [failure] as a refused certificate chain, or null when it is another failure. Reads the trust store file, so it runs where blocking is allowed. */
-    private suspend fun chainRejection(
+    private fun chainRejection(
         failure: Throwable,
         host: Host,
     ): TransportException? =
-        withContext(Dispatchers.IO) {
-            JvmChainRejection
-                .of(failure, host.toString())
-                ?.let { TransportException(TransportFailure.Tls.ServerCertificateRejected(it), failure) }
-        }
+        JvmChainRejection
+            .of(failure, host.toString())
+            ?.let { TransportException(TransportFailure.Tls.ServerCertificateRejected(it), failure) }
 
     private fun negotiation(): ProtocolNegotiation =
         when {
@@ -311,11 +437,8 @@ internal class JvmTlsHandler(
         timeout: Duration,
     ): BytesWritten = records.wrap(plainText, timeout)
 
-    /** The next plaintext: lent to a scoped read ([Whose.Librarys]), then [giveBack]; or the owned read's own ([Whose.Callers]). */
-    suspend fun unwrap(
-        timeout: Duration,
-        whose: Whose,
-    ): ReadBuffer = records.unwrap(timeout, whose)
+    /** The next plaintext, lent: its reader hands it to [giveBack] once it is done with it ([TlsRecords.unwrap]). */
+    suspend fun unwrap(timeout: Duration): ReadBuffer = records.unwrap(timeout)
 
     /** A read's plaintext, done with ([TlsRecords.giveBack]). */
     fun giveBack(bytes: ReadBuffer) = records.giveBack(bytes)
@@ -326,7 +449,8 @@ internal class JvmTlsHandler(
     }
 
     fun closeOutbound() {
-        if (::engine.isInitialized) {
+        // An engine that calls itself done may still hold an alert: told to close again, it drops it.
+        if (::engine.isInitialized && !engine.isOutboundDone) {
             engine.closeOutbound()
         }
     }
@@ -335,7 +459,7 @@ internal class JvmTlsHandler(
     suspend fun sayGoodbye(): GoodbyeOutcome = records.sayGoodbye()
 
     /** Ends our direction: close_notify after every record already sealed ([TlsRecords.sendCloseNotify]). */
-    suspend fun sendCloseNotify(timeout: Duration) = records.sendCloseNotify(timeout)
+    suspend fun sendCloseNotify(limit: Duration): CloseNotifyEnd = records.sendCloseNotify(limit)
 
     private suspend fun doHandshake(timeout: Duration) {
         // One buffer holds the ciphertext of the handshake's reads (a record at a time, what a read brings past it kept for
@@ -347,16 +471,20 @@ internal class JvmTlsHandler(
             while (engine.handshakeStatus != SSLEngineResult.HandshakeStatus.NOT_HANDSHAKING) {
                 when (engine.handshakeStatus) {
                     SSLEngineResult.HandshakeStatus.NEED_WRAP -> records.sendHandshake(timeout)
-                    SSLEngineResult.HandshakeStatus.NEED_TASK ->
-                        // Every task the engine has ready, in one hop to Dispatchers.IO rather than one hop each.
-                        withContext(Dispatchers.IO) { steps.runTasks() }
+                    SSLEngineResult.HandshakeStatus.NEED_TASK -> {
+                        // A caller that leaves interrupts the check, which ends it where it can be interrupted (a lock, a sleep, a channel).
+                        runInterruptible { steps.runTasks() }
+                        // A caller that left while a task blocked: nothing more is sent or read for it.
+                        currentCoroutineContext().ensureActive()
+                    }
                     else -> { // UNWRAP + UNWRAP AGAIN
                         if (!inbound.hasRemaining()) {
                             inbound.release()
                             rawRead(inbound, timeout)
                             inbound.readable()
                         }
-                        when (steps.openHandshakeRecord(inbound.buffer().byteBuffer, emptyBuffer.byteBuffer)) {
+                        // Conscrypt checks the chain inside this call: interrupted as a task is.
+                        when (runInterruptible { steps.openHandshakeRecord(inbound.buffer().byteBuffer, emptyBuffer.byteBuffer) }) {
                             Opened.PartOfRecord -> {
                                 // Part of a record: the rest of it after what is kept.
                                 val kept = inbound.buffer().remaining()
@@ -366,10 +494,11 @@ internal class JvmTlsHandler(
                                 if (inbound.buffer().remaining() == kept) throw steps.handshakeStuck("read", engine.handshakeStatus)
                             }
                             Opened.MoreAfterThis ->
-                                throw IllegalStateException("Unwrap Buffer Overflow")
+                                throw steps.handshakeRecordTooLarge()
                             Opened.PeerClosed ->
-                                throw IllegalStateException("SSLEngineResult Status Closed")
-                            Opened.Taken -> Unit
+                                throw steps.handshakeClosedByPeer()
+                            // Only a read of an open connection counts the answers it owes.
+                            Opened.Taken, Opened.AnswersOwed -> Unit
                         }
                     }
                 }
@@ -381,87 +510,45 @@ internal class JvmTlsHandler(
             inbound.release()
         }
     }
-
-    /**
-     * The handshake's ciphertext buffer: taken from [source] when a read has bytes for it ([room]), given back when every
-     * byte in it was opened or the handshake ends.
-     */
-    private class HandshakeInbound(
-        private val source: ReadBufferSource,
-        private val size: Int,
-    ) : CiphertextRoom {
-        private var lease: PlatformBuffer? = null
-
-        /** The buffer; an empty one while no read has asked for room (a read that gave no bytes). */
-        fun buffer(): BaseJvmBuffer = lease?.let { it.unwrapFully() as BaseJvmBuffer } ?: emptyPlainText()
-
-        fun hasRemaining(): Boolean = buffer().hasRemaining()
-
-        /** In read mode after the read that filled it, whether or not that read failed. */
-        fun readable() {
-            if (lease != null) buffer().resetForRead()
-        }
-
-        override fun room(): BaseJvmBuffer {
-            // After a partial record the buffer is the one already holding it, compacted into write mode.
-            if (lease == null) {
-                lease = source.takeRaw(size.bytes)
-                buffer().resetForWrite()
-            }
-            return buffer()
-        }
-
-        fun release() {
-            lease?.let { source.giveBackRaw(it) }
-            lease = null
-        }
-    }
 }
 
 /**
- * How this process's `SSLEngine` offers ALPN, looked up once. Every JDK 9+ and Android from API 29 have
- * the public API. Android 28 has it only in the platform Conscrypt's hidden `Conscrypt` class, reached
- * by reflection as OkHttp does; where that is missing or the hidden-API policy blocks it, nothing is
- * offered and the handshake reports [ProtocolNegotiation.UnsupportedByPlatform].
+ * The threads handshakes run on: Dispatchers.IO's, counted apart, so trust checks that block, a left handshake's among them, take
+ * threads from handshakes only and never from the reads, writes and files of the process. The lanes ([HandshakeLanes]) bound how
+ * many handshakes are out, so this never queues one behind a check that blocks: its room is both lanes' callers, left-behind
+ * threads and the handshakes left while a lane was at its cap.
  */
-private sealed interface EngineAlpn {
+private val handshakeThreads = Dispatchers.IO.limitedParallelism(2 * (HANDSHAKE_CALLERS + HANDSHAKE_LEFT_BEHIND + HANDSHAKE_CALLERS))
+
+/**
+ * How this process's `SSLEngine` offers ALPN. Every JDK 9+ and Android from API 29 have the public API ([Standard], called
+ * directly). Android 28 has it only in the platform Conscrypt's hidden `Conscrypt` class ([Hidden], built in the Android source
+ * set); where that is missing or the hidden-API policy blocks it, nothing is offered and the handshake reports
+ * [ProtocolNegotiation.UnsupportedByPlatform].
+ */
+internal sealed interface EngineAlpn {
     /** What the server picked: "" or null for none; null too when no offer went out. */
     fun picked(engine: SSLEngine): String?
 
-    /**
-     * `SSLParameters.setApplicationProtocols` and `SSLEngine.getApplicationProtocol`, which exist only from Android API 29.
-     * They are reached through the [Method]s the probe found, so a platform without them never links a call to them
-     * (and Android lint, which cannot read the probe as a guard, has no unguarded call to flag).
-     */
-    class Standard(
-        private val setProtocols: Method,
-        private val getProtocol: Method,
-    ) : EngineAlpn {
+    /** `SSLParameters.setApplicationProtocols` and `SSLEngine.getApplicationProtocol`: Java 9, Android API 29. */
+    @Suppress("NewApi") // only chosen where the platform has them: every JDK we run on, Android from API 29 (alpnOfThisRuntime)
+    data object Standard : EngineAlpn {
         /** Puts the offer [names] in [params], which the caller then sets on the engine. */
         fun offerIn(
             params: SSLParameters,
             names: Array<String>,
         ) {
-            try {
-                setProtocols.invoke(params, names)
-            } catch (e: InvocationTargetException) {
-                throw e.targetException
-            }
+            params.applicationProtocols = names
         }
 
-        override fun picked(engine: SSLEngine): String? =
-            try {
-                // null from Android's engine too (the JDK answers ""): the offer went out and the server picked none.
-                getProtocol.invoke(engine) as String? ?: ""
-            } catch (e: InvocationTargetException) {
-                throw e.targetException
-            }
+        // null from Android's engine too (the JDK answers ""): the offer went out and the server picked none.
+        override fun picked(engine: SSLEngine): String? = engine.applicationProtocol ?: ""
     }
 
-    /** `com.android.org.conscrypt.Conscrypt`'s static `setApplicationProtocols` / `getApplicationProtocol`. */
+    /** The platform Conscrypt's static `setApplicationProtocols` / `getApplicationProtocol`, as [setProtocols] and [getProtocol]. */
     class Hidden(
-        private val setProtocols: Method,
-        private val getProtocol: Method,
+        private val setProtocols: (SSLEngine, Array<String>) -> Unit,
+        private val getProtocol: (SSLEngine) -> String?,
     ) : EngineAlpn {
         /**
          * Offers [names] on [engine]: this path, or [Absent] when the engine is not the platform
@@ -472,7 +559,7 @@ private sealed interface EngineAlpn {
             names: Array<String>,
         ): EngineAlpn =
             try {
-                setProtocols.invoke(null, engine, names)
+                setProtocols(engine, names)
                 this
             } catch (_: ReflectiveOperationException) {
                 Absent
@@ -482,7 +569,7 @@ private sealed interface EngineAlpn {
 
         override fun picked(engine: SSLEngine): String? =
             try {
-                getProtocol.invoke(null, engine) as String? ?: ""
+                getProtocol(engine) ?: ""
             } catch (_: ReflectiveOperationException) {
                 null
             } catch (_: IllegalArgumentException) {
@@ -495,30 +582,10 @@ private sealed interface EngineAlpn {
     }
 }
 
-private val engineAlpn: EngineAlpn =
-    try {
-        EngineAlpn.Standard(
-            SSLParameters::class.java.getMethod("setApplicationProtocols", Array<String>::class.java),
-            SSLEngine::class.java.getMethod("getApplicationProtocol"),
-        )
-    } catch (_: NoSuchMethodException) {
-        hiddenConscryptAlpn() ?: EngineAlpn.Absent
-    }
+/** The ALPN path of this platform: [EngineAlpn.Standard] wherever the JDK has it, Android API 29 and up; below that, the hidden one if present. */
+internal expect fun alpnOfThisRuntime(): EngineAlpn
 
-private fun hiddenConscryptAlpn(): EngineAlpn.Hidden? =
-    try {
-        val conscrypt = Class.forName("com.android.org.conscrypt.Conscrypt")
-        EngineAlpn.Hidden(
-            conscrypt.getMethod("setApplicationProtocols", SSLEngine::class.java, Array<String>::class.java),
-            conscrypt.getMethod("getApplicationProtocol", SSLEngine::class.java),
-        )
-    } catch (_: ReflectiveOperationException) {
-        null // Absent, or hidden by the hidden-API policy (which answers NoSuchMethodException).
-    } catch (_: LinkageError) {
-        null
-    } catch (_: SecurityException) {
-        null
-    }
+private val engineAlpn: EngineAlpn = alpnOfThisRuntime()
 
 /**
  * Whether JSSE turns ALPN names into octets with UTF-8. It uses `jdk.tls.alpnCharset`, ISO-8859-1 unless set

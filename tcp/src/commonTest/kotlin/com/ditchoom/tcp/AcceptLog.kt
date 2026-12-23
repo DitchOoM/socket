@@ -23,22 +23,29 @@ import kotlin.time.TimeSource
  * Cheap on the passing path: a port lookup and one short timestamped line per accepted connection and
  * per client step, a handful per test, none of it on the data path. The remote port is read at accept
  * time because it is gone once the connection ends (an Apple socket reports -1 after end-of-stream).
- * The verdict, which may wait for the client to register, is composed only when a handler throws.
+ * The verdict, which may wait for the client to register, is composed only when a handler throws. A connection is known by its
+ * ports at both ends: the kernel may give a closed stranger's local port at once to this test's client on its way to another server.
  */
 internal class AcceptLog {
     private val origin = TimeSource.Monotonic.markNow()
     private val lock = Mutex()
     private val lines = mutableListOf<String>()
-    private val clientPort = CompletableDeferred<Int>()
+    private val clientPorts = CompletableDeferred<Ports>()
     private var accepted = 0
+
+    /** The two ports of one connection, as its client has them. A connection answers no address; every one here is on this host. */
+    private data class Ports(
+        val client: Int,
+        val server: Int,
+    )
 
     private fun at() = "+${origin.elapsedNow()}"
 
     /** Registers this test's own client, after its `open()`. */
     suspend fun client(socket: TcpConnection) {
-        val port = socket.localPort()
-        lock.withLock { lines += "${at()} this test's client connected from local port $port to ${socket.remotePort()}; $socket" }
-        clientPort.complete(port)
+        val ports = Ports(client = socket.localPort(), server = socket.remotePort())
+        lock.withLock { lines += "${at()} this test's client connected from local port ${ports.client} to ${ports.server}; $socket" }
+        clientPorts.complete(ports)
     }
 
     /** A step of this test's client, e.g. "wrote 10 bytes", in the same timeline. */
@@ -51,12 +58,12 @@ internal class AcceptLog {
         socket: TcpConnection,
         handle: suspend () -> R,
     ): R {
-        val remote = socket.remotePort()
+        val ports = Ports(client = socket.remotePort(), server = socket.localPort())
         val number =
             lock.withLock {
                 (++accepted).also {
                     lines +=
-                        "${at()} server accepted #$it from remote port $remote on ${socket.localPort()}; $socket"
+                        "${at()} server accepted #$it from remote port ${ports.client} on ${ports.server}; $socket"
                 }
             }
         try {
@@ -65,7 +72,7 @@ internal class AcceptLog {
             throw e
         } catch (e: Throwable) {
             lock.withLock { lines += "${at()} server handler for #$number threw ${e::class.simpleName}: ${e.message}" }
-            throw AssertionError(describe(number, remote), e)
+            throw AssertionError(describe(number, ports), e)
         }
     }
 
@@ -74,16 +81,17 @@ internal class AcceptLog {
 
     private suspend fun describe(
         failed: Int,
-        remote: Int,
+        accepted: Ports,
     ): String {
         // Failure path only: the client may register a moment after the server already failed.
-        val ours = withTimeoutOrNull(2.seconds) { clientPort.await() }
+        val ours = withTimeoutOrNull(2.seconds) { clientPorts.await() }
         val verdict =
             when {
                 ours == null -> "this test's client never registered, so whose connection #$failed was is unknown"
-                ours == remote -> "#$failed IS this test's client (remote port $remote)"
+                ours == accepted -> "#$failed IS this test's client (remote port ${accepted.client})"
                 else ->
-                    "#$failed is NOT this test's client (remote port $remote, ours is $ours): another socket on this host " +
+                    "#$failed is NOT this test's client (remote port ${accepted.client} on ${accepted.server}, " +
+                        "ours is ${ours.client} to ${ours.server}): another socket on this host " +
                         "connected to this server's port"
             }
         return "server handler failed on accepted connection #$failed — $verdict\n  ${describe()}"

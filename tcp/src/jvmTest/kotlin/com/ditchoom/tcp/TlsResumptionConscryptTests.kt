@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Host
@@ -9,8 +11,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.buffer.writeText
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.read
-import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.tls.CertificateCheck
@@ -22,6 +24,7 @@ import java.nio.channels.SocketChannel
 import javax.net.ssl.SSLContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** [TlsReconnectTests] through Android's TLS engine. On the JVM alone: elsewhere Conscrypt is the platform's own. */
@@ -81,12 +84,14 @@ class TlsResumptionConscryptTests {
                 rawRead = { room, _ -> channel.read(room.room().byteBuffer) },
                 rawWrite = { buffer, _ -> channel.write(buffer.byteBuffer) },
                 contexts = contexts,
+                clock = Clocks.System.monotonic,
+                answerWithin = Duration.INFINITE,
             )
         client.handshake(10.seconds)
         val hi = BufferFactory.Default.allocate(2.bytes)
         hi.writeText("hi")
         hi.resetForRead()
         client.wrap(hi.unwrapFully() as BaseJvmBuffer, 10.seconds)
-        return client.unwrap(10.seconds, Whose.Callers).let { it.readText(it.remaining()) }
+        return client.unwrap(10.seconds).let { reply -> reply.readText(reply.remaining()).also { client.giveBack(reply) } }
     }
 }

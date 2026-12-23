@@ -707,7 +707,7 @@ final class com.ditchoom.tcp/ClientRecording { // com.ditchoom.tcp/ClientRecordi
     final suspend fun open(com.ditchoom.tcp/TcpClientConnection, com.ditchoom.address/Dial, kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.tcp/ClientRecording.open|open(com.ditchoom.tcp.TcpClientConnection;com.ditchoom.address.Dial;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
 }
 
-final class com.ditchoom.tcp/DialledAhead { // com.ditchoom.tcp/DialledAhead|null[0]
+final class com.ditchoom.tcp/DialledAhead : com.ditchoom.io/TakeOnce<com.ditchoom.tcp/TcpConnection> { // com.ditchoom.tcp/DialledAhead|null[0]
     final val tls // com.ditchoom.tcp/DialledAhead.tls|{}tls[0]
         final fun <get-tls>(): com.ditchoom.transport.tls/Tls // com.ditchoom.tcp/DialledAhead.tls.<get-tls>|<get-tls>(){}[0]
     final val transport // com.ditchoom.tcp/DialledAhead.transport|{}transport[0]
@@ -715,7 +715,6 @@ final class com.ditchoom.tcp/DialledAhead { // com.ditchoom.tcp/DialledAhead|nul
 
     final fun toString(): kotlin/String // com.ditchoom.tcp/DialledAhead.toString|toString(){}[0]
     final fun transportHolding(com.ditchoom.buffer/ByteCount): com.ditchoom.sansio/Transport // com.ditchoom.tcp/DialledAhead.transportHolding|transportHolding(com.ditchoom.buffer.ByteCount){}[0]
-    final suspend fun drop() // com.ditchoom.tcp/DialledAhead.drop|drop(){}[0]
 }
 
 final class com.ditchoom.tcp/HalfClosed : com.ditchoom.sansio/Fact, com.ditchoom.tcp/TcpFact { // com.ditchoom.tcp/HalfClosed|null[0]
@@ -1120,6 +1119,7 @@ final object com.ditchoom.tcp/TcpWire { // com.ditchoom.tcp/TcpWire|null[0]
 final val com.ditchoom.tcp/DEFAULT_REPLY_CAP // com.ditchoom.tcp/DEFAULT_REPLY_CAP|{}DEFAULT_REPLY_CAP[0]
     final fun <get-DEFAULT_REPLY_CAP>(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp/DEFAULT_REPLY_CAP.<get-DEFAULT_REPLY_CAP>|<get-DEFAULT_REPLY_CAP>(){}[0]
 
+final fun (com.ditchoom.address/Backlog).com.ditchoom.tcp/asked(): kotlin/Int // com.ditchoom.tcp/asked|asked@com.ditchoom.address.Backlog(){}[0]
 final fun (com.ditchoom.io/WriteResult).com.ditchoom.tcp/settle(kotlin.time/Duration) // com.ditchoom.tcp/settle|settle@com.ditchoom.io.WriteResult(kotlin.time.Duration){}[0]
 final fun (com.ditchoom.tcp/RecordingNetwork).com.ditchoom.tcp/transport(com.ditchoom.address/Dial, com.ditchoom.transport/TransportConfig, com.ditchoom.tcp/ClientTls = ..., com.ditchoom.tcp/TcpOptions = ...): com.ditchoom.sansio/Transport // com.ditchoom.tcp/transport|transport@com.ditchoom.tcp.RecordingNetwork(com.ditchoom.address.Dial;com.ditchoom.transport.TransportConfig;com.ditchoom.tcp.ClientTls;com.ditchoom.tcp.TcpOptions){}[0]
 final fun (com.ditchoom.tcp/TcpConfig).com.ditchoom.tcp/forAccepted(): com.ditchoom.tcp/TcpConfig // com.ditchoom.tcp/forAccepted|forAccepted@com.ditchoom.tcp.TcpConfig(){}[0]

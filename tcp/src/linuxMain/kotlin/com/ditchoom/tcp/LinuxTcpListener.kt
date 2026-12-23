@@ -7,6 +7,8 @@ import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.Stack
+import com.ditchoom.io.heldUntilReturned
+import com.ditchoom.io.loop.uring.Expiry
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_accept
 import com.ditchoom.io.loop.uring.linux.sockaddr
 import com.ditchoom.io.loop.uring.linux.sockaddr_storage
@@ -36,6 +38,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import platform.posix.AF_INET
 import platform.posix.AF_INET6
+import platform.posix.EAFNOSUPPORT
 import platform.posix.EAGAIN
 import platform.posix.EBADF
 import platform.posix.ECANCELED
@@ -52,9 +55,10 @@ import platform.posix.ENONET
 import platform.posix.EPERM
 import platform.posix.EPROTO
 import platform.posix.EWOULDBLOCK
+import platform.posix.SOCK_CLOEXEC
 import platform.posix.SOCK_STREAM
-import platform.posix.SOMAXCONN
 import platform.posix.close
+import platform.posix.errno
 import platform.posix.if_nametoindex
 import platform.posix.listen
 import platform.posix.memset
@@ -62,6 +66,7 @@ import platform.posix.socket
 import kotlin.concurrent.AtomicInt
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
+import kotlin.time.Duration
 
 /**
  * Server socket implementation using io_uring for async accept operations.
@@ -75,11 +80,13 @@ class LinuxTcpListener internal constructor(
     private val config: TcpConfig,
     /** Where an accept that leaves the closed listener empty releases it; see [SocketDescriptor]. */
     releaseContext: CoroutineContext,
+    /** Makes what a TLS server's connections share, on a thread that may read files. */
+    private val openTls: (TlsServerConfig) -> LinuxServerTls = LinuxServerTls::of,
 ) : PlatformTcpListener,
     TlsTerminatingServer {
     constructor(config: TcpConfig = TcpConfig.Default) : this(config, Dispatchers.Default)
 
-    private val descriptor = SocketDescriptor(clocks = { config.clocks }, releaseContext = releaseContext)
+    private val descriptor = SocketDescriptor(releaseContext = releaseContext)
     private var boundPort: Int = -1
 
     // Atomic flag for thread-safe listening state checks across coroutines
@@ -111,11 +118,7 @@ class LinuxTcpListener internal constructor(
                 // With its zone: a link-local address is one interface's.
                 is BindAddress.At -> wanted.address.toString()
             }
-        val queued =
-            when (backlog) {
-                Backlog.OsDefault -> 0
-                is Backlog.AtMost -> backlog.connections
-            }
+        val queued = backlog.asked()
         bindTo(effectivePort, address, queued)
         // A bind that fails after the descriptor was adopted (the TLS identity cannot be used) is not bound: the listener goes with it,
         // or it would stay open and counted with nothing left that could close it. Cancellation included.
@@ -137,27 +140,36 @@ class LinuxTcpListener internal constructor(
             val isIPv6Host = host != null && host.contains(':')
             val useIPv6 = isIPv6Host || host == null || host == "::" || host == "0.0.0.0"
 
-            // Create socket (prefer IPv6 for dual-stack support)
-            val fd =
-                if (useIPv6 && !isIPv6Host && (host == null || host == "0.0.0.0")) {
-                    // Use IPv6 dual-stack socket to accept both IPv4 and IPv6
-                    socket(AF_INET6, SOCK_STREAM, 0)
-                } else if (isIPv6Host || host == "::") {
-                    socket(AF_INET6, SOCK_STREAM, 0)
+            // Create socket (prefer IPv6 for dual-stack support). Close-on-exec: a program we start must not hold the listener open.
+            val wantsDualStack = useIPv6 && !isIPv6Host && (host == null || host == "0.0.0.0")
+            var fd =
+                if (useIPv6) {
+                    socket(AF_INET6, SOCK_STREAM or SOCK_CLOEXEC, 0)
                 } else {
-                    socket(AF_INET, SOCK_STREAM, 0)
+                    socket(AF_INET, SOCK_STREAM or SOCK_CLOEXEC, 0)
                 }
+            var inFamily6 = useIPv6
+            // A host started without IPv6 (`ipv6.disable=1`, some containers) has no AF_INET6: a listener on every address is then
+            // the IPv4 one, as the JDK, Node and Go give it, not a failure.
+            if (fd < 0 && errno == EAFNOSUPPORT && wantsDualStack) {
+                fd = socket(AF_INET, SOCK_STREAM or SOCK_CLOEXEC, 0)
+                inFamily6 = false
+            }
             checkSocketResult(fd, "socket")
             descriptor.adopt(fd)
 
-            descriptor.withOpenNow { serverFd -> setUp(serverFd, effectivePort, host, useIPv6, backlog) }
+            descriptor.withOpenNow { serverFd -> setUp(serverFd, effectivePort, host, inFamily6, backlog) }
         }
     }
 
     private suspend fun accepting(): Flow<TcpConnection> {
-        val tls = config.serverTls?.let { serverTls -> withContext(Dispatchers.IO) { LinuxServerTls.of(serverTls) } }
-        if (tls != null) {
-            serverTlsHolder = tls
+        val serverTls = config.serverTls
+        if (serverTls != null) {
+            val tls =
+                heldUntilReturned<LinuxServerTls, LinuxServerTls>({ it.release() }) { hold ->
+                    withContext(Dispatchers.IO) { openTls(serverTls).also { hold(it) } }
+                }
+            sharedTls.keep(tls)
             return handshaken(tls)
         }
         // Return a flow that accepts connections using io_uring
@@ -171,7 +183,7 @@ class LinuxTcpListener internal constructor(
         }
     }
 
-    private var serverTlsHolder: LinuxServerTls? = null
+    private val sharedTls = ListenerTls()
 
     private fun adoptPlain(fd: Int): TcpConnection {
         // Apply the server's injected config so accepted sockets obey the same read/write policy + buffer factory as clients.
@@ -230,7 +242,9 @@ class LinuxTcpListener internal constructor(
             handshake = { accepted ->
                 // The socket adopts the descriptor first, so a cancellation at any point after closes it with the socket.
                 val socket = LinuxTcpConnection(config.forAccepted())
-                socket.acceptTls(accepted.fd, tls, config.connectTimeout)
+                // No bound of its own: the flow's one bound for the whole handshake (config clock) ends it. A second bound here raced the
+                // first at the same instant and gave the refusal either of two reasons.
+                socket.acceptTls(accepted.fd, tls, Duration.INFINITE)
                 socket
             },
             refused = { accepted, failure -> refused(accepted.remotePort, failure) },
@@ -328,8 +342,7 @@ class LinuxTcpListener internal constructor(
                 boundPort = getLocalPort(serverFd)
 
                 // Listen
-                val effectiveBacklog = if (backlog <= 0) SOMAXCONN else backlog
-                val listenResult = listen(serverFd, effectiveBacklog)
+                val listenResult = listen(serverFd, backlog)
                 checkSocketResult(listenResult, "listen", binding)
 
                 listening.value = 1
@@ -370,11 +383,11 @@ class LinuxTcpListener internal constructor(
                     .submit(
                         serverFd,
                         SocketDescriptor.Lane.Read,
-                        timeout = null,
+                        until = Expiry.Never,
                         // Accepted for a caller cancelled meanwhile, which will never adopt it.
                         abandoned = { accepted -> closeSocket(accepted) },
                     ) { sqe, open ->
-                        io_uring_prep_accept(sqe, open, addrPtr, addrLenPtr, 0)
+                        io_uring_prep_accept(sqe, open, addrPtr, addrLenPtr, SOCK_CLOEXEC)
                     }.unboundedResult()
 
             return when {
@@ -428,8 +441,7 @@ class LinuxTcpListener internal constructor(
     override suspend fun close() {
         listening.value = 0
         descriptor.close()
-        serverTlsHolder?.release()
-        serverTlsHolder = null
+        sharedTls.close()
     }
 
     private companion object {

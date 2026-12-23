@@ -22,7 +22,6 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
-import kotlin.test.assertTrue
 
 /**
  * What an interceptor adds to a dial, measured where it happens: on the calling thread, around a dial that answers at once
@@ -60,7 +59,11 @@ class DialInterceptorAllocationTest {
             val chain = TransportConfig.Default.withInterceptor(Tail).interceptorChain
 
             suspend fun dial() =
-                DialOpen { Outcome.ok(Unit) }.through(chain, OpenCall(OpenKind.Dial, OpenTarget.Named("tcp h:1"), ReplaySafety.Safe))
+                object : DialOpen<Unit>(TransportConfig.Default.releases) {
+                    override suspend fun open() = Outcome.ok(Unit)
+
+                    override suspend fun release(value: Unit) = Unit
+                }.through(chain, OpenCall(OpenKind.Dial, OpenTarget.Named("tcp h:1"), ReplaySafety.Safe))
             repeat(WARM_UP) { dial() }
             val bytes = AllocationWindows.smallestOf { runBlocking { dial() } }
             println("a dial through one pass-through interceptor allocates $bytes B on the calling thread")
@@ -71,16 +74,13 @@ class DialInterceptorAllocationTest {
                 bytes,
                 "bytes",
             )
-            assertTrue(
-                bytes <= INTERCEPTOR_BYTES_PER_DIAL,
-                "a pass-through interceptor allocated $bytes B a dial, over $INTERCEPTOR_BYTES_PER_DIAL",
-            )
+            assertEquals(INTERCEPTOR_BYTES_PER_DIAL, bytes)
         }
 
     private companion object {
         const val WARM_UP = 5_000
 
-        /** The call (about 40 B), the attempt (40), one chain layer (40), the call's answer and boxes, plus the lambda: 496 B measured, with headroom. */
-        const val INTERCEPTOR_BYTES_PER_DIAL = 768L
+        /** Of which 168 B are this test's `runBlocking`, 48 B the call and 32 B the chain layer; the rest is the attempt, its frames and its boxes. */
+        const val INTERCEPTOR_BYTES_PER_DIAL = 464L
     }
 }

@@ -1,9 +1,13 @@
 package com.ditchoom.tcp.internal.nio.util
 
+import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
+import com.ditchoom.tcp.WhileDialing
+import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -155,12 +159,24 @@ internal fun requirePortNotHeldElsewhere(
     probing: Boolean = hostLetsReuseAddrOverlapListeners(),
 ) {
     if (!probing) return
-    for (address in listOf(InetSocketAddress(port), InetSocketAddress(InetAddress.getByName("127.0.0.1"), port))) {
+    val everyAddress = InetSocketAddress(port)
+    val loopback = InetSocketAddress(InetAddress.getByName("127.0.0.1"), port)
+    for (address in listOf(everyAddress, loopback)) {
         val probe = ServerSocketChannel.open()
         try {
             probe.socket().bind(address)
+        } catch (e: java.net.BindException) {
+            // Darwin asks privilege for a bind of a specific address below 1024 and for none of every address, so a normal user's
+            // probe of 127.0.0.1 there is refused for what it is, not for a holder: the real bind decides what the caller may do.
+            if (address !== loopback || !refusedForPrivilege(e, port)) throw e
         } finally {
             probe.blockingClose()
         }
     }
 }
+
+/** Whether [e], a refused bind of [port], is the system's privilege refusal (read as the caller's own bind reads it). */
+private fun refusedForPrivilege(
+    e: java.net.BindException,
+    port: Int,
+): Boolean = wrapJvmException(e, WhileDialing.Binding(LocalPort.At(Port(port)))).failure is TransportFailure.Listen.PermissionDenied

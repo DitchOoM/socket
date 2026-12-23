@@ -114,6 +114,7 @@ class LinuxCloseDuringConnectTests {
                     check(connect(filler, addr.ptr.reinterpret<sockaddr>(), sizeOf<sockaddr_in>().convert()) == 0) {
                         "the filler connect failed: errno $errno"
                     }
+                    awaitQueued(listener)
                     return FullBacklogListener(listener, filler, port)
                 }
             }

@@ -253,6 +253,49 @@ class HandshakenFlowTests {
             advanceUntilIdle()
         }
 
+    /**
+     * Slow handshakes keep their slots only for the budget: with every slot held by one that never finishes, the next connection is
+     * closed unread; once the clock passes the budget those are refused and their slots are free, and the next one is served.
+     */
+    @Test
+    fun aFullSetOfSlowHandshakesRefusesNewClientsOnlyUntilTheyRunOutOfTime() =
+        runTest {
+            val clock = HandClock()
+            val turned = Raw(3)
+            val served = FakeTcpConnection()
+            val refusals = ArrayList<Int>()
+            val late = CompletableDeferred<Unit>()
+            val delivered = ArrayList<TcpConnection>()
+            val flow =
+                handshakenFlow<Raw>(
+                    maxPending = 2,
+                    timeout = 5.seconds,
+                    clock = clock,
+                    acceptEach = { deliver ->
+                        deliver(Raw(1))
+                        deliver(Raw(2))
+                        deliver(turned)
+                        late.await()
+                        deliver(Raw(4))
+                        awaitCancellation()
+                    },
+                    closeRaw = { it.closed = true },
+                    handshake = { raw -> if (raw.id == 4) served else awaitCancellation() },
+                    refused = { raw, _ -> refusals += raw.id },
+                )
+            val collecting = launch { flow.collect { delivered += it } }
+            runCurrent()
+            assertTrue(turned.closed, "every slot is held by a handshake that has not finished: the next client is closed unread")
+            assertEquals(emptyList(), refusals)
+            clock.advance(5.seconds)
+            runCurrent()
+            assertEquals(listOf(1, 2), refusals.sorted(), "both slow handshakes ran out of time")
+            late.complete(Unit)
+            runCurrent()
+            assertEquals(listOf<TcpConnection>(served), delivered, "their slots are free again: the next client is served")
+            collecting.cancel()
+        }
+
     @Test
     fun aSocketHandedToACollectorStaysOpen() =
         runTest {

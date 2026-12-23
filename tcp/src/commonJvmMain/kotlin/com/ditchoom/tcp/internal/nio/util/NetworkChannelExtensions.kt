@@ -20,12 +20,18 @@ internal fun NetworkChannel.localAddressOrNull(): SocketAddress? =
         null
     }
 
-/** Closes on the IO pool, and closes even for a caller already cancelled (a close in its `finally`): a close must close. */
+/**
+ * Closes on the IO pool, and closes even for a caller already cancelled (a close in its `finally`): a close must close. It then
+ * returns to that caller, which has more to do once the channel is closed (tell the loop to drop its key). That takes a
+ * [NonCancellable] around the hop: one added to the hop's own context raises the caller's cancellation as the hop returns.
+ */
 internal suspend fun NetworkChannel.aClose() =
-    withContext(NonCancellable + Dispatchers.IO) {
-        suspendCoroutine<Unit> { cont ->
-            blockingClose()
-            cont.resume(Unit)
+    withContext(NonCancellable) {
+        withContext(Dispatchers.IO) {
+            suspendCoroutine<Unit> { cont ->
+                blockingClose()
+                cont.resume(Unit)
+            }
         }
     }
 

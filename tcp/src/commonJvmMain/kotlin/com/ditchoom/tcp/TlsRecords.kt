@@ -1,25 +1,31 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.ReadBuffer.Companion.EMPTY_BUFFER
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.pool.isPooledChunk
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
-import com.ditchoom.tcp.internal.seat.Whose
+import com.ditchoom.io.LocalStall
+import com.ditchoom.io.within
+import com.ditchoom.sansio.Clock
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.GoodbyeOutcome
-import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.PeerProof
+import com.ditchoom.transport.TlsIoPhase
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult
 import kotlin.time.Duration
@@ -38,9 +44,11 @@ internal class TlsRecords(
     private val engine: SSLEngine,
     private val rawRead: suspend (CiphertextRoom, Duration) -> Int,
     private val rawWrite: suspend (BaseJvmBuffer, Duration) -> Int,
+    /** The connection's clock: bounds a read's wait for room ([OwedAnswers]) and the close_notify of [sendCloseNotify]. */
+    private val clock: Clock,
     private val bufferFactory: BufferFactory,
     /**
-     * Where a lent read's plaintext goes ([Whose.Librarys]): a pooled chunk with no handle, the scoped read's until its
+     * Where a lent read's plaintext goes: a pooled chunk with no handle, the scoped read's until its
      * block is done, then back here through [giveBack]. A fresh 16 KiB buffer per read was 2.8 MB allocated a MiB on
      * Android, and a fifth of its CPU there.
      */
@@ -56,8 +64,19 @@ internal class TlsRecords(
      * record's size, not [plaintexts]' 64 KiB. An idle connection holds nothing, and one mid-record holds the part it has.
      */
     private val partials: ReadBufferSource = plaintexts,
+    /**
+     * How long the answer to a peer's KeyUpdate may take to leave ([answerKeyUpdate]): the connection's write policy, so the
+     * answer is bound as every write is. Past it the link ends, as a write that timed out does.
+     */
+    private val answerWithin: Duration,
+    /**
+     * Runs the sender of the answers to a peer's KeyUpdate, off the read that found one owed. Its own coroutine on the IO threads,
+     * as a close's goodbye runs: it ends when the answers are out, or fails (a closed link, [answerWithin]); nobody joins it.
+     */
+    private val startAnswer: (suspend () -> Unit) -> Unit = { send -> CoroutineScope(Dispatchers.IO).launch { send() } },
 ) : CiphertextRoom {
-    private val steps = TlsEngineSteps(engine)
+    private val owed = OwedAnswers()
+    private val steps = TlsEngineSteps(engine, owed)
     private val writeOrder = Mutex()
     private val readOrder = Mutex()
 
@@ -83,6 +102,9 @@ internal class TlsRecords(
     @Volatile
     private var outbound: Outbound = Outbound.Whole
 
+    /** Where the answer to a peer's KeyUpdate is: at most one is being sent, and any number of requests behind it make one more. */
+    private val answering = AtomicReference(Answering.Idle)
+
     /** Whether the connection is closed, so nothing more is kept: what a read in flight holds goes back when it ends. */
     @Volatile
     private var life: Life = Life.Open
@@ -90,8 +112,20 @@ internal class TlsRecords(
     /** What [unwrap]'s next pass starts with; touched only under [readOrder]. */
     private var nextPass = NextPass.Read
 
-    /** Whether reading failed for good; touched only under [readOrder]. */
-    private var inbound: Inbound = Inbound.Open
+    /**
+     * Whether reading failed for good. Set by a read under [readOrder], or by a seal that failed (under [writeOrder]): the engine
+     * that fails to seal calls its inbound done too, and a read that took that for the peer's end would answer a clean one.
+     */
+    private val inbound = AtomicReference<Inbound>(Inbound.Open)
+
+    /** What is known of the peer: nothing until the handshake is done ([shookHands]). */
+    @Volatile
+    private var peer: PeerProof = PeerProof.None
+
+    /** The handshake is done, and [proof] is what it says of the peer. Once, before any reader or writer exists. */
+    fun shookHands(proof: PeerProof) {
+        peer = proof
+    }
 
     /**
      * Encrypts every remaining byte of [plainText] and sends the resulting TLS records, returning the
@@ -134,28 +168,60 @@ internal class TlsRecords(
      * through the socket's loop and a packet).
      */
     suspend fun sendHandshake(timeout: Duration) {
+        writeOrder.withLock { sendFlight(timeout) }
+    }
+
+    /** [sendHandshake]'s flight, with [writeOrder] held; how many records it sealed. */
+    private suspend fun sendFlight(timeout: Duration): Int {
+        // Its own and freed here, not lent: a server answering a thousand handshakes at once would each hold a pooled
+        // chunk (64 KiB) for the length of its flight, past what the pool keeps. What the factory made is what is freed,
+        // never the storage under it: a factory that counts or hands out by hand sees that free.
+        val flight = bufferFactory.allocate((engine.session.packetBufferSize * FLIGHT_RECORDS).bytes)
+        try {
+            val sealed = storage(flight)
+            val empty = emptyPlainText()
+            val packet = engine.session.packetBufferSize
+            var records = 0
+            do {
+                val produced = seal(empty, sealed).bytesProduced()
+                if (produced > 0) records++
+            } while (produced > 0 &&
+                engine.handshakeStatus == SSLEngineResult.HandshakeStatus.NEED_WRAP &&
+                sealed.byteBuffer.remaining() >= packet
+            )
+            sealed.resetForRead()
+            if (!sealed.hasRemaining() && engine.handshakeStatus == SSLEngineResult.HandshakeStatus.NEED_WRAP) {
+                throw steps.handshakeStuck("wrap", SSLEngineResult.HandshakeStatus.NEED_WRAP)
+            }
+            while (sealed.hasRemaining()) rawWrite(sealed, timeout)
+            return records
+        } finally {
+            flight.freeNativeMemory()
+        }
+    }
+
+    /**
+     * Sends the alert the engine made as it failed the handshake; nothing follows it. JSSE first throws again what its check threw, and has
+     * the alert ready after that; Conscrypt says NEED_WRAP nowhere for one it holds. So the engine is asked until it has nothing, at most
+     * once more than it throws. It has no bound of its own: the caller ends it with the handshake's.
+     */
+    suspend fun sendLastAlert() {
         writeOrder.withLock {
-            // Its own and freed here, not lent: a server answering a thousand handshakes at once would each hold a pooled
-            // chunk (64 KiB) for the length of its flight, past what the pool keeps. What the factory made is what is freed,
-            // never the storage under it: a factory that counts or hands out by hand sees that free.
-            val flight = bufferFactory.allocate((engine.session.packetBufferSize * FLIGHT_RECORDS).bytes)
+            if (outbound === Outbound.Cut) return
+            outbound = Outbound.Cut
+            val alert = bufferFactory.allocate(engine.session.packetBufferSize.bytes)
             try {
-                val sealed = storage(flight)
-                val empty = emptyPlainText()
-                val packet = engine.session.packetBufferSize
-                do {
-                    val produced = seal(empty, sealed).bytesProduced()
-                } while (produced > 0 &&
-                    engine.handshakeStatus == SSLEngineResult.HandshakeStatus.NEED_WRAP &&
-                    sealed.byteBuffer.remaining() >= packet
-                )
-                sealed.resetForRead()
-                if (!sealed.hasRemaining() && engine.handshakeStatus == SSLEngineResult.HandshakeStatus.NEED_WRAP) {
-                    throw steps.handshakeStuck("wrap", SSLEngineResult.HandshakeStatus.NEED_WRAP)
+                val sealed = storage(alert)
+                try {
+                    engine.wrap(emptyPlainText().byteBuffer, sealed.byteBuffer)
+                } catch (_: javax.net.ssl.SSLException) {
+                    // swallowed-cause-ok: the failure the caller already has, thrown again
+                    engine.wrap(emptyPlainText().byteBuffer, sealed.byteBuffer)
                 }
-                while (sealed.hasRemaining()) rawWrite(sealed, timeout)
+                sealed.resetForRead()
+                while (sealed.hasRemaining()) rawWrite(sealed, Duration.INFINITE)
             } finally {
-                flight.freeNativeMemory()
+                alert.freeNativeMemory()
             }
         }
     }
@@ -167,12 +233,15 @@ internal class TlsRecords(
     ): SSLEngineResult {
         val result =
             try {
-                engine.wrap(plainText.byteBuffer, encrypted.byteBuffer)
-            } catch (e: javax.net.ssl.SSLHandshakeException) {
-                throw TransportException(TlsFault.HandshakeFailed(PlatformDetail.of(e.message)), e)
+                engineCall { engine.wrap(plainText.byteBuffer, encrypted.byteBuffer) }
             } catch (e: javax.net.ssl.SSLException) {
-                throw TransportException(TlsFault.Platform(PlatformDetail.of(e.message)), e)
+                // The engine is done for good in both directions: reads answer this failure, not the clean end its inbound-done would be.
+                throw failed(TransportException(tlsFault(e, TlsIoPhase.Write, peer), e))
+            } catch (e: TransportException) {
+                throw failed(e)
             }
+        // A wrap sends what the engine owes ahead of the data: the last of it gone makes room for the reads.
+        if (owed.isAny() && engine.handshakeStatus != SSLEngineResult.HandshakeStatus.NEED_WRAP) owed.noneLeft()
         when (checkNotNull(result.status)) {
             SSLEngineResult.Status.BUFFER_UNDERFLOW ->
                 throw IllegalStateException("SSL Engine Buffer Underflow - wrap")
@@ -203,10 +272,39 @@ internal class TlsRecords(
             }
         }
 
-    /** Ends our direction: seals close_notify after every record already sealed, and sends it. [unwrap] goes on until the peer's. */
-    suspend fun sendCloseNotify(timeout: Duration) {
-        writeOrder.withLock { sealCloseNotify(timeout) }
+    /**
+     * Ends our direction: seals close_notify after every record already sealed, and sends it. [unwrap] goes on until the peer's.
+     * A write under way finishes first, and [limit] counts from the call, that wait included. Past it
+     * the answer is what was not sent ([CloseNotifyEnd]); the caller ends the link, and no goodbye follows.
+     */
+    suspend fun sendCloseNotify(limit: Duration): CloseNotifyEnd {
+        var started = false
+        return clock.within(limit, {
+            outbound = Outbound.Cut
+            if (started) CloseNotifyEnd.AlertCut else CloseNotifyEnd.NothingSent
+        }) {
+            closeNotifyInOrder { started = true }
+        }
     }
+
+    /**
+     * [sendCloseNotify] without its limit: waits for the writes ahead, says [atItsTurn] as it has the connection, then seals and sends
+     * close_notify before it lets go. A suspend function of its own, so that the model of the records' order runs it (TlsRecordsLincheckTest).
+     */
+    internal suspend fun closeNotifyInOrder(atItsTurn: () -> Unit): CloseNotifyEnd =
+        writeOrder.withLock {
+            atItsTurn()
+            try {
+                when (sealCloseNotify(Duration.INFINITE)) {
+                    GoodbyeOutcome.Sent -> CloseNotifyEnd.Sent
+                    // Nothing was left to send: the alert left earlier (the answer to the peer's own close_notify).
+                    else -> CloseNotifyEnd.AlreadySent
+                }
+            } catch (e: Throwable) {
+                outbound = Outbound.Cut
+                throw e
+            }
+        }
 
     /**
      * Seals and sends what the engine still has, close_notify last; whether anything was left to send. Only under [writeOrder].
@@ -225,6 +323,71 @@ internal class TlsRecords(
             if (sealed == 0 && !engine.isOutboundDone) throw steps.sealedNothing()
         } while (!engine.isOutboundDone)
         return outcome
+    }
+
+    /**
+     * The peer asked for a KeyUpdate of ours and no write has answered it. Taken here, never sent here: a read does not wait for
+     * the socket, until the engine holds as many answers as it may ([awaitAnswersOut]). One sender at a time sends them; a request
+     * that comes while it works is one more turn of it.
+     */
+    private fun owesAnAnswer() {
+        while (true) {
+            when (answering.get()) {
+                Answering.Idle ->
+                    if (answering.compareAndSet(Answering.Idle, Answering.Sending)) {
+                        startAnswer { answerKeyUpdate() }
+                        return
+                    }
+                Answering.Sending -> if (answering.compareAndSet(Answering.Sending, Answering.SendingAndOwed)) return
+                Answering.SendingAndOwed -> return
+            }
+        }
+    }
+
+    /**
+     * Sends the answers the engine has to send, in [writeOrder] like any write: a record sealed after another is sent after it, so
+     * an answer never passes a write's records, and a write that sealed the KeyUpdate first (the engine puts it ahead of the data)
+     * leaves nothing here to do. A failure ends our direction (the record may be half out), as a failed write does; the link's own
+     * end is told by the writes and reads that meet it.
+     */
+    private suspend fun answerKeyUpdate() {
+        try {
+            while (true) {
+                var more = false
+                writeOrder.withLock {
+                    // Whatever the engine has to send, if anything: a write may have sent it first, and Conscrypt holds it outside its status.
+                    if (life === Life.Open && outbound === Outbound.Whole && !engine.isOutboundDone) {
+                        more = sendFlight(answerWithin) > 0 && engine.handshakeStatus == SSLEngineResult.HandshakeStatus.NEED_WRAP
+                    } else {
+                        owed.noneLeft()
+                    }
+                }
+                if (more) continue
+                if (answering.compareAndSet(Answering.Sending, Answering.Idle)) return
+                answering.compareAndSet(Answering.SendingAndOwed, Answering.Sending)
+            }
+        } catch (e: Throwable) {
+            outbound = Outbound.Cut
+            answering.set(Answering.Idle)
+            owed.noneLeft()
+            if (e is CancellationException) throw e
+        }
+    }
+
+    /**
+     * Waits, within the read's own [timeout], until the engine's answers left; what was read stays for the next read if it runs out.
+     * When none of them can leave any more, the engine is told that our direction is over, so it keeps no further ones.
+     */
+    private suspend fun awaitAnswersOut(timeout: Duration) {
+        if (life === Life.Closed || outbound === Outbound.Cut || engine.isOutboundDone) {
+            // An engine that calls itself done may still hold an alert (the answer to the peer's close_notify): told to close, it drops it.
+            if (!engine.isOutboundDone) engine.closeOutbound()
+            owed.noneLeft()
+            return
+        }
+        clock.within(timeout, { throw TransportException(TransportFailure.Timeout.Read(timeout, LocalStall.Unsupported)) }) {
+            owed.awaitRoom()
+        }
     }
 
     /**
@@ -297,7 +460,7 @@ internal class TlsRecords(
         val lease = working ?: return
         working = null
         val buffer = storage(lease)
-        if (!buffer.hasRemaining() || life === Life.Closed || inbound is Inbound.Failed || engine.isInboundDone) {
+        if (!buffer.hasRemaining() || life === Life.Closed || inbound.get() is Inbound.Failed || engine.isInboundDone) {
             plaintexts.giveBackRaw(lease)
             return
         }
@@ -320,6 +483,7 @@ internal class TlsRecords(
      */
     fun release() {
         life = Life.Closed
+        owed.noneLeft()
         if (!readOrder.tryLock()) return
         try {
             giveBackHeld()
@@ -338,19 +502,14 @@ internal class TlsRecords(
     /**
      * The next application data the peer sent, or [EMPTY_BUFFER] after its close_notify. A stream that ends without one
      * fails with [SocketClosedException.EndUnconfirmed] once what came before was returned, and so does every read after.
-     * For [Whose.Librarys] the bytes are a pooled chunk lent to a scoped read, which hands it to [giveBack] when its block
-     * is done; for [Whose.Callers] (the owned read) a pooled one with a handle, which its caller frees back to the pool,
-     * as a plain owned read's ([com.ditchoom.tcp.internal.seat.PlainChunks]).
+     * The bytes are a pooled chunk lent to the read, which hands it to [giveBack] once it is done with it.
      */
-    suspend fun unwrap(
-        timeout: Duration,
-        whose: Whose,
-    ): ReadBuffer {
+    suspend fun unwrap(timeout: Duration): ReadBuffer {
         // One frame, locked by hand: a helper under withLock cost every read a second suspend frame (about 80 B).
         readOrder.lock()
         try {
             // Before the engine is asked: one that failed calls its inbound done too.
-            when (val state = inbound) {
+            when (val state = inbound.get()) {
                 is Inbound.Failed -> throw state.why
                 Inbound.Open -> Unit
             }
@@ -360,11 +519,12 @@ internal class TlsRecords(
             // messages (e.g. NewSessionTicket) that unwrap to 0 application bytes.
             // We must retry rather than returning empty, which callers treat as EOF.
             while (true) {
+                // What the last pass left is the part of a record, kept small; the read waits holding only that,
+                // and takes its room ([room]) when the bytes are there.
+                settle()
+                if (steps.mustWaitForAnswers()) awaitAnswersOut(timeout)
                 when (nextPass) {
                     NextPass.Read -> {
-                        // What the last pass left is the part of a record, kept small; the read waits holding only that,
-                        // and takes its room ([room]) when the bytes are there.
-                        settle()
                         readInto(timeout)
                     }
                     NextPass.Open -> {
@@ -373,7 +533,7 @@ internal class TlsRecords(
                         held = null
                     }
                 }
-                val opened = open(whose)
+                val opened = open()
                 if (opened != null) return opened
             }
         } finally {
@@ -389,32 +549,32 @@ internal class TlsRecords(
      * opened none and needs more ciphertext (the part of a record, or a post-handshake message with no application bytes).
      * Reads nothing: the plaintext's buffer is taken here, and goes back at once when there is none.
      */
-    private fun open(whose: Whose): ReadBuffer? {
+    private fun open(): ReadBuffer? {
         val ciphertext = working?.let { storage(it) } ?: emptyPlainText()
-        val plain =
-            when (whose) {
-                Whose.Librarys -> plaintexts.takeRaw(engine.session.applicationBufferSize.bytes)
-                Whose.Callers -> plaintexts.acquire(engine.session.applicationBufferSize.bytes)
-            }
+        val plain = plaintexts.takeRaw(engine.session.applicationBufferSize.bytes)
         val plainTextReadBuffer = plain.unwrapFully() as BaseJvmBuffer
         try {
             val opened =
                 try {
                     steps.openRecords(ciphertext.byteBuffer, plainTextReadBuffer.byteBuffer)
-                } catch (e: javax.net.ssl.SSLHandshakeException) {
-                    outbound = Outbound.Cut
-                    throw failed(TransportException(TlsFault.HandshakeFailed(PlatformDetail.of(e.message)), e))
                 } catch (e: javax.net.ssl.SSLException) {
-                    outbound = Outbound.Cut
-                    throw failed(TransportException(TlsFault.Platform(PlatformDetail.of(e.message)), e))
+                    return beforeTheFailure(plain, TransportException(tlsFault(e, TlsIoPhase.Read, peer), e))
                 } catch (e: TransportException) {
-                    outbound = Outbound.Cut
-                    throw failed(e)
+                    return beforeTheFailure(plain, e)
                 }
+            if (plainTextReadBuffer.position() > 0) peer = peer.opened()
+            // A KeyUpdate that asks for ours leaves the engine with a record to send. A writer's next wrap sends it ahead of its data,
+            // but a connection that only reads has none: the answer goes out here, off the read (see [answerKeyUpdate]).
+            if (steps.asked == SSLEngineResult.HandshakeStatus.NEED_WRAP && !engine.isOutboundDone) owesAnAnswer()
             when (opened) {
                 Opened.MoreAfterThis -> {
                     nextPass = NextPass.Open
                     return handOver(plain)
+                }
+                // The records left are opened once the answers are out: the loop in [unwrap] waits for it.
+                Opened.AnswersOwed -> {
+                    nextPass = NextPass.Open
+                    if (plainTextReadBuffer.position() > 0) return handOver(plain)
                 }
                 // Records the engine did not open (it stops at a close) are the next pass's, not a part of one.
                 Opened.PeerClosed -> {
@@ -450,11 +610,32 @@ internal class TlsRecords(
         if (read < 1) throw failed(TransportException(TransportFailure.Closed.EndUnconfirmed))
     }
 
+    /**
+     * The connection failed with [why] at a record: what the records before it brought ([plain]) is the caller's first, and the next
+     * read fails. With nothing before it this read does.
+     */
+    private fun beforeTheFailure(
+        plain: PlatformBuffer,
+        why: TransportException,
+    ): ReadBuffer {
+        outbound = Outbound.Cut
+        failed(why)
+        if ((plain.unwrapFully() as BaseJvmBuffer).position() == 0) throw why
+        return handOver(plain)
+    }
+
     /** [why], which every later read fails with as well. */
-    private fun failed(why: TransportException): TransportException = why.also { inbound = Inbound.Failed(it) }
+    private fun failed(why: TransportException): TransportException = why.also { inbound.compareAndSet(Inbound.Open, Inbound.Failed(it)) }
 
     /** Where [unwrap] starts a pass: reading when every byte read was opened, opening when the engine may hold more. */
     private enum class NextPass { Read, Open }
+
+    /** Where the answer to a peer's KeyUpdate is ([answering]). */
+    private enum class Answering {
+        Idle,
+        Sending,
+        SendingAndOwed,
+    }
 
     /** Whether our direction is still whole ([outbound]). */
     private enum class Outbound { Whole, Cut }
@@ -491,29 +672,28 @@ internal class TlsRecords(
         return EMPTY_BUFFER
     }
 
-    /**
-     * A buffer [unwrap] returned, once its read is done with it, back to the pool: a lent chunk ([Whose.Librarys]) the next
-     * lent read's, an owned one ([Whose.Callers], kept for the next read when its own was cancelled) freed through its
-     * handle. Once for each.
-     */
-    @OptIn(InternalBufferApi::class) // buffer's own test for a pool handle: the wrapper-count test cannot tell one from a pooled run
+    /** A buffer [unwrap] returned, once its read is done with it, back to the pool for the next read. Once for each. */
     fun giveBack(bytes: ReadBuffer) {
-        if (bytes === EMPTY_BUFFER) return
-        val buffer = bytes as PlatformBuffer
-        if (buffer.isPooledChunk()) buffer.freeNativeMemory() else plaintexts.giveBackRaw(buffer)
+        if (bytes !== EMPTY_BUFFER) plaintexts.giveBackRaw(bytes as PlatformBuffer)
     }
-}
-
-/**
- * Where a read's ciphertext goes, asked for only when the bytes have arrived: a connection waiting for its peer holds no
- * buffer. A read calls [room] once, after it knows bytes are there, and reads into what it returns.
- */
-internal interface CiphertextRoom {
-    /** A buffer in write mode, holding the ciphertext kept from before; the read adds what arrived. */
-    fun room(): BaseJvmBuffer
 }
 
 internal fun emptyPlainText(): BaseJvmBuffer = EMPTY_BUFFER.unwrapFully() as BaseJvmBuffer
 
 /** The handshake flight [TlsRecords.sendHandshake] gathers is at most this many records long before it is written. */
 private const val FLIGHT_RECORDS = 2
+
+/** How the close_notify of [TlsRecords.sendCloseNotify] ended. */
+internal sealed interface CloseNotifyEnd {
+    /** It went out, after every record sealed before it. */
+    data object Sent : CloseNotifyEnd
+
+    /** Nothing was left in the engine to send: the peer already has the alert. */
+    data object AlreadySent : CloseNotifyEnd
+
+    /** The limit passed while a write ahead of it held the connection: no byte of the alert was sealed, and that write is not finished. */
+    data object NothingSent : CloseNotifyEnd
+
+    /** The limit passed with the alert partly out: the peer may hold part of a record. */
+    data object AlertCut : CloseNotifyEnd
+}

@@ -15,6 +15,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.io.Begins
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.ReadInProgress
 import com.ditchoom.io.ScopedSends
@@ -26,6 +27,7 @@ import com.ditchoom.io.chunk.NowWrite
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.chunk.erased
 import com.ditchoom.io.decode.LoopFrameAsk
+import com.ditchoom.io.startOwed
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
@@ -99,8 +101,8 @@ internal abstract class SeatTcpConnection(
      *
      * Under TLS no read buffer leaves the library (TLS copies the ciphertext out and the seat keeps what it did not take),
      * so a TLS seat takes raw buffers, with no pool handle: a take and its give-back allocate nothing. A scoped read's
-     * plaintext is a raw chunk of the same pool, lent and given back the same way. A plain seat's buffers are as its
-     * reads need them ([PlainChunks]).
+     * plaintext is a raw chunk of the same pool, lent and given back the same way. So are a plain seat's
+     * buffers ([plainChunks]).
      *
      * TLS reads stay at the configured room: SSLEngine consumes one record (at most 16 KiB) a call, so a larger room buys
      * no fewer reads, and measured 12-13 a 256 KiB TLS message was 22% slower with the doubled room.
@@ -108,7 +110,7 @@ internal abstract class SeatTcpConnection(
     protected fun tlsChunks(): ChunkSource = RawChunks(seatReads(), AdaptiveReadSize(readChunk.bytes, readChunk.bytes))
 
     /** Where a plain seat's reads take a buffer (see [tlsChunks]). */
-    protected fun plainChunks(): ChunkSource = PlainChunks(seatReads(), readSizing())
+    protected fun plainChunks(): ChunkSource = RawChunks(seatReads(), readSizing())
 
     private fun readSizing() = if (adaptiveReads) AdaptiveReadSize(readChunk.bytes) else AdaptiveReadSize(readChunk.bytes, readChunk.bytes)
 
@@ -138,7 +140,6 @@ internal abstract class SeatTcpConnection(
             if (!isOpen) return TransportException(ClosedFault.Closed)
             if (tlsHandler != null || onAndroidMainThread() || !readMutex.tryLock()) return NotNow
             try {
-                seat.chunks.readFor(Whose.Librarys)
                 return seat.reader.readNow(endOfStream)
             } finally {
                 readMutex.unlock()
@@ -157,7 +158,7 @@ internal abstract class SeatTcpConnection(
             offTheAndroidMainThread<Any>(onAbandoned = { abandoned -> if (abandoned is ReadBuffer) late = abandoned }) {
                 if (!isOpen) throw TransportException(ClosedFault.Closed)
                 // TLS's own read, with no call between that would need a frame of its own.
-                translateRead { tlsHandler?.unwrap(deadline, Whose.Librarys) ?: lendable(deadline) }.erased()
+                translateRead { tlsHandler?.unwrap(deadline) ?: lendable(deadline) }.erased()
             }
 
         override fun late(): ReadBuffer = late.also { late = ReadBuffer.EMPTY_BUFFER }
@@ -166,7 +167,6 @@ internal abstract class SeatTcpConnection(
             // A receiver has the connection for good (see [installOnLoop]): the mutex is its, and no read waits behind it.
             if (receiving) throw ReadInProgress()
             return readMutex.withLock {
-                seat.chunks.readFor(Whose.Librarys)
                 awaitBytes(deadline)
             }
         }
@@ -273,15 +273,13 @@ internal abstract class SeatTcpConnection(
                     }
                     else -> {
                         // The socket took part of it, or the link is busy: the rest goes out from a worker, and the queue waits for it.
-                        CoroutineScope(Dispatchers.IO).launch {
+                        CoroutineScope(Dispatchers.IO).startOwed(begins = Begins.WhileActive, work = {
                             try {
                                 if (now is NowWrite) now.await() else seat.writer.write(jvm)
                             } catch (e: Throwable) {
                                 abort()
-                            } finally {
-                                done.run()
                             }
-                        }
+                        }) { done.run() }
                         return false
                     }
                 }

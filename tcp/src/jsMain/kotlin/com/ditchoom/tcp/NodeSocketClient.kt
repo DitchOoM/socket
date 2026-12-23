@@ -31,6 +31,8 @@ import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.DialTarget
 import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PeerProof
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
@@ -196,6 +198,9 @@ internal open class NodeSocket(
     /** What the handshake of a connection a server accepted settled; set once, before the connection is handed over. */
     internal var acceptedTls: Tls = Tls.None
 
+    /** What is known of the peer: nothing until a dial's handshake is done, then what it and the data say. */
+    protected var peer: PeerProof = PeerProof.None
+
     internal var isClosed = true
     internal var netSocket: Socket? = null
 
@@ -214,6 +219,7 @@ internal open class NodeSocket(
         buffer: ReadBuffer,
         length: Int,
     ) {
+        peer = peer.opened()
         incomingMessageChannel.trySend(SocketDataRead(buffer, length))
         socket.pause()
     }
@@ -612,12 +618,21 @@ internal class NodeTcpConnection internal constructor(
                     tls?.applicationProtocols.orEmpty(),
                     endpoint.dialedFor(to),
                 ) { sessions?.keepFrom(it) }
-                    .also { sessions?.handshakeDone(it) }
+                    .also { connected ->
+                        // On Linux a client whose ephemeral port equals the port it dialed on its own machine, with nothing listening,
+                        // connects to itself (TCP simultaneous open): nothing is on the other end. That is a refusal.
+                        if (connected.connectedToItself()) {
+                            connected.destroy()
+                            throw TransportException(
+                                TransportFailure.Connect.Refused(endpoint.dialedFor(to), PlatformDetail.Text("connected to itself")),
+                            )
+                        }
+                    }.also { sessions?.handshakeDone(it) }
             }
         if (tls != null) {
             handshake =
                 try {
-                    nodeHandshake(netSocket, tls)
+                    nodeHandshake(netSocket, tls).also { peer = PeerProof.atHandshakeEnd(it.version, tls.certificateCheck) }
                 } catch (e: Throwable) {
                     netSocket.destroy()
                     throw e
@@ -641,7 +656,7 @@ internal class NodeTcpConnection internal constructor(
         netSocket.on("end") { _ -> endIncoming(TransportException(TransportFailure.Closed.EndOfStream)) }
         netSocket.on("error") { e ->
             hadTransmissionError = true
-            endIncoming(wrapNodeError(e, WhileDialing.Not(SocketOperation.Read), NodeHost.running))
+            endIncoming(wrapNodeError(e, WhileDialing.Not(SocketOperation.Read), NodeHost.running, peer))
             cleanSocket(netSocket)
         }
         netSocket.on("close") { transmissionError ->
@@ -707,4 +722,10 @@ internal fun Socket.applyTcpOptions(options: TcpOptions) {
     if (TcpOption.NoDelay in options.enabled) setNoDelay(true)
     // Not on the public `Socket` external, to keep the library's API as it was.
     if (TcpOption.KeepAlive in options.enabled) asDynamic().setKeepAlive(true)
+}
+
+/** Whether this connected socket has the same address and port at both ends: a connection to itself. */
+private fun Socket.connectedToItself(): Boolean {
+    val self = asDynamic()
+    return self.localAddress != undefined && self.localAddress == self.remoteAddress && self.localPort == self.remotePort
 }

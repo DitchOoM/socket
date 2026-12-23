@@ -9,14 +9,17 @@ import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.ChannelLoop
 import com.ditchoom.io.loop.SocketRef
+import com.ditchoom.io.loop.interruptPutAside
 import com.ditchoom.tcp.NoLimitReason
 import com.ditchoom.tcp.WhileDialing
 import com.ditchoom.tcp.internal.nio.jvmBytes
 import com.ditchoom.tcp.internal.nio.util.blockingClose
 import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import java.io.IOException
 import java.net.SocketAddress
 import java.net.StandardSocketOptions
@@ -38,7 +41,7 @@ internal class NioSeatChannel(
 
     override fun read(into: PlatformBuffer): Int =
         try {
-            channel.read(into.jvmBytes)
+            interruptPutAside { channel.read(into.jvmBytes) }
         } catch (e: IOException) {
             throw wrapJvmException(e, WhileDialing.Not(SocketOperation.Read))
         }
@@ -49,12 +52,12 @@ internal class NioSeatChannel(
     ): Long =
         try {
             if (count == 1) {
-                channel.write(bytesOf(sources[0]!!)).toLong()
+                interruptPutAside { channel.write(bytesOf(sources[0]!!)) }.toLong()
             } else {
                 if (gathered.size < count) gathered = arrayOfNulls(maxOf(count, gathered.size * 2))
                 for (i in 0 until count) gathered[i] = bytesOf(sources[i]!!)
                 try {
-                    channel.write(gathered, 0, count)
+                    interruptPutAside { channel.write(gathered, 0, count) }
                 } finally {
                     for (i in 0 until count) gathered[i] = null
                 }
@@ -97,7 +100,7 @@ internal class NioSeatChannel(
                 left -= take
                 used++
             }
-            return if (used == 0) 0L else channel.write(gathered, 0, used)
+            return if (used == 0) 0L else interruptPutAside { channel.write(gathered, 0, used) }
         } catch (e: IOException) {
             throw writeFailure(e)
         } finally {
@@ -110,6 +113,7 @@ internal class NioSeatChannel(
 
     private fun bytesOf(buffer: ReadBuffer): ByteBuffer = (buffer.unwrapFully() as BaseJvmBuffer).byteBuffer
 
+    /** The one call that needs no [interruptPutAside]: the loop makes it on its own thread, which carries no caller's interrupt. */
     override fun finishConnect(dialing: WhileDialing): Boolean =
         try {
             channel.finishConnect()
@@ -129,7 +133,7 @@ internal class NioSeatChannel(
         try {
             val drop = drops.get()
             drop.clear()
-            channel.read(drop)
+            interruptPutAside { channel.read(drop) }
         } catch (e: IOException) {
             throw wrapJvmException(e, WhileDialing.Not(SocketOperation.Read))
         }
@@ -180,14 +184,23 @@ internal fun TcpSeat(
 /** The NIO channel the seat runs on. */
 internal val TcpSeat.nio: SocketChannel get() = (channel as NioSeatChannel).channel
 
-/** Connects to [address]; a connect the kernel cannot finish at once waits for the loop. */
+/**
+ * Connects to [address]; a connect the kernel cannot finish at once waits for the loop. A socket that came out connected to itself (on
+ * Linux a client whose ephemeral port equals the port it dialed on its own machine, with nothing listening, connects to itself by TCP
+ * simultaneous open) is closed by the caller as a refusal: nothing is on the other end, and it would read back what it writes.
+ */
 internal suspend fun TcpSeat.connect(
     address: SocketAddress,
     dialing: WhileDialing,
-) = connect(dialing) {
-    try {
-        nio.connect(address)
-    } catch (e: IOException) {
-        throw wrapJvmException(e, dialing)
+) {
+    connect(dialing) {
+        try {
+            interruptPutAside { nio.connect(address) }
+        } catch (e: IOException) {
+            throw wrapJvmException(e, dialing)
+        }
+    }
+    if (dialing is WhileDialing.To && nio.localAddress == nio.remoteAddress) {
+        throw TransportException(TransportFailure.Connect.Refused(dialing.dialed, PlatformDetail.Text("connected to itself")))
     }
 }

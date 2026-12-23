@@ -1,19 +1,19 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp
 
-import com.ditchoom.buffer.BaseJvmBuffer
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readText
-import com.ditchoom.buffer.unwrapFully
-import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.conscrypt.Conscrypt
 import java.nio.ByteBuffer
 import java.security.Provider
-import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult
 import kotlin.test.Test
@@ -22,6 +22,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Post-handshake work of the engine is done or ends the connection: what a real engine asks for after its handshake, when the
@@ -29,106 +30,8 @@ import kotlin.time.Duration
  * side (the JDK's, and as the client Android's Conscrypt too), the bytes together and one at a time. [NoRepeatEngine] fails a read that asks the engine the same again.
  */
 class TlsPostHandshakeTests {
-    private enum class Side { Client, Server }
-
-    /** Our records layer on [side] of an open connection, and the engine at the other end. */
-    private class Open(
-        val ours: SSLEngine,
-        val peer: SSLEngine,
-        private val engine: NoRepeatEngine = NoRepeatEngine(ours),
-    ) {
-        private var arriving = ByteBuffer.allocate(0)
-        private var chunk = Int.MAX_VALUE
-        val sent = ArrayList<ByteArray>()
-
-        val records =
-            TlsRecords(
-                engine,
-                rawRead = { room, _ ->
-                    engine.startsAnew()
-                    if (!arriving.hasRemaining()) throw TransportException(TransportFailure.Closed.EndOfStream)
-                    val into = room.room().byteBuffer
-                    val n = minOf(chunk, arriving.remaining(), into.remaining())
-                    repeat(n) { into.put(arriving.get()) }
-                    n
-                },
-                rawWrite = { from, _ ->
-                    val bytes = ByteArray(from.byteBuffer.remaining()).also { from.byteBuffer.get(it) }
-                    sent += bytes
-                    bytes.size
-                },
-                bufferFactory = BufferFactory.managed(),
-                plaintexts = plaintextsOf(BufferFactory.managed()),
-                ciphertextBytes = RECORD_ROOM,
-            )
-
-        fun arrive(
-            bytes: ByteArray,
-            chunk: Int,
-        ) {
-            arriving = ByteBuffer.wrap(bytes)
-            this.chunk = chunk
-        }
-
-        /** What the reads gave until the first failure or end, and it. */
-        fun readToTheEnd(): Pair<String, TransportFailure> {
-            val text = StringBuilder()
-            while (true) {
-                engine.startsAnew()
-                try {
-                    val read = runBlocking { records.unwrap(Duration.INFINITE, Whose.Callers) }
-                    check(read.remaining() > 0) { "a clean end though no close_notify came, after \"$text\"" }
-                    text.append(read.readText(read.remaining()))
-                } catch (e: TransportException) {
-                    return text.toString() to assertIs<TransportFailure>(e.failure)
-                }
-            }
-        }
-
-        /** Whether what we sent ends in our close_notify, opened by the peer. */
-        fun peerSawTheEnd(): Boolean {
-            val wire = ByteBuffer.wrap(sent.fold(ByteArray(0), ByteArray::plus))
-            val sink = ByteBuffer.allocate(1 shl 15)
-            while (wire.hasRemaining() && !peer.isInboundDone) check(peer.unwrap(wire, sink).bytesConsumed() > 0)
-            return peer.isInboundDone
-        }
-
-        fun write(text: String) =
-            runBlocking {
-                records.wrap(BufferFactory.managed().wrap(text.encodeToByteArray()).unwrapFully() as BaseJvmBuffer, Duration.INFINITE)
-            }
-    }
-
-    private fun open(
-        side: Side,
-        version: String,
-        provider: Provider? = null,
-    ): Open {
-        val clientContext =
-            if (provider != null &&
-                side == Side.Client
-            ) {
-                SSLContext.getInstance("TLS", provider)
-            } else {
-                SSLContext.getInstance("TLS")
-            }
-        val client = clientContext.apply { init(null, arrayOf(TrustAll), null) }.createSSLEngine("localhost", 443)
-        val server = testServerTlsContext().createSSLEngine()
-        client.useClientMode = true
-        server.useClientMode = false
-        client.enabledProtocols = arrayOf(version)
-        handshakeEngines(client, server)
-        return if (side == Side.Client) Open(client, server) else Open(server, client)
-    }
-
     private fun everyWay(block: (Side, chunk: Int) -> Unit) {
         for (side in Side.entries) for (chunk in listOf(Int.MAX_VALUE, 1)) block(side, chunk)
-    }
-
-    /** The peer's own post-handshake message: a KeyUpdate that asks for ours on TLS 1.3, a renegotiation's first message on 1.2. */
-    private fun SSLEngine.beginAgain(): ByteArray {
-        beginHandshake()
-        return seal(this, "")
     }
 
     @Test
@@ -175,23 +78,128 @@ class TlsPostHandshakeTests {
         }
 
     @Test
-    fun aKeyUpdateIsTakenAndAnsweredWithTheNextWrite() =
+    fun aKeyUpdateIsTakenAndTheNextWriteStillOpensAtThePeer() =
         everyWay { side, chunk ->
             for (provider in listOf(null, Conscrypt.newProvider())) {
                 val open = open(side, "TLSv1.3", provider)
                 open.arrive(seal(open.peer, "before") + open.peer.beginAgain() + seal(open.peer, "after"), chunk)
                 val where = "$side, $chunk at a time, $provider"
                 val (text, failure) = open.readToTheEnd()
-                assertEquals("beforeafter", text, where)
+                assertEquals("beforeafter", text, "$where: $failure")
                 assertEquals<TransportFailure>(TransportFailure.Closed.EndUnconfirmed, failure, where)
                 assertEquals(4, open.write("mine").count, where)
-                val opened = ByteBuffer.allocate(1 shl 15)
-                val wire = ByteBuffer.wrap(open.sent.reduce(ByteArray::plus))
-                while (wire.hasRemaining()) {
-                    val result = open.peer.unwrap(wire, opened)
-                    assertTrue(result.bytesConsumed() > 0, "$where: $result")
-                }
-                assertEquals("mine", String(opened.array(), 0, opened.position()), where)
+                assertEquals("mine", open.peerReads(), where)
+            }
+        }
+
+    /**
+     * A connection that only reads still answers the peer's KeyUpdate: nothing of ours is written, no write is waiting, yet the
+     * answer leaves, and the peer opens it and what we send after it.
+     */
+    @Test
+    fun aKeyUpdateRequestIsAnsweredByAConnectionThatOnlyReads() =
+        everyWay { side, chunk ->
+            for (provider in listOf(null, Conscrypt.newProvider())) {
+                val open = open(side, "TLSv1.3", provider)
+                open.arrive(seal(open.peer, "before") + open.peer.beginAgain(), chunk)
+                val where = "$side, $chunk at a time, $provider"
+                val (text, _) = open.readToTheEnd()
+                assertEquals("before", text, where)
+                assertEquals(0, open.sent.size, "$where: the read itself sent nothing")
+                open.runAnswers()
+                // Conscrypt (BoringSSL) answers a KeyUpdate only when the application next writes: there is nothing to send before it.
+                if (provider == null) assertTrue(open.sent.isNotEmpty(), "$where: the answer left")
+                assertEquals("", open.peerReads(), "$where: the answer opens at the peer and carries no text")
+                assertEquals(3, open.write("yes").count, where)
+                assertEquals("yes", open.peerReads(), where)
+            }
+        }
+
+    /**
+     * The answers never make a read wait for the socket: with the socket full the reads go on, and what is written after them goes out
+     * after them, so the peer opens everything in the order it was sealed.
+     */
+    @Test
+    fun aFullSocketMakesNoReadWaitAndTheAnswersGoOutBeforeALaterWrite() =
+        everyWay { side, chunk ->
+            for (provider in listOf(null, Conscrypt.newProvider())) {
+                val open = open(side, "TLSv1.3", provider)
+                val full = CompletableDeferred<Unit>()
+                open.socketFull = full
+                val requests = 5
+                var wire = seal(open.peer, "start")
+                repeat(requests) { wire += open.peer.beginAgain() + seal(open.peer, "d$it") }
+                open.arrive(wire, chunk)
+                val where = "$side, $chunk at a time, $provider"
+                val sending = CoroutineScope(Dispatchers.IO).async { open.runAnswers() }
+                val (text, failure) = open.readToTheEnd()
+                assertEquals(
+                    "start" +
+                        (0 until requests).joinToString("") {
+                            "d$it"
+                        },
+                    text,
+                    "$where: every read returned though the socket took nothing: $failure",
+                )
+                assertEquals(0, open.sent.size, "$where: the socket took nothing yet")
+                val late = CoroutineScope(Dispatchers.IO).async { open.write("late") }
+                full.complete(Unit)
+                runBlocking { withTimeout(10.seconds) { sending.await() } }
+                runBlocking { withTimeout(10.seconds) { late.await() } }
+                open.runAnswers()
+                assertEquals("late", open.peerReads(), where)
+            }
+        }
+
+    /** KeyUpdates in a row are counted: past the limit the connection ends, typed, once the answers asked for have gone. */
+    @Test
+    fun keyUpdatesInARowPastTheLimitAreRefused() =
+        everyWay { side, chunk ->
+            // A byte at a time, so each request is a read of its own: the engine answers requests that come in one read with one record.
+            if (chunk != 1) return@everyWay
+            val open = open(side, "TLSv1.3")
+            open.answers = Answers.Inline
+            val where = "$side, $chunk at a time"
+            open.arrive(seal(open.peer, "before") + (0 until 40).fold(ByteArray(0)) { all, _ -> all + open.peer.beginAgain() }, chunk)
+            val (text, failure) = open.readToTheEnd()
+            assertEquals("before", text, "$where: $failure")
+            assertIs<TransportFailure.Tls>(failure, "$where: $failure")
+            assertTrue("KeyUpdate" in failure.description, where)
+        }
+
+    /**
+     * What resets the count is data RECEIVED: a peer that rotates its keys often while it sends (a download from a server that rekeys)
+     * is never refused, whatever it is we send ([keyUpdatesInARowPastTheLimitAreRefused] is the other half).
+     */
+    @Test
+    fun manyKeyUpdatesWithDataReceivedBetweenThemAreNeverRefused() =
+        everyWay { side, chunk ->
+            if (chunk != 1) return@everyWay
+            val open = open(side, "TLSv1.3")
+            open.answers = Answers.Inline
+            val where = "$side, $chunk at a time"
+            val wire = (0 until 40).fold(ByteArray(0)) { all, i -> all + open.peer.beginAgain() + seal(open.peer, "d$i") }
+            open.arrive(wire, chunk)
+            val (text, failure) = open.readToTheEnd()
+            assertEquals((0 until 40).joinToString("") { "d$it" }, text, "$where: $failure")
+            assertEquals<TransportFailure>(TransportFailure.Closed.EndUnconfirmed, failure, where)
+        }
+
+    @Test
+    fun aKeyUpdateRequestWithNothingAfterItIsTakenNotReadAsANewHandshake() =
+        everyWay { side, chunk ->
+            for (provider in listOf(null, Conscrypt.newProvider())) {
+                val open = open(side, "TLSv1.3", provider)
+                // The peer asks for a key update and sends nothing else: the read must take it (its answer goes out off the
+                // read), not read it as a new handshake. The fake peer then runs dry, so the read ends with no close_notify.
+                open.arrive(open.peer.beginAgain(), chunk)
+                val where = "$side, $chunk at a time, $provider"
+                val (text, failure) = open.readToTheEnd()
+                assertEquals("", text, where)
+                assertTrue(
+                    failure !is TransportFailure.Tls,
+                    "$where: a bare key-update request must not fail the read: ${failure.description}",
+                )
             }
         }
 
@@ -236,7 +244,7 @@ class TlsPostHandshakeTests {
             }
         }
         // swallowed-cause-ok: the refusal itself is another test's subject; the close after it is this one's
-        if (before != Before.Nothing) runBlocking { runCatching { open.records.unwrap(Duration.INFINITE, Whose.Callers) } }
+        if (before != Before.Nothing) runBlocking { runCatching { open.records.unwrap(Duration.INFINITE).let(open.records::giveBack) } }
         runBlocking {
             if (goodbye) {
                 val outcome = open.records.sayGoodbye()
@@ -302,11 +310,11 @@ class TlsPostHandshakeTests {
                     for (goodbye in listOf(false, true)) {
                         val where = "$side $version, peer ended first $peerEndedFirst, goodbye $goodbye"
                         val real = open(side, version)
-                        val open = Open(real.ours, real.peer, DoneBeforeSentEngine(real.ours))
+                        val open = Open(real.ours, real.peer, wrap = { DoneBeforeSentEngine(it) })
                         if (peerEndedFirst) {
                             open.peer.closeOutbound()
                             open.arrive(seal(open.peer, ""), Int.MAX_VALUE)
-                            runBlocking { assertEquals(0, open.records.unwrap(Duration.INFINITE, Whose.Callers).remaining(), where) }
+                            runBlocking { assertEquals(0, open.records.unwrap(Duration.INFINITE).remaining(), where) }
                         }
                         runBlocking {
                             if (goodbye) {

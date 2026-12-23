@@ -35,7 +35,7 @@ import kotlin.time.Duration.Companion.seconds
  * `ConnectShapeTests` in virtual time.
  *
  * Silent by construction, per kernel: Darwin drops the SYN sent to a loopback port that is bound and never listens; Linux
- * answers that with a reset, so there a listener with a backlog of 0 whose queue is filled drops it.
+ * answers that with a reset, so there a listener with a backlog of 0 whose queue holds a connection drops it.
  */
 class ConnectTimeoutRealNativeTests {
     @Test
@@ -46,7 +46,11 @@ class ConnectTimeoutRealNativeTests {
             val silent = RawListener.open(if (linux) 0 else null)
             val fillers = ArrayList<Int>()
             try {
-                if (linux) repeat(4) { fillers += connectWithoutWaiting(silent.port) }
+                if (linux) {
+                    fillers += connectWithoutWaiting(silent.port)
+                    // Only a queue that is full makes the listener silent.
+                    silent.awaitQueued()
+                }
                 val config = TransportConfig.Default.leaked().withConnectTimeout(1.seconds)
                 val why = assertIs<Unreachable>(dialFailure("127.0.0.1", silent.port, config))
                 val timeout = assertIs<TransportFailure.Timeout.Connect>(why.why, "was ${why.why}")

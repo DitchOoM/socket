@@ -27,6 +27,8 @@ import kotlin.time.Duration.Companion.seconds
  */
 internal class LoopbackPairs(
     private val tls: Boolean,
+    /** What both ends take their buffers from. */
+    private val memory: TransportConfig = TransportConfig.Default.leaked(),
 ) : ContractFactory<TcpPair> {
     private val made = ArrayList<TcpConnection>()
     private val servers = ArrayList<PlatformTcpListener>()
@@ -41,8 +43,7 @@ internal class LoopbackPairs(
         // No read or write bound: the contract runs under `runTest`, whose virtual clock would end a bounded wait the moment the
         // platform's own event is still on its way, and no timeout is what the contract is about.
         val transport =
-            TransportConfig.Default
-                .leaked()
+            memory
                 .withConnectTimeout(10.seconds)
                 .withReadPolicy(Deadline.UntilClosed)
                 .withWritePolicy(Deadline.UntilClosed)

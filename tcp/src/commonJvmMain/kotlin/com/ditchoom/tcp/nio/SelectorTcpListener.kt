@@ -9,9 +9,11 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.Stack
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.io.loop.ChannelLoopGroup
 import com.ditchoom.io.loop.Readiness
 import com.ditchoom.io.loop.edge.ReadinessSeat
+import com.ditchoom.io.loop.interruptPutAside
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
@@ -27,6 +29,7 @@ import com.ditchoom.tcp.TcpFailure
 import com.ditchoom.tcp.TlsServerContexts
 import com.ditchoom.tcp.TlsTerminatingServer
 import com.ditchoom.tcp.WhileDialing
+import com.ditchoom.tcp.asked
 import com.ditchoom.tcp.forAccepted
 import com.ditchoom.tcp.handOff
 import com.ditchoom.tcp.handshakenFlow
@@ -47,7 +50,6 @@ import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.acceptEnd
-import com.ditchoom.transport.heldUntilReturned
 import com.ditchoom.transport.toInetSocketAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -120,14 +122,7 @@ class SelectorTcpListener(
         at: BindTo,
         backlog: Backlog,
     ): Flow<TcpConnection> {
-        val queued =
-            when (backlog) {
-                // The JDK's own default (0) is a queue of 50. Past the queue Windows refuses a client and macOS resets it at once; only
-                // Linux lets it wait: a burst of clients met a refusal. The largest the system will give (it clamps: macOS 128, Windows
-                // 200, Linux somaxconn), as the Linux native listener's SOMAXCONN.
-                Backlog.OsDefault -> MAX_BACKLOG
-                is Backlog.AtMost -> backlog.connections
-            }
+        val queued = backlog.asked()
         preparedToOpen(WhileDialing.Binding(at.port))
         val tls = config.serverTls?.let { withContext(Dispatchers.IO) { TlsServerContexts.of(it) } }
         // A host names the address; none is every address, as on every platform. An unnamed port on every address is an
@@ -145,7 +140,7 @@ class SelectorTcpListener(
                         }
                     try {
                         channel.configureBlocking(false)
-                        channel.also(hold)
+                        channel.also { hold(it) }
                     } catch (e: Throwable) {
                         channel.closeQuietly()
                         throw wrapJvmException(e, WhileDialing.Binding(at.port))
@@ -188,7 +183,7 @@ class SelectorTcpListener(
                         throw t
                     }
                 try {
-                    socket.acceptTls(tls, config.connectTimeout)
+                    socket.acceptTls(tls)
                     socket
                 } catch (t: Throwable) {
                     withContext(NonCancellable) { socket.close() }
@@ -235,7 +230,7 @@ class SelectorTcpListener(
         val server = bound.channel
         val accepted =
             offTheAndroidMainThread(onAbandoned = { if (it is Found.Connection) it.connection.closeQuietly() }) {
-                server.accept()?.let { Found.Connection(it) } ?: Found.NoneQueued
+                interruptPutAside { server.accept() }?.let { Found.Connection(it) } ?: Found.NoneQueued
             }
         when (accepted) {
             Found.NoneQueued ->
@@ -343,6 +338,3 @@ class SelectorTcpListener(
 
 /** The peer's port of a connection that was dropped before accept could read its address. */
 private const val NO_REMOTE_PORT = 0
-
-/** What `listen` is asked for when the caller has no number: the system clamps it to its own largest queue. */
-private const val MAX_BACKLOG = 65535

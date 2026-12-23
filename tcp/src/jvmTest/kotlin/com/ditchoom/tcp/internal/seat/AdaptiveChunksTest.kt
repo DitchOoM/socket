@@ -41,13 +41,14 @@ class AdaptiveChunksTest {
 
     private fun readAll(
         chunks: ChannelChunks,
+        source: RawChunks,
         peer: Peer,
         message: Int,
     ): Int {
         peer.pending = message
         var reads = 0
         while (peer.pending > 0) {
-            (chunks.read() as PlatformBuffer).freeNativeMemory()
+            source.giveBack(chunks.read() as PlatformBuffer)
             reads++
         }
         return reads
@@ -56,21 +57,23 @@ class AdaptiveChunksTest {
     @Test
     fun aMessageOverTheFloorIsTwoReadsOnceThenOneOnceTheRoomGrew() {
         val peer = Peer()
-        val chunks = ChannelChunks(peer, PlainChunks(source(), AdaptiveReadSize(64.KiB)))
-        assertEquals(2, readAll(chunks, peer, 65_600), "the first one splits: 65 536 B, then 64 B")
-        assertEquals(1, readAll(chunks, peer, 65_600), "the room grew to 128 KiB, so the same message is one read")
-        assertEquals(1, readAll(chunks, peer, 65_600))
+        val source = RawChunks(source(), AdaptiveReadSize(64.KiB))
+        val chunks = ChannelChunks(peer, source)
+        assertEquals(2, readAll(chunks, source, peer, 65_600), "the first one splits: 65 536 B, then 64 B")
+        assertEquals(1, readAll(chunks, source, peer, 65_600), "the room grew to 128 KiB, so the same message is one read")
+        assertEquals(1, readAll(chunks, source, peer, 65_600))
         assertEquals(listOf(64.KiB, 128.KiB, 128.KiB, 128.KiB).map { it.inWholeBytes.toInt() }, peer.rooms, "room of each read")
     }
 
     @Test
     fun smallMessagesKeepTheFloorAndABurstDecaysBackToIt() {
         val peer = Peer()
-        val chunks = ChannelChunks(peer, PlainChunks(source(), AdaptiveReadSize(64.KiB)))
-        repeat(3) { readAll(chunks, peer, 100) }
+        val source = RawChunks(source(), AdaptiveReadSize(64.KiB))
+        val chunks = ChannelChunks(peer, source)
+        repeat(3) { readAll(chunks, source, peer, 100) }
         assertEquals(setOf(64.KiB.inWholeBytes.toInt()), peer.rooms.toSet(), "small reads never grow the room")
-        readAll(chunks, peer, 128 * 1024)
-        repeat(5) { readAll(chunks, peer, 100) }
+        readAll(chunks, source, peer, 128 * 1024)
+        repeat(5) { readAll(chunks, source, peer, 100) }
         assertEquals(64.KiB.inWholeBytes.toInt(), peer.rooms.last(), "four small reads after a burst: back at the floor")
         assertEquals(128.KiB.inWholeBytes.toInt(), peer.rooms[peer.rooms.size - 2], "the burst's room held until the fourth small read")
     }

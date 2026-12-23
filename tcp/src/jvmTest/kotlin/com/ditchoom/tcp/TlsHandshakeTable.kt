@@ -1,9 +1,10 @@
-@file:OptIn(InternalSocketApi::class)
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, InternalSocketApi::class)
 
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
+import com.ditchoom.io.Clocks
 import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
@@ -39,6 +40,7 @@ import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** What the server saw of the client's name, from the ClientHello's server_name extension. */
@@ -154,6 +156,8 @@ internal object HandshakeRig {
                     bytes.size
                 },
                 contexts = TlsClientContexts(),
+                clock = Clocks.System.monotonic,
+                answerWithin = Duration.INFINITE,
             )
         var outcome: Throwable? = null
         coroutineScope {

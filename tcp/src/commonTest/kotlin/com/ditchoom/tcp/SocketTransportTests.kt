@@ -16,6 +16,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.MonotonicClock
+import com.ditchoom.io.Portion
 import com.ditchoom.io.drive
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
@@ -538,7 +539,7 @@ internal class BoundedTransport(
             socket.close()
             return dialEnd(e)
         }
-        return drive(ByteStreamLink(socket), session, clock, limits, chunkBytes.bytes)
+        return drive(ByteStreamLink(socket), session, clock, limits, chunkBytes.bytes, memory)
     }
 }
 
@@ -562,7 +563,7 @@ private class ThrowingReaderTransport(
                 ): Unit = throw bug
 
                 override suspend fun write(
-                    segments: List<ReadBuffer>,
+                    portion: Portion,
                     to: LinkWrites,
                 ) = to.written()
 
@@ -578,6 +579,7 @@ private class ThrowingReaderTransport(
             clock,
             Limits.Default,
             4096.bytes,
+            memory,
         )
 }
 

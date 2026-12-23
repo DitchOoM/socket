@@ -7,6 +7,7 @@ import com.ditchoom.address.Port
 import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.tcp.linux.*
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.PlatformCode
@@ -309,12 +310,12 @@ class LinuxExceptionMappingTests {
         row("L12 recv", EAGAIN, "recv", WhileDialing.Not(SocketOperation.Read)) { assertIs<IoFault.CallRejected>(it) }
         row("L12 send", EAGAIN, "send", WhileDialing.Not(SocketOperation.Write)) { assertIs<IoFault.CallRejected>(it) }
         row("L11", ETIME, "recv", WhileDialing.Not(SocketOperation.Read)) { assertIs<IoFault.CallRejected>(it) }
-        // L13, L25, L28, L33: no producing path found, kept raw at their site.
+        // L13, L25, L33: no producing path found, kept raw at their site.
         row("L13", EAGAIN, "connect", dialing) { assertEquals(SocketOperation.Connect, assertIs<IoFault.Unmapped>(it).site) }
         row("L25", ESHUTDOWN, "accept", WhileDialing.Not(SocketOperation.Accept)) { assertIs<TransportFailure.Closed.BrokenPipe>(it) }
-        row("L28", EINTR, "recv", WhileDialing.Not(SocketOperation.Read)) {
-            assertEquals(PlatformCode.Errno(EINTR), assertIs<IoFault.Unmapped>(it).code)
-        }
+        // L28 (io_uring/net.c io_recv, io_send, io_sendmsg @ v6.18): a cancelled operation that ran on a worker, so our close.
+        row("L28 recv", EINTR, "recv", WhileDialing.Not(SocketOperation.Read)) { assertIs<ClosedFault.Platform>(it) }
+        row("L28 send", EINTR, "sendmsg", WhileDialing.Not(SocketOperation.Write)) { assertIs<ClosedFault.Platform>(it) }
         row("L33", EPROTO, "connect", dialing) { assertEquals(PlatformCode.Errno(EPROTO), assertIs<IoFault.Unmapped>(it).code) }
         // L8 outside an established link: a soft error at an accept names nothing.
         row("L8 accept", ENETUNREACH, "accept", WhileDialing.Not(SocketOperation.Accept)) { assertIs<IoFault.Unmapped>(it) }
@@ -322,7 +323,7 @@ class LinuxExceptionMappingTests {
 
     @Test
     fun everyUnmappedAndCallRejectedIsNeverRetriedAsItIs() {
-        val calls = listOf(EAGAIN to "connect", EINTR to "recv", EPROTO to "connect", EINVAL to "bind", ENOTCONN to "recv", 999 to "x")
+        val calls = listOf(EAGAIN to "connect", EPROTO to "connect", EINVAL to "bind", ENOTCONN to "recv", 999 to "x")
         calls.forEach { (errno, op) ->
             val failure = failureOf(errno, op, notDialing(op))
             assertEquals(FailureFacts.Retry.NotAsIs, failure.retry, "errno $errno @ $op")

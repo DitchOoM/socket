@@ -19,10 +19,21 @@ internal fun seal(
     return ByteArray(out.remaining()).also { out.get(it) }
 }
 
+/** Joins [client] and [server] to an open connection, the client having read all of it, the server's tickets too. */
 internal fun handshakeEngines(
     client: SSLEngine,
     server: SSLEngine,
 ) {
+    val tickets = ByteBuffer.wrap(handshakeKeepingTickets(client, server))
+    val sink = ByteBuffer.allocate(1 shl 17)
+    while (tickets.hasRemaining()) check(client.unwrap(tickets, sink).bytesConsumed() > 0) { "a ticket the client did not take" }
+}
+
+/** Joins [client] and [server]; what the server sent after the client was done (its session tickets) is returned, not yet read. */
+internal fun handshakeKeepingTickets(
+    client: SSLEngine,
+    server: SSLEngine,
+): ByteArray {
     client.beginHandshake()
     server.beginHandshake()
     val toServer = ByteBuffer.allocate(1 shl 17)
@@ -59,8 +70,9 @@ internal fun handshakeEngines(
         step(server, toServer, toClient)
         check(++rounds < 20) { "no handshake: client ${client.handshakeStatus}, server ${server.handshakeStatus}" }
     }
-    // The server's tickets.
-    while (toClient.position() > 0 && open(client, toClient)) Unit
+    while (true) if (server.wrap(ByteBuffer.allocate(0), toClient).bytesProduced() == 0) break
+    toClient.flip()
+    return ByteArray(toClient.remaining()).also { toClient.get(it) }
 }
 
 internal object TrustAll : X509TrustManager {

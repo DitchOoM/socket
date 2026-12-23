@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertIs
@@ -58,4 +59,47 @@ class AcceptLogTests {
                 elsewhere.close()
             }
         }
+
+    /** A stranger's local port, given at once to this test's client on its way to another server: still not this test's client. */
+    @Test
+    fun aStrangersPortThatThisTestsClientGotNextIsNotTakenForItsClient() =
+        runTest {
+            val accepts = AcceptLog()
+            accepts.client(Between(local = SHARED, remote = ELSEWHERE))
+            val message = failureOf(accepts, Between(local = SERVER, remote = SHARED))
+            assertContains(message, "#1 is NOT this test's client", message = message)
+        }
+
+    @Test
+    fun theConnectionWithBothPortsOfThisTestsClientIsItsClient() =
+        runTest {
+            val accepts = AcceptLog()
+            accepts.client(Between(local = SHARED, remote = SERVER))
+            val message = failureOf(accepts, Between(local = SERVER, remote = SHARED))
+            assertContains(message, "#1 IS this test's client", message = message)
+        }
+
+    private suspend fun failureOf(
+        accepts: AcceptLog,
+        accepted: TcpConnection,
+    ): String =
+        assertIs<AssertionError>(runCatching { accepts.serve(accepted) { error("the handler failed") } }.exceptionOrNull())
+            .message
+            .orEmpty()
+
+    /** A connection known by its two ports and nothing else. */
+    private class Between(
+        private val local: Int,
+        private val remote: Int,
+    ) : TcpConnection by MockTcpClientConnection() {
+        override suspend fun localPort() = local
+
+        override suspend fun remotePort() = remote
+    }
+
+    private companion object {
+        const val SHARED = 47_310
+        const val SERVER = 46_465
+        const val ELSEWHERE = 45_339
+    }
 }

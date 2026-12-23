@@ -41,6 +41,8 @@ internal class SeatGathers(
     start: SendCostLevel = SendCostLevel.Cheap,
     /** Who keeps what this connection leaves unsent in the kernel within its limit: fixed when the socket opens. */
     private val limit: UnsentLimit = UnsentLimit.PlatformKept(NoLimitReason.UnsupportedHost("unspecified")),
+    /** Told of every write call and how it returned: a write may be the one call the socket tells how the connection ended. */
+    private val ends: StreamEnds = StreamEnds(),
 ) : GatherSink {
     private val cost: SendCost = coalescing.gauge(clock, start)
 
@@ -129,6 +131,7 @@ internal class SeatGathers(
             val began = if (timed) cost.clock.nanos() else 0L
             // A gather held back by the limit makes no call on the operating system, so it is no call to count.
             if (allowed > 0L) writer.tally.osCall(count, asked)
+            ends.writeBegins()
             val written =
                 try {
                     when {
@@ -138,10 +141,17 @@ internal class SeatGathers(
                         else -> channel.writeCapped(sources, count, allowed)
                     }
                 } catch (e: TransportException) {
+                    // Before the writer hears of it: whoever saw the write fail must find the same end in a read.
+                    ends.writeFailed(e)
                     clear(count)
                     writer.gatherFailed(e)
                     return
+                } catch (e: Throwable) {
+                    // Not the socket's word (a bug): no read may wait for this call.
+                    ends.writeReturned()
+                    throw e
                 }
+            ends.writeReturned()
             limit.wrote(written)
             if (timed) cost.record(cost.clock.nanos() - began)
             clear(count)

@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BaseJvmBuffer
@@ -8,6 +10,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.io.Clocks
 import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -32,11 +35,7 @@ class TlsRecordsAllocationTest {
     private suspend fun bytesPerRound(round: suspend () -> Unit): List<Long> {
         repeat(WARM_UP) { round() }
         val id = Thread.currentThread().id
-        return List(ROUNDS) {
-            val before = AllocationWindows.allocatedBytes(id)
-            round()
-            AllocationWindows.allocatedBytes(id) - before
-        }
+        return AllocationWindows.roundsOn(longArrayOf(id), ROUNDS) { round() }.all(0)
     }
 
     @Test
@@ -74,9 +73,11 @@ class TlsRecordsAllocationTest {
                     QuietEngine(),
                     { _, _ -> 0 },
                     { buffer, _ -> drain(buffer) },
+                    Clocks.System.monotonic,
                     OneBuffer(),
                     plaintextsOf(BufferFactory.managed()),
                     RECORD_ROOM,
+                    answerWithin = Duration.INFINITE,
                 )
             val message = BufferFactory.managed().allocate(MESSAGE.bytes)
             val plain = message.unwrapFully() as BaseJvmBuffer

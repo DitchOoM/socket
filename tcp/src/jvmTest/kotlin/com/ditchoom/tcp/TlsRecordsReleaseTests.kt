@@ -1,7 +1,9 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.readText
-import com.ditchoom.tcp.internal.seat.Whose
+import com.ditchoom.io.Clocks
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.assertFailsWithFailure
@@ -47,6 +49,8 @@ class TlsRecordsReleaseTests {
                 plaintexts = plaintexts,
                 ciphertextBytes = 64 * 1024,
                 partials = partials,
+                clock = Clocks.System.monotonic,
+                answerWithin = Duration.INFINITE,
             )
 
         /** What the socket does when it ends: the record layer lets go, then the pools. */
@@ -86,7 +90,7 @@ class TlsRecordsReleaseTests {
         runBlocking {
             val f = Fixture()
             val records = f.records(f.wireOf(listOf(seal(f.server, "hello"))))
-            val bytes = records.unwrap(Duration.INFINITE, Whose.Librarys)
+            val bytes = records.unwrap(Duration.INFINITE)
             assertEquals("hello", bytes.readText(bytes.remaining()))
             records.giveBack(bytes)
             f.end(records)
@@ -100,7 +104,7 @@ class TlsRecordsReleaseTests {
             val wire = seal(f.server, "hello")
             wire[wire.size - 1] = (wire[wire.size - 1] + 1).toByte()
             val records = f.records(f.wireOf(listOf(wire)))
-            assertFailsWith<TransportException> { records.unwrap(Duration.INFINITE, Whose.Librarys) }
+            assertFailsWith<TransportException> { records.unwrap(Duration.INFINITE) }
             f.end(records)
             f.assertAllBack("a record that failed its check")
         }
@@ -111,7 +115,7 @@ class TlsRecordsReleaseTests {
             val f = Fixture()
             val wire = seal(f.server, "a record that is cut")
             val records = f.records(f.wireOf(listOf(wire.copyOf(10))))
-            assertFailsWithFailure<TransportFailure.Closed> { records.unwrap(Duration.INFINITE, Whose.Librarys) }
+            assertFailsWithFailure<TransportFailure.Closed> { records.unwrap(Duration.INFINITE) }
             f.end(records)
             f.assertAllBack("the stream ended in the middle of a record")
         }
@@ -125,7 +129,7 @@ class TlsRecordsReleaseTests {
             val gate = CompletableDeferred<Unit>()
             val waiting = CompletableDeferred<Unit>()
             val records = f.records(f.wireOf(listOf(wire.copyOf(10)), gate, waiting))
-            val reading = async { runCatching { records.unwrap(Duration.INFINITE, Whose.Librarys) } }
+            val reading = async { runCatching { records.unwrap(Duration.INFINITE) } }
             waiting.await()
             f.end(records)
             gate.complete(Unit)

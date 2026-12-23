@@ -12,14 +12,14 @@ import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.testkit.ByteLinkContract
 import com.ditchoom.io.testkit.ByteLinkRig
 import com.ditchoom.io.testkit.contract.ContractFactory
+import com.ditchoom.io.writeAll
 import com.ditchoom.outcome.End
 import com.ditchoom.tcp.TcpConnection
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** How an engine makes the [ByteLink] over one end of a TCP connection. */
@@ -47,13 +47,14 @@ abstract class TcpByteLinkContract(
         // Off the test dispatcher: runTest skips its delays, and a connect's own deadline would pass at once.
         val pair = withContext(Dispatchers.Default) { pairs.create() }
         val peerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val peerHeard = CompletableDeferred<String>()
-        peerScope.launch {
-            val peer = links.linkOf(pair.accepted)
-            for (chunk in inbound) peer.write(listOf(chunk.toReadBuffer()), IgnoreWrites)
-            peer.finish(IgnoreWrites)
-            peerHeard.complete(readUntilFinished(peer))
-        }
+        // Awaited by [ByteLinkRig.peerReceived], which so sees a failure of the peer, and its cancellation at the close.
+        val peerHeard =
+            peerScope.async {
+                val peer = links.linkOf(pair.accepted)
+                for (chunk in inbound) peer.writeAll(listOf(chunk.toReadBuffer()), IgnoreWrites)
+                peer.finish(IgnoreWrites)
+                readUntilFinished(peer)
+            }
         val client = links.linkOf(pair.client)
         val link =
             object : ByteLink by client {

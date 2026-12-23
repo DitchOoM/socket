@@ -11,11 +11,13 @@ import com.ditchoom.io.chunk.CancelledCaller
 import com.ditchoom.io.chunk.GatherSink
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
+import com.ditchoom.io.loop.uring.Expiry
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_sendmsg
 import com.ditchoom.io.loop.uring.linux.iovec
 import com.ditchoom.io.loop.uring.linux.msghdr
 import com.ditchoom.io.loop.uring.unboundedResult
+import com.ditchoom.tcp.internal.seat.StreamEnds
 import com.ditchoom.tcp.linux.*
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer
@@ -71,6 +73,12 @@ internal class IoUringGatherSink(
     override val copies: BufferFactory = BufferFactory.managed(),
     /** Told by the connection when it ended its own direction: a send after it is a write after our FIN, not a reset. */
     private val ourDirection: OurDirection = OurDirection(),
+    /**
+     * Told of every send and how it returned. A send that failed leaves the descriptor open: what arrived before the connection
+     * ended is still there to read, and then its end, which the socket may have told this send alone.
+     */
+    private val ends: StreamEnds = StreamEnds(),
+    /** Ends the connection when a write is given up with part of it out. */
     private val closeLink: () -> Unit,
 ) : GatherSink {
     lateinit var writer: PackingWriter
@@ -114,14 +122,16 @@ internal class IoUringGatherSink(
             val count = writer.stagedCount
             val asked = unsentOf(first, count)
             writer.tally.osCall(count, asked)
+            ends.writeBegins()
             val sent = sendNow(fd, first, count)
-            if (sent == -EAGAIN) return Inline.NeedsRing
-            if (sent < 0) {
+            if (sent < 0 && sent != -EAGAIN) {
                 val failure = ourDirection.sendFailure(-sent, "sendmsg")
-                if (endsTheLink(failure)) closeLink()
+                ends.writeFailed(failure)
                 writer.gatherFailed(failure)
                 return Inline.Done
             }
+            ends.writeReturned()
+            if (sent == -EAGAIN) return Inline.NeedsRing
             if (!writer.advance(sent.toLong())) return Inline.Done
             // A short send means the send buffer is full: the rest waits for writability, not for another syscall.
             if (sent < asked || sent == 0) return Inline.NeedsRing
@@ -198,10 +208,13 @@ internal class IoUringGatherSink(
         gathers.launch(start = CoroutineStart.UNDISPATCHED) {
             val caller = pthread_self()
             writer.tally.osCall(count, unsentOf(first, count))
+            ends.writeBegins()
             val sent =
                 try {
                     descriptor.withOpen { fd -> ringSend.send(descriptor, fd, first, count, callerGaveUp) }
                 } catch (e: Throwable) {
+                    // Closed by this side, before or while it was parked: nothing was heard of the peer.
+                    ends.writeReturned()
                     writer.gatherFailed(e)
                     return@launch
                 }
@@ -210,10 +223,11 @@ internal class IoUringGatherSink(
             val result = if (sent == -ECANCELED && writer.abandonedPending && descriptor.isOpen) 0 else sent
             if (result < 0) {
                 val failure = ourDirection.sendFailure(-result, "sendmsg")
-                if (endsTheLink(failure)) closeLink()
+                ends.writeFailed(failure)
                 writer.gatherFailed(failure)
                 return@launch
             }
+            ends.writeReturned()
             // The ring may have completed before this coroutine awaited it, so it never suspended and is still on the calling
             // thread: gatherDone would then write the rest of the queue there, past the caller's budget. Leave the thread first.
             if (pthread_self() == caller) yield()
@@ -270,7 +284,7 @@ private suspend fun sendGathered(
 ): Int =
     withVectors(first, count) { message ->
         descriptor
-            .submit(fd, SocketDescriptor.Lane.Write, null, declined = callerGaveUp) { sqe, open ->
+            .submit(fd, SocketDescriptor.Lane.Write, Expiry.Never, declined = callerGaveUp) { sqe, open ->
                 io_uring_prep_sendmsg(sqe, open, message.ptr, MSG_NOSIGNAL.convert())
             }.unboundedResult()
     }

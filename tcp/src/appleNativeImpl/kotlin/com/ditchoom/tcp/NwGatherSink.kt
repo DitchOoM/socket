@@ -3,6 +3,8 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.tcp.nwhelpers.nw_helper_send_tcp_gather
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PeerProof
 import com.ditchoom.transport.SocketOperation
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
@@ -17,6 +19,7 @@ import kotlinx.cinterop.toCPointer
 import platform.Foundation.NSData
 import platform.Network.nw_connection_t
 import platform.posix.size_tVar
+import kotlin.concurrent.AtomicReference
 
 /**
  * An [EarlySendSink]'s sends on an `nw_connection_t`: the writes' bytes are copied, in order, into one block and sent with
@@ -25,9 +28,11 @@ import platform.posix.size_tVar
  * read after it returns and cancelling one in flight changes nothing. Positions are not moved here: the caller moves its
  * own on success. Network.framework's completion of each send is [EarlySendSink.completed].
  */
-@OptIn(ExperimentalForeignApi::class)
+@OptIn(ExperimentalForeignApi::class, InternalSocketApi::class)
 internal class NwGatherSink(
     private val connection: nw_connection_t,
+    /** What the connection knows of its peer: the cell and not the connection, which a send in flight must not hold. */
+    private val peer: AtomicReference<PeerProof>,
 ) : CopyingSend {
     lateinit var sink: EarlySendSink
 
@@ -36,10 +41,14 @@ internal class NwGatherSink(
 
     private val completion: (Int, Int, String?) -> Unit = { domain, code, description ->
         sink.completed(
-            if (domain !=
-                0
-            ) {
-                NWSocketWrapper.mapSocketException(domain, description, WhileDialing.Not(SocketOperation.Write), code)
+            if (domain != 0) {
+                NWSocketWrapper.mapSocketException(
+                    domain,
+                    description,
+                    WhileDialing.Not(SocketOperation.Write),
+                    code,
+                    peer = peer.value,
+                )
             } else {
                 null
             },

@@ -29,6 +29,7 @@ import com.ditchoom.transport.toInetSocketAddress
 import kotlinx.coroutines.CancellationException
 import java.nio.channels.SocketChannel
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
 
 /** The client side, connected through a seat on the next shared loop. */
 internal class SeatTcpClientConnection(
@@ -40,6 +41,7 @@ internal class SeatTcpClientConnection(
     private suspend fun connect(to: Dial) {
         preparedToOpen(WhileDialing.Not(SocketOperation.Open))
         val timeout = config.connectTimeout
+        val startedAt = config.clocks.monotonic.now()
         val won =
             connectRace(
                 candidates = config.nameResolution.endpointsOf(to),
@@ -78,7 +80,16 @@ internal class SeatTcpClientConnection(
         seated(won)
         try {
             applySocketOptions(config.options)
-            config.tls?.let { initTls(to.identity, to.primaryPort, it, timeout) }
+            config.tls?.let { tls ->
+                // The handshake, as a whole, fits under what is left of the dial's budget: that is its
+                // one bound, and no read of it has a timeout of its own.
+                // An elapsed budget ends as a cancellation of its own, which `dial` reads as the connect timeout, as Apple does.
+                val elapsed = config.clocks.monotonic.now()
+                val remaining = timeout - (elapsed.raw - startedAt.raw).nanoseconds
+                config.clocks.monotonic.within(remaining, { throw CancellationException("the connect timed out") }) {
+                    initTls(to.identity, to.primaryPort, tls, Duration.INFINITE)
+                }
+            }
         } catch (e: Throwable) {
             won.close()
             won.nio.close()
@@ -112,11 +123,12 @@ internal class SeatAcceptedTcpConnection(
         )
     }
 
-    /** Completes the server end of the handshake over [tls]; on a failure the caller closes this socket. */
-    suspend fun acceptTls(
-        tls: JvmServerTls,
-        timeout: Duration,
-    ) {
+    /**
+     * Completes the server end of the handshake over [tls]; on a failure the caller closes this socket. No bound of its own: the
+     * listener's one bound for the whole handshake (`handshakenFlow`, on the config's clock) ends it, as the client's dial does,
+     * and no read of it has a timeout of its own.
+     */
+    suspend fun acceptTls(tls: JvmServerTls) {
         val handler =
             JvmTlsHandler(
                 config = TlsConfig.Default.withApplicationProtocols(tls.config.applicationProtocols),
@@ -127,9 +139,11 @@ internal class SeatAcceptedTcpConnection(
                 plaintexts = tlsPlaintexts(),
                 partials = tlsPartials(),
                 ciphertextBytes = readChunk,
+                answerWithin = writePolicy.toDuration(),
+                clock = config.clocks.monotonic,
             )
         try {
-            handler.handshake(timeout)
+            handler.handshake(Duration.INFINITE)
         } catch (e: Throwable) {
             handler.release()
             throw e

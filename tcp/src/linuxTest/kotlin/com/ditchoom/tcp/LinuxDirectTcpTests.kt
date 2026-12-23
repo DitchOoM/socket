@@ -13,7 +13,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
-import com.ditchoom.io.Clocks
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.io.write
@@ -443,7 +442,7 @@ class LinuxDirectTcpTests {
         fds.usePinned { assertEquals(0, socketpair(AF_UNIX, SOCK_STREAM, 0, it.addressOf(0))) }
         val mine = fds[0]
         val theirs = fds[1]
-        val descriptor = SocketDescriptor(clocks = { Clocks.System })
+        val descriptor = SocketDescriptor()
         descriptor.adopt(mine)
         var fdOpenWhileClosing = false
         val memory = filled(100, 3)
@@ -492,7 +491,7 @@ class LinuxDirectTcpTests {
     fun aGatherOnAClosedDescriptorFailsOnce() {
         val fds = IntArray(2)
         fds.usePinned { assertEquals(0, socketpair(AF_UNIX, SOCK_STREAM, 0, it.addressOf(0))) }
-        val descriptor = SocketDescriptor(clocks = { Clocks.System })
+        val descriptor = SocketDescriptor()
         descriptor.adopt(fds[0])
         descriptor.close()
         var failures = 0
@@ -565,7 +564,7 @@ private class SinkRig(
     copies: BufferFactory = BufferFactory.managed(),
 ) : AutoCloseable {
     private val theirs: Int
-    val descriptor = SocketDescriptor(clocks = { Clocks.System })
+    val descriptor = SocketDescriptor()
     val writer: PackingWriter
 
     init {

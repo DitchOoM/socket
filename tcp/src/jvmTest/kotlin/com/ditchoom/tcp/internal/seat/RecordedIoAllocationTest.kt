@@ -84,10 +84,7 @@ class RecordedIoAllocationTest {
             between()
             round()
         }
-        return List(ROUNDS) {
-            between()
-            AllocationWindows.bytesOf { round() }
-        }
+        return AllocationWindows.roundsOn(longArrayOf(Thread.currentThread().id), ROUNDS, beforeEach = { between() }) { round() }.all(0)
     }
 
     private suspend fun readRounds(

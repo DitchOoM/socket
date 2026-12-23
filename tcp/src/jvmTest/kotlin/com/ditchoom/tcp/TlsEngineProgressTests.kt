@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Host
@@ -6,18 +8,21 @@ import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.unwrapFully
-import com.ditchoom.tcp.internal.seat.Whose
+import com.ditchoom.io.Clocks
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.assertFailsWithFailure
 import kotlinx.coroutines.runBlocking
 import java.nio.ByteBuffer
+import java.nio.ReadOnlyBufferException
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult
 import javax.net.ssl.SSLEngineResult.HandshakeStatus
 import javax.net.ssl.SSLEngineResult.Status
 import kotlin.test.Test
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration
@@ -31,6 +36,9 @@ class TlsEngineProgressTests {
     private class Stalled(
         private val asks: HandshakeStatus,
         private var takes: Int = 0,
+        private val says: Status = Status.OK,
+        /** Runs in every wrap and unwrap: throws, or does nothing. */
+        private val breaks: () -> Unit = {},
         private val delegate: SSLEngine = SSLContext.getDefault().createSSLEngine(),
     ) : SSLEngine() {
         override fun wrap(
@@ -38,7 +46,10 @@ class TlsEngineProgressTests {
             offset: Int,
             length: Int,
             dst: ByteBuffer,
-        ) = SSLEngineResult(Status.OK, asks, 0, 0)
+        ): SSLEngineResult {
+            breaks()
+            return SSLEngineResult(Status.OK, asks, 0, 0)
+        }
 
         override fun unwrap(
             src: ByteBuffer,
@@ -46,10 +57,11 @@ class TlsEngineProgressTests {
             offset: Int,
             length: Int,
         ): SSLEngineResult {
+            breaks()
             val took = minOf(takes, src.remaining())
             takes -= took
             src.position(src.position() + took)
-            return SSLEngineResult(Status.OK, asks, took, 0)
+            return SSLEngineResult(says, asks, took, 0)
         }
 
         override fun getDelegatedTask(): Runnable? = null
@@ -110,6 +122,8 @@ class TlsEngineProgressTests {
             bufferFactory = BufferFactory.managed(),
             plaintexts = plaintextsOf(BufferFactory.managed()),
             ciphertextBytes = RECORD_ROOM,
+            clock = Clocks.System.monotonic,
+            answerWithin = Duration.INFINITE,
         )
     }
 
@@ -119,9 +133,24 @@ class TlsEngineProgressTests {
             for (takes in listOf(0, ARRIVED - 1)) {
                 runBlocking {
                     val records = recordsOver(Stalled(asks, takes))
-                    val first = assertFailsWithTls("$asks after $takes bytes") { records.unwrap(Duration.INFINITE, Whose.Librarys) }
-                    assertSame(first, assertFailsWithTls("again") { records.unwrap(Duration.INFINITE, Whose.Callers) })
+                    val first = assertFailsWithTls("$asks after $takes bytes") { records.unwrap(Duration.INFINITE) }
+                    assertSame(first, assertFailsWithTls("again") { records.unwrap(Duration.INFINITE) })
                 }
+            }
+        }
+    }
+
+    /**
+     * Conscrypt answers CLOSED to every unwrap once our own direction ended, though the peer's is open. That is no end of the
+     * peer's: an engine that says it and takes nothing is at a standstill like any other, never a clean end.
+     */
+    @Test
+    fun anEngineThatSaysClosedWithThePeersDirectionOpenAndTakesNothingFailsForGood() {
+        for (takes in listOf(0, ARRIVED - 1)) {
+            runBlocking {
+                val records = recordsOver(Stalled(HandshakeStatus.NOT_HANDSHAKING, takes, Status.CLOSED))
+                val first = assertFailsWithTls("CLOSED after $takes bytes") { records.unwrap(Duration.INFINITE) }
+                assertSame(first, assertFailsWithTls("again") { records.unwrap(Duration.INFINITE) })
             }
         }
     }
@@ -154,6 +183,36 @@ class TlsEngineProgressTests {
         }
     }
 
+    /** An exception of the engine's own is a failure of the TLS stack, in a read, a write and the handshake: not our code having thrown. */
+    @Test
+    fun anExceptionOfTheEnginesOwnIsAFailureOfTheTlsStack() {
+        val thrown = IllegalStateException("an engine's own")
+
+        fun engine(asks: HandshakeStatus) = Stalled(asks, breaks = { throw thrown })
+        runBlocking {
+            val records = recordsOver(engine(HandshakeStatus.NOT_HANDSHAKING))
+            val first = assertFailsWithTls("read") { records.unwrap(Duration.INFINITE) }
+            assertIs<TlsFault.Platform>(first.failure)
+            assertSame<Throwable?>(thrown, first.cause)
+            assertSame(first, assertFailsWithTls("read again") { records.unwrap(Duration.INFINITE) })
+            val writing = recordsOver(engine(HandshakeStatus.NOT_HANDSHAKING))
+            val plain = BufferFactory.managed().wrap(ByteArray(3)).unwrapFully() as BaseJvmBuffer
+            val written = assertFailsWithTls("write") { writing.wrap(plain, Duration.INFINITE) }
+            assertSame(written, assertFailsWithTls("a read after it") { writing.unwrap(Duration.INFINITE) })
+        }
+        for (asks in listOf(HandshakeStatus.NEED_WRAP, HandshakeStatus.NEED_UNWRAP)) {
+            handshakeFails(NoRepeatEngine(engine(asks)), arrives = ARRIVED)
+        }
+    }
+
+    /** What an engine says of the arguments it was called with is a mistake of the calling code: it stays the exception it is. */
+    @Test
+    fun aMistakeInOurOwnCallIsNoFailureOfTheTlsStack() {
+        for (thrown in listOf(ReadOnlyBufferException(), IllegalArgumentException("a buffer that is not there"))) {
+            assertSame(thrown, assertFailsWith<RuntimeException> { engineCall { throw thrown } })
+        }
+    }
+
     /** A record larger than the room for it: the read that finds no room gives no bytes. */
     @Test
     fun aHandshakeReadThatBringsNothingFails() =
@@ -179,6 +238,8 @@ class TlsEngineProgressTests {
                 },
                 rawWrite = { _, _ -> error("the engine sealed nothing") },
                 engineFor = { engine },
+                clock = Clocks.System.monotonic,
+                answerWithin = Duration.INFINITE,
             )
         assertFailsWithFailure<TransportFailure.Tls> { handler.handshake(Duration.INFINITE) }
         Unit

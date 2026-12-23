@@ -19,6 +19,7 @@ import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.loop.uring.RingCompletion
+import com.ditchoom.io.loop.uring.expiryAfter
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recv
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
@@ -68,7 +69,7 @@ open class LinuxSocketWrapper(
     /** What the next read has room for: the configured read size while reads fit it, up to twice that when they fill it. */
     private val readSizing: AdaptiveReadSize by lazy { AdaptiveReadSize(config.io.readBufferSize) }
 
-    private val descriptor = SocketDescriptor(clocks = { config.clocks }, teardown = { salvage.discard() })
+    private val descriptor = SocketDescriptor(teardown = { salvage.discard() })
 
     /** Makes an accepted connection's descriptor this socket's. */
     internal fun adopt(fd: Int) {
@@ -158,7 +159,7 @@ open class LinuxSocketWrapper(
                     buffer
                 }
                 // The peer's end ends reads only: this side may still write, until it closes.
-                bytesRead == 0 -> throw TransportException(TransportFailure.Closed.EndOfStream)
+                bytesRead == 0 -> throw streamEnd.read(fd)
                 else -> {
                     handleReadError(-bytesRead)
                 }
@@ -201,7 +202,7 @@ open class LinuxSocketWrapper(
                 descriptor.submit(
                     fd,
                     SocketDescriptor.Lane.Read,
-                    timeout,
+                    expiryAfter(timeout, config.clocks.marks),
                     abandoned = { received -> if (received > 0) salvage.hold(buffer, received) },
                     // The ring's thread has the bytes: a receive parked for a small whole frame has it decoded here, before it is resumed.
                     onCompleted = { received -> chunks.arrivedIn(buffer, received) },
@@ -256,6 +257,7 @@ open class LinuxSocketWrapper(
                     descriptor,
                     copies = config.bufferFactory,
                     ourDirection = ourDirection,
+                    ends = streamEnd.told,
                     closeLink = ::closeInternal,
                 )
             PackingWriter(sink, WriteCounting.tally("linux-uring")) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }
@@ -289,6 +291,9 @@ open class LinuxSocketWrapper(
             }
         }
 
+    /** How the peer's bytes ended, told by whichever of this socket's plain sends and receives learned it first. */
+    private val streamEnd = LinuxStreamEnd()
+
     /** Whether this side ended its own direction ([closeWrite]). */
     private val ourDirection = OurDirection()
 
@@ -316,7 +321,7 @@ open class LinuxSocketWrapper(
      */
     private suspend fun closeNow() {
         scopedSends.close()
-        descriptor.closeGracefully(goodbyeLimit(writePolicy))
+        descriptor.closeGracefully(expiryAfter(goodbyeLimit(writePolicy), config.clocks.marks))
         releaseBuffers()
         // Told last: the end, then what the connection still holds once its pools gave their memory back.
         scopedReads.close()

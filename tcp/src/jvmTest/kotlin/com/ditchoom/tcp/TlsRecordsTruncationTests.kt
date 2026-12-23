@@ -1,10 +1,12 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.LocalStall
-import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
@@ -96,17 +98,20 @@ class TlsRecordsTruncationTests {
                     bufferFactory = BufferFactory.managed(),
                     plaintexts = plaintextsOf(BufferFactory.managed()),
                     ciphertextBytes = RECORD_ROOM,
+                    clock = Clocks.System.monotonic,
+                    answerWithin = Duration.INFINITE,
                 )
             val text = StringBuilder()
             val ends = ArrayList<String>()
             while (ends.size < 2) {
                 try {
-                    val read = records.unwrap(Duration.INFINITE, Whose.Callers)
+                    val read = records.unwrap(Duration.INFINITE)
                     if (read.remaining() == 0) {
                         ends += "end"
                     } else {
                         assertTrue(ends.isEmpty(), "data after $ends")
                         text.append(read.readText(read.remaining()))
+                        records.giveBack(read)
                     }
                 } catch (thrown: TransportException) {
                     when (thrown.failure) {
@@ -202,10 +207,12 @@ class TlsRecordsTruncationTests {
                     bufferFactory = BufferFactory.managed(),
                     plaintexts = plaintextsOf(BufferFactory.managed()),
                     ciphertextBytes = RECORD_ROOM,
+                    clock = Clocks.System.monotonic,
+                    answerWithin = Duration.INFINITE,
                 )
             runBlocking {
                 repeat(2) {
-                    val read = runCatching { records.unwrap(Duration.INFINITE, Whose.Callers) }
+                    val read = runCatching { records.unwrap(Duration.INFINITE) }
                     assertTrue(
                         ((read.exceptionOrNull() as? TransportException)?.failure is TransportFailure.Tls),
                         "$engine, read $it: $read",

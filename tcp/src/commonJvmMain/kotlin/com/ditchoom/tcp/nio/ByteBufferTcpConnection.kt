@@ -14,10 +14,12 @@ import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkLoss
+import com.ditchoom.io.LocalStall
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.after
 import com.ditchoom.tcp.CiphertextRoom
+import com.ditchoom.tcp.CloseNotifyEnd
 import com.ditchoom.tcp.JvmTlsHandler
 import com.ditchoom.tcp.KernelBuffer
 import com.ditchoom.tcp.OurDirection
@@ -33,6 +35,7 @@ import com.ditchoom.tcp.endingOurDirection
 import com.ditchoom.tcp.internal.nio.util.aClose
 import com.ditchoom.tcp.internal.nio.util.localAddressOrNull
 import com.ditchoom.tcp.internal.nio.util.shutdownOutputNow
+import com.ditchoom.tcp.internal.seat.goodbyeLimit
 import com.ditchoom.tcp.internal.seat.sharedPartialRecords
 import com.ditchoom.tcp.internal.seat.sharedSeatReads
 import com.ditchoom.tcp.offTheAndroidMainThread
@@ -195,6 +198,8 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
                 plaintexts = tlsPlaintexts(),
                 partials = tlsPartials(),
                 ciphertextBytes = readChunk,
+                answerWithin = writePolicy.toDuration(),
+                clock = this.config.clocks.monotonic,
             )
         try {
             handler.handshake(timeout)
@@ -266,9 +271,16 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
                     throw TransportException(TransportFailure.Closed.ConnectionReset())
                 }
                 // A goodbye that failed or was cancelled partway (a close_notify record half written) cannot be sent again, and a FIN after
-                // it would be read as truncation: the link is aborted, and a second call is not success.
+                // it would be read as truncation: the link is aborted, and a second call is not success. So is one the peer does not take
+                // within the goodbye's limit.
                 ourDirection.endWith(abort = ::abort) {
-                    tlsHandler?.sendCloseNotify(Duration.INFINITE)
+                    val limit = goodbyeLimit(writePolicy)
+                    // The limit counts from here, the wait behind a write that holds the connection included.
+                    when (tlsHandler?.sendCloseNotify(limit)) {
+                        null, CloseNotifyEnd.Sent, CloseNotifyEnd.AlreadySent -> Unit
+                        CloseNotifyEnd.NothingSent, CloseNotifyEnd.AlertCut ->
+                            throw TransportException(TransportFailure.Timeout.Write(limit, LocalStall.Unsupported))
+                    }
                     socket.shutdownOutputNow()
                 }
             }

@@ -36,9 +36,47 @@ class JvmExceptionReasonTests {
     @Test
     fun sslHandshakeWithoutCert_mapsToTlsHandshake() {
         val mapped =
-            wrapJvmException(SSLHandshakeException("Received fatal alert: handshake_failure"), WhileDialing.Not(SocketOperation.Read))
-        // message says "handshake_failure" but no cert cause and no cert wording → generic handshake.
+            wrapJvmException(SSLHandshakeException("No appropriate protocol"), WhileDialing.Not(SocketOperation.Read))
+        // No alert of the peer's, no cert cause and no cert wording → generic handshake.
         assertIs<TlsFault.HandshakeFailed>(mapped.failure)
+    }
+
+    /** The peer refused our certificate: its alert's own row, not a verdict of ours on the peer's certificate. */
+    @Test
+    fun sslHandshakeWithThePeersCertificateAlert_isThePeersRefusal() {
+        val mapped =
+            wrapJvmException(SSLHandshakeException("Received fatal alert: certificate_unknown"), WhileDialing.Not(SocketOperation.Read))
+        assertEquals(FailureFacts.Retry.NotAsIs, assertIs<TlsFault.RefusedByPeer>(mapped.failure).retry)
+    }
+
+    /** A chain our own check refused is our verdict, whatever alert the words around it name. */
+    @Test
+    fun aRefusedChainIsOurVerdictBeforeAnyAlertInTheWords() {
+        val refused =
+            SSLHandshakeException("Received fatal alert: internal_error").apply {
+                initCause(java.security.cert.CertificateException("no root covers it"))
+            }
+        assertIs<TlsFault.CertificateInvalid>(wrapJvmException(refused, WhileDialing.Not(SocketOperation.Open)).failure)
+    }
+
+    /** Words are no verdict: a failure whose text only speaks of a certificate, with no refused chain behind it, judged nothing. */
+    @Test
+    fun wordsAboutACertificateAreNoVerdict() {
+        val said = SSLHandshakeException("the server's certificate message could not be read")
+        assertIs<TlsFault.HandshakeFailed>(wrapJvmException(said, WhileDialing.Not(SocketOperation.Open)).failure)
+    }
+
+    /** An alert no RFC lists stays the number it was; the JDK prints its byte signed (200 as -56). It promises nothing. */
+    @Test
+    fun anUnlistedAlertKeepsItsNumber() {
+        val mapped =
+            wrapJvmException(
+                SSLHandshakeException("(unexpected_message) Unknown alert description (-56)"),
+                WhileDialing.Not(SocketOperation.Read),
+            )
+        val fault = assertIs<TlsFault.RefusedByPeer>(mapped.failure)
+        assertEquals(200, fault.alert.number)
+        assertEquals(FailureFacts.Retry.Transient, fault.retry)
     }
 
     @Test

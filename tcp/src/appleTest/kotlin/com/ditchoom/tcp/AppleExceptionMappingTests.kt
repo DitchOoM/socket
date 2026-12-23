@@ -12,7 +12,9 @@ import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.SocketOperation
+import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TlsIoPhase
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -80,14 +82,54 @@ class AppleExceptionMappingTests {
         context: WhileDialing = WhileDialing.Not(SocketOperation.Read),
     ) = assertIs<TransportException>(NWSocketWrapper.mapSocketException(SocketErrorTypeTls, "TLS error $status", context, status)).failure
 
+    /** Every status Security.framework raises for an alert it received names that alert's number, and the table's advice follows. */
     @Test
-    fun tlsError_peerHandshakeFail_mapsToHandshakeFailed() {
-        assertIs<TlsFault.HandshakeFailed>(tls(-9824))
+    fun tlsError_aPeerAlertStatusNamesTheAlertAndItsAdvice() {
+        val statuses =
+            mapOf(
+                -9824 to (40 to FailureFacts.Retry.NotAsIs), // errSSLPeerHandshakeFail
+                -9826 to (43 to FailureFacts.Retry.NotAsIs), // errSSLPeerUnsupportedCert
+                -9828 to (45 to FailureFacts.Retry.NotAsIs), // errSSLPeerCertExpired
+                -9831 to (48 to FailureFacts.Retry.NotAsIs), // errSSLPeerUnknownCA
+                -9836 to (70 to FailureFacts.Retry.NotAsIs), // errSSLPeerProtocolVersion
+                -9838 to (80 to FailureFacts.Retry.Transient), // errSSLPeerInternalError
+            )
+        for ((status, expected) in statuses) {
+            val fault = assertIs<TlsFault.RefusedByPeer>(tls(status, dialing), "status $status")
+            assertEquals(TlsAlert(expected.first), fault.alert, "status $status")
+            assertEquals<FailureFacts.Retry>(expected.second, fault.retry, "status $status")
+        }
     }
 
+    /** Every status of the chain check, in a dial whose own check refused nothing, is no verdict on the server. */
     @Test
-    fun tlsError_peerProtocolVersion_mapsToHandshakeFailed() {
-        assertIs<TlsFault.HandshakeFailed>(tls(-9836))
+    fun tlsError_aTrustStatusWithoutARefusalOfOursIsAFailedHandshake() {
+        for (status in SEC_TRUST_REFUSALS) {
+            val failed = tls(status, dialing)
+            assertIs<TlsFault.HandshakeFailed>(failed, "status $status")
+            assertEquals<FailureFacts.Retry>(FailureFacts.Retry.Transient, failed.retry, "status $status")
+        }
+    }
+
+    /** On an open connection the check is long done: errSSLBadCert is the peer's bad_certificate, and the platform names no number. */
+    @Test
+    fun tlsError_badCertOnAnOpenConnectionIsThePeersRefusal() {
+        for ((site, phase) in listOf(SocketOperation.Read to TlsIoPhase.Read, SocketOperation.Write to TlsIoPhase.Write)) {
+            val fault = assertIs<TlsFault.RefusedByPeerAs>(tls(-9808, WhileDialing.Not(site)))
+            assertEquals(listOf(TlsAlert(42)), fault.oneOf)
+            assertEquals(phase, fault.phase)
+            assertEquals<FailureFacts.Retry>(FailureFacts.Retry.NotAsIs, fault.retry)
+        }
+    }
+
+    /** One status for two alerts: neither is claimed. A write's failure is a write's. */
+    @Test
+    fun tlsError_certUnknownMayBeCertificateRequired() {
+        val fault = assertIs<TlsFault.RefusedByPeerAs>(tls(-9829, WhileDialing.Not(SocketOperation.Write)))
+        assertEquals(listOf(TlsAlert(46), TlsAlert(116)), fault.oneOf)
+        assertEquals(TlsIoPhase.Write, fault.phase)
+        val badCert = assertIs<TlsFault.RefusedByPeerAs>(tls(-9825, WhileDialing.Not(SocketOperation.Read)))
+        assertEquals(listOf(TlsAlert(42), TlsAlert(46)), badCert.oneOf)
     }
 
     @Test

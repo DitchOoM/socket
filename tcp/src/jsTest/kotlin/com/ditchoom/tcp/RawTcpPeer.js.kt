@@ -20,8 +20,9 @@ internal actual suspend fun connectRawTcpPeer(port: Int): RawTcpPeer {
             written.await()
         }
 
+        // The FIN after what was written, then the socket goes, as a POSIX close does: our bytes that arrive later meet a RST.
         override suspend fun close() {
-            socket.end()
+            socket.end { socket.destroy() }
         }
 
         // Node 16.17+/18.3+: SO_LINGER 0 and destroy, so the connection ends with a RST.

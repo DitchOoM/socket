@@ -84,7 +84,9 @@ internal suspend fun ConnectionScope.bindOn(
     }
     val accepted =
         try {
-            server.bind(at, backlog)
+            server.bind(at, backlog).also {
+                if (reach === Reach.Os) budget.onServerBind(config.descriptorLimit, config.watch, Where.Server(server.port().number))
+            }
         } catch (e: CancellationException) {
             withContext(NonCancellable) { server.close() }
             throw e
@@ -102,9 +104,6 @@ internal suspend fun ConnectionScope.bindOn(
                 ),
             )
         }
-    if (reach === Reach.Os) {
-        budget.onServerBind(config.descriptorLimit, config.watch, Where.Server(server.port().number))
-    }
     val listener = SocketServer(server, accepted, this, onThrow, config.watch, config.slowStep)
     val place = admit(listener)
     if (place == null) {

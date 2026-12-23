@@ -32,6 +32,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -509,15 +510,18 @@ class ConnectionScopeTests {
         runTest(endWork) {
             val other = config.withConnectTimeout(7.seconds)
             val owner = ConnectionScope(CoroutineScope(Job()), config, OnThrow.Finish)
-            assertSame(config, owner.config)
+            // Equal settings, not the same object: every owner has a Releases of its own, which ends with it.
+            assertEquals(config, owner.config)
+            assertNotSame(config.releases, owner.config.releases)
             val inherited = owner.group()
-            assertSame(config, inherited.config)
+            assertEquals(config, inherited.config)
+            assertNotSame(owner.config.releases, inherited.config.releases)
             assertEquals(OnThrow.Finish, inherited.onThrow)
             val named = owner.group(other, OnThrow.Cut)
-            assertSame(other, named.config)
+            assertEquals(other, named.config)
             assertEquals(OnThrow.Cut, named.onThrow)
             owner.connectionScope {
-                assertSame(config, this.config)
+                assertEquals(config, this.config)
                 assertEquals(OnThrow.Finish, this.onThrow)
             }
         }

@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.io.loop.uring.Expiry
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.tcp.linux.SSL
 import com.ditchoom.tcp.linux.SSL_state_string_long
@@ -151,5 +152,5 @@ internal class HandshakeWitness(
  */
 internal object HandshakeSeam {
     @kotlin.concurrent.Volatile
-    var wait: (suspend (fd: Int, events: Short, remaining: Duration) -> Boolean)? = null
+    var wait: (suspend (fd: Int, events: Short, until: Expiry) -> Boolean)? = null
 }

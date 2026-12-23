@@ -1,9 +1,11 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.readText
-import com.ditchoom.tcp.internal.seat.Whose
+import com.ditchoom.io.Clocks
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.assertFailsWithFailure
@@ -70,13 +72,15 @@ class TlsRecordsMemoryTests {
                 plaintexts = plaintexts,
                 ciphertextBytes = 64 * 1024,
                 partials = partials,
+                clock = Clocks.System.monotonic,
+                answerWithin = Duration.INFINITE,
             )
         return runBlocking {
-            val bytes = records.unwrap(Duration.INFINITE, Whose.Librarys)
+            val bytes = records.unwrap(Duration.INFINITE)
             val text = bytes.readText(bytes.remaining())
             records.giveBack(bytes)
             // Idle after its echo: the read that waits for the next bytes holds nothing in either pool.
-            assertFailsWithFailure<TransportFailure.Closed> { records.unwrap(Duration.INFINITE, Whose.Librarys) }
+            assertFailsWithFailure<TransportFailure.Closed> { records.unwrap(Duration.INFINITE) }
             assertEquals(0, plaintexts.out(), "plaintext buffers out once the connection is idle")
             assertEquals(0, partials.out(), "partial-record buffers out once the connection is idle")
             text

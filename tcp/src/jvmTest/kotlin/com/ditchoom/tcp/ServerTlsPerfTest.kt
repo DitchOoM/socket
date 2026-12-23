@@ -46,11 +46,6 @@ class ServerTlsPerfTest {
 
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
-    private fun allocated(): Long {
-        val ids = threads.allThreadIds
-        return AllocationWindows.allocatedBytes(ids).filter { it >= 0 }.sum()
-    }
-
     private val trustAll: SSLContext =
         SSLContext.getInstance("TLS").apply {
             init(
@@ -216,16 +211,18 @@ class ServerTlsPerfTest {
                         repeat(3) { session(client, running.port, 200, 64) }
                         // round trips on one connection: p50 latency and whole-process allocation per trip
                         val trips = 3000
-                        val a0 = allocated()
                         val samples = LongArray(trips)
-                        withSingleSession(client, running.port, trips, samples)
-                        val a1 = allocated()
+                        // A total over the whole process, once, and no gate: this lane prints numbers for docs/perf-log.md.
+                        val allocated =
+                            AllocationWindows.totalOfOneRunOn(AllocationWindows.ALL_THREADS) {
+                                withSingleSession(client, running.port, trips, samples)
+                            }
                         samples.sort()
                         println(
                             "PERF $label roundtrip64B p50=%.1fus p99=%.1fus allocPerTrip=%d B (whole process)".format(
                                 samples[trips / 2] / 1e3,
                                 samples[trips * 99 / 100] / 1e3,
-                                (a1 - a0) / trips,
+                                allocated / trips,
                             ),
                         )
                         // handshakes per second: sequential, then 8 at once

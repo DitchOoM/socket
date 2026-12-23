@@ -120,13 +120,10 @@ HSPLcom/ditchoom/tcp/internal/seat/NioSeatChannelKt;->getNio(Lcom/ditchoom/tcp/i
 HSPLcom/ditchoom/tcp/internal/seat/Parked;->$values()[Lcom/ditchoom/tcp/internal/seat/Parked;
 HSPLcom/ditchoom/tcp/internal/seat/Parked;-><clinit>()V
 HSPLcom/ditchoom/tcp/internal/seat/Parked;-><init>(Ljava/lang/String;I)V
-HSPLcom/ditchoom/tcp/internal/seat/PlainChunks$WhenMappings;-><clinit>()V
-HSPLcom/ditchoom/tcp/internal/seat/PlainChunks;-><init>(Lcom/ditchoom/tcp/ReadBufferSource;Lcom/ditchoom/tcp/AdaptiveReadSize;)V
-HSPLcom/ditchoom/tcp/internal/seat/PlainChunks;->giveBack(Lcom/ditchoom/buffer/PlatformBuffer;)V
-HSPLcom/ditchoom/tcp/internal/seat/PlainChunks;->got(I)V
-HSPLcom/ditchoom/tcp/internal/seat/PlainChunks;->hasHandle(Lcom/ditchoom/buffer/PlatformBuffer;)Z
-HSPLcom/ditchoom/tcp/internal/seat/PlainChunks;->readFor(Lcom/ditchoom/tcp/internal/seat/Whose;)V
-HSPLcom/ditchoom/tcp/internal/seat/PlainChunks;->take()Lcom/ditchoom/buffer/PlatformBuffer;
+HSPLcom/ditchoom/tcp/internal/seat/RawChunks;-><init>(Lcom/ditchoom/tcp/ReadBufferSource;Lcom/ditchoom/tcp/AdaptiveReadSize;)V
+HSPLcom/ditchoom/tcp/internal/seat/RawChunks;->giveBack(Lcom/ditchoom/buffer/PlatformBuffer;)V
+HSPLcom/ditchoom/tcp/internal/seat/RawChunks;->got(I)V
+HSPLcom/ditchoom/tcp/internal/seat/RawChunks;->take()Lcom/ditchoom/buffer/PlatformBuffer;
 HSPLcom/ditchoom/tcp/internal/seat/ReadState$Abandoned;-><clinit>()V
 HSPLcom/ditchoom/tcp/internal/seat/ReadState$Abandoned;-><init>()V
 HSPLcom/ditchoom/tcp/internal/seat/ReadState$Abandoned;->equals(Ljava/lang/Object;)Z
@@ -324,10 +321,6 @@ HSPLcom/ditchoom/tcp/internal/seat/TimedWrite;->written()V
 HSPLcom/ditchoom/tcp/internal/seat/Wake$OffThisThread;-><clinit>()V
 HSPLcom/ditchoom/tcp/internal/seat/Wake$OffThisThread;-><init>()V
 HSPLcom/ditchoom/tcp/internal/seat/Wake$OffThisThread;->wake(Lkotlinx/coroutines/CancellableContinuation;)V
-HSPLcom/ditchoom/tcp/internal/seat/Whose;->$values()[Lcom/ditchoom/tcp/internal/seat/Whose;
-HSPLcom/ditchoom/tcp/internal/seat/Whose;-><clinit>()V
-HSPLcom/ditchoom/tcp/internal/seat/Whose;-><init>(Ljava/lang/String;I)V
-HSPLcom/ditchoom/tcp/internal/seat/Whose;->values()[Lcom/ditchoom/tcp/internal/seat/Whose;
 HSPLcom/ditchoom/tcp/internal/seat/WriteCoalescing$Adaptive;-><clinit>()V
 HSPLcom/ditchoom/tcp/internal/seat/WriteCoalescing$Adaptive;-><init>()V
 HSPLcom/ditchoom/tcp/internal/seat/WriteCoalescing$Adaptive;->equals(Ljava/lang/Object;)Z
@@ -482,8 +475,7 @@ Lcom/ditchoom/tcp/internal/seat/NioSeatChannel$Companion;
 Lcom/ditchoom/tcp/internal/seat/NioSeatChannel;
 Lcom/ditchoom/tcp/internal/seat/NioSeatChannelKt;
 Lcom/ditchoom/tcp/internal/seat/Parked;
-Lcom/ditchoom/tcp/internal/seat/PlainChunks$WhenMappings;
-Lcom/ditchoom/tcp/internal/seat/PlainChunks;
+Lcom/ditchoom/tcp/internal/seat/RawChunks;
 Lcom/ditchoom/tcp/internal/seat/ReadDeadlineExpired;
 Lcom/ditchoom/tcp/internal/seat/ReadDeadlines;
 Lcom/ditchoom/tcp/internal/seat/ReadInterest;
@@ -547,7 +539,6 @@ Lcom/ditchoom/tcp/internal/seat/TcpSeat;
 Lcom/ditchoom/tcp/internal/seat/TimedWrite;
 Lcom/ditchoom/tcp/internal/seat/Wake$OffThisThread;
 Lcom/ditchoom/tcp/internal/seat/Wake;
-Lcom/ditchoom/tcp/internal/seat/Whose;
 Lcom/ditchoom/tcp/internal/seat/WriteCoalescing$Adaptive;
 Lcom/ditchoom/tcp/internal/seat/WriteCoalescing$Companion;
 Lcom/ditchoom/tcp/internal/seat/WriteCoalescing$Immediate;

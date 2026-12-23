@@ -3,7 +3,10 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Port
+import com.ditchoom.io.Begins
 import com.ditchoom.io.IoDsl
+import com.ditchoom.io.startOwed
+import com.ditchoom.io.takeOnce
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.UnfinishedWhy
@@ -21,11 +24,9 @@ import com.ditchoom.transport.Placed
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
@@ -118,35 +119,35 @@ internal class SocketServer(
         handler: suspend TcpConnection.() -> Unit,
     ) = coroutineScope {
         accepted.collect { socket ->
-            // ATOMIC: the accept has delivered a socket nobody else closes, so the handler's coroutine starts, and its
-            // `finally` closes it, even when the server is stopped before it was first dispatched. A default start of a
-            // coroutine cancelled first never runs its body: the socket stayed open, counted by the Linux ring.
-            launch(start = CoroutineStart.ATOMIC) {
+            // The accept delivered a socket nobody else closes: the handler's work holds it, and closes it however the handler ends (a close
+            // finishes under a cancel on every platform, CloseUnderCancellationTests), unless its owner ended it first.
+            val once = takeOnce(socket) { it.close() }
+            startOwed(once, begins = Begins.Always, work = {
                 var held: OwnedTcp? = null
-                var refused = false
-                var ending = HandlerEnding.Cancelled
                 try {
                     val at = observeAccepted(socket)
                     val chosen = group(Accept(numbers.fetchAndAdd(1L), at, owner))
                     held = socket.takenOnto(chosen, at, if (chosen === owner) onThrow else chosen.onThrow, onDrain)
                     if (held == null) {
-                        // The owner ended first: the connection was closed for it, and its handler never runs.
-                        refused = true
-                        return@launch
+                        // The owner ended first: the connection was closed for it, and its handler never runs. Taken only so that
+                        // [once] does not close it again.
+                        once.take({ }, { }, { })
+                        return@startOwed
                     }
                     socket.handler()
-                    ending = HandlerEnding.Returned
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
                     // The handler's own throw ends its connection, never the server: its observer sees End.Threw.
-                    ending = HandlerEnding.Threw
-                    if (held != null) held.handlerThrew(e) else socket.scopedReads.let { if (it is TcpReads) it.threw(e) }
-                } finally {
-                    // A close finishes under a cancel on every platform (CloseUnderCancellationTests).
-                    if (!refused && !(ending == HandlerEnding.Threw && held != null)) withContext(NonCancellable) { socket.close() }
+                    if (held != null) {
+                        // [held] is the same socket as its owner knows it, and ends it with the throw as the reason.
+                        once.take({ }, { }, { })
+                        held.handlerThrew(e)
+                    } else {
+                        socket.scopedReads.let { if (it is TcpReads) it.threw(e) }
+                    }
                 }
-            }
+            }) { }
         }
     }
 
@@ -186,8 +187,6 @@ internal class SocketServer(
 
     override fun toString(): String = "TcpListener($server)"
 }
-
-private enum class HandlerEnding { Returned, Cancelled, Threw }
 
 /** [allocate] for a plain (no TLS, default options) listener over [config]. */
 internal fun PlatformTcpListener.Companion.allocate(config: com.ditchoom.transport.TransportConfig): PlatformTcpListener =

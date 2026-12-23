@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Host
@@ -9,10 +11,11 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.read
-import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -121,12 +124,19 @@ internal sealed interface ServerSaw {
  * server in the order the writes complete, and each raw read takes the next delivered chunk (or the rest of it).
  * [holdNextWrite] and `deliver(holdOnce = true)` make one raw call yield once before it moves bytes.
  */
-internal class InMemoryTlsPair {
+internal class InMemoryTlsPair(
+    clock: com.ditchoom.sansio.Clock = Clocks.System.monotonic,
+    engineFor: (SSLEngine) -> SSLEngine = { it },
+) {
     private val server: SSLEngine = testServerTlsContext().createSSLEngine().apply { useClientMode = false }
     private val toServer = Channel<ByteArray>(Channel.UNLIMITED)
     private val toClient = Channel<Chunk>(Channel.UNLIMITED)
     private var head: Chunk? = null
     private var holdWrite = false
+    private var stalledWrite: CompletableDeferred<Unit>? = null
+
+    /** Completed when a stalled write has reached its stall. */
+    val writeStalled = CompletableDeferred<Unit>()
     private val serverIn: ByteBuffer = ByteBuffer.allocate(1 shl 17)
 
     private class Chunk(
@@ -142,6 +152,9 @@ internal class InMemoryTlsPair {
             side = TlsSide.Client(Host("127.0.0.1"), Port(443)),
             rawRead = { room, _ -> clientRead(room.room()) },
             rawWrite = { buffer, _ -> clientWrite(buffer) },
+            clock = clock,
+            engineFor = engineFor,
+            answerWithin = Duration.INFINITE,
         )
 
     suspend fun handshake() =
@@ -153,6 +166,9 @@ internal class InMemoryTlsPair {
     fun holdNextWrite() {
         holdWrite = true
     }
+
+    /** The next raw write waits, as a socket whose peer reads nothing does, until the returned [CompletableDeferred] is completed. */
+    fun stallNextWrite(): CompletableDeferred<Unit> = CompletableDeferred<Unit>().also { stalledWrite = it }
 
     suspend fun deliver(
         bytes: ByteArray,
@@ -170,8 +186,8 @@ internal class InMemoryTlsPair {
     /** The client's next read, as text, or what it failed with. */
     suspend fun clientReads(): String =
         try {
-            val data = client.unwrap(10.seconds, Whose.Callers)
-            data.readText(data.remaining())
+            val data = client.unwrap(10.seconds)
+            data.readText(data.remaining()).also { client.giveBack(data) }
         } catch (e: TransportException) {
             if (e.failure !is TlsFault) throw e
             "failed: ${e.message}"
@@ -196,7 +212,18 @@ internal class InMemoryTlsPair {
         return ServerSaw.Data(seen.toString())
     }
 
+    /** How many bytes the client put on the wire that [serverReads] has not opened: 0 after a close_notify that nothing follows. */
+    fun leftOnTheWire(): Int {
+        var left = serverIn.position()
+        while (true) left += toServer.tryReceive().getOrNull()?.size ?: return left
+    }
+
     private suspend fun clientWrite(buffer: BaseJvmBuffer): Int {
+        stalledWrite?.let {
+            stalledWrite = null
+            writeStalled.complete(Unit)
+            it.await()
+        }
         if (holdWrite) {
             holdWrite = false
             yield()

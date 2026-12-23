@@ -223,11 +223,7 @@ class SeatReaderUnreadTest {
                         }
                     }
                 repeat(WARM_UP) { round() }
-                List(ROUNDS) {
-                    val before = AllocationWindows.allocatedBytes(id)
-                    round()
-                    AllocationWindows.allocatedBytes(id) - before
-                }.min()
+                AllocationWindows.roundsOn(longArrayOf(id), ROUNDS) { round() }.all(0).min()
             }
         } finally {
             client.close()

@@ -1,7 +1,7 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.uring.Expiry
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.RingCompletion
 import com.ditchoom.io.loop.uring.SocketSeat
@@ -12,7 +12,6 @@ import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -20,7 +19,6 @@ import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.AtomicLong
 import kotlin.concurrent.AtomicReference
 import kotlin.coroutines.CoroutineContext
-import kotlin.time.Duration
 
 /**
  * A socket's descriptor, owned so that no operation can ever name its number after the number is freed.
@@ -45,8 +43,6 @@ import kotlin.time.Duration
  */
 @OptIn(ExperimentalForeignApi::class, InternalIoApi::class)
 internal class SocketDescriptor(
-    /** The clocks a bounded operation's timeout is measured on: the configuration its socket holds, read when the operation is submitted. */
-    private val clocks: () -> Clocks,
     /** What must happen while the descriptor is still open and nobody else is using it, such as a TLS close_notify. */
     private val teardown: () -> Unit = {},
     /**
@@ -75,9 +71,9 @@ internal class SocketDescriptor(
         /** The descriptor closes at once when released: a failure's close, or a close of a connection that never opened. */
         data object Immediate : Ending
 
-        /** A graceful close began: once nothing uses the descriptor, our direction ends and what the peer sends is dropped for at most [limit]. */
+        /** A graceful close began: once nothing uses the descriptor, our direction ends and what the peer sends is dropped until [until] at the latest. */
         class Graceful(
-            val limit: Duration,
+            val until: Expiry,
         ) : Ending
 
         /** The drain is running: it closes the descriptor when it ends. */
@@ -120,16 +116,10 @@ internal class SocketDescriptor(
     /**
      * [release] on another thread: it ends in [SocketSeat.close], which may block on the poller, and
      * a caller the poller resumed would wait on itself. NonCancellable: cancellation is the usual reason control
-     * is here, and a skipped release would leak the descriptor. The release runs to completion either way, so the
-     * only [CancellationException] the way back can raise is the caller's own, which its next suspension raises
-     * again; raising it here would discard what [withOpen]'s block returned, such as an accepted socket.
+     * is here, and a skipped release would leak the descriptor. It is around the hop and not in the hop's context, where
+     * the way back would raise the caller's cancellation and discard what [withOpen]'s block returned, such as an accepted socket.
      */
-    private suspend fun releaseOffThisThread() {
-        try {
-            withContext(NonCancellable + releaseContext) { release() }
-        } catch (_: CancellationException) {
-        }
-    }
+    private suspend fun releaseOffThisThread() = withContext(NonCancellable) { withContext(releaseContext) { release() } }
 
     /** [withOpen] for a call that does not suspend, so it cannot be resumed on the poller. */
     fun <T> withOpenNow(block: (fd: Int) -> T): T {
@@ -163,13 +153,13 @@ internal class SocketDescriptor(
      * run on the ring's thread with a positive result, before the caller is resumed. [declined] is asked on the ring's thread once the
      * operation is published to [inFlight]: true makes it a no-op that completes with 0, for a caller that asked to cancel it
      * before it was prepared (the asker cancels [inFlight] after raising its flag, so one of the two always sees the other).
-     * A [timeout] that passes ends the operation as [RingCompletion.DeadlineExpired]; the kernel's own result, `-ETIMEDOUT` included, is a
+     * An [until] that comes ends the operation as [RingCompletion.DeadlineExpired]; the kernel's own result, `-ETIMEDOUT` included, is a
      * [RingCompletion.Kernel] one.
      */
     suspend fun submit(
         fd: Int,
         lane: Lane,
-        timeout: Duration?,
+        until: Expiry,
         abandoned: (result: Int) -> Unit = {},
         onCompleted: (result: Int) -> Unit = {},
         declined: () -> Boolean = NEVER,
@@ -181,8 +171,7 @@ internal class SocketDescriptor(
         val result =
             try {
                 submitOnRing(
-                    timeout ?: Duration.INFINITE,
-                    clocks().marks,
+                    until,
                     // A refused operation's 0 is the no-op's, not a result of the operation.
                     abandoned = { result -> if (refused.value == 0) abandoned(result) },
                     onCompleted = onCompleted,
@@ -230,13 +219,13 @@ internal class SocketDescriptor(
 
     /**
      * [close] for a goodbye: once nothing uses the descriptor, [teardown] runs (the TLS close_notify), our direction ends (the
-     * FIN), what the peer still sends is read and dropped on the ring until its end or [limit] on the connection's clock, and
+     * FIN), what the peer still sends is read and dropped on the ring until its end or [until] on the connection's clock, fixed by the close, and
      * only then does the descriptor close. [abort] still resets at once, while this drains.
      */
-    fun closeGracefully(limit: Duration) {
+    fun closeGracefully(until: Expiry) {
         // Before the closing bit: an abort that finds the bit set must find the goodbye too, or it would miss it. A close that
         // began by a failure or an abort leaves this alone (an abort already set Reset), and a failure's drain ends on its error.
-        ending.compareAndSet(Ending.Immediate, Ending.Graceful(limit))
+        ending.compareAndSet(Ending.Immediate, Ending.Graceful(until))
         if (!beginClosing()) return
         cancelParked()
         if (exit()) release()
@@ -340,7 +329,7 @@ internal class SocketDescriptor(
                 Ending.Reset -> return finish(fd, reset = true)
                 is Ending.Draining -> error("a descriptor was released twice")
                 is Ending.Graceful -> {
-                    val drain = CloseDrain(fd, current.limit, clocks().marks) { reset -> finish(fd, reset) }
+                    val drain = CloseDrain(fd, current.until) { reset -> finish(fd, reset) }
                     if (!ending.compareAndSet(current, Ending.Draining(drain))) continue
                     // Our direction ends after everything written (it is in the kernel's queue); the FIN follows it. Best effort: a peer that is gone has none to get.
                     platform.posix.shutdown(fd, platform.posix.SHUT_WR)

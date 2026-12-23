@@ -87,8 +87,10 @@ internal class NwConnectionRelease(
         /** Nothing ended it yet. */
         data object Open : Ending
 
-        /** The connection failed before a close was asked: the close, when it comes, only cancels. */
-        data object Failed : Ending
+        /** The connection failed with [cause] before a close was asked: the close, when it comes, only cancels. */
+        class Failed(
+            val cause: Throwable,
+        ) : Ending
 
         /** A graceful close was asked and the writes it owes are not all answered: [Draining] follows, or an end. */
         class Owing(
@@ -109,6 +111,9 @@ internal class NwConnectionRelease(
     }
 
     private val ending = AtomicReference<Ending>(Ending.Open)
+
+    /** What waits for an answer to something sent, each told once of the connection's failure. */
+    private val waiting = AtomicReference<List<(Throwable) -> Unit>>(emptyList())
 
     /** The deadline or the limit now armed: disposed by whatever ends the connection. */
     private val timer = AtomicReference<DisposableHandle?>(null)
@@ -132,7 +137,7 @@ internal class NwConnectionRelease(
     fun cancel(cutBy: GoodbyeOutcome = GoodbyeOutcome.Cut) {
         while (true) {
             when (val current = ending.value) {
-                Ending.Open, Ending.Failed, is Ending.Owing, Ending.Draining ->
+                Ending.Open, is Ending.Failed, is Ending.Owing, Ending.Draining ->
                     if (ending.compareAndSet(current, Ending.Ended)) {
                         left()
                         wire.cancel()
@@ -148,26 +153,46 @@ internal class NwConnectionRelease(
     /** The owning socket was collected without a close: cancels a connection nobody closes, leaves one that is closing to its own end. */
     fun abandon() {
         when (ending.value) {
-            Ending.Open, Ending.Failed -> cancel()
+            Ending.Open, is Ending.Failed -> cancel()
             is Ending.Owing, Ending.Draining, Ending.GracefulCancel, Ending.Reset, Ending.Ended -> Unit
         }
     }
 
     /**
      * The connection entered `failed`. Network.framework then holds it until it is cancelled, and does not always answer the
-     * sends it had in flight (the iOS simulator does not), so a close waiting for them, or draining, ends here.
+     * sends it had in flight (the iOS simulator does not), so a close waiting for them, or draining, ends here, and with no close
+     * asked whatever waits for their answers ([failsWithIt]) fails with [cause]. Receives are not ended here: Network.framework has
+     * answered those at the failure whenever it was looked at, and the answer may hold the last bytes.
      */
-    fun failed() {
+    fun failed(cause: Throwable) {
         while (true) {
             when (val current = ending.value) {
-                Ending.Open -> if (ending.compareAndSet(current, Ending.Failed)) return
+                Ending.Open ->
+                    if (ending.compareAndSet(current, Ending.Failed(cause))) {
+                        waiting.getAndSet(emptyList()).forEach { it(cause) }
+                        return
+                    }
                 is Ending.Owing, Ending.Draining -> {
                     cancel(GoodbyeOutcome.PeerGone)
                     return
                 }
-                Ending.Failed, Ending.GracefulCancel, Ending.Reset, Ending.Ended -> return
+                is Ending.Failed, Ending.GracefulCancel, Ending.Reset, Ending.Ended -> return
             }
         }
+    }
+
+    /**
+     * [end] is told once if the connection fails, also if it has already: for everything that waits for Network.framework to answer
+     * something sent, because a failed connection may leave that unanswered until it is cancelled. The late answer must change nothing.
+     */
+    fun failsWithIt(end: (Throwable) -> Unit) {
+        while (true) {
+            val before = waiting.value
+            if (waiting.compareAndSet(before, before + end)) break
+        }
+        // Stored before the end is read, and [failed] stores the end before it takes the list: one of the two sees the other.
+        val now = ending.value
+        if (now is Ending.Failed) waiting.getAndSet(emptyList()).forEach { it(now.cause) }
     }
 
     /** The peer's end or an error reached a receive: a drain has nothing more to read, so it ends. Anything else is not affected. */
@@ -188,7 +213,7 @@ internal class NwConnectionRelease(
         while (true) {
             when (val current = ending.value) {
                 Ending.Open -> if (ending.compareAndSet(current, owing)) break
-                Ending.Failed -> {
+                is Ending.Failed -> {
                     cancel()
                     owing.cut(GoodbyeOutcome.PeerGone)
                     return
@@ -295,7 +320,7 @@ internal class NwConnectionRelease(
     fun abort() {
         while (true) {
             when (val current = ending.value) {
-                Ending.Open, Ending.Failed, is Ending.Owing, Ending.Draining ->
+                Ending.Open, is Ending.Failed, is Ending.Owing, Ending.Draining ->
                     if (ending.compareAndSet(current, Ending.Reset)) {
                         left()
                         wire.forceCancel()
@@ -316,7 +341,7 @@ internal class NwConnectionRelease(
     fun cancelGracefully() {
         while (true) {
             when (val current = ending.value) {
-                Ending.Open, Ending.Failed, is Ending.Owing, Ending.Draining ->
+                Ending.Open, is Ending.Failed, is Ending.Owing, Ending.Draining ->
                     if (ending.compareAndSet(current, Ending.GracefulCancel)) {
                         left()
                         wire.cancel()

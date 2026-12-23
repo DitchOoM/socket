@@ -10,10 +10,7 @@ import java.nio.channels.Selector
  * The connection's channel is also registered with a selector of the test's own, which reports it readable once the reset is on
  * the socket (a reset makes a socket readable: the next read answers it). The connection's own loop is not asked, and nothing is read.
  */
-internal actual suspend fun awaitResetLanded(
-    client: TcpConnection,
-    clientPort: Int,
-) {
+internal actual suspend fun awaitResetLanded(client: TcpConnection) {
     val channel = (client as SeatTcpConnection).nioChannel
     withContext(Dispatchers.IO) {
         Selector.open().use { selector ->

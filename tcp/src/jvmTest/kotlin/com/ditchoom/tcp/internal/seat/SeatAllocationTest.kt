@@ -69,11 +69,7 @@ class SeatAllocationTest {
         val perRound =
             run {
                 repeat(WARM_UP) { round(seat, write) }
-                List(ROUNDS) {
-                    val before = AllocationWindows.allocatedBytes(id)
-                    round(seat, write)
-                    AllocationWindows.allocatedBytes(id) - before
-                }
+                AllocationWindows.roundsOn(longArrayOf(id), ROUNDS) { round(seat, write) }.all(0)
             }
         seat.close()
         client.close()
@@ -120,11 +116,7 @@ class SeatAllocationTest {
         val perRound =
             run {
                 repeat(WARM_UP) { round(seat, write) }
-                List(ROUNDS) {
-                    val before = AllocationWindows.allocatedBytes(id)
-                    round(seat, write)
-                    AllocationWindows.allocatedBytes(id) - before
-                }
+                AllocationWindows.roundsOn(longArrayOf(id), ROUNDS) { round(seat, write) }.all(0)
             }
         seat.close()
         client.close()
@@ -184,11 +176,7 @@ class SeatAllocationTest {
         val perRound =
             run {
                 repeat(WARM_UP) { groupRound() }
-                List(ROUNDS) {
-                    val before = AllocationWindows.allocatedBytes(id)
-                    groupRound()
-                    AllocationWindows.allocatedBytes(id) - before
-                }
+                AllocationWindows.roundsOn(longArrayOf(id), ROUNDS) { groupRound() }.all(0)
             }
         seat.close()
         client.close()
@@ -242,11 +230,7 @@ class SeatAllocationTest {
         }
         try {
             repeat(WARM_UP) { round() }
-            return List(ROUNDS) {
-                val before = AllocationWindows.allocatedBytes(id)
-                round()
-                AllocationWindows.allocatedBytes(id) - before
-            }.min()
+            return AllocationWindows.roundsOn(longArrayOf(id), ROUNDS) { round() }.all(0).min()
         } finally {
             client.close()
             peer.close()
@@ -329,13 +313,9 @@ class SeatAllocationTest {
                     }
                 }
                 repeat(WARM_UP_WAITS) { round() }
-                for (i in 0 until ROUNDS) {
-                    val loopBefore = AllocationWindows.allocatedBytes(loopThread)
-                    val callerBefore = AllocationWindows.allocatedBytes(caller)
-                    round()
-                    loopBytes[i] = AllocationWindows.allocatedBytes(loopThread) - loopBefore
-                    callerBytes[i] = AllocationWindows.allocatedBytes(caller) - callerBefore
-                }
+                val measured = AllocationWindows.roundsOn(longArrayOf(loopThread, caller), ROUNDS) { round() }
+                measured.all(0).forEachIndexed { i, b -> loopBytes[i] = b }
+                measured.all(1).forEachIndexed { i, b -> callerBytes[i] = b }
             }
         } finally {
             seat.close()
@@ -408,17 +388,12 @@ class SeatAllocationTest {
         waits: (Int) -> Unit,
     ): Long {
         repeat(WARM_UP_WAITS) { waits(WAITS_PER_ROUND) }
-        val small = LongArray(ROUNDS)
-        val large = LongArray(ROUNDS)
-        for (i in 0 until ROUNDS) {
-            var before = AllocationWindows.allocatedBytes(id)
-            waits(WAITS_PER_ROUND)
-            small[i] = AllocationWindows.allocatedBytes(id) - before
-            before = AllocationWindows.allocatedBytes(id)
-            waits(2 * WAITS_PER_ROUND)
-            large[i] = AllocationWindows.allocatedBytes(id) - before
-        }
-        return large.min() - small.min()
+        val rounds =
+            AllocationWindows.phasesOn(id, ROUNDS, 2) { round ->
+                round.measure(0) { waits(WAITS_PER_ROUND) }
+                round.measure(1) { waits(2 * WAITS_PER_ROUND) }
+            }
+        return rounds.smallest(1) - rounds.smallest(0)
     }
 
     /**
@@ -476,11 +451,7 @@ class SeatAllocationTest {
                     }
                 }
                 repeat(WARM_UP_PARKS) { round() }
-                for (i in 0 until ROUNDS) {
-                    val before = AllocationWindows.allocatedBytes(loopThread)
-                    round()
-                    loopBytes[i] = AllocationWindows.allocatedBytes(loopThread) - before
-                }
+                AllocationWindows.roundsOn(longArrayOf(loopThread), ROUNDS) { round() }.all(0).forEachIndexed { i, b -> loopBytes[i] = b }
             }
         } finally {
             seat.close()

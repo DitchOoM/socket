@@ -68,6 +68,20 @@ internal open class EarlySendSink(
      */
     private val lateSeq = AtomicLong(0L)
 
+    /** The number of the last late gather the platform has copied: only from then on may [linkFailed] end its writers, whose buffers are theirs again. */
+    private val lateCopied = AtomicLong(0L)
+
+    /** What the platform said of the link itself, apart from any send ([linkFailed]). */
+    private sealed interface Link {
+        data object Up : Link
+
+        class Failed(
+            val cause: Throwable,
+        ) : Link
+    }
+
+    private val link = AtomicReference<Link>(Link.Up)
+
     /** The bytes of the late gather in flight; set before [lateSeq] is, read after it. */
     private var lateBytes = 0L
 
@@ -90,6 +104,33 @@ internal open class EarlySendSink(
     /** What an earlier send failed with, if one did: the next read or write answers it. */
     fun failure(): Throwable? = failed.load()
 
+    /**
+     * The platform says the link failed with [cause], which it may do without answering the sends it holds: the writers that wait for one
+     * fail now, and so does every later write. A send's own answer may still come and changes nothing for them. Not a [failure]: the
+     * next read takes what arrived before the link failed, and then the link's own end. From any thread.
+     */
+    fun linkFailed(cause: Throwable) {
+        if (!link.compareAndSet(Link.Up, Link.Failed(cause))) return
+        writer.close(cause)
+        // Stored before the number is read, and gather() stores the number before it reads this: one of the two sees the other.
+        failLate(lateCopied.load(), cause)
+    }
+
+    /** Only up: a gather slow to come here after its completion ran must not hide the number of the late gather that followed it. */
+    private fun copied(number: Long) {
+        while (true) {
+            val seen = lateCopied.load()
+            if (seen >= number || lateCopied.compareAndSet(seen, number)) return
+        }
+    }
+
+    private fun failLate(
+        number: Long,
+        cause: Throwable,
+    ) {
+        if (number != 0L && lateSeq.compareAndSet(number, 0L)) writer.gatherFailed(cause)
+    }
+
     /** The close that waits for the sends in flight: [sent] once all are answered, [progress] at every answer. */
     private class Closing(
         val sent: CompletableDeferred<Unit>,
@@ -101,8 +142,8 @@ internal open class EarlySendSink(
     /**
      * Completes once the platform has answered every send started so far (at once when none is in flight): what a close
      * drains in the background before it cancels the connection, because a platform that cancels drops the sends it has not
-     * yet written to the socket, and a write that returned owes its bytes to the peer. A connection that fails answers every
-     * send too. [progress] runs at every answer until then, on the platform's thread; it must not block. For the one caller that
+     * yet written to the socket, and a write that returned owes its bytes to the peer. A connection that fails may
+     * leave sends unanswered until it is cancelled. [progress] runs at every answer until then, on the platform's thread; it must not block. For the one caller that
      * closes the link.
      */
     fun whenSent(progress: () -> Unit = {}): CompletableDeferred<Unit> {
@@ -150,8 +191,15 @@ internal open class EarlySendSink(
                 writer.gatherFailed(TransportException(IoFault.SendAllocationFailed(total.bytes)))
                 return
             }
-            // A late gather's writers are answered by its completion, which may already have run.
-            if (!early) return
+            // A late gather's writers are answered by its completion, which may already have run, or by the link's failure.
+            if (!early) {
+                copied(seq)
+                when (val now = link.load()) {
+                    is Link.Failed -> failLate(seq, now.cause)
+                    Link.Up -> Unit
+                }
+                return
+            }
             // The platform holds the bytes now: these writes are over, and what queued meanwhile goes next.
             if (!writer.advance(total)) return
             from = writer.stagedFirst

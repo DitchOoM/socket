@@ -6,6 +6,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.uring.IoUringManager
+import com.ditchoom.io.loop.uring.expiryAfter
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Clock
@@ -17,18 +18,29 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.convert
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.sizeOf
+import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import platform.posix.AF_UNIX
 import platform.posix.SOCK_STREAM
 import platform.posix.close
 import platform.posix.socketpair
+import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.AtomicLong
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -110,7 +122,7 @@ class CloseDrainsOnTheRingTests {
                 assertEquals(0, socketpair(AF_UNIX, SOCK_STREAM, 0, pair))
                 try {
                     val endings = Channel<Boolean>(Channel.UNLIMITED)
-                    val drain = CloseDrain(pair[0], HANG_GUARD, Clocks.System.marks) { reset -> endings.trySend(reset) }
+                    val drain = CloseDrain(pair[0], expiryAfter(HANG_GUARD, Clocks.System.marks)) { reset -> endings.trySend(reset) }
                     drain.abort()
                     drain.start()
                     assertTrue(withTimeout(HANG_GUARD / 2) { endings.receive() }, "the abort was lost: the drain ended as a graceful close")
@@ -121,6 +133,108 @@ class CloseDrainsOnTheRingTests {
                     close(pair[1])
                 }
             }
+        }
+
+    /** Jumps by [by] right after its read number [read]: a clock that moves between two reads of one decision, forced. */
+    private class JumpingClock(
+        private val read: Int,
+        private val by: Duration,
+    ) : Clock {
+        private val reads = AtomicInt(0)
+
+        override fun now(): Nanos = Nanos(if (reads.incrementAndGet() > read) by.inWholeNanoseconds else 0L)
+
+        /** The ring asks a mark whether it has passed; nothing sleeps on this clock. */
+        override suspend fun sleepUntil(time: Nanos): Unit = error("nothing sleeps on this clock")
+    }
+
+    /**
+     * The limit is one moment, fixed when the drain begins. A clock that passes it between any two of the drain's reads ends the
+     * drain; a deadline measured afresh from the second read would move past the jump, and the descriptor would stay open.
+     */
+    @OptIn(ExperimentalForeignApi::class)
+    @Test
+    fun aClockThatPassesTheLimitBetweenTwoReadsStillEndsTheDrain() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            for (read in 1..4) {
+                memScoped {
+                    val pair = allocArray<IntVar>(2)
+                    assertEquals(0, socketpair(AF_UNIX, SOCK_STREAM, 0, pair))
+                    try {
+                        val endings = Channel<Boolean>(Channel.UNLIMITED)
+                        val marks = Clocks(JumpingClock(read, GOODBYE_LIMIT), Clocks.System.wall).marks
+                        CloseDrain(pair[0], expiryAfter(GOODBYE_LIMIT, marks)) { reset -> endings.trySend(reset) }.start()
+                        assertEquals(
+                            false,
+                            withTimeoutOrNull(JUMP_GUARD) { endings.receive() },
+                            "the clock passed the limit after read $read and the drain never ended",
+                        )
+                    } finally {
+                        close(pair[1])
+                        close(pair[0])
+                    }
+                }
+            }
+        }
+
+    /**
+     * The alert of a TLS close took the whole limit, so the drain has none left, and bytes the peer sent are unread: they are dropped
+     * all the same, so the close is a FIN and the peer, which had stopped reading, still gets the tail that waits in our send queue.
+     * Without that the kernel resets and throws the tail away.
+     */
+    @OptIn(ExperimentalForeignApi::class)
+    @Test
+    fun aDrainWithNothingLeftOfItsLimitStillLosesNothingOfOurs() =
+        runTest {
+            val listener = RawListener.open()
+            try {
+                val ours = connectedDescriptor(listener.port)
+                val peer = listener.accept()
+                try {
+                    // More than one receive of the drain takes.
+                    peer.send(UNREAD_MORE_THAN_ONE_RECEIVE)
+                    peer.awaitArrived()
+                    val sent = sendUntilFull(ours)
+                    platform.posix.shutdown(ours, platform.posix.SHUT_WR)
+                    val ended = CompletableDeferred<Boolean>()
+                    CloseDrain(ours, expiryAfter(Duration.ZERO, Clocks.System.marks)) { reset ->
+                        close(ours)
+                        ended.complete(reset)
+                    }.start()
+                    assertFalse(ended.await(), "nobody asked for a reset")
+                    assertEquals(RawSeen(sent, RawEnd.Fin), peer.readUntilEnd())
+                } finally {
+                    peer.close()
+                }
+            } finally {
+                listener.close()
+            }
+        }
+
+    /** Sends on [fd] until the peer, which reads nothing, and our own queue hold all they can. Returns how many bytes went in. */
+    @OptIn(ExperimentalForeignApi::class)
+    private fun sendUntilFull(fd: Int): Int {
+        var sent = 0
+        ByteArray(64 * 1024).usePinned {
+            while (true) {
+                val n = platform.posix.send(fd, it.addressOf(0), (64 * 1024).convert(), platform.posix.MSG_DONTWAIT).toInt()
+                if (n <= 0) return sent
+                sent += n
+            }
+        }
+    }
+
+    @OptIn(ExperimentalForeignApi::class)
+    private fun connectedDescriptor(port: Int): Int =
+        memScoped {
+            val fd = platform.posix.socket(platform.posix.AF_INET, SOCK_STREAM, 0)
+            val address = alloc<platform.posix.sockaddr_in>()
+            address.sin_family = platform.posix.AF_INET.convert()
+            address.sin_addr.s_addr = 0x0100007Fu // 127.0.0.1, little-endian host
+            address.sin_port = (((port and 0xFF) shl 8) or (port shr 8)).convert()
+            val size = sizeOf<platform.posix.sockaddr_in>()
+            check(platform.posix.connect(fd, address.ptr.reinterpret(), size.convert()) == 0) { "connect failed" }
+            fd
         }
 
     @Test
@@ -189,7 +303,11 @@ class CloseDrainsOnTheRingTests {
 
     private companion object {
         val HANG_GUARD = 60.seconds
+
+        /** Many of the ring's one-second slices, after which it reads every deadline again. */
+        val JUMP_GUARD = 20.seconds
         const val UNREAD = 2_000
+        const val UNREAD_MORE_THAN_ONE_RECEIVE = 40_000
         const val CONNECTIONS = 64
     }
 }

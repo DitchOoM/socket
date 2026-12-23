@@ -324,7 +324,7 @@ private class PumpedOver(
     override suspend fun run(session: Driven): Failure = if (onePump) onOnePumpThread { pump(session) } else pump(session)
 
     private suspend fun pump(session: Driven): Failure =
-        drive(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize)
+        drive(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize, memory)
 
     override fun watch(): Watch = config.watch
 }

@@ -63,6 +63,10 @@ void nw_helper_send(
 // Connection creation
 // ============================================================
 
+// Told by a connection's own check of the server's chain: 0 when it was accepted, else Security.framework's status. Never called on a
+// connection that checks nothing, resumes a session, or ends before the server's certificate came.
+typedef void (^nw_helper_chain_judged_t)(int32_t status);
+
 // Create a TCP connection (replaces Swift ClientSocketWrapper.init).
 // no_delay maps to nw_tcp_options_set_no_delay (disables Nagle); pass false to keep
 // the platform default. Without it, sequential request/response messaging stalls on
@@ -76,6 +80,7 @@ void nw_helper_send(
 // alpn: the TLS ALPN offer (NSString names, most preferred first); nil or empty offers none.
 // identity: the client certificate and key to present when the server asks for one (mutual TLS); nil presents none. A connection
 // given one resumes no session and offers none to others.
+// judged: told the verdict of this connection's chain check, on a queue of Security.framework, before the handshake goes on or ends.
 nw_connection_t _Nullable nw_helper_create_tcp_connection(
     const char * _Nonnull host,
     uint16_t port,
@@ -86,7 +91,8 @@ nw_connection_t _Nullable nw_helper_create_tcp_connection(
     NSNumber * _Nonnull no_delay,
     NSNumber * _Nonnull keep_alive,
     NSArray<NSString *> * _Nullable alpn,
-    id _Nullable identity);
+    id _Nullable identity,
+    nw_helper_chain_judged_t _Nonnull judged);
 
 // The application protocol a ready TLS connection's handshake settled on (ALPN), or nil for none.
 NSString * _Nullable nw_helper_tls_negotiated_protocol(nw_connection_t _Nonnull conn);
@@ -228,7 +234,7 @@ typedef void (^nw_helper_listener_state_handler_t)(
     uint64_t nw_entry_ns);
 
 // no_delay / keep_alive: the TCP options every accepted connection takes, as a dialled one does.
-nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog, bool no_delay, bool keep_alive, const char * _Nullable host, int32_t ip_version);
+nw_listener_t _Nullable nw_helper_create_listener(int32_t port, bool no_delay, bool keep_alive, const char * _Nullable host, int32_t ip_version);
 
 // With a [host] (an address literal; empty means none) the port is drawn from, or proven free on, that one address; without one:
 // a port for a dual-stack listener whose IPv4 half is free too: [port], or for 0 one drawn from the
@@ -249,7 +255,6 @@ static const int32_t ServerClientAuthRequired = 2;
 // only those (no system roots); nil trusts the system's.
 nw_listener_t _Nullable nw_helper_create_tls_listener(
     int32_t port,
-    int32_t backlog,
     id _Nonnull identity,
     NSArray<NSString *> * _Nullable alpn,
     int32_t min_minor,

@@ -20,6 +20,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.MonotonicClock
+import com.ditchoom.io.Portion
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.drive
 import com.ditchoom.outcome.End
@@ -55,9 +56,8 @@ import com.ditchoom.tcp.TcpReads
 import com.ditchoom.tcp.TlsServerConfig
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.internal.seat.ChunkSource
-import com.ditchoom.tcp.internal.seat.PlainChunks
+import com.ditchoom.tcp.internal.seat.RawChunks
 import com.ditchoom.tcp.internal.seat.TcpSeat
-import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.tcp.internal.seat.sharedSeatReads
 import com.ditchoom.tcp.internal.seat.unsentLimitOf
 import com.ditchoom.tcp.sansio.onOnePumpThread
@@ -322,7 +322,7 @@ private class BareSeatLink(
 ) : ByteLink {
     private lateinit var view: PlatformBuffer
     private val pooled =
-        PlainChunks(sharedSeatReads, AdaptiveReadSize(TransportConfig.Default.io.readBufferSize)).also { it.readFor(Whose.Librarys) }
+        RawChunks(sharedSeatReads, AdaptiveReadSize(TransportConfig.Default.io.readBufferSize))
     private val lent =
         object : ChunkSource {
             override fun take(): PlatformBuffer = view.also { it.resetForWrite() }
@@ -359,10 +359,10 @@ private class BareSeatLink(
     }
 
     override suspend fun write(
-        segments: List<ReadBuffer>,
+        portion: Portion,
         to: LinkWrites,
     ) {
-        val jvm = segments.map { it.unwrapFully() }
+        val jvm = portion.segments.map { it.unwrapFully() }
         if (jvm.size == 1) {
             while (jvm[0].hasRemaining()) seat.writer.write(jvm[0])
         } else {
@@ -439,7 +439,8 @@ private class BenchTransport(
 
     override suspend fun run(session: Driven): Failure = if (onePump) onOnePumpThread { pump(session) } else pump(session)
 
-    private suspend fun pump(session: Driven): Failure = drive(link, session, clock, config.sessionLimits(), config.io.readBufferSize)
+    private suspend fun pump(session: Driven): Failure =
+        drive(link, session, clock, config.sessionLimits(), config.io.readBufferSize, memory)
 
     override fun watch(): Watch = config.watch
 }

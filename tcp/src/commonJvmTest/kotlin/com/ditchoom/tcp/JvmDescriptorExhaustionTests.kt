@@ -37,7 +37,7 @@ class JvmDescriptorExhaustionTests {
             )
         val exhaustion = exhaustionOf(mapped)
         assertEquals(DescriptorTable.Process, exhaustion.table)
-        if (!System.getProperty("os.name").orEmpty().startsWith("Windows")) {
+        if (descriptorLimitIsReadable()) {
             val soft = assertIs<DescriptorLimit.Soft>(exhaustion.limit, "a Unix JDK reads RLIMIT_NOFILE without a descriptor")
             assertTrue(soft.descriptors > 0)
         }

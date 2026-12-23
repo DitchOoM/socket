@@ -36,9 +36,8 @@ class CloseWriteAfterResetTests {
                     ).orReturn { error("no connection: $it") }
             try {
                 val server = accepted.first()
-                val clientPort = client.localPort()
                 server.abort()
-                awaitResetLanded(client, clientPort)
+                awaitResetLanded(client)
                 val answer = client.closeWrite().fold({ error("closeWrite put a FIN on a reset connection") }, { it })
                 assertEquals<Failure>(LinkFailures.peerReset, answer)
             } finally {
@@ -49,11 +48,8 @@ class CloseWriteAfterResetTests {
 }
 
 /**
- * Returns once the peer's reset has reached [client]'s socket, with no read having been made, by what the platform itself reports:
- * Linux, the kernel's socket table; the JVM, the channel turning readable on a selector of the test's own; Node and Network.framework,
- * the connection reporting itself closed. [clientPort] is the client's local port.
+ * Returns once the peer's reset has reached [client]'s socket, with no read having been made, by what the platform itself reports of that
+ * socket (never of its port, which other connections may share): Linux, the socket's own TCP state; the JVM, the channel turning readable on a selector of the test's own; Node and Network.framework,
+ * the connection reporting itself closed.
  */
-internal expect suspend fun awaitResetLanded(
-    client: TcpConnection,
-    clientPort: Int,
-)
+internal expect suspend fun awaitResetLanded(client: TcpConnection)

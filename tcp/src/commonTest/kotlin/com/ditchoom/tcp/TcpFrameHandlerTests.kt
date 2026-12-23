@@ -139,6 +139,47 @@ class TcpFrameHandlerTests {
             }
         }
 
+    /** "Called once, last": a throw of the handler ends the connection, and the handler is told how, once, like any other end. */
+    @Test
+    fun aCallbackThatThrewIsToldTheEndOnce() =
+        runTestNoTimeSkipping {
+            val wire = Wire(leakedConfig())
+            wire.open()
+            try {
+                val codec = TickCodec()
+                val ended = CompletableDeferred<End>()
+                var told = 0
+                wire.served.receiveFrames(
+                    codec,
+                    handler =
+                        object : TcpFrameHandler<Tick> {
+                            override suspend fun onFrame(
+                                value: Tick,
+                                reply: com.ditchoom.tcp.TcpReply,
+                            ): Unit = throw IllegalStateException("the app's bug")
+
+                            override fun onEnd(end: End) {
+                                told++
+                                ended.complete(end)
+                            }
+                        },
+                )
+                wire.client
+                    .write(
+                        Tick().also {
+                            it.id = 1
+                            it.payload = 8
+                        },
+                        codec,
+                    ).orReturn { error("send $it") }
+                assertIs<End.Threw>(withTimeout(10.seconds) { ended.await() })
+                wire.client.close()
+                assertEquals(1, told)
+            } finally {
+                wire.close()
+            }
+        }
+
     @Test
     fun aCallbackThatThrowsEndsTheConnection() =
         runTestNoTimeSkipping {

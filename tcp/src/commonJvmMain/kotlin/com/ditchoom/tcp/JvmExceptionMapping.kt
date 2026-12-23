@@ -23,6 +23,9 @@ import java.net.ConnectException
 import java.net.UnknownHostException
 import java.nio.channels.AsynchronousCloseException
 import java.nio.channels.ClosedChannelException
+import java.security.cert.CertPathBuilderException
+import java.security.cert.CertPathValidatorException
+import java.security.cert.CertificateException
 import javax.net.ssl.SSLHandshakeException
 
 /**
@@ -98,19 +101,18 @@ internal fun wrapJvmException(
                 )
             }
         is SSLHandshakeException ->
-            // Distinguish a certificate rejection from a generic handshake failure: JSSE
-            // surfaces cert problems as an SSLHandshakeException whose cause chain holds a
-            // CertificateException / CertPathValidatorException, or whose message names the cert path.
+            // A chain our own check refused is a verdict, and is told by what the check threw, never by words: neither an alert the text
+            // names nor a text about certificates is one.
             TransportException(
-                if (isCertificateFailure(ex)) {
-                    TlsFault.CertificateInvalid(PlatformDetail.of(ex.message))
+                if (holdsARefusedChain(ex)) {
+                    TlsFault.CertificateInvalid(engineWords(ex))
                 } else {
-                    TlsFault.HandshakeFailed(PlatformDetail.of(ex.message))
+                    tlsFault(ex, context.tlsPhase)
                 },
                 ex,
             )
         is javax.net.ssl.SSLException ->
-            TransportException(TlsFault.Platform(PlatformDetail.of(ex.message)), ex)
+            TransportException(tlsFault(ex, context.tlsPhase), ex)
         is java.io.IOException -> {
             val msg = ioPhrase(ex, host, context)
             when {
@@ -492,29 +494,10 @@ private fun unreachableOf(
         else -> null
     }
 
-/**
- * True if [ex]'s cause chain (or message) indicates a certificate-validation failure rather than a
- * generic handshake failure — used to pick [TlsFault.CertificateInvalid].
- */
-private fun isCertificateFailure(ex: Throwable): Boolean {
-    var cur: Throwable? = ex
-    var depth = 0
-    while (cur != null && depth < 10) {
-        val name = cur::class.qualifiedName ?: ""
-        if (name.contains("CertificateException", ignoreCase = true) ||
-            name.contains("CertPathValidatorException", ignoreCase = true) ||
-            name.contains("CertPathBuilderException", ignoreCase = true) ||
-            name.contains("CertificateExpiredException", ignoreCase = true) ||
-            name.contains("CertificateNotYetValidException", ignoreCase = true)
-        ) {
-            return true
-        }
-        cur = cur.cause
-        depth++
-    }
-    val msg = ex.message?.lowercase() ?: ""
-    return msg.contains("certification path") ||
-        msg.contains("certificate") ||
-        msg.contains("unable to find valid") ||
-        msg.contains("pkix")
-}
+/** Whether [ex] carries what a certificate check of this process threw: the types of `java.security.cert`, in its causes. */
+private fun holdsARefusedChain(ex: Throwable): Boolean =
+    generateSequence(ex) { it.cause?.takeIf { next -> next !== it } }
+        .take(MAX_CHECKED_CAUSES)
+        .any { it is CertificateException || it is CertPathValidatorException || it is CertPathBuilderException }
+
+private const val MAX_CHECKED_CAUSES = 16

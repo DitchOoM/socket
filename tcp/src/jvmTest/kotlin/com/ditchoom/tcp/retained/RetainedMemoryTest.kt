@@ -43,8 +43,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
@@ -226,24 +228,34 @@ class RetainedMemoryTest {
             val clientTls: ClientTls = if (tls) TlsConfig.Insecure else ClientTls.Plaintext
             val scope = CoroutineScope(Dispatchers.Default)
             val running = ArrayList<Job>()
-            val endedEarly = java.util.concurrent.CopyOnWriteArrayList<String>()
+            val machines = IdleMachines()
+            var dialled = 0
 
-            /** Dials [count] sessions, [DIAL_BATCH] at a time and each batch up before the next: a server meets a few at once, not a thousand. */
-            fun open(count: Int) {
+            /**
+             * Dials [count] sessions, [DIAL_BATCH] at a time. A batch is over when the peer has accepted it and every session of it is live, so
+             * the peer's accept queue never holds more than one batch, however slowly it accepts: macOS resets the clients past the queue.
+             */
+            suspend fun open(count: Int) {
                 var left = count
                 while (left > 0) {
                     val batch = minOf(left, DIAL_BATCH)
-                    val before = openDescriptors()
                     repeat(batch) {
                         running +=
                             scope.launch {
-                                val session = Session(IdleMachines, Limits.Default, Reconnect.Never)
+                                val session = Session(machines, Limits.Default, Reconnect.Never)
                                 val ended = session.runOn(TcpConnection.transport(Dial("127.0.0.1", port), config, clientTls))
-                                // A session that ends while the case runs never connected (or lost its link): the first few say why.
-                                if (endedEarly.size < 5) endedEarly += ended.toString()
+                                machines.came.send(Came.Ended(ended.toString()))
                             }
                     }
-                    connected(batch, before) { endedEarly.joinToString(" | ") }
+                    repeat(batch) {
+                        when (val came = withTimeout(LINE_TIMEOUT_SECONDS.seconds) { machines.came.receive() }) {
+                            Came.Live -> Unit
+                            is Came.Ended -> fail("a session ended while the case ran: ${came.how}")
+                        }
+                    }
+                    dialled += batch
+                    peer.command("$dialled")
+                    assertEquals("ACCEPTED $dialled", peer.line())
                     left -= batch
                 }
             }
@@ -251,6 +263,8 @@ class RetainedMemoryTest {
                 open(WARM_UP)
                 running.forEach { it.cancelAndJoin() }
                 running.clear()
+                // The warm-up's own ends, which were asked for.
+                while (machines.came.tryReceive().isSuccess) Unit
                 measure(case, peer.pid, open = { count ->
                     open(count)
                 })
@@ -258,28 +272,6 @@ class RetainedMemoryTest {
                 running.forEach { it.cancelAndJoin() }
             }
         }
-    }
-
-    private fun openDescriptors(): Long =
-        (
-            java.lang.management.ManagementFactory
-                .getOperatingSystemMXBean() as com.sun.management.UnixOperatingSystemMXBean
-        ).openFileDescriptorCount
-
-    /**
-     * Waits until [count] more connections are open (one descriptor each) than there were at [before]: the sessions dial on their own
-     * coroutines, so how long that takes is the machine's, and a measurement must not depend on it.
-     */
-    private fun connected(
-        count: Int,
-        before: Long = openDescriptors(),
-        why: () -> String = { "" },
-    ) {
-        repeat(CONNECT_POLLS) {
-            if (openDescriptors() >= before + count) return
-            Thread.sleep(CONNECT_POLL_MS)
-        }
-        error("$count sessions did not connect (${openDescriptors() - before} did); ended early: ${why()}")
     }
 
     private fun serverCase(
@@ -406,11 +398,23 @@ class RetainedMemoryTest {
         )
     }
 
+    private sealed interface Came {
+        /** Its link is up, TLS included. */
+        data object Live : Came
+
+        class Ended(
+            val how: String,
+        ) : Came
+    }
+
     /**
      * The machine of the session cases: it keeps nothing and says nothing, so what is measured is the connection and the pump under it. (The
      * test kit's `Frames` machine holds three channels, about 2 KB of its own, which is a protocol's cost and not the library's.)
      */
-    private object IdleMachines : MachineFactory {
+    private class IdleMachines : MachineFactory {
+        /** What became of the sessions, in order: each is live once, and ends once. */
+        val came = Channel<Came>(Channel.UNLIMITED)
+
         private val machine =
             object : Machine {
                 override fun onBytes(
@@ -436,7 +440,7 @@ class RetainedMemoryTest {
         override fun machine(
             session: Session,
             link: LinkAttempt,
-        ): Machine = machine
+        ): Machine = machine.also { check(came.trySend(Came.Live).isSuccess) }
 
         override fun verdict(end: com.ditchoom.outcome.Failure): com.ditchoom.outcome.Failure = end
     }
@@ -459,9 +463,7 @@ class RetainedMemoryTest {
         private const val WARM_UP = 40
         private const val IDLE_MS = 1_500L
         private const val LINE_TIMEOUT_SECONDS = 180L
-        private const val CONNECT_POLLS = 3_600
         private const val DIAL_BATCH = 50
-        private const val CONNECT_POLL_MS = 50L
 
         // Gates, in bytes per idle connection: the value measured at 1,000 -> 10,000; the counts are now 1,000 -> 4,000 (three runs 4,277 - 4,291 and 9,218 - 9,331, within 1.5% of the 10,000 values) connections (Mac Studio, JDK 25, 2026-12-22, one run, the
         // task without coroutine debug) plus about 13%. They were 3.5 - 10.6 KB from 2026-12-11 (measured then with debug on, which adds

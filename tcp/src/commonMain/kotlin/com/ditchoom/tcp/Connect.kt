@@ -6,6 +6,7 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.io.LocalStall
+import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -27,7 +28,6 @@ import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.dialEnd
-import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -64,7 +64,11 @@ suspend fun TcpConnection.Companion.connect(
     val tcp = TcpConfig.client(disclosedThrough(reach, config), tls, options)
     // No interceptor: the dial itself, with no wrapper and no extra suspension.
     if (chain === Interceptors.None) return connectOnce(to, tcp, reach)
-    return DialOpen { connectOnce(to, tcp, reach) }.through(chain, OpenCall(OpenKind.Dial, OpenTarget.Dialing(to), ReplaySafety.Safe))
+    return object : DialOpen<TcpConnection>(tcp.transport.releases) {
+        override suspend fun open() = connectOnce(to, tcp, reach)
+
+        override suspend fun release(value: TcpConnection) = value.close()
+    }.through(chain, OpenCall(OpenKind.Dial, OpenTarget.Dialing(to), ReplaySafety.Safe))
 }
 
 /** One dial of [to], as [config]'s observer, if it has one, is told of it. */
@@ -92,7 +96,7 @@ private suspend fun observedDial(
     // A cancel as the dial returns drops its answer: the connected socket is closed then.
     val answer =
         heldUntilReturned<TcpConnection, Outcome<TcpConnection>>({ it.close() }) { hold ->
-            withContext(recorder) { dial(to, seated, reach).also { dialed -> dialed.fold(hold) { } } }
+            withContext(recorder) { dial(to, seated, reach).also { dialed -> dialed.fold({ hold(it) }) { } } }
         }
     val socket =
         answer.getOrElse { failure ->

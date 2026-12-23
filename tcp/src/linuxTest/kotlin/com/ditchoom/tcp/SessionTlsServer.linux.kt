@@ -23,6 +23,7 @@ import com.ditchoom.tcp.linux.ssl_set_fd_nosignal
 import com.ditchoom.transport.tls.TlsVersion
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
@@ -43,6 +44,8 @@ import kotlinx.coroutines.launch
 import platform.posix.AF_INET
 import platform.posix.SHUT_RDWR
 import platform.posix.SOCK_STREAM
+import platform.posix.SOL_SOCKET
+import platform.posix.SO_REUSEADDR
 import platform.posix.accept
 import platform.posix.bind
 import platform.posix.getpid
@@ -50,6 +53,7 @@ import platform.posix.getsockname
 import platform.posix.listen
 import platform.posix.memset
 import platform.posix.remove
+import platform.posix.setsockopt
 import platform.posix.shutdown
 import platform.posix.sockaddr_in
 import platform.posix.socket
@@ -91,6 +95,11 @@ private class OpenSslSessionServer(
     private fun listen(): Int =
         memScoped {
             val listener = socket(AF_INET, SOCK_STREAM, 0).also { check(it >= 0) { "socket() failed" } }
+            // Where this side closes a connection first, its port waits out the connection's end; Linux lets another listener take the port
+            // meanwhile only when both asked for it.
+            val on = alloc<IntVar>()
+            on.value = 1
+            check(setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, on.ptr, sizeOf<IntVar>().convert()) == 0) { "SO_REUSEADDR failed" }
             val address = alloc<sockaddr_in>()
             memset(address.ptr, 0, sizeOf<sockaddr_in>().convert())
             address.sin_family = AF_INET.convert()

@@ -84,7 +84,13 @@ internal class ConnectStates(
         nwEntryNs: Long,
     ) {
         trace.connectionState("client", state, errorDomain, errorCode, errorDesc, nwEntryNs)
-        if (state == STATE_FAILED) release.failed()
+        if (state ==
+            STATE_FAILED
+        ) {
+            release.failed(
+                NWSocketWrapper.mapSocketException(errorDomain, errorDesc, WhileDialing.Not(SocketOperation.Write), errorCode),
+            )
+        }
         if (state != STATE_READY && state != STATE_WAITING && state != STATE_FAILED && state != STATE_CANCELLED) return
         // Two state changes can run at once (a TLS `waiting`, then the `cancelled` our own cleanup causes): one settles.
         val awaiting = connect.value as? Connect.Awaiting ?: return

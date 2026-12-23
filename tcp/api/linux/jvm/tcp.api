@@ -140,10 +140,10 @@ public final class com/ditchoom/tcp/ConnectionEnd$WeClosed : com/ditchoom/tcp/Co
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/tcp/DialledAhead {
-	public final fun drop (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+public final class com/ditchoom/tcp/DialledAhead : com/ditchoom/io/TakeOnce {
 	public final fun getTls ()Lcom/ditchoom/transport/tls/Tls;
 	public final fun getTransport ()Lcom/ditchoom/sansio/Transport;
+	public synthetic fun onAbandoned (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun toString ()Ljava/lang/String;
 	public final fun transportHolding-LRkh7Os (J)Lcom/ditchoom/sansio/Transport;
 }
@@ -534,6 +534,10 @@ public final class com/ditchoom/tcp/PlatformTcpListener$Companion {
 
 public final class com/ditchoom/tcp/PlatformTcpListener$DefaultImpls {
 	public static synthetic fun bind$default (Lcom/ditchoom/tcp/PlatformTcpListener;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/address/Backlog;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/tcp/PlatformTcpListenerKt {
+	public static final fun asked (Lcom/ditchoom/address/Backlog;)I
 }
 
 public abstract interface class com/ditchoom/tcp/Reach {

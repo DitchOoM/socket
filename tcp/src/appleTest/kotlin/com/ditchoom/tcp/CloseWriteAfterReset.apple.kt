@@ -15,10 +15,7 @@ import kotlin.time.Duration.Companion.seconds
  * as after any read that gave up), so that no read is waiting for what it answers. The connection reports itself closed once the
  * receive has answered the reset.
  */
-internal actual suspend fun awaitResetLanded(
-    client: TcpConnection,
-    clientPort: Int,
-) {
+internal actual suspend fun awaitResetLanded(client: TcpConnection) {
     coroutineScope {
         val parked = launch(start = CoroutineStart.UNDISPATCHED) { client.read(Deadline.UntilClosed) { skip() } }
         parked.cancelAndJoin()

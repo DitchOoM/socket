@@ -40,7 +40,7 @@ object TcpNatLibrary {
 
     /**
      * A load, or the refusal that will be the same at every try (the artifact is absent, the file does not load, it is not the
-     * binding's library): kept. Anything else thrown may pass (a temporary file that could not be written while the process had
+     * binding's library, the program may not call native code): kept. Anything else thrown may pass (a temporary file that could not be written while the process had
      * no descriptor left), so it leaves `lazy` unset and the next caller loads again.
      */
     private inline fun <T> refusalKept(load: () -> T): Result<T> =
@@ -48,6 +48,8 @@ object TcpNatLibrary {
             Result.success(load())
         } catch (refused: TcpNatLoadRefusal) {
             Result.failure(refused)
+        } catch (denied: IllegalCallerException) {
+            Result.failure(TcpNatLoadRefusal.LoadStopped(denied))
         }
 
     /**
@@ -106,14 +108,14 @@ object TcpNatLibrary {
 
     private fun openBest(): TcpNat {
         val jni = jni()
-        if (Runtime.version().feature() < 21) return jni
         return try {
-            // The multi-release tier: absent from a jar on a JDK that does not read it, and from the base classes.
-            Class.forName("com.ditchoom.tcp.natives.FfmTcpNat").getField("INSTANCE").get(null) as TcpNat
-        } catch (_: ClassNotFoundException) {
-            jni
+            TcpNatTier.best(jni)
         } catch (failed: ExceptionInInitializerError) {
-            throw failed.cause ?: failed
+            // Whatever stopped the class lasts: it never initialises again.
+            throw when (val cause = failed.cause) {
+                is TcpNatLoadRefusal -> cause
+                else -> TcpNatLoadRefusal.LoadStopped(cause ?: failed)
+            }
         }
     }
 

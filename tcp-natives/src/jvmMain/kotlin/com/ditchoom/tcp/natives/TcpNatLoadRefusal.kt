@@ -47,6 +47,13 @@ sealed class TcpNatLoadRefusal(
             get() = "libditchoom_tcpnat does not carry ${missing.joinToString()}: the library and the binding are from different builds"
     }
 
+    /** The runtime does not let this program call native code (`--illegal-native-access=deny`), or a binding class did not link. [cause] is what it threw. */
+    class LoadStopped(
+        cause: Throwable,
+    ) : TcpNatLoadRefusal(null, cause) {
+        override val message: String get() = "libditchoom_tcpnat could not be loaded: $cause"
+    }
+
     /** The library's exported surface is version [actual]; this binding was written for [expected]. */
     class AbiMismatch(
         val expected: Int,

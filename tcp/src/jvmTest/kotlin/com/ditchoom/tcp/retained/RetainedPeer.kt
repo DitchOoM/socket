@@ -11,6 +11,7 @@ import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
+import java.util.concurrent.Semaphore
 import javax.net.ssl.SSLServerSocket
 import kotlin.system.exitProcess
 
@@ -19,16 +20,21 @@ import kotlin.system.exitProcess
  * process's. Speaks over stdin and stdout, and dies with its parent (stdin closing):
  *
  * - `serve plain` listens and echoes every byte back, prints `PORT <p>`; `serve tls` the same over TLS (one virtual thread each).
+ *   Per line on stdin, `<count>`: prints `ACCEPTED <count>` once it has accepted that many connections in all.
  * - `dial <port> [tls]` then, per line on stdin, `<count>`: opens [count] more connections to that port (TLS with `tls`, trusting any certificate), each sending one byte and
  *   reading it back, and holds them all; prints `DONE <total>` after each line.
  */
 internal object RetainedPeer {
     private val held = ArrayList<Any>()
 
+    /** One permit for each connection accepted and not yet told of. */
+    private val accepted = Semaphore(0)
+
     @JvmStatic
     fun main(args: Array<String>) {
         val stdin = BufferedReader(InputStreamReader(System.`in`))
         Thread {
+            var told = 0
             // The parent's death ends us: no connection outlives its test.
             while (true) {
                 val line = stdin.readLine() ?: break
@@ -39,6 +45,12 @@ internal object RetainedPeer {
                         println("FAIL $e")
                         System.out.flush()
                     }
+                } else {
+                    val total = line.trim().toInt()
+                    accepted.acquire(total - told)
+                    told = total
+                    println("ACCEPTED $total")
+                    System.out.flush()
                 }
             }
             Runtime.getRuntime().halt(0)
@@ -70,6 +82,7 @@ internal object RetainedPeer {
                 keys.remove()
                 if (key.isAcceptable) {
                     val channel = listener.accept() ?: continue
+                    accepted.release()
                     channel.configureBlocking(false)
                     channel.register(selector, SelectionKey.OP_READ)
                 } else if (key.isReadable) {
@@ -100,6 +113,7 @@ internal object RetainedPeer {
         System.out.flush()
         while (true) {
             val peer = server.accept()
+            accepted.release()
             kotlin.concurrent.thread(isDaemon = true) {
                 try {
                     val input = peer.getInputStream()

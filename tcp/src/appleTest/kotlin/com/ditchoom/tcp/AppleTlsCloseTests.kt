@@ -104,7 +104,7 @@ class AppleTlsCloseTests {
     @Test
     fun aFailureOrAnAbortEndsTheWaitForTheRecords() {
         val failing = ScriptedWire()
-        NwConnectionRelease(failing).apply { closeGracefully(null, tlsGoodbye()) }.failed()
+        NwConnectionRelease(failing).apply { closeGracefully(null, tlsGoodbye()) }.failed(LINK_FAILURE)
         assertEquals(listOf("nothing", "cancel", "force"), failing.asked)
 
         val aborted = ScriptedWire()

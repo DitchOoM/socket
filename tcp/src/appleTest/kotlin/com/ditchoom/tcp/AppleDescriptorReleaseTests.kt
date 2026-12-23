@@ -23,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -97,13 +98,45 @@ class AppleDescriptorReleaseTests {
 
     private val closeAtOnce = Handler { peer -> peer.close() }
 
-    private suspend fun drain(socket: TcpConnection) {
+    /** Reads [socket] to its end; whether it said anything. */
+    private suspend fun drain(socket: TcpConnection): Boolean {
+        var spoke = false
         while (true) {
             try {
-                socket.read(Deadline.Within(5.seconds)) { skip() }.fold({ }, { return })
+                socket.read(Deadline.Within(5.seconds)) { skip() }.fold({ spoke = true }, { return spoke })
             } catch (_: TransportException) {
-                return
+                return spoke
             }
+        }
+    }
+
+    /**
+     * [readThenClose] for clients that come faster than they are accepted. macOS keeps [KERNEL_QUEUE] connections for a listener and
+     * resets the next one in its `connect`, so every [CAUGHT_UP_EVERY] cycles one client speaks and waits
+     * until it was served: the kernel hands them out in order, so none is left before it.
+     */
+    private inner class CatchingUp {
+        private val served = Channel<Unit>(Channel.UNLIMITED)
+        val handler =
+            Handler { peer ->
+                val spoke =
+                    try {
+                        drain(peer)
+                    } finally {
+                        peer.close()
+                    }
+                if (spoke) served.send(Unit)
+            }
+
+        suspend fun afterCycle(
+            cycle: Int,
+            port: Int,
+        ) {
+            if (cycle % CAUGHT_UP_EVERY != 0) return
+            val last = connectRawTcpPeer(port)
+            last.write(byteArrayOf(1))
+            last.close()
+            served.receive()
         }
     }
 
@@ -383,10 +416,12 @@ class AppleDescriptorReleaseTests {
     @Test
     fun acceptedSocketsWhoseClientVanished() =
         scenario {
-            withServer(readThenClose) { port ->
-                assertReleased("accepted socket, client resets") {
+            val server = CatchingUp()
+            withServer(server.handler) { port ->
+                assertReleased("accepted socket, client resets") { cycle ->
                     val peer = connectRawTcpPeer(port)
                     peer.reset()
+                    server.afterCycle(cycle, port)
                 }
             }
         }
@@ -394,10 +429,12 @@ class AppleDescriptorReleaseTests {
     @Test
     fun acceptedSocketsWhoseClientClosedGracefully() =
         scenario {
-            withServer(readThenClose) { port ->
-                assertReleased("accepted socket, client closes gracefully") {
+            val server = CatchingUp()
+            withServer(server.handler) { port ->
+                assertReleased("accepted socket, client closes gracefully") { cycle ->
                     val peer = connectRawTcpPeer(port)
                     peer.close()
+                    server.afterCycle(cycle, port)
                 }
             }
         }
@@ -444,6 +481,10 @@ class AppleDescriptorReleaseTests {
     private companion object {
         const val CYCLES = 200
         const val WARM_UP = 3
+
+        /** `kern.ipc.somaxconn`, as Darwin ships it. */
+        const val KERNEL_QUEUE = 128
+        const val CAUGHT_UP_EVERY = KERNEL_QUEUE / 2
         const val SLACK = 6
         val SETTLE = 10.seconds
         val HOLD = 1500.milliseconds

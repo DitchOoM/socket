@@ -1,7 +1,10 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
+import com.ditchoom.io.Clocks
 import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.PeerCertificateRejection
@@ -18,6 +21,7 @@ import javax.net.ssl.SSLSession
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -42,6 +46,8 @@ class JvmTlsBareCertificateFailureTests {
                     rawRead = { _, _ -> 0 },
                     rawWrite = { _, _ -> 0 },
                     engineFor = { RefusingEngine(failure) },
+                    clock = Clocks.System.monotonic,
+                    answerWithin = Duration.INFINITE,
                 )
             val refused = assertFailsWithFailure<TransportFailure.Tls.ServerCertificateRejected> { client.handshake(10.seconds) }
             val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(refused.rejection, "${refused.rejection}")

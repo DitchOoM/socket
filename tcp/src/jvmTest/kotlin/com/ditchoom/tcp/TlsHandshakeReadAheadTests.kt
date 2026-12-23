@@ -1,11 +1,13 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.readText
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.read
 import com.ditchoom.io.write
-import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.channels.Channel
@@ -19,6 +21,7 @@ import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -70,6 +73,8 @@ class TlsHandshakeReadAheadTests {
                             toServer.send(bytes)
                             bytes.size
                         },
+                        clock = Clocks.System.monotonic,
+                        answerWithin = Duration.INFINITE,
                     )
                 coroutineScope {
                     launch { serve(server, toServer, toClient) }
@@ -79,13 +84,14 @@ class TlsHandshakeReadAheadTests {
                 while (read.joinToString("").length < (FIRST + SECOND).length) {
                     val data =
                         try {
-                            client.unwrap(10.seconds, Whose.Callers)
+                            client.unwrap(10.seconds)
                         } catch (e: TransportException) {
                             if (e.failure !is TlsFault) throw e
                             read += "failed: ${e.message}"
                             break
                         }
                     read += data.readText(data.remaining())
+                    client.giveBack(data)
                 }
                 assertEquals(FIRST + SECOND, read.joinToString(""), "reads after the $protocol handshake: $read")
             }

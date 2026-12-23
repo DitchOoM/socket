@@ -22,6 +22,7 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_start
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
@@ -108,14 +109,16 @@ internal class NWTcpListener(
                 LocalPort.Ephemeral -> 0
                 is LocalPort.At -> wanted.port.number
             }
-        val queued =
+        // Network.framework accepts on its own and keeps no queue: the ones that wait for the collector wait here. One that finds no room
+        // is closed, as macOS resets a client past a listener's queue.
+        val waiting =
             when (backlog) {
-                Backlog.OsDefault -> 0
+                Backlog.OsDefault -> Channel.UNLIMITED
                 is Backlog.AtMost -> backlog.connections
             }
         // A started nw_connection_t must be cancelled (connection.h: "a connection that has been started
         // must be cancelled"), so a socket that never reaches a consumer is closed rather than dropped.
-        val channel = Channel<NWSocketWrapper>(Channel.UNLIMITED, onUndeliveredElement = { it.closeInternal() })
+        val channel = Channel<NWSocketWrapper>(waiting, onUndeliveredElement = { it.closeInternal() })
         // The identity is made (and a config this platform cannot serve refused) before anything listens.
         tls = config.serverTls?.let { AppleServerTls.of(it) }
         acceptChannel = channel
@@ -149,7 +152,7 @@ internal class NWTcpListener(
                         IoFault.PortUnavailable(Port(drawn), PlatformDetail.of("${probeStepOf(step)}: ${strerror(-probed)?.toKString()}"))
                     return@repeat
                 }
-                when (val start = listen(probed, queued, channel, binding, on)) {
+                when (val start = listen(probed, channel, binding, on)) {
                     is ListenStart.Ready -> {
                         this.listener = start.listener
                         return channel.receiveAsFlow()
@@ -224,7 +227,6 @@ internal class NWTcpListener(
     /** Starts one listener on [port] and suspends until it is ready or cannot become ready. */
     private suspend fun listen(
         port: Int,
-        backlog: Int,
         channel: Channel<NWSocketWrapper>,
         binding: WhileDialing.Binding,
         on: ListenOn,
@@ -235,9 +237,9 @@ internal class NWTcpListener(
                 if (serverTls ==
                     null
                 ) {
-                    nw_helper_create_listener(port, backlog, config.options.noDelay, config.options.keepAlive, on.host, on.ipVersion)
+                    nw_helper_create_listener(port, config.options.noDelay, config.options.keepAlive, on.host, on.ipVersion)
                 } else {
-                    serverTls.createListener(port, backlog, config.options, on.host, on.ipVersion)
+                    serverTls.createListener(port, config.options, on.host, on.ipVersion)
                 }
             )
                 ?: throw TransportException(IoFault.ListenerNotConfigured)
@@ -273,7 +275,14 @@ internal class NWTcpListener(
                         if (handedOut.value == 0) {
                             release.cancelGracefully()
                         } else if (state == 4) {
-                            release.failed()
+                            release.failed(
+                                NWSocketWrapper.mapSocketException(
+                                    errorDomain,
+                                    errorDesc,
+                                    WhileDialing.Not(SocketOperation.Write),
+                                    errorCode,
+                                ),
+                            )
                         }
                     }
                 }
@@ -385,8 +394,8 @@ internal class ListenerCancelSettle(
 }
 
 /**
- * Hands a ready connection's socket to the accept channel. When the channel is closed (the server
- * closed, or its listener died, between the connection starting and becoming ready) nobody will ever
+ * Hands a ready connection's socket to the accept channel. When the channel is full (the backlog asked for), or closed (the server
+ * closed, or its listener died, between the connection starting and becoming ready), nobody will ever
  * take the socket, and a started nw_connection_t that is not cancelled stays open for its peer.
  */
 internal fun Channel<NWSocketWrapper>.handOut(socket: NWSocketWrapper) {

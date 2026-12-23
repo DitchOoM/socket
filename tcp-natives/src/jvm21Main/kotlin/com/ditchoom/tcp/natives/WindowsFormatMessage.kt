@@ -62,6 +62,8 @@ object WindowsFormatMessage {
             JdkErrnoTable.Unavailable("kernel32 FormatMessageW did not link: ${refused.message}")
         } catch (refused: IllegalArgumentException) {
             JdkErrnoTable.Unavailable("kernel32 could not be looked up: ${refused.message}")
+        } catch (denied: IllegalCallerException) {
+            JdkErrnoTable.Unavailable("kernel32 may not be called: ${denied.message}")
         }
 
     private const val FROM_SYSTEM = 0x00001000

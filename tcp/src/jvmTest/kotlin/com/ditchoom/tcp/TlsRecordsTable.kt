@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
@@ -5,6 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
+import com.ditchoom.io.Clocks
 import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
@@ -12,7 +15,6 @@ import com.ditchoom.sansio.testkit.conformance.Script
 import com.ditchoom.sansio.testkit.conformance.Step
 import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.sansio.testkit.conformance.script
-import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.runBlocking
@@ -211,17 +213,20 @@ internal class TlsRecordsTable : ConformanceTable<StreamReads>("tls-records") {
                     bufferFactory = BufferFactory.managed(),
                     plaintexts = plaintextsOf(BufferFactory.managed()),
                     ciphertextBytes = RECORD_ROOM,
+                    clock = Clocks.System.monotonic,
+                    answerWithin = Duration.INFINITE,
                 )
             val text = StringBuilder()
             val ends = ArrayList<String>()
             while (ends.size < 2) {
                 try {
-                    val read = records.unwrap(Duration.INFINITE, Whose.Callers)
+                    val read = records.unwrap(Duration.INFINITE)
                     if (read.remaining() == 0) {
                         ends += "end"
                     } else {
                         check(ends.isEmpty()) { "data after $ends" }
                         text.append(read.readText(read.remaining()))
+                        records.giveBack(read)
                     }
                 } catch (thrown: TransportException) {
                     when (thrown.failure) {

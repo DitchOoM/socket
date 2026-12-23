@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
@@ -7,9 +9,9 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.LocalStall
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
@@ -91,10 +93,14 @@ class TlsBulkReadTests {
                     bufferFactory = BufferFactory.Default,
                     plaintexts = plaintextsOf(BufferFactory.Default),
                     ciphertextBytes = RECORD_ROOM,
+                    clock = Clocks.System.monotonic,
+                    answerWithin = Duration.INFINITE,
                 )
             withTimeout(READ_BOUND_MS) {
-                assertEquals(HALF, records.unwrap(Duration.INFINITE, Whose.Callers).remaining(), "the last record")
-                assertEquals(0, records.unwrap(Duration.INFINITE, Whose.Callers).remaining(), "the read after close_notify")
+                val last = records.unwrap(Duration.INFINITE)
+                assertEquals(HALF, last.remaining(), "the last record")
+                records.giveBack(last)
+                assertEquals(0, records.unwrap(Duration.INFINITE).remaining(), "the read after close_notify")
             }
         }
 
@@ -131,16 +137,18 @@ class TlsBulkReadTests {
                     bufferFactory = BufferFactory.Default,
                     plaintexts = plaintexts,
                     ciphertextBytes = RECORD_ROOM,
+                    clock = Clocks.System.monotonic,
+                    answerWithin = Duration.INFINITE,
                 )
-            val held = records.unwrap(Duration.INFINITE, Whose.Librarys) as PlatformBuffer
-            val second = records.unwrap(Duration.INFINITE, Whose.Librarys) as PlatformBuffer
+            val held = records.unwrap(Duration.INFINITE) as PlatformBuffer
+            val second = records.unwrap(Duration.INFINITE) as PlatformBuffer
             val heldStorage = held.unwrapFully()
             assertTrue(heldStorage !== second.unwrapFully(), "a lent chunk not given back was lent to the next read")
             assertEquals(HALF, held.remaining())
             for (i in 0 until HALF) assertEquals(i.toByte(), held[i], "the held read's byte $i, after the next read")
             records.giveBack(held)
             val allocatedBefore = plaintexts.allocated
-            val third = records.unwrap(Duration.INFINITE, Whose.Librarys) as PlatformBuffer
+            val third = records.unwrap(Duration.INFINITE) as PlatformBuffer
             // The ciphertext room comes from the same pool, so the chunk given back may be the room and not the plaintext:
             // what matters is that the read took the given-back chunk from the pool instead of allocating one.
             assertEquals(allocatedBefore, plaintexts.allocated, "a chunk given back is the next read's: the read allocated none")
@@ -151,9 +159,9 @@ class TlsBulkReadTests {
             records.giveBack(third)
             assertEquals(0, plaintexts.out(), "chunks out once every lent chunk is given back")
             val made = plaintexts.allocated
-            repeat(LIFETIME_READS - 3) { records.unwrap(Duration.INFINITE, Whose.Librarys).let(records::giveBack) }
+            repeat(LIFETIME_READS - 3) { records.unwrap(Duration.INFINITE).let(records::giveBack) }
             assertEquals(made, plaintexts.allocated, "chunks allocated by reads that gave each back")
-            assertFailsWithFailure<TransportFailure.Closed.EndUnconfirmed> { records.unwrap(Duration.INFINITE, Whose.Librarys) }
+            assertFailsWithFailure<TransportFailure.Closed.EndUnconfirmed> { records.unwrap(Duration.INFINITE) }
             // Two buffers were in the pool before the failed read took one: both are there again only if it gave its back.
             repeat(2) { plaintexts.takeRaw(client.session.applicationBufferSize.bytes) }
             assertEquals(made, plaintexts.allocated, "buffers allocated, the failed read's included")
@@ -198,10 +206,12 @@ class TlsBulkReadTests {
                     bufferFactory = BufferFactory.Default,
                     plaintexts = plaintextsOf(BufferFactory.Default),
                     ciphertextBytes = 64 * 1024,
+                    clock = Clocks.System.monotonic,
+                    answerWithin = Duration.INFINITE,
                 )
             var received = 0
             while (received < ROOMY_RECORDS * HALF) {
-                val bytes = records.unwrap(Duration.INFINITE, Whose.Librarys)
+                val bytes = records.unwrap(Duration.INFINITE)
                 received += bytes.remaining()
                 records.giveBack(bytes)
             }
@@ -246,13 +256,16 @@ class TlsBulkReadTests {
                     bufferFactory = BufferFactory.Default,
                     plaintexts = plaintextsOf(BufferFactory.Default),
                     ciphertextBytes = RECORD_ROOM,
+                    clock = Clocks.System.monotonic,
+                    answerWithin = Duration.INFINITE,
                 )
             val got = mutableListOf<Byte>()
             while (reads.isNotEmpty()) {
                 try {
-                    val bytes = records.unwrap(Duration.INFINITE, Whose.Callers)
+                    val bytes = records.unwrap(Duration.INFINITE)
                     got += bytes[0]
                     assertEquals(HALF, bytes.remaining())
+                    records.giveBack(bytes)
                 } catch (thrown: TransportException) {
                     if (thrown.failure !is TransportFailure.Timeout) throw thrown
                 }
@@ -344,18 +357,21 @@ class TlsBulkReadTests {
                 bufferFactory = factory,
                 plaintexts = plaintextsOf(factory),
                 ciphertextBytes = RECORD_ROOM,
+                clock = Clocks.System.monotonic,
+                answerWithin = Duration.INFINITE,
             )
         var received = 0
         var reads = 0
         while (true) {
             val data =
                 try {
-                    records.unwrap(Duration.INFINITE, Whose.Callers)
+                    records.unwrap(Duration.INFINITE)
                 } catch (thrown: TransportException) {
                     if (thrown.failure !is TransportFailure.Closed.EndUnconfirmed) throw thrown
                     return ReadToEnd(received, reads, factory.allocated)
                 }
             received += data.remaining()
+            records.giveBack(data)
             reads++
         }
     }

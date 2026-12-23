@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.io.chunk.GatherStart
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
@@ -26,6 +27,9 @@ private class ManualPlatform : CopyingSend {
     val sent = mutableListOf<String>()
     var refuse = false
 
+    /** What happens while the platform copies the bytes, before [send] returns. */
+    var duringCopy: () -> Unit = {}
+
     override fun send(
         first: PendingWrite,
         count: Int,
@@ -47,6 +51,7 @@ private class ManualPlatform : CopyingSend {
         }
         assertEquals(total.toInt(), text.length)
         sent += text.toString()
+        duringCopy()
         return true
     }
 
@@ -128,6 +133,58 @@ class EarlySendSinkTests {
             // What queued behind it left as one gather, early again.
             assertEquals(listOf("a", "b", "c", "d"), platform.sent)
             assertEquals(1, fourth.await())
+        }
+
+    /** The iOS simulator reports a reset as the connection's failure and answers the send in flight only when the connection is cancelled. */
+    @Test
+    fun aLinkThatFailsWithoutAnsweringItsSendsEndsTheWriteThatWaitsForOne() =
+        runTest {
+            val big = async(start = CoroutineStart.UNDISPATCHED) { runCatching { writer.write(bytes("123456789")) } }
+            val queued = async(start = CoroutineStart.UNDISPATCHED) { runCatching { writer.write(bytes("q")) } }
+            assertFalse(big.isCompleted)
+            val failure = SendFailed()
+            sink.linkFailed(failure)
+            testScheduler.runCurrent()
+            assertTrue(big.isCompleted, "the write still waits for an answer that may never come")
+            assertSame(failure, big.await().exceptionOrNull())
+            assertSame(failure, queued.await().exceptionOrNull())
+            assertSame(failure, runCatching { writer.write(bytes("later")) }.exceptionOrNull())
+            assertEquals(listOf("123456789"), platform.sent)
+            assertNull(sink.failure(), "a read first takes what arrived before the link failed")
+            assertEquals(9L, sink.bytesInPlatform, "the platform still holds the copy, so it still counts")
+            // The cancel answers the send at last: nobody waits for it any more.
+            platform.complete(TransportException(ClosedFault.Closed))
+            assertEquals(0, sink.sendsOutstanding)
+            assertEquals(0L, sink.bytesInPlatform)
+        }
+
+    /** The writer has its buffer back once its write ends, so the write may not end while the platform still reads that buffer. */
+    @Test
+    fun aLinkThatFailsWhileTheBytesAreCopiedEndsTheWriteOnlyAfterTheCopy() =
+        runTest {
+            var endedDuringCopy = true
+            val failure = SendFailed()
+            lateinit var write: PendingWrite
+            var endings = 0
+            write =
+                object : PendingWrite() {
+                    override val buffer: ReadBuffer = bytes("123456789")
+
+                    override fun written() = error("a failed link wrote it")
+
+                    override fun failed(cause: Throwable) {
+                        assertSame(failure, cause)
+                        endings++
+                    }
+                }
+            platform.duringCopy = {
+                sink.linkFailed(failure)
+                endedDuringCopy = endings > 0
+            }
+            write.arm()
+            writer.enter(write, GatherStart.Now)
+            assertFalse(endedDuringCopy, "the write ended while its bytes were being copied")
+            assertEquals(1, endings)
         }
 
     @Test

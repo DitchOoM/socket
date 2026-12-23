@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BaseJvmBuffer
@@ -6,6 +8,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.Clocks
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
@@ -23,7 +26,7 @@ import kotlin.time.Duration
 
 /**
  * [TlsRecords]' write side model checked over [SequencingEngine], which seals as an SSLEngine does: each record takes
- * the next sequence number, under the engine's own lock. Two writers (one of two records) and a close_notify race.
+ * the next sequence number, under the engine's own lock. Two writers (one of two records) and a close_notify race, from closeWrite and from a close's goodbye.
  * [Validate]: on the wire the sequence numbers run 0, 1, 2 … in order (what the peer's MAC check demands), each
  * write's records are together, and nothing follows close_notify.
  *
@@ -47,6 +50,8 @@ abstract class TlsRecordsModel {
 
     protected abstract suspend fun closeNotify()
 
+    protected abstract suspend fun sayGoodbye()
+
     @Operation
     suspend fun writeOne() = send("a")
 
@@ -56,6 +61,9 @@ abstract class TlsRecordsModel {
 
     @Operation
     suspend fun close() = closeNotify()
+
+    @Operation
+    suspend fun goodbye() = sayGoodbye()
 
     @Validate
     fun recordsLeaveInSealedOrder() {
@@ -89,17 +97,40 @@ class TlsRecordsOrderedModel : TlsRecordsModel() {
             engine,
             { _, _ -> 0 },
             { buffer, _ -> rawWrite(buffer) },
+            Clocks.System.monotonic,
             BufferFactory.Default,
-            plaintextsOf(BufferFactory.Default),
+            warmPlaintexts(),
             RECORD_ROOM,
+            answerWithin = Duration.INFINITE,
         )
 
     override suspend fun send(text: String) {
         records.wrap(plain(text), Duration.INFINITE)
     }
 
-    override suspend fun closeNotify() = records.sendCloseNotify(Duration.INFINITE)
+    /** All of `sendCloseNotify` but its limit, whose `Clock.within` Lincheck 3 cannot run; the limit's orders are TlsCloseNotifyLimitTests'. */
+    override suspend fun closeNotify() {
+        records.closeNotifyInOrder { }
+    }
+
+    override suspend fun sayGoodbye() {
+        records.sayGoodbye()
+    }
 }
+
+/**
+ * A pool that holds a buffer for each writer. An empty one is searched through all of its sizes as a record's room is taken, which Lincheck
+ * takes for a thread that spins, and leaves it there: every record then began with a switch, and none was ever tried between its seal and
+ * its send.
+ */
+private fun warmPlaintexts(): ReadBufferSource {
+    val source = plaintextsOf(BufferFactory.Default)
+    List(WRITERS) { source.takeRaw(SequencingEngine.PACKET.bytes) }.forEach(source::giveBackRaw)
+    return source
+}
+
+/** The threads of a scenario. */
+private const val WRITERS = 2
 
 /** The handler before the fix: seal, then send, nothing holding the two together. */
 class UnorderedModel : TlsRecordsModel() {
@@ -112,6 +143,8 @@ class UnorderedModel : TlsRecordsModel() {
         engine.closeOutbound()
         while (!engine.isOutboundDone) sealAndSend(plain(""))
     }
+
+    override suspend fun sayGoodbye() = closeNotify()
 
     private suspend fun sealAndSend(plainText: BaseJvmBuffer) {
         val out = BufferFactory.Default.allocate(SequencingEngine.PACKET.bytes).unwrapFully() as BaseJvmBuffer
@@ -134,6 +167,16 @@ private fun options(): ModelCheckingOptions =
             parallel {
                 thread { actor(TlsRecordsModel::writeTwo) }
                 thread { actor(TlsRecordsModel::close) }
+            }
+        }.addCustomScenario {
+            parallel {
+                thread { actor(TlsRecordsModel::writeTwo) }
+                thread { actor(TlsRecordsModel::goodbye) }
+            }
+        }.addCustomScenario {
+            parallel {
+                thread { actor(TlsRecordsModel::close) }
+                thread { actor(TlsRecordsModel::goodbye) }
             }
         }
 

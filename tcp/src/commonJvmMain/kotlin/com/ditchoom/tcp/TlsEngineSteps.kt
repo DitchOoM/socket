@@ -3,7 +3,9 @@ package com.ditchoom.tcp
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.peerClosed
 import java.nio.ByteBuffer
+import java.nio.ReadOnlyBufferException
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult
 import javax.net.ssl.SSLEngineResult.HandshakeStatus
@@ -21,7 +23,26 @@ internal enum class Opened {
 
     /** The peer's direction is over. */
     PeerClosed,
+
+    /** The engine holds as many unsent answers to the peer's KeyUpdates as it may ([OwedAnswers]): the same ciphertext holds more, once they left. */
+    AnswersOwed,
 }
+
+/**
+ * What [call], one call of an engine, answers. An exception of the engine's own that is no `SSLException` is a failure of the TLS stack
+ * and ends the connection as one: it is no bug of the code that called it. What it says of the arguments it was given is one, and stays as
+ * it is: those come from here.
+ */
+internal inline fun engineCall(call: () -> SSLEngineResult): SSLEngineResult =
+    try {
+        call()
+    } catch (ours: ReadOnlyBufferException) {
+        throw ours
+    } catch (ours: IllegalArgumentException) {
+        throw ours
+    } catch (e: RuntimeException) {
+        throw TransportException(TlsFault.Platform(PlatformDetail.Text("The TLS engine threw $e")), e)
+    }
 
 /**
  * The only place that opens records with [engine] or runs its tasks. A call that consumed and produced nothing is never
@@ -30,7 +51,26 @@ internal enum class Opened {
  */
 internal class TlsEngineSteps(
     private val engine: SSLEngine,
+    /** The answers to the peer's KeyUpdates that the engine holds: counted here, a request at a time. */
+    private val owed: OwedAnswers = OwedAnswers(),
 ) {
+    /** The peer's messages of its own to the engine (a KeyUpdate, a ticket) since it last sent application data. Touched by the one reader. */
+    private var withoutData = 0
+
+    /**
+     * Whether the engine holds as many unsent answers as it may and the peer's last record was application data: the read waits
+     * for them to leave. Records that are not data are no reason to wait: they have a count of their own ([MAX_WITHOUT_DATA]), which is
+     * applied where they are read, whatever answers are owed from before them.
+     */
+    fun mustWaitForAnswers(): Boolean = owed.isFull() && withoutData == 0
+
+    /**
+     * [HandshakeStatus.NEED_WRAP] when a record of the last [openRecords] left the engine with something to send (a KeyUpdate that asks
+     * for ours), whatever its status says after the call. Touched by the one reader.
+     */
+    var asked: HandshakeStatus = HandshakeStatus.NOT_HANDSHAKING
+        private set
+
     /**
      * Opens every record of [ciphertext] into [plaintext], on a connection whose handshake is over. At least one engine
      * call, even with no ciphertext left: after a full [plaintext], Conscrypt has consumed the record and holds the plaintext
@@ -40,13 +80,23 @@ internal class TlsEngineSteps(
      * TLS 1.3 does not have there. JSSE shows one as a task to run, Conscrypt by opening nothing more until its own
      * ClientHello is sent. A KeyUpdate shows as something to send too, but the engine goes on opening; so after such an
      * answer it is asked once more, with ciphertext or without.
+     *
+     * CLOSED is the peer's end only when the engine calls its inbound done: Conscrypt answers CLOSED to every unwrap from our own
+     * close_notify on, while it opens the peer's records as before.
      */
     fun openRecords(
         ciphertext: ByteBuffer,
         plaintext: ByteBuffer,
     ): Opened {
+        asked = HandshakeStatus.NOT_HANDSHAKING
         while (true) {
-            val result = engine.unwrap(ciphertext, plaintext)
+            if (withoutData > MAX_WITHOUT_DATA) {
+                // The records before them are the caller's first: the next pass comes back here with none.
+                if (plaintext.position() > 0) return Opened.MoreAfterThis
+                throw TransportException(keyUpdateLimit)
+            }
+            if (mustWaitForAnswers()) return Opened.AnswersOwed
+            val result = engineCall { engine.unwrap(ciphertext, plaintext) }
             when (result.status) {
                 SSLEngineResult.Status.BUFFER_OVERFLOW -> {
                     // No room though nothing is in it: a record of a size TLS does not allow, larger than the room the engine names.
@@ -54,9 +104,11 @@ internal class TlsEngineSteps(
                     return Opened.MoreAfterThis
                 }
                 SSLEngineResult.Status.BUFFER_UNDERFLOW -> return Opened.PartOfRecord
-                SSLEngineResult.Status.CLOSED -> return Opened.PeerClosed
-                SSLEngineResult.Status.OK -> {
+                SSLEngineResult.Status.CLOSED, SSLEngineResult.Status.OK -> {
+                    if (result.status == SSLEngineResult.Status.CLOSED && engine.isInboundDone) return Opened.PeerClosed
                     val asks = result.handshakeStatus
+                    if (asks == HandshakeStatus.NEED_WRAP) asked = asks
+                    count(result)
                     if (asks == HandshakeStatus.NEED_TASK || (asks == HandshakeStatus.NEED_WRAP && result.movedNothing())) {
                         // The records before it are the caller's first: the next pass comes back here with none.
                         if (plaintext.position() > 0) return Opened.MoreAfterThis
@@ -70,6 +122,22 @@ internal class TlsEngineSteps(
     }
 
     /**
+     * Counts the record [result] took. The JDK says NEED_WRAP at every record while an answer is unsent, so only a record that
+     * opened no application data can be another request; it says FINISHED for a message that asks for nothing.
+     */
+    private fun count(result: SSLEngineResult) {
+        when {
+            result.bytesProduced() > 0 -> withoutData = 0
+            result.bytesConsumed() == 0 -> Unit
+            result.handshakeStatus == HandshakeStatus.NEED_WRAP -> {
+                withoutData++
+                owed.asked()
+            }
+            result.handshakeStatus == HandshakeStatus.FINISHED -> withoutData++
+        }
+    }
+
+    /**
      * One call of the handshake over [ciphertext]. [Opened.Taken] always changed something: bytes were taken, or what the
      * engine asks for next.
      */
@@ -77,7 +145,7 @@ internal class TlsEngineSteps(
         ciphertext: ByteBuffer,
         plaintext: ByteBuffer,
     ): Opened {
-        val result = engine.unwrap(ciphertext, plaintext)
+        val result = engineCall { engine.unwrap(ciphertext, plaintext) }
         return when (result.status) {
             SSLEngineResult.Status.BUFFER_OVERFLOW -> Opened.MoreAfterThis
             SSLEngineResult.Status.BUFFER_UNDERFLOW -> Opened.PartOfRecord
@@ -119,6 +187,12 @@ internal class TlsEngineSteps(
         asks: HandshakeStatus,
     ): TransportException = TransportException(TlsFault.HandshakeFailed(noProgress(step, asks)))
 
+    /** The peer ended its direction in the middle of the handshake: a close_notify or any close before the handshake settled. */
+    fun handshakeClosedByPeer(): TransportException = TransportException(TlsFault.HandshakeFailed(peerClosed))
+
+    /** A handshake record the engine could not fit the room it was given: a record larger than the handshake allows. */
+    fun handshakeRecordTooLarge(): TransportException = TransportException(TlsFault.HandshakeFailed(handshakeRecordTooLarge))
+
     private fun SSLEngineResult.movedNothing(): Boolean = bytesConsumed() == 0 && bytesProduced() == 0
 
     private fun noProgress(
@@ -126,8 +200,20 @@ internal class TlsEngineSteps(
         asks: HandshakeStatus,
     ) = PlatformDetail.Text("The TLS engine made no progress ($step, $asks)")
 
-    private companion object {
-        val newHandshakeRefused = TlsFault.Platform(PlatformDetail.Text("The peer began a new handshake on an open connection"))
-        val recordTooLarge = TlsFault.Platform(PlatformDetail.Text("A TLS record larger than TLS allows"))
+    internal companion object {
+        /**
+         * How many KeyUpdates (and tickets) in a row, with no application data between them, a peer may send: one limit for
+         * every engine. A peer rekeys because of the data it sent (RFC 8446 section 5.5: 2^24.5 records for AES-GCM), so it
+         * is not near. The number is BoringSSL's (`kMaxKeyUpdates`), which Conscrypt keeps itself.
+         *
+         * The count resets on the peer's application data only; nothing of ours resets it, however much we write: on a connection that
+         * only uploads (the peer sends no application data) the count runs over the whole connection.
+         */
+        const val MAX_WITHOUT_DATA = 32
+
+        private val keyUpdateLimit = TlsFault.Platform(PlatformDetail.Text("The peer sent KeyUpdate after KeyUpdate, no data between them"))
+        private val newHandshakeRefused = TlsFault.Platform(PlatformDetail.Text("The peer began a new handshake on an open connection"))
+        private val recordTooLarge = TlsFault.Platform(PlatformDetail.Text("A TLS record larger than TLS allows"))
+        private val handshakeRecordTooLarge = PlatformDetail.Text("A TLS handshake record larger than TLS allows")
     }
 }

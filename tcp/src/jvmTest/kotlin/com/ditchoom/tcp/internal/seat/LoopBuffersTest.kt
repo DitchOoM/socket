@@ -31,11 +31,7 @@ class LoopBuffersTest {
             }
         repeat(WARM_UP) { round() }
         val perRound =
-            List(ROUNDS) {
-                val before = AllocationWindows.allocatedBytes(id)
-                round()
-                AllocationWindows.allocatedBytes(id) - before
-            }
+            AllocationWindows.roundsOn(longArrayOf(id), ROUNDS) { round() }.all(0)
         // The least of the rounds: a C2 compile request's string can land in one (jit-compile-request-charges-alloc-gates).
         assertEquals(0L, perRound.min(), "bytes per $TAKES take/give-back pairs of two: $perRound")
         assertEquals(0, loop.outstanding)

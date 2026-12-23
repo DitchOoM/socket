@@ -29,11 +29,7 @@ class SharedSeatReadsAllocationTest {
                 .toIntClamped()
         val id = Thread.currentThread().id
         repeat(WARM_UP) { round(source, size) }
-        return List(ROUNDS) {
-            val before = AllocationWindows.allocatedBytes(id)
-            round(source, size)
-            AllocationWindows.allocatedBytes(id) - before
-        }.min()
+        return AllocationWindows.roundsOn(longArrayOf(id), ROUNDS) { round(source, size) }.all(0).min()
     }
 
     private fun round(

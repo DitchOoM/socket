@@ -100,12 +100,7 @@ open class ScopedIoAllocationTest {
             round()
         }
         val id = Thread.currentThread().id
-        return List(ROUNDS) {
-            between()
-            val before = AllocationWindows.allocatedBytes(id)
-            round()
-            AllocationWindows.allocatedBytes(id) - before
-        }
+        return AllocationWindows.roundsOn(longArrayOf(id), ROUNDS, beforeEach = { between() }) { round() }.all(0)
     }
 
     private fun nothing(

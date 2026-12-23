@@ -24,6 +24,7 @@ import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedChain
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportException
@@ -65,14 +66,12 @@ internal class AppleServerTls private constructor(
 
     fun createListener(
         port: Int,
-        backlog: Int,
         options: TcpOptions,
         host: String,
         ipVersion: Int,
     ): nw_listener_t =
         nw_helper_create_tls_listener(
             port = port,
-            backlog = backlog,
             identity = identity,
             alpn = config.applicationProtocols.map { it.name },
             min_minor = if (config.minimumVersion == MinimumTlsVersion.Tls13) 3 else 2,
@@ -203,7 +202,9 @@ internal class AppleServerHandshakes(
                         release.cancelGracefully()
                         refused(remote, refusalOf(tls, errorDomain, errorCode, errorDesc))
                     } else if (state == 4) {
-                        release.failed()
+                        release.failed(
+                            NWSocketWrapper.mapSocketException(errorDomain, errorDesc, WhileDialing.Not(SocketOperation.Write), errorCode),
+                        )
                     }
             }
         }

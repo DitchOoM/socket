@@ -32,9 +32,11 @@ internal class SeatReader(
     private val loopSide: ReadInterest,
     private val wake: Wake = Wake.OffThisThread,
     private val deadlines: ReadDeadlines = ReadDeadlines.None,
+    /** How the stream ended, whichever of the seat's reads and writes learns it first; it tells [ended]. */
+    ends: StreamEnds = StreamEnds(),
 ) {
     private val state = AtomicReference<ReadState>(ReadState.Idle.Unarmed)
-    private val chunks = ChannelChunks(channel, buffers)
+    private val chunks = ChannelChunks(channel, buffers, ends)
     private val slot = ReadState.Slot()
     private val aheadArmed = ReadState.Ahead(ReadState.Idle.Armed, slot)
     private val aheadUnarmed = ReadState.Ahead(ReadState.Idle.Unarmed, slot)
@@ -123,8 +125,13 @@ internal class SeatReader(
                 }
                 is ReadState.Idle -> {
                     val got = chunks.read()
-                    if (got === NotNow) looked = Looked.FoundNothing
-                    if (got is ReadState) end(got) else return got
+                    if (got is PlatformBuffer) return got
+                    if (got is ReadState) {
+                        end(got)
+                    } else {
+                        looked = Looked.FoundNothing
+                        return NotNow
+                    }
                 }
                 ReadState.Abandoned -> return NotNow
                 ReadState.Finished -> return eof()
@@ -237,6 +244,8 @@ internal class SeatReader(
             end(buffer)
             return false
         }
+        // The write call that decides the end wakes the reader ([ended]): the loop has nothing to read again.
+        if (buffer === EndUndecided) return false
         if (buffer !is PlatformBuffer) return true
         // A reader that waits for a frame: a small whole one is decoded here, in the pass that read it, and the reader takes the value.
         ask?.offer(buffer)
@@ -291,6 +300,9 @@ internal class SeatReader(
             return
         }
     }
+
+    /** The writer's thread: how the stream ended, for a read that met the end of it while a write call was in the operating system. */
+    fun ended(known: StreamEnd.Known) = end(readStateOf(known))
 
     /** Any thread: the channel failed or closed with [cause]. */
     fun fail(cause: Throwable) = end(ReadState.Failed(cause))
@@ -403,6 +415,7 @@ internal class SeatReader(
                 end(buffer)
                 return false
             }
+            if (buffer === EndUndecided) return false
             if (buffer !is PlatformBuffer) return true
             if (!handOver(feed, buffer)) return false
         }

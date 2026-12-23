@@ -89,6 +89,8 @@ internal class NodeGatherSink(
         if (total > STAGING_KEPT) return copies.allocate(total.bytes).also { oneOffs.add(it) }
         var size = STAGING_FIRST
         while (size < total) size = size shl 1
+        // No gather is in flight while the next one is staged, so nothing reads the smaller copy any more.
+        kept?.freeNativeMemory()
         return copies.allocate(size.bytes).also { staging = it }
     }
 

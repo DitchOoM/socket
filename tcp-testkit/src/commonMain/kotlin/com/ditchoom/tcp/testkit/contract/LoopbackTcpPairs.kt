@@ -48,6 +48,8 @@ class LoopbackTcpPairs :
         val listener =
             TcpListener.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral)).orReturn { fail("not bound: $it") }
         listeners += listener
+
+        @Suppress("UNDELIVERED_ELEMENT") // Its handler has it, and ends it with the test.
         val arrivals = Channel<TcpConnection>(Channel.UNLIMITED)
         // A connection closes when its handler returns: each is held until the test is over (the serving job is cancelled).
         serving +=

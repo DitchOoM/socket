@@ -9,14 +9,19 @@ import com.ditchoom.io.loop.uring.linux.socklen_tVar
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.HeardAlert
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NetworkAccess
+import com.ditchoom.transport.PeerProof
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketOperation
+import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TlsIoPhase
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.fault
 import kotlinx.cinterop.*
 import platform.posix.AF_INET
 import platform.posix.AF_INET6
@@ -36,6 +41,7 @@ import platform.posix.EFAULT
 import platform.posix.EHOSTDOWN
 import platform.posix.EHOSTUNREACH
 import platform.posix.EINPROGRESS
+import platform.posix.EINTR
 import platform.posix.EINVAL
 import platform.posix.EISCONN
 import platform.posix.EMFILE
@@ -72,6 +78,8 @@ import platform.posix.close
 import platform.posix.errno
 import platform.posix.fcntl
 import platform.posix.getsockopt
+import platform.posix.memcmp
+import platform.posix.memset
 import platform.posix.setsockopt
 import platform.posix.strerror
 
@@ -214,8 +222,17 @@ private fun mapPlainErrno(
         //   (Coroutine cancellation is handled separately in submitAndWait, which rethrows CancellationException
         //   before reaching here.) Both mean "socket closed", so they must surface as a closed link — not the
         //   generic IoFault — to honour the read/write contract regardless of which errno the kernel happens to
-        //   deliver. See LinuxConcurrentCloseTests + LinuxExceptionMappingTests.
+        //   deliver. See LinuxCloseCancelTests + LinuxExceptionMappingTests.
         EBADF, ECANCELED -> TransportException(ClosedFault.Platform(detail))
+        // The same cancel, for an operation the kernel had moved to one of its workers: the worker is interrupted, and net.c (io_recv, io_send,
+        // io_sendmsg) turns its -ERESTARTSYS into -EINTR. Nothing else interrupts a read or a write on the ring. An accept looks again.
+        EINTR ->
+            TransportException(
+                when (context.site) {
+                    SocketOperation.Read, SocketOperation.Write -> ClosedFault.Platform(detail)
+                    else -> context.unmapped(code, detail)
+                },
+            )
         ENETUNREACH ->
             connectFailure(context, {
                 context.unmapped(code, detail)
@@ -442,6 +459,28 @@ private fun setSocketSendBuffer(
 }
 
 /**
+ * Whether the connected [sockfd] has the same address at both ends: a client whose ephemeral port equals the port it dialed, on its own
+ * machine, connects to itself by TCP simultaneous open (Linux `__inet_hash_connect` allows the port, and nothing listens). Nothing is
+ * on the other end, so the connection reads back what it writes. The address bytes are compared as the kernel reports them.
+ */
+@OptIn(ExperimentalForeignApi::class)
+internal fun connectedToItself(sockfd: Int): Boolean =
+    memScoped {
+        val local = alloc<sockaddr_storage>()
+        val remote = alloc<sockaddr_storage>()
+        memset(local.ptr, 0, sizeOf<sockaddr_storage>().convert())
+        memset(remote.ptr, 0, sizeOf<sockaddr_storage>().convert())
+        val localLen = alloc<socklen_tVar>()
+        val remoteLen = alloc<socklen_tVar>()
+        localLen.value = sizeOf<sockaddr_storage>().convert()
+        remoteLen.value = sizeOf<sockaddr_storage>().convert()
+        socket_getsockname(sockfd, local.ptr.reinterpret(), localLen.ptr) == 0 &&
+            socket_getpeername(sockfd, remote.ptr.reinterpret(), remoteLen.ptr) == 0 &&
+            localLen.value == remoteLen.value &&
+            memcmp(local.ptr, remote.ptr, localLen.value.convert()) == 0
+    }
+
+/**
  * Get local port number from socket (supports both IPv4 and IPv6).
  */
 @OptIn(ExperimentalForeignApi::class)
@@ -544,6 +583,19 @@ internal fun closeSocket(sockfd: Int) {
 /**
  * Get OpenSSL error string.
  */
+@OptIn(ExperimentalForeignApi::class)
+/** The alert of the peer behind the TLS failure on top of this thread's error queue, which stays as it is: ask before [getOpenSSLError]. */
+internal fun heardAlert(): HeardAlert {
+    val number = ssl_peer_alert()
+    return if (number < 0) HeardAlert.NotTold else HeardAlert.numbered(number)
+}
+
+/** The TLS failure an open connection's [phase] met, with what is known of the [peer], off the top of this thread's error queue. */
+internal fun openFault(
+    phase: TlsIoPhase,
+    peer: PeerProof,
+): TlsFault = heardAlert().fault(phase, peer) { TlsFault.IoFailed(phase, PlatformDetail.Text(getOpenSSLError())) }
+
 @OptIn(ExperimentalForeignApi::class)
 internal fun getOpenSSLError(): String {
     val errorCode = ERR_get_error()

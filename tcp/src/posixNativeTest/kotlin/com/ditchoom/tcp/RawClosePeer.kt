@@ -22,6 +22,7 @@ import platform.posix.ECONNRESET
 import platform.posix.EPIPE
 import platform.posix.POLLERR
 import platform.posix.POLLHUP
+import platform.posix.POLLIN
 import platform.posix.SOCK_STREAM
 import platform.posix.SOL_SOCKET
 import platform.posix.accept
@@ -31,6 +32,7 @@ import platform.posix.errno
 import platform.posix.getsockname
 import platform.posix.listen
 import platform.posix.memset
+import platform.posix.poll
 import platform.posix.pollfd
 import platform.posix.recv
 import platform.posix.send
@@ -232,6 +234,9 @@ internal class RawListener private constructor(
             RawConnection(quiet(accepted))
         }
 
+    /** Returns once a connection waits to be accepted ([awaitQueued]). */
+    fun awaitQueued() = awaitQueued(fd)
+
     fun close() {
         platform.posix.close(fd)
     }
@@ -262,6 +267,21 @@ internal class RawListener private constructor(
         }
     }
 }
+
+/**
+ * Returns once a connection waits in the accept queue of the listening socket [fd]. A connect that returned is no proof of that: the
+ * client's side is connected with the listener's SYN-ACK, and the listener queues it with the client's ACK. Until then a listener with a
+ * backlog of 0 still answers one more.
+ */
+internal fun awaitQueued(fd: Int) =
+    memScoped {
+        val wait = alloc<pollfd>()
+        wait.fd = fd
+        wait.events = POLLIN.convert()
+        check(poll(wait.ptr, 1.convert(), QUEUED_WITHIN_MILLIS) == 1) { "no connection reached the listener's queue" }
+    }
+
+private const val QUEUED_WITHIN_MILLIS = 10_000
 
 /** A raw peer connecting to 127.0.0.1:[port], where this library listens. */
 internal suspend fun connectRawPeer(port: Int): RawConnection =

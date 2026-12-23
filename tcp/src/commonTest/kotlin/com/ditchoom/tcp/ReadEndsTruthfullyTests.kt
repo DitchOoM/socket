@@ -1,16 +1,34 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.MiB
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
+import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.testkit.FakeTcpConnection
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.bytesOf
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -104,9 +122,168 @@ class ReadEndsTruthfullyTests {
             assertEquals(LinkFailures.weClosed, why)
         }
 
-    private fun withAcceptedRawPeer(block: suspend kotlinx.coroutines.CoroutineScope.(TcpConnection, RawTcpPeer) -> Unit) =
-        runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+    // ---- our write learns how the connection ended before a read asks ----
+
+    /** The write is told of the reset first: the read after it tells the reset too, and so does every read after that. */
+    @Test
+    fun aReadAfterAWriteThatMetThePeersResetReadsAsReset() =
+        withAcceptedRawPeer { accepted, peer ->
+            peer.reset()
+            writeUntilItFails(accepted)
+            repeat(2) {
+                val (bytes, end) = readUntilEnd(accepted)
+                assertEquals(0, bytes.size)
+                assertEquals(End.PeerReset::class, end::class, "the write met the reset, and read $it answered $end")
+            }
+        }
+
+    /** What arrived before the reset is a part of the stream, never its whole: a read does not say the peer finished after it. */
+    @Test
+    fun aReadAfterDataAndAWriteThatMetThePeersResetNeverReadsAsFinished() =
+        withAcceptedRawPeer { accepted, peer ->
+            peer.write(PAYLOAD)
+            peer.reset()
+            writeUntilItFails(accepted)
+            val (bytes, end) = readUntilEnd(accepted)
+            assertTrue(PAYLOAD.copyOf(bytes.size).contentEquals(bytes), "read ${bytes.toList()}, not a prefix of the payload")
+            assertEquals(End.PeerReset::class, end::class, "the write met the reset, and the read after ${bytes.size} bytes answered $end")
+        }
+
+    /** The peer finished and a read said so; a write that fails afterwards says nothing about what was read. */
+    @Test
+    fun aReadThatSawThePeersEndStillSaysSoAfterAFailedWrite() =
+        withAcceptedRawPeer { accepted, peer ->
+            peer.write(PAYLOAD)
+            peer.close()
+            val (bytes, end) = readUntilEnd(accepted)
+            assertTrue(PAYLOAD.contentEquals(bytes), "read ${bytes.toList()}")
+            assertEquals<Any>(End.PeerFinished, end)
+            writeUntilItFails(accepted)
+            assertEquals<Any>(End.PeerFinished, readUntilEnd(accepted).second, "the end is told once and stays")
+        }
+
+    /** [block], or a failure that says [what] did not come back: a test with two waits names the one that hung. */
+    private suspend fun <T : Any> inTime(
+        what: String,
+        block: suspend () -> T,
+    ): T = withTimeoutOrNull(10.seconds) { block() } ?: fail("$what did not end in 10 s")
+
+    /** Our write waits for a peer that reads nothing; the peer resets: the write fails and the read, asked while it waited, is the reset. */
+    @Test
+    fun aReadWhileAWriteWaitsForThePeerReadsTheResetThatEndsBoth() =
+        withAcceptedRawPeer { accepted, peer ->
+            val writing = async(start = CoroutineStart.UNDISPATCHED) { accepted.write(moreThanTheSystemHolds()) }
+            val reading = async(start = CoroutineStart.UNDISPATCHED) { readUntilEnd(accepted).second }
+            peer.reset()
+            val end = inTime("the read of the peer's reset") { reading.await() }
+            assertEquals(End.PeerReset::class, end::class, "the read answered $end")
+            inTime("the write after the peer's reset") { writing.await() }
+        }
+
+    /** The peer finishes and goes on not reading: the read's end does not wait for the write that waits for the peer. */
+    @Test
+    fun aReadWhileAWriteWaitsForThePeerReadsThePeersEndAtOnce() =
+        onTheSystemsTcp {
+            val server = PlatformTcpListener.allocate()
+            val connections = server.bindLoopback()
+            val first = CompletableDeferred<TcpConnection>()
+            val accepting = launch { connections.collect { first.complete(it) } }
+            val client =
+                TcpConnection
+                    .connect(Dial(LOOPBACK_V4, server.port().number), TransportConfig.Default.leaked().withConnectTimeout(10.seconds))
+                    .orReturn { error("no connection: $it") }
+            val accepted = withTimeout(5.seconds) { first.await() }
+            try {
+                val writing = async(start = CoroutineStart.UNDISPATCHED) { accepted.write(moreThanTheSystemHolds()) }
+                client.closeWrite().orReturn { error("no FIN: $it") }
+                assertEquals<Any>(End.PeerFinished, inTime("the read of the peer's end") { readUntilEnd(accepted) }.second)
+                client.abort()
+                inTime("the write after the peer's abort") { writing.await() }
+                assertEquals<Any>(End.PeerFinished, readUntilEnd(accepted).second, "the end is told once and stays")
+            } finally {
+                client.close()
+                accepted.close()
+                server.close()
+                accepting.cancel()
+            }
+        }
+
+    /** Our end of the direction waits behind a write that waits for the peer: the peer's abort ends both. */
+    @Test
+    fun aHalfCloseBehindAWriteThatWaitsForThePeerEndsWithThePeersAbort() =
+        onTheSystemsTcp {
+            val server = PlatformTcpListener.allocate()
+            val connections = server.bindLoopback()
+            val first = CompletableDeferred<TcpConnection>()
+            val accepting = launch { connections.collect { first.complete(it) } }
+            val client =
+                TcpConnection
+                    .connect(Dial(LOOPBACK_V4, server.port().number), TransportConfig.Default.leaked().withConnectTimeout(10.seconds))
+                    .orReturn { error("no connection: $it") }
+            val accepted = withTimeout(5.seconds) { first.await() }
+            try {
+                val writing = async(start = CoroutineStart.UNDISPATCHED) { accepted.write(moreThanTheSystemHolds()) }
+                client.closeWrite().orReturn { error("no FIN: $it") }
+                assertEquals<Any>(End.PeerFinished, inTime("the read of the peer's end") { readUntilEnd(accepted) }.second)
+                val halfClosing = async(start = CoroutineStart.UNDISPATCHED) { accepted.closeWrite() }
+                client.abort()
+                inTime("the write after the peer's abort") { writing.await() }
+                inTime("the half-close after the peer's abort") { halfClosing.await() }
+            } finally {
+                client.close()
+                accepted.close()
+                server.close()
+                accepting.cancel()
+            }
+        }
+
+    @Test
+    fun onTheInMemoryLinkAReadAfterAWriteThatMetTheResetReadsWhatArrivedThenReset() =
+        runTest {
+            val link = FakeTcpConnection()
+            link.enqueue("part")
+            link.reset()
+            writeUntilItFails(link)
+            assertEquals("part", link.read(Deadline.UntilClosed) { readString() }.fold({ it }, { "$it" }))
+            repeat(2) { assertEquals<Any>(LinkFailures.peerReset, readUntilEnd(link).second) }
+        }
+
+    /** The same order with TLS on top, on the server's side: no close_notify came, so no read says the peer finished. */
+    @Test
+    fun underTlsAReadAfterAWriteThatMetThePeersResetIsNoCleanEnd() =
+        onTheSystemsTcp {
+            val taken = CompletableDeferred<Unit>()
+            val ended = CompletableDeferred<Any>()
+            withTlsServer(
+                ReadEndsTruthfullyTests::class,
+                handler = {
+                    taken.complete(Unit)
+                    writeUntilItFails(this)
+                    ended.complete(readUntilEnd(this).second)
+                },
+            ) { port ->
+                val client =
+                    TcpConnection
+                        .connect(
+                            Dial(LOOPBACK_V4, port),
+                            TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
+                            tls = TlsConfig.Insecure,
+                        ).orReturn { error("no connection: $it") }
+                withTimeout(10.seconds) { taken.await() }
+                client.abort()
+                val end = withTimeout(20.seconds) { ended.await() }
+                assertTrue(end is End && end !== End.PeerFinished, "the peer sent no close_notify, and the read answered $end")
+            }
+        }
+
+    /** Writes until a write fails: the platform told a write how the connection ended, and no read asked. */
+    private suspend fun writeUntilItFails(accepted: TcpConnection) =
+        withTimeout(10.seconds) {
+            while (accepted.write(bytesOf("x")).fold({ true }, { false })) yield()
+        }
+
+    private fun withAcceptedRawPeer(block: suspend CoroutineScope.(TcpConnection, RawTcpPeer) -> Unit) =
+        onTheSystemsTcp {
             val server = PlatformTcpListener.allocate()
             val connections = server.bindLoopback()
             // Keep collecting: on some backends (Node) ending the accept flow's collection closes the
@@ -129,6 +306,12 @@ class ReadEndsTruthfullyTests {
             }
         }
 
+    /** The operating system decides what each call is told, so these run on its sockets and on real time; none waits for a time to pass. */
+    private fun onTheSystemsTcp(block: suspend CoroutineScope.() -> Unit) =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (networkCapabilities().transports.contains(TransportKind.TCP)) block()
+        }
+
     /** Reads until something other than data; the bytes read, and the [End] or failure it ended with. */
     private suspend fun readUntilEnd(socket: TcpConnection): Pair<ByteArray, Any> {
         var bytes = ByteArray(0)
@@ -138,6 +321,13 @@ class ReadEndsTruthfullyTests {
             chunk.freeNativeMemory()
         }
     }
+
+    /** More than both ends' kernel buffers take, so a write of it waits for a peer that reads nothing. */
+    private fun moreThanTheSystemHolds(): ReadBuffer =
+        BufferFactory.Default.allocate(32.MiB).also {
+            it.position(it.capacity)
+            it.resetForRead()
+        }
 
     private companion object {
         val PAYLOAD = byteArrayOf(0x48, 0x00, 0x65, 0x00, 0x6C, 0x00, 0x6C, 0x00, 0x6F, 0x00)

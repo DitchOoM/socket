@@ -73,40 +73,46 @@ class CodecWriteAllocationTest {
         ): Byte = buffer.readByte().also { buffer.position(buffer.position() + MESSAGE - 1) }
     }
 
-    private fun SocketChannel.drainReady(into: ByteBuffer) {
-        configureBlocking(false)
-        do into.clear() while (read(into) > 0)
-        configureBlocking(true)
-    }
-
     @Test
     fun aSmallCodecWriteAllocatesNothingPerMessage() =
         withLink { link, peer ->
-            val drain = ByteBuffer.allocateDirect(4 * OPS * MESSAGE)
-            val id = Thread.currentThread().id
+            val drain = ByteBuffer.allocateDirect(2 * OPS * MESSAGE)
 
-            suspend fun round(count: Int): Long {
-                val before = AllocationWindows.allocatedBytes(id)
-                var i = 0
-                while (i < count) {
-                    link.write(1.toByte(), Fixed).fold({ }, { error("$it") })
-                    i++
+            // The window is opened in here, so the continuation of this suspend call is not charged to it.
+            suspend fun burst(
+                windows: AllocationWindows.Tally,
+                count: Int,
+            ) {
+                windows.window {
+                    var i = 0
+                    while (i < count) {
+                        link.write(1.toByte(), Fixed).fold({ }, { error("$it") })
+                        i++
+                    }
                 }
-                return AllocationWindows.allocatedBytes(id) - before
             }
 
-            suspend fun settle() {
+            // Every byte of the burst is read before the next one: a flush never waits for a reader that comes after it.
+            suspend fun settle(count: Int) {
                 link.flush().fold({ }, { error("$it") })
-                peer.drainReady(drain)
+                peer.takeExactly(count * MESSAGE, drain)
             }
             repeat(WARM_UP) {
-                round(OPS)
-                settle()
+                burst(AllocationWindows.Tally(), OPS)
+                settle(OPS)
             }
-            val once = List(ROUNDS) { round(OPS).also { settle() } }
-            val twice = List(ROUNDS) { round(2 * OPS).also { settle() } }
-            assertEquals(0L, once.min(), "bytes of a burst of $OPS 64 B writes: $once")
-            assertEquals(0L, twice.min(), "bytes of a burst of ${2 * OPS} 64 B writes: $twice")
+            val once = AllocationWindows.Tally()
+            repeat(ROUNDS) {
+                burst(once, OPS)
+                settle(OPS)
+            }
+            val twice = AllocationWindows.Tally()
+            repeat(ROUNDS) {
+                burst(twice, 2 * OPS)
+                settle(2 * OPS)
+            }
+            assertEquals(0L, once.smallest, "bytes of a burst of $OPS 64 B writes, the smallest of $ROUNDS")
+            assertEquals(0L, twice.smallest, "bytes of a burst of ${2 * OPS} 64 B writes, the smallest of $ROUNDS")
         }
 
     private companion object {

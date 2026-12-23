@@ -1,10 +1,17 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.transport.InternalSocketApi::class)
+@file:OptIn(
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.io.InternalIoApi::class,
+    com.ditchoom.transport.InternalSocketApi::class,
+)
 
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BaseJvmBuffer
+import com.ditchoom.io.Clocks
+import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.tcp.ControlledClock
 import com.ditchoom.tcp.RawTlsPeer
 import com.ditchoom.tcp.RawTlsPeer.Seen
 import com.ditchoom.tcp.TcpConfig
@@ -81,13 +88,16 @@ class CloseWriteMidGoodbyeTests {
         }
     }
 
-    private fun withHeldLink(test: suspend CoroutineScope.(HeldLink, RawTlsPeer) -> Unit): Unit =
+    private fun withHeldLink(
+        config: TransportConfig = TransportConfig.Default,
+        test: suspend CoroutineScope.(HeldLink, RawTlsPeer) -> Unit,
+    ): Unit =
         runBlocking(Dispatchers.Default) {
             RawTlsPeer().use { peer ->
                 val to = Dial("127.0.0.1", peer.port)
                 val handshaking = async(Dispatchers.IO) { peer.accept().also { peer.handshake() } }
                 val channel = SocketChannel.open(InetSocketAddress("127.0.0.1", peer.port))
-                val link = HeldLink(TcpConfig.client(TransportConfig.Default.leaked(), tls = TlsConfig.Insecure))
+                val link = HeldLink(TcpConfig.client(config.leaked(), tls = TlsConfig.Insecure))
                 link.start(channel, to)
                 withTimeout(HANG_GUARD) { handshaking.await() }
                 test(link, peer)
@@ -126,7 +136,26 @@ class CloseWriteMidGoodbyeTests {
             noGoodbyeReached(peer)
         }
 
+    /** A close_notify that cannot leave is given up at the goodbye's limit, as at a close, and the link ends. */
+    @Test
+    fun aCloseNotifyThePeerNeverTakesIsGivenUpAtTheGoodbyesLimitAndTheLinkEnds() {
+        for ((policy, limit) in listOf(Deadline.UntilClosed to GOODBYE_LIMIT, Deadline.Within(2.seconds) to 2.seconds)) {
+            val clock = ControlledClock()
+            withHeldLink(TransportConfig.Default.withClocks(Clocks(clock, Clocks.System.wall)).withWritePolicy(policy)) { link, peer ->
+                link.hold()
+                val ending = async(start = CoroutineStart.UNDISPATCHED) { link.closeWrite() }
+                withTimeout(HANG_GUARD) { link.entered.await() }
+                withTimeout(HANG_GUARD) { clock.awaitSleepUntil(limit) }
+                clock.advance(limit)
+                val ended = withTimeout(HANG_GUARD) { ending.await() }
+                assertTrue(ended.fold({ false }, { true }), "half an alert is no end of our direction: $ended")
+                assertFalse(link.isOpen, "a goodbye given up partway left the link open")
+                noGoodbyeReached(peer)
+            }
+        }
+    }
+
     private companion object {
-        val HANG_GUARD = 60.seconds
+        val HANG_GUARD = 20.seconds
     }
 }

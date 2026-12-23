@@ -42,6 +42,7 @@ import kotlinx.cinterop.set
 import kotlinx.cinterop.toCPointer
 import platform.posix.memcpy
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
@@ -159,6 +160,33 @@ internal class LinuxServerTls private constructor(
             }
             if (SSL_CTX_set_default_verify_paths(context) == 1) return TrustStoreUsed.DefaultPaths(ssl_ctx_root_count(context))
             throw TransportException(TlsFault.SetupFailed(TlsSetupStep.ClientTrustStore))
+        }
+    }
+}
+
+/** A listener's own hold on its [LinuxServerTls], let go of once: by the close, or at once when the listener was closed while it was made. */
+internal class ListenerTls {
+    private sealed interface State {
+        data object None : State
+
+        class Kept(
+            val tls: LinuxServerTls,
+        ) : State
+
+        data object Closed : State
+    }
+
+    private val state = AtomicReference<State>(State.None)
+
+    /** Takes over the caller's hold on [tls]. */
+    fun keep(tls: LinuxServerTls) {
+        if (!state.compareAndSet(State.None, State.Kept(tls))) tls.release()
+    }
+
+    fun close() {
+        when (val last = state.exchange(State.Closed)) {
+            is State.Kept -> last.tls.release()
+            State.None, State.Closed -> Unit
         }
     }
 }

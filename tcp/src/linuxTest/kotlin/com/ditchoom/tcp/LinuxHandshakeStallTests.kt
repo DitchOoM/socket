@@ -9,6 +9,7 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
@@ -62,6 +63,28 @@ class LinuxHandshakeStallTests {
                 assertTrue("waits=1 ready=0 timedOut=1" in report, report)
                 assertTrue("unsent bytes (SIOCOUTQ)" in report && "tcp state=" in report && "loop: running=" in report, report)
                 assertFalse("127.0.0.1" in report, "the snapshot names no address: $report")
+            } finally {
+                HandshakeSeam.wait = null
+                peer.close()
+            }
+        }
+
+    /** The client's handshake runs inside the dial's budget: what runs out there is the connect, as on the JVM and on Apple. */
+    @Test
+    fun aClientHandshakeThatRunsOutOfTheDialsBudgetEndsAsTheConnectTimeout() =
+        runTestNoTimeSkipping {
+            val peer = RawTcpListener.open()
+            HandshakeSeam.wait = { _, _, _ -> true }
+            try {
+                val answer = TcpConnection.connect(Dial("127.0.0.1", peer.port), tls)
+                val failure =
+                    answer.fold({
+                        it.close()
+                        error("a handshake that was never answered connected")
+                    }, { it })
+                val unreachable = assertIs<Unreachable>(failure)
+                val timeout = assertIs<TransportFailure.Timeout.Connect>(unreachable.why, "was ${unreachable.why}")
+                assertEquals(10.seconds, timeout.deadline)
             } finally {
                 HandshakeSeam.wait = null
                 peer.close()

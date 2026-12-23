@@ -8,8 +8,12 @@ import com.ditchoom.transport.TransportException
 internal class ChannelChunks(
     private val channel: ChannelRead,
     private val buffers: ChunkSource,
+    private val ends: StreamEnds = StreamEnds(),
 ) {
-    /** A ready-to-read [PlatformBuffer], never empty; [NotNow] when the channel has nothing; or the [ReadState] it ended in. */
+    /**
+     * A ready-to-read [PlatformBuffer], never empty; [NotNow] when the channel has nothing; the [ReadState] it ended in; or
+     * [EndUndecided] when the bytes are over and a write call in the operating system says how ([StreamEnds]).
+     */
     fun read(): Any {
         val buffer = buffers.take()
         val n =
@@ -25,6 +29,19 @@ internal class ChannelChunks(
             return buffer
         }
         buffers.giveBack(buffer)
-        return if (n < 0) ReadState.Finished else NotNow
+        if (n == 0) return NotNow
+        return when (val end = ends.readMetTheEnd()) {
+            is StreamEnd.Known -> readStateOf(end)
+            is StreamEnd.NotYet -> EndUndecided
+        }
     }
 }
+
+/** The bytes are over, and the write call in the operating system decides how they ended: the read is told as it returns. */
+internal data object EndUndecided
+
+internal fun readStateOf(end: StreamEnd.Known): ReadState =
+    when (end) {
+        StreamEnd.Known.PeerFinished -> ReadState.Finished
+        is StreamEnd.Known.Lost -> ReadState.Failed(end.cause)
+    }

@@ -81,10 +81,8 @@ class SeatDeadlineAllocationTest {
                         }
                     }
                     repeat(WARM_UP) { one() }
-                    for (i in 0 until ROUNDS) {
-                        val before = AllocationWindows.allocatedBytes(me)
-                        repeat(OPS_PER_ROUND) { one() }
-                        bytes[i] = (AllocationWindows.allocatedBytes(me) - before) / OPS_PER_ROUND
+                    AllocationWindows.roundsOn(longArrayOf(me), ROUNDS) { repeat(OPS_PER_ROUND) { one() } }.all(0).forEachIndexed { i, b ->
+                        bytes[i] = b / OPS_PER_ROUND
                     }
                 } finally {
                     request.freeIfNeeded()

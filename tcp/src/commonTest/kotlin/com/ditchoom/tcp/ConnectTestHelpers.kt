@@ -43,6 +43,7 @@ internal fun assertTlsRefused(why: Failure) {
             assertTrue(
                 why.why is TransportFailure.Tls ||
                     why.why is TlsFault.HandshakeFailed ||
+                    why.why is TlsFault.RefusedByPeer ||
                     why.why is TlsFault.Platform,
                 "not a TLS refusal: $why",
             )

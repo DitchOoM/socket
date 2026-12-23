@@ -8,13 +8,16 @@ import com.ditchoom.io.LocalStall
 import com.ditchoom.io.readDescriptorLimit
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.HeardAlert
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PeerProof
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.sentByPeer
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.khronos.webgl.Uint8Array
@@ -161,10 +164,13 @@ internal fun wrapNodeError(
     e: dynamic,
     context: WhileDialing,
     host: NodeHost,
+    /** What is known of the peer of an open connection. */
+    peer: PeerProof = PeerProof.None,
 ): TransportException {
     val errorStr = e.toString() as String
     val code = errorCode(e)
     val detail = PlatformDetail.Text(errorStr)
+    val heard = nodeHeardAlert(code.orEmpty(), errorStr)
     val raw: PlatformCode.Node = if (code == null) PlatformCode.Node.NoCode else PlatformCode.Node.Code(code)
 
     return when {
@@ -265,6 +271,8 @@ internal fun wrapNodeError(
             TransportException(TlsFault.CertificateInvalid(detail))
         code == "ERR_TLS_CERT_ALTNAME_INVALID" ->
             TransportException(TlsFault.CertificateInvalid(detail))
+        // The peer's alert, by the number OpenSSL writes into its text ("SSL alert number 48") or by the alert in Node's code.
+        heard is HeardAlert.Told -> TransportException(heard.alert.sentByPeer(context.tlsPhase, peer))
         errorStr.contains("ERR_TLS") || errorStr.contains("SSL") ->
             TransportException(TlsFault.Platform(detail))
         // N9, N16, N19, N21 (win/error.c:172 UNKNOWN; net.js:1186-1190) and every other name: kept raw, never retried as it is.
@@ -314,6 +322,22 @@ private fun errorCode(e: dynamic): String? =
         null
     }
 
+/**
+ * The alert of the peer behind a TLS error of Node: the number OpenSSL puts in its text for a fatal alert it received, else the alert
+ * its reason names in Node's code (`ERR_SSL_TLSV1_ALERT_UNKNOWN_CA`, `ERR_SSL_TLSV13_ALERT_CERTIFICATE_REQUIRED`). Neither: the platform told none.
+ */
+internal fun nodeHeardAlert(
+    code: String,
+    words: String,
+): HeardAlert {
+    alertNumber.find(words)?.let { return HeardAlert.numbered(it.groupValues[1].toInt()) }
+    val named = alertCode.matchEntire(code) ?: return HeardAlert.NotTold
+    return HeardAlert.named(named.groupValues[1].lowercase())
+}
+
+private val alertNumber = Regex("""SSL alert number (\d{1,3})""")
+private val alertCode = Regex("""ERR_SSL_(?:SSLV3|TLSV1|TLSV13)_ALERT_([A-Z0-9_]+)""")
+
 /** Node's code for a TLS server's `no_application_protocol` alert (RFC 7301 §3.2). */
 private const val NO_APPLICATION_PROTOCOL_ALERT = "ERR_SSL_TLSV1_ALERT_NO_APPLICATION_PROTOCOL"
 
@@ -348,9 +372,12 @@ private const val RESET_AT_CONNECT = "ditchoomResetAtConnect"
 internal val Socket.resetAtConnect: Boolean get() = asDynamic()[RESET_AT_CONNECT] == true
 
 /**
- * Whether a SO_REUSEADDR `listen` can sit over a live listener on an overlapping address. Darwin and the BSDs let it through, so the
- * listener probes first; Linux and Windows refuse a true overlap in `listen` themselves, and a probe there also refuses a listener on an
- * address the bind does not overlap. Read once at the edge, as [NodeHost.running] is.
+ * Whether a `listen` can sit over a live listener on an overlapping address, so that the listener probes first. Darwin, the BSDs and
+ * Windows let it through: a wildcard and a specific address share a port, and the listener on the specific address takes the
+ * connections to it (measured on Windows 11 with Node 24: a wildcard listener, then 127.0.0.1 on the same port, both accepted, and the
+ * reverse; Microsoft's "Using SO_REUSEADDR and SO_EXCLUSIVEADDRUSE" says the same of two sockets with no options). Only Linux refuses a
+ * true overlap in `listen` itself, and a probe there also refuses a listener on an address the bind does not overlap. Read once at the
+ * edge, as [NodeHost.running] is.
  */
 internal sealed interface OverlapGuard {
     data object KernelRefuses : OverlapGuard
@@ -358,11 +385,9 @@ internal sealed interface OverlapGuard {
     data object ProbeFirst : OverlapGuard
 
     companion object {
-        val running: OverlapGuard =
-            if (js("typeof process !== 'undefined' && (process.platform === 'linux' || process.platform === 'win32')") as Boolean) {
-                KernelRefuses
-            } else {
-                ProbeFirst
-            }
+        /** The guard of a host whose `process.platform` is [platform]. */
+        fun of(platform: String): OverlapGuard = if (platform == "linux") KernelRefuses else ProbeFirst
+
+        val running: OverlapGuard = of(js("typeof process !== 'undefined' ? process.platform : ''") as String)
     }
 }

@@ -33,7 +33,8 @@ class AppleTlsChainRejectionTests {
                             SocketErrorTypeTls,
                             "TLS error $status",
                             WhileDialing.To(Dialed.Target(Dial("example.com", 443))),
-                            status,
+                            -9808,
+                            ChainCheck.of(status),
                         ),
                     ).failure,
                 ).rejection,
@@ -42,6 +43,10 @@ class AppleTlsChainRejectionTests {
         assertEquals(ChainFault.Expired, fault(-9814))
         assertEquals(ChainFault.NotYetValid, fault(-9815))
         assertEquals(ChainFault.NameMismatch, fault(-9843))
+        assertEquals(ChainFault.UntrustedIssuer, fault(-67843))
+        assertEquals(ChainFault.Expired, fault(-67818))
+        assertEquals(ChainFault.NotYetValid, fault(-67819))
+        assertEquals(ChainFault.NameMismatch, fault(-67602))
         // A handshake failure that is not the chain's keeps its old type.
         assertIs<TlsFault>(
             assertIs<TransportException>(
@@ -76,9 +81,10 @@ class AppleTlsChainRejectionTests {
                         "${refused.why}",
                     )
                 assertEquals("localhost", chain.serverName)
-                // Network.framework reports an untrusted self-signed root as errSSLBadCert, which names no finer fault.
+                // The status is the one our own check was given, not Network.framework's errSSLBadCert for every refusal: here
+                // errSecCertificateValidityPeriodTooLong, the first of the test certificate's faults.
                 val status = assertIs<PlatformVerifyError.SecTrust>(chain.verdict.platformError, chain.description)
-                assertEquals(-9808, status.code, chain.description)
+                assertEquals(-67901, status.code, chain.description)
                 assertEquals(ChainFault.Other, chain.verdict.fault, chain.description)
                 assertEquals(TrustStoreUsed.SystemAnchors, chain.trustStore)
             } finally {

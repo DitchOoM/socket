@@ -6,6 +6,8 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.chunk.PackingWriter
+import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.sansio.Nanos
@@ -18,12 +20,16 @@ import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -231,15 +237,50 @@ class AppleBackgroundCloseTests {
         val drainFirst = NwConnectionRelease(null)
         drainFirst.closeWhileOwing()
         assertEquals(base + 1, NwConnectionRelease.unreleased.value, "cancelled before the connection failed")
-        drainFirst.failed()
+        drainFirst.failed(LINK_FAILURE)
         assertEquals(base, NwConnectionRelease.unreleased.value, "a failure during the drain did not cancel")
 
         val failureFirst = NwConnectionRelease(null)
-        failureFirst.failed()
+        failureFirst.failed(LINK_FAILURE)
         assertEquals(base + 1, NwConnectionRelease.unreleased.value, "cancelled with nothing draining")
         failureFirst.closeWhileOwing()
         assertEquals(base, NwConnectionRelease.unreleased.value, "a drain begun on a failed connection did not cancel")
     }
+
+    /** A write that waits for its send ends when the connection fails, whichever of the first write and the failure comes first. */
+    @Test
+    fun aFailedConnectionEndsTheWriteThatWaitsForItsSend() =
+        runTest {
+            for (failsFirst in listOf(false, true)) {
+                val release = NwConnectionRelease(null)
+                val neverAnswers =
+                    object : CopyingSend {
+                        override fun send(
+                            first: PendingWrite,
+                            count: Int,
+                            total: Long,
+                        ) = true
+                    }
+                val sink = EarlySendSink(neverAnswers, maxEarlySends = 0)
+                val writer = PackingWriter(sink) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }
+                if (failsFirst) release.failed(LINK_FAILURE)
+                release.failsWithIt(sink::linkFailed)
+                val buffer =
+                    BufferFactory.Default.allocate(1.bytes).also { b ->
+                        b.writeByte(1)
+                        b.resetForRead()
+                    }
+                val write = async(start = CoroutineStart.UNDISPATCHED) { runCatching { writer.write(buffer) } }
+                if (!failsFirst) {
+                    assertFalse(write.isCompleted, "nothing answered the send yet")
+                    release.failed(LINK_FAILURE)
+                }
+                testScheduler.runCurrent()
+                assertTrue(write.isCompleted, "the write still waits (failure first: $failsFirst)")
+                assertSame(LINK_FAILURE, write.await().exceptionOrNull())
+                release.cancel()
+            }
+        }
 
     /** The deadline, the answered sends, the failure and an abort may all come, in any order: the connection is released once. */
     @Test
@@ -247,10 +288,10 @@ class AppleBackgroundCloseTests {
         val base = NwConnectionRelease.unreleased.value
         val orders: List<List<(NwConnectionRelease) -> Unit>> =
             listOf(
-                listOf({ it.closeWhileOwing() }, { it.cancel() }, { it.failed() }, { it.abort() }, { it.cancel() }),
-                listOf({ it.failed() }, { it.cancel() }, { it.closeWhileOwing() }, { it.cancelGracefully() }, { it.abort() }),
-                listOf({ it.abort() }, { it.failed() }, { it.closeWhileOwing() }, { it.cancel() }, { it.cancelGracefully() }),
-                listOf({ it.cancelGracefully() }, { it.closeWhileOwing() }, { it.failed() }, { it.cancel() }, { it.abort() }),
+                listOf({ it.closeWhileOwing() }, { it.cancel() }, { it.failed(LINK_FAILURE) }, { it.abort() }, { it.cancel() }),
+                listOf({ it.failed(LINK_FAILURE) }, { it.cancel() }, { it.closeWhileOwing() }, { it.cancelGracefully() }, { it.abort() }),
+                listOf({ it.abort() }, { it.failed(LINK_FAILURE) }, { it.closeWhileOwing() }, { it.cancel() }, { it.cancelGracefully() }),
+                listOf({ it.cancelGracefully() }, { it.closeWhileOwing() }, { it.failed(LINK_FAILURE) }, { it.cancel() }, { it.abort() }),
             )
         for (order in orders) {
             val release = NwConnectionRelease(null)
@@ -274,3 +315,6 @@ internal fun NwConnectionRelease.closeWhileOwing() {
         ),
     )
 }
+
+/** What a connection that fails in these tests fails with. */
+internal val LINK_FAILURE = IllegalStateException("the connection failed")
