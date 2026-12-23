@@ -22,6 +22,8 @@ mkdir -p "$fake" "$bin" "$root/.locks"
 export GATE_HOST_OS=Darwin
 cat >"$bin/top" <<STUB
 #!/usr/bin/env bash
+# Two samples, as top -l 2 gives them: the first is no reading of now.
+echo "CPU usage: 1.0% user, 1.0% sys, 50.0% idle"
 echo "CPU usage: 1.0% user, 1.0% sys, \$(cat "$fake/local.idle")% idle"
 STUB
 cat >"$bin/ssh" <<STUB
@@ -31,18 +33,13 @@ h="\$1"
 [ -e "$fake/\$h.down" ] && exit 255
 cat "$fake/\$h.probe"
 STUB
-# No CI job runs here unless a test says so, and this machine is called "test mac".
+# No CI job runs here unless a test says so.
 : >"$fake/local.ps"
 cat >"$bin/ps" <<STUB
 #!/usr/bin/env bash
 cat "$fake/local.ps"
 STUB
-cat >"$bin/scutil" <<'STUB'
-#!/usr/bin/env bash
-echo "test mac"
-STUB
 chmod +x "$bin"/*
-export HOME="$tmp/home"; mkdir -p "$HOME/.config"
 export PATH="$bin:$PATH" GATE_SNAPSHOT_ROOT="$root" GATE_SNAPSHOT_SLOTS=2
 
 set_local() { echo "$1" >"$fake/local.idle"; }              # idle %
@@ -175,34 +172,26 @@ check "a Linux compile with a Mac task is a Mac list" "$([ $rc -eq 0 ] && ! chos
 run :tcp:linuxX64Test :tcp:macosArm64Test
 check "Linux native tests + a Mac task: exit 2, the last stdout line names both sides" "$([ $rc -eq 2 ] && printf '%s' "$OUT" | tail -1 | grep -q 'split the list: \[:tcp:linuxX64Test\].*\[:tcp:macosArm64Test\] need a Mac' && echo 0 || echo 1)"
 
-# Another project's CI job (a GitHub runner's worker) makes its machine busy until it ends, whatever is free there.
-# Slots 0 and 1 are held since the full-machine cases above, so this Mac is offered with 4.
+# Room for one more gate, by scripts/gate-load.sh's reading: 25 % idle, 40 % while another project's CI job runs on the machine.
 with_hosts() { local list="$1"; shift; export GATE_HOSTS="$list"; run "$@"; unset GATE_HOSTS; }
-probe laptop "cpu=50 free=4"; probe alien "cpu=60 free=0 laneA=free laneB=free"; set_local 90
-echo "/Users/x/actions-runner/bin/Runner.Worker spawnclient 123 126" >"$fake/local.ps"
-with_hosts "local:4 laptop:4" :tcp:macosArm64Test
-check "a CI job runs on this Mac: the gate goes to the laptop though this Mac is the idlest" "$([ $rc -eq 0 ] && chose laptop && printf '%s' "$ERR" | grep -q 'local: .*a CI job of another project' && echo 0 || echo 1)"
-with_hosts local:4 :tcp:macosArm64Test
-check "a CI job runs on the only machine: wait (exit 3)" "$([ $rc -eq 3 ] && echo 0 || echo 1)"
-printf '%s\n' "/Users/x/actions-runner/bin/Runner.Listener run --startuptype service" "/bin/zsh -c ps | grep /bin/Runner.Worker" >"$fake/local.ps"
-with_hosts local:4 :tcp:macosArm64Test
-check "a runner that waits for a job, or a command that mentions the worker, is no CI job" "$([ $rc -eq 0 ] && chose local && echo 0 || echo 1)"
-: >"$fake/local.ps"
-probe laptop "cpu=5 free=4 slots=4 ci=1"; probe alien "cpu=1 free=0 slots=0 ci=1 laneA=free laneB=free"
-with_hosts "local:4 laptop:4 alien" :tcp:jvmTest
-check "a CI job on the laptop and on alien keeps gates off both" "$([ $rc -eq 0 ] && chose local && echo 0 || echo 1)"
-
-# A shared machine has 3 slots, whatever the list says.
-held=0; for s in 0 1 2; do python3 -c 'import fcntl,sys; f=open(sys.argv[1],"a"); fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)' "$root/.locks/slot-$s.lock" 2>/dev/null || held=$((held + 1)); done
-echo "test mac" >"$HOME/.config/gate-shared-machine"
+set_local 24
 with_hosts local:8 :tcp:macosArm64Test
-check "a shared machine offers what is left of 3 slots (the list says 8)" "$([ $rc -eq 0 ] && printf '%s' "$ERR" | grep -q "local: .*free: $((3 - held)) of 3 slots" && echo 0 || echo 1)"
-hold 2; [ "$held" -ge 2 ] || { hold 0; hold 1; }
+check "24 % idle: no room, wait (exit 3), and it says at what a gate starts" "$([ $rc -eq 3 ] && printf '%s' "$ERR" | grep -q 'no room: a gate starts there at 25% idle$' && echo 0 || echo 1)"
+set_local 25
 with_hosts local:8 :tcp:macosArm64Test
-check "a shared machine with 3 gates is full (exit 3)" "$([ $rc -eq 3 ] && printf '%s' "$ERR" | grep -q 'all 3 slots busy' && echo 0 || echo 1)"
-echo "some other mac" >"$HOME/.config/gate-shared-machine"
+check "25 % idle: room" "$([ $rc -eq 0 ] && chose local && echo 0 || echo 1)"
+echo "/Users/x/actions-runner/bin/Runner.Worker spawnclient 123 126" >"$fake/local.ps"; set_local 39
 with_hosts local:8 :tcp:macosArm64Test
-check "the file of another machine does not limit this one" "$([ $rc -eq 0 ] && printf '%s' "$ERR" | grep -q 'free: 5 of 8 slots' && echo 0 || echo 1)"
+check "39 % idle while a CI job runs here: no room" "$([ $rc -eq 3 ] && printf '%s' "$ERR" | grep -q 'at 40% idle (a CI job of another project runs there)' && echo 0 || echo 1)"
+set_local 40
+with_hosts local:8 :tcp:macosArm64Test
+check "40 % idle while a CI job runs here: room" "$([ $rc -eq 0 ] && chose local && echo 0 || echo 1)"
+: >"$fake/local.ps"; set_local 90; probe laptop "cpu=70 free=4 ci=1 need=40"
+with_hosts "laptop:4" :tcp:macosArm64Test
+check "the laptop with 30 % idle and a CI job has no room" "$([ $rc -eq 3 ] && echo 0 || echo 1)"
+probe alien "cpu=95 free=0 ci=1 need=40 laneA=free laneB=free"
+with_hosts alien :tcp:jvmTest
+check "a free lane of alien is taken whatever the rest of that machine does" "$([ $rc -eq 0 ] && chose alien-B && echo 0 || echo 1)"
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

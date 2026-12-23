@@ -18,7 +18,7 @@
 # What happens:
 #   1. `git worktree add --detach` of <commit> under the snapshot root: /private/tmp/claude-501/gate-snapshots on
 #      macOS, else ${XDG_RUNTIME_DIR:-/tmp}/gate-snapshots (GATE_SNAPSHOT_ROOT overrides). Folder: <repo>-<sha12>-<stamp>.
-#   2. `nice ./gradlew <args>` there, adding --build-cache with scripts/gate-build-cache.init.gradle (compile, cinterop, link
+#   2. `nice -n 15 ./gradlew <args>` there, adding --build-cache with scripts/gate-build-cache.init.gradle (compile, cinterop, link
 #      and generation tasks may come from the cache; test, lint, ABI and check tasks never do; GATE_SNAPSHOT_BUILD_CACHE=off
 #      gives the old --no-build-cache), --no-scan --no-watch-fs --max-workers=4 unless the args already carry that option
 #      (or its positive form). Before Gradle starts, scripts/native-cache.sh restores the quiche natives an earlier checkout
@@ -38,11 +38,11 @@
 # The summary ends with "left behind: N worktrees, N bundles", checked after cleanup.
 #
 # Concurrency: one lock per repo+sha (flock, else a python fcntl helper). A second gate of the same commit waits
-# for the first; different commits run in parallel. Agents run one gate at a time. Every gate also takes one of the machine's slots
-# (n slot files under the root, tried in turn) and waits while all are taken: 8, or GATE_SNAPSHOT_SLOTS=<n>; remote mode sets it to 4
-# (GATE_SNAPSHOT_REMOTE_SLOTS overrides). A gate that could go without a slot starved the CI jobs of another project on the same Mac.
-# A SHARED machine, one whose name stands in its ~/.config/gate-shared-machine (`scutil --get ComputerName` on a Mac, else `hostname`),
-# also serves somebody else: at most 3 slots, whatever was asked for, and the gate runs at nice 15 or more.
+# for the first; different commits run in parallel. Agents run one gate at a time. Every gate takes one of the machine's slots (n slot
+# files under the root, tried in turn) and waits while all are taken: 8, or GATE_SNAPSHOT_SLOTS=<n>; remote mode sets it to 4
+# (GATE_SNAPSHOT_REMOTE_SLOTS overrides). Then it waits for ROOM, which is measured (gate-load.sh): 25 % of the CPU idle, 40 % while a CI
+# job of another project runs on the machine, in two readings in a row. One gate starts a minute (GATE_START_GAP_S), so that the next one
+# measures the load of the last. Gradle runs at nice 15. A gate that runs already is left alone.
 # Disk guard: refuses to start with under GATE_SNAPSHOT_MIN_GB (default 20) GB free on the snapshot root.
 # Never touches the caller's working tree, index or branches (the commit is only read).
 #
@@ -58,14 +58,6 @@
 set -uo pipefail
 
 die() { echo "gate-snapshot: $*" >&2; exit 2; }
-
-shared_slots=3
-shared_machine() { # does this machine also serve somebody else
-  local named="$HOME/.config/gate-shared-machine" me
-  [ -s "$named" ] || return 1
-  me="$(scutil --get ComputerName 2>/dev/null || hostname)"
-  [ "$me" = "$(cat "$named")" ]
-}
 
 here="$(cd "$(dirname "$0")" && pwd)"
 self="$here/$(basename "$0")"
@@ -145,7 +137,7 @@ run_remote() { # <sha> <gradle args...>
     rm -f "$pack"
     host_complete || { remote_cleanup; die "could not get a complete $sha12 onto $host"; }
   fi
-  { scp -q "$self" "$host:$xfer/gate-snapshot.sh" && scp -q "$here/native-cache.sh" "$host:$xfer/native-cache.sh" && scp -q "$here/gate-build-cache.init.gradle" "$host:$xfer/gate-build-cache.init.gradle" && { [ ! -f "$here/gate-lint-linux.init.gradle" ] || scp -q "$here/gate-lint-linux.init.gradle" "$host:$xfer/gate-lint-linux.init.gradle"; }; } || { remote_cleanup; die "cannot copy the script to $host"; }
+  { scp -q "$self" "$host:$xfer/gate-snapshot.sh" && scp -q "$here/gate-load.sh" "$host:$xfer/gate-load.sh" && scp -q "$here/native-cache.sh" "$host:$xfer/native-cache.sh" && scp -q "$here/gate-build-cache.init.gradle" "$host:$xfer/gate-build-cache.init.gradle" && { [ ! -f "$here/gate-lint-linux.init.gradle" ] || scp -q "$here/gate-lint-linux.init.gradle" "$host:$xfer/gate-lint-linux.init.gradle"; }; } || { remote_cleanup; die "cannot copy the script to $host"; }
 
   # A non-login ssh shell has a bare PATH, so cargo (rustup's, which has the Apple and Android targets) and node are
   # not found there. Add the usual install folders that exist on the host, before what PATH already holds.
@@ -352,14 +344,9 @@ mkdir -p "$logdir" || die "cannot create $logdir"
 logdir="$(cd "$logdir" && pwd -P)"
 tasks="$*"
 
-# Lock per repo+sha, then one of the machine's slots under the root.
+# Lock per repo+sha, then one of the machine's slots under the root, then room on the machine.
 slots="${GATE_SNAPSHOT_SLOTS:-8}"
 case "$slots" in *[!0-9]* | 0*) die "GATE_SNAPSHOT_SLOTS must be a number from 1, not '$slots'" ;; esac
-if shared_machine; then
-  [ "$slots" -le "$shared_slots" ] || slots="$shared_slots"
-  renice 15 -p $$ >/dev/null 2>&1 || true # refused when it runs at a higher one already
-  echo "gate-snapshot: this machine is shared: at most $slots gates at once, at low priority"
-fi
 mkdir -p "$root/.locks"
 sweep_root
 exec 9>"$root/.locks/$repo_name-$sha12.lock"
@@ -382,6 +369,27 @@ while :; do
   echo "gate-snapshot: all $slots gate slots busy; waiting"
   sleep "${GATE_SNAPSHOT_SLOT_POLL:-10}"
 done
+
+# One gate at a time measures, and keeps the start lock for a while after it started.
+exec 7>"$root/.locks/start.lock"
+python3 -c 'import fcntl; fcntl.flock(7, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null ||
+  { echo "gate-snapshot: another gate is about to start or has just started; waiting"; python3 -c 'import fcntl; fcntl.flock(7, fcntl.LOCK_EX)'; }
+room=0 said=0
+while [ "$room" -lt 2 ]; do
+  reading="$("${GATE_LOAD:-$here/gate-load.sh}" "${GATE_LOAD_SECONDS:-5}")"
+  idle="$(sed -n 's/.*idle=\([0-9]*\).*/\1/p' <<<"$reading")" need="$(sed -n 's/.*need=\([0-9]*\).*/\1/p' <<<"$reading")"
+  if [ -n "$idle" ] && [ "$idle" -ge "${need:-25}" ]; then room=$((room + 1)); continue; fi
+  room=0
+  if [ "$said" -eq 0 ]; then
+    ci=""; case "$reading" in *ci=1*) ci=" while a CI job of another project runs here" ;; esac
+    echo "gate-snapshot: no room on this machine: ${idle:-?} % of the CPU is idle, a gate starts at ${need:-25} %$ci; waiting"
+    said=1
+  fi
+  sleep "${GATE_ROOM_POLL:-15}"
+done
+# The sleeper holds the start lock and nothing else: not this gate's slot and commit lock, nor its caller's output.
+( sleep "${GATE_START_GAP_S:-60}" ) </dev/null >/dev/null 2>&1 8>&- 9>&- &
+exec 7>&-
 
 daemons() { ps -axo pid=,command= 2>/dev/null | awk '/org.gradle.launcher.daemon.bootstrap.GradleDaemon|KotlinCompileDaemon/ && !/awk/ {print $1}' | sort; }
 daemons_before="$(daemons)"
@@ -499,7 +507,7 @@ tee_pid=$!
 (
   cd "$wt" || exit 1
   exec 8>&- 9>&-
-  exec nice ./gradlew "${extra[@]}" "${args[@]}" <&- >"$fifo" 2>&1
+  exec nice -n 15 ./gradlew "${extra[@]}" "${args[@]}" <&- >"$fifo" 2>&1
 ) &
 gradle_pid=$!
 # Printed only once the pid is recorded, so a signal sent after this line always reaches finish() with a pid to stop.

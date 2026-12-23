@@ -17,9 +17,8 @@
 # (top on macOS, /proc/stat on Linux; never the load average, which macOS inflates with waiting threads) and its free
 # slots (the slot lock files of gate-snapshot.sh, tried without keeping them).
 #
-# A machine named in its own ~/.config/gate-shared-machine is SHARED and has at most 3 slots, whatever GATE_HOSTS says (as in
-# gate-snapshot.sh). A machine that runs a CI job (a GitHub runner's Runner.Worker process, which lives as long as its job) counts as
-# busy until the job ends: the job is another project's, socket has no runner of its own.
+# A machine without room for one more gate (scripts/gate-load.sh: 25 % of its CPU idle, 40 % while a CI job of another project runs
+# there) counts as full. That is for the Macs: alien's lanes own their CPUs.
 #
 # What cannot run where:
 #   * only Linux-safe JVM tasks (jvm*Test and the allocation/timing/measure JVM tasks) may go to alien; every other
@@ -32,6 +31,7 @@
 set -uo pipefail
 
 die() { echo "gate-host: $*" >&2; echo "choice= why=$*"; exit 2; }
+here="$(cd "$(dirname "$0")" && pwd)"
 busy_limit="${GATE_BUSY_LIMIT:-70}"
 hosts="${GATE_HOSTS:-local:${GATE_SNAPSHOT_SLOTS:-8} laptop:${GATE_SNAPSHOT_REMOTE_SLOTS:-4} alien}"
 alien_name="${GATE_ALIEN_HOST:-alien}"
@@ -85,27 +85,21 @@ fi
 # ---- probes, one background job per machine
 probe_text() { # <root> <slots> <alien 1|0>: prints "cpu=<busy %> free=<n> [laneA=free|busy laneB=free|busy]"
   cat <<PROBE
-root='$1'; slots=$2; ci=0
-named="\$HOME/.config/gate-shared-machine"
-if [ \$slots -gt 3 ] && [ -s "\$named" ] && [ "\$(scutil --get ComputerName 2>/dev/null || hostname)" = "\$(cat "\$named")" ]; then slots=3; fi
-# The program itself, not a command line that mentions it.
-[ -z "\$(ps -axo command= 2>/dev/null | awk '\$1 ~ /\\/Runner\\.Worker\$/')" ] || ci=1
-if [ "\${GATE_HOST_OS:-\$(uname -s)}" = Darwin ]; then
-  idle=\$(top -l 2 -n 0 -s 1 2>/dev/null | grep 'CPU usage' | tail -1 | sed -E 's/.* ([0-9.]+)% idle.*/\1/')
-else
-  read -r _ u1 n1 s1 i1 w1 q1 sq1 st1 _ </proc/stat; sleep 1; read -r _ u2 n2 s2 i2 w2 q2 sq2 st2 _ </proc/stat
-  tot=\$(( (u2+n2+s2+i2+w2+q2+sq2+st2) - (u1+n1+s1+i1+w1+q1+sq1+st1) )); di=\$(( (i2+w2) - (i1+w1) ))
-  idle=\$(awk -v t=\$tot -v d=\$di 'BEGIN { if (t > 0) printf "%.1f", 100 * d / t; else print 100 }')
-fi
-case "\$idle" in ''|*[!0-9.]*) echo "cpu=? free=0"; exit 0 ;; esac
-cpu=\$(awk -v i="\$idle" 'BEGIN { printf "%d", 100 - i + 0.5 }')
+root='$1'; slots=$2
+gate_load() {
+$(cat "$here/gate-load.sh")
+}
+reading=\$(gate_load)
+idle=\$(printf '%s' "\$reading" | sed -n 's/.*idle=\([0-9]*\).*/\1/p')
+[ -n "\$idle" ] || { echo "cpu=? free=0"; exit 0; }
+cpu=\$((100 - idle))
 free=0; i=0
 while [ \$i -lt \$slots ]; do
   f="\$root/.locks/slot-\$i.lock"
   if [ ! -e "\$f" ] || python3 -c 'import fcntl,sys; f=open(sys.argv[1],"a"); fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)' "\$f" 2>/dev/null; then free=\$((free+1)); fi
   i=\$((i+1))
 done
-out="cpu=\$cpu free=\$free slots=\$slots ci=\$ci"
+out="cpu=\$cpu free=\$free \${reading#* }"
 if [ $3 -eq 1 ]; then
   a=busy; b=busy; c=busy
   flock -n "\$HOME/prepush/lock" true 2>/dev/null && a=free
@@ -142,8 +136,8 @@ while [ "$i" -lt "$n" ]; do
   if [ -z "$res" ] || [ "$res" = unreachable ]; then verdict="skipped: unreachable"
   else
     cpu="$(sed -n 's/.*cpu=\([0-9?]*\).*/\1/p' <<<"$res")"; free="$(sed -n 's/.*free=\([0-9]*\).*/\1/p' <<<"$res")"
-    capped="$(sed -n 's/.* slots=\([0-9]*\).*/\1/p' <<<"$res")"; slots="${capped:-$slots}"
-    ci_job=0; case " $res " in *' ci=1 '*) ci_job=1 ;; esac
+    need="$(sed -n 's/.* need=\([0-9]*\).*/\1/p' <<<"$res")"; need="${need:-0}"
+    ci_job=""; case " $res " in *' ci=1 '*) ci_job=" (a CI job of another project runs there)" ;; esac
     if [ -z "$cpu" ] || [ "$cpu" = "?" ]; then cpu=""; verdict="skipped: could not read CPU use"
     elif [ "$is_alien" -eq 1 ]; then
       if [ "$all_linux" -eq 0 ] && [ "$harness" -eq 0 ]; then verdict="not eligible: has tasks that need a Mac"
@@ -157,8 +151,7 @@ while [ "$i" -lt "$n" ]; do
           [ -n "$lane" ] || lane=B
         fi
         any_eligible=1
-        if [ "$ci_job" -eq 1 ]; then verdict="eligible but busy: a CI job of another project runs there"
-        elif [ "$timing" -eq 1 ] && [ "$cpu" -ge "$busy_limit" ]; then verdict="eligible but busy: CPU $cpu% is over $busy_limit% for a timing/allocation task"
+        if [ "$timing" -eq 1 ] && [ "$cpu" -ge "$busy_limit" ]; then verdict="eligible but busy: CPU $cpu% is over $busy_limit% for a timing/allocation task"
         elif [ "$st" != free ]; then if [ "$harness" -eq 1 ]; then verdict="eligible but lane A is held"; else verdict="eligible but every lane (B, C, A) is held"; fi
         else verdict="free: lane $lane"; fi
       fi
@@ -168,9 +161,9 @@ while [ "$i" -lt "$n" ]; do
       elif [ "$lincheck" -eq 1 ] && [ "$name" != local ]; then verdict="not eligible: Lincheck runs on this Mac"
       else
         any_eligible=1
-        if [ "$ci_job" -eq 1 ]; then verdict="eligible but busy: a CI job of another project runs there"
-        elif [ "$timing" -eq 1 ] && [ "$cpu" -ge "$busy_limit" ]; then verdict="eligible but busy: CPU $cpu% is over $busy_limit% for a timing/allocation task"
+        if [ "$timing" -eq 1 ] && [ "$cpu" -ge "$busy_limit" ]; then verdict="eligible but busy: CPU $cpu% is over $busy_limit% for a timing/allocation task"
         elif [ "$free" -le 0 ]; then verdict="eligible but all $slots slots busy"
+        elif [ $((100 - cpu)) -lt "$need" ]; then verdict="eligible but no room: a gate starts there at $need% idle$ci_job"
         else verdict="free: $free of $slots slots"; fi
       fi
     fi

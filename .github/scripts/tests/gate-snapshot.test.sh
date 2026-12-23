@@ -50,14 +50,16 @@ for a in "$@"; do case "$a" in -q) ;; *) args+=("${a#*:}") ;; esac; done
 [ -z "${SCP_LOG:-}" ] || wc -c < "${args[0]}" | tr -d ' ' >> "$SCP_LOG"
 cp "${args[0]}" "${args[1]}"
 STUB
-# This machine is called "test mac"; its HOME names no shared machine unless a test writes the file.
-cat > "$bin/scutil" <<'STUB'
+# The machine's load (scripts/gate-load.sh) is a number the test sets: a line of $tmp/load a reading, the last one again and again.
+echo "idle=90 ci=0 need=25" > "$tmp/load"
+cat > "$bin/fake-load" <<STUB
 #!/usr/bin/env bash
-echo "test mac"
+head -1 "$tmp/load"
+echo x >> "$tmp/readings"
+[ "\$(wc -l < "$tmp/load")" -le 1 ] || { tail -n +2 "$tmp/load" > "$tmp/load.\$\$"; mv "$tmp/load.\$\$" "$tmp/load"; }
 STUB
 chmod +x "$bin"/*
-export PATH="$bin:$PATH" HOME="$tmp/home"
-mkdir -p "$HOME/.config"
+export PATH="$bin:$PATH" GATE_LOAD="$bin/fake-load" GATE_ROOM_POLL=0.1 GATE_START_GAP_S=0
 
 # The fake repo: a stub gradlew whose behaviour the environment picks.
 repo="$tmp/fake"
@@ -330,7 +332,7 @@ check "--host alien asks gate-host for one of the box's lanes (no plain remote c
 OUT="$(env -u GATE_SNAPSHOT_HOST GATE_SNAPSHOT_REMOTE_ROOT="$tmp/fake-remote-root" GATE_HOSTS=fakehost:2 GATE_SNAPSHOT_HOST=auto bash "$script" --repo "$repo" --log "$logs/auto-env" "$sha3" -- :sans-io:jvmTest 2>&1)"; rc=$?
 check "GATE_SNAPSHOT_HOST=auto is the same as the default" "$([ "$rc" -eq 0 ] && has 'auto chose fakehost:' && echo 0 || echo 1)"
 
-# --- slots: a gate waits for one by default, and a shared machine has 3
+# --- slots: every gate takes one, also with --host local and no GATE_SNAPSHOT_SLOTS
 sroot="$tmp/sroot"; mkdir -p "$sroot/.locks"
 slot_pids=()
 hold_slot() { # <index>: holds a real slot lock
@@ -338,28 +340,40 @@ hold_slot() { # <index>: holds a real slot lock
   slot_pids[$1]=$!; bg_pids+=($!)
   while ! grep -q held "$tmp/slot.$1" 2>/dev/null; do sleep 0.05; done
 }
-slot_gate() { # <n>: starts a gate in the background whose output is read from fd <n>
-  fifo_open "$1" "$tmp/slot-out.$1"
-  env -u GATE_SNAPSHOT_SLOTS GATE_SNAPSHOT_ROOT="$sroot" GATE_SNAPSHOT_SLOT_POLL=0.2 bash "$script" --repo "$repo" --host local --log "$logs/slots-$1" "$sha2" -- :t >"$tmp/slot-out.$1" 2>&1 &
+room_gate() { # <n> [env...]: starts a gate in the background whose output is read from fd <n>
+  local n="$1"; shift
+  fifo_open "$n" "$tmp/room-out.$n"
+  env -u GATE_SNAPSHOT_SLOTS GATE_SNAPSHOT_ROOT="$sroot" GATE_SNAPSHOT_SLOT_POLL=0.2 "$@" bash "$script" --repo "$repo" --host local --log "$logs/room-$n" "$sha2" -- :t >"$tmp/room-out.$n" 2>&1 &
   gate_pid=$!; bg_pids+=("$gate_pid")
 }
 for i in 0 1 2 3 4 5 6 7; do hold_slot $i; done
-slot_gate 6
+room_gate 6
 await 6 'all 8 gate slots busy; waiting'
-check "a --host local gate with no GATE_SNAPSHOT_SLOTS waits while 8 gates run" "$?"
+check "slots: a gate that names no number waits while 8 gates run" "$?"
 kill "${slot_pids[5]}"
-await 6 'result=PASS'; wait "$gate_pid"
-check "it runs once a slot is free" "$?"
-echo "test mac" > "$HOME/.config/gate-shared-machine"
-slot_gate 7 # slot 5 of 8 is free, slots 0 to 2 are not
-await 7 'all 3 gate slots busy; waiting'
-check "a shared machine has 3 slots: the free sixth one is not used" "$?"
-kill "${slot_pids[1]}"
-await 7 'result=PASS'; wait "$gate_pid"
-check "the shared machine's gate runs in its freed slot, at nice 15 or more" "$([ "$(cat "$out/nice")" -ge 15 ] && echo 0 || echo 1)"
+await 6 'result=PASS' && wait "$gate_pid"
+check "slots: it runs once one is free" "$?"
 OUT="$(GATE_SNAPSHOT_SLOTS=0 gate --log "$logs/slots-0" "$sha2" -- :t)"; rc=$?
-check "GATE_SNAPSHOT_SLOTS=0 is refused, not waited for without end" "$([ "$rc" -eq 2 ] && has 'must be a number from 1' && echo 0 || echo 1)"
-rm -f "$HOME/.config/gate-shared-machine"
+check "slots: 0 is refused, not waited for without end" "$([ "$rc" -eq 2 ] && has 'must be a number from 1' && echo 0 || echo 1)"
+
+# --- room: measured before Gradle starts
+readings() { wc -l < "$tmp/readings" | tr -d ' '; }
+printf '%s\n' "idle=24 ci=0 need=25" "idle=60 ci=0 need=25" "idle=10 ci=0 need=25" "idle=? ci=0 need=25" "idle=25 ci=0 need=25" > "$tmp/load"; : > "$tmp/readings"
+OUT="$(gate --log "$logs/room-low" "$sha2" -- :t)"; rc=$?
+check "room: two good readings in a row are needed; one good among bad ones, or an unreadable one, is not enough" "$([ "$rc" -eq 0 ] && [ "$(readings)" -eq 6 ] && has 'no room on this machine: 24 % of the CPU is idle, a gate starts at 25 %; waiting' && echo 0 || echo 1)"
+printf '%s\n' "idle=39 ci=1 need=40" "idle=40 ci=1 need=40" > "$tmp/load"
+OUT="$(gate --log "$logs/room-ci" "$sha2" -- :t)"; rc=$?
+check "room: another project's CI job is named as the reason" "$([ "$rc" -eq 0 ] && has 'starts at 40 % while a CI job of another project runs here' && echo 0 || echo 1)"
+check "room: Gradle runs at nice 15 or more" "$([ "$(cat "$out/nice")" -ge 15 ] && echo 0 || echo 1)"
+echo "idle=90 ci=0 need=25" > "$tmp/load"
+room_gate 7 GATE_START_GAP_S=5
+await 7 'result=PASS' && wait "$gate_pid"
+start_at="$(date +%s)"
+room_gate 8
+await 8 'another gate is about to start or has just started; waiting'
+check "room: a second gate waits after the first one started, though that one has ended" "$?"
+await 8 'result=PASS' && wait "$gate_pid"
+check "room: and then runs" "$([ $? -eq 0 ] && [ $(($(date +%s) - start_at)) -lt 60 ] && echo 0 || echo 1)"
 
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]
