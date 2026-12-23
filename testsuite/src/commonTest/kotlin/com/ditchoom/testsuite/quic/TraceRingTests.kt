@@ -7,7 +7,6 @@ import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
-import com.ditchoom.testkit.flight.RecordedFailure
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import kotlin.test.Test
@@ -81,29 +80,33 @@ class TraceRingTests {
         assertTrue(report.contains("c#29") && !report.contains("c#0:"), report)
     }
 
+    // The next two ask what a failure carries, not what a failed test writes to disk: they fail inside carryingItsTimeline, which is
+    // the part of runQuicTest that adds the timeline. A test that fails in runQuicTest itself also records its evidence, and on a
+    // device that is a heap dump of about 90 MB each time, although nothing is wrong; the emulator's adb link broke during it.
+    // TraceRingRecordedTests has the whole runner, on the JVM, where no heap is dumped.
     @Test
-    fun aFailingTestCarriesTheTimelineAsASuppressedExceptionAndKeepsItsOwnType() {
-        val recorded =
-            assertFailsWith<RecordedFailure> {
-                runQuicTest {
-                    val ring = TraceRings.ringFor("client")
-                    ring.sink.emit(state(7))
-                    error("deliberate failure")
+    fun aFailingTestCarriesTheTimelineAsASuppressedExceptionAndKeepsItsOwnType() =
+        runQuicTest {
+            val thrown =
+                assertFailsWith<IllegalStateException> {
+                    carryingItsTimeline {
+                        val ring = TraceRings.ringFor("client")
+                        ring.sink.emit(state(7))
+                        error("deliberate failure")
+                    }
                 }
-            }
-        val thrown = assertIs<IllegalStateException>(recorded.cause, "the recording wraps the test's own failure")
-        assertEquals("deliberate failure", thrown.message)
-        val timeline = thrown.suppressedExceptions.filterIsInstance<QuicProtocolTimeline>().single()
-        assertTrue(timeline.message!!.contains("client#0") && timeline.message!!.contains("S7"), timeline.message)
-    }
+            assertEquals("deliberate failure", thrown.message)
+            val timeline = thrown.suppressedExceptions.filterIsInstance<QuicProtocolTimeline>().single()
+            assertTrue(timeline.message!!.contains("client#0") && timeline.message!!.contains("S7"), timeline.message)
+        }
 
     @Test
-    fun aPassingTestAndATestWithNoConnectionsCarryNothing() {
-        runQuicTest { TraceRings.ringFor("client").sink.emit(state(1)) }
-        TraceRings.beginTest()
-        assertNull(TraceRings.report())
-        val recorded = assertFailsWith<RecordedFailure> { runQuicTest { error("no connection opened") } }
-        val thrown = assertIs<IllegalStateException>(recorded.cause)
-        assertTrue(thrown.suppressedExceptions.none { it is QuicProtocolTimeline })
-    }
+    fun aPassingTestAndATestWithNoConnectionsCarryNothing() =
+        runQuicTest {
+            carryingItsTimeline { TraceRings.ringFor("client").sink.emit(state(1)) }
+            TraceRings.beginTest()
+            assertNull(TraceRings.report())
+            val thrown = assertFailsWith<IllegalStateException> { carryingItsTimeline { error("no connection opened") } }
+            assertTrue(thrown.suppressedExceptions.none { it is QuicProtocolTimeline })
+        }
 }
