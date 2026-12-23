@@ -2512,6 +2512,7 @@ subprojects {
                             jvmTestTask.systemProperties
                                 .filterKeys {
                                     !it.startsWith("core.flight.") &&
+                                        !it.startsWith("leakkit.") &&
                                         it != "core.coroutines.dump" &&
                                         it != "core.loop.guard" &&
                                         it != "kotlinx.coroutines.debug"
@@ -3005,6 +3006,17 @@ val probeFreeTasks =
         // Measures what a connection retains: no coroutine debug registry, flight ring or loop guard on the path.
         "retainedMemoryTest",
     )
+
+// A gate that starts with the leak kit on counts the kit's bookkeeping with the code's (HTTP/3's C1 gate did on CI: 328 B a request, and
+// 280 B more on some runs, in one half and not in the other). A gate takes jvmTest's properties by copying them, so what it must not take is checked
+// where it ends up: the arguments of every gate this build is about to run, before anything runs.
+val gatesWithoutLeakKit = probeFreeTasks + "http3AllocationC1Test"
+gradle.taskGraph.whenReady {
+    allTasks.filterIsInstance<Test>().filter { it.name in gatesWithoutLeakKit }.forEach { gate ->
+        val kit = gate.allJvmArgs.filter { it.startsWith("-Dleakkit.") }
+        if (kit.isNotEmpty()) throw GradleException("${gate.path} measures and would run with the leak kit on ($kit): leave leakkit.* out of the properties it takes from jvmTest")
+    }
+}
 
 /**
  * Starts the JVM [java] with [arguments] and nothing to run (`-version`). A JVM that cannot start runs no gate, and Gradle's word for it is

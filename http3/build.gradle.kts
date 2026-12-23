@@ -631,6 +631,11 @@ val lincheckTest by tasks.registering(org.gradle.api.tasks.testing.Test::class) 
 // types), so jvmTest's other classes would set what a gate counts. `http3AllocationTest` runs them after jvmTest.
 val http3AllocationGates = "com.ditchoom.http.h3.*AllocationTest"
 
+/** Whether a gate takes jvmTest's property [key]: not its flight lane, its leak kit, its loop guard (a sampler thread) or its coroutine probes. */
+fun gateTakes(key: String): Boolean =
+    !key.startsWith("core.flight.") && !key.startsWith("leakkit.") &&
+        key != "core.loop.guard" && key != "core.coroutines.dump" && key != "kotlinx.coroutines.debug"
+
 fun org.gradle.api.tasks.testing.Test.configureHttp3Gate(gates: String = http3AllocationGates) {
     group = "verification"
     val jvmTestTask = tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest")
@@ -644,7 +649,7 @@ fun org.gradle.api.tasks.testing.Test.configureHttp3Gate(gates: String = http3Al
             val test = jvmTestTask.get()
             test.jvmArgs.orEmpty() +
                 test.systemProperties
-                    .filterKeys { !it.startsWith("core.flight.") && it != "core.coroutines.dump" && it != "kotlinx.coroutines.debug" }
+                    .filterKeys(::gateTakes)
                     .map { (key, value) -> "-D$key=$value" }
         },
     )
@@ -753,7 +758,7 @@ val jvmAllocationC1Test by tasks.registering(org.gradle.api.tasks.testing.Test::
             val test = jvmTestTask.get()
             test.jvmArgs.orEmpty() +
                 test.systemProperties
-                    .filterKeys { !it.startsWith("core.flight.") && it != "core.coroutines.dump" && it != "kotlinx.coroutines.debug" }
+                    .filterKeys(::gateTakes)
                     .map { (key, value) -> "-D$key=$value" }
         },
     )
