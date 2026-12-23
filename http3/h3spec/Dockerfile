@@ -9,8 +9,9 @@
 # Haskell build pulls h3spec's deps (the `quic`/`http3` Haskell libs, also kazu-yamamoto's) from
 # Hackage and is SLOW (~10+ min cold) — acceptable for a conformance lane.
 FROM haskell:9.6 AS build
-RUN git clone --depth 1 https://github.com/kazu-yamamoto/h3spec.git /src
 WORKDIR /src
+RUN git init -q && git fetch -q --depth 1 https://github.com/kazu-yamamoto/h3spec.git 45444f7cb9b4bbe7a9a7295144352ab16c3064ed \
+ && git checkout -q FETCH_HEAD
 RUN cabal update \
  && cabal build exe:h3spec \
  && cabal install exe:h3spec --install-method=copy --installdir=/out --overwrite-policy=always

@@ -12,7 +12,7 @@
 #             the shim is linked from this checkout's sources each run (seconds) and a shim-only commit
 #             reuses the cached libquiche (minutes).
 # The inputs:
-#   * the quiche, quicheSha256 and quicheBoringCrate pins in gradle/libs.versions.toml (not the rest of
+#   * the quiche, quicheCommit and quicheBoringCrate pins in gradle/libs.versions.toml (not the rest of
 #     the catalog, which changes with every dependency bump)
 #   * the `region quiche-native-inputs` regions of quic-quiche/build.gradle.kts: the quiche source
 #     patches and their wiring, the cargo / NDK / clang invocations, the JNI shim build, the BoringSSL
@@ -75,7 +75,7 @@ regions="$(awk '
   END { if (bad || r || n != 2) { print "quiche-native-inputs: " FILENAME " needs exactly 2 balanced quiche-native-inputs regions, found " n+0 > "/dev/stderr"; exit 1 } }
 ' "$build")"
 
-pins="$(grep -E '^(quiche|quicheSha256|quicheBoringCrate)[[:space:]]*=' gradle/libs.versions.toml)"
+pins="$(grep -E '^(quiche|quicheCommit|quicheBoringCrate)[[:space:]]*=' gradle/libs.versions.toml)"
 [ "$(printf '%s\n' "$pins" | wc -l | tr -d ' ')" = 3 ] || { echo "quiche-native-inputs: expected 3 quiche pins in gradle/libs.versions.toml" >&2; exit 1; }
 plugin="$(grep -F 'boringsslPluginVersion' settings.gradle.kts)"
 [ -n "$plugin" ] || { echo "quiche-native-inputs: no boringsslPluginVersion in settings.gradle.kts" >&2; exit 1; }

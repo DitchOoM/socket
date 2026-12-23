@@ -5,12 +5,10 @@ kotlin = "2.5.0"
 liburing = "2.15"
 liburingSha256 = "8d052f2622dcb3678cbaee5ff582a87572672a6c0a56533cdda5b65cb636120a"
 # quiche (Cloudflare QUIC) for quic module - built from source via Cargo.
-# NOTE: the quiche build git-clones by tag (--recursive), so quicheSha256 is currently
-# ADVISORY (downloadQuicheSource suppresses it) — it pins the SHA256 of
-# https://github.com/cloudflare/quiche/archive/refs/tags/<quiche>.tar.gz as documentation.
-# liburingSha256 IS enforced (liburing uses a tarball download).
+# It is cloned by its tag, and quicheCommit is the commit that tag has to name: a clone at any other fails the build
+# (scripts/FetchSource.java). For a new version: git ls-remote https://github.com/cloudflare/quiche 'refs/tags/<version>^{}'
 quiche = "0.30.0"
-quicheSha256 = "5ef0e72c2c4047d2bfe9a6ba2b5b5f1ff11d22d77b6c0be3e931c755c7b329dd"
+quicheCommit = "be47c5011215b9f13bad06bd7627d3ae49888a19"
 # The `boring` / `boring-sys` crate every self-contained libquiche (Apple, Android, Windows, the Linux
 # fallback) builds its BoringSSL from. quiche accepts 4.19 through 5.x and ships no lockfile, so the build
 # pins it (patchQuicheBoringCratePin) to the boring-sys whose BoringSSL is the canonical Linux bundle

@@ -11,7 +11,7 @@ description: >-
 
   Caller contract: the job must `needs: natives` (build-linux.yaml's single cache writer).
 
-  ⚠️ This composite writes exactly ONE cache — `cargo-fuzz-bin-<os>-v1` — and restores everything
+  ⚠️ This composite writes exactly ONE cache — `cargo-fuzz-bin-<os>-<version>` — and restores everything
   else read-only. It used to use read-write `actions/cache` on keys `natives` owns, with a DIFFERENT
   version token and a hashFiles set missing quic-quiche/build.gradle.kts (the file whose
   SHA-256 is quichePatchDigest). The result was not "cache misses": it was a self-sustaining orphan
@@ -136,7 +136,7 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.cargo/bin/cargo-fuzz
-        key: cargo-fuzz-bin-${{ runner.os }}-v1
+        key: cargo-fuzz-bin-${{ runner.os }}-0.13.2
 
     - name: Install nightly Rust + cargo-fuzz
       if: inputs.cargo-fuzz == 'true'
@@ -144,7 +144,7 @@ runs:
       run: |
         rustup toolchain install nightly --profile minimal
         # Skip the (slow) compile when the cache above restored the binary.
-        command -v cargo-fuzz >/dev/null 2>&1 || cargo install cargo-fuzz --locked
+        command -v cargo-fuzz >/dev/null 2>&1 || cargo install cargo-fuzz --version 0.13.2 --locked
 
     # Never from a ci/** push: its entry would sit in a ref scope no other run reads.
     - name: Save cargo-fuzz binary
@@ -153,4 +153,4 @@ runs:
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.cargo/bin/cargo-fuzz
-        key: cargo-fuzz-bin-${{ runner.os }}-v1
+        key: cargo-fuzz-bin-${{ runner.os }}-0.13.2

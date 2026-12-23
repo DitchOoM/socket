@@ -50,7 +50,7 @@ jni="$(cd "$a" && ls quic-quiche/src/jni/*.c | head -1)"
 moves "a JNI shim source line" "$jni" '1s/^/\/\* x \*\/ /'
 moves "Cargo.lock" quic-quiche/cargo/Cargo.lock '1s/$/ /'
 moves "the quiche pin" gradle/libs.versions.toml '/^quiche[[:space:]]*=/s/"\([^"]*\)"/"\1.1"/'
-moves "the quiche sha pin" gradle/libs.versions.toml '/^quicheSha256[[:space:]]*=/s/"\(.\)/"0\1/'
+moves "the quiche commit pin" gradle/libs.versions.toml '/^quicheCommit[[:space:]]*=/s/"\(.\)/"0\1/'
 moves "a native-inputs region" quic-quiche/build.gradle.kts '/\/\/ region quiche-native-inputs/{n;s/$/ /;}'
 moves "the boringssl plugin version" settings.gradle.kts '/boringsslPluginVersion/s/$/ /'
 moves "the quiche header" quic-quiche/libs/quiche/include/quiche.h '1s/$/ /'

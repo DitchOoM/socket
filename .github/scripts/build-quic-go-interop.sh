@@ -5,16 +5,18 @@
 # lane cannot make those paths (macOS has a read-only root), so a copy is patched to read CERTS, WWW,
 # DOWNLOADS, LOGS and PORT from the environment, as our endpoint does. Each edit is checked, so a reshaped upstream
 # source fails here rather than building a binary that ignores the environment.
+#
+# With --commit it prints the quic-go commit it builds, which names the cache entry of the result. To move it:
+# git ls-remote https://github.com/quic-go/quic-go HEAD
 set -euo pipefail
+commit=500c021cc0ba52bbf160df3d4ed27fe00d3c6587
+[ "$1" != --commit ] || { echo "$commit"; exit 0; }
 out=$1
 src=$(mktemp -d)
-git clone --depth 1 https://github.com/quic-go/quic-go "$src" >/dev/null 2>&1
 cd "$src"
-# An optional commit pins the build to the revision its cache entry is keyed on.
-if [ -n "${2:-}" ] && [ "$(git rev-parse HEAD)" != "$2" ]; then
-  git fetch --depth 1 origin "$2" >/dev/null 2>&1
-  git checkout --quiet FETCH_HEAD
-fi
+git init --quiet
+git fetch --quiet --depth 1 https://github.com/quic-go/quic-go "$commit"
+git checkout --quiet FETCH_HEAD
 git log -1 --format='quic-go %H %cs'
 perl -pi -e 's#"/certs/cert.pem"#os.Getenv("CERTS")+"/cert.pem"#; s#"/certs/priv.key"#os.Getenv("CERTS")+"/priv.key"#; s#http\.Dir\("/www"\)#http.Dir(os.Getenv("WWW"))#g; s#":443"#":"+os.Getenv("PORT")#g' interop/server/main.go
 perl -pi -e 's#os\.Create\("/downloads" \+#os.Create(os.Getenv("DOWNLOADS") +#' interop/client/main.go

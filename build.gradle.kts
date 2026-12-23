@@ -7,12 +7,10 @@ import org.gradle.api.tasks.testing.TestResult
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import java.lang.management.ManagementFactory
-import java.net.URI
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
 import java.nio.channels.OverlappingFileLockException
 import java.nio.file.StandardOpenOption
-import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
@@ -257,54 +255,58 @@ val liburingVersion = libs.versions.liburing.get()
 val liburingSha256 = libs.versions.liburingSha256.get()
 val liburingBuildDir = layout.buildDirectory.dir("liburing")
 
-// Helper function to download and verify liburing source
-fun downloadLiburingSource(
-    buildDir: File,
-    version: String,
+/** Runs scripts/FetchSource.java, which says there what it tries again and why. Its lines go to Gradle's log; the last one is returned. */
+fun fetchSource(arguments: List<String>): String {
+    val java = File(System.getProperty("java.home"), "bin/java").path
+    val command = listOf(java, rootDir.resolve("scripts/FetchSource.java").path) + arguments
+    val run = ProcessBuilder(command).redirectErrorStream(true).start()
+    var last = ""
+    run.inputStream.bufferedReader().forEachLine {
+        logger.lifecycle(it)
+        last = it
+    }
+    if (run.waitFor() != 0) throw GradleException("Could not fetch ${arguments[1]}: $last")
+    return last
+}
+extra["fetchSource"] = ::fetchSource
+
+/**
+ * The archive at [url], fetched once and kept under its SHA-256. The folder lies in Gradle's cache folder, which CI saves on main and restores
+ * in every job.
+ */
+fun fetchSourceArchive(
+    url: String,
     sha256: String,
-): File {
-    val tarball = File(buildDir, "liburing-$version.tar.gz")
-    val sourceDir = File(buildDir, "liburing-liburing-$version")
+): File = File(fetchSource(listOf("archive", url, sha256, gradle.gradleUserHomeDir.resolve("caches/source-archives").path)))
+extra["fetchSourceArchive"] = ::fetchSourceArchive
 
+fun liburingArchive(): File =
+    fetchSourceArchive(
+        "https://github.com/axboe/liburing/archive/refs/tags/liburing-$liburingVersion.tar.gz",
+        liburingSha256,
+    )
+
+/** Unpacks the liburing source into [buildDir]. */
+fun liburingSource(buildDir: File): File {
+    val sourceDir = File(buildDir, "liburing-liburing-$liburingVersion")
     if (sourceDir.exists()) return sourceDir
-
     buildDir.mkdirs()
-
-    // Download if not present
-    if (!tarball.exists()) {
-        println("Downloading liburing $version...")
-        val url = URI("https://github.com/axboe/liburing/archive/refs/tags/liburing-$version.tar.gz").toURL()
-        url.openStream().use { input ->
-            tarball.outputStream().use { output ->
-                input.copyTo(output)
-            }
-        }
-    }
-
-    // Verify SHA256
-    val digest = MessageDigest.getInstance("SHA-256")
-    tarball.inputStream().use { input ->
-        val buffer = ByteArray(8192)
-        var read: Int
-        while (input.read(buffer).also { read = it } != -1) {
-            digest.update(buffer, 0, read)
-        }
-    }
-    val actualSha256 = digest.digest().joinToString("") { byte -> "%02x".format(byte) }
-    if (actualSha256 != sha256) {
-        tarball.delete()
-        throw GradleException("liburing SHA256 mismatch: expected $sha256, got $actualSha256")
-    }
-
-    // Extract
-    println("Extracting liburing source...")
-    ProcessBuilder("tar", "xzf", tarball.name)
-        .directory(buildDir)
-        .inheritIO()
-        .start()
-        .waitFor()
-
+    val unpacked =
+        ProcessBuilder("tar", "xzf", liburingArchive().path)
+            .directory(buildDir)
+            .inheritIO()
+            .start()
+            .waitFor()
+    if (unpacked != 0) throw GradleException("tar failed unpacking liburing: $unpacked")
     return sourceDir
+}
+
+// Puts the archives of every build into Gradle's cache folder, also where the libraries made of them are restored: a run whose library
+// cache misses then does not ask for them. The nightly job that saves that folder on main runs it (native-deps-freshness.yaml).
+tasks.register("fetchSourceArchives") {
+    description = "Fetches the third-party source archives of the builds into Gradle's cache folder"
+    dependsOn(":http3:fetchQifs")
+    doLast { liburingArchive() }
 }
 
 // Task to build liburing static library for a specific architecture
@@ -327,7 +329,7 @@ fun createBuildLiburingTask(arch: String): TaskProvider<Task> {
 
         doLast {
             val buildDir = liburingBuildDir.get().asFile
-            val sourceDir = downloadLiburingSource(buildDir, liburingVersion, liburingSha256)
+            val sourceDir = liburingSource(buildDir)
 
             // Determine compiler for cross-compilation
             val (cc, cxx) =

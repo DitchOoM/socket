@@ -120,7 +120,7 @@ fun quicheFeatureList(
     base: String,
     qlog: Boolean,
 ): String = if (qlog) "$base,qlog" else base
-val quicheSha256 = libs.versions.quicheSha256.get()
+val quicheCommit = libs.versions.quicheCommit.get()
 val quicheBoringCrateVersion = libs.versions.quicheBoringCrate.get()
 val quicheBuildDir = layout.buildDirectory.dir("quiche")
 
@@ -447,37 +447,17 @@ private fun requireQlogAs(
 fun downloadQuicheSource(
     buildDir: File,
     version: String,
-    @Suppress("UNUSED_PARAMETER") sha256: String,
+    commit: String,
     flavour: QuicheFlavour = QuicheFlavour.Production,
 ): File {
     val sourceDir = File(buildDir, "quiche-$version")
 
-    if (!sourceDir.exists()) {
-        buildDir.mkdirs()
-
-        // git clone with --recursive to include BoringSSL submodule
-        // (GitHub tarballs don't include submodules)
-        logger.lifecycle("Cloning quiche $version (with BoringSSL submodule)...")
-        val result =
-            ProcessBuilder(
-                "git",
-                "clone",
-                "--recursive",
-                "--depth",
-                "1",
-                "--branch",
-                version,
-                "https://github.com/cloudflare/quiche.git",
-                sourceDir.name,
-            ).directory(buildDir)
-                .inheritIO()
-                .start()
-                .waitFor()
-
-        if (result != 0) {
-            throw GradleException("Failed to clone quiche $version")
-        }
-    }
+    buildDir.mkdirs()
+    // Cloned when it is not there, and checked to be at [commit] also when it is: a restored cache or an older checkout brings its clone
+    // with it. BoringSSL is not in it: it comes as the boring-sys crate, which quic-quiche/cargo/Cargo.lock names by its checksum.
+    @Suppress("UNCHECKED_CAST")
+    val fetchSource = rootProject.extra["fetchSource"] as (List<String>) -> String
+    fetchSource(listOf("clone", "https://github.com/cloudflare/quiche.git", version, commit, sourceDir.path))
 
     // ⚠️ RESET THE CLONE BEFORE PATCHING. Every patch below anchors on PRISTINE upstream text, so it
     // can only be applied to an unpatched tree — and this tree is very often NOT one. CI caches
@@ -10249,7 +10229,7 @@ fun createBuildQuicheSharedTask(
 
         doLast {
             if (os == "macos") warnIfXcodeDiffers
-            val sourceDir = downloadQuicheSource(flavour.cloneParent(), quicheVersion, quicheSha256, flavour)
+            val sourceDir = downloadQuicheSource(flavour.cloneParent(), quicheVersion, quicheCommit, flavour)
 
             logger.lifecycle("Building ${flavour.stem} $quicheVersion (shared, $os-$arch)...")
 
@@ -10540,7 +10520,7 @@ fun createBuildQuicheAppleStaticTask(
         doLast {
             warnIfXcodeDiffers
             val buildDir = quicheBuildDir.get().asFile
-            val sourceDir = downloadQuicheSource(buildDir, quicheVersion, quicheSha256)
+            val sourceDir = downloadQuicheSource(buildDir, quicheVersion, quicheCommit)
             patchQuicheBuildRsForIosSim(sourceDir)
 
             logger.lifecycle("Building quiche $quicheVersion (static, $libSubdir / $rustTarget)...")
@@ -10945,7 +10925,7 @@ tasks.register("prepareQuicheSource") {
     val record = layout.buildDirectory.file("quiche-source.properties")
     outputs.upToDateWhen { false }
     doLast {
-        val sourceDir = downloadQuicheSource(buildDirProvider.get().asFile, quicheVersion, quicheSha256)
+        val sourceDir = downloadQuicheSource(buildDirProvider.get().asFile, quicheVersion, quicheCommit)
         record.get().asFile.writeText("dir=${sourceDir.absolutePath}\ndigest=$quichePatchDigest\n")
         logger.lifecycle("Prepared quiche source ${sourceDir.absolutePath} (patch digest $quichePatchDigest)")
     }
@@ -11606,7 +11586,7 @@ fun createBuildAndroidJniTask(abi: AndroidAbi): TaskProvider<Task>? {
             val ndk = resolvedNdk ?: throw GradleException(androidNdkProblem ?: "Android NDK is not available")
             // 1. Get quiche source (reuses shared clone)
             val buildDir = quicheBuildDir.get().asFile
-            val sourceDir = downloadQuicheSource(buildDir, quicheVersion, quicheSha256)
+            val sourceDir = downloadQuicheSource(buildDir, quicheVersion, quicheCommit)
 
             // 2. Build quiche for Android via cargo ndk
             logger.lifecycle("Building quiche for Android ${abi.abi}...")

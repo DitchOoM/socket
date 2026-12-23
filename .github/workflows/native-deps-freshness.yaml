@@ -74,7 +74,7 @@ jobs:
 
           # --- Parse the currently pinned versions out of the version catalog.
           # Match `quiche = "X.Y.Z"` / `liburing = "X.Y"` exactly (anchored key,
-          # so `quicheSha256`/`liburingSha256` can't be mismatched).
+          # so `quicheCommit`/`liburingSha256` can't be mismatched).
           pinned_quiche=$(grep -E '^quiche[[:space:]]*=' "$CATALOG"   | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
           pinned_liburing=$(grep -E '^liburing[[:space:]]*=' "$CATALOG" | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
           echo "Pinned:   quiche=$pinned_quiche  liburing=$pinned_liburing"
@@ -144,7 +144,7 @@ jobs:
           The following from-source native dependencies pinned in \`gradle/libs.versions.toml\` are behind their latest upstream release:
 
           ${findings}
-          These are surfaced, not auto-bumped: bump them by hand in a PR, which the full matrix validates. \`liburing\` is SHA256-verified, so its \`liburingSha256\` must be recomputed on bump.
+          These are surfaced, not auto-bumped: bump them by hand in a PR, which the full matrix validates. \`liburing\` is SHA256-verified, so its \`liburingSha256\` must be recomputed on bump; \`quicheCommit\` is the commit the new tag names.
 
           _Last checked: $(date -u '+%Y-%m-%d %H:%M UTC'). This issue is updated in place daily while updates remain available, and auto-closes once both deps are current._
           EOF
@@ -367,6 +367,12 @@ jobs:
       - name: Warm liburing cache (x64 + arm64)
         continue-on-error: true
         run: ./gradlew :buildLiburingX64 :buildLiburingArm64 --no-configuration-cache
+
+      # Their archives too: the libraries above are restored, so building them fetches nothing, and a run whose library cache misses
+      # (a changed pin, a ci/ branch) asks github.com for them in every Linux job.
+      - name: Warm the source archives (into the Gradle cache folder)
+        continue-on-error: true
+        run: ./gradlew fetchSourceArchives --no-configuration-cache
 
       - name: Warm quiche cache (shared x64/arm64 — each emits .so + K/Native .a)
         continue-on-error: true
