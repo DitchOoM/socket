@@ -21,6 +21,7 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -105,28 +106,32 @@ class AndroidCachedReadTests {
         )
     }
 
-    /** What StrictMode calls disk access while [block] runs on the main thread. */
+    /**
+     * What StrictMode calls disk access by this module while [block] runs on the main thread. It tells once that thread is back at its queue, and
+     * only to the policy the thread has then, which is why the old one comes back in a turn of its own.
+     */
     private fun diskAccessOnTheMainThread(block: suspend () -> Unit): Int {
         val seen = AtomicInteger()
+        val before = AtomicReference<StrictMode.ThreadPolicy>()
+        val policy =
+            StrictMode.ThreadPolicy
+                .Builder()
+                .detectDiskReads()
+                .detectDiskWrites()
+                .penaltyListener({ it.run() }, { told ->
+                    if (told.stackTrace.any { it.className.startsWith("com.ditchoom.file.") }) seen.incrementAndGet()
+                })
+                .build()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        instrumentation.runOnMainSync {
-            val before = StrictMode.getThreadPolicy()
-            StrictMode.setThreadPolicy(
-                StrictMode.ThreadPolicy
-                    .Builder()
-                    .detectDiskReads()
-                    .detectDiskWrites()
-                    .penaltyListener({ it.run() }, { seen.incrementAndGet() })
-                    .build(),
-            )
-            try {
+        try {
+            instrumentation.runOnMainSync {
+                before.set(StrictMode.getThreadPolicy())
+                StrictMode.setThreadPolicy(policy)
                 runBlocking { block() }
-            } finally {
-                StrictMode.setThreadPolicy(before)
             }
+        } finally {
+            instrumentation.runOnMainSync { StrictMode.setThreadPolicy(before.get()) }
         }
-        // StrictMode tells what it saw once the main thread is back at its queue, before anything else there.
-        instrumentation.runOnMainSync { }
         return seen.get()
     }
 
