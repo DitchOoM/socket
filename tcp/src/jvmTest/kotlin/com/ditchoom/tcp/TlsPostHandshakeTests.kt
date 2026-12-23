@@ -15,6 +15,7 @@ import java.nio.ByteBuffer
 import java.security.Provider
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
+import javax.net.ssl.SSLEngineResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -34,8 +35,8 @@ class TlsPostHandshakeTests {
     private class Open(
         val ours: SSLEngine,
         val peer: SSLEngine,
+        private val engine: NoRepeatEngine = NoRepeatEngine(ours),
     ) {
-        private val engine = NoRepeatEngine(ours)
         private var arriving = ByteBuffer.allocate(0)
         private var chunk = Int.MAX_VALUE
         val sent = ArrayList<ByteArray>()
@@ -246,6 +247,81 @@ class TlsPostHandshakeTests {
                 open.records.sendCloseNotify(Duration.INFINITE)
             }
             if (before != Before.NewHandshake) assertTrue(open.peerSawTheEnd(), where)
+        }
+    }
+
+    /**
+     * [engine] as Android 9 and 10's Conscrypt calls its end: its outbound is done once close_notify is MADE (asked for, or as the
+     * answer to the peer's), though a wrap has yet to hand it out, and a close after the peer's end drops what it still holds.
+     */
+    private class DoneBeforeSentEngine(
+        private val engine: SSLEngine,
+    ) : NoRepeatEngine(engine) {
+        private enum class Notify { NotMade, Held, Dropped }
+
+        private var notify = Notify.NotMade
+
+        private fun made() {
+            if (notify != Notify.NotMade) return
+            notify = Notify.Held
+            engine.closeOutbound()
+        }
+
+        override fun unwrap(
+            src: ByteBuffer,
+            dsts: Array<out ByteBuffer>,
+            offset: Int,
+            length: Int,
+        ): SSLEngineResult = super.unwrap(src, dsts, offset, length).also { if (engine.isInboundDone) made() }
+
+        override fun closeOutbound() {
+            if (engine.isInboundDone) notify = Notify.Dropped else made()
+        }
+
+        override fun isOutboundDone(): Boolean = notify != Notify.NotMade
+
+        override fun wrap(
+            srcs: Array<out ByteBuffer>,
+            offset: Int,
+            length: Int,
+            dst: ByteBuffer,
+        ): SSLEngineResult =
+            if (notify == Notify.Dropped) {
+                SSLEngineResult(SSLEngineResult.Status.CLOSED, SSLEngineResult.HandshakeStatus.NOT_HANDSHAKING, 0, 0)
+            } else {
+                super.wrap(srcs, offset, length, dst)
+            }
+    }
+
+    /** close_notify is sent when the engine calls its outbound done before handing it out, and is said once. */
+    @Test
+    fun aCloseNotifyTheEngineStillHoldsIsSent() {
+        for (side in Side.entries) {
+            for (version in listOf("TLSv1.2", "TLSv1.3")) {
+                for (peerEndedFirst in listOf(false, true)) {
+                    for (goodbye in listOf(false, true)) {
+                        val where = "$side $version, peer ended first $peerEndedFirst, goodbye $goodbye"
+                        val real = open(side, version)
+                        val open = Open(real.ours, real.peer, DoneBeforeSentEngine(real.ours))
+                        if (peerEndedFirst) {
+                            open.peer.closeOutbound()
+                            open.arrive(seal(open.peer, ""), Int.MAX_VALUE)
+                            runBlocking { assertEquals(0, open.records.unwrap(Duration.INFINITE, Whose.Callers).remaining(), where) }
+                        }
+                        runBlocking {
+                            if (goodbye) {
+                                assertEquals(GoodbyeOutcome.Sent, open.records.sayGoodbye(), where)
+                            } else {
+                                open.records.sendCloseNotify(Duration.INFINITE)
+                            }
+                            assertTrue(open.peerSawTheEnd(), where)
+                            val told = open.sent.size
+                            assertEquals(GoodbyeOutcome.AlreadySent, open.records.sayGoodbye(), "again, $where")
+                            assertEquals(told, open.sent.size, "nothing is sent twice, $where")
+                        }
+                    }
+                }
+            }
         }
     }
 

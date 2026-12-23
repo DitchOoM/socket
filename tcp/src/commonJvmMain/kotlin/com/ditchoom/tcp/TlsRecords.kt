@@ -192,10 +192,8 @@ internal class TlsRecords(
     suspend fun sayGoodbye(): GoodbyeOutcome =
         writeOrder.withLock {
             if (outbound === Outbound.Cut) return GoodbyeOutcome.Cut
-            if (engine.isOutboundDone) return GoodbyeOutcome.AlreadySent
             try {
                 sealCloseNotify(Duration.INFINITE)
-                GoodbyeOutcome.Sent
             } catch (e: CancellationException) {
                 outbound = Outbound.Cut
                 throw e
@@ -210,13 +208,23 @@ internal class TlsRecords(
         writeOrder.withLock { sealCloseNotify(timeout) }
     }
 
-    /** Seals and sends what the engine still has, close_notify last. Only under [writeOrder]. */
-    private suspend fun sealCloseNotify(timeout: Duration) {
-        engine.closeOutbound()
+    /**
+     * Seals and sends what the engine still has, close_notify last; whether anything was left to send. Only under [writeOrder].
+     *
+     * `isOutboundDone` alone does not say that close_notify left the engine: Conscrypt on Android 9 and 10 answers true as soon as
+     * the alert is made, while the engine still holds it, and drops an answer to the peer's own close_notify when it is told to
+     * close after it. So an engine that calls itself done is not told again, and is always asked once for what it holds.
+     */
+    private suspend fun sealCloseNotify(timeout: Duration): GoodbyeOutcome {
+        if (!engine.isOutboundDone) engine.closeOutbound()
         val empty = emptyPlainText()
-        while (!engine.isOutboundDone) {
-            if (sendRecord(empty, timeout).ciphertextSent.count == 0 && !engine.isOutboundDone) throw steps.sealedNothing()
-        }
+        var outcome: GoodbyeOutcome = GoodbyeOutcome.AlreadySent
+        do {
+            val sealed = sendRecord(empty, timeout).ciphertextSent.count
+            if (sealed > 0) outcome = GoodbyeOutcome.Sent
+            if (sealed == 0 && !engine.isOutboundDone) throw steps.sealedNothing()
+        } while (!engine.isOutboundDone)
+        return outcome
     }
 
     /**
