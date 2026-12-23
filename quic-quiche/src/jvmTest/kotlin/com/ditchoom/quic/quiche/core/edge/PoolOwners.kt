@@ -432,8 +432,9 @@ internal class PoolOwners private constructor(
                 runs.map { run ->
                     val live = tracked[run.address]
                     when {
+                        // A buffer that rests in the bank is the bank's, whichever factory took it from the pool.
+                        run.address in bank -> Held(PoolOwner.IdleBank, run, live)
                         live != null -> Held(live.owner, run, live)
-                        run.address in bank -> Held(PoolOwner.IdleBank, run, null)
                         else -> Held(PoolOwner.Unnamed, run, null)
                     }
                 },
@@ -446,7 +447,7 @@ internal class PoolOwners private constructor(
             val cells = PoolOutEvidence.field(IdleReadBank.process, "cells") ?: return emptySet()
             val slots = PoolOutEvidence.atomicValue(PoolOutEvidence.field(cells, "slots")) as? Array<*> ?: return emptySet()
             return slots
-                .filterIsInstance<ReadAnswer.Data>()
+                .filterIsInstance<IdleBuffer>()
                 .mapNotNull {
                     it.buffer.nativeMemoryAccess
                         ?.nativeAddress

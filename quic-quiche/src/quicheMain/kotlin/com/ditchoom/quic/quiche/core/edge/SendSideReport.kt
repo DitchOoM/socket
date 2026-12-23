@@ -5,6 +5,7 @@ internal fun reportOf(state: OutboxState): String =
     when (state) {
         is OutboxState.Open -> "open"
         is OutboxState.FinishAsked -> "FIN asked at byte ${state.at}"
+        is OutboxState.Closing -> "closing, was ${reportOf(state.was)}"
         is OutboxState.FinTaken -> "FIN taken by quiche"
         is OutboxState.ResetHere -> "reset here"
         is OutboxState.Over -> "over: ${state.why}"

@@ -24,7 +24,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * A connect whose check of its server had not answered when the connect's time ran out failed for that, whatever ended the connection
- * meanwhile: the server was never told apart from an impostor, so what it said as it closed is not why the connect failed. The iOS
+ * meanwhile: the check of the server had not passed, so what it said as it closed is not why the connect failed. The iOS
  * store took 18 s over one chain on a CI simulator, and the app was told the application error of a server that closed at once.
  */
 class ServerCheckOverdueVirtualTests {
@@ -48,7 +48,7 @@ class ServerCheckOverdueVirtualTests {
     private fun assertOverdue(server: Server) =
         VirtualPair.with(options) { pair ->
             val clocks = pair.clocks()
-            val budget = HandshakeBudget(BOUND, clocks.marks.markNow(), clocks)
+            val budget = HandshakeBudget(BOUND, Until.after(BOUND, clocks))
             val failed = CompletableDeferred<QuicConnectionEnd>()
             val client = pair.client
             launch {

@@ -290,7 +290,7 @@ class CorePinnedRadioLifeTests {
         for (refusal in listOf(
             DatagramRefusal.LinkRefusal.NetworkGone,
             DatagramRefusal.PeerRefusal.Unreachable.Host,
-            DatagramRefusal.Pin.Refused(DatagramRefusal.LinkRefusal.NetworkGone),
+            DatagramRefusal.Pin.NetworkGone,
             DatagramRefusal.Pin.Unpinnable,
         )) {
             val raised = assertIs<Raised.RadioUnavailable>(pinned.openRefusedAs(refusal), "$refusal")

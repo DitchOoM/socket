@@ -18,7 +18,7 @@ import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import java.lang.management.ManagementFactory
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.assertEquals
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -85,13 +85,14 @@ internal class PromotionFixture {
         now = end
     }
 
-    /** The bytes this thread allocated over [turns] turns of the connection, each its own pass. */
-    fun allocatedBy(turns: Int): Long {
+    /** [turns] turns of the connection, each its own pass, as one window of phase [phase] of [round]. */
+    fun turns(
+        round: AllocationWindows.Phases,
+        phase: Int,
+        turns: Int,
+    ) {
         val turn = TakeATurn()
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        val before = threads.currentThreadAllocatedBytes
-        repeat(turns) { work(turn) }
-        return threads.currentThreadAllocatedBytes - before
+        round.measure(phase) { repeat(turns) { work(turn) } }
     }
 
     fun work(work: ConnWork) {

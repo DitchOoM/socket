@@ -1,21 +1,20 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.io.testkit.bufferOrNull
-import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.QuicByteStream
+import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.ScopedRead
+import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.Continuation
@@ -23,7 +22,6 @@ import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Where a read's answer is paid for: on the caller's thread, whether the read found its bytes in place or waited parked
@@ -44,17 +42,22 @@ class ReadDeliveryAllocationTests {
                     val dispatcher = ArrayQueueDispatcher(CALLER_THREAD)
                     val done = CompletableFuture<kotlin.Result<Pair<List<Double>, List<Double>>>>()
                     suspend {
-                        val stream = client.connection.openStream()
+                        val stream =
+                            client.connection
+                                .public()
+                                .open()
+                                .getOrElse { fail("no stream: $it") }
                         val payload = payload()
+                        val writer = CoroutineScope(dispatcher + Job())
                         val loop = threadId(client.loop.name)
                         repeat(WARM_UP) {
-                            parkedEcho(stream, payload)
+                            parkedEcho(stream, payload, writer)
                             inPlaceEcho(stream, payload)
                         }
                         val parked = ArrayList<Double>(ROUNDS)
                         val inPlace = ArrayList<Double>(ROUNDS)
                         repeat(ROUNDS) {
-                            parked += loopBytesPerEcho(loop) { parkedEcho(stream, payload) }
+                            parked += loopBytesPerEcho(loop) { parkedEcho(stream, payload, writer) }
                             inPlace += loopBytesPerEcho(loop) { inPlaceEcho(stream, payload) }
                         }
                         parked to inPlace
@@ -73,44 +76,53 @@ class ReadDeliveryAllocationTests {
             }
         }
 
-    /** The read parks before the write, so the loop answers it when the echo arrives; then the loop idles. */
+    /**
+     * The read parks before the write, which another job makes: the loop answers it when the echo arrives, then idles. The
+     * read's own job has no watcher beside the read's: with one, letting the read's go costs a 16 B marker of kotlinx's
+     * job list, on the loop.
+     */
     private suspend fun parkedEcho(
-        stream: QuicByteStream,
+        stream: QuicStream,
         payload: PlatformBuffer,
+        writer: CoroutineScope,
     ) {
-        coroutineScope {
-            val read = async(start = CoroutineStart.UNDISPATCHED) { stream.read(10.seconds) }
+        writer.launch {
             payload.position(0)
-            stream.writeAvailable(payload, 10.seconds)
-            release(read.await())
+            stream.send.seam.write(payload, SendEnd.More)
         }
+        release(stream.receive.seam.read { it.remaining() })
         Thread.sleep(IDLE_MILLIS)
     }
 
     /** The read starts after the echo had time to arrive, so it mostly finds its bytes and answers in place. */
     private suspend fun inPlaceEcho(
-        stream: QuicByteStream,
+        stream: QuicStream,
         payload: PlatformBuffer,
     ) {
         payload.position(0)
-        stream.writeAvailable(payload, 10.seconds)
+        stream.send.seam.write(payload, SendEnd.More)
         Thread.sleep(IDLE_MILLIS)
-        release(stream.read(10.seconds))
+        release(stream.receive.seam.read { it.remaining() })
     }
 
-    private fun release(result: Outcome<ReadBuffer>) {
-        val resultBytes = result.bufferOrNull() ?: fail("the echo ended early: $result")
-        if (resultBytes.remaining() != PAYLOAD) fail("the echo came back in pieces: ${resultBytes.remaining()} bytes")
-        resultBytes.freeIfNeeded()
+    private fun release(result: ScopedRead<Int>) {
+        val bytes = result.getOrElse { fail("the echo ended early: $it") }
+        if (bytes != PAYLOAD) fail("the echo came back in pieces: $bytes bytes")
     }
 
     private suspend fun loopBytesPerEcho(
         loop: Long,
         echo: suspend () -> Unit,
     ): Double {
-        val before = AllocationWindows.allocatedBytes(loop)
-        repeat(ECHOES) { echo() }
-        return (AllocationWindows.allocatedBytes(loop) - before).toDouble() / ECHOES
+        // ECHOES echoes in ROUND_COUNT shorter rounds; the loop's smallest round is what it allocates for every echo.
+        return AllocationWindows
+            .roundsOn(
+                longArrayOf(loop),
+                ROUND_COUNT,
+            ) { repeat(ECHOES / ROUND_COUNT) { echo() } }
+            .smallest(0)
+            .toDouble() /
+            (ECHOES / ROUND_COUNT)
     }
 
     private fun perRound(bytes: List<Double>): String = bytes.joinToString { "%.1f".format(it) }
@@ -133,6 +145,7 @@ class ReadDeliveryAllocationTests {
         const val PAYLOAD = 64
         const val WARM_UP = 1_000
         const val ROUNDS = 8
+        const val ROUND_COUNT = 4
         const val ECHOES = 300
         const val IDLE_MILLIS = 1L
     }

@@ -84,7 +84,7 @@ class SetupLaneReleaseTests {
             whileTheLaneIsBusy {
                 val caller =
                     launch(StandardTestDispatcher(bounds), start = CoroutineStart.UNDISPATCHED) {
-                        val answer = OnSetupLane.within(1.milliseconds, Clocks.System, release) { Made().also(made::add) }
+                        val answer = OnSetupLane.within(Until.after(1.milliseconds, Clocks.System), release) { Made().also(made::add) }
                         val late = assertIs<LaneAnswer.Late>(answer, "step BoundPassedWhileQueued: the caller's answer")
                         assertIs<QuicPreSendHold.SetupQueued>(late.held, "step BoundPassedWhileQueued: what of the lane held the caller")
                     }
@@ -110,7 +110,7 @@ class SetupLaneReleaseTests {
                 val answered = CompletableDeferred<LaneAnswer<Made>>()
                 val caller =
                     launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
-                        answered.complete(OnSetupLane.within(1.hours, clock.clocks(), release) { Made().also(made::add) })
+                        answered.complete(OnSetupLane.within(Until.after(1.hours, clock.clocks()), release) { Made().also(made::add) })
                     }
                 assertEquals(1, clock.sleeping(), "step BoundArmed: the caller's wait sleeps on the caller's clock")
                 assertTrue(!answered.isCompleted, "step BoundArmed: the caller still waits, the clock has not moved")
@@ -147,7 +147,7 @@ class SetupLaneReleaseTests {
     fun aResultThatLandedBeforeItsCallerStoppedWaitingIsTheCallers() =
         recordedBlocking {
             val made = ConcurrentLinkedQueue<Made>()
-            val answer = OnSetupLane.within(Duration.INFINITE, Clocks.System, release) { Made().also(made::add) }
+            val answer = OnSetupLane.within(Until.after(Duration.INFINITE, Clocks.System), release) { Made().also(made::add) }
             assertIs<LaneAnswer.Done<Made>>(answer, "step BlockLandedThenCallerClosed: the caller's answer").value.free(Freer.Caller)
             withTimeout(HANG_GUARD) { OnSetupLane.handedEnded() }
             assertFreedOnceBy(Freer.Caller, made, "step BlockLandedThenCallerClosed")
@@ -173,7 +173,7 @@ class SetupLaneReleaseTests {
             val caller =
                 launch(callerContext, start = CoroutineStart.UNDISPATCHED) {
                     val answer =
-                        OnSetupLane.within(bound, Clocks.System, release) {
+                        OnSetupLane.within(Until.after(bound, Clocks.System), release) {
                             onLane.complete(Unit)
                             held.await()
                             block()

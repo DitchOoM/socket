@@ -6,6 +6,7 @@ import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportFailure
 
 /**
@@ -173,9 +174,12 @@ interface QuicListener {
      * it holds this call up to that limit. To end at once, end the listener's owner instead: `ConnectionScope.shutdown(Shutdown.Immediate)`
      * closes every connection it owns without a wait and then the socket (a graceful `shutdown` or `drain` is the other choice,
      * the caller's); see `OwnedQuicListenerEndTests` and `RollingDeployQuicheVirtualTests`.
+     *
+     * The last datagrams have until that limit, and a second, to leave: what a socket that takes nothing kept by then is dropped, and the answer says
+     * how many they were.
      */
     @InternalQuicApi
-    suspend fun closeAll()
+    suspend fun closeAll(): ShutdownReport
 
     companion object
 }

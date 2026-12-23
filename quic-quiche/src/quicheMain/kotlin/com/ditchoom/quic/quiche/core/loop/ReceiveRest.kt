@@ -36,19 +36,8 @@ internal enum class Reading {
     Due,
 }
 
-/** What follows a read that fails with an error that has no name. */
-internal sealed interface FailedReads {
-    /** One peer's socket: [com.ditchoom.quic.quiche.core.udp.SocketErrors] counts them, and enough in a row end it. */
-    data object EndTheSocket : FailedReads
-
-    /** A socket of many peers rests and is read again. */
-    class Rest(
-        val rest: ReceiveRest,
-    ) : FailedReads
-}
-
 /**
- * How long a socket of many peers is left alone when reading it fails with an error that has no name: [SHORTEST], doubled at each failure
+ * How long a socket is left alone when reading it fails with an error that has no name: [SHORTEST], doubled at each failure
  * in a row up to [LONGEST], and back to [SHORTEST] once a datagram came. The error may be the next read's too, and the poller would report
  * it at once each time; the socket itself is never given up for it. The pause is on the loop's own clock. Sends go on meanwhile, and one
  * that waits for room is offered again each [SHORTEST] ([lookAgain]), as the poller, which would tell of the room, does not watch. The loop
@@ -96,8 +85,9 @@ internal class ReceiveRest(
         look.disarm()
     }
 
-    /** The socket left the loop. */
+    /** The socket left the loop, or another carries in its place. */
     fun left() {
+        took()
         reading = Reading.On
         over.disarm()
         look.disarm()

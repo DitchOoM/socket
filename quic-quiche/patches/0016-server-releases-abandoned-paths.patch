@@ -1,0 +1,118 @@
+Patch:  server-releases-abandoned-paths (was the Kotlin function
+        patchQuicheServerReleasesAbandonedPaths in quic-quiche/build.gradle.kts)
+For:    Let a server retire the connection id of a path its peer abandoned, so late probes cannot
+        fill the path table and refuse every new 4-tuple for the rest of the connection.
+Proof:  QuichePatchEvictedPathTests.lateChallengesFromAbandonedProbesLeaveTheServerRoomForANewPath
+Kind:   unknown
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Make a server retire the connection ID of a path its peer has abandoned, so that path becomes
+  evictable and the peer gets the ID's slot back.
+
+  A client probe whose PATH_CHALLENGE reaches the server after the client gave up on it — a held
+  cellular uplink delivers them seconds late — still creates a server path, and the server links one of
+  the client's spare connection IDs to it to answer. The client never answers the server's own
+  challenge, so the path fails validation, and it retires the server ID it probed with. Neither
+  releases anything: quiche's RETIRE_CONNECTION_ID handler only clears the path's source ID ("We do not
+  remove unused paths now"), `on_failed_validation` keeps the destination ID, and
+  `retire-dcid-no-relink` retires a server path's ID only when the peer migrates off it. The
+  path is never `unused()`, so it is never evicted, and the client's ID is never returned. About
+  `active_conn_id_limit - 1` such probes fill the table: `make_room_for_new_path` answers `Done` for
+  every new 4-tuple and `recv` drops the datagram before any qlog event, so the connection can never
+  migrate again and neither end can see why. Seen on the 2026-09-26 iPhone walk: 1,710 of 1,710 probes
+  dropped over 29 h.
+
+  The edits, server-only (a client's driver retires the paths it abandons itself):
+   - `Path::socket_abandoned_by_peer`: not the designated-active path, not validated, no challenge
+     left to answer, and either its source ID was retired by the peer or its validation failed.
+   - `Connection::socket_release_abandoned_paths` retires the destination ID of every such path, which
+     sends RETIRE_CONNECTION_ID (the peer issues a replacement) and leaves the path `unused()`. It runs
+     after every received packet's frames and after every timeout.
+   - The DCID refill loop skips such paths, or it would hand the retired slot straight back.
+  A new challenge on the path's 4-tuple (a NAT reusing the port) makes it answerable again.
+
+  Reproduced by `QuichePatchEvictedPathTests.lateChallengesFromAbandonedProbesLeaveTheServerRoomForANewPath`.
+  Applied after `retire-dcid-no-relink`, whose refill filter it extends. Marker-guarded and loud:
+  a re-run returns, a moved anchor throws.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -3742,6 +3742,9 @@ impl<F: BufFactory> Connection<F> {
+             }
+         }
+ 
++        // socket-server-releases-abandoned-paths
++        self.socket_release_abandoned_paths();
++
+         // Now that we processed all the frames, if there is a path that has no
+         // Destination CID, try to allocate one.
+         // socket-retire-dcid-no-relink v2: refill only paths that can probe — the
+@@ -3760,6 +3763,8 @@ impl<F: BufFactory> Connection<F> {
+             .iter_mut()
+             .filter(|(_, p)| {
+                 p.active_dcid_seq.is_none() &&
++                    // socket-server-releases-abandoned-paths
++                    !(self.is_server && p.socket_abandoned_by_peer()) &&
+                     (p.socket_designated_active() || p.probing_required())
+             });
+ 
+@@ -7201,6 +7206,9 @@ impl<F: BufFactory> Connection<F> {
+         // Notify timeout events to the application.
+         self.paths.notify_failed_validations();
+ 
++        // socket-server-releases-abandoned-paths
++        self.socket_release_abandoned_paths();
++
+         // If the active path failed, try to find a new candidate.
+         if self.paths.get_active_path_id().is_err() {
+             match self.paths.find_candidate_path() {
+@@ -7495,6 +7503,26 @@ impl<F: BufFactory> Connection<F> {
+         Ok(())
+     }
+ 
++    // socket-server-releases-abandoned-paths: a server retires the destination ID of every path its peer
++    // abandoned, which returns the ID to the peer and leaves the path
++    // evictable. Best-effort per path: a refusal leaves that one pinned.
++    fn socket_release_abandoned_paths(&mut self) {
++        if !self.is_server {
++            return;
++        }
++
++        let abandoned: Vec<u64> = self
++            .paths
++            .iter()
++            .filter(|(_, p)| p.socket_abandoned_by_peer())
++            .filter_map(|(_, p)| p.active_dcid_seq)
++            .collect();
++
++        for seq in abandoned {
++            let _ = self.retire_dcid(seq);
++        }
++    }
++
+     /// Processes path-specific events.
+     ///
+     /// On success it returns a [`PathEvent`], or `None` when there are no
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -365,6 +365,16 @@ impl Path {
+                 self.active_dcid_seq.is_some())
+     }
+ 
++    // socket-server-releases-abandoned-paths: a path the peer has given up on — not the designated-active
++    // path, never validated, no challenge left to answer, and either the
++    // peer retired the ID it reached us with or our validation failed.
++    pub fn socket_abandoned_by_peer(&self) -> bool {
++        !self.active &&
++            !self.validated() &&
++            self.received_challenges.is_empty() &&
++            (self.active_scid_seq.is_none() || self.validation_failed())
++    }
++
+     /// Returns whether the path is unused.
+     #[inline]
+     fn unused(&self) -> bool {

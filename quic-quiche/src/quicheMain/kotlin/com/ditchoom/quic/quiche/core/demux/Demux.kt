@@ -60,6 +60,12 @@ internal class Demux(
 
     fun phase(): ServerPhase = life.view()
 
+    /** Whether what is still to be sent at [now] may wait for the socket. */
+    fun lastSends(now: Nanos): LastSends = life.lastSends(now)
+
+    /** [datagrams] could not leave before the server's drain bound. */
+    fun unsent(datagrams: Int) = counts.unsent(datagrams)
+
     fun passBegins() {
         admission.passBegins()
     }
@@ -138,7 +144,7 @@ internal class Demux(
 
     /** Ends every connection with [end] and lets go of each; the server takes no more. */
     fun endAll(end: ConnEnd) {
-        life.stopped()
+        life.stopped(clock.now())
         for (peer in peers) peer.conn.endWithLoop(end)
         while (peers.isNotEmpty()) unroute(peers[peers.size - 1])
     }
@@ -152,7 +158,7 @@ internal class Demux(
 
     /** The drain bound passed: each connection whose close is not out ends saying so, and is counted. */
     private fun endAtBound() {
-        life.stopped()
+        life.stopped(clock.now())
         for (peer in peers) {
             if (peer.conn.closeSettled()) {
                 peer.conn.endWithLoop(ConnEnd.ServerClosed)

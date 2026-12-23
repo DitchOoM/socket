@@ -1,10 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.io.Clocks
+import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
@@ -16,7 +17,6 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.failure
 import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.read
-import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.read
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -43,34 +43,22 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreFailureTierTests {
     @Test
-    fun anOperationThatThrowsFailsItsCallerAndLeavesTheOtherStreamsWorking() =
-        withFailureRig { rig ->
+    fun anOperationThatThrowsFailsItsCallerAndLeavesTheOtherStreamsWorking() {
+        val planted = IllegalStateException("planted in a stream operation")
+        val factory = ThrowingFactory(planted)
+        withFailureRig(factory = factory) { rig ->
             val connection = rig.connection
             val broken = connection.openStream()
             val healthy = connection.openStream()
-            val planted = IllegalStateException("planted in a stream operation")
 
+            // The buffer the broken stream reads into is taken by its first read, and nothing else is allocated meanwhile.
+            factory.armed = true
             val failure =
-                assertFailsWith<IllegalStateException> {
-                    // An edge of its own: the planted buffer the read keeps must not reach the other stream's reads.
-                    val own =
-                        EdgeState(
-                            BufferFactory.deterministic().allocate(ALPN_BYTES.bytes),
-                            TraceCapture.Off,
-                            TicketHome.NotKept,
-                            ChainHome.NotKept,
-                            watch = EdgeWatch(Clocks.System.marks),
-                        )
-                    try {
-                        val op =
-                            ReadOp(broken.streamId, connection.deadlines, rig.conn, own, StreamReads(), Reuse.Once)
-                                .arm(Duration.INFINITE, ThrowingFactory(planted))
-                        rig.conn.submit(op)
-                        op.answer()
-                    } finally {
-                        // The failed read kept its buffer on this edge for the edge's next read: the edge never ends, so it lets go.
-                        own.reads.close()
-                    }
+                try {
+                    broken.writeFully(oneByte(), 10.seconds)
+                    assertFailsWith<IllegalStateException> { broken.read(Duration.INFINITE) }
+                } finally {
+                    factory.armed = false
                 }
             assertTrue(failure === planted || failure.cause === planted, "the caller got the planted exception: $failure")
 
@@ -78,6 +66,8 @@ class CoreFailureTierTests {
             assertContentEquals(payload, echoOver(healthy, payload), "echo on the other stream, same connection")
             assertIs<EdgeEnd.Open>(connection.end(), "the connection did not end")
         }
+        assertEquals(0, factory.unfreed(), "the connection's end gives back the buffer of a read that threw")
+    }
 
     @Test
     fun aConnectionWorkThatThrowsEndsThatConnectionAndTheLoopKeepsRunning() =
@@ -200,4 +190,10 @@ class CoreFailureTierTests {
         const val HEAD_BYTES = 1_000
         const val ALPN_BYTES = 32
     }
+
+    private fun oneByte(): PlatformBuffer =
+        BufferFactory.deterministic().allocate(1.bytes).apply {
+            writeByte(1)
+            resetForRead()
+        }
 }

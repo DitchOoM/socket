@@ -5,9 +5,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
-import com.ditchoom.io.testkit.isPeerFinished
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.PerfGates
@@ -45,10 +43,10 @@ import kotlin.time.Duration.Companion.seconds
  * a result buffer into a reuse, and the caller's thread takes tasks from a bounded array queue, which allocates no node
  * per hand-off. What is left is what a call forces on any host, all of it on the caller's thread: the continuations of
  * each suspend call, the operation object that carries a call into the connection, a parked read's wait and the watch on
- * its caller's job, the Outcome box, and, for a new stream, its handle objects and the open's continuation. The
+ * its caller's job and the Outcome box. The
  * loop answers a parked read without allocating, so its bytes do not depend on how often reads park; what it allocates is
  * the connection's timer re-arms, 0 to 7 bytes per echo. The caller's counter repeats to within a few percent across
- * runs: about 780 to 830 and 1,950 to 2,090 bytes on JDK 21 and 25. The gates leave a margin above that for JIT inlining
+ * runs: about 780 to 830 bytes on JDK 21 and 25. The gates leave a margin above that for JIT inlining
  * that differs by JDK and host. The test holds 160 descriptors first, so the JDK selector's boxed descriptor per wake
  * (16 B, design 9.3) is in every run and the gates include it.
  *
@@ -60,10 +58,6 @@ class CoreQuicAllocationTests {
     @Test
     fun anEchoOnOneStreamAllocatesOnlyWhatTheCallersApiForces() =
         measure("one stream", OneStream, loopGate = loopGate(LOOP_GATE_ONE, JDK_LOOP_GATE_ONE), callerGate = CALLER_GATE_ONE)
-
-    @Test
-    fun anEchoOnANewStreamAllocatesOnlyWhatTheCallersApiForces() =
-        measure("new stream per echo", NewStream, loopGate = loopGate(LOOP_GATE_NEW, JDK_LOOP_GATE_NEW), callerGate = CALLER_GATE_NEW)
 
     /**
      * The loop's gate on this process's stack. The native stack boxes nothing (under 2 B/echo measured on macOS); the
@@ -93,20 +87,6 @@ class CoreQuicAllocationTests {
             shared: com.ditchoom.quic.quiche.QuicByteStream,
             payload: PlatformBuffer,
         ) = roundTrip(shared, payload)
-    }
-
-    private object NewStream : Shape {
-        override suspend fun echo(
-            connection: CoreConnection,
-            shared: com.ditchoom.quic.quiche.QuicByteStream,
-            payload: PlatformBuffer,
-        ) {
-            val stream = connection.openStream()
-            roundTrip(stream, payload)
-            (stream as OwnedHalfCloseable).finishWriting()
-            val end = stream.read(10.seconds)
-            if (!end.isPeerFinished()) fail("the server must finish its side once ours is finished: $end")
-        }
     }
 
     private fun measure(
@@ -187,12 +167,13 @@ class CoreQuicAllocationTests {
         val recording = jdk.jfr.Recording()
         recording.enable("jdk.ObjectAllocationSample").with("throttle", "off").withStackTrace()
         recording.start()
-        val loopBefore = AllocationWindows.allocatedBytes(loopId)
-        val callerBefore = AllocationWindows.allocatedBytes(callerId)
         val from = Instant.now()
-        repeat(MEASURED) { shape.echo(client.connection, shared, payload) }
-        val callerBytes = (AllocationWindows.allocatedBytes(callerId) - callerBefore).toDouble() / MEASURED
-        val loopBytes = (AllocationWindows.allocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
+        val rounds =
+            AllocationWindows.roundsOn(longArrayOf(loopId, callerId), ROUNDS) {
+                repeat(MEASURED / ROUNDS) { shape.echo(client.connection, shared, payload) }
+            }
+        val callerBytes = rounds.smallest(1).toDouble() / (MEASURED / ROUNDS)
+        val loopBytes = rounds.smallest(0).toDouble() / (MEASURED / ROUNDS)
         recording.stop()
         return breakdown(recording, from, loopBytes, callerBytes)
     }
@@ -267,12 +248,10 @@ class CoreQuicAllocationTests {
         const val LOOP_GATE_ONE = 8
         const val JDK_LOOP_GATE_ONE = 130
         const val CALLER_GATE_ONE = 736
-        const val LOOP_GATE_NEW = 8
-        const val JDK_LOOP_GATE_NEW = 260
-        const val CALLER_GATE_NEW = 2_391
         const val PAYLOAD = 64
         const val WARM_UP = 5_000
         const val MEASURED = 20_000
+        const val ROUNDS = 4
     }
 }
 

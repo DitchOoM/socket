@@ -3,9 +3,11 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -68,7 +70,7 @@ class CallerLaneOrderTests {
                         val stream = client.connection.openStream()
                         assertContentEquals(payload, echoOver(stream, payload), "the first echo")
                         // The loop's next pass is held where it begins, before it reads the socket: out of the
-                        // connection, so the caller's write enters it and sends in place, whatever this host's timing.
+                        // connection, so the caller's work enters it and sends in place, whatever this host's timing.
                         val loopHeld = CountDownLatch(1)
                         val loopGoes = CountDownLatch(1)
                         client.loop.port.arm(MonotonicClock.now()) {
@@ -80,7 +82,7 @@ class CallerLaneOrderTests {
                         try {
                             assertTrue(loopHeld.await(10, TimeUnit.SECONDS), "the loop's pass is held before it reads")
                             io.refuseNextCallerSend()
-                            val first = async { stream.writeFully(bytes(payload), 10.seconds) }
+                            val first = async { client.conn.submit(SendsFromInside(stream.streamId, bytes(payload)), CallerPlace.MayEnter) }
                             assertTrue(
                                 io.laneRefused.await(10, TimeUnit.SECONDS),
                                 "the caller sent in place and the socket refused its lane: entered=${counts.enteredInPlace} " +
@@ -111,7 +113,7 @@ class CallerLaneOrderTests {
         }
 
     private fun bytes(payload: ByteArray) =
-        BufferFactory.Default.allocate(payload.size.bytes).apply {
+        BufferFactory.deterministic().allocate(payload.size.bytes).apply {
             writeBytes(payload)
             resetForRead()
         }

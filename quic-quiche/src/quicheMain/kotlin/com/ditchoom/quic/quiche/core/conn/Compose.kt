@@ -27,6 +27,7 @@ import com.ditchoom.quic.quiche.core.sched.Entrant
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.sched.SendPort
 import com.ditchoom.quic.quiche.core.stream.EarlyCopy
+import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.stream.StreamIo
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.time.ClockBase
@@ -236,10 +237,11 @@ private fun composed(
             streams =
                 StreamTable(
                     q,
-                    StreamIo(q, rules.writeCut, flight.actions, counts.facts),
+                    StreamIo(q, flight.actions, counts.facts),
                     side.role(),
                     memory.shared.drains,
                     side.earlyCopy(),
+                    SendBook(),
                 ),
             timer = ConnTimer(q, port, WakeSink(), counts.timer),
             ingress = Ingress(q, memory.shared, memory.factory, counts, turnClock),
@@ -257,9 +259,17 @@ private fun composed(
                     is ConnSide.Client -> side.access
                     is ConnSide.Server -> SendsAccess.NeverDenied
                 },
-            endHold = EndHold(StreamIo(q, rules.writeCut, flight.actions, counts.facts), memory.factory),
+            endHold = EndHold(StreamIo(q, flight.actions, counts.facts), memory.factory),
         )
-    return Conn(Turn(parts, turnClock, port), port, socket, turnClock, loopEntrant, counts)
+    return Conn(
+        Turn(parts, turnClock, port),
+        port,
+        socket,
+        turnClock,
+        loopEntrant,
+        counts,
+        RestList.OfLoop(memory.shared.reads, port, clock),
+    )
 }
 
 /**

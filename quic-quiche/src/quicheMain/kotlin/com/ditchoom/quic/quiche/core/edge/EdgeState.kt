@@ -281,13 +281,6 @@ internal class EdgeState(
         incoming.close(endedWith(ended.end, QuicCloseCircumstance.Ended))
     }
 
-    /** Any thread, after the end: what a read of [stream] gets next. */
-    fun take(stream: QuicStreamId): HeldTake =
-        when (val now = end()) {
-            is EdgeEnd.Open -> HeldTake.Closed
-            is EdgeEnd.Ended -> now.held.take(stream)
-        }
-
     /** Any thread, after the end: what a read of [stream] that needs [need] bytes is lent next, until it is done with it ([heldDone]). */
     fun lend(
         stream: QuicStreamId,
@@ -295,7 +288,14 @@ internal class EdgeState(
     ): HeldLend =
         when (val now = end()) {
             is EdgeEnd.Open -> HeldTake.Closed
-            is EdgeEnd.Ended -> now.held.lend(stream, need)
+            is EdgeEnd.Ended ->
+                now.held.lend(stream, need).also {
+                    when (it) {
+                        // Told its end, the stream may owe nothing more, and no bytes come back to say so.
+                        is HeldTake.Finished, is HeldTake.Reset, is HeldTake.Closed -> returned(stream)
+                        is HeldTake.Bytes, is HeldTake.Busy, is HeldLend.Short -> Unit
+                    }
+                }
         }
 
     /** Any thread: a read of [stream] returned to its caller; the stream leaves [unread] once it owes nothing more. */

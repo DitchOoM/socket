@@ -18,7 +18,7 @@ import com.ditchoom.quic.quiche.core.stream.Waiter
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.stream.code
 import com.ditchoom.quic.quiche.core.stream.peer
-import com.ditchoom.quic.quiche.core.stream.sender
+import com.ditchoom.quic.quiche.core.stream.senderOfWritten
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 
@@ -61,7 +61,7 @@ internal class OutboxFeed(
      */
     internal fun drainAndPark(table: StreamTable) {
         when (drain(table)) {
-            Retry.Again -> table.entry(stream).parkWriter(this)
+            Retry.Again, Retry.Held -> table.entry(stream).parkWriter(this)
             Retry.Settled -> {
                 table.writerSettled(stream, this)
                 settled(table)
@@ -85,7 +85,7 @@ internal class OutboxFeed(
      * closes, and a connection that ends first is the only thing left to close it, so the stream's entry is told to hold it.
      */
     private fun settled(table: StreamTable) {
-        val open = outbox.stateNow().let { it is OutboxState.Open || it is OutboxState.FinishAsked }
+        val open = outbox.stateNow().let { it is OutboxState.Going || it is OutboxState.Closing }
         table.queueHeld(stream, this, open)
     }
 
@@ -135,6 +135,12 @@ internal class OutboxFeed(
         }
     }
 
+    override fun accepted(): Long =
+        when (outbox.stateNow()) {
+            is OutboxState.Going, is OutboxState.Closing -> outbox.queuedEver() - outbox.headAt()
+            is OutboxState.FinTaken, is OutboxState.ResetHere, is OutboxState.Over -> 0L
+        }
+
     override fun connectionEnded(end: ConnEnd) {
         if (leaseFor !== OutboxSender.Free) {
             lease = host.letWaitAbandon(lease)
@@ -142,6 +148,8 @@ internal class OutboxFeed(
         }
         outbox.over(Gone.ConnectionEnded(publicEndOf(end)))
     }
+
+    override fun stoppedByPeer(code: QuicAppErrorCode) = outbox.over(Gone.PeerStopped(code))
 
     override fun gone(end: ConnEnd) = connectionEnded(end)
 
@@ -160,16 +168,21 @@ internal class OutboxFeed(
     private fun drainInside(table: StreamTable): Retry {
         when (outbox.stateNow()) {
             is OutboxState.ResetHere, is OutboxState.Over, is OutboxState.FinTaken -> return letGo()
-            is OutboxState.Open, is OutboxState.FinishAsked -> Unit
+            is OutboxState.Going, is OutboxState.Closing -> Unit
         }
         val send =
-            when (val sender = table.sender()) {
+            when (val sender = table.senderOfWritten()) {
                 is Streams.Open -> sender.send
                 is Sender.Refused -> {
                     outbox.over(Gone.ConnectionEnded(publicEndOf(sender.why.end())))
                     return Retry.Settled
                 }
             }
+        when (val now = table.state) {
+            is Streams.Closing -> outbox.closing(Gone.ConnectionEnded(publicEndOf(now.end)))
+            is Streams.Open, is Streams.Ended -> Unit
+        }
+        if (outbox.headAt() > 0L) table.mayGo(stream)
         while (true) {
             val waiting = outbox.headPiece()
             val sent = outbox.headAt()
@@ -222,7 +235,7 @@ internal class OutboxFeed(
     ): Retry {
         // quiche answers a peer's STOP_SENDING as a stopped stream; any other refusal of an open stream's bytes is
         // the stream gone the same way, so both read as the peer stopping it.
-        if (code == QUICHE_ERR_STREAM_STOPPED) table.stopped(stream)
+        if (code == QUICHE_ERR_STREAM_STOPPED) table.stopped(stream) else table.book.cut(table.io, stream)
         outbox.over(Gone.PeerStopped(peer))
         return Retry.Settled
     }

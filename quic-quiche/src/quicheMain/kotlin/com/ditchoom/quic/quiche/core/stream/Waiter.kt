@@ -1,6 +1,16 @@
 package com.ditchoom.quic.quiche.core.stream
 
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+
+/** What a stream's reader waits for, which decides whether a client speaks up on a path gone quiet. */
+internal enum class Awaits {
+    /** A read is pending: the peer owes what it asked for. */
+    Reply,
+
+    /** No read is pending: the reader only holds the stream's memory, or its consumer wants nothing now. */
+    Nothing,
+}
 
 /** What a parked operation says when the table retries it. */
 internal enum class Retry {
@@ -9,6 +19,9 @@ internal enum class Retry {
 
     /** Still waiting. */
     Again,
+
+    /** Nobody waits. It stays only for the connection's end, or for what comes next, to find what it holds. */
+    Held,
 }
 
 /** A parked operation the [StreamTable] resumes. Runs inside the connection. */
@@ -18,6 +31,9 @@ internal interface Waiter {
     /** The connection ended with the operation still parked. */
     fun connectionEnded(end: ConnEnd)
 
+    /** The peer asked for no more, with [code], while the operation was not parked and its queue still held memory. */
+    fun stoppedByPeer(code: QuicAppErrorCode) = Unit
+
     /** Whether a read's caller still has to take bytes it was handed; nothing else ever holds any. */
     fun inHand(): InHand = InHand.No
 
@@ -26,6 +42,12 @@ internal interface Waiter {
      * place-holder (no read out, or one answered and not yet taken) has not looked at what the stream holds.
      */
     fun waitsForBytes(): Boolean = true
+
+    /** Whether [turn] parked it: a turn that leaves takes every one of its own with it. */
+    fun isOf(turn: StreamTurn): Boolean = false
+
+    /** The bytes a write accepted that quiche has not taken: a send queue's, nothing else has any. */
+    fun accepted(): Long = 0L
 }
 
 /** Whether a read's caller still has to take bytes it was handed. */

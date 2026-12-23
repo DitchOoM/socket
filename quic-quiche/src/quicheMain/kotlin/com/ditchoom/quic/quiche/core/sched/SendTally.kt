@@ -5,15 +5,13 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.CallerCounts
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
 import com.ditchoom.quic.quiche.core.udp.SendRefusal
-import com.ditchoom.quic.quiche.core.udp.SocketErrors
 
 /** Which thread sends: the loop, or a caller from its lane. */
 internal enum class Who { Loop, Caller }
 
-/** Where a socket's sends are counted: its [ledger], its [errors]' run of refusals, and the sender's counts. */
+/** Where a socket's sends are counted: its [ledger], and the sender's counts. */
 internal class SendTally(
     private val ledger: SendLedger,
-    private val errors: SocketErrors,
     private val loopCounts: LoopCounts,
     private val callerCounts: CallerCounts,
     private val port: LoopPort<LoopWork, ConnEnd>,
@@ -24,7 +22,6 @@ internal class SendTally(
         count: Int,
     ) {
         if (count == 0) return
-        errors.taken()
         ledger.taken()
         when (who) {
             Who.Loop -> loopCounts.sent(count)

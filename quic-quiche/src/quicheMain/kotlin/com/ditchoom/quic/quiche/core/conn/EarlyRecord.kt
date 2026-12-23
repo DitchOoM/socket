@@ -8,9 +8,11 @@ import com.ditchoom.quic.quiche.core.stream.EarlyCopy
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_INVALID_STREAM_STATE
 import com.ditchoom.quic.quiche.core.stream.ReplayStart
 import com.ditchoom.quic.quiche.core.stream.Replayed
+import com.ditchoom.quic.quiche.core.stream.Sender
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.stream.Streams
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.quic.quiche.core.stream.senderOfWritten
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.session.QuicEarlyDataRejection
 import com.ditchoom.quic.session.QuicResumption
@@ -172,6 +174,7 @@ internal class EarlyRecord(
         return when (verdict) {
             is ReplayVerdict.Replay -> replay(streams, session.replayStart())
             is ReplayVerdict.Refuse -> {
+                notReplayed(streams)
                 settled(streams)
                 EarlySettle.Refused(ConnEnd.EarlyDataRejected(reason, verdict.change))
             }
@@ -180,18 +183,18 @@ internal class EarlyRecord(
 
     /** At the end: nothing more is replayed, and the memory goes. */
     fun ended(streams: StreamTable) {
-        when (val now = streams.state) {
-            is Streams.Open -> now.send.dropReplay()
-            is Streams.Closing, is Streams.Ended -> Unit
+        when (val sender = streams.senderOfWritten()) {
+            is Streams.Open -> sender.send.dropReplay(streams.book)
+            is Sender.Refused -> Unit
         }
         free()
     }
 
     /** The server passed the client's check: a replay held for it goes. */
     fun checked(streams: StreamTable) {
-        when (val now = streams.state) {
-            is Streams.Open -> if (phase == RecordPhase.Replaying) now.send.releaseReplay()
-            is Streams.Closing, is Streams.Ended -> Unit
+        when (val sender = streams.senderOfWritten()) {
+            is Streams.Open -> if (phase == RecordPhase.Replaying) sender.send.releaseReplay()
+            is Sender.Refused -> Unit
         }
     }
 
@@ -199,15 +202,23 @@ internal class EarlyRecord(
         streams: StreamTable,
         start: ReplayStart,
     ): EarlySettle {
-        when (val now = streams.state) {
+        when (val sender = streams.senderOfWritten()) {
             is Streams.Open -> {
-                now.send.stopCopying()
+                sender.send.stopCopying()
                 phase = RecordPhase.Replaying
-                now.send.replay(kept.map { Replayed(it.stream, it.address(), it.length, it.end) }, freed, start)
+                sender.send.replay(kept.map { Replayed(it.stream, it.address(), it.length, it.end) }, freed, start)
             }
-            is Streams.Closing, is Streams.Ended -> free()
+            is Sender.Refused -> notReplayed(streams)
         }
         return EarlySettle.Open
+    }
+
+    /** quiche dropped what the server rejected, and it goes no second time: the book says so. */
+    private fun notReplayed(streams: StreamTable) {
+        for ((stream, pieces) in kept.groupBy { it.stream }) {
+            streams.book.rejected(QuicStreamId(stream), 0L, pieces.sumOf { it.length.toLong() })
+        }
+        free()
     }
 
     private fun settled(streams: StreamTable): EarlySettle {

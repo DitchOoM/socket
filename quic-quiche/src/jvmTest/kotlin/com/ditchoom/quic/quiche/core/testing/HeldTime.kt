@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.testing
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.clearThreadVirtualTime
+import com.ditchoom.quic.quiche.core.edge.CORE_TEST_IDLE
 import com.ditchoom.quic.quiche.core.time.ClockBase
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.monotonicNanos
@@ -63,10 +64,14 @@ internal class HeldTime(
     /**
      * Moves a held clock to the connection's next timer, by the timer's own time and by nothing else, and answers whether
      * there was one to move to. The test calls it only for a loop that is waiting for an answer the network lost.
+     *
+     * A connection with nothing in flight has only its idle limit, which a probe's timer is nowhere near: the peer has the next word, on the
+     * host's clock, and a jump to the limit would end the operation whose answer is only late. The clock then stays.
      */
     fun jumpToTimer(): Boolean {
-        val left = timer.getAndSet(NO_TIMER)
-        if (left == NO_TIMER) return false
+        val left = timer.get()
+        if (left == NO_TIMER || left >= CORE_TEST_IDLE.inWholeNanoseconds / 2) return false
+        if (!timer.compareAndSet(left, NO_TIMER)) return false
         advance(left.nanoseconds)
         jumps.incrementAndGet()
         return true
@@ -88,6 +93,8 @@ internal class HeldTime(
         held.compareAndSet(UNHELD, monotonicNanos())
     }
 
+    val isHeld: Boolean get() = held.get() != UNHELD
+
     fun advance(by: Duration) {
         check(held.get() != UNHELD) { "the clock follows the host's until it is held" }
         held.addAndGet(by.inWholeNanoseconds)
@@ -104,11 +111,13 @@ internal class HeldTime(
  * Runs [operation] on a held clock, and when the network answers nothing for [quiet] of real time (a datagram was lost, and
  * no probe timeout can pass while nothing moves the clock) moves the clock to the connection's next timer, by that timer's
  * own time. [activity] counts the datagrams the client sent and received: it stops changing when the loop waits for an
- * answer. A jump is counted in [HeldTime.jumps]; the caller refuses to count an operation in which one happened.
+ * answer. A jump is counted in [HeldTime.jumps]; the caller refuses to count an operation in which one happened. When the wait is for the
+ * peer alone nothing moves, and [peersTurn] hears it.
  */
 internal suspend fun <T> HeldTime.rescuing(
     quiet: Duration,
     activity: () -> Long,
+    peersTurn: () -> Unit = {},
     operation: suspend () -> T,
 ): T =
     coroutineScope {
@@ -123,7 +132,7 @@ internal suspend fun <T> HeldTime.rescuing(
                         seen = now
                         since = System.nanoTime()
                     } else if (System.nanoTime() - since >= quiet.inWholeNanoseconds) {
-                        jumpToTimer()
+                        if (!jumpToTimer()) peersTurn()
                         since = System.nanoTime()
                     }
                 }

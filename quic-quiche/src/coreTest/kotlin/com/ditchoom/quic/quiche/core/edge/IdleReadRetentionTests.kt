@@ -25,10 +25,10 @@ class IdleReadRetentionTests {
         var made = 0
         var freed = 0
 
-        fun answer(size: Int): ReadAnswer.Data {
+        fun answer(size: Int): IdleBuffer {
             made++
             val buffer: PlatformBuffer = inner.allocate(size.bytes)
-            return ReadAnswer.Data(CountedFree(buffer) { freed++ })
+            return IdleBuffer(CountedFree(buffer) { freed++ })
         }
 
         val live get() = made - freed
@@ -84,7 +84,7 @@ class IdleReadRetentionTests {
     }
 }
 
-private fun IdleReadBank.claimData(capacity: Int): ReadAnswer.Data? = claim(capacity) as? ReadAnswer.Data
+private fun IdleReadBank.claimData(capacity: Int): IdleBuffer? = claim(capacity) as? IdleBuffer
 
 /** A buffer that reports its free once. */
 @OptIn(InternalBufferApi::class)

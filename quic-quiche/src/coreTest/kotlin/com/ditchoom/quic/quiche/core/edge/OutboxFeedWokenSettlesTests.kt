@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheConn
@@ -14,6 +13,7 @@ import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.observe.testDriverActions
 import com.ditchoom.quic.quiche.core.stream.EarlyCopy
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_DONE
+import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.stream.StreamIo
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
@@ -31,7 +31,7 @@ class OutboxFeedWokenSettlesTests {
     private val api = StubQuicheApi()
     private val q = QuicheConnRef(api, QuicheConn(1L))
     private val table =
-        StreamTable(q, StreamIo(q, QuicAppErrorCode(0L), testDriverActions()), QuicRole.Client, testLoopMemory().drains, EarlyCopy.Off)
+        StreamTable(q, StreamIo(q, testDriverActions()), QuicRole.Client, testLoopMemory().drains, EarlyCopy.Off, SendBook())
     private val stream = QuicStreamId(0L)
     private val tracked = TrackedFactory()
     private val host = Host()
@@ -40,6 +40,10 @@ class OutboxFeedWokenSettlesTests {
     private inner class Host : OutboxHost {
         override val bufferFactory: BufferFactory get() = tracked
         val handed = ArrayList<ConnWork>()
+
+        override val book = SendBook()
+
+        override fun closePoint(): ClosePoint = ClosePoint.Before
 
         override fun end(): EdgeEnd = EdgeEnd.Open
 

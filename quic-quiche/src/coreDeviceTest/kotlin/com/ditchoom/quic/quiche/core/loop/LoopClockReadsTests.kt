@@ -23,6 +23,7 @@ import com.ditchoom.quic.quiche.core.testing.loopOver
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.testing.testConn
 import com.ditchoom.quic.quiche.core.testing.unreadCarried
+import com.ditchoom.quic.quiche.core.testing.unwatchedRest
 import com.ditchoom.quic.quiche.core.time.ClockBase
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.QuicheTime
@@ -127,7 +128,7 @@ class LoopClockReadsTests {
                 ),
                 io,
                 socket,
-                Route.Fixed(conn, batch, unreadCarried()),
+                Route.Fixed(conn, batch, unreadCarried(), unwatchedRest(loop)),
                 Runnable {
                 },
             ),
@@ -174,6 +175,7 @@ class LoopClockReadsTests {
                             conn,
                             OwnBatch(SendBatch(nativeBytes(MAX_DATAGRAMS * DATAGRAM), BatchLimits(MAX_DATAGRAMS, DATAGRAM))),
                             unreadCarried(),
+                            unwatchedRest(loop),
                         ),
                         Runnable { },
                     )

@@ -12,7 +12,6 @@ internal enum class OpKind(
 ) {
     Read("read", OpTarget.Stream),
     ScopedRead("scoped read", OpTarget.Stream),
-    Write("write", OpTarget.Stream),
     Open("open", OpTarget.Connection),
     DatagramSend("datagram send", OpTarget.Connection),
     DatagramReceive("datagram receive", OpTarget.Connection),

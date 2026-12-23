@@ -12,6 +12,14 @@ import kotlinx.coroutines.Runnable
 /** Where a server stands: taking connections, closing the ones it has, or done. */
 internal enum class ServerPhase { Running, Refusing, Draining, Stopped }
 
+/** Whether what a server still has to send may wait for its socket to take it. */
+internal enum class LastSends {
+    Wait,
+
+    /** The server stopped and its drain bound passed: what its socket did not take by now is dropped. */
+    Over,
+}
+
 /** What a server's pass leads to. */
 internal enum class ServerStep {
     Serving,
@@ -35,13 +43,17 @@ private sealed interface Phase {
         val wake: DeadlineNode,
     ) : Phase
 
-    data object Stopped : Phase
+    /** Every connection is ended; what is still to be sent has until [sendsUntil], when the drain's wake wakes the loop. */
+    class Stopped(
+        val sendsUntil: Nanos,
+    ) : Phase
 }
 
 /**
  * A server's shutdown order: stop taking connections and tell each to close as [close] says, and stop once every
  * CONNECTION_CLOSE is out of whoever was inside its connection, or at the drain bound when one is not: the close's
- * limit, and [SETTLE_MARGIN] for a thread inside that stalls. Nothing polls: a caller that sends a close in place wakes
+ * limit, and [SETTLE_MARGIN] for a thread inside that stalls. The last datagrams have until the same bound to leave,
+ * and what has not left by then is dropped. Nothing polls: a caller that sends a close in place wakes
  * the loop, and a deadline wakes it at the bound. A sub-part of [Demux]; loop thread only.
  */
 @LoopOnly
@@ -95,13 +107,21 @@ internal class ServerLife(
         if (phase is Phase.Running) phase = Phase.Refusing
     }
 
-    fun stopped() {
-        when (val at = phase) {
-            is Phase.Draining -> at.wake.disarm()
-            is Phase.Running, is Phase.Refusing, is Phase.Stopped -> Unit
-        }
-        phase = Phase.Stopped
+    /** Stopped at [now]: at once, or as a drain leads to, whose bound stays the last sends'. */
+    fun stopped(now: Nanos) {
+        phase =
+            when (val at = phase) {
+                is Phase.Draining -> Phase.Stopped(at.until)
+                is Phase.Stopped -> at
+                is Phase.Running, is Phase.Refusing -> Phase.Stopped(now)
+            }
     }
+
+    fun lastSends(now: Nanos): LastSends =
+        when (val at = phase) {
+            is Phase.Stopped -> if (now >= at.sendsUntil) LastSends.Over else LastSends.Wait
+            is Phase.Running, is Phase.Refusing, is Phase.Draining -> LastSends.Wait
+        }
 
     private companion object {
         /**

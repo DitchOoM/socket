@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.loop.reportOnThisThread
+import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.handleStreams
@@ -129,7 +130,9 @@ private suspend inline fun <S> Acceptor<S>.acceptOne(shape: (IncomingStream) -> 
                     }
                     StreamSide.Workers -> {
                         // ATOMIC: the peer's stream is the handler's to close from here, so the handler starts even when its
-                        // scope is cancelled before the coroutine's first dispatch on the workers.
+                        // scope is cancelled before the coroutine's first dispatch on the workers. Not startOwed: the handler is served with
+                        // its own coroutine as the scope, and its end is said inside, in [serve].
+                        @Suppress("ATOMIC_START")
                         handlers.launch(site + placed.seat, CoroutineStart.ATOMIC) { serve(this, incoming, stream) }
                         lane.stepTurnsTo(HandlerSite.Accepting)
                     }
@@ -189,7 +192,7 @@ private fun failStream(
     when (stream) {
         is IncomingStream.Bidirectional -> {
             stream.stream.receive.stop(code.code)
-            stream.stream.send.reset(code.code)
+            stream.stream.send.reset(code.code, AbortWhy.AppAsked)
         }
         is IncomingStream.ReceiveOnly -> stream.receive.stop(code.code)
     }

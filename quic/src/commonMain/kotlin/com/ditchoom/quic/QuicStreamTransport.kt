@@ -3,7 +3,6 @@
 package com.ditchoom.quic
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.ByteLink
@@ -11,6 +10,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.MonotonicClock
+import com.ditchoom.io.Portion
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.dialUnlessAbandoned
 import com.ditchoom.io.drive
@@ -78,8 +78,17 @@ private class QuicStreamTransport(
                 }
             }
         val stream = dialed.getOrElse { return it }
-        return drive(QuicStreamLink(stream), session, clock, Limits.Default, CHUNK_BYTES.bytes)
+        return if (stream is QuicLinkedStream) {
+            stream.onLink { link -> pump(link, session) }
+        } else {
+            pump(QuicStreamLink(stream), session)
+        }
     }
+
+    private suspend fun pump(
+        link: ByteLink,
+        session: Driven,
+    ): End = drive(link, session, clock, Limits.Default, CHUNK_BYTES.bytes, memory)
 
     override suspend fun idle(
         until: Nanos,
@@ -93,7 +102,7 @@ private class QuicStreamTransport(
     }
 }
 
-/** A [ByteLink] over one bidirectional QUIC stream. */
+/** A [ByteLink] over the calls of a bidirectional stream whose connection makes no link of its own ([QuicLinkedStream]). */
 internal class QuicStreamLink(
     private val stream: QuicStream,
 ) : ByteLink {
@@ -127,9 +136,10 @@ internal class QuicStreamLink(
     }
 
     override suspend fun write(
-        segments: List<ReadBuffer>,
+        portion: Portion,
         to: LinkWrites,
     ) {
+        val segments = portion.segments
         for (i in segments.indices) {
             stream.send.write(segments[i], Deadline.UntilClosed).orReturn { return to.ended(it.asEnd()) }
         }

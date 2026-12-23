@@ -5,7 +5,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.io.Clocks
@@ -13,6 +12,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.chunk.Staging
 import com.ditchoom.io.decode.DecodePolicy
 import com.ditchoom.io.loop.Published
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.QuicAbortCodes
@@ -41,11 +41,17 @@ import com.ditchoom.quic.quiche.core.conn.NetworkWork
 import com.ditchoom.quic.quiche.core.conn.OpLog
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
+import com.ditchoom.quic.quiche.core.life.Life
+import com.ditchoom.quic.quiche.core.life.endOf
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
 import com.ditchoom.quic.quiche.core.observe.OpPlace
 import com.ditchoom.quic.quiche.core.observe.withDatagramCounts
+import com.ditchoom.quic.quiche.core.stream.InsideSteps
+import com.ditchoom.quic.quiche.core.stream.RunsInside
+import com.ditchoom.quic.quiche.core.stream.SendBook
+import com.ditchoom.quic.quiche.core.stream.StreamBytes
 import com.ditchoom.quic.quiche.core.stream.StreamKind
-import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.trace.TraceSink
@@ -83,7 +89,7 @@ internal class CoreConnection(
     scope: CoroutineScope,
     internal val handlers: HandlerSeat,
     /** The codes the library resets a stream with on the application's behalf. */
-    internal val codes: QuicAbortCodes,
+    override val codes: QuicAbortCodes,
     /** Whose socket the connection rides: a close waits until a lent one is free again. */
     internal val hold: ChannelHold = ChannelHold.Owned,
     /** Whether its standby link can be changed while it runs. */
@@ -96,7 +102,8 @@ internal class CoreConnection(
     internal val ledgers: Ledgers,
 ) : CoroutineScope by scope,
     OutboxHost,
-    InboxHost {
+    InboxHost,
+    LinkHost {
     override fun overranSession(): String = identity.session.hex
 
     override fun overranOnLoop(): String {
@@ -122,6 +129,7 @@ internal class CoreConnection(
     private val builds = AtomicReference<Builds>(Builds.NotMade)
 
     init {
+        edge.reads.seat.on(conn.rests)
         edge.closed.invokeOnCompletion { endBuilds() }
     }
 
@@ -183,6 +191,25 @@ internal class CoreConnection(
     /** The deadlines of this connection's operations that park with a bound, lent from inside. */
     internal val deadlines = OpDeadlines(conn)
 
+    override fun submit(
+        work: ConnWork,
+        context: CoroutineContext,
+    ) = submit(work, placeOf(context))
+
+    override fun laneOn(table: StreamTable): InsideLane =
+        when (val now = table.steps) {
+            is InsideLane -> now
+            is InsideSteps.None, is RunsInside -> InsideLane(ConnectionLane(this)).also { table.runSteps(it) }
+        }
+
+    override fun endNow(): End = publicEndNow().asEnd()
+
+    override fun keptOf(stream: QuicStreamId): StreamBytes = KeptAfterEnd(edge, stream)
+
+    override fun letGo(stream: QuicStreamId) = edge.letGo(stream)
+
+    override fun lentBytes(): LentBytes = LentBytes(edge.reads, bufferFactory)
+
     /** The connection's datagrams as the core's own channel, which is the public [com.ditchoom.io.datagram.Datagrams.OnePeer]. */
     internal val coreDatagrams = CoreDatagramChannel(this, conn, edge, bufferFactory, remoteAddress)
 
@@ -194,6 +221,14 @@ internal class CoreConnection(
 
     /** How the connection stands: open, or ended and how. */
     override fun end(): EdgeEnd = edge.end()
+
+    override val book: SendBook get() = conn.book
+
+    override fun closePoint(): ClosePoint =
+        when (val now = conn.life()) {
+            is Life.Closing -> ClosePoint.Past(endOf(now))
+            is Life.Running, is Life.Over -> ClosePoint.Before
+        }
 
     /** Any thread, never blocking: asks the network feed for [link]; after the end nothing changes. */
     fun changeStandbyLink(link: StandbyLink): StandbyLinkChange =
@@ -266,9 +301,6 @@ internal class CoreConnection(
     /** Tells the connection the network monitor's news. */
     fun network(change: NetworkChange) = conn.submit(NetworkWork(change), CallerPlace.HandToLoop)
 
-    /** Hands quiche [stream]'s FIN alone, from inside the connection, for a stream closed while a write ending it gave up. */
-    internal fun finishAlone(stream: QuicStreamId) = conn.submit(FinWork(stream), CallerPlace.HandToLoop)
-
     /** Any thread: [work] runs inside, on the loop: a stream's send queue or receiver handing the stream back. */
     override fun handToLoop(work: ConnWork) = conn.submit(work, CallerPlace.HandToLoop)
 
@@ -318,11 +350,12 @@ internal class CoreConnection(
         release: Runnable,
     ) = conn.submit(ResetAfterAckWork(stream, code, queued, deadlineOf(writePolicy), release), CallerPlace.HandToLoop)
 
-    /** Resets our sending direction of [stream] with [code]. */
+    /** Resets our sending direction of [stream] with [code], because of [why]. */
     internal fun resetSending(
         stream: QuicStreamId,
         code: QuicAppErrorCode,
-    ) = conn.submit(ResetSendWork(stream, code), CallerPlace.HandToLoop)
+        why: AbortWhy,
+    ) = conn.submit(ResetSendWork(stream, code, why), CallerPlace.HandToLoop)
 
     /** Sets how our sending direction of [stream] is scheduled, as [priority] says. */
     internal fun prioritizeSending(
@@ -390,66 +423,6 @@ internal class CoreConnection(
     /** Writes the connection's flight recording, in the trace grammar, into [sink]. */
     suspend fun dumpFlight(sink: TraceSink): FlightDump =
         suspendCancellableCoroutine { cont -> conn.submit(DumpWork(sink, cont), CallerPlace.HandToLoop) }
-
-    internal suspend fun read(
-        stream: QuicStreamId,
-        deadline: Duration,
-        streamReads: StreamReads,
-    ): Outcome<ReadBuffer> {
-        val caller = currentCoroutineContext()
-        return resultOf(reading(stream, deadline, streamReads, caller).taken(), caller)
-    }
-
-    /** A read handed to the connection for a caller in [caller]; the caller takes the answer. */
-    internal fun reading(
-        stream: QuicStreamId,
-        deadline: Duration,
-        streamReads: StreamReads,
-        caller: CoroutineContext,
-    ): ReadOp =
-        streamReads.idleOp(this, stream).arm(deadline, bufferFactory).also {
-            conn.ops.submitted(it.mark, stream.id) { conn.placed(it, placeOf(caller)) }
-        }
-
-    /** A read op for [stream], run [reuse]. */
-    internal fun newReadOp(
-        stream: QuicStreamId,
-        streamReads: StreamReads,
-        reuse: Reuse,
-    ): ReadOp = ReadOp(stream, deadlines, conn, edge, streamReads, reuse)
-
-    /** A write op for [stream], run [reuse]. */
-    internal fun newWriteOp(
-        stream: QuicStreamId,
-        reuse: Reuse,
-    ): WriteOp = WriteOp(stream, this, reuse)
-
-    /** A write of [buffer] handed to the connection on [op], which the caller owns; the caller takes the answer. */
-    internal suspend fun submittedBytes(
-        op: WriteOp,
-        stream: QuicStreamId,
-        buffer: ReadBuffer,
-        address: Long,
-        end: WriteEnd,
-        deadline: Duration,
-    ): WriteOp {
-        val caller = currentCoroutineContext()
-        return op.armBytes(buffer, address, end, deadline, caller).also {
-            conn.ops.submitted(it.mark, stream.id) { conn.placed(it, placeOf(caller)) }
-        }
-    }
-
-    /** A write of our FIN alone handed to the connection on [op], which the caller owns; the caller takes the answer. */
-    internal suspend fun submittedFin(
-        op: WriteOp,
-        stream: QuicStreamId,
-        deadline: Duration,
-    ): WriteOp {
-        val caller = currentCoroutineContext()
-        return op.armFin(deadline, caller).also {
-            conn.ops.submitted(it.mark, stream.id) { conn.placed(it, placeOf(caller)) }
-        }
-    }
 
     /** Lets a client's first flight, held for 0-RTT, leave. */
     fun releaseFirstFlight() = conn.submit(ReleaseFlight(), CallerPlace.HandToLoop)

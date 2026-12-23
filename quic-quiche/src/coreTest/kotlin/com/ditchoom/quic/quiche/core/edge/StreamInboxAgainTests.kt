@@ -19,7 +19,9 @@ import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.observe.testDriverActions
+import com.ditchoom.quic.quiche.core.stream.Awaits
 import com.ditchoom.quic.quiche.core.stream.EarlyCopy
+import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.stream.StreamIo
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
@@ -30,7 +32,9 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 
 /**
  * A stream's receiver and its send queue share their connection's work inbox, whose items are their own links. The
@@ -41,12 +45,14 @@ class StreamInboxAgainTests {
     private val api = StubQuicheApi()
     private val q = QuicheConnRef(api, QuicheConn(1L))
     private val table =
-        StreamTable(q, StreamIo(q, QuicAppErrorCode(0L), testDriverActions()), QuicRole.Client, testLoopMemory().drains, EarlyCopy.Off)
+        StreamTable(q, StreamIo(q, testDriverActions()), QuicRole.Client, testLoopMemory().drains, EarlyCopy.Off, SendBook())
     private val stream = QuicStreamId(0L)
+    private val other = QuicStreamId(4L)
     private val host = LoopInboxHost()
     private val lane = PlayedLane()
+    private val receiver = TakesAll()
     private val outbox = StreamOutbox(host, stream, SenderGate())
-    private val inbox = StreamInbox(host, stream, lane, TakesAll(), QuicAppErrorCode(1L))
+    private val inbox = StreamInbox(host, stream, lane, receiver, QuicAppErrorCode(1L), NoRoomSource)
 
     @AfterTest
     fun letGo() {
@@ -54,11 +60,12 @@ class StreamInboxAgainTests {
         inbox.gone(ConnEnd.Released)
         lane.runRest()
         outbox.letGo()
+        host.idle.close()
     }
 
     @Test
     fun aSendQueuedWhileTheReceiverIsHandedBackTwiceStillReachesTheLoop() {
-        table.entry(stream).parkReader(inbox)
+        table.entry(stream).park(inbox, Awaits.Reply)
         api.streamRecvSteps.addLast(StreamRecvStep.data(100, false))
         inbox.retry(table)
         // The writer queues bytes: the send queue's feed goes into the inbox.
@@ -79,16 +86,113 @@ class StreamInboxAgainTests {
         )
     }
 
+    /** The end comes to the work the inbox queued and to the stream's parked reader, in this order: the receiver hears it once. */
+    @Test
+    fun theConnectionsEndIsToldOnceWithTheReadAgainWorkStillQueued() {
+        table.entry(stream).park(inbox, Awaits.Reply)
+        api.streamRecvSteps.addLast(StreamRecvStep.data(100, false))
+        inbox.retry(table)
+        lane.runNext()
+        host.loop.shut(ConnEnd.Released) { it.gone(ConnEnd.Released) }
+        table.endAll(ConnEnd.Released)
+        lane.runRest()
+        assertEquals(1, receiver.ended.size)
+        assertEquals(1, host.left, "the receiver's seat is given back once")
+    }
+
+    /** The stream's buffer refuses to show the bytes that came: the stream is given up on the loop, and the receiver hears that. */
+    @Test
+    fun aBufferThatThrowsInsideFailsTheStreamAndGoesBack() {
+        val planted = ThrowingFactory(IllegalStateException("planted in the callback's buffer"))
+        val refused = LoopInboxHost(planted)
+        planted.armed = true
+        val failing = StreamInbox(refused, other, lane, receiver, QuicAppErrorCode(1L), NoRoomSource)
+        table.entry(other).park(failing, Awaits.Reply)
+        api.streamRecvSteps.addLast(StreamRecvStep.data(100, false))
+        failing.retry(table)
+        lane.runRest()
+        assertEquals(listOf(End.WeReset(QuicAppErrorCode(1L)).toString()), receiver.ended.map { it.toString() })
+        refused.idle.close()
+        assertEquals(0, planted.unfreed())
+        assertEquals(1, refused.left)
+    }
+
+    /** A frame cut short: its receiver waits for the rest, and the peer's end comes instead. */
+    @Test
+    fun aReceiverThatLeavesBytesHearsThePeersEndOnceNothingMoreCanCome() {
+        val counted = RefusingFactory(IllegalStateException())
+        val cut = LoopInboxHost(counted)
+        val waits = TakesNothing()
+        val inbox = StreamInbox(cut, other, lane, waits, QuicAppErrorCode(1L), NoRoomSource)
+        table.entry(other).park(inbox, Awaits.Reply)
+        api.streamRecvSteps.addLast(StreamRecvStep.data(3, true))
+        table.entryOf(other).wakeReader(table)
+        lane.runRest()
+        assertEquals(listOf(End.PeerFinished.toString()), waits.ended.map { it.toString() })
+        assertEquals(1, cut.left, "its seat is given back once")
+        cut.idle.close()
+        assertEquals(0, counted.unfreed())
+    }
+
+    /** Its reply did not fit: the bytes and the peer's end wait until the stream's send queue has room, and are offered again then. */
+    @Test
+    fun aReceiverThatLeavesBytesForWantOfRoomIsAskedAgainOnceThereIsSome() {
+        val cut = LoopInboxHost()
+        val replies = StreamOutbox(cut, other, SenderGate())
+        replies.queue(BufferFactory.deterministic().allocate(OUTBOX_CAPACITY.bytes), 0, WriteEnd.More)
+        val waits = TakesNothing()
+        val inbox = StreamInbox(cut, other, lane, waits, QuicAppErrorCode(1L), replies)
+        replies.listen(inbox)
+        table.entry(other).park(inbox, Awaits.Reply)
+        api.streamRecvSteps.addLast(StreamRecvStep.data(3, true))
+        table.entryOf(other).wakeReader(table)
+        lane.runRest()
+        assertEquals(emptyList(), waits.ended)
+        assertEquals(1, waits.offered)
+        assertEquals(0, cut.left)
+        // quiche takes what is queued.
+        replies.loopEnters()
+        while (replies.headPiece() > 0) replies.handed(replies.headPiece())
+        replies.loopLeaves()
+        val again = ArrayList<ConnWork>()
+        cut.loop.drain { again += it }
+        assertEquals(1, again.count { it !is OutboxFeed }, "the loop is asked to look again")
+        inbox.retry(table)
+        lane.runRest()
+        assertEquals(2, waits.offered, "offered again once there was room")
+        assertEquals(1, waits.ended.size)
+        assertEquals(1, cut.left)
+        replies.letGo()
+        cut.idle.close()
+    }
+
+    @Test
+    fun aReceiverThatThrowsAtTheEndGivesTheBufferAndItsSeatBack() {
+        val counted = RefusingFactory(IllegalStateException())
+        val quiet = LoopInboxHost(counted)
+        val thrown = IllegalStateException("planted in onEnd")
+        val failing = StreamInbox(quiet, other, lane, ThrowsAtTheEnd(thrown), QuicAppErrorCode(1L), NoRoomSource)
+        failing.gone(ConnEnd.Released)
+        assertSame(thrown, assertFailsWith<IllegalStateException> { lane.runRest() })
+        assertEquals(0, counted.unfreed())
+        assertEquals(1, quiet.left)
+    }
+
     /** A connection whose loop is a real work inbox the test drains. */
-    private class LoopInboxHost :
-        OutboxHost,
+    private class LoopInboxHost(
+        override val bufferFactory: BufferFactory = leakedMemory(),
+    ) : OutboxHost,
         InboxHost {
-        override val bufferFactory: BufferFactory = leakedMemory()
         override val clocks: com.ditchoom.io.Clocks = com.ditchoom.io.Clocks.System
         override var decodePolicy: com.ditchoom.io.decode.DecodePolicy = com.ditchoom.io.decode.DecodePolicy.Measured
         override val decodePlacement: com.ditchoom.io.decode.DecodeDemotions =
             com.ditchoom.io.decode
                 .DecodeDemotions()
+
+        /** What the connection keeps for its next read, until it ends. */
+        val idle = IdleRead()
+
+        override fun lentBytes() = LentBytes(idle, bufferFactory)
 
         override fun overranOnLoop(): String = "test"
 
@@ -100,6 +204,10 @@ class StreamInboxAgainTests {
 
         val loop = WorkInbox<ConnWork, ConnEnd>()
         val handed = ArrayList<ConnWork>()
+
+        override val book = SendBook()
+
+        override fun closePoint(): ClosePoint = ClosePoint.Before
 
         override fun end(): EdgeEnd = EdgeEnd.Open
 
@@ -114,7 +222,11 @@ class StreamInboxAgainTests {
             why: AbortWhy,
         ) = Unit
 
-        override fun receiverLeft() = Unit
+        var left = 0
+
+        override fun receiverLeft() {
+            left++
+        }
     }
 
     /** A handler lane whose calls the test runs, one at a time. */
@@ -138,6 +250,31 @@ class StreamInboxAgainTests {
             bytes.position(bytes.limit())
         }
 
-        override fun onEnd(end: End) = Unit
+        val ended = ArrayList<End>()
+
+        override fun onEnd(end: End) {
+            ended += end
+        }
+    }
+
+    private class TakesNothing : QuicStreamReceiver {
+        val ended = ArrayList<End>()
+        var offered = 0
+
+        override fun onBytes(bytes: ReadBuffer) {
+            offered++
+        }
+
+        override fun onEnd(end: End) {
+            ended += end
+        }
+    }
+
+    private class ThrowsAtTheEnd(
+        private val planted: Exception,
+    ) : QuicStreamReceiver {
+        override fun onBytes(bytes: ReadBuffer) = Unit
+
+        override fun onEnd(end: End) = throw planted
     }
 }

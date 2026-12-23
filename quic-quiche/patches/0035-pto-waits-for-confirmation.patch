@@ -1,0 +1,47 @@
+Patch:  pto-waits-for-confirmation (was the Kotlin function patchQuichePtoWaitsForConfirmation in
+        quic-quiche/build.gradle.kts)
+For:    Arm the Application Data PTO only once the handshake is CONFIRMED (RFC 9002 §6.2.1), not
+        once it is complete, so a client whose Finished is lost re-sends it at every PTO instead of
+        every other one.
+Proof:  QuichePatchHandshakeTests.aPingInFlightDoesNotTakeAPtoFromTheLostFinished
+Kind:   fix of quiche (the old build also failed when upstream fixed the same spot)
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Arm the PTO for the Application Data space only once the handshake is **confirmed**, as RFC 9002
+  §6.2.1 requires ("An endpoint MUST NOT set its PTO timer for the Application Data packet number space
+  until the handshake is confirmed"), not once it is complete.
+
+  **Why.** quiche's recovery reads `HandshakeStatus::completed` for that gate (and for when to clamp a
+  peer's ack delay, where `RttStats::update_rtt` even names the parameter `handshake_confirmed`), but
+  `Connection::handshake_status` fills it from `is_established()`. A client is established the moment it
+  sends its Finished and confirmed only when HANDSHAKE_DONE arrives, so in between — exactly when its
+  Finished may be lost — a client with a request in flight split its PTOs between the Finished and 1-RTT
+  data the server cannot read yet: Finished, request, Finished, request, each interval double the last.
+  The quic-interop-runner's `handshakeloss` against quic-go: the lost Finished went out again 1, 5 and
+  21 s later, quic-go dropped the handshake at 10 s, and the client idled out at 30 s. Reproduced by
+  `QuichePatchHandshakeTests.aPingInFlightDoesNotTakeAPtoFromTheLostFinished`: with a request in flight, a
+  Handshake PTO probe re-sends the request too (`handshake-probe-carries-app-data`) and hides the
+  split, so the test puts an ack-eliciting PING, which no probe re-sends, in flight instead.
+  `aLostFinishedIsSentAgainAtEveryPtoUntilTheHandshakeIsConfirmed` stays green without this patch.
+
+  A server confirms when it completes, so only a client's timing changes. Nothing is stranded meanwhile:
+  with no Handshake data in flight the server's own PTO re-sends HANDSHAKE_DONE, and its arrival
+  re-arms the timer (dropping the Handshake space recomputes it).
+
+  **Idempotent and loud in both directions** (the `for-caller-clock` discipline).
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -9191,7 +9191,8 @@ impl<F: BufFactory> Connection<F> {
+ 
+             peer_verified_address: self.peer_verified_initial_address,
+ 
+-            completed: self.is_established(),
++            // socket-pto-waits-for-confirmation: RFC 9002 §6.2.1 gates the Application Data PTO on confirmation.
++            completed: self.handshake_confirmed,
+         }
+     }
+ 

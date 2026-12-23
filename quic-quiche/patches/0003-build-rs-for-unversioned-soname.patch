@@ -1,0 +1,37 @@
+Patch:  build-rs-for-unversioned-soname (was the Kotlin function
+        patchQuicheBuildRsForUnversionedSoname in quic-quiche/build.gradle.kts)
+For:    Make the linux cdylib emit an UNVERSIONED soname (idempotent; no-op off-linux).
+Proof:  unknown (no test named in the old comments)
+Kind:   our need: build
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Patch quiche's build.rs so the **linux** cdylib gets an UNVERSIONED soname (`libquiche.so`).
+
+  quiche's `build.rs` calls `cdylib_link_lines::metabuild()`, which — on linux — emits
+  `-Wl,-soname,libquiche.so.<major>` (e.g. `libquiche.so.0`). We ship and extract the file as plain
+  `libquiche.so`, and the JNI shim DT_NEEDEDs that exact name; a versioned soname would make the shim
+  depend on `libquiche.so.0`, which we never ship. (Android's metabuild branch already emits an
+  unversioned soname; macOS uses install_name, retargeted to @rpath post-build.) `-C link-arg` can't
+  win — metabuild's `rustc-cdylib-link-arg` is appended *after* it — so we fix it at the source: emit
+  our own `-soname` right after the metabuild call, making it the last (winning) `-soname` on the link
+  line. This is the underlying fix; no post-build ELF/soname surgery is needed.
+
+  Idempotent (marker-guarded); a missing metabuild block throws rather than shipping a versioned soname.
+
+---
+diff --git a/quiche/src/build.rs b/quiche/src/build.rs
+--- a/quiche/src/build.rs
++++ b/quiche/src/build.rs
+@@ -82,5 +82,11 @@ fn main() {
+     #[cfg(feature = "ffi")]
+     if target_os != "windows" {
+         cdylib_link_lines::metabuild();
++        // socket-unversioned-soname: metabuild versions the linux soname (libquiche.so.<major>),
++        // but we ship/extract plain libquiche.so and the JNI shim DT_NEEDEDs that exact name.
++        // Emitted after metabuild so it is the last -soname on the link line and wins.
++        if target_os == "linux" {
++            println!("cargo:rustc-cdylib-link-arg=-Wl,-soname,libquiche.so");
++        }
+     }
+ }

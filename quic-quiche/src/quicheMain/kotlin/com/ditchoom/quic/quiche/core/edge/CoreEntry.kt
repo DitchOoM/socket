@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.transport.ExperimentalDatagramApi::class)
+@file:OptIn(com.ditchoom.transport.ExperimentalDatagramApi::class, InternalIoApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -8,12 +8,15 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPreSendHold
+import com.ditchoom.quic.QuicRacedConnect
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicTlsConfig
@@ -56,7 +59,7 @@ internal suspend fun connectOnTheCore(
         is OptionVerdict.Honoured -> Unit
     }
     val candidates =
-        when (val resolved = boundedOn(deadline.clocks, deadline.remaining()) { transport.nameResolution.endpointsOf(to) }) {
+        when (val resolved = boundedOn(deadline.until) { transport.nameResolution.endpointsOf(to) }) {
             is OnClock.Done -> resolved.value
             is OnClock.Passed -> return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend(QuicPreSendHold.ResolvingName)))
         }
@@ -69,17 +72,19 @@ internal suspend fun connectOnTheCore(
     // One endpoint for the whole race: its candidates' sockets and connections are counted in the same tallies, the caller's when it made them.
     val ledgers = endpointLedgers()
     val raced =
-        withContext(ledgers) {
-            raceEndpoints(
-                to,
-                candidates,
-                transport,
-                close = { late: CoreQuicConnection -> late.close(Shutdown.Immediate) },
-                attempt = { endpoint ->
-                    admitted(endpoint, to, transport, deadline)
-                    connectOne(endpoint, to.identity, options, api, deadline, factory, radios, loops, transport.maxFrameBytes)
-                },
-            )
+        heldUntilReturned<CoreQuicConnection, QuicRacedConnect<CoreQuicConnection>>({ it.close(Shutdown.Immediate) }) { hold ->
+            withContext(ledgers) {
+                raceEndpoints(
+                    to,
+                    candidates,
+                    transport,
+                    close = { late: CoreQuicConnection -> late.close(Shutdown.Immediate) },
+                    attempt = { endpoint ->
+                        admitted(endpoint, to, transport, deadline)
+                        connectOne(endpoint, to.identity, options, api, deadline, factory, radios, loops, transport.maxFrameBytes)
+                    },
+                ).also { hold(it.connection) }
+            }
         }
     return QuicConnect.Connected(raced.connection, raced.candidateRace)
 }
@@ -92,7 +97,7 @@ private suspend fun admitted(
     deadline: ConnectDeadline,
 ) {
     if (transport.dialling is Dialling.Unchecked) return
-    when (boundedOn(deadline.clocks, deadline.remaining()) { transport.admit(endpoint, to, DialTransport.Quic) }) {
+    when (boundedOn(deadline.until) { transport.admit(endpoint, to, DialTransport.Quic) }) {
         is OnClock.Done -> Unit
         OnClock.Passed ->
             raise(
@@ -243,7 +248,7 @@ internal suspend fun serveOverLent(
 
 /** The quiche binding, loaded on the lane within what is left of [deadline]; it holds nothing to release. */
 private suspend fun quicheApiWithin(deadline: ConnectDeadline): LaneAnswer<QuicheApi> =
-    OnSetupLane.within(deadline.remaining(), deadline.clocks, release = {}) { quicheApi }
+    OnSetupLane.within(deadline.until, release = {}) { quicheApi }
 
 /** Whether a connected attempt reached its caller. */
 private enum class Handed { No, Yes }

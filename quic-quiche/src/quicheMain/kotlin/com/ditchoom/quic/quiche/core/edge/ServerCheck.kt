@@ -15,6 +15,8 @@ import com.ditchoom.quic.quiche.core.conn.Offer
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.HandshakeProgress
 import com.ditchoom.quic.quiche.core.life.HandshakeReached
+import com.ditchoom.quic.quiche.core.life.PeerKnown
+import com.ditchoom.quic.quiche.knownByCheck
 import com.ditchoom.quic.quiche.verifyServerAfterHandshake
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.transport.TrustFailure
@@ -75,13 +77,13 @@ internal class ServerCheck(
             }
         }
         connection.edge.serverPassed()
-        conn.submit(ServerChecked(), CallerPlace.HandToLoop)
+        conn.submit(ServerPassed(knownByCheck(options)), CallerPlace.HandToLoop)
     }
 
     /**
      * Ends a client whose check outlasted the handshake's deadline, as a handshake past it, and raises that once the connection has
      * ended: the connect failed for its time, even where something else ended the connection first. A server's own close is not the
-     * reason then: nobody had told that server from an impostor, and what it said is not passed on as the peer's word.
+     * reason then: the check of that server had not passed.
      */
     private suspend fun endOverdue(budget: HandshakeBudget): Nothing {
         conn.submit(ServerCheckOverdue(), CallerPlace.HandToLoop)
@@ -132,9 +134,11 @@ internal class ServerCheckRefused(
     override fun gone(end: ConnEnd) = Unit
 }
 
-/** The server passed its check: the output held for it leaves. */
-private class ServerChecked : ConnWork() {
-    override fun run(inside: Inside) = inside.serverChecked()
+/** The client is done with its check of the server, which is [known] by it: the output held for it leaves. */
+private class ServerPassed(
+    private val known: PeerKnown,
+) : ConnWork() {
+    override fun run(inside: Inside) = inside.serverPassed(known)
 
     override fun gone(end: ConnEnd) = Unit
 }

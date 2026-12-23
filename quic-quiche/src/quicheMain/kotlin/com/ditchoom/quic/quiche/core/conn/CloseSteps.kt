@@ -34,6 +34,7 @@ import com.ditchoom.quic.quiche.core.observe.warning
 import com.ditchoom.quic.quiche.core.path.Outgoing
 import com.ditchoom.quic.quiche.core.stream.Nobody
 import com.ditchoom.quic.quiche.core.stream.Side
+import com.ditchoom.quic.quiche.core.stream.thenSteps
 import com.ditchoom.quic.quiche.core.udp.Room
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.sansio.CloseAsker
@@ -44,8 +45,10 @@ import kotlinx.coroutines.Runnable
 
 /** Retries the streams quiche lets go on, and hands up the ones the peer opened, as [arrival]. */
 internal fun ConnParts.wakeStreams(arrival: Arrival) {
-    streams.wake()
-    streams.takeIncoming { sink.incoming(it, arrival) }
+    streams.thenSteps {
+        streams.wake()
+        streams.takeIncoming { sink.incoming(it, arrival) }
+    }
 }
 
 /**
@@ -131,11 +134,13 @@ internal fun ConnParts.ended(
         ConnectionOver(it, outcome.went(), unread.bytes.toInt().bytes, unread.streams, unsentStreams(), unread.messages)
     }
     sink.ended(end, held, outcome, handshake.fate())
-    inbox.shut(end) { work ->
-        if (work is CopiedWork) ingress.copyGone()
-        work.gone(end)
+    streams.thenSteps {
+        inbox.shut(end) { work ->
+            if (work is CopiedWork) ingress.copyGone()
+            work.gone(end)
+        }
+        streams.endAll(end)
     }
-    streams.endAll(end)
     slots.datagrams.endAll(end)
     flight.toTrace()
 }
@@ -166,7 +171,7 @@ internal fun ConnParts.flushStep(
     out: SendBatch,
     paths: Paths,
 ): LifeStep =
-    when (handing(QuicError.NoError) { life.flushStep(now) }) {
+    when (handing(QuicError.NoError) { life.flushStep(now, streams::holdsWritten) }) {
         Flushed.Waiting -> LifeStep.Open
         Flushed.Handed -> LifeStep.Open.also { writeOut(out, paths) }
         Flushed.Closed -> LifeStep.Closed
@@ -201,7 +206,7 @@ internal fun ConnParts.heldAtEnd(
             HoldAtEnd.LiveOnly -> HeldDatagrams.None
             HoldAtEnd.ReadOut -> slots.datagrams.heldAtEnd(now, if (readOut) DatagramHold.ReadOut else DatagramHold.Drop)
         }
-    return HeldReads(held, live, datagrams, UndeliveredStreams.of(streams, streams.io))
+    return HeldReads(held, live, datagrams, UndeliveredAtEnd.Of(UndeliveredStreams.of(streams)))
 }
 
 /**

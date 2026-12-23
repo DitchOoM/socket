@@ -1,0 +1,89 @@
+Patch:  recv-gap-counter (was the Kotlin function patchQuicheRecvGapCounter in
+        quic-quiche/build.gradle.kts)
+For:    Count the ack-eliciting packets that arrive after a gap of at least two packet numbers (a
+        loss or a reorder: RFC 9000 §13.2.1's immediate-ACK trigger) and export the count, so a
+        receiver that never has packets of its own lost can still see loss.
+Proof:  QuichePatchStreamTests (names this patch); VendoredQuicheHeaderSyncTest (names this patch)
+Kind:   our need: adds a C export that quiche's C API lacks
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Count, and export as `quiche_conn_recv_gaps`, the ack-eliciting packets that arrived with at least two
+  packet numbers missing before them in their space: a packet after a gap, which is a loss or a reorder. The
+  first packet of a space has nothing before it to be missing from, so it never counts.
+
+  RFC 9000 §13.2.1 makes exactly this the moment to ACK at once ("an endpoint SHOULD send an ACK frame
+  immediately ... when the packet is out of order"). quiche knows it (`recv_pkt_need_ack` is a range set
+  and a gap is a second range) but exposes nothing, and has no ACK timer, so the embedding's flush cadence
+  is the whole ACK policy and cannot tell a receiver that is losing packets from one that is not. The
+  only loss evidence the C API gives is about packets this endpoint sent (`lost`, `retrans`), which a pure
+  receiver has none of after its handshake.
+
+  One field (`Connection::socket_recv_gaps`, a monotonic `u64` over all packet-number spaces), one
+  increment at the point where a received packet number is recorded, and the export. A late packet that
+  fills a hole is not counted again: only the packet that jumped ahead is. A gap of one missing number is
+  deliberately not counted: quiche's own optimistic-ACK defence skips one packet number every few tens of
+  packets (`PktNumManager`, 2 x the initial window plus a random part of the congestion window), so every
+  quiche peer produces gaps of exactly one on a clean path, and counting them kept the ACK hold in its
+  careful mode on 64 % of turns with no loss at all (measured in the sim). A swap of two neighbouring
+  packets is a gap of one too, so mild reordering does not count either: the same threshold the ACK
+  frequency extension defaults to for its Reordering Threshold. Marker-guarded and loud in both directions: a re-run returns, a moved
+  anchor throws, and an upstream that exports an equivalent throws, telling you to delete this patch.
+
+  Mutation-testing it: delete the `socket_recv_gaps += 1` line (the export stays, so the natives still link)
+  and `QuicheRecvGapCounterTest` goes red; see the quiche-patch mutation recipe (rebuild with the marker
+  for the digest deleted).
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -2547,3 +2547,10 @@ pub extern "C" fn quiche_conn_early_data_reason(conn: &Connection) -> u32 {
+ pub extern "C" fn quiche_conn_stream_data_unacknowledged(conn: &Connection) -> bool {
+     conn.streams.socket_any_unacknowledged()
+ }
++
++// socket-recv-gaps: ack-eliciting packets received after a gap of two or more packet numbers (a loss or a
++// reorder) — RFC 9000 §13.2.1's immediate-ACK trigger, as a monotonic count.
++#[no_mangle]
++pub extern "C" fn quiche_conn_recv_gaps(conn: &Connection) -> u64 {
++    conn.socket_recv_gaps
++}
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -1519,6 +1519,9 @@ where
+     /// Whether the connection handshake has been confirmed.
+     handshake_confirmed: bool,
+ 
++    // socket-recv-gaps: ack-eliciting packets received after a gap of two or more packet numbers.
++    socket_recv_gaps: u64,
++
+     // socket-close-before-confirmation: the 1-RTT copy of a pre-confirmation close is written.
+     socket_close_short_sent: bool,
+ 
+@@ -2181,6 +2184,8 @@ impl<F: BufFactory> Connection<F> {
+ 
+             handshake_confirmed: false,
+ 
++            socket_recv_gaps: 0,
++
+             socket_close_short_sent: false,
+ 
+             key_phase: false,
+@@ -3795,6 +3800,15 @@ impl<F: BufFactory> Connection<F> {
+             self.pkt_num_spaces[epoch].largest_rx_pkt_time = now;
+         }
+ 
++        // socket-recv-gaps: at least two packet numbers missing before this packet: a loss or a reorder, and
++        // never quiche's own single skipped number, and never the first packet of a space.
++        if ack_elicited &&
++            self.pkt_num_spaces[epoch].largest_rx_pkt_num > 0 &&
++            pn > self.pkt_num_spaces[epoch].largest_rx_pkt_num.saturating_add(2)
++        {
++            self.socket_recv_gaps += 1;
++        }
++
+         self.pkt_num_spaces[epoch].recv_pkt_num.insert(pn);
+ 
+         self.pkt_num_spaces[epoch].recv_pkt_need_ack.push_item(pn);

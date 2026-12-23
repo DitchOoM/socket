@@ -27,6 +27,7 @@ import com.ditchoom.quic.quiche.core.conn.earlyPlanOf
 import com.ditchoom.quic.quiche.core.conn.nameQlog
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.loop.Endpoint
+import com.ditchoom.quic.quiche.core.loop.ReceiveRest
 import com.ditchoom.quic.quiche.core.loop.Route
 import com.ditchoom.quic.quiche.core.loop.SharedBatch
 import com.ditchoom.quic.quiche.core.loop.SocketDiedNotice
@@ -142,7 +143,6 @@ internal class ClientParts(
                     datagramRuleOf(w.options),
                     keepAliveRuleOf(w.options),
                     mismatch = w.mismatch,
-                    writeCut = w.options.abortCodes.writeCut,
                 ),
             q = QuicheConnRef(w.api, w.handle),
             side =
@@ -225,7 +225,7 @@ internal class ClientParts(
             w.ledgers,
         )
 
-    private val route = Route.Fixed(conn, SharedBatch(w.running.out), carried)
+    private val route = Route.Fixed(conn, SharedBatch(w.running.out), carried, ReceiveRest(loop.port) { _, _ -> })
     private val endpoint = Endpoint(socketIo.refs, io, socket, route, released, w.readiness, ownership)
 
     /** Tests: the endpoint on the loop that carries this connection's sockets. */

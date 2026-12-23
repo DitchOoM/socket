@@ -134,6 +134,13 @@ abstract class SendChunksEncodeModel internal constructor(
     private val q = Cells()
 
     private inner class Cells : ValueChunks() {
+        override fun over(
+            taken: Long,
+            left: Long,
+        ) = Unit
+
+        override fun refused(left: Long) = Unit
+
         override fun free(chunk: ReadBuffer) {
             (chunk as EncodeCell).frees.incrementAndGet()
         }

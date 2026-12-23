@@ -57,7 +57,7 @@ class ConnectionsReturnTheirMemoryTests {
     @Test
     fun aReadBufferTheBankKeepsForTheNextStreamIsNotARunLeftOut() {
         val before = notGivenBack()
-        check(IdleReadBank.process.park(ReadAnswer.Data(BufferPool.io.allocate(IDLE_READ_BYTES.bytes)))) { "the bank is full" }
+        check(IdleReadBank.process.park(IdleBuffer(BufferPool.io.allocate(IDLE_READ_BYTES.bytes)))) { "the bank is full" }
         assertEquals(before, notGivenBack())
         val held = BufferPool.io.allocate(IDLE_READ_BYTES.bytes)
         assertEquals(before + 1, notGivenBack(), "a run nobody gave back is still seen")
@@ -269,6 +269,9 @@ internal object PoolRuns {
 
     /** The shared client loops that are running now: what the process's own memory is counted against. */
     fun startedLoops(): Int = sharedSets().sumOf { runningLoopsOf(it).size }
+
+    /** The shared client loops that are running now, by the datagram class of the set they belong to. */
+    fun startedLoopsByClass(): Map<DatagramClass, Int> = sharedSets().associate { it.datagrams to runningLoopsOf(it).size }
 
     /** The shared loops' identities and copy-slot changes, with the owned factories' moves: equal at both ends of a read when nothing moved. */
     fun changesOfEverything(): List<Any> = loopChanges(sharedSets()) + OwnedFactory.moves()

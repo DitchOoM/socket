@@ -125,9 +125,11 @@ class PublicPathAllocationTests {
                 while (take.bytes < until) readOrFail(receive, take)
             }
             repeat(ECHO_WARM_UP) { one() }
-            val from = Counters(Thread.currentThread().id)
-            repeat(ECHOES) { one() }
-            val row = from.per(ECHOES.toLong())
+            val row =
+                rowOf(Thread.currentThread().id, ECHO_ROUNDS) {
+                    repeat(ECHOES / ECHO_ROUNDS) { one() }
+                    (ECHOES / ECHO_ROUNDS).toLong()
+                }
             report("echo 64 B on one stream, write then suspend reads of the reply, per echo$observed", row)
             send.closeWrite()
             row.gate(ECHO_CALLER_GATE, ECHO_LOOP_GATE)
@@ -153,9 +155,11 @@ class PublicPathAllocationTests {
                 }
             }
             repeat(NEW_WARM_UP) { one() }
-            val from = Counters(Thread.currentThread().id)
-            repeat(NEW_STREAMS) { one() }
-            val row = from.per(NEW_STREAMS.toLong())
+            val row =
+                rowOf(Thread.currentThread().id, ECHO_ROUNDS) {
+                    repeat(NEW_STREAMS / ECHO_ROUNDS) { one() }
+                    (NEW_STREAMS / ECHO_ROUNDS).toLong()
+                }
             report("new stream per echo (open, writeAndFinish, suspend reads to the end), per stream", row)
             row.gate(NEW_CALLER_GATE, NEW_LOOP_GATE)
         }
@@ -176,11 +180,13 @@ class PublicPathAllocationTests {
                 receive.read { take.some(unguarded(), ECHO / 2) }.getOrElse { fail("the stream ended: $it") }
             }
             repeat(ECHO_WARM_UP) { one() }
-            val from = Counters(Thread.currentThread().id)
             val before = take.bytes
-            repeat(ECHOES) { one() }
+            val row =
+                rowOf(Thread.currentThread().id, ECHO_ROUNDS) {
+                    repeat(ECHOES / ECHO_ROUNDS) { one() }
+                    (ECHOES / ECHO_ROUNDS).toLong()
+                }
             if (take.bytes - before != ECHOES.toLong() * ECHO) fail("the keeping reads took ${take.bytes - before} B")
-            val row = from.per(ECHOES.toLong())
             report("echo 64 B on one stream, write then two keeping reads of half the reply each, per echo", row)
             send.closeWrite()
             row.gate(KEEPING_ECHO_CALLER_GATE, ECHO_LOOP_GATE)
@@ -206,9 +212,11 @@ class PublicPathAllocationTests {
                 }
             }
             repeat(NEW_WARM_UP) { one() }
-            val from = Counters(Thread.currentThread().id)
-            repeat(NEW_STREAMS) { one() }
-            val row = from.per(NEW_STREAMS.toLong())
+            val row =
+                rowOf(Thread.currentThread().id, ECHO_ROUNDS) {
+                    repeat(NEW_STREAMS / ECHO_ROUNDS) { one() }
+                    (NEW_STREAMS / ECHO_ROUNDS).toLong()
+                }
             report("new stream per echo (open, writeAndFinish, keeping reads to the end), per stream", row)
             row.gate(KEEPING_NEW_CALLER_GATE, NEW_LOOP_GATE)
         }
@@ -234,28 +242,19 @@ class PublicPathAllocationTests {
             // Rounds, the smallest gated: a connection's flight rings grow by doubling to their capacity (once, ~70 KB on the
             // loop) as records arrive, which a slow caller's few reads can land in the window, as a JIT request's strings can
             // (jit-compile-request-charges-alloc-gates). A per-read allocation is in every round, the growth in the first.
-            val rounds = ArrayList<Row>()
             var measuredReads = 0L
             val round = (TOTAL - WARM_BYTES) / DOWNLOAD_ROUNDS
-            repeat(DOWNLOAD_ROUNDS) { n ->
-                val from = Counters(Thread.currentThread().id)
-                val roundReads = reads
-                while (take.bytes < WARM_BYTES + round * (n + 1)) {
-                    readOrFail(receive, take)
-                    reads++
+            val row =
+                rowOf(Thread.currentThread().id, DOWNLOAD_ROUNDS) { n ->
+                    val roundReads = reads
+                    while (take.bytes < WARM_BYTES + round * (n + 1)) {
+                        readOrFail(receive, take)
+                        reads++
+                    }
+                    measuredReads += reads - roundReads
+                    reads - roundReads
                 }
-                measuredReads += reads - roundReads
-                rounds += from.per(reads - roundReads)
-            }
-            val row = Row(rounds.minOf { it.caller }, rounds.minOf { it.loop })
-            report(
-                "16 MiB one way, per suspend read ($measuredReads reads, rounds' loop ${rounds.joinToString {
-                    "%.1f".format(
-                        it.loop,
-                    )
-                }})$observed",
-                row,
-            )
+            report("16 MiB one way, per suspend read ($measuredReads reads)$observed", row)
             row.gate(DOWNLOAD_CALLER_GATE, DOWNLOAD_LOOP_GATE)
         }
 
@@ -289,9 +288,8 @@ class PublicPathAllocationTests {
                     val recording = jdk.jfr.Recording()
                     recording.enable("jdk.ObjectAllocationOutsideTLAB").withStackTrace()
                     recording.start()
-                    val before = AllocationWindows.allocatedBytes(me)
-                    repeat(BREAKDOWN_ECHOES) { path.echo(payload) }
-                    val bytes = AllocationWindows.allocatedBytes(me) - before
+                    // A TOTAL, once: the bytes of one recorded run of echoes, printed beside its allocation breakdown; no gate reads it.
+                    val bytes = AllocationWindows.totalOfOneRunOn(me) { repeat(BREAKDOWN_ECHOES) { path.echo(payload) } }
                     recording.stop()
                     val dump =
                         java.nio.file.Files
@@ -467,12 +465,11 @@ class PublicPathAllocationTests {
         recording.enable("jdk.ObjectAllocationSample").with("throttle", "off").withStackTrace()
         recording.start()
         val from = Instant.now()
-        val loopBefore = AllocationWindows.allocatedBytes(loopId)
-        val callerBefore = AllocationWindows.allocatedBytes(callerId)
         val dispatchesBefore = dispatcher.dispatches.get()
-        repeat(MEASURED) { path.echo(payload) }
-        val caller = (AllocationWindows.allocatedBytes(callerId) - callerBefore).toDouble() / MEASURED
-        val loop = (AllocationWindows.allocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
+        val rounds =
+            AllocationWindows.roundsOn(longArrayOf(loopId, callerId), ECHO_ROUNDS) { repeat(MEASURED / ECHO_ROUNDS) { path.echo(payload) } }
+        val caller = rounds.smallest(1).toDouble() / (MEASURED / ECHO_ROUNDS)
+        val loop = rounds.smallest(0).toDouble() / (MEASURED / ECHO_ROUNDS)
         val dispatches = (dispatcher.dispatches.get() - dispatchesBefore).toDouble() / MEASURED
         recording.stop()
         return Report(loop, caller, dispatches, classes(recording, from))
@@ -609,26 +606,28 @@ class PublicPathAllocationTests {
         )
     }
 
-    /** The client's loop and caller threads' allocation counters from when it is made. */
-    private class Counters(
-        private val callerThread: Long,
-    ) {
-        private val loop =
+    /**
+     * The client's loop's and the caller's smallest round of [rounds], in bytes per operation: [round] does one round and answers
+     * how many operations it held. A cost per operation is in every round; a one-off charged to a thread inside one (a flight ring
+     * doubling, the first stall report's class loading, a JIT request's strings) is in one.
+     */
+    private inline fun rowOf(
+        callerThread: Long,
+        rounds: Int,
+        round: (Int) -> Long,
+    ): Row {
+        val loop =
             Thread
                 .getAllStackTraces()
                 .keys
                 .filter { it.name.startsWith(CLIENT_LOOP) && !it.name.startsWith(CLIENT_LANE) }
                 .map { it.id }
-        private val loopFrom = loop.sumOf { AllocationWindows.allocatedBytes(it) }
-        private val callerFrom = AllocationWindows.allocatedBytes(callerThread)
-
-        fun per(ops: Long): Row {
-            val n = ops.toDouble()
-            return Row(
-                (AllocationWindows.allocatedBytes(callerThread) - callerFrom) / n,
-                (loop.sumOf { AllocationWindows.allocatedBytes(it) } - loopFrom) / n,
-            )
-        }
+        val ids = (loop + callerThread).toLongArray()
+        val ops = LongArray(rounds)
+        var index = 0
+        val measured = AllocationWindows.roundsOn(ids, rounds) { ops[index] = round(index++) }
+        val perOp = { threads: IntRange -> (0 until rounds).minOf { r -> threads.sumOf { measured.all(it)[r] }.toDouble() / ops[r] } }
+        return Row(perOp(loop.size..loop.size), perOp(loop.indices))
     }
 
     private fun report(
@@ -644,6 +643,7 @@ class PublicPathAllocationTests {
         const val PAYLOAD = 64
         const val WARM_UP = 5_000
         const val MEASURED = 20_000
+        const val ECHO_ROUNDS = 4
         const val BREAKDOWN_ECHOES = 500
         const val ECHO = 64
         const val CHUNK = 1024

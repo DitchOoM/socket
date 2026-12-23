@@ -17,7 +17,7 @@ layer(LayerGroup.Support)
 //
 // What it holds:
 //   * natives: `libquiche_sim`, built from the same quiche source and patches as :quic-quiche's
-//     `libquiche` plus the entropy pin (`patchQuicheForSimEntropy`, compiled with `--cfg socket_sim`), its JNI
+//     `libquiche` plus the entropy pin (`0005-for-sim-entropy.patch`, compiled with `--cfg socket_sim`), its JNI
 //     shim `libquiche_sim_jni` and the pin library `libquiche_sim_pin` (src/jni/quiche_sim_pin.c). The recipe is
 //     :quic-quiche's build script, so both flavours are one patch list; the clone, the cargo target
 //     directory and the outputs (libs/quiche-sim/) are this module's.

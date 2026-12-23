@@ -2,18 +2,20 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.io.testkit.bufferOrNull
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.QuicByteStream
+import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import java.lang.management.ManagementFactory
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.Continuation
@@ -21,7 +23,6 @@ import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -36,64 +37,66 @@ class OpDeadlineAllocationTests {
                 withEchoServer { port ->
                     val client = connectCore(port, factory = BufferPool.io)
                     val dispatcher = ArrayQueueDispatcher(CALLER_THREAD)
-                    val done = CompletableFuture<kotlin.Result<Pair<Double, Double>>>()
+                    val done = CompletableFuture<kotlin.Result<AllocationWindows.Phases>>()
                     suspend {
-                        val stream = client.connection.openStream()
+                        val stream =
+                            client.connection
+                                .public()
+                                .open()
+                                .getOrElse { fail("no stream: $it") }
                         val payload = payload()
                         val threads = listOf(threadId(CALLER_THREAD), threadId(client.loop.name))
                         // One run, the two reads alternating in short batches: whatever drifts over it (compilation tiers, the
                         // collector, the loop's wakeups) lands on both sums alike, which two separate runs cannot promise.
-                        val bean = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
                         repeat(WARM_UP) {
-                            parkedEcho(stream, payload, 10.seconds)
-                            parkedEcho(stream, payload, Duration.INFINITE)
+                            parkedEcho(stream, payload, BOUND)
+                            parkedEcho(stream, payload, Deadline.UntilClosed)
                         }
-                        var boundedBytes = 0L
-                        var unboundedBytes = 0L
-                        repeat(BATCHES) {
-                            boundedBytes += allocatedBy(bean, threads) { repeat(BATCH) { parkedEcho(stream, payload, 10.seconds) } }
-                            unboundedBytes +=
-                                allocatedBy(bean, threads) { repeat(BATCH) { parkedEcho(stream, payload, Duration.INFINITE) } }
+                        // The caller's and the loop's bytes together, in each batch of the two (phase 0 bounded, 1 unbounded): each is judged by
+                        // its smallest and its middle batch, which a one-off charge does not move, and by the average, which sees a rare one.
+                        AllocationWindows.phasesOnThreads(threads.toLongArray(), BATCHES, 2) { batch ->
+                            batch.measure(0) { repeat(BATCH) { parkedEcho(stream, payload, BOUND) } }
+                            batch.measure(1) { repeat(BATCH) { parkedEcho(stream, payload, Deadline.UntilClosed) } }
                         }
-                        val echoes = (BATCHES * BATCH).toDouble()
-                        boundedBytes / echoes to unboundedBytes / echoes
                     }.startCoroutine(Continuation(dispatcher + Job()) { done.complete(it) })
-                    val (bounded, unbounded) = done.get(120, TimeUnit.SECONDS).getOrThrow()
+                    val batches = done.get(120, TimeUnit.SECONDS).getOrThrow()
                     client.connection.close(QuicError.NoError)
                     dispatcher.close()
-                    println("[core op deadline allocation] %.1f B/echo bounded, %.1f B/echo unbounded".format(bounded, unbounded))
-                    assertTrue(
-                        bounded <= unbounded + MORE_AT_MOST,
-                        "a parked read with a bound allocated %.1f B/echo, one without %.1f".format(bounded, unbounded),
-                    )
+                    listOf("bounded", "unbounded").forEachIndexed { phase, name ->
+                        println("[core op deadline allocation] $name, B/echo in each batch: ${batches.all(phase).map { it / BATCH }}")
+                    }
+                    moreAtMost("smallest batch", batches.smallest(0).toDouble() / BATCH, batches.smallest(1).toDouble() / BATCH)
+                    moreAtMost("middle batch", batches.median(0).toDouble() / BATCH, batches.median(1).toDouble() / BATCH)
+                    val echoes = (BATCHES * BATCH).toDouble()
+                    moreAtMost("average", batches.total(0) / echoes, batches.total(1) / echoes)
                 }
             }
         }
 
-    /** The read parks before the write, so it waits with its bound armed until the echo arrives. */
-    private suspend fun parkedEcho(
-        stream: QuicByteStream,
-        payload: PlatformBuffer,
-        bound: Duration,
+    private fun moreAtMost(
+        which: String,
+        bounded: Double,
+        unbounded: Double,
     ) {
-        coroutineScope {
-            val read = async(start = CoroutineStart.UNDISPATCHED) { stream.read(bound) }
-            payload.position(0)
-            stream.writeAvailable(payload, 10.seconds)
-            val result = read.await()
-            val resultBytes = result.bufferOrNull() ?: fail("the echo ended early: $result")
-            resultBytes.freeIfNeeded()
-        }
+        println("[core op deadline allocation] $which: %.1f B/echo bounded, %.1f B/echo unbounded".format(bounded, unbounded))
+        assertTrue(
+            bounded <= unbounded + MORE_AT_MOST,
+            "a parked read with a bound allocated %.1f B/echo in its $which, one without %.1f".format(bounded, unbounded),
+        )
     }
 
-    private suspend fun allocatedBy(
-        bean: com.sun.management.ThreadMXBean,
-        threads: List<Long>,
-        batch: suspend () -> Unit,
-    ): Long {
-        val before = threads.sumOf { bean.getThreadAllocatedBytes(it) }
-        batch()
-        return threads.sumOf { bean.getThreadAllocatedBytes(it) } - before
+    /** The read parks before the write, so it waits with its bound armed until the echo arrives. */
+    private suspend fun parkedEcho(
+        stream: QuicStream,
+        payload: PlatformBuffer,
+        bound: Deadline,
+    ) {
+        coroutineScope {
+            val read = async(start = CoroutineStart.UNDISPATCHED) { stream.receive.seam.read(bound) { it.remaining() } }
+            payload.position(0)
+            stream.send.seam.write(payload, SendEnd.More)
+            read.await().getOrElse { fail("the echo ended early: $it") }
+        }
     }
 
     private fun payload(): PlatformBuffer =
@@ -110,6 +113,8 @@ class OpDeadlineAllocationTests {
             .id
 
     private companion object {
+        /** Made once: a bound is its caller's object, not the read's. */
+        val BOUND = Deadline.Within(10.seconds)
         const val CALLER_THREAD = "op-deadline-caller"
         const val PAYLOAD = 64
         const val WARM_UP = 2_000

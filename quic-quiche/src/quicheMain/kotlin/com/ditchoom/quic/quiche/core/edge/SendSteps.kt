@@ -9,6 +9,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.TooLarge
+import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.QuicCloseCircumstance
@@ -34,6 +35,9 @@ internal sealed interface Verdict {
         val why: StreamWrite.NotWritten,
     ) : Verdict
 }
+
+/** Where sending stands once a link has the stream: the direction is over for its callers. */
+internal val LINKED = Verdict.Failed(Gone.Finished)
 
 /** As the sender: all of [value] queued, and our FIN taken when [end] asks for it; inline, so it runs in its caller's one frame. */
 internal suspend inline fun <T> CoreSendStream.placed(
@@ -124,6 +128,7 @@ internal suspend inline fun CoreSendStream.finished(policy: Deadline): StreamWri
 internal fun CoreSendStream.finAsked(): StreamWrite =
     when (val asked = outbox.finishAsked()) {
         is Queued.All, is Queued.FinishedHere -> StreamWrite.Written
+        is OutboxState.Closing -> notWritten(asked.why, 0)
         is OutboxState.Over -> notWritten(asked.why, 0)
     }
 
@@ -139,7 +144,7 @@ internal fun CoreSendStream.finTaken(taken: StreamRoom): StreamWrite =
 internal fun CoreSendStream.cut(taken: Int): StreamWrite.NotWritten {
     val why = Gone.DeadlinePassed(taken.toLong())
     if (!failed(why)) return stays()
-    reset(codes.writeCut)
+    reset(codes.writeCut, AbortWhy.WriteCut)
     return why
 }
 

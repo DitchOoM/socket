@@ -77,10 +77,12 @@ class CoreManyConnectionsAllocationTests {
                     val payloads = List(CONNECTIONS) { payload() }
                     echoes(streams, payloads, WARM_UP)
                     val loopIds = loopThreads().map { it.id }
-                    val before = loopIds.sumOf { AllocationWindows.allocatedBytes(it) }
                     val measuredFrom = java.time.Instant.now()
-                    echoes(streams, payloads, MEASURED)
-                    val perEcho = (loopIds.sumOf { AllocationWindows.allocatedBytes(it) } - before).toDouble() / (CONNECTIONS * MEASURED)
+                    // The loops' summed bytes of the round that held the least of them: a one-off charge is in one round, not all.
+                    val rounds = AllocationWindows.roundsOn(loopIds.toLongArray(), ROUNDS) { echoes(streams, payloads, MEASURED / ROUNDS) }
+                    val perEcho =
+                        (0 until ROUNDS).minOf { r -> loopIds.indices.sumOf { rounds.all(it)[r] } }.toDouble() /
+                            (CONNECTIONS * (MEASURED / ROUNDS))
                     // The connections end before the recording is read: reading it takes as long as the machine makes it.
                     clients.forEach { it.connection.close(QuicError.NoError) }
                     recording.stop()
@@ -165,6 +167,7 @@ class CoreManyConnectionsAllocationTests {
         const val PAYLOAD = 64
         const val WARM_UP = 500
         const val MEASURED = 1_000
+        const val ROUNDS = 4
         const val LOOP_GATE = 16
 
         /** Measured on Windows at 297 B/echo (run 44471687771), 514 before the receive kept its keys per sender. */

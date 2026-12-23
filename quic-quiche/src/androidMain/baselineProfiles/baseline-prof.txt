@@ -2122,8 +2122,8 @@ HSPLcom/ditchoom/quic/quiche/core/edge/IdleHome$Process;-><init>()V
 HSPLcom/ditchoom/quic/quiche/core/edge/IdleRead;-><init>()V
 HSPLcom/ditchoom/quic/quiche/core/edge/IdleRead;->close()V
 HSPLcom/ditchoom/quic/quiche/core/edge/IdleRead;->homeOf(Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/quic/quiche/core/edge/IdleHome;
-HSPLcom/ditchoom/quic/quiche/core/edge/IdleRead;->keep(Lcom/ditchoom/quic/quiche/core/edge/ReadAnswer$Data;Lcom/ditchoom/quic/quiche/core/edge/IdleHome;)V
-HSPLcom/ditchoom/quic/quiche/core/edge/IdleRead;->take(ILcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/quic/quiche/core/edge/ReadAnswer$Data;
+HSPLcom/ditchoom/quic/quiche/core/edge/IdleRead;->keep(Lcom/ditchoom/quic/quiche/core/edge/IdleBuffer;Lcom/ditchoom/quic/quiche/core/edge/IdleHome;)V
+HSPLcom/ditchoom/quic/quiche/core/edge/IdleRead;->take(ILcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/quic/quiche/core/edge/IdleBuffer;
 HSPLcom/ditchoom/quic/quiche/core/edge/IdleReadBank$Companion;-><init>()V
 HSPLcom/ditchoom/quic/quiche/core/edge/IdleReadBank$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 HSPLcom/ditchoom/quic/quiche/core/edge/IdleReadBank$Companion;->access$slotsOf(Lcom/ditchoom/quic/quiche/core/edge/IdleReadBank$Companion;I)I
@@ -2134,7 +2134,7 @@ HSPLcom/ditchoom/quic/quiche/core/edge/IdleReadBank;-><init>(ILcom/ditchoom/quic
 HSPLcom/ditchoom/quic/quiche/core/edge/IdleReadBank;-><init>(ILcom/ditchoom/quic/quiche/core/edge/IdleCells;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 HSPLcom/ditchoom/quic/quiche/core/edge/IdleReadBank;->access$getProcess$cp()Lcom/ditchoom/quic/quiche/core/edge/IdleReadBank;
 HSPLcom/ditchoom/quic/quiche/core/edge/IdleReadBank;->claim(I)Lcom/ditchoom/quic/quiche/core/edge/Idle;
-HSPLcom/ditchoom/quic/quiche/core/edge/IdleReadBank;->park(Lcom/ditchoom/quic/quiche/core/edge/ReadAnswer$Data;)Z
+HSPLcom/ditchoom/quic/quiche/core/edge/IdleReadBank;->park(Lcom/ditchoom/quic/quiche/core/edge/IdleBuffer;)Z
 HSPLcom/ditchoom/quic/quiche/core/edge/InHandAtEnd;-><init>()V
 HSPLcom/ditchoom/quic/quiche/core/edge/InHandAtEnd;->forEachTaken(Lkotlin/jvm/functions/Function1;)V
 HSPLcom/ditchoom/quic/quiche/core/edge/InHandAtEnd;->streams()Ljava/util/Set;
@@ -2360,9 +2360,6 @@ HSPLcom/ditchoom/quic/quiche/core/edge/OpDeadlines;-><init>(Lcom/ditchoom/quic/q
 HSPLcom/ditchoom/quic/quiche/core/edge/OpDeadlines;->arm-8Mi8wO0(Lcom/ditchoom/quic/quiche/core/edge/Bounded;JLcom/ditchoom/quic/quiche/core/conn/Inside;)Lcom/ditchoom/quic/quiche/core/edge/Lease;
 HSPLcom/ditchoom/quic/quiche/core/edge/OpDeadlines;->disarm(Lcom/ditchoom/quic/quiche/core/edge/Lease;)Lcom/ditchoom/quic/quiche/core/edge/Lease;
 HSPLcom/ditchoom/quic/quiche/core/edge/OpGuardKt;->poolContained(Ljava/lang/Runnable;)Lcom/ditchoom/quic/quiche/core/sched/Caught;
-HSPLcom/ditchoom/quic/quiche/core/edge/OpHolder;-><init>()V
-HSPLcom/ditchoom/quic/quiche/core/edge/OpSlot$Fresh;-><clinit>()V
-HSPLcom/ditchoom/quic/quiche/core/edge/OpSlot$Fresh;-><init>()V
 HSPLcom/ditchoom/quic/quiche/core/edge/OpStagesKt;->answer-r2NhisE(Ljava/util/concurrent/atomic/AtomicReference;Lcom/ditchoom/quic/quiche/core/edge/HandAnswer;Lcom/ditchoom/quic/quiche/core/conn/OpLog;JJ)Lcom/ditchoom/quic/quiche/core/observe/Landed;
 HSPLcom/ditchoom/quic/quiche/core/edge/OpStagesKt;->took-bimHbO4(Lcom/ditchoom/quic/quiche/core/conn/OpLog;JJLcom/ditchoom/quic/quiche/core/edge/ReadNext;)V
 HSPLcom/ditchoom/quic/quiche/core/edge/OpStagesKt;->took-bimHbO4(Lcom/ditchoom/quic/quiche/core/conn/OpLog;JLcom/ditchoom/quic/quiche/core/edge/OpenAnswer;J)V
@@ -2444,9 +2441,6 @@ HSPLcom/ditchoom/quic/quiche/core/edge/PathCeilingKt;->ceilingOf(II)Lcom/ditchoo
 HSPLcom/ditchoom/quic/quiche/core/edge/PathCeilingKt;->isLoopback(Lcom/ditchoom/quic/quiche/PathKey;)Z
 HSPLcom/ditchoom/quic/quiche/core/edge/PathCeilingKt;->isWildcard(Lcom/ditchoom/quic/quiche/PathKey;)Z
 HSPLcom/ditchoom/quic/quiche/core/edge/PathCeilingKt;->unmapped(Lcom/ditchoom/quic/quiche/PathKey;)Lcom/ditchoom/quic/quiche/PathKey;
-HSPLcom/ditchoom/quic/quiche/core/edge/PeerReset$NotMet;-><clinit>()V
-HSPLcom/ditchoom/quic/quiche/core/edge/PeerReset$NotMet;-><init>()V
-HSPLcom/ditchoom/quic/quiche/core/edge/PeerResetSeen;-><init>()V
 HSPLcom/ditchoom/quic/quiche/core/edge/PeerStream;-><init>(JLcom/ditchoom/quic/quiche/core/conn/Arrival;)V
 HSPLcom/ditchoom/quic/quiche/core/edge/PeerStream;->getArrival()Lcom/ditchoom/quic/quiche/core/conn/Arrival;
 HSPLcom/ditchoom/quic/quiche/core/edge/PeerStream;->getId()J
@@ -2520,8 +2514,8 @@ HSPLcom/ditchoom/quic/quiche/core/edge/RadioWait;-><init>(Lkotlin/time/TimeSourc
 HSPLcom/ditchoom/quic/quiche/core/edge/RadioWaiting$No;-><clinit>()V
 HSPLcom/ditchoom/quic/quiche/core/edge/RadioWaiting$No;-><init>()V
 HSPLcom/ditchoom/quic/quiche/core/edge/RadioWatchKt;->sightOf(Lcom/ditchoom/quic/quiche/core/edge/FirstPin;Lcom/ditchoom/network/NetworkMonitor;Lcom/ditchoom/quic/quiche/core/time/LoopClock;)Lcom/ditchoom/quic/quiche/core/edge/NetworkSight;
-HSPLcom/ditchoom/quic/quiche/core/edge/ReadAnswer$Data;-><init>(Lcom/ditchoom/buffer/PlatformBuffer;)V
-HSPLcom/ditchoom/quic/quiche/core/edge/ReadAnswer$Data;->getBuffer()Lcom/ditchoom/buffer/PlatformBuffer;
+HSPLcom/ditchoom/quic/quiche/core/edge/IdleBuffer;-><init>(Lcom/ditchoom/buffer/PlatformBuffer;)V
+HSPLcom/ditchoom/quic/quiche/core/edge/IdleBuffer;->getBuffer()Lcom/ditchoom/buffer/PlatformBuffer;
 HSPLcom/ditchoom/quic/quiche/core/edge/ReadCallsKt;->inHand(Lcom/ditchoom/quic/quiche/core/edge/ReadLend;)Lcom/ditchoom/quic/quiche/core/stream/InHand;
 HSPLcom/ditchoom/quic/quiche/core/edge/ReadCallsKt;->readNext-VOFO3mE(Lcom/ditchoom/quic/quiche/core/edge/CoreConnection;Lcom/ditchoom/quic/quiche/core/edge/ReadLend;JLcom/ditchoom/quic/quiche/core/conn/CallerPlace;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLcom/ditchoom/quic/quiche/core/edge/ReadEnd$Ended;-><init>(Lcom/ditchoom/quic/quiche/core/edge/ReadNext;)V
@@ -2603,8 +2597,8 @@ HSPLcom/ditchoom/quic/quiche/core/edge/ReadNext$Ended;->getEnd()Lcom/ditchoom/qu
 HSPLcom/ditchoom/quic/quiche/core/edge/ReadNext$Lent;-><init>(Lcom/ditchoom/buffer/ReadBuffer;)V
 HSPLcom/ditchoom/quic/quiche/core/edge/ReadNext$Lent;->getBytes()Lcom/ditchoom/buffer/ReadBuffer;
 HSPLcom/ditchoom/quic/quiche/core/edge/ReadNext$Unmet;-><init>(Lcom/ditchoom/quic/ScopedRead$End;)V
-HSPLcom/ditchoom/quic/quiche/core/edge/ReadStorage$Pooled;-><init>(Lcom/ditchoom/quic/quiche/core/edge/ReadAnswer$Data;)V
-HSPLcom/ditchoom/quic/quiche/core/edge/ReadStorage$Pooled;->getData()Lcom/ditchoom/quic/quiche/core/edge/ReadAnswer$Data;
+HSPLcom/ditchoom/quic/quiche/core/edge/ReadStorage$Pooled;-><init>(Lcom/ditchoom/quic/quiche/core/edge/IdleBuffer;)V
+HSPLcom/ditchoom/quic/quiche/core/edge/ReadStorage$Pooled;->getData()Lcom/ditchoom/quic/quiche/core/edge/IdleBuffer;
 HSPLcom/ditchoom/quic/quiche/core/edge/ReadWant$Companion;-><init>()V
 HSPLcom/ditchoom/quic/quiche/core/edge/ReadWant$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 HSPLcom/ditchoom/quic/quiche/core/edge/ReadWant$Companion;->frame-se3a_wc(I)I
@@ -3043,7 +3037,6 @@ HSPLcom/ditchoom/quic/quiche/core/edge/StreamOutboxPartsKt;->nativeOrFreed(Lcom/
 HSPLcom/ditchoom/quic/quiche/core/edge/StreamOutboxPartsKt;->readiness(Lcom/ditchoom/quic/quiche/core/edge/OutboxState;Lcom/ditchoom/quic/quiche/core/edge/OutboxWants;Z)Lcom/ditchoom/quic/quiche/core/edge/OutboxReadiness;
 HSPLcom/ditchoom/quic/quiche/core/edge/StreamOutboxPartsKt;->roomMade(Lcom/ditchoom/quic/quiche/core/edge/RoomListener;)V
 HSPLcom/ditchoom/quic/quiche/core/edge/StreamOutboxPartsKt;->stepEnd(Lcom/ditchoom/quic/quiche/core/edge/OutboxState;JI)Lcom/ditchoom/quic/quiche/core/stream/WriteEnd;
-HSPLcom/ditchoom/quic/quiche/core/edge/StreamReads;-><init>()V
 HSPLcom/ditchoom/quic/quiche/core/edge/Taken$NoneTaken;-><clinit>()V
 HSPLcom/ditchoom/quic/quiche/core/edge/Taken$NoneTaken;-><init>()V
 HSPLcom/ditchoom/quic/quiche/core/edge/TicketGate$WhenMappings;-><clinit>()V
@@ -4607,7 +4600,7 @@ HSPLcom/ditchoom/quic/quiche/core/stream/StreamEntry;-><init>(JLcom/ditchoom/qui
 HSPLcom/ditchoom/quic/quiche/core/stream/StreamEntry;->getReader()Lcom/ditchoom/quic/quiche/core/stream/Waiter;
 HSPLcom/ditchoom/quic/quiche/core/stream/StreamEntry;->getReceived()Lcom/ditchoom/quic/quiche/core/stream/Side;
 HSPLcom/ditchoom/quic/quiche/core/stream/StreamEntry;->getWriter()Lcom/ditchoom/quic/quiche/core/stream/Waiter;
-HSPLcom/ditchoom/quic/quiche/core/stream/StreamEntry;->parkReader(Lcom/ditchoom/quic/quiche/core/stream/Waiter;)V
+HSPLcom/ditchoom/quic/quiche/core/stream/StreamEntry;->park(Lcom/ditchoom/quic/quiche/core/stream/Waiter;Lcom/ditchoom/quic/quiche/core/stream/Awaits;)V
 HSPLcom/ditchoom/quic/quiche/core/stream/StreamEntry;->receiveEnded(Lcom/ditchoom/quic/quiche/core/stream/Side$Ended;)V
 HSPLcom/ditchoom/quic/quiche/core/stream/StreamEntry;->reuse-_ORTA9I(JLcom/ditchoom/quic/quiche/core/stream/StreamShape;)Lcom/ditchoom/quic/quiche/core/stream/StreamEntry;
 HSPLcom/ditchoom/quic/quiche/core/stream/StreamEntry;->setReader(Lcom/ditchoom/quic/quiche/core/stream/Waiter;)V
@@ -5962,9 +5955,6 @@ Lcom/ditchoom/quic/quiche/core/edge/Onto$Standby;
 Lcom/ditchoom/quic/quiche/core/edge/Onto;
 Lcom/ditchoom/quic/quiche/core/edge/OpDeadlines;
 Lcom/ditchoom/quic/quiche/core/edge/OpGuardKt;
-Lcom/ditchoom/quic/quiche/core/edge/OpHolder;
-Lcom/ditchoom/quic/quiche/core/edge/OpSlot$Fresh;
-Lcom/ditchoom/quic/quiche/core/edge/OpSlot;
 Lcom/ditchoom/quic/quiche/core/edge/OpStagesKt;
 Lcom/ditchoom/quic/quiche/core/edge/OpenAnswer$Cancelled;
 Lcom/ditchoom/quic/quiche/core/edge/OpenAnswer$Opened;
@@ -6005,9 +5995,6 @@ Lcom/ditchoom/quic/quiche/core/edge/PathCeiling$Known;
 Lcom/ditchoom/quic/quiche/core/edge/PathCeiling$Unknown;
 Lcom/ditchoom/quic/quiche/core/edge/PathCeiling;
 Lcom/ditchoom/quic/quiche/core/edge/PathCeilingKt;
-Lcom/ditchoom/quic/quiche/core/edge/PeerReset$NotMet;
-Lcom/ditchoom/quic/quiche/core/edge/PeerReset;
-Lcom/ditchoom/quic/quiche/core/edge/PeerResetSeen;
 Lcom/ditchoom/quic/quiche/core/edge/PeerStream;
 Lcom/ditchoom/quic/quiche/core/edge/PeerVerificationKt;
 Lcom/ditchoom/quic/quiche/core/edge/Placed;
@@ -6051,8 +6038,7 @@ Lcom/ditchoom/quic/quiche/core/edge/RadioWait;
 Lcom/ditchoom/quic/quiche/core/edge/RadioWaiting$No;
 Lcom/ditchoom/quic/quiche/core/edge/RadioWaiting;
 Lcom/ditchoom/quic/quiche/core/edge/RadioWatchKt;
-Lcom/ditchoom/quic/quiche/core/edge/ReadAnswer$Data;
-Lcom/ditchoom/quic/quiche/core/edge/ReadAnswer;
+Lcom/ditchoom/quic/quiche/core/edge/IdleBuffer;
 Lcom/ditchoom/quic/quiche/core/edge/ReadCallsKt;
 Lcom/ditchoom/quic/quiche/core/edge/ReadEnd$Ended;
 Lcom/ditchoom/quic/quiche/core/edge/ReadEnd$Open;
@@ -6187,7 +6173,6 @@ Lcom/ditchoom/quic/quiche/core/edge/SocketIo;
 Lcom/ditchoom/quic/quiche/core/edge/SocketRole$Client;
 Lcom/ditchoom/quic/quiche/core/edge/SocketRole$Server;
 Lcom/ditchoom/quic/quiche/core/edge/SocketRole;
-Lcom/ditchoom/quic/quiche/core/edge/Spare;
 Lcom/ditchoom/quic/quiche/core/edge/StackSocket$Jdk;
 Lcom/ditchoom/quic/quiche/core/edge/StackSocket$Native;
 Lcom/ditchoom/quic/quiche/core/edge/StackSocket;
@@ -6227,7 +6212,6 @@ Lcom/ditchoom/quic/quiche/core/edge/StreamOutbox$WhenMappings;
 Lcom/ditchoom/quic/quiche/core/edge/StreamOutbox;
 Lcom/ditchoom/quic/quiche/core/edge/StreamOutboxPartsKt$WhenMappings;
 Lcom/ditchoom/quic/quiche/core/edge/StreamOutboxPartsKt;
-Lcom/ditchoom/quic/quiche/core/edge/StreamReads;
 Lcom/ditchoom/quic/quiche/core/edge/StreamsHandled$Ended;
 Lcom/ditchoom/quic/quiche/core/edge/StreamsHandled;
 Lcom/ditchoom/quic/quiche/core/edge/Taken$NoneTaken;

@@ -1,0 +1,53 @@
+Patch:  pto-backoff-resets-on-key-discard (was the Kotlin function
+        patchQuichePtoBackoffResetsOnKeyDiscard in quic-quiche/build.gradle.kts)
+For:    Reset the PTO backoff when Initial or Handshake keys are discarded (RFC 9002 §6.2.1, A.10),
+        in both recovery implementations.
+Proof:  QuichePatchHandshakeTests.theClientsPtoBackoffStartsAgainWhenItDiscardsItsHandshakeKeys
+Kind:   unknown
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Reset the PTO backoff when a packet number space's keys are discarded, as RFC 9002 §6.2.1 requires
+  ("When Initial or Handshake keys are discarded, the PTO and loss detection timers MUST be reset") and
+  its Appendix A.10 spells out (`pto_count = 0` in `OnPacketNumberSpaceDiscarded`).
+
+  **Why.** quiche's `on_pkt_num_space_discarded` cleared the space but kept `pto_count`, so the backoff a
+  lossy handshake had built up carried into the next space: a client whose Finished took two PTOs to
+  arrive waited four PTOs to re-send a lost request, and one whose ClientHello took three waited eight to
+  re-send its Finished. quic-interop-runner `handshakeloss` / `handshakecorruption` with our client: against
+  quic-go (run 43559668153) the Finished went out again 8 s after it was lost, after quic-go's 5 s
+  handshake limit; against s2n-quic (run 43604040594) a request waited 25 s after HANDSHAKE_DONE, and the
+  read deadline fired first. Reproduced by
+  `QuichePatchHandshakeTests.theClientsPtoBackoffStartsAgainWhenItDiscardsItsHandshakeKeys`.
+
+  The edit adds `self.pto_count = 0` before the timer is re-armed, in both recovery implementations.
+
+  **Idempotent and loud** (the `for-caller-clock` discipline).
+
+---
+diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/congestion/recovery.rs
+--- a/quiche/src/recovery/congestion/recovery.rs
++++ b/quiche/src/recovery/congestion/recovery.rs
+@@ -915,6 +915,9 @@ impl RecoveryOps for LegacyRecovery {
+         epoch.loss_probes = 0;
+         epoch.in_flight_count = 0;
+ 
++        // socket-pto-backoff-resets-on-key-discard: RFC 9002 §6.2.1 and A.10.
++        self.pto_count = 0;
++
+         self.set_loss_detection_timer(handshake_status, now);
+     }
+ 
+diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/gcongestion/recovery.rs
+--- a/quiche/src/recovery/gcongestion/recovery.rs
++++ b/quiche/src/recovery/gcongestion/recovery.rs
+@@ -1056,6 +1056,9 @@ impl RecoveryOps for GRecovery {
+         let epoch = &mut self.epochs[epoch];
+         self.bytes_in_flight
+             .saturating_subtract(epoch.discard(&mut self.pacer), now);
++        // socket-pto-backoff-resets-on-key-discard: RFC 9002 §6.2.1 and A.10.
++        self.pto_count = 0;
++
+         self.set_loss_detection_timer(handshake_status, now);
+     }
+ 

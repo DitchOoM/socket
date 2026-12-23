@@ -8,6 +8,7 @@ import com.ditchoom.io.loop.WriteInterest
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.core.conn.Collected
 import com.ditchoom.quic.quiche.core.conn.LeftEnd
+import com.ditchoom.quic.quiche.core.demux.LastSends
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.FlightRing
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
@@ -22,6 +23,7 @@ import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
+import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.Thrown
@@ -48,11 +50,7 @@ internal class Endpoint(
     private val sockets = CarriageIo(io, refs, readiness)
     private val seat = if (route is Route.Fixed) Seat.OfClient(route) else Seat.OfServer()
     private val closing = SocketClose(io, socket)
-    private val failedReads =
-        when (route) {
-            is Route.Fixed -> FailedReads.EndTheSocket
-            is Route.Demux -> FailedReads.Rest(route.rest)
-        }
+    private val rest = route.receiveRest()
     private val out: Outbox = route.outbox()
 
     fun placed(
@@ -108,29 +106,21 @@ internal class Endpoint(
         poller: Poller,
         ring: FlightRing,
     ) {
-        when (val reads = failedReads) {
-            is FailedReads.EndTheSocket ->
-                sockets.receiveCarrying(seat.carriage(), route, socket, batch, counts, clock, budget, Reading.On, ring)
-            is FailedReads.Rest -> {
-                val rest = reads.rest
-                if (rest.reading == Reading.Due) resume(rest, poller)
-                sockets.receiveCarrying(seat.carriage(), route, socket, batch, counts, clock, budget, rest.reading, ring)
-                when (sockets.lastRead) {
-                    CarryingRead.Nothing -> Unit
-                    CarryingRead.Took -> rest.took()
-                    CarryingRead.FailedAfterSome -> {
-                        rest.took()
-                        pause(rest, clock, poller)
-                    }
-                    CarryingRead.Failed -> pause(rest, clock, poller)
-                }
+        if (rest.reading == Reading.Due) resume(poller)
+        sockets.receiveCarrying(seat.carriage(), route, socket, batch, counts, clock, budget, rest.reading, ring)
+        when (sockets.lastRead) {
+            CarryingRead.Nothing -> Unit
+            CarryingRead.Took -> rest.took()
+            CarryingRead.FailedAfterSome -> {
+                rest.took()
+                pause(clock, poller)
             }
+            CarryingRead.Failed -> pause(clock, poller)
         }
     }
 
     /** The poller would report the failed socket at once again: it is off the poller for the pause. */
     private fun pause(
-        rest: ReceiveRest,
         clock: LoopClock,
         poller: Poller,
     ) {
@@ -138,10 +128,7 @@ internal class Endpoint(
         rest.failed(clock.now())
     }
 
-    private fun resume(
-        rest: ReceiveRest,
-        poller: Poller,
-    ) {
+    private fun resume(poller: Poller) {
         rest.resumed()
         if (carries() !== Carries.Live) return
         poller.add(refs.carrying, token)
@@ -175,7 +162,7 @@ internal class Endpoint(
         when (carries()) {
             Carries.Live -> socket.flushWaiting(seats.flight.ring, now)
             // Lanes handed over for a socket that sends no more are dropped, so none stays owed and holds its close.
-            Carries.Dead, Carries.Gone -> socket.dropWaiting()
+            Carries.Dead, Carries.Gone -> socket.dropWaiting().let { }
         }
         val send = out.batch()
         route.serveAndSend(send) {
@@ -193,6 +180,7 @@ internal class Endpoint(
             is Carriage.Single, is Carriage.Opening, is Carriage.Two -> Unit
         }
         noticeSocket(poller, seats)
+        dropLate(send, now)
         if (route.ended() && (!out.holds() || carries() !== Carries.Live) && !socket.hasWaiting()) {
             when (carries()) {
                 Carries.Gone -> Unit
@@ -215,6 +203,24 @@ internal class Endpoint(
         refreshInterest(poller, seats.receive.limits)
         lookAgain(now)
         return Stay.Stays
+    }
+
+    /** What a stopped server's socket did not take by its drain bound is dropped and counted, so its close ends. */
+    private fun dropLate(
+        send: SendBatch,
+        now: Nanos,
+    ) {
+        when (route) {
+            is Route.Fixed -> Unit
+            is Route.Demux ->
+                when (route.demux.lastSends(now)) {
+                    LastSends.Wait -> Unit
+                    LastSends.Over -> {
+                        route.demux.unsent(send.pending + socket.dropWaiting())
+                        send.took(send.pending)
+                    }
+                }
+        }
     }
 
     /**
@@ -324,10 +330,7 @@ internal class Endpoint(
 
     /** Off the loop: the output lets go, and the connection goes to its release whatever that threw. */
     private fun left() {
-        when (failedReads) {
-            is FailedReads.EndTheSocket -> Unit
-            is FailedReads.Rest -> failedReads.rest.left()
-        }
+        rest.left()
         try {
             out.left()
         } finally {
@@ -373,8 +376,11 @@ internal class Endpoint(
 
     private fun told(fact: MoveFact) {
         when (fact) {
-            // The carrying token was off the poller, and its write interest with it.
-            is MoveFact.Promoted -> interest = WriteInterest.None
+            // The carrying token was off the poller, and its write interest with it; the rest its last socket took is over too.
+            is MoveFact.Promoted -> {
+                interest = WriteInterest.None
+                rest.left()
+            }
             is MoveFact.None, is MoveFact.Moved, is MoveFact.Refused, is MoveFact.SecondLost,
             is MoveFact.LeftClosed,
             is MoveFact.OnNetwork,
@@ -389,10 +395,7 @@ internal class Endpoint(
 
     /** A resting socket is off the poller, so nothing tells of the room a waiting send needs: the loop comes back for it by itself. */
     private fun lookAgain(now: Nanos) {
-        when (failedReads) {
-            is FailedReads.EndTheSocket -> Unit
-            is FailedReads.Rest -> if (interest !== WriteInterest.None) failedReads.rest.lookAgain(now)
-        }
+        if (interest !== WriteInterest.None) rest.lookAgain(now)
     }
 
     private fun refreshInterest(

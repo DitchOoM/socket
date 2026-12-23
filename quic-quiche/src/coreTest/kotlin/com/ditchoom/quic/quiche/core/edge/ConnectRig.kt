@@ -56,7 +56,7 @@ internal fun CoroutineScope.connectOf(
     launch {
         connect.outcome =
             try {
-                val budget = HandshakeBudget(10.seconds, Clocks.System.marks.markNow(), Clocks.System)
+                val budget = HandshakeBudget(10.seconds, Until.after(10.seconds, Clocks.System))
                 client.check().connected(options.resumption, client.offer, "localhost", options, budget)
                 RETURNED
             } catch (failed: QuicCloseException) {

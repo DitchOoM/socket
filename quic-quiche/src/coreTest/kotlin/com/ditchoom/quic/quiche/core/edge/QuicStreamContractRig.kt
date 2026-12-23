@@ -72,7 +72,11 @@ import kotlin.time.Duration.Companion.seconds
  * The two ends of one stream are made visible to each other first, as QUIC requires: a stream does not exist at the peer
  * until a frame of it arrives, so the pairs prime the stream with one byte the accepting end reads and drops.
  */
-internal class QuicStreamContractRig {
+internal class QuicStreamContractRig(
+    /** What both ends' connections take their buffers from. */
+    private val memory: () -> BufferFactory = ::leakedMemory,
+    private val dialling: () -> TransportConfig = { TransportConfig.Default.leaked() },
+) {
     private val loops = LoopSet(1, stack = testNetStack)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val closing = ArrayList<suspend () -> Unit>()
@@ -134,7 +138,7 @@ internal class QuicStreamContractRig {
                     bind = loopbackV4(),
                     tls = platformTlsConfig(),
                     options = serverOptions,
-                    factory = leakedMemory(),
+                    factory = memory(),
                     api = hold,
                     readPolicy = resolveStreamReadPolicy(serverOptions),
                     writePolicy = resolveStreamWritePolicy(serverOptions),
@@ -150,7 +154,7 @@ internal class QuicStreamContractRig {
         clientOptions: QuicOptions,
     ): QuicConnection {
         val peer = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(port))), "localhost")
-        val transport = TransportConfig.Default.leaked()
+        val transport = dialling()
         val connect = connectQuicOnCore(peer, clientOptions, transport, WAIT)
         val client = (connect as? QuicConnect.Connected)?.value ?: error("the client did not connect: $connect")
         told(client, transport)
@@ -296,7 +300,7 @@ internal class QuicStreamContractRig {
                             flight.await()
                         },
                     )
-                val transport = TransportConfig.Default.leaked()
+                val transport = dialling()
                 val connect = connectQuicOnCore(peer, resumed, transport, WAIT)
                 ((connect as? QuicConnect.Connected)?.value ?: error("the resumed client did not connect: $connect")).also {
                     told(it, transport)

@@ -5,6 +5,7 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.LoopWork
+import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.testkit.flight.holdingALoopOnPurpose
@@ -20,18 +21,19 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A read takes its buffer on its caller's thread, before its connection runs the op. Between the take and the run the loop is
- * held by a scripted work (a latch, no timing), so each order below is forced: the buffer the read took goes back to the factory
- * that made it when, meanwhile, the caller is cancelled, the connection is closed, the loop's pass throws and drops what is
- * posted, or the connection has already ended when the read is armed. The connection ends last in each: a connection of a counted
- * factory keeps one idle read buffer for its life, so the buffer is back at the factory once the connection has ended.
+ * A read holds no buffer until its bytes are there, and none is left out by a read that never got any. Between the read's call and
+ * the loop's run of it the loop is held by a scripted work (a latch, no timing), so each order below is forced: meanwhile the caller
+ * is cancelled, the connection is closed, the loop's pass throws and drops what is posted, or the connection has already ended when
+ * the read is armed.
  */
 class ArmedReadGivenBackTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    /** Only the loop serves: a caller that may enter the connection would run its read itself, past the held loop. */
+    private val loops = LoopSet(1, sends = SendRule.ByLoop, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -83,7 +85,7 @@ class ArmedReadGivenBackTests {
                                 // the connection ended under it, or the caller was cancelled: either way the buffer must be back
                             }
                         }
-                    assertTrue(tracked.live() > before, "the read took its buffer before the loop could run its op")
+                    assertEquals(before, tracked.live(), "a read whose bytes are not there holds no buffer")
                     var closing: kotlinx.coroutines.Deferred<*>? = null
                     when (meanwhile) {
                         Meanwhile.CallerCancelled -> reader.cancel()
@@ -97,12 +99,10 @@ class ArmedReadGivenBackTests {
                     hold.release()
                     reader.join()
                     closing?.join()
-                    // A connection of a factory of its own keeps the one idle read buffer a withdrawn read gave back for its
-                    // next read, and frees it when it ends: a live connection is not where it goes back to the factory.
                     client.connection.close(QuicError.NoError)
                     assertTrue(
                         eventually(within = 10.seconds) { tracked.live() == 0 },
-                        "${tracked.live()} buffer(s) of the armed read never went back ($meanwhile)",
+                        "${tracked.live()} buffer(s) of the armed read are out ($meanwhile)",
                     )
                 }
             }

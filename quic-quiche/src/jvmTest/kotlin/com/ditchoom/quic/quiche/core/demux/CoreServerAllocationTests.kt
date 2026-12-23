@@ -62,9 +62,9 @@ class CoreServerAllocationTests {
                     val recording = jdk.jfr.Recording()
                     recording.enable("jdk.ObjectAllocationSample").with("throttle", "1000000/s").withStackTrace()
                     recording.start()
-                    val before = AllocationWindows.allocatedBytes(loop)
-                    repeat(MEASURED) { roundTrip(stream, payload) }
-                    val perEcho = (AllocationWindows.allocatedBytes(loop) - before).toDouble() / MEASURED
+                    val rounds =
+                        AllocationWindows.roundsOn(longArrayOf(loop), ROUNDS) { repeat(MEASURED / ROUNDS) { roundTrip(stream, payload) } }
+                    val perEcho = rounds.smallest(0).toDouble() / (MEASURED / ROUNDS)
                     recording.stop()
                     println("[core server allocation] loop %.1f B/echo\n%s".format(perEcho, breakdown(recording)))
                     client.connection.close(QuicError.NoError)
@@ -115,6 +115,7 @@ class CoreServerAllocationTests {
         const val PAYLOAD = 64
         const val WARM_UP = 5_000
         const val MEASURED = 20_000
+        const val ROUNDS = 4
         const val LOOP_GATE = 210
     }
 }

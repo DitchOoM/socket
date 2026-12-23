@@ -13,6 +13,7 @@ import com.ditchoom.io.testkit.contract.DatagramNegotiationRig
 import com.ditchoom.io.testkit.contract.DatagramsContract
 import com.ditchoom.io.testkit.contract.DatagramsRig
 import com.ditchoom.io.testkit.contract.FullQueue
+import com.ditchoom.io.testkit.contract.ReceiverPort
 import com.ditchoom.io.testkit.contract.negotiated
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlin.test.AfterTest
@@ -35,6 +36,7 @@ class QuicDatagramsContractTests : DatagramsContract() {
             override val receiver: Datagrams.OnePeer = server
             override val senderAsSeenByReceiver: SocketAddress = server.peer
             override val fullQueue: FullQueue = FullQueue.CanBeForced
+            override val receiverPort: ReceiverPort = ReceiverPort.NoneOfItsOwn
 
             override fun send(payload: ReadBuffer): DatagramSend = client.send(payload)
 

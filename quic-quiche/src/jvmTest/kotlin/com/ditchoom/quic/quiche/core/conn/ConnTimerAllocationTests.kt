@@ -52,9 +52,7 @@ class ConnTimerAllocationTests {
         repeat(WARM_UP) { cycle() }
         val firedBefore = fired
         val self = Thread.currentThread().id
-        val before = AllocationWindows.allocatedBytes(self)
-        repeat(CYCLES) { cycle() }
-        val perCycle = (AllocationWindows.allocatedBytes(self) - before).toDouble() / CYCLES
+        val perCycle = AllocationWindows.smallestOn(self, ROUNDS) { repeat(CYCLES / ROUNDS) { cycle() } }.toDouble() / (CYCLES / ROUNDS)
         println("[core timer re-arm allocation] %.2f B per cycle of five re-arms".format(perCycle))
         assertEquals(CYCLES, fired - firedBefore, "every cycle's deadline fired once")
         assertTrue(perCycle < 1.0, "re-arming the connection's timer allocated %.2f B per cycle".format(perCycle))
@@ -64,5 +62,6 @@ class ConnTimerAllocationTests {
         const val MS = 1_000_000L
         const val WARM_UP = 20_000
         const val CYCLES = 20_000
+        const val ROUNDS = 4
     }
 }

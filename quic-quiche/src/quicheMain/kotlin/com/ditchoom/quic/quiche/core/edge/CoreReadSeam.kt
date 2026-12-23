@@ -122,7 +122,7 @@ internal class CoreReadSeam(
         when (val now = stream.openedWithoutWaiting()) {
             is ReadInbox -> inboxRead(now, policy, want)
             is Reading.AtEnd -> now.end
-            is Reading.Gated, is Reading.Open, is Reading.Receiver, is Reading.Received -> waitedNext(policy, want)
+            is Reading.Gated, is Reading.Open, is Reading.Given, is Reading.Received -> waitedNext(policy, want)
         }
 
     /** A plain read of a stream that may wait for its handshake first: the frame of the rare read. */

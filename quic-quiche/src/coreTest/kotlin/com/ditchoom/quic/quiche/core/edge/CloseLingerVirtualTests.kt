@@ -123,12 +123,18 @@ class CloseLingerVirtualTests {
             var written = -1L
             var returned = -1L
             var gotWhenReturned = -1
+            var stream: CountedStream? = null
             launch {
-                pair.client.connection
-                    .openStream()
-                    .writeFully(bytes(BULK), 1.hours)
-                written = pair.now()
-                assertTrue(pair.loseInFlight(End.Client) > 0, "the last of the data is lost on the way")
+                stream =
+                    pair.client.connection
+                        .openCounted()
+                        .also { it.bytes.writeFully(bytes(BULK), 1.hours) }
+            }
+            // A write returns with its last bytes in the stream's queue: here they are quiche's, and on their way.
+            pair.runUntil { stream?.writes?.handedOver() == BULK.toLong() }
+            written = pair.now()
+            assertTrue(pair.loseInFlight(End.Client) > 0, "the last of the data is lost on the way")
+            launch {
                 pair.client.connection.close(QuicError.NoError)
                 returned = pair.now()
                 gotWhenReturned = got[0]
@@ -146,12 +152,18 @@ class CloseLingerVirtualTests {
             launch { readAll(serverSide, got) }
             var written = -1L
             var returned = -1L
+            var stream: CountedStream? = null
             launch {
-                pair.client.connection
-                    .openStream()
-                    .writeFully(bytes(BULK), 1.hours)
-                written = pair.now()
-                assertTrue(pair.loseInFlight(End.Client) > 0, "the last of the data is lost on the way")
+                stream =
+                    pair.client.connection
+                        .openCounted()
+                        .also { it.bytes.writeFully(bytes(BULK), 1.hours) }
+            }
+            // A write returns with its last bytes in the stream's queue: here they are quiche's, and on their way.
+            pair.runUntil { stream?.writes?.handedOver() == BULK.toLong() }
+            written = pair.now()
+            assertTrue(pair.loseInFlight(End.Client) > 0, "the last of the data is lost on the way")
+            launch {
                 pair.client.connection.close(QuicError.ApplicationError(APP_CODE))
                 returned = pair.now()
             }

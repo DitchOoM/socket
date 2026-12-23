@@ -47,40 +47,38 @@ class StreamValueAllocationTests {
                 assertSame(send.seam, send.seam, "the seam is made once, not per send, whatever the JIT removes")
                 val value = "v".repeat(SMALL)
                 val self = Thread.currentThread().id
-                val counter = Allocated { AllocationWindows.allocatedBytes(self) }
-                repeat(WARM_UP) { sent(send, value, encoder, counter) }
+                // Each round adds up the windows of its sends (the wait for room between them is outside every window).
                 val rounds =
-                    LongArray(ROUNDS) {
-                        var allocated = 0L
-                        repeat(PER_ROUND) { allocated += sent(send, value, encoder, counter) }
-                        allocated
+                    AllocationWindows.phasesOn(self, ROUNDS, 1, warm = WARM_UP / PER_ROUND) { round ->
+                        repeat(PER_ROUND) { sent(send, value, encoder, round) }
                     }
                 println(
-                    "[stream value send allocation, ${encoder::class.simpleName}] $PER_ROUND sends of $SMALL B: ${rounds.joinToString()} B",
+                    "[stream value send allocation, ${encoder::class.simpleName}] $PER_ROUND sends of $SMALL B: ${rounds.all(
+                        0,
+                    ).joinToString()} B",
                 )
-                assertEquals(GATE, rounds.min(), "a value that joins the open chunk allocates nothing: ${rounds.joinToString()} B")
+                assertEquals(
+                    GATE,
+                    rounds.smallest(0),
+                    "a value that joins the open chunk allocates nothing: ${rounds.all(0).joinToString()} B",
+                )
                 client.close()
             }
         }
 
-    /** The bytes the sending thread allocated so far, read as a primitive: a `() -> Long` would box each reading. */
-    private fun interface Allocated {
-        fun now(): Long
-    }
-
-    /** Sends [value] whole, waiting for room as it must; answers what [counter] counted across the send that took it. */
+    /** Sends [value] whole, waiting for room as it must; the send that took it is a window of [round]. */
     private suspend fun sent(
         send: QuicSendStream,
         value: String,
         encoder: Encoder<String>,
-        counter: Allocated,
-    ): Long {
+        round: AllocationWindows.Phases,
+    ) {
         while (true) {
-            val before = counter.now()
-            val sent = send.seam.tryWriteValue(value, encoder)
-            val after = counter.now()
+            var answer: Any? = null
+            round.measure(0) { answer = send.seam.tryWriteValue(value, encoder) }
+            val sent = answer
             when (sent) {
-                StreamSend.Queued -> return after - before
+                StreamSend.Queued -> return
                 is NotNow.WindowFull -> sent.awaitRoom()
                 else -> fail("not sent: $sent")
             }

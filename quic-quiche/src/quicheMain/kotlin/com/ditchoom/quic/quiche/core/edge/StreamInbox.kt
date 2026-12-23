@@ -2,37 +2,32 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.decode.threadAllocatedBytes
 import com.ditchoom.io.decode.threadAllocationMeasured
 import com.ditchoom.io.loop.Queue
 import com.ditchoom.io.loop.reportOnThisThread
+import com.ditchoom.outcome.End
 import com.ditchoom.quic.AbortWhy
-import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.ReceiverPlace
-import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.deliveredOnLane
+import com.ditchoom.quic.quiche.core.observe.discardedOnLane
 import com.ditchoom.quic.quiche.core.sched.HandlerSite
 import com.ditchoom.quic.quiche.core.sched.QueuedOnce
+import com.ditchoom.quic.quiche.core.stream.Awaits
 import com.ditchoom.quic.quiche.core.stream.Retry
-import com.ditchoom.quic.quiche.core.stream.Side
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.stream.Waiter
-import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.trace.BlockedLoop
 import com.ditchoom.trace.CallbackAllocated
 import com.ditchoom.trace.Evidence
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.LoopCallbackWatch
-import com.ditchoom.transport.BufferSeat
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
@@ -42,8 +37,7 @@ import kotlin.time.Duration.Companion.nanoseconds
 
 /**
  * Hands a stream's bytes to its [receiver] on the connection's handler [lane]: the loop reads everything quiche holds
- * for the stream into one buffer the stream keeps ([LENT_ROOM] bytes, or all the reads before kept), hands it to the
- * lane, and reads nothing more until the receiver returned. So a receiver slow to return keeps the stream's
+ * for the stream into one buffer, had only while there are bytes ([LentBytes]), hands it to the lane, and reads nothing more until the receiver returned. So a receiver slow to return keeps the stream's
  * flow-control window shut, and the bytes held for it are bounded by the window and this buffer. The lane gives the
  * stream back to the loop after each call.
  *
@@ -52,7 +46,7 @@ import kotlin.time.Duration.Companion.nanoseconds
  * stream's own send queue makes room (a reply the queue could not take). Until the held bytes are taken, the buffer's
  * room is what the loop reads into, so a receiver that takes nothing holds the peer back.
  *
- * A stream read before starts with what those reads kept, copied once into the buffer, and with the end they met.
+ * A stream read before starts with the buffer those reads kept their bytes in, and with the end they met.
  *
  * The loop owns the buffer while no delivery is out, the lane while one is; the hand-offs between them order the two.
  */
@@ -63,23 +57,18 @@ internal class StreamInbox(
     private val lane: CoroutineDispatcher,
     private val receiver: QuicStreamReceiver,
     private val failedCode: com.ditchoom.quic.QuicAppErrorCode,
+    /** Where the receiver's replies go: with room there, a receiver that takes nothing waits for bytes alone. */
+    private val replies: RoomSource,
     before: InboxBefore = InboxBefore.Nothing,
 ) : ConnWork(),
     Waiter,
     RoomListener {
-    private var lent = connection.bufferFactory.allocate(LENT_ROOM.bytes)
-    private var address = addressOf(lent)
-
-    /** How many bytes [lent] holds: [LENT_ROOM], or more when the reads before kept more. */
-    private var room = LENT_ROOM
+    /** Written by the loop before a delivery goes to the lane, and by the lane in it; the hand-offs order the two. */
+    private var lent = connection.lentBytes()
     private val out = AtomicInt(IDLE)
 
     private val pace = AtomicReference(InboxPace.Moving)
 
-    /** Written by the loop before a delivery goes to the lane, and by the lane in it; the hand-offs order the two. */
-    private var start = 0
-    private var held = 0
-    private var length = 0
     private var ending: InboxEnding = InboxEnding.Not
 
     /** Inside only: the reads whose kept bytes this has yet to take. */
@@ -89,7 +78,9 @@ internal class StreamInbox(
     /** The read-again work, queued at most once: the lane hands it after each call and the loop when send room is made. */
     private val again = QueuedOnce<ConnWork>(Again())
 
-    override fun run(inside: Inside) {
+    override fun run(inside: Inside) = guarded({ failed(inside.streams) }) { began(inside) }
+
+    private fun began(inside: Inside) {
         takeOver(inside.streams)
         when (ending) {
             // The reads before met the stream's end: what they kept and the end are delivered, and quiche has no more.
@@ -101,12 +92,44 @@ internal class StreamInbox(
         }
         val entry = inside.streams.entry(stream)
         when (drain(inside.streams)) {
-            Retry.Again -> entry.parkReader(this)
+            Retry.Again -> entry.park(this, Awaits.Reply)
+            Retry.Held -> entry.park(this, Awaits.Nothing)
             Retry.Settled -> inside.streams.collect(entry)
         }
     }
 
-    override fun retry(table: StreamTable): Retry = drain(table)
+    override fun retry(table: StreamTable): Retry =
+        userCode({
+            failed(table)
+            Retry.Settled
+        }) { drain(table) }
+
+    /**
+     * Inside: memory of the connection's factory threw in the inbox's hands. The stream is given up as one whose receiver threw is, and
+     * the receiver told so if no call is out; one that is out hears it when it returns. The connection's other streams go on.
+     */
+    private fun failed(table: StreamTable) {
+        dropBefore()
+        ending = InboxEnding.With(End.WeReset(failedCode))
+        table.stopReading(stream, failedCode, AbortWhy.ReceiverThrew)
+        table.unpark(stream, this)
+        if (out.compareAndSet(IDLE, OUT)) tellEnd()
+    }
+
+    /** What the reads before kept is not delivered: their buffer goes back. */
+    private fun dropBefore() {
+        when (val now = before) {
+            is InboxBefore.Reads -> now.inbox.dropPassed()
+            is InboxBefore.Nothing -> Unit
+        }
+        before = InboxBefore.Nothing
+    }
+
+    /** With the call taken: the receiver is told [ending] and nothing before it. */
+    private fun tellEnd() {
+        lent.giveBack()
+        lane.dispatch(HandlerSite.Unnamed, deliver)
+    }
 
     /** Takes what the reads before kept, and the end they met: the first call's bytes, and the end after them. */
     private fun takeOver(table: StreamTable) {
@@ -116,83 +139,59 @@ internal class StreamInbox(
                 is InboxBefore.Nothing -> return
             }
         before = InboxBefore.Nothing
-        val kept = reads.keptCount()
-        if (kept > room) {
-            // A receive grew the reads' buffer for a frame and left part of it: this one holds all it kept.
-            val bigger = connection.bufferFactory.allocate(kept.bytes)
-            val at = addressOf(bigger)
-            BufferSeat.grew(connection.bufferFactory, room.bytes, kept.bytes)
-            lent.freeNativeMemory()
-            lent = bigger
-            address = at
-            room = kept
-        }
-        lent.setLimit(room)
-        lent.position(0)
-        held = reads.passTo(lent)
+        lent = reads.passed()
         table.unpark(stream, reads)
         when (val met = reads.endMet()) {
             is ReadEnd.Open -> Unit
             is ReadEnd.Ended ->
                 ending =
                     when (val answer = met.answer) {
-                        is ReadNext.Ended -> InboxEnding.With(answer.end)
+                        is ReadNext.Ended -> InboxEnding.With(answer.end.asEnd())
                         is ReadNext.Lent, is ReadNext.Held, is ReadNext.Unmet, is ReadNext.DeadlinePassed, is ReadNext.Closed,
                         is ReadNext.Busy, is ReadNext.Refused, is ReadNext.Cancelled,
-                        -> InboxEnding.With(ScopedRead.End.ConnectionEnded(publicEndOf(ConnEnd.Released)))
+                        -> InboxEnding.With(publicEndOf(ConnEnd.Released).asEnd())
                     }
         }
     }
 
-    /** Reads what quiche holds after the held bytes and hands both to the lane, unless a delivery is still out. */
+    /**
+     * Reads what quiche holds after the held bytes and hands both to the lane, unless a delivery is still out. Bytes are wanted
+     * ([Retry.Again]) while no call is out and the buffer has room for them; the call's return looks again ([Again]).
+     */
     private fun drain(table: StreamTable): Retry {
-        if (out.load() == OUT) return Retry.Again
-        if (start > 0 && start + held > room - room / 4) compact()
-        var end = start + held
-        while (ending is InboxEnding.Not && room - end > 0) {
-            val read =
-                table.io.recv(stream, address + end, room - end).fold(
-                    more = { it },
-                    last = { read ->
-                        table.entry(stream).finished()
-                        ending = InboxEnding.With(ScopedRead.End.PeerFinished)
-                        read
-                    },
-                    nothingYet = { 0 },
-                    gone = {
-                        ending = InboxEnding.With(ScopedRead.End.ConnectionEnded(publicEndOf(ConnEnd.Released)))
-                        0
-                    },
-                    reset = { code ->
-                        table.entry(stream).receiveEnded(Side.Reset(code))
-                        ending = InboxEnding.With(ScopedRead.End.PeerReset(code))
-                        0
-                    },
-                    error = {
-                        // quiche refused the read of an open stream: nothing more comes on it.
-                        ending = InboxEnding.With(ScopedRead.End.ConnectionEnded(publicEndOf(ConnEnd.Released)))
-                        0
-                    },
-                )
-            end += read
-            if (read == 0) break
+        if (out.load() == OUT) return Retry.Held
+        val held = lent.kept()
+        if (lent.until > lent.room - lent.room / 4) lent.compact()
+        when (ending) {
+            is InboxEnding.Not ->
+                table.fill(stream, lent, { why -> ending = InboxEnding.With(why.asEnd()) }) {
+                    // quiche refused the read of an open stream: nothing more comes on it.
+                    ending = InboxEnding.With(publicEndOf(ConnEnd.Released).asEnd())
+                }
+            is InboxEnding.With -> Unit
         }
-        val fresh = end - start - held
-        length = held + fresh
+        val length = lent.kept()
         val ended = ending !is InboxEnding.Not
         val moving = pace.load() == InboxPace.Moving
-        if (fresh > 0 || (ended && held == 0) || (moving && (held > 0 || ended))) {
+        if (length > held || (ended && held == 0) || (moving && (held > 0 || ended))) {
+            // Asked before the call is out: what this throws finds the buffer still the loop's.
+            val onLoop = length > 0 && runsOnLoop()
             out.store(OUT)
-            if (length > 0 && runsOnLoop()) deliverOnLoop() else lane.dispatch(HandlerSite.Unnamed, deliver)
+            if (onLoop) deliverOnLoop() else lane.dispatch(HandlerSite.Unnamed, deliver)
+            return if (ended) Retry.Settled else Retry.Held
         }
-        return if (ended) Retry.Settled else Retry.Again
+        return when {
+            // The receiver holds bytes it takes once it has room to reply: until then, the connection's end is the inbox's to hear.
+            ended -> if (length > 0) Retry.Held else Retry.Settled
+            length == lent.room -> Retry.Held
+            else -> Retry.Again
+        }
     }
 
     /** Whether the receiver asks, with the bytes in view, to be called here on the loop in this pass. */
     private fun runsOnLoop(): Boolean {
-        lent.setLimit(start + length)
-        lent.position(start)
-        return userCode(failed = { false }) { receiver.placeFor(lent) == ReceiverPlace.Loop }
+        lent.shows(lent.from, lent.until)
+        return userCode(failed = { false }) { receiver.placeFor(lent.answer.bytes) == ReceiverPlace.Loop }
     }
 
     /**
@@ -242,79 +241,82 @@ internal class StreamInbox(
         }
     }
 
-    /** Moves the held bytes to the buffer's start, so the room after them is whole again. */
-    private fun compact() {
-        lent.setLimit(room)
-        for (i in 0 until held) {
-            val b = lent.get(start + i)
-            lent.position(i)
-            lent.writeByte(b)
-        }
-        start = 0
-    }
-
     override fun connectionEnded(end: ConnEnd) {
-        // What the reads before kept is not delivered after the connection's end: their buffer goes back.
-        when (val now = before) {
-            is InboxBefore.Reads -> now.inbox.dropPassed()
-            is InboxBefore.Nothing -> Unit
-        }
-        before = InboxBefore.Nothing
-        if (out.load() == OUT) return
-        start = 0
-        held = 0
-        length = 0
-        ending = InboxEnding.With(ScopedRead.End.ConnectionEnded(publicEndOf(end)))
-        out.store(OUT)
-        lane.dispatch(HandlerSite.Unnamed, deliver)
+        dropBefore()
+        // The end comes both to the parked reader and to the work it queued: the first of them to take the call tells the receiver.
+        if (!out.compareAndSet(IDLE, OUT)) return
+        ending = InboxEnding.With(publicEndOf(end).asEnd())
+        tellEnd()
     }
 
     override fun gone(end: ConnEnd) = connectionEnded(end)
 
     // ---- the lane ----
 
+    /** One call: a receiver that throws gives the stream up, so the peer is told to stop, and nothing more is called. */
+    private fun deliverOnLane() {
+        var call = InboxCall.Threw
+        try {
+            call = called()
+        } finally {
+            when (call) {
+                InboxCall.GoesOn -> Unit
+                InboxCall.Ended -> letGo()
+                InboxCall.Threw -> {
+                    connection.stopReading(stream, failedCode, AbortWhy.ReceiverThrew)
+                    // Behind the stop: with nobody reading, the stopped stream's entry can go.
+                    connection.handToLoop(Leaves())
+                    letGo()
+                }
+            }
+        }
+    }
+
     /**
      * Hands the receiver what the loop read after what it held, keeps what the receiver left, then the end once nothing
      * is held, else gives the stream back to the loop.
      */
-    private fun deliverOnLane() {
+    private fun called(): InboxCall {
+        val length = lent.kept()
+        // Asked before the call: a receiver that found room for a reply and took nothing waits for bytes.
+        val room = if (ending is InboxEnding.With) replies.hasRoom() else RoomNow.No
         if (length > 0) {
-            lent.setLimit(start + length)
-            lent.position(start)
+            lent.shows(lent.from, lent.until)
             pace.store(InboxPace.InCall)
-            var returned = InboxReturned.No
-            try {
-                receiver.onBytes(lent)
-                returned = InboxReturned.Yes
-            } finally {
-                when (returned) {
-                    InboxReturned.Yes -> Unit
-                    InboxReturned.No -> {
-                        // A receiver that throws gives the stream up: the peer is told to stop, and nothing more is called.
-                        connection.stopReading(stream, failedCode, AbortWhy.ReceiverThrew)
-                        letGo()
-                    }
-                }
-            }
-            val taken = (lent.position() - start).coerceIn(0, length)
+            receiver.onBytes(lent.answer.bytes)
+            lent.left(Unread.Kept)
+            // With all of them taken the memory goes back here, before the loop looks for more.
+            lent.fit(0, LentBytes.ROOM)
+            val held = lent.kept()
+            val taken = length - held
             connection.counts.facts.deliveredOnLane(stream.id, taken, false)
-            held = length - taken
-            start = if (held == 0) 0 else start + taken
             // Room made during a call that took nothing turned InCall into RoomInCall: the held bytes move.
             if (taken > 0 || held == 0 || !pace.compareAndSet(InboxPace.InCall, InboxPace.Stalled)) pace.store(InboxPace.Moving)
         }
         when (val now = ending) {
             is InboxEnding.With ->
-                if (held == 0) {
-                    if (now.end == ScopedRead.End.PeerFinished) connection.counts.facts.deliveredOnLane(stream.id, 0, true)
-                    receiver.onEnd(now.end.asEnd())
-                    return letGo()
+                if (lent.kept() == 0 || nothingMoreFor(room)) {
+                    if (now.end == End.PeerFinished) connection.counts.facts.deliveredOnLane(stream.id, 0, true)
+                    receiver.onEnd(now.end)
+                    return InboxCall.Ended
                 }
             is InboxEnding.Not -> Unit
         }
         out.store(IDLE)
-        // A receiver that took none waits for new bytes, which wake the parked reader, or for send room ([roomMade]).
-        if (pace.load() == InboxPace.Moving) again.hand(connection::handToLoop)
+        // Held bytes that move are offered again there; a receiver that took none waits for new bytes, or for send room ([roomMade]).
+        again.hand(connection::handToLoop)
+        return InboxCall.GoesOn
+    }
+
+    /**
+     * Whether the stream is over with bytes nobody will take: the receiver took none in the call, no more come, and it had [room] for a
+     * reply and has it still, so that is not what it waits for. A frame the peer cut short ends like this. They are dropped, and told so.
+     */
+    private fun nothingMoreFor(room: RoomNow): Boolean {
+        if (room == RoomNow.No || pace.load() != InboxPace.Stalled || replies.hasRoom() == RoomNow.No) return false
+        connection.counts.facts.discardedOnLane(stream.id, lent.kept())
+        lent.left(Unread.Dropped)
+        return true
     }
 
     /**
@@ -332,7 +334,7 @@ internal class StreamInbox(
     }
 
     private fun letGo() {
-        lent.freeIfNeeded()
+        lent.giveBack()
         connection.receiverLeft()
     }
 
@@ -340,31 +342,26 @@ internal class StreamInbox(
     private inner class Again : ConnWork() {
         override fun run(inside: Inside) {
             again.running()
-            if (drain(inside.streams) == Retry.Settled) inside.streams.unpark(stream, this@StreamInbox)
+            when (retry(inside.streams)) {
+                Retry.Again -> inside.streams.park(stream, this@StreamInbox, Awaits.Reply)
+                Retry.Held -> inside.streams.park(stream, this@StreamInbox, Awaits.Nothing)
+                Retry.Settled -> inside.streams.unpark(stream, this@StreamInbox)
+            }
         }
 
-        /** The connection ended with no delivery out: the receiver hears the end now, on the lane that handed this. */
-        override fun gone(end: ConnEnd) {
-            receiver.onEnd(publicEndOf(end).asEnd())
-            letGo()
-        }
+        override fun gone(end: ConnEnd) = connectionEnded(end)
     }
 
-    private fun addressOf(buffer: PlatformBuffer): Long =
-        NativeBytes.addressing(
-            buffer,
-            { it },
-            {
-                buffer.freeNativeMemory()
-                raise(Raised.FactoryNotNative(buffer), QuicCloseCircumstance.Ended)
-            },
-        )
+    /** No call follows one that threw: this reads the stream no more. */
+    private inner class Leaves : ConnWork() {
+        override fun run(inside: Inside) = inside.streams.unpark(stream, this@StreamInbox)
+
+        /** The connection's streams end with it. */
+        override fun gone(end: ConnEnd) = Unit
+    }
 
     private companion object {
         const val IDLE = 0
         const val OUT = 1
-
-        /** The stream's receive buffer: what one call is lent at most. */
-        const val LENT_ROOM = 65_536
     }
 }

@@ -103,8 +103,10 @@ class OutboxGiveBackTests {
         ) { server ->
             withTimeout(60.seconds) {
                 // The loop takes its own memory from the factory of the first connection placed on it: not the counted one.
-                connectCore(server.port, loops = loops).connection.close(QuicError.NoError)
+                val first = connectCore(server.port, loops = loops)
                 val client = connectCore(server.port, loops = loops, factory = tracked, options = options)
+                // Closed only now: a port given back earlier could be the counted client's next, and the server would know two by it.
+                first.connection.close(QuicError.NoError)
                 clientPort.complete(client.socket.localPort)
                 val connection = client.connection.public()
                 val stream = connection.open().getOrElse { fail("$it") }

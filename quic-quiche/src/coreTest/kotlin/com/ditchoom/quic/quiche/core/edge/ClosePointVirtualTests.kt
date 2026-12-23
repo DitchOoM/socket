@@ -58,8 +58,8 @@ class ClosePointVirtualTests {
             val serverSide = pair.accept()
             val received = LongArray(1)
             val readers = IntArray(1)
-            val streams = List(WRITERS) { pair.client.connection.openStream() }
-            for (stream in streams) written(pair, stream, 1)
+            val streams = List(WRITERS) { pair.client.connection.openCounted() }
+            for (stream in streams) written(pair, stream.bytes, 1)
             launch {
                 repeat(WRITERS) {
                     val stream = serverSide.acceptStream()
@@ -69,7 +69,7 @@ class ClosePointVirtualTests {
                     }
                 }
             }
-            val writers = List(WRITERS) { Writer(streams[it]) }
+            val writers = List(WRITERS) { Writer(streams[it].bytes) }
             for (writer in writers) launch { writer.writeUntilRefused(pair) }
             pair.runFor(WRITING)
             assertTrue(writers.all { it.refusedAt < 0 }, "every writer is still writing when the close is asked")
@@ -86,9 +86,11 @@ class ClosePointVirtualTests {
 
             assertSame(CloseOutcome.Drained, outcome, "everything accepted before the point was acknowledged")
             assertTrue(returned - asked < LIMIT.inWholeNanoseconds, "close returned ${(returned - asked) / MS} ms after it was asked")
-            val accepted = writers.sumOf { it.accepted } + WRITERS
             assertTrue(writers.sumOf { it.accepted } > 0)
-            assertEquals(accepted, received[0], "the peer received exactly the bytes accepted before the close point")
+            // What the queues took: the part of a write that waited for room when the point came is among it.
+            val taken = streams.sumOf { it.writes.queued() }
+            assertTrue(taken in writers.sumOf { it.accepted } + WRITERS..writers.sumOf { it.accepted + CHUNK } + WRITERS)
+            assertEquals(taken, received[0], "the peer received exactly the bytes taken before the close point")
             for (writer in writers) {
                 assertTrue(writer.refusedAt in asked until asked + MS, "refused ${(writer.refusedAt - asked) / MS} ms after the close")
                 assertEquals(listOf<QuicCloseCircumstance>(QuicCloseCircumstance.Ended, QuicCloseCircumstance.Ended), writer.refusals)

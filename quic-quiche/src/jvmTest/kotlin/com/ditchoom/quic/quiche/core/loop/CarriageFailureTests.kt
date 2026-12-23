@@ -22,12 +22,16 @@ import com.ditchoom.quic.quiche.core.testing.TEST_NETWORK
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.testing.testConn
 import com.ditchoom.quic.quiche.core.testing.unreadCarried
+import com.ditchoom.quic.quiche.core.testing.unwatchedRest
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.Beside
+import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.quic.quiche.core.udp.Thrown
+import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import kotlinx.coroutines.Runnable
 import java.io.IOException
@@ -54,6 +58,26 @@ class CarriageFailureTests {
         for (at in 2L..6L) rig.pass(at)
         assertEquals(emptyList(), rig.sink.ended, "a second socket's read that threw ended the connection")
         assertEquals(1, io.secondsClosed, "the second socket that threw was not closed")
+    }
+
+    /** The pause was the failing socket's: the one that carries in its place is read at once. */
+    @Test
+    fun aSocketThatTakesOverFromARestingOneIsReadAtOnce() {
+        val io = FakeIo().apply { besideAnswer = Beside.Opened(LOCAL) }
+        val rig = ConnRig(io = io)
+        io.receiveAnswer = ReceiveBatchResult.Failed(UdpError.Unnamed(Thrown(IOException("no name"))))
+        rig.pass(0)
+        rig.loop.move(rig.endpoint, ASKED, BIND, RttPrior.CONFIGURED, TEST_NETWORK)
+        rig.pass(1)
+        val before = io.receives
+        rig.pass(2)
+        assertEquals(before, io.receives, "the carrying socket rests")
+        io.receiveAnswer = ReceiveBatchResult.Nothing
+        rig.loop.promote(rig.endpoint, ASKED)
+        rig.pass(3)
+        rig.endpoint.readable(Via.Carrying)
+        rig.pass(4)
+        assertEquals(before + 1, io.receives, "the socket that took over is read")
     }
 
     @Test
@@ -169,7 +193,12 @@ class CarriageFailureTests {
                     SocketRefs(SocketRef(DatagramChannel.open()), SocketRef(DatagramChannel.open())),
                     io,
                     socket,
-                    Route.Fixed(conn, OwnBatch(SendBatch(nativeBytes(8 * 1500), BatchLimits(8, 1500))), unreadCarried()),
+                    Route.Fixed(
+                        conn,
+                        OwnBatch(SendBatch(nativeBytes(8 * 1500), BatchLimits(8, 1500))),
+                        unreadCarried(),
+                        unwatchedRest(rig.loop),
+                    ),
                     Runnable { },
                 )
             rig.loop.attach(endpoint)

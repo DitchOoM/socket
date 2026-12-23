@@ -1,0 +1,49 @@
+Patch:  first-close-is-initial (was the Kotlin function patchQuicheFirstCloseIsInitial in
+        quic-quiche/build.gradle.kts)
+For:    RFC 9000 conformance the h3spec rows pin (§7.4 malformed or invalid transport parameters
+        closed with TRANSPORT_PARAMETER_ERROR and told to the peer, §12.4 a cut-short frame is
+        FRAME_ENCODING_ERROR, §17.2/§17.3.1 reserved bits).
+Proof:  QuicheFirstPacketRefusedTests; QuicheFirstPacketRefusedTests (names this patch); the h3spec
+        rows H3SPEC_TRANSPORT_ROWS in core/conformance/H3SpecTransportRows.kt (the old build-script
+        comment says they pin it)
+Kind:   unknown
+Order:  Applied last: they edit lib.rs and transport_params.rs text the patches above leave alone.
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Patch quiche so a close sent before anything else has been sent goes out in an Initial packet.
+
+  **The defect.** `write_pkt_type` writes a transport CONNECTION_CLOSE in the highest epoch the TLS state has keys for (a
+  Handshake packet, then a 1-RTT copy, while unconfirmed). A server that refuses a ClientHello (invalid transport
+  parameters, RFC 9000 §7.4) has derived those keys but sent nothing: the client holds the Initial keys only, so it cannot
+  read the close (RFC 9000 §10.2.3 asks for the highest level the peer is known to hold). And the seal cannot be made at
+  all: quiche numbers packets across every space, BoringCrypto's `seal` is primed with counter 0 and refuses a repeat, so
+  the first packet a connection sends can only be sealed in the Initial space, whose key is primed the same way but whose
+  packet is pn 0 by construction. A Handshake or 1-RTT first packet fails with `CryptoFail`, never leaving.
+
+  **The fix.** While no packet has been sent (`next_pkt_num == 0`) and the Initial keys exist, the close is an Initial packet.
+
+  Regression guard, outliving this patch: `QuicheFirstPacketRefusedTests` and the transport-parameter rows of
+  `H3SpecTransportRows`. Applied after `close-before-confirmation-also-in-one-rtt`, whose edits to `write_pkt_type` it
+  sits above. Idempotent and loud in both directions.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -8935,7 +8935,14 @@ impl<F: BufFactory> Connection<F> {
+             .local_error
+             .as_ref()
+             .is_some_and(|conn_err| !conn_err.is_app)
+-        {
++        {            // socket-first-close-is-initial: nothing has been sent, so the peer holds Initial keys only, and a
++            // first packet in another space cannot be sealed (pn 0 repeats the key's priming counter).
++            if self.next_pkt_num == 0 &&
++                self.crypto_ctx[packet::Epoch::Initial].has_keys()
++            {
++                return Ok(Type::Initial);
++            }
++
+             let epoch = match self.handshake.write_level() {
+                 crypto::Level::Initial => packet::Epoch::Initial,
+                 crypto::Level::ZeroRTT => unreachable!(),

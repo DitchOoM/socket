@@ -1,16 +1,15 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.outcome.End
 import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 
 /** What a stream's [StreamInbox] takes from its connection: memory, the loop, a stop, and its handler seat. */
 internal interface InboxHost {
-    /** The pool the inbox's buffer comes from. */
-    val bufferFactory: BufferFactory
+    /** Memory for a stream's bytes, had only while there are some: from the connection's factory, or an idle read buffer. */
+    fun lentBytes(): LentBytes
 
     /** The clocks a delivery on the loop is timed on. */
     val clocks: com.ditchoom.io.Clocks
@@ -49,7 +48,7 @@ internal sealed interface InboxEnding {
     data object Not : InboxEnding
 
     class With(
-        val end: ScopedRead.End,
+        val end: End,
     ) : InboxEnding
 }
 
@@ -70,8 +69,17 @@ internal fun unpass(before: InboxBefore) =
         is InboxBefore.Nothing -> Unit
     }
 
-/** Whether a receiver returned from its call or threw out of it. */
-internal enum class InboxReturned { No, Yes }
+/** What a turn on the receiver's lane left. */
+internal enum class InboxCall {
+    /** The stream goes on: the loop has it again. */
+    GoesOn,
+
+    /** The receiver heard the end, the last it is told. */
+    Ended,
+
+    /** The receiver threw: it gave the stream up. */
+    Threw,
+}
 
 /** Whether held bytes are offered again at once, or wait for new bytes or send room. */
 internal enum class InboxPace {

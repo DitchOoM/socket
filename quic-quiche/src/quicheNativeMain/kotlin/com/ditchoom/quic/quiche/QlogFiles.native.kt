@@ -27,7 +27,7 @@ internal actual fun appendQlogNote(
     path: String,
     line: String,
 ) {
-    val file = fopen(path, "a") ?: return
+    val file = fopen(path, "ae") ?: return
     try {
         fputs(line + "\n", file)
     } finally {

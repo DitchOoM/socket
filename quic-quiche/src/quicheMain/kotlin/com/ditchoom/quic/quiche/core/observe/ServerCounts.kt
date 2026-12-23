@@ -36,6 +36,7 @@ internal class ServerCounts(
     private val resets = Counter()
     private val recvInfos = Counter()
     private val unsettled = Counter()
+    private val unsent = Counter()
     private val opened = Counter()
     private val retired = Counter()
     private val refused = Counter()
@@ -224,4 +225,9 @@ internal class ServerCounts(
     val closesUnsettled: Long get() = unsettled.value()
 
     fun closeUnsettled() = unsettled.increment()
+
+    /** Datagrams a server stopped at its drain bound with, as its socket took nothing: answers, and connections' last ones. */
+    val datagramsUnsent: Long get() = unsent.value()
+
+    fun unsent(datagrams: Int) = unsent.add(datagrams)
 }

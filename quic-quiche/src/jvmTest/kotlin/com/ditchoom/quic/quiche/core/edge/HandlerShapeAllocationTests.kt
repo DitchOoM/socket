@@ -28,6 +28,7 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.HandlerLane
 import com.ditchoom.quic.quiche.core.sched.HandlerSite
+import com.ditchoom.quic.quiche.core.stream.Awaits
 import com.ditchoom.quic.quiche.core.stream.Retry
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.stream.Waiter
@@ -380,7 +381,7 @@ class HandlerShapeAllocationTests {
         override fun run(inside: Inside) {
             val entry = inside.streams.entry(stream)
             when (drain(inside.streams)) {
-                Retry.Again -> entry.parkReader(this)
+                Retry.Again, Retry.Held -> entry.park(this, Awaits.Reply)
                 Retry.Settled -> inside.streams.collect(entry)
             }
         }
@@ -667,23 +668,39 @@ class HandlerShapeAllocationTests {
         val lanes: List<Long>,
     )
 
-    /** The threads' allocation counters and the hand-off counts at one moment. */
+    /**
+     * The threads' allocation counters and the hand-off counts at one moment. A report: the test prints a table of what each shape
+     * costs and asserts no byte count, so these are totals since the moment (`AllocationWindows.totalMarkOn`), not gates.
+     */
     private class Snapshot(
         private val on: Threads,
         private val resumes: () -> Long,
         private val dispatches: () -> Long,
         private val handBacks: () -> Long,
     ) {
-        private val loopFrom = AllocationWindows.allocatedBytes(on.loop)
-        private val callerFrom = callerBytes()
-        private val lanesFrom = laneBytes()
+        // The loop, then the caller where there is one, then the lanes.
+        private val mark =
+            AllocationWindows.totalMarkOn(
+                *(
+                    listOf(on.loop) + (
+                        if (on.caller ==
+                            NO_THREAD
+                        ) {
+                            emptyList()
+                        } else {
+                            listOf(on.caller)
+                        }
+                    ) + on.lanes
+                ).toLongArray(),
+            )
+        private val lanesAt = if (on.caller == NO_THREAD) 1 else 2
         private val resumesFrom = resumes()
         private val dispatchesFrom = dispatches()
         private val handBacksFrom = handBacks()
 
-        private fun callerBytes() = if (on.caller == NO_THREAD) 0L else AllocationWindows.allocatedBytes(on.caller)
+        private fun callerBytes() = if (on.caller == NO_THREAD) 0L else mark.bytesSince(1)
 
-        private fun laneBytes() = on.lanes.sumOf { AllocationWindows.allocatedBytes(it) }
+        private fun laneBytes() = on.lanes.indices.sumOf { mark.bytesSince(lanesAt + it) }
 
         fun row(
             label: String,
@@ -696,9 +713,9 @@ class HandlerShapeAllocationTests {
             val wire = (after.packetsSent + after.packetsReceived - before.packetsSent - before.packetsReceived).toDouble() / wireOps
             return "%s | %.1f | %.1f | %.1f | %.3f | %.3f | %.3f | %.2f | %d".format(
                 label,
-                (callerBytes() - callerFrom) / n,
-                (laneBytes() - lanesFrom) / n,
-                (AllocationWindows.allocatedBytes(on.loop) - loopFrom) / n,
+                callerBytes() / n,
+                laneBytes() / n,
+                mark.bytesSince(0) / n,
                 (resumes() - resumesFrom) / n,
                 (dispatches() - dispatchesFrom) / n,
                 (handBacks() - handBacksFrom) / n,

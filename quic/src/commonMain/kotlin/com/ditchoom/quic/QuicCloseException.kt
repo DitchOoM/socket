@@ -72,7 +72,6 @@ private fun QuicConnectionEnd.thrownForTrace(): Throwable? =
         is QuicConnectionEnd.Network.SocketFailed ->
             when (val fault = fault) {
                 is QuicSocketFault.Unnamed -> fault.thrown
-                is QuicSocketFault.Repeated -> fault.thrown
                 is QuicSocketFault.ReopenRefused -> fault.thrown
                 is QuicSocketFault.MoveRefused -> fault.thrown
                 is QuicSocketFault.OpenRefused -> fault.thrown
@@ -91,6 +90,7 @@ internal data class QuicEndFacts(
     override val state: FailureFacts.State
         get() =
             when (end) {
+                is QuicConnectionEnd.Refused.ClientCertificate -> FailureFacts.State.Ended(Delivery.Undelivered.SentNoAck)
                 is QuicConnectionEnd.Refused -> FailureFacts.State.NeverOpened
                 is QuicConnectionEnd.Lifecycle.NeverSent -> FailureFacts.State.Ended(Delivery.Undelivered.NotSent)
                 else -> FailureFacts.State.Ended(Delivery.Undelivered.SentNoAck)
@@ -105,6 +105,7 @@ internal data class QuicEndFacts(
                 is QuicConnectionEnd.Network -> FailureFacts.Cause.Network
                 is QuicConnectionEnd.Refused.ServerCertificate -> FailureFacts.Cause.Trust
                 is QuicConnectionEnd.Refused.AccessDenied -> FailureFacts.Cause.Local
+                is QuicConnectionEnd.Refused.ClientCertificate -> FailureFacts.Cause.Peer
                 is QuicConnectionEnd.Refused.EarlyData -> FailureFacts.Cause.Peer
                 is QuicConnectionEnd.Refused.HandshakeSend -> FailureFacts.Cause.Network
                 is QuicConnectionEnd.OurFailure.LoopStopped -> FailureFacts.Cause.Local

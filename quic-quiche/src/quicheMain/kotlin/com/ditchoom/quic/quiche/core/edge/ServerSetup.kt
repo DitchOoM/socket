@@ -60,8 +60,6 @@ import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
-import com.ditchoom.quic.quiche.core.udp.SocketErrors
-import com.ditchoom.quic.quiche.core.udp.SocketPeers
 import com.ditchoom.quic.quiche.encodeToNative
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.tuning.UdpBatching
@@ -202,7 +200,7 @@ internal class ServerSetup(
             )
         moved(SetupOwner.Built(loop, socketIo.io))
         val sendPort =
-            SendPort(io, loop.port, lanes, SocketDiedNotice(), loop.counts, loop.callerCounts, SocketErrors(SocketPeers.Many))
+            SendPort(io, loop.port, lanes, SocketDiedNotice(), loop.counts, loop.callerCounts)
         // A connection no application took (the offer reached a stopped server, or the server stopped with it queued) is
         // given back: what an ended one holds for its readers is freed, and a live one is closed.
         val accepted = Channel<CoreConnection>(Channel.UNLIMITED, onUndeliveredElement = ::givenBack)
@@ -219,7 +217,6 @@ internal class ServerSetup(
                     earlyDataRuleOf(options),
                     config.ack,
                     mismatch,
-                    options.abortCodes.writeCut,
                 ),
                 factory,
                 config.flight,

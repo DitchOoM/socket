@@ -82,6 +82,8 @@ abstract class WebTransportSessionContract(
     private fun CoroutineScope.readingEvery(session: WebTransportSession): Reading {
         val arrived = Channel<Unit>(Channel.UNLIMITED)
         val cuts = Channel<Cut>(Channel.UNLIMITED)
+
+        @Suppress("LAUNCH_WITHOUT_END") // Who receives from the two runs in this scope and ends with it.
         val accepted =
             async {
                 session

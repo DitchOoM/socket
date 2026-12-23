@@ -6,7 +6,8 @@ import kotlin.test.assertEquals
 class ReadChunkTests {
     @Test
     fun aReadThatFillsItsBufferDoublesTheNextUpToTheCeiling() {
-        var chunk = ReadChunk.Initial
+        var chunk = ReadChunk.Max
+        repeat(5) { chunk = chunk.after(asked = chunk.bytes, read = 0) }
         val seen = mutableListOf(chunk.bytes)
         repeat(8) {
             chunk = chunk.after(asked = chunk.bytes, read = chunk.bytes)

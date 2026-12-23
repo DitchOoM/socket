@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.stream
 
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.pool.LongSet
+import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.StreamSendStep
 import kotlinx.coroutines.Runnable
 
@@ -36,6 +37,9 @@ internal class Replayed(
     private var handed = Handed.Partly
 
     fun over(): Boolean = handed == Handed.Whole
+
+    /** The bytes quiche has not taken. */
+    fun left(): Int = if (handed == Handed.Whole) 0 else length - sent
 
     /** Hands quiche what it has not taken yet through [send]; [Replaying.Behind] while some is left. */
     fun push(send: (Long, Long, Int, WriteEnd) -> StreamSendStep): Replaying {
@@ -84,6 +88,8 @@ internal class EarlyReplay {
     private val behind = LongSet()
 
     fun holds(stream: Long): Boolean = stream in behind
+
+    fun now(): Replaying = if (behind.isNotEmpty()) Replaying.Behind else Replaying.Clear
 
     /** Holds [pieces]' streams and hands quiche the pieces as [start] says. */
     fun start(
@@ -142,10 +148,16 @@ internal class EarlyReplay {
         }
     }
 
-    /** The connection is past its close point: nothing more is replayed, and the memory is its owner's to free. */
-    fun drop() {
+    /** The connection is past its close point: nothing more is replayed, as [book] is told, and the memory is its owner's to free. */
+    fun drop(book: SendBook) {
         when (val now = replay) {
-            is Replay.Running -> now.pieces.forEach { it.drop() }
+            is Replay.Running -> {
+                for ((stream, pieces) in now.pieces.groupBy { it.stream }) {
+                    val left = pieces.sumOf { it.left().toLong() }
+                    book.rejected(QuicStreamId(stream), pieces.sumOf { it.length.toLong() } - left, left)
+                }
+                now.pieces.forEach { it.drop() }
+            }
             is Replay.Idle -> Unit
         }
         behind.clear()

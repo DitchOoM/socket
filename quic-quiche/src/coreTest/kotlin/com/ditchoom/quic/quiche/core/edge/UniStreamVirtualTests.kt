@@ -268,14 +268,16 @@ class UniStreamVirtualTests {
         size: Int,
     ) {
         val source = bytes(size)
-        while (source.remaining() > 0) send.write(source, 1.hours)
-        send.finish()
+        val writes = OwnedWrites(send)
+        writes.write(source, 1.hours)
+        writes.finish()
     }
 
     private suspend fun readToEnd(receive: ReceiveHalf): ByteArray {
         val out = ArrayList<Byte>()
+        val reads = OwnedReads(receive)
         while (true) {
-            when (val r = receive.read(1.hours).bufferOrNull()) {
+            when (val r = reads.read(1.hours).bufferOrNull()) {
                 is ReadBuffer -> {
                     while (r.remaining() > 0) out += r.readByte()
                     r.freeIfNeeded()

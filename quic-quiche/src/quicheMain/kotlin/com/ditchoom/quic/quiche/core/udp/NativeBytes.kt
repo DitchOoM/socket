@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.udp
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.UnsafeMemory
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.nativeMemoryAccess
 
 private const val BYTE_MASK = 0xFF
@@ -117,6 +118,16 @@ internal class NativeBytes private constructor(
             notAddressable: () -> R,
         ): R {
             val access = buffer.nativeMemoryAccess
+            return if (access == null) notAddressable() else at(access.nativeAddress.toLong())
+        }
+
+        /** Answers [at] with the address [into] writes from its index 0, or [notAddressable]; allocates nothing. */
+        inline fun <R> writingTo(
+            into: WriteBuffer,
+            at: (address: Long) -> R,
+            notAddressable: () -> R,
+        ): R {
+            val access = into.nativeMemoryAccess
             return if (access == null) notAddressable() else at(access.nativeAddress.toLong())
         }
 

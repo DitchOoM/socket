@@ -37,6 +37,9 @@ internal class LoopMemory(
 
     val drains = FixedPool(drains.size) { DrainSlot(it, drains[it].address, drains[it].capacity) }
 
+    /** The read buffers its connections keep between two reads. */
+    val reads = ReadsAtRest()
+
     /** With the loop's other shared memory: the copy slots' memory made on use is freed, a lent slot's once it is given back. */
     fun close() = slots.close()
 

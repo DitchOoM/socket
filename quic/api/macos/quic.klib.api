@@ -623,12 +623,16 @@ abstract interface com.ditchoom.quic/QuicLayerAbove { // com.ditchoom.quic/QuicL
     abstract suspend fun finish() // com.ditchoom.quic/QuicLayerAbove.finish|finish(){}[0]
 }
 
+abstract interface com.ditchoom.quic/QuicLinkedStream { // com.ditchoom.quic/QuicLinkedStream|null[0]
+    abstract suspend fun <#A1: kotlin/Any?> onLink(kotlin.coroutines/SuspendFunction1<com.ditchoom.io/ByteLink, #A1>): #A1 // com.ditchoom.quic/QuicLinkedStream.onLink|onLink(kotlin.coroutines.SuspendFunction1<com.ditchoom.io.ByteLink,0:0>){0§<kotlin.Any?>}[0]
+}
+
 abstract interface com.ditchoom.quic/QuicListener { // com.ditchoom.quic/QuicListener|null[0]
     abstract val port // com.ditchoom.quic/QuicListener.port|{}port[0]
         abstract fun <get-port>(): com.ditchoom.address/Port // com.ditchoom.quic/QuicListener.port.<get-port>|<get-port>(){}[0]
 
     abstract suspend fun accept(): com.ditchoom.quic/QuicAccept // com.ditchoom.quic/QuicListener.accept|accept(){}[0]
-    abstract suspend fun closeAll() // com.ditchoom.quic/QuicListener.closeAll|closeAll(){}[0]
+    abstract suspend fun closeAll(): com.ditchoom.transport/ShutdownReport // com.ditchoom.quic/QuicListener.closeAll|closeAll(){}[0]
     abstract suspend fun serve(kotlin/Function1<com.ditchoom.quic/QuicArrival, com.ditchoom.transport/ConnectionScope> = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicConnection, kotlin/Unit> = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicConnection, kotlin/Unit>) // com.ditchoom.quic/QuicListener.serve|serve(kotlin.Function1<com.ditchoom.quic.QuicArrival,com.ditchoom.transport.ConnectionScope>;kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicConnection,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicConnection,kotlin.Unit>){}[0]
     abstract suspend fun stopAccepting() // com.ditchoom.quic/QuicListener.stopAccepting|stopAccepting(){}[0]
 
@@ -2680,6 +2684,19 @@ sealed interface com.ditchoom.quic/QuicConnectionEnd { // com.ditchoom.quic/Quic
             final fun toString(): kotlin/String // com.ditchoom.quic/QuicConnectionEnd.Refused.AccessDenied.toString|toString(){}[0]
         }
 
+        final class ClientCertificate : com.ditchoom.quic/QuicConnectionEnd.Refused { // com.ditchoom.quic/QuicConnectionEnd.Refused.ClientCertificate|null[0]
+            constructor <init>(com.ditchoom.transport/TlsAlert, kotlin/String) // com.ditchoom.quic/QuicConnectionEnd.Refused.ClientCertificate.<init>|<init>(com.ditchoom.transport.TlsAlert;kotlin.String){}[0]
+
+            final val alert // com.ditchoom.quic/QuicConnectionEnd.Refused.ClientCertificate.alert|{}alert[0]
+                final fun <get-alert>(): com.ditchoom.transport/TlsAlert // com.ditchoom.quic/QuicConnectionEnd.Refused.ClientCertificate.alert.<get-alert>|<get-alert>(){}[0]
+            final val reason // com.ditchoom.quic/QuicConnectionEnd.Refused.ClientCertificate.reason|{}reason[0]
+                final fun <get-reason>(): kotlin/String // com.ditchoom.quic/QuicConnectionEnd.Refused.ClientCertificate.reason.<get-reason>|<get-reason>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicConnectionEnd.Refused.ClientCertificate.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicConnectionEnd.Refused.ClientCertificate.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.quic/QuicConnectionEnd.Refused.ClientCertificate.toString|toString(){}[0]
+        }
+
         final class EarlyData : com.ditchoom.quic/QuicConnectionEnd.Refused { // com.ditchoom.quic/QuicConnectionEnd.Refused.EarlyData|null[0]
             constructor <init>(com.ditchoom.quic.session/QuicEarlyDataRejection, com.ditchoom.quic.session/QuicEarlyDataChange) // com.ditchoom.quic/QuicConnectionEnd.Refused.EarlyData.<init>|<init>(com.ditchoom.quic.session.QuicEarlyDataRejection;com.ditchoom.quic.session.QuicEarlyDataChange){}[0]
 
@@ -3629,19 +3646,6 @@ sealed interface com.ditchoom.quic/QuicSocketFault { // com.ditchoom.quic/QuicSo
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicSocketFault.ReopenRefused.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicSocketFault.ReopenRefused.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicSocketFault.ReopenRefused.toString|toString(){}[0]
-    }
-
-    final class Repeated : com.ditchoom.quic/QuicSocketFault { // com.ditchoom.quic/QuicSocketFault.Repeated|null[0]
-        constructor <init>(kotlin/Int, kotlin/Throwable) // com.ditchoom.quic/QuicSocketFault.Repeated.<init>|<init>(kotlin.Int;kotlin.Throwable){}[0]
-
-        final val count // com.ditchoom.quic/QuicSocketFault.Repeated.count|{}count[0]
-            final fun <get-count>(): kotlin/Int // com.ditchoom.quic/QuicSocketFault.Repeated.count.<get-count>|<get-count>(){}[0]
-        final val thrown // com.ditchoom.quic/QuicSocketFault.Repeated.thrown|{}thrown[0]
-            final fun <get-thrown>(): kotlin/Throwable // com.ditchoom.quic/QuicSocketFault.Repeated.thrown.<get-thrown>|<get-thrown>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicSocketFault.Repeated.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicSocketFault.Repeated.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/QuicSocketFault.Repeated.toString|toString(){}[0]
     }
 
     final class Unnamed : com.ditchoom.quic/QuicSocketFault { // com.ditchoom.quic/QuicSocketFault.Unnamed|null[0]

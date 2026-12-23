@@ -58,7 +58,7 @@ internal sealed interface Life {
 }
 
 /** Where a graceful close's flush stands at a serve. */
-private enum class Flush { Waiting, Drained, LimitReached }
+internal enum class Flush { Waiting, Drained, LimitReached }
 
 /**
  * Lifecycle and the connection's end. [end] is the only writer of the end; quiche's own close is read here and nowhere
@@ -70,12 +70,17 @@ internal class ConnLife(
     private val q: QuicheConnRef,
     val linger: Linger,
     val noError: CloseChoice,
-    private val factory: BufferFactory,
+    factory: BufferFactory,
     /** Where each close asked of quiche is recorded. */
     private val actions: DriverActions,
     private val idle: () -> ConnEnd.IdleTimeout,
 ) {
     private val life = AtomicReference<Life>(Life.Running)
+
+    private val peer = PeersWord(q, factory)
+
+    /** This client is done with its check of the server, which is [known] by it from here on. */
+    fun serverPassed(known: PeerKnown) = peer.serverPassed(known)
 
     fun view(): Life = life.load()
 
@@ -111,8 +116,8 @@ internal class ConnLife(
             is Life.Closing -> return endOf(now)
             is Life.Running, is Life.Over -> Unit
         }
-        when (val peer = q.peerEnd(factory)) {
-            is PeerEnd.Closed -> return peer.end
+        when (val said = peer.end()) {
+            is PeerEnd.Closed -> return said.end
             is PeerEnd.NotClosed -> Unit
         }
         val local = q.api.connLocalError(q.handle) ?: return ConnEnd.NoErrorRecorded
@@ -126,8 +131,8 @@ internal class ConnLife(
      * error (a TLS alert raised in the handshake it ran while writing), else [otherwise]. Asked once, at the refusal.
      */
     fun refusedEnd(otherwise: ConnEnd): ConnEnd {
-        when (val peer = q.peerEnd(factory)) {
-            is PeerEnd.Closed -> return peer.end
+        when (val said = peer.end()) {
+            is PeerEnd.Closed -> return said.end
             is PeerEnd.NotClosed -> Unit
         }
         val local = q.api.connLocalError(q.handle) ?: return otherwise
@@ -144,7 +149,7 @@ internal class ConnLife(
         choice: CloseChoice,
         end: ConnEnd,
         now: Nanos,
-        point: (ConnEnd) -> Unit,
+        point: (ConnEnd, Written) -> Unit,
     ) {
         when (val at = life.load()) {
             is Life.Running -> {
@@ -152,13 +157,18 @@ internal class ConnLife(
                     val ending = quicheEnd()
                     life.store(Life.Handed(ending, CloseOutcome.EndedFirst(ending)))
                     linger.draining()
-                    return point(ending)
+                    return point(ending, Written.Dropped)
                 }
                 when (choice) {
-                    is CloseChoice.Graceful -> life.store(Life.Flushing(end, now + choice.limitNanos, choice.waits))
-                    is CloseChoice.Immediate -> hand(Life.Handed(end, CloseOutcome.Immediate), choice.error)
+                    is CloseChoice.Graceful -> {
+                        life.store(Life.Flushing(end, now + choice.limitNanos, choice.waits))
+                        point(end, Written.Delivered)
+                    }
+                    is CloseChoice.Immediate -> {
+                        hand(Life.Handed(end, CloseOutcome.Immediate), choice.error)
+                        point(end, Written.Dropped)
+                    }
                 }
-                point(end)
             }
             is Life.Flushing ->
                 when (choice) {
@@ -173,7 +183,7 @@ internal class ConnLife(
      * quiche refused a datagram: where it holds its own close to send, the connection is past its close point, told to
      * [point], and ends once that close is out, as one it was asked for. Closed or draining, [observe] says how it ends.
      */
-    fun quicheCloses(point: (ConnEnd) -> Unit) {
+    fun quicheCloses(point: (ConnEnd, Written) -> Unit) {
         if (q.api.connIsClosed(q.handle) || q.api.connIsDraining(q.handle)) return
         val error = q.api.connLocalError(q.handle) ?: return
         if (error is QuicError.NoViablePath) return
@@ -186,20 +196,24 @@ internal class ConnLife(
             }
         life.store(handed)
         linger.handedToQuiche()
-        point(handed.end)
+        point(handed.end, Written.Dropped)
     }
 
     /**
      * Each serve, after [observe] found quiche open and after its write: a flush that is over at [now] hands quiche the
-     * close, which the serve writes next, unless it closed quiche at once with nothing to send.
+     * close, which the serve writes next, unless it closed quiche at once with nothing to send. A flush for the peer's
+     * acknowledgements is not over while a stream's queue [holdsWritten] bytes quiche has not taken.
      */
-    fun flushStep(now: Nanos): Flushed {
+    inline fun flushStep(
+        now: Nanos,
+        holdsWritten: () -> Boolean,
+    ): Flushed {
         val flushing =
             when (val at = life.load()) {
                 is Life.Flushing -> at
                 is Life.Running, is Life.Handed, is Life.Over -> return Flushed.Waiting
             }
-        when (flushed(flushing, now)) {
+        when (flushed(flushing, now, holdsWritten)) {
             Flush.Waiting -> return Flushed.Waiting
             Flush.Drained -> hand(Life.Handed(flushing.end, CloseOutcome.Drained), QuicError.NoError)
             Flush.LimitReached -> hand(Life.Handed(flushing.end, CloseOutcome.LimitReached), QuicError.NoError)
@@ -207,13 +221,14 @@ internal class ConnLife(
         return if (q.api.connIsClosed(q.handle)) Flushed.Closed else Flushed.Handed
     }
 
-    private fun flushed(
+    private inline fun flushed(
         flushing: Life.Flushing,
         now: Nanos,
+        holdsWritten: () -> Boolean,
     ): Flush {
         val delivered =
             when (flushing.waits) {
-                DrainUntil.Acknowledged -> !q.api.connStreamDataUnacknowledged(q.handle)
+                DrainUntil.Acknowledged -> !q.api.connStreamDataUnacknowledged(q.handle) && !holdsWritten()
                 DrainUntil.PeerDone -> false
             }
         return when {
@@ -235,8 +250,8 @@ internal class ConnLife(
             when (flushing.waits) {
                 DrainUntil.PeerDone -> CloseOutcome.Drained
                 DrainUntil.Acknowledged ->
-                    when (val peer = q.peerEnd(factory)) {
-                        is PeerEnd.Closed -> CloseOutcome.EndedFirst(peer.end)
+                    when (val said = peer.end()) {
+                        is PeerEnd.Closed -> CloseOutcome.EndedFirst(said.end)
                         is PeerEnd.NotClosed -> CloseOutcome.EndedFirst(ConnEnd.NoErrorRecorded)
                     }
             }

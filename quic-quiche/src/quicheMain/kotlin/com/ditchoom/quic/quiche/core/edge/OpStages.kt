@@ -47,37 +47,6 @@ internal fun whyEnded(failure: OpFailure): OpEndWhy =
         is Raised -> OpEndWhy.Failed
     }
 
-/** The caller of the read [mark] runs on with [answer], and takes it. */
-internal fun OpLog.took(
-    mark: OpMark,
-    stream: Long,
-    answer: ReadAnswer,
-) {
-    resumed(mark, stream)
-    when (answer) {
-        is ReadAnswer.Data -> completed(mark, stream, OpOutcome.Data, answer.buffer.remaining().toLong())
-        is ReadAnswer.End -> completed(mark, stream, OpOutcome.Finished, 0L)
-        is ReadAnswer.Reset -> completed(mark, stream, OpOutcome.Reset, 0L)
-        is ReadAnswer.Failed -> ended(mark, stream, whyEnded(answer.failure))
-        is ReadAnswer.Cancelled -> ended(mark, stream, OpEndWhy.Cancelled)
-    }
-}
-
-/** The caller of the write [mark] runs on with [answer]; [written] is what quiche took of its bytes. */
-internal fun OpLog.took(
-    mark: OpMark,
-    stream: Long,
-    answer: WriteAnswer,
-    written: Int,
-) {
-    resumed(mark, stream)
-    when (answer) {
-        is WriteAnswer.Written -> completed(mark, stream, OpOutcome.Written, written.toLong())
-        is WriteAnswer.Failed -> ended(mark, stream, whyEnded(answer.failure))
-        is WriteAnswer.Cancelled -> ended(mark, stream, OpEndWhy.Cancelled)
-    }
-}
-
 /** The caller of the open [mark] runs on with [answer]; [opened] is the stream it made. */
 internal fun OpLog.took(
     mark: OpMark,

@@ -6,6 +6,9 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.describe
+import com.ditchoom.transport.PeerProof
+import com.ditchoom.transport.TlsLoss
+import com.ditchoom.transport.evidenceFrom
 
 /**
  * Why a QUIC stream's connection was lost, where [LossKind] has no kind of its own for it. [QuicConnection.awaitEnd] has
@@ -82,6 +85,7 @@ class QuicErrorCode internal constructor(
         QuicConnectionEnd.Network.NoErrorRecorded -> End.Lost(QuicLoss.NoErrorRecorded)
         is QuicConnectionEnd.Refused.AccessDenied -> End.Lost(QuicLoss.AccessDenied)
         is QuicConnectionEnd.Refused.ServerCertificate -> End.Lost(QuicLoss.ServerCertificateRefused)
+        is QuicConnectionEnd.Refused.ClientCertificate -> clientCertificateRefused()
         is QuicConnectionEnd.Refused.EarlyData -> End.Lost(QuicLoss.EarlyDataRefused)
         is QuicConnectionEnd.Refused.HandshakeSend -> End.Lost(QuicLoss.HandshakeSendRefused)
         // Our own code threw: a bug, never a network loss.
@@ -95,6 +99,13 @@ class QuicErrorCode internal constructor(
 
 private fun QuicError.endCode(): WireCode =
     if (this is QuicError.ApplicationError) QuicAppErrorCode(applicationCode) else QuicErrorCode(this)
+
+/**
+ * What a server that passed our check and refused our certificate comes to, in a dial and on an open connection alike: the end TCP gives an
+ * open link for the same alert.
+ */
+internal fun QuicConnectionEnd.Refused.ClientCertificate.clientCertificateRefused(): End.Lost =
+    TlsLoss.endedBy(alert.evidenceFrom(PeerProof.Made))
 
 /** How a stream's reads ended, as the verbs answer it. */
 @InternalQuicApi fun ScopedRead.End.asEnd(): End =

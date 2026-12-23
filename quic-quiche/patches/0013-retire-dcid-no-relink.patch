@@ -1,0 +1,164 @@
+Patch:  retire-dcid-no-relink (was the Kotlin function patchQuicheRetireDcidNoRelink in
+        quic-quiche/build.gradle.kts)
+For:    Stop `retire_dcid` from re-linking a spare DCID to a path that is no longer active, so a
+        migrated-from path becomes evictable and the 4th migration stops failing (#395).
+Proof:  unknown (no test named in the old comments)
+Kind:   fix of quiche (the old build also failed when upstream fixed the same spot)
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Patch quiche so a path the connection has migrated away from can actually be **released**: retiring
+  its DCID must stick, instead of quiche immediately handing the dead path a fresh one.
+
+  **Why this is needed (DitchOoM/socket#395).** quiche caps its internal path table at
+  `max_concurrent_paths = active_conn_id_limit` (4 here), and `make_room_for_new_path` (path.rs) can
+  only evict a path that is `unused()` — not active AND `active_dcid_seq.is_none()`. `migrate()` never
+  clears the old path's DCID, and *two* separate mechanisms undo any attempt to clear it:
+
+   1. `retire_dcid` — the API RFC 9000 §9.5 says a client SHOULD call for the CID used on the path it
+      migrated away from — re-links a spare DCID to the retired path's `pid` whenever one is available
+      (the normal case, since the peer keeps the pool topped up).
+   2. `recv()`'s frame-processing tail refills a spare DCID into ANY path whose `active_dcid_seq` is
+      None, on **every received packet** — so even a successful clear is resurrected one packet later
+      (measured via instrumented builds: `link_dcid seq=2 pid=0` on the packet after
+      RETIRE_CONNECTION_ID(0)).
+
+  Net effect: the table fills by one pinned path per migration, each pin burns a spare CID, and the
+  4th migration fails — exactly when a flapping mobile network needs migration most.
+
+  Three edits, one semantic delta: a **validated path that is no longer the designated-active one**
+  (i.e., a path the connection has finished with) no longer receives DCIDs. Every legitimate consumer
+  keeps its behaviour: the designated-active path stranded by a peer's `retire_prior_to` is still
+  re-linked/refilled, and not-yet-validated paths (a fresh server-side path created by an incoming
+  probe needs the refill to send PATH_RESPONSE at all) still refill. The `socket_designated_active`
+  accessor exists because `Path::active()` requires a linked DCID and so cannot answer "is this the
+  chosen path" at the one moment that question matters.
+
+  Upstream-reportable like the TransportParams repr bug; carried here until then. **Idempotent per
+  edit and loud in both directions** (the `for-caller-clock` discipline): each edit's marker
+  returns early, a moved anchor throws, and an upstream that has restructured these sites also throws —
+  a quiche bump surfaces as a build failure, never a silent no-op.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -3744,10 +3744,24 @@ impl<F: BufFactory> Connection<F> {
+ 
+         // Now that we processed all the frames, if there is a path that has no
+         // Destination CID, try to allocate one.
++        // socket-retire-dcid-no-relink v2: refill only paths that can probe — the
++        // designated-active path (a peer-forced retirement
++        // can legitimately strand it) and any path `probing_required()` holds for: one with
++        // an inbound PATH_CHALLENGE to answer (a fresh server-side path created by an
++        // incoming probe) or one that still wants to send a challenge of its own.
++        //
++        // A validated non-active path is one the connection migrated away from, and an
++        // ABANDONED probe path is one it gave up on while quiche still has it in
++        // PathState::Validating. Refilling either pins it in the path table — `unused()` is
++        // `!active() && active_dcid_seq.is_none()` — and burns a spare CID that never comes
++        // back (#395 for the first, #459 for the second).
+         let no_dcid = self
+             .paths
+             .iter_mut()
+-            .filter(|(_, p)| p.active_dcid_seq.is_none());
++            .filter(|(_, p)| {
++                p.active_dcid_seq.is_none() &&
++                    (p.socket_designated_active() || p.probing_required())
++            });
+ 
+         for (pid, p) in no_dcid {
+             if self.ids.zero_length_dcid() {
+@@ -7457,16 +7471,25 @@ impl<F: BufFactory> Connection<F> {
+         }
+ 
+         if let Some(pid) = self.ids.retire_dcid(dcid_seq)? {
+-            // The retired Destination CID was associated to a given path. Let's
+-            // find an available DCID to associate to that path.
+             let path = self.paths.get_mut(pid)?;
+-            let dcid_seq = self.ids.lowest_available_dcid_seq();
+ 
+-            if let Some(dcid_seq) = dcid_seq {
+-                self.ids.link_dcid_to_path_id(dcid_seq, pid)?;
+-            }
++            // socket-retire-dcid-no-relink: only the ACTIVE path needs a replacement DCID when
++            // its CID is retired (stranding it would stall the connection). Re-linking a spare
++            // to a non-active path pins it in the path table forever: make_room_for_new_path can
++            // only evict a path whose active_dcid_seq is None, so after enough migrations
++            // probe_path fails with Done. Clearing the seq instead is what makes the RFC 9000
++            // §9.5 post-migration retirement actually release the old path's slot (#395).
++            if path.socket_designated_active() {
++                let dcid_seq = self.ids.lowest_available_dcid_seq();
++
++                if let Some(dcid_seq) = dcid_seq {
++                    self.ids.link_dcid_to_path_id(dcid_seq, pid)?;
++                }
+ 
+-            path.active_dcid_seq = dcid_seq;
++                path.active_dcid_seq = dcid_seq;
++            } else {
++                path.active_dcid_seq = None;
++            }
+         }
+ 
+         Ok(())
+@@ -9229,6 +9252,23 @@ impl<F: BufFactory> Connection<F> {
+                 self.paths.get_mut(active_path_id)?.active_dcid_seq;
+         }
+ 
++        // socket-retire-dcid-no-relink: RFC 9000 Section 9.5 applies to both endpoints — retire the
++        // CID used toward the peer's old address once the peer has moved, unless it was just
++        // reused for the new path. This is what frees the peer's SCID (it issues a
++        // replacement) and, with the retire/refill edits, lets the old path be evicted
++        // instead of pinning the table. Best-effort: a refusal leaves one pinned slot, it
++        // must not fail the migration that already happened. Only onto a VALIDATED path: an
++        // unvalidated one may still fail validation, and the fallback (RFC 9000 Section 9.3.3)
++        // needs the old path's DCID — without it the connection is closed.
++        let old_seq = self.paths.get(active_path_id)?.active_dcid_seq;
++        let new_path = self.paths.get(new_pid)?;
++        let new_seq = new_path.active_dcid_seq;
++        if let (Some(old_seq), true) = (old_seq, new_path.validated()) {
++            if Some(old_seq) != new_seq {
++                let _ = self.retire_dcid(old_seq);
++            }
++        }
++
+         Ok(())
+     }
+ 
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -341,6 +341,16 @@ impl Path {
+         self.state > PathState::Failed
+     }
+ 
++    /// socket-retire-dcid-no-relink (DitchOoM/socket#395): the raw `active` designation,
++    /// independent of whether a DCID is currently linked. `active()` conflates the two, and
++    /// the DCID-refill loop in recv() needs "is this the connection's chosen path" at the
++    /// one moment the chosen path can legitimately have no DCID (a peer-forced retirement
++    /// just unlinked it).
++    #[inline]
++    pub fn socket_designated_active(&self) -> bool {
++        self.active
++    }
++
+     /// Returns whether the path is active.
+     #[inline]
+     pub fn active(&self) -> bool {
+@@ -542,7 +552,14 @@ impl Path {
+                 (is_server && self.max_send_bytes < crate::MIN_PROBING_SIZE)
+             {
+                 self.on_failed_validation();
+-            } else {
++            } else if self.active_dcid_seq.is_some() {
++                // socket-retire-dcid-no-relink v2: cannot probe without a dcid
++                // (DitchOoM/socket#459). Re-arming validation on a path whose DCID has been
++                // retired cannot produce a PATH_CHALLENGE — there is no destination CID to
++                // send it with — but it DOES set the flag recv()'s refill loop reads, which
++                // relinks a fresh spare into a path the connection has abandoned and pins it
++                // un-evictable forever. Leave the state as it is; a path may legitimately be
++                // DCID-less for a moment.
+                 self.request_validation();
+             }
+         }

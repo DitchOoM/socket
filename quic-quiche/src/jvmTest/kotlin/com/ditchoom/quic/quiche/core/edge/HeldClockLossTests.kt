@@ -2,7 +2,9 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.quic.quiche.core.demux.echoStream
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.demux.withCoreStreamServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.HeldTime
 import com.ditchoom.quic.quiche.core.testing.rescuing
@@ -89,6 +91,41 @@ class HeldClockLossTests {
                         }
                     assertContentEquals(payload, echoed)
                     assertEquals(1, held.jumps.get(), "one lost datagram, one jump to the timer")
+                } finally {
+                    loops.close()
+                }
+            }
+        }
+
+    /**
+     * The answer is late and not lost: the request was acknowledged, so the client has nothing in flight and only the peer can go on. The
+     * clock stays, however long the network is silent, and the echo ends as itself. The peer answers here once the silence was noticed.
+     */
+    @Test
+    fun aLateAnswerMovesNoClock() =
+        recordedBlocking {
+            val noticed = CompletableDeferred<Unit>()
+            val held = HeldTime(loadQuicheApi())
+            withCoreStreamServer(
+                onStream = { stream ->
+                    if (held.isHeld) noticed.await()
+                    echoStream(stream, 30.seconds)
+                },
+            ) { server ->
+                val loops = LoopSet(1, clock = held, stack = testNetStack)
+                try {
+                    val client = connectCore(server.port, loops = loops, api = held.api)
+                    val payload = Random(7).nextBytes(REQUEST_BYTES)
+                    assertContentEquals(payload, echoOver(client.connection.openStream(), payload))
+                    held.hold()
+                    val counts = client.loop.counts
+                    val echoed =
+                        withTimeout(30.seconds) {
+                            held.rescuing(QUIET, { counts.datagramsIn + counts.datagramsOut }, peersTurn = { noticed.complete(Unit) }) {
+                                echoOver(client.connection.openStream(), payload)
+                            }
+                        }
+                    assertContentEquals(payload, echoed)
                 } finally {
                     loops.close()
                 }

@@ -1,0 +1,45 @@
+Patch:  malformed-transport-param-is-invalid (was the Kotlin function
+        patchQuicheMalformedTransportParamIsInvalid in quic-quiche/build.gradle.kts)
+For:    RFC 9000 conformance the h3spec rows pin (§7.4 malformed or invalid transport parameters
+        closed with TRANSPORT_PARAMETER_ERROR and told to the peer, §12.4 a cut-short frame is
+        FRAME_ENCODING_ERROR, §17.2/§17.3.1 reserved bits).
+Proof:  the h3spec rows H3SPEC_TRANSPORT_ROWS in core/conformance/H3SpecTransportRows.kt (the old
+        build-script comment says they pin it)
+Kind:   unknown
+Order:  Applied last: they edit lib.rs and transport_params.rs text the patches above leave alone.
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Patch quiche so a transport parameter whose value cannot be read is a TRANSPORT_PARAMETER_ERROR (RFC 9000 §7.4, §18).
+
+  **The defect.** `TransportParams::decode` reads each value with `?` on `octets`, so a value cut short (a
+  `max_idle_timeout` that is the first two bytes of a four-byte integer, a 15-byte `stateless_reset_token`) surfaces as
+  `BufferTooShort`, which `Error::to_wire` maps to PROTOCOL_VIOLATION (0xa). The peer is told the wrong error.
+
+  **The fix.** `decode` becomes a wrapper over the original body (renamed `decode_params`) that reports every failure of
+  it as `InvalidTransportParam`. Every failure of the body is a malformed or forbidden parameter, so none is hidden. Runs
+  once a handshake, not a packet.
+
+  Regression guard, outliving this patch: the h3spec transport row "a parameter value is malformed" in
+  `H3SpecTransportRows` (`:quic-quiche` coreTest). Idempotent and loud in both directions.
+
+---
+diff --git a/quiche/src/transport_params.rs b/quiche/src/transport_params.rs
+--- a/quiche/src/transport_params.rs
++++ b/quiche/src/transport_params.rs
+@@ -222,6 +222,15 @@ impl Default for TransportParams {
+ impl TransportParams {
+     pub(crate) fn decode(
+         buf: &[u8], is_server: bool, unknown_size: Option<usize>,
++    ) -> Result<TransportParams> {
++        // socket-malformed-transport-param-is-invalid: a value that cannot be read is a malformed parameter (RFC 9000 section 7.4),
++        // not the BufferTooShort the reader raises, which closes with PROTOCOL_VIOLATION.
++        TransportParams::decode_params(buf, is_server, unknown_size)
++            .map_err(|_| Error::InvalidTransportParam)
++    }
++
++    fn decode_params(
++        buf: &[u8], is_server: bool, unknown_size: Option<usize>,
+     ) -> Result<TransportParams> {
+         let mut params = octets::Octets::with_slice(buf);
+         let mut seen_params = HashSet::new();

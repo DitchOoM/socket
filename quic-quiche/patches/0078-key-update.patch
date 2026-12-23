@@ -1,0 +1,368 @@
+Patch:  key-update (was the Kotlin function patchQuicheKeyUpdate in quic-quiche/build.gradle.kts)
+For:    RFC 9001 section 6: this endpoint starts key updates and keeps to the AEAD's confidentiality
+        and integrity limits.
+Proof:  unknown (no test named in the old comments)
+Kind:   unknown
+Order:  Applied last: it edits the send and receive paths the patches above leave alone.
+
+Details (the Kotlin function's KDoc, as it was):
+
+  RFC 9001 section 6: start key updates, and keep to the AEAD's confidentiality and integrity limits.
+
+  **Why.** quiche answers a peer's key update and never starts one, and it never counts what a key has
+  protected, so a connection that sends more than 2^23 packets with AES-GCM exceeds the limit RFC 9001 section
+  6.6 sets (confidentiality: 2^23 packets sealed per key; integrity: 2^52 forged packets read, 2^36 for
+  ChaCha20-Poly1305). With this patch:
+   - a 1-RTT key that has sealed 2^22 packets (half of AES-GCM's limit) is replaced by the next generation when
+     section 6.1 allows it: the handshake is confirmed, no update is being answered and a packet of the current
+     key was acknowledged. The previous key reads the peer's old-phase packets until the peer answers, then for
+     three PTOs, as for an update the peer starts;
+   - a key at its confidentiality limit that cannot be replaced closes the connection with AEAD_LIMIT_REACHED
+     (0xf), as do forged packets (every packet that fails authentication, under any key) reaching the integrity
+     limit;
+   - `quiche_conn_initiate_key_update` starts an update on request (false while one may not start) and
+     `quiche_conn_key_updates` counts the updates of either side.
+  A peer's update stays quiche's own code (a second one before the first is acknowledged is KEY_UPDATE_ERROR).
+
+  Marker-guarded and loud in both directions: a re-run returns, a moved anchor throws.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -2756,3 +2756,16 @@ pub extern "C" fn quiche_conn_peer_close_frame_type(conn: &Connection, out: *mut
+         _ => false,
+     }
+ }
++
++// socket-key-update: start a key update now (RFC 9001 section 6.1). False while one may not be started.
++#[no_mangle]
++pub extern "C" fn quiche_conn_initiate_key_update(conn: &mut Connection) -> bool {
++    conn.socket_key_update_allowed() &&
++        conn.socket_start_key_update(crate::now()).is_ok()
++}
++
++// socket-key-update: how many key updates this connection went through, started by either side.
++#[no_mangle]
++pub extern "C" fn quiche_conn_key_updates(conn: &Connection) -> u64 {
++    conn.socket_key_updates
++}
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -1586,6 +1586,21 @@ where
+     /// Key phase bit used for outgoing protected packets.
+     key_phase: bool,
+ 
++    // socket-key-update: 1-RTT packets sealed with the current key (RFC 9001 section 6.6).
++    socket_key_sealed: u64,
++
++    // socket-key-update: the first packet number sealed with the current key.
++    socket_key_first_pn: u64,
++
++    // socket-key-update: packets received that failed authentication, across every key (RFC 9001 section 6.6).
++    socket_aead_failures: u64,
++
++    // socket-key-update: this endpoint updated its keys and the peer has not yet sent in the new phase.
++    socket_key_self_update_pending: bool,
++
++    // socket-key-update: key updates this connection went through, started by either side.
++    socket_key_updates: u64,
++
+     /// Whether an ack-eliciting packet has been sent since last receiving a
+     /// packet.
+     ack_eliciting_sent: bool,
+@@ -2261,6 +2276,16 @@ impl<F: BufFactory> Connection<F> {
+ 
+             key_phase: false,
+ 
++            socket_key_sealed: 0,
++
++            socket_key_first_pn: 0,
++
++            socket_aead_failures: 0,
++
++            socket_key_self_update_pending: false,
++
++            socket_key_updates: 0,
++
+             ack_eliciting_sent: false,
+ 
+             closed: false,
+@@ -3476,14 +3501,18 @@ impl<F: BufFactory> Connection<F> {
+             }
+         }
+ 
+-        let mut payload = packet::decrypt_pkt(
+-            &mut b,
+-            pn,
+-            pn_len,
+-            payload_len,
+-            aead,
+-        )
+-        .map_err(|e| {
++        let aead_alg = aead.alg();
++
++        let decrypted =
++            packet::decrypt_pkt(&mut b, pn, pn_len, payload_len, aead);
++
++        // socket-key-update: a packet that fails authentication counts against the AEAD's integrity limit. Zero
++        // padding after a datagram's last packet has no fixed bit (RFC 9000 section 17.2) and is no attempt at a packet.
++        if matches!(decrypted, Err(Error::CryptoFail)) && first_byte & 0x40 != 0 {
++            self.socket_note_forged_packet(aead_alg);
++        }
++
++        let mut payload = decrypted.map_err(|e| {
+             drop_pkt_on_err(e, self.recv_count, self.is_server, &self.trace_id)
+         })?;
+         // socket-reserved-bits-must-be-zero: reserved bits are zero in an authenticated packet (RFC 9000 sections 17.2, 17.3.1).
+@@ -3545,6 +3574,11 @@ impl<F: BufFactory> Connection<F> {
+ 
+             self.key_phase = !self.key_phase;
+ 
++            // socket-key-update: the new key starts its own packet count.
++            self.socket_key_sealed = 0;
++            self.socket_key_first_pn = self.next_pkt_num;
++            self.socket_key_updates += 1;
++
+             qlog_with_type!(QLOG_PACKET_RX, self.qlog, q, {
+                 let trigger = Some(
+                     qlog::events::quic::KeyUpdateOrRetiredTrigger::RemoteUpdate,
+@@ -3570,6 +3604,24 @@ impl<F: BufFactory> Connection<F> {
+             });
+         }
+ 
++        // socket-key-update: the peer's first packet in the phase this endpoint started shows it has the new keys.
++        if self.socket_key_self_update_pending &&
++            hdr.ty == Type::Short &&
++            hdr.key_phase == self.key_phase
++        {
++            let retain = self.paths.get(recv_pid)?.recovery.pto() * 3;
++
++            if let Some(key_update) =
++                self.crypto_ctx[epoch].key_update.as_mut()
++            {
++                key_update.pn_on_update = pn;
++                key_update.update_acked = true;
++                key_update.timer = now + retain;
++            }
++
++            self.socket_key_self_update_pending = false;
++        }
++
+         if !self.is_server && !self.got_peer_conn_id {
+             if self.odcid.is_none() {
+                 self.odcid = Some(self.destination_id().into_owned());
+@@ -4440,6 +4492,11 @@ impl<F: BufFactory> Connection<F> {
+ 
+         let pkt_type = self.write_pkt_type(send_pid)?;
+ 
++        // socket-key-update: before a 1-RTT packet is sealed, keep to the AEAD's confidentiality limit.
++        if pkt_type == Type::Short && !is_closing {
++            self.socket_key_update_before_seal(send_pid, now);
++        }
++
+         let max_dgram_len = if !self.dgram_send_queue.is_empty() {
+             self.dgram_max_writable_len()
+         } else {
+@@ -5850,6 +5907,10 @@ impl<F: BufFactory> Connection<F> {
+             aead,
+         )?;
+ 
++        if hdr_ty == Type::Short {
++            self.socket_key_sealed += 1;
++        }
++
+         let sent_pkt_has_data = if path.recovery.gcongestion_enabled() {
+             has_data || dgram_emitted
+         } else {
+@@ -7676,10 +7737,29 @@ impl<F: BufFactory> Connection<F> {
+             .map(|key_update| key_update.timer)
+         {
+             if timer <= now {
+-                // Discard previous key once key update timer expired.
+-                let _ = self.crypto_ctx[packet::Epoch::Application]
+-                    .key_update
+-                    .take();
++                if self.socket_key_self_update_pending {
++                    // socket-key-update: the peer has not answered this endpoint's update, so its packets
++                    // still arrive in the old phase and the previous key stays.
++                    if let Some(retain) = self
++                        .paths
++                        .iter()
++                        .map(|(_, p)| p.recovery.pto() * 3)
++                        .max()
++                    {
++                        if let Some(key_update) = self.crypto_ctx
++                            [packet::Epoch::Application]
++                            .key_update
++                            .as_mut()
++                        {
++                            key_update.timer = now + retain;
++                        }
++                    }
++                } else {
++                    // Discard previous key once key update timer expired.
++                    let _ = self.crypto_ctx[packet::Epoch::Application]
++                        .key_update
++                        .take();
++                }
+             }
+         }
+ 
+@@ -10532,3 +10612,155 @@ pub(crate) fn pin_monotonic_time_nanos(_nanos: u64) -> i32 {
+ 
+ // socket-resumed-stream-limits-from-the-handshake: BoringSSL's `ssl_early_data_accepted`.
+ const SOCKET_EARLY_DATA_ACCEPTED: u32 = 2;
++
++
++// socket-key-update: RFC 9001 section 6. quiche answers a peer's key update and never starts one, and it
++// never counts what an AEAD key has protected. This endpoint starts an update before the key reaches half
++// of its confidentiality limit, and closes with AEAD_LIMIT_REACHED at the limit or when forged packets
++// reach the integrity limit.
++const SOCKET_AEAD_LIMIT_REACHED: u64 = 0xf;
++
++/// The most 1-RTT packets one key seals before an update is started, whatever the AEAD allows.
++const SOCKET_KEY_UPDATE_AFTER: u64 = 1 << 22;
++
++/// (confidentiality limit in packets, integrity limit in packets), RFC 9001 section 6.6 and appendix B.
++fn socket_aead_limits(alg: crypto::Algorithm) -> (u64, u64) {
++    match alg {
++        crypto::Algorithm::AES128_GCM | crypto::Algorithm::AES256_GCM =>
++            (1 << 23, 1 << 52),
++        crypto::Algorithm::ChaCha20_Poly1305 => (1 << 62, 1 << 36),
++    }
++}
++
++impl<F: BufFactory> Connection<F> {
++    /// Whether this endpoint may start a key update now (RFC 9001 section 6.1): its handshake is confirmed,
++    /// no update of either side is still being answered, and a packet sealed with the current key has been
++    /// acknowledged.
++    fn socket_key_update_allowed(&self) -> bool {
++        let epoch = packet::Epoch::Application;
++
++        if !self.handshake_confirmed ||
++            self.crypto_ctx[epoch].crypto_seal.is_none() ||
++            self.crypto_ctx[epoch].crypto_open.is_none() ||
++            self.socket_key_self_update_pending
++        {
++            return false;
++        }
++
++        if self.crypto_ctx[epoch]
++            .key_update
++            .as_ref()
++            .is_some_and(|key_update| !key_update.update_acked)
++        {
++            return false;
++        }
++
++        self.paths
++            .iter()
++            .filter_map(|(_, p)| p.recovery.get_largest_acked_on_epoch(epoch))
++            .max()
++            .is_some_and(|acked| acked >= self.socket_key_first_pn)
++    }
++
++    /// Switches this endpoint's 1-RTT keys to the next generation and flips the key phase. The previous
++    /// key reads the peer's packets until the peer answers in the new phase.
++    fn socket_start_key_update(&mut self, now: Instant) -> Result<()> {
++        let epoch = packet::Epoch::Application;
++
++        let open_next = self.crypto_ctx[epoch]
++            .crypto_open
++            .as_ref()
++            .ok_or(Error::InvalidState)?
++            .derive_next_packet_key()?;
++
++        let seal_next = self.crypto_ctx[epoch]
++            .crypto_seal
++            .as_ref()
++            .ok_or(Error::InvalidState)?
++            .derive_next_packet_key()?;
++
++        let retain = self
++            .paths
++            .iter()
++            .map(|(_, p)| p.recovery.pto() * 3)
++            .max()
++            .ok_or(Error::InvalidState)?;
++
++        let open_prev = self.crypto_ctx[epoch]
++            .crypto_open
++            .replace(open_next)
++            .ok_or(Error::InvalidState)?;
++
++        let _ = self.crypto_ctx[epoch].crypto_seal.replace(seal_next);
++
++        // Every packet number the peer sends before it answers is in the old phase.
++        self.crypto_ctx[epoch].key_update = Some(packet::KeyUpdate {
++            crypto_open: open_prev,
++            pn_on_update: u64::MAX,
++            update_acked: false,
++            timer: now + retain,
++        });
++
++        self.key_phase = !self.key_phase;
++        self.socket_key_sealed = 0;
++        self.socket_key_first_pn = self.next_pkt_num;
++        self.socket_key_self_update_pending = true;
++        self.socket_key_updates += 1;
++
++        trace!("{} key update started", self.trace_id);
++
++        Ok(())
++    }
++
++    /// Before each 1-RTT packet is sealed: start an update once the key has sealed its share, and close
++    /// with AEAD_LIMIT_REACHED when the key reaches its confidentiality limit with no update possible.
++    fn socket_key_update_before_seal(&mut self, send_pid: usize, now: Instant) {
++        let alg = match self.crypto_ctx[packet::Epoch::Application]
++            .crypto_seal
++            .as_ref()
++        {
++            Some(seal) => seal.alg(),
++            None => return,
++        };
++
++        let (confidentiality, _) = socket_aead_limits(alg);
++        let update_after = cmp::min(confidentiality / 2, SOCKET_KEY_UPDATE_AFTER);
++
++        if self.socket_key_sealed >= update_after &&
++            self.socket_key_update_allowed()
++        {
++            if let Err(e) = self.socket_start_key_update(now) {
++                trace!("{} key update failed: {:?}", self.trace_id, e);
++            }
++        }
++
++        if self.socket_key_sealed >= confidentiality {
++            trace!(
++                "{} AEAD confidentiality limit reached on path {}",
++                self.trace_id,
++                send_pid
++            );
++
++            let _ = self.close(
++                false,
++                SOCKET_AEAD_LIMIT_REACHED,
++                b"AEAD confidentiality limit",
++            );
++        }
++    }
++
++    /// A packet failed authentication: count it, and close when the count reaches the AEAD's integrity limit.
++    fn socket_note_forged_packet(&mut self, alg: crypto::Algorithm) {
++        let (_, integrity) = socket_aead_limits(alg);
++
++        self.socket_aead_failures += 1;
++
++        if self.socket_aead_failures >= integrity {
++            let _ = self.close(
++                false,
++                SOCKET_AEAD_LIMIT_REACHED,
++                b"AEAD integrity limit",
++            );
++        }
++    }
++}

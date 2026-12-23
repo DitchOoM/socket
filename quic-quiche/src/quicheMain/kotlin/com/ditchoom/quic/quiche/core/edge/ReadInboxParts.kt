@@ -287,43 +287,52 @@ internal fun readEndOf(why: ScopedRead.End): ReadEnd.Ended =
     }
 
 /**
- * Inside: reads what quiche holds for [stream] into [bytes], after the bytes it keeps, until its room is full or
- * quiche has no more; the end the stream gave, [met] when it gave none.
+ * Inside: reads what quiche holds for [stream] into [bytes], after those kept, until their room is full or quiche has no more; the end
+ * the stream gave goes to [ended], the error quiche refused the read with to [refused]. Memory is taken before quiche is asked, so what
+ * throws there finds the bytes unread, and goes back when quiche had none. quiche is never asked for no bytes to learn whether there
+ * are some: such a read of a FIN alone leaves the stream readable, and a finished one in quiche's list of them for good.
  */
-internal fun StreamTable.fill(
+internal inline fun StreamTable.fill(
     stream: QuicStreamId,
     bytes: LentBytes,
-    met: ReadEnd,
-): ReadEnd {
-    var end = met
-    var until = bytes.until
-    while (until < bytes.room && end is ReadEnd.Open) {
-        val read =
-            io.recv(stream, bytes.address + until, bytes.room - until).fold(
-                more = { it },
-                last = { read ->
-                    entry(stream).finished()
-                    end = readEndOf(ScopedRead.End.PeerFinished)
-                    read
+    ended: (ScopedRead.End) -> Unit,
+    refused: (Int) -> Unit,
+) {
+    if (bytes.until < bytes.room) bytes.comes()
+    while (bytes.until < bytes.room) {
+        val asked = bytes.room - bytes.until
+        val filled =
+            io.recv(stream, bytes.freeAt(), asked).fold(
+                more = { read ->
+                    bytes.grewBy(read)
+                    // Quiche gives all it has in order: fewer than there was room for are the last.
+                    if (read < asked) Filled.AllThereIs else Filled.MayBeMore
                 },
-                nothingYet = { 0 },
+                last = { read ->
+                    bytes.grewBy(read)
+                    entry(stream).finished()
+                    ended(ScopedRead.End.PeerFinished)
+                    Filled.AllThereIs
+                },
+                nothingYet = { Filled.AllThereIs },
                 gone = {
-                    end = readEndOf(ScopedRead.End.ConnectionEnded(publicEndOf(ConnEnd.Released)))
-                    0
+                    ended(ScopedRead.End.ConnectionEnded(publicEndOf(ConnEnd.Released)))
+                    Filled.AllThereIs
                 },
                 reset = { code ->
                     entry(stream).receiveEnded(Side.Reset(code))
-                    end = readEndOf(ScopedRead.End.PeerReset(code))
-                    0
+                    ended(ScopedRead.End.PeerReset(code))
+                    Filled.AllThereIs
                 },
                 error = { code ->
-                    end = ReadEnd.Ended(ReadNext.Refused(Raised.ReadRefused(stream, code)))
-                    0
+                    refused(code)
+                    Filled.AllThereIs
                 },
             )
-        until += read
-        if (read == 0) break
+        if (filled == Filled.AllThereIs) break
     }
-    bytes.holds(bytes.from, until)
-    return end
+    bytes.settles()
 }
+
+/** Whether quiche may hold more for a stream than it gave. */
+internal enum class Filled { MayBeMore, AllThereIs }

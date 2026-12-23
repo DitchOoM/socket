@@ -68,6 +68,16 @@ internal enum class StreamShape {
         }
 }
 
+/**
+ * What a pending read of a stream of this shape waits for. A peer that sends on a stream of its own answers nothing we asked, and
+ * may be silent for as long as it likes: HTTP/3's control and QPACK streams are read for a connection's whole life.
+ */
+internal fun StreamShape.pendingRead(): Awaits =
+    when (this) {
+        StreamShape.LocalBidirectional, StreamShape.PeerBidirectional -> Awaits.Reply
+        StreamShape.SendOnly, StreamShape.ReceiveOnly -> Awaits.Nothing
+    }
+
 /** Which side opened a stream. */
 internal enum class Opener { Local, Peer }
 

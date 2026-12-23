@@ -9,9 +9,7 @@ import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicNativeMemoryRequiredException
 import com.ditchoom.quic.QuicRefusedException
-import com.ditchoom.quic.QuicStreamAbort
 import com.ditchoom.quic.QuicStreamClosedException
-import com.ditchoom.quic.QuicStreamException
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamReadError
 import com.ditchoom.quic.QuicStreamReadException
@@ -23,8 +21,6 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
 import com.ditchoom.quic.quiche.core.observe.failure
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_INVALID_STREAM_STATE
-import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_STREAM_RESET
-import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_STREAM_STOPPED
 import com.ditchoom.quic.quiche.legacyStreamDeadlinePassed
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -73,6 +69,9 @@ internal fun OptionVerdict.orRefuse() {
 /** A caller's own failure a release ran for leaves as it came. */
 internal fun rethrownUnchanged(failure: Throwable): Nothing = throw failure
 
+/** Resumes a caller whose own code threw [failure], which leaves as it came. */
+internal fun Continuation<*>.resumeThrown(failure: Exception) = resumeWithException(failure)
+
 /** Raises, on the caller's thread, the cancellation of the job in [context], which a caller that was cancelled has. */
 @OptIn(InternalCoroutinesApi::class)
 internal fun raiseCancelled(context: CoroutineContext): Nothing = throw context.job.getCancellationException()
@@ -117,12 +116,6 @@ private fun exceptionOf(
     when (failure) {
         is Raised.ConnEnded -> closeOf(failure.end, during)
         is Raised.PastClose -> QuicCloseException(end = publicEndOf(failure.end), circumstance = QuicCloseCircumstance.Ended)
-        is Raised.WriteRefused ->
-            when (failure.code) {
-                QUICHE_ERR_STREAM_STOPPED -> QuicStreamException(QuicStreamId(failure.stream.id), QuicStreamAbort.StopSending(failure.peer))
-                QUICHE_ERR_STREAM_RESET -> QuicStreamException(QuicStreamId(failure.stream.id), QuicStreamAbort.ResetStream(failure.peer))
-                else -> QuicStreamWriteFailed(failure.stream.id, failure.code)
-            }
         is Raised.ReadRefused ->
             QuicStreamReadException(
                 QuicStreamId(failure.stream.id),
@@ -143,6 +136,8 @@ private fun exceptionOf(
             )
         is Raised.FactoryNotNative ->
             QuicNativeMemoryRequiredException.forBuffer(QuicWriteTarget.Datagram, failure.buffer)
+        is Raised.OutsideConnection -> OutsideItsConnection()
+        is Raised.LinkAfterUse -> LinkOfUsedStream(failure.stream, failure.side)
         is Raised.RouteUnresolved -> UnresolvedRouteSourceException(failure.reason)
         is Raised.ChainRefused -> TransportException(TransportFailure.Tls.ServerCertificateRejected(failure.rejection))
         is Raised.LoopsClosed ->
@@ -196,12 +191,26 @@ internal class CoreLoopsClosed : IllegalStateException {
     }
 }
 
+/** A linked stream was used by a coroutine that does not run inside the stream's connection: a bug of its caller. */
+internal class OutsideItsConnection : IllegalStateException()
+
+/** A link was asked of [stream], whose [side] was used already: a bug of its caller. */
+internal class LinkOfUsedStream(
+    val stream: QuicStreamId,
+    val side: QuicStreamSide,
+) : IllegalStateException()
+
 /** The platform refused the thread a loop needs, with [thrown]: nothing was opened, and the call may be made again. */
 internal fun loopThreadRefused(thrown: Throwable): Nothing = throw CoreLoopThreadRefused(thrown)
 
 internal class CoreLoopThreadRefused(
     thrown: Throwable,
 ) : IllegalStateException(thrown)
+
+/** A block was to be lent bytes the stream has none of: a defect in who holds the read buffer. */
+internal fun nothingToLend(): Nothing = throw NothingToLend()
+
+internal class NothingToLend : IllegalStateException()
 
 /** A send queue's counts put the head's bytes past the end of the chunk that holds them: a defect in the queue itself. */
 internal fun sendPastChunkEnd(past: SendPastChunkEnd): Nothing = throw past
@@ -231,9 +240,3 @@ internal class QuicStreamDirectionAbsent(
     val streamId: Long,
     val side: QuicStreamSide,
 ) : UnsupportedOperationException()
-
-/** A write quiche refused for a reason of its own, by quiche's code. */
-internal class QuicStreamWriteFailed(
-    val streamId: Long,
-    val quicheCode: Int,
-) : Exception()

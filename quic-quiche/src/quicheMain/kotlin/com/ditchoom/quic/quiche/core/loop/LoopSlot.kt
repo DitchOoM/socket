@@ -52,11 +52,12 @@ internal sealed interface Route {
         val conn: Conn,
         val out: Outbox,
         val carried: CarriedCell,
+        val rest: ReceiveRest,
     ) : Route
 
     /**
      * A server's unconnected socket carries every connection it accepted. Its receive phase answers datagrams into [out],
-     * so the batch is the socket's own. Reading the socket pauses as [rest] says when it fails.
+     * so the batch is the socket's own.
      */
     class Demux(
         val demux: com.ditchoom.quic.quiche.core.demux.Demux,
@@ -64,6 +65,13 @@ internal sealed interface Route {
         val rest: ReceiveRest,
     ) : Route
 }
+
+/** How long the carrying socket is left alone when reading it fails. */
+internal fun Route.receiveRest(): ReceiveRest =
+    when (this) {
+        is Route.Fixed -> rest
+        is Route.Demux -> rest
+    }
 
 /** How the first socket is pinned: as a client's connect opened it, which its cell first reads; a server's on the default route. */
 internal fun Route.firstPin(): SocketPin =

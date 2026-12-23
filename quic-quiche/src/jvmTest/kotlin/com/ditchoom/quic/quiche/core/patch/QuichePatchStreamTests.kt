@@ -25,7 +25,7 @@ class QuichePatchStreamTests {
 
     /**
      * quiche counts the ack-eliciting packets that arrive after a gap of at least two packet numbers
-     * (`quiche_conn_recv_gaps`, patched in by `patchQuicheRecvGapCounter`): RFC 9000 §13.2.1's trigger for an
+     * (`quiche_conn_recv_gaps`, patched in by `0029-recv-gap-counter.patch`): RFC 9000 §13.2.1's trigger for an
      * immediate ACK, and the only loss a pure receiver can see. A flight delivered whole counts none; the
      * same flight with one datagram lost counts none either (quiche itself skips single packet numbers, so a
      * gap of one is not evidence); with its first two datagrams lost it counts one, the datagram after the
@@ -78,7 +78,7 @@ class QuichePatchStreamTests {
 
     /**
      * A stream's send counts survive its RESET_STREAM (`quiche_conn_stream_send_count`, patched in by
-     * `patchQuicheStreamSendCountsFfi`). Upstream's `SendBuf::reset` marks everything up to the reset offset acknowledged, so
+     * `0032-stream-send-counts-ffi.patch`). Upstream's `SendBuf::reset` marks everything up to the reset offset acknowledged, so
      * after a reset "acked" is the whole write and what the peer really had is lost. Here the peer acknowledges a prefix of
      * a reply, the sender resets the stream, and the counts still say how much was written, how much was sent and that only
      * a prefix was acknowledged.
@@ -178,7 +178,7 @@ class QuichePatchStreamTests {
      * that records the final size and then discards the frame as a duplicate holds a stream that has ended but that
      * nobody can see end, and each later FIN-only copy is discarded because the final size is already known.
      *
-     * Red against a quiche built without `patchQuicheDuplicateDataFinIsKept`.
+     * Red against a quiche built without `0033-duplicate-data-fin-is-kept.patch`.
      */
     @Test
     fun aFinRetransmittedWithBytesTheReaderAlreadyConsumedEndsTheStream() =
@@ -226,7 +226,7 @@ class QuichePatchStreamTests {
      * data was acknowledged, and a zero-length FIN frame adds nothing to what is acknowledged, so the stream was
      * collected with its FIN unacknowledged: the peer read the whole reply and never its end.
      *
-     * Red against a quiche built without the `socket_fin_acked` gate of `patchQuicheFinIsSentUntilAcknowledged`.
+     * Red against a quiche built without the `socket_fin_acked` gate of `0031-fin-is-sent-until-acknowledged.patch`.
      */
     @Test
     fun aFinLostBehindAcknowledgedDataIsSentAgain() =

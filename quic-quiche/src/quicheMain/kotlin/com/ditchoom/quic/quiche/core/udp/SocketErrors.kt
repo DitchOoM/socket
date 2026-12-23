@@ -1,11 +1,6 @@
-@file:OptIn(ExperimentalAtomicApi::class)
-
 package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.io.loop.Published
-import kotlin.concurrent.atomics.AtomicLong
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import kotlin.concurrent.atomics.incrementAndFetch
 
 /** What a refused send means for the sender. */
 internal sealed interface SendFault {
@@ -72,36 +67,19 @@ internal sealed interface SocketFault {
     class MoveRefused(
         val thrown: Thrown,
     ) : SocketFault
-
-    /** [count] unnamed errors in a row with no datagram taken in between. */
-    class Repeated(
-        val count: Int,
-        val thrown: Thrown,
-    ) : SocketFault
 }
 
 /** What the I/O implementation answers when asked whether its socket still works (`isOpen`, `SO_ERROR`). */
 internal enum class SocketProbe { Open, Closed }
 
-/** Who a socket talks to, which says whose an error with no name is. */
-internal enum class SocketPeers {
-    /** One peer: errors in a row say that the way to it is gone. */
-    One,
-
-    /** Any number of peers: an error is one datagram's, and says nothing about the others'. */
-    Many,
-}
-
 /**
- * The one classifier of send and receive errors: per datagram, or the socket's end. Unnamed errors on a socket that
- * still reports open are that datagram's. On a socket of [SocketPeers.One], [REPEATED_LIMIT] of them in a row, with no
- * datagram taken in between, are the socket's; one of [SocketPeers.Many] ends only when it says itself that it is closed.
+ * The one classifier of send and receive errors: per datagram, or the socket's end. An error is a hint, however often it comes: a socket
+ * ends only when it says itself that it is closed, and what is lost meanwhile is for the connection's own timers to judge. An unnamed
+ * error on a socket that still reports open is that datagram's; a read that keeps failing is asked less often
+ * ([com.ditchoom.quic.quiche.core.loop.ReceiveRest]).
  */
 @Published
-internal class SocketErrors(
-    private val peers: SocketPeers,
-) {
-    private val unnamedRun = AtomicLong(0L)
+internal class SocketErrors {
     private val tooLarge = SendFault.Datagram(DatagramFault.TooLarge, SendRefusal.TooLarge)
     private val networkUnreachable = SendFault.Datagram(DatagramFault.NetworkUnreachable, SendRefusal.NetworkUnreachable)
     private val hostUnreachable = SendFault.Datagram(DatagramFault.HostUnreachable, SendRefusal.HostUnreachable)
@@ -125,35 +103,12 @@ internal class SocketErrors(
             is UdpError.Unnamed -> unnamed(error.thrown, probe)
         }
 
-    /** A datagram was taken by the network: the run of unnamed refusals is broken. */
-    fun taken() {
-        unnamedRun.store(0L)
-    }
-
     private fun unnamed(
         thrown: Thrown,
         probe: SocketProbe,
     ): SendFault =
         when (probe) {
             SocketProbe.Closed -> SendFault.Socket(SocketFault.Unnamed(thrown))
-            SocketProbe.Open ->
-                when (peers) {
-                    SocketPeers.One -> counted(thrown)
-                    SocketPeers.Many -> SendFault.Datagram(DatagramFault.Unnamed, SendRefusal.Unnamed(thrown))
-                }
+            SocketProbe.Open -> SendFault.Datagram(DatagramFault.Unnamed, SendRefusal.Unnamed(thrown))
         }
-
-    private fun counted(thrown: Thrown): SendFault {
-        val run = unnamedRun.incrementAndFetch().toInt()
-        return if (run >= REPEATED_LIMIT) {
-            SendFault.Socket(SocketFault.Repeated(run, thrown))
-        } else {
-            SendFault.Datagram(DatagramFault.Unnamed, SendRefusal.Unnamed(thrown))
-        }
-    }
-
-    companion object {
-        /** Consecutive unnamed refusals that end a socket of one peer that keeps reporting itself open. */
-        const val REPEATED_LIMIT = 8
-    }
 }

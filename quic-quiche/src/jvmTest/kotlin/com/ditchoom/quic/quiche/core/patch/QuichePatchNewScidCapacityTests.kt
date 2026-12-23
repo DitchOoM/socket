@@ -11,7 +11,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Regression guards for `patchQuicheNewScidChecksCapacityFirst`: a source id quiche refuses at its capacity (`2 * limit
+ * Regression guards for `0063-new-scid-checks-capacity-first.patch`: a source id quiche refuses at its capacity (`2 * limit
  * - 1` of ours, the peer owing retirements) raises no Retire Prior To. A real quiche pair whose ends allow two ids.
  */
 class QuichePatchNewScidCapacityTests {

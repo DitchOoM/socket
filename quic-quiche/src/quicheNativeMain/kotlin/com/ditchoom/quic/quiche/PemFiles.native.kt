@@ -91,7 +91,7 @@ private fun SetupLaneProof.createOwnerOnlyTempFile(prefix: String): MadeFile =
         val template = "$dir/$prefix-XXXXXX"
         // UTF-8 with its NUL, as a path is: a TMPDIR is not always ASCII.
         val path = template.cstr.getPointer(this)
-        val fd = mkstemp(path)
+        val fd = closeOnExec(mkstemp(path))
         if (fd <
             0
         ) {

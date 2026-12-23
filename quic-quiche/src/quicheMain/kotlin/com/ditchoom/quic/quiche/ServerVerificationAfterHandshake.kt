@@ -8,6 +8,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.X509PinFields
+import com.ditchoom.quic.quiche.core.life.PeerKnown
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustFailure
@@ -62,6 +63,14 @@ internal suspend fun verifyServerAfterHandshake(
         throw refused
     }
 }
+
+/** What a passed check says of the server: known only where [options] asked for one, by the chain, a pinned leaf or a verifier. */
+internal fun knownByCheck(options: QuicOptions): PeerKnown =
+    if (resolveVerifyPeer(options) || options.serverCertificateHashes.isNotEmpty() || options.serverCertVerifiers.isNotEmpty()) {
+        PeerKnown.ServerChecked
+    } else {
+        PeerKnown.NotChecked
+    }
 
 /** How a client ends a server that did not pass its check. */
 internal sealed interface CheckClose {

@@ -6,6 +6,12 @@ import com.ditchoom.io.loop.Queue
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
+/** What waits for the loop's next pass: made once, and handed over again and again, never while it is queued. */
+internal fun interface NextPass {
+    /** Any thread. */
+    fun submit()
+}
+
 /** Whether a [QueuedOnce]'s item sits in its inbox. */
 internal enum class ItemQueued { No, Yes }
 

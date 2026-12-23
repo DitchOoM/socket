@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.QuicStreamId
@@ -36,7 +35,8 @@ internal class ReadLend(
     private val stream: QuicStreamId,
     private val inbox: ReadInbox,
 ) : ReadHoldCell() {
-    val bytes = LentBytes(connection)
+    /** The bytes the reads are lent; a receiver that took the stream has them from then on ([passed]). */
+    val bytes = LentBytes(connection.edge.reads, connection.bufferFactory)
 
     /** The stream's reader only: the buffer whose frame a receive's block has, or [NotFramed]. */
     private var framed: Any = NotFramed
@@ -149,9 +149,6 @@ internal class ReadLend(
         }
     }
 
-    /** Never handed to the connection: another read made the stream's inbox first. */
-    fun discard() = bytes.giveBack()
-
     /**
      * Lends [waiting] the bytes [from] until [until], held as [how] says; [Landed.Late] when it was cancelled first. [decoded] is
      * what the loop did with the frame at their start for [waiting]'s question: published only once [waiting] has the bytes.
@@ -171,11 +168,9 @@ internal class ReadLend(
         return wake(waiting, how, bytes.answer, decoded) { connection.edge.handed.add(stream, inbox) }
     }
 
-    /** The receiver that took the stream copies what is kept into [into], and the buffer goes back. */
-    fun passTo(into: PlatformBuffer): Int {
-        if (!moved(ReadHold.Passing, ReadHold.Left)) return 0
-        return bytes.copyKeptTo(into).also { bytes.giveBack() }
-    }
+    /** The receiver that took the stream has what is kept, with its memory; it finds none when the stream was let go meanwhile. */
+    fun passed(): LentBytes =
+        if (moved(ReadHold.Passing, ReadHold.Left)) bytes else LentBytes(connection.edge.reads, connection.bufferFactory)
 
     override fun keptCount(): Int = bytes.kept()
 

@@ -8,6 +8,7 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.StreamRoom
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.testkit.flight.recordedTest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -40,6 +41,10 @@ class FinishWaitTests {
         val handed = ArrayList<ConnWork>()
         var armed = ArrayList<Duration>()
         var released = 0
+
+        override val book = SendBook()
+
+        override fun closePoint(): ClosePoint = ClosePoint.Before
 
         override fun end(): EdgeEnd = EdgeEnd.Open
 

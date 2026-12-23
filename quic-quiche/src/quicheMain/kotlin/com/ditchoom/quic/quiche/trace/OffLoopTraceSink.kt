@@ -1,7 +1,11 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, InternalIoApi::class)
 
 package com.ditchoom.quic.quiche.trace
 
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.OwedWork
+import com.ditchoom.io.WorkEnd
+import com.ditchoom.io.startOwed
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import kotlinx.coroutines.CoroutineDispatcher
@@ -15,12 +19,10 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
@@ -84,9 +86,9 @@ internal class OffLoopTraceSink(
     private fun call(event: TraceEvent) {
         try {
             sink.emit(event)
-        } catch (e: Throwable) {
-            // A sink that throws loses that event, not the connection or the events after it.
-            if (e is CancellationException) throw e
+        } catch (_: Throwable) {
+            // A sink that throws, whatever it throws, loses that event, not the connection or the events after it: the delivery does not
+            // suspend here, so a cancellation out of a sink is the sink's own.
         }
     }
 
@@ -138,21 +140,26 @@ internal class TraceDeliveryQueue(
     }
 
     private fun startDelivering() {
-        if (!delivering.compareAndSet(expectedValue = false, newValue = true)) return
-        scope.launch {
-            while (true) {
+        if (delivering.compareAndSet(expectedValue = false, newValue = true)) scope.startOwed(delivery)
+    }
+
+    /** Delivers what is queued. However it ends, the next event finds that nobody delivers, and starts it again. */
+    private val delivery =
+        object : OwedWork {
+            override suspend fun work() {
                 while (true) {
-                    val next = queue.tryReceive().getOrNull() ?: break
+                    val next = queue.tryReceive().getOrNull() ?: return
                     next.port.deliver(next.event)
                     settled.update { it + 1 }
                 }
+            }
+
+            override fun onEnd(how: WorkEnd) {
                 delivering.store(false)
-                // An enqueue that found `delivering` set just before it was cleared has queued an event
-                // and launched nothing: look once more, and carry on only if this coroutine wins again.
-                if (queue.isEmpty || !delivering.compareAndSet(expectedValue = false, newValue = true)) return@launch
+                // An enqueue that found `delivering` set just before it was cleared has queued an event and started nothing: look once more.
+                if (!queue.isEmpty) startDelivering()
             }
         }
-    }
 
     /**
      * Suspends until every event queued before this call has been delivered (or evicted), for at most

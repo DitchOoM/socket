@@ -1,7 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicConnectionEnd
+import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicHandshakeProgress
 import com.ditchoom.quic.QuicHandshakeReached
 import com.ditchoom.quic.QuicRttSample
@@ -10,10 +12,13 @@ import com.ditchoom.quic.QuicSocketFault
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.HandshakeProgress
 import com.ditchoom.quic.quiche.core.life.HandshakeReached
+import com.ditchoom.quic.quiche.core.life.PeerKnown
 import com.ditchoom.quic.quiche.core.life.RttSample
 import com.ditchoom.quic.quiche.core.observe.failure
 import com.ditchoom.quic.quiche.core.udp.SendRefusal
 import com.ditchoom.quic.quiche.core.udp.SocketFault
+import com.ditchoom.transport.TlsAlert
+import com.ditchoom.transport.TlsIoPhase
 
 /** The public mirror of what a timed-out handshake had reached. */
 internal fun publicProgressOf(progress: HandshakeProgress): QuicHandshakeProgress =
@@ -41,7 +46,6 @@ internal fun publicFaultOf(fault: SocketFault): QuicSocketFault =
         is SocketFault.Unnamed -> QuicSocketFault.Unnamed(fault.thrown.throwable)
         is SocketFault.ReopenRefused -> QuicSocketFault.ReopenRefused(fault.thrown.throwable)
         is SocketFault.MoveRefused -> QuicSocketFault.MoveRefused(fault.thrown.throwable)
-        is SocketFault.Repeated -> QuicSocketFault.Repeated(fault.count, fault.thrown.throwable)
     }
 
 /** The public mirror of why the network refused a datagram. */
@@ -59,7 +63,7 @@ internal fun publicRefusalOf(refusal: SendRefusal): QuicSendRefusal =
 /** The one mapping from how a connection ended to what callers are told: each [ConnEnd] to its [QuicConnectionEnd]. */
 internal fun publicEndOf(end: ConnEnd): QuicConnectionEnd =
     when (end) {
-        is ConnEnd.ByPeerTransport -> QuicConnectionEnd.ByASide.ByPeerTransport(end.error, end.frame, end.reason)
+        is ConnEnd.ByPeerTransport -> publicEndOf(end)
         is ConnEnd.ByPeerApplication -> QuicConnectionEnd.ByASide.ByPeerApplication(end.code, end.reason)
         is ConnEnd.ByLocal -> QuicConnectionEnd.ByASide.ByLocal(end.error)
         is ConnEnd.IdleTimeout -> QuicConnectionEnd.TimedOut.Idle(end.localStall)
@@ -83,6 +87,18 @@ internal fun publicEndOf(end: ConnEnd): QuicConnectionEnd =
         is ConnEnd.EarlyDataRejected -> QuicConnectionEnd.Refused.EarlyData(end.reason, end.change)
         is ConnEnd.ServerCertificateRefused -> QuicConnectionEnd.Refused.ServerCertificate(end.refusal)
     }
+
+/** A close by the server we checked that refuses our certificate is that refusal; any other is the peer's close as it came. */
+private fun publicEndOf(end: ConnEnd.ByPeerTransport): QuicConnectionEnd {
+    val error = end.error
+    if (end.known == PeerKnown.ServerChecked && error is QuicError.CryptoError) {
+        val alert = TlsAlert(error.tlsAlert)
+        if (alert.retryAfter(TlsIoPhase.Read) === FailureFacts.Retry.NotAsIs) {
+            return QuicConnectionEnd.Refused.ClientCertificate(alert, end.reason)
+        }
+    }
+    return QuicConnectionEnd.ByASide.ByPeerTransport(error, end.frame, end.reason)
+}
 
 /** The exception that reports [end] to a caller who was [during] something, for channels that are closed with one. */
 internal fun endedWith(

@@ -15,6 +15,13 @@ import kotlin.test.assertFailsWith
  */
 class SendChunksBoundsTests {
     private class Chunks : SendChunks() {
+        override fun over(
+            taken: Long,
+            left: Long,
+        ) = Unit
+
+        override fun refused(left: Long) = Unit
+
         override fun free(chunk: ReadBuffer) = Unit
 
         override fun addressOf(chunk: ReadBuffer): Long = 0L

@@ -8,8 +8,6 @@ import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.stream.Retry
-import com.ditchoom.quic.quiche.core.stream.ShutdownSide
-import com.ditchoom.quic.quiche.core.stream.Side
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import kotlinx.coroutines.Runnable
 import kotlin.time.Duration
@@ -33,8 +31,7 @@ internal fun StreamTable.resetBothWays(
     code: QuicAppErrorCode,
 ) {
     stopReading(stream, code)
-    io.shutdown(stream, ShutdownSide.Write, code.value, AbortWhy.AppAsked)
-    sendReset(stream, code)
+    sendReset(stream, code, AbortWhy.AppAsked)
 }
 
 /**
@@ -45,21 +42,20 @@ internal fun StreamTable.resetBothWays(
 private fun StreamTable.sendReset(
     stream: QuicStreamId,
     code: QuicAppErrorCode,
+    why: AbortWhy,
 ) {
-    sendEnded(stream, Side.Reset(code))
+    resetSend(stream, code, why)
     val parked = writerOf(stream)
     if (parked is OutboxFeed && parked.retry(this) == Retry.Settled) unpark(stream, parked)
 }
 
-/** Resets our sending direction of a stream with [code] (RESET_STREAM), inside the connection. */
+/** Resets our sending direction of a stream with [code] (RESET_STREAM) because of [why], inside the connection. */
 internal class ResetSendWork(
     private val stream: QuicStreamId,
     private val code: QuicAppErrorCode,
+    private val why: AbortWhy,
 ) : ConnWork() {
-    override fun run(inside: Inside) {
-        inside.streams.io.shutdown(stream, ShutdownSide.Write, code.value, AbortWhy.AppAsked)
-        inside.streams.sendReset(stream, code)
-    }
+    override fun run(inside: Inside) = inside.streams.sendReset(stream, code, why)
 
     override fun gone(end: ConnEnd) = Unit
 }
@@ -125,8 +121,7 @@ internal class ResetAfterAckWork(
         val deadline = inside.now() + within.inWholeNanoseconds
         slots.resetsAfterAck.add(stream, deadline, queued) {
             release.run()
-            streams.io.shutdown(stream, ShutdownSide.Write, code.value, AbortWhy.AppAsked)
-            streams.sendReset(stream, code)
+            streams.sendReset(stream, code, AbortWhy.AppAsked)
         }
     }
 

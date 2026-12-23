@@ -46,18 +46,26 @@ private fun loadFfmBackend(): FfmQuicheApi =
         // A load begins only with room for what it opens, before any class of the binding is initialised. Without it, a failure
         // that passes: the next caller loads.
         if (!descriptorsAreFree(LOAD_DESCRIPTORS)) throw java.io.IOException("too few free descriptors to load the quiche library")
+        // Written before it is opened, for the same reason: a file that cannot be written now (no room on the disk) must not end the
+        // class that opens it. A throw is not kept.
+        ffmQuicheFile
         FfmQuicheApi.create()
     } catch (e: ExceptionInInitializerError) {
         // FfmLibrary's initialiser failed: surface the packaging error it carries, not the wrapper.
         throw e.cause ?: e
     }
 
-/** The process-lifetime lookup over the host's libquiche; [FfmLibrary]'s one call. */
-internal fun openFfmQuicheLibrary(): SymbolLookup {
+/** The host's libquiche as a file, written once by the first load that can. */
+private val ffmQuicheFile: String by lazy {
     // The self-contained libquiche.{so,dylib}: it bundles quiche + BoringSSL (Linux whole-archives the external
     // BoringSSL into the cdylib; macOS/Android via boring-crate), so it dlopens on a clean box with zero ambient libs.
     val resource = HostNatives.ofThisJvm().onClasspath().engine
-    val library = extractFfmNative(resource, "lib${QuicheNativeNames.engine()}.${resource.substringAfterLast('.')}")
+    extractFfmNative(resource, "lib${QuicheNativeNames.engine()}.${resource.substringAfterLast('.')}")
+}
+
+/** The process-lifetime lookup over the host's libquiche; [FfmLibrary]'s one call. */
+internal fun openFfmQuicheLibrary(): SymbolLookup {
+    val library = ffmQuicheFile
     try {
         // Arena.global(), NEVER an unloadable arena: libquiche statically links BoringSSL, which registers
         // pthread TLS destructors that glibc does not unregister on dlclose. An auto/confined arena lets the
@@ -66,7 +74,7 @@ internal fun openFfmQuicheLibrary(): SymbolLookup {
         return SymbolLookup.libraryLookup(library, Arena.global())
     } catch (e: IllegalArgumentException) {
         throw IllegalStateException(
-            "FFM is the required quiche backend on JDK 21+ but $resource does not load. This is a packaging bug: fix the " +
+            "FFM is the required quiche backend on JDK 21+ but $library does not load. This is a packaging bug: fix the " +
                 "natives rather than expecting a JNI fallback.",
             e,
         )

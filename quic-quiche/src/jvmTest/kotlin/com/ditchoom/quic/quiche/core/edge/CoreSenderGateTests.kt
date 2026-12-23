@@ -171,6 +171,32 @@ class CoreSenderGateTests {
             }
         }
 
+    /**
+     * The same for a write that also ends our side: cancelled with part of its message queued, the rest is queued and the FIN behind
+     * it, so the peer reads the whole message and its end with nothing more from the caller; our side is over for the next write.
+     */
+    @Test
+    fun aFinishingWriteCancelledWithPartQueuedStillEndsOurSideBehindItsWholeMessage() =
+        recordedBlocking {
+            val read = CompletableDeferred<Unit>()
+            val received = Channel<ByteArray>(Channel.UNLIMITED)
+            withCoreServer(onConnection = { core -> core.public().handleStreams { collect(this, read, received) } }) { server ->
+                val client = connect(server.port)
+                val (send, _) = client.open().orFail()
+                val payload = payload()
+                val writer =
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        send.seam.writeAndFree(bytes(payload), SendEnd.Finish, Deadline.UntilClosed)
+                    }
+                assertSame<StreamSend>(NotNow.SenderBusy, send.seam.tryWriteValue(bytes(OTHER)), "the write holds the sender, part queued")
+                writer.cancelAndJoin()
+                read.complete(Unit)
+                assertSameBytes(payload, withTimeout(WAIT) { received.receive() })
+                assertSame<StreamWrite>(Gone.Finished, send.seam.writeAndFree(bytes(OTHER)), "our side ended with the cancelled write")
+                client.close()
+            }
+        }
+
     @Test
     fun aWriteThatThrowsFromTheCallersBufferGivesTheSenderBack() =
         recordedBlocking {

@@ -659,33 +659,28 @@ private class OneRecord : SendRecords {
     }
 }
 
-/** The core's name for what a link refused. */
+/**
+ * The core's name for what a link refused. By the vocabulary's parents, so a leaf it gains later is named as its parent is; of the ways that
+ * are missing, "no route to the host" keeps the name QUIC has for it.
+ */
 @OptIn(InternalIoApi::class)
 internal fun udpErrorOf(refusal: DatagramRefusal): UdpError =
     when (refusal) {
-        DatagramRefusal.PeerRefusal.Unreachable.Port -> UdpError.PortUnreachable
-        DatagramRefusal.PeerRefusal.Unreachable.Host -> UdpError.HostUnreachable
-        // The address or interface the datagram was to leave by is gone or has no route: this path's network, not the peer's host.
-        DatagramRefusal.LinkRefusal.NetworkGone, DatagramRefusal.PeerRefusal.Unreachable.Interface -> UdpError.NetworkUnreachable
+        is DatagramRefusal.PeerRefusal.Unreachable.NobodyListens -> UdpError.PortUnreachable
+        DatagramRefusal.PeerRefusal.Unreachable.Host, is DatagramRefusal.PeerRefusal.Unreachable.Rejected -> UdpError.HostUnreachable
+        is DatagramRefusal.PeerRefusal.Unreachable.NoRoute, DatagramRefusal.LinkRefusal.NetworkGone -> UdpError.NetworkUnreachable
         is DatagramRefusal.PeerRefusal.TooLarge -> UdpError.MessageTooLarge
         DatagramRefusal.PeerRefusal.NotPermitted -> UdpError.PermissionDenied
-        DatagramRefusal.NotNow.WouldBlock -> UdpError.WouldBlock
+        is DatagramRefusal.NotNow.UntilReady -> UdpError.WouldBlock
         DatagramRefusal.NotNow.NoBuffers -> UdpError.NoBufferSpace
-        DatagramRefusal.LinkRefusal.Closed -> UdpError.SocketClosed
+        // A socket the system took back does not come back: it is the socket's end, as a closed one is, so the connection moves to a new one or
+        // ends at once and does not wait for its idle timeout.
+        DatagramRefusal.LinkRefusal.Closed, is DatagramRefusal.LinkRefusal.Broken.Taken -> UdpError.SocketClosed
+        is DatagramRefusal.NotNow.UntilLater,
         DatagramRefusal.PeerRefusal.NoSuchEnd,
-        is DatagramRefusal.Address,
-        is DatagramRefusal.Group,
-        is DatagramRefusal.Pin,
-        is DatagramRefusal.Descriptors,
-        is DatagramRefusal.LinkRefusal.Broken.CallRefused,
-        is DatagramRefusal.NativeAccessClosed,
-        DatagramRefusal.LinkRefusal.Broken.Unsupported,
-        DatagramRefusal.LinkRefusal.Broken.Invalid,
-        DatagramRefusal.LinkRefusal.Broken.OutOfMemory,
-        DatagramRefusal.LinkRefusal.Broken.Io,
-        DatagramRefusal.IoUringUnavailable,
-        is DatagramRefusal.LinkRefusal.Broken.Os,
-        is DatagramRefusal.LinkRefusal.Broken.Platform,
+        is DatagramRefusal.LinkRefusal.Layer,
+        is DatagramRefusal.PeerRefusal.SendFailed,
+        is DatagramRefusal.OpenRefusal,
         -> UdpError.Unnamed(Thrown(LinkRefused(refusal)))
     }
 

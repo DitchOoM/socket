@@ -23,7 +23,7 @@ class KeptWithinTests {
         recordedBlocking {
             val released = Collections.synchronizedList(ArrayList<String>())
             launch {
-                keptWithin(Clocks.System, 10.seconds, { released += it }) {
+                keptWithin(Until.after(10.seconds, Clocks.System), { released += it }) {
                     // The caller is cancelled after the open finished and before what it opened reached the caller.
                     currentCoroutineContext().job.cancel()
                     OPENED

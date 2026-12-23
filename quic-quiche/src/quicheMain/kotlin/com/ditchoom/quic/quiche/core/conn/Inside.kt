@@ -11,6 +11,7 @@ import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.ConnLife
 import com.ditchoom.quic.quiche.core.life.Life
+import com.ditchoom.quic.quiche.core.life.PeerKnown
 import com.ditchoom.quic.quiche.core.life.SpareId
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.path.Need
@@ -240,7 +241,7 @@ internal class Inside(
     fun dump(sink: TraceSink) = turn.flight().dump(sink)
 
     /** A client's server passed its check after the handshake: output held for it leaves. */
-    fun serverChecked() = c.serverChecked()
+    fun serverPassed(known: PeerKnown) = c.serverPassed(known)
 
     /** A client's check refused its server for [refusal]: the connection closes with it, the server told its TLS alert. */
     fun serverRefused(refusal: TrustFailure) =

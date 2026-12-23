@@ -1,14 +1,14 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.QuicStreamException
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.demux.SERVER_LOOP_THREAD
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
@@ -43,8 +43,8 @@ import kotlin.time.Duration.Companion.seconds
  * What a server allocates per stream a handler handles: on its pool threads, which make the handler's coroutine and
  * its stream, and on its loop, which only resumes the acceptor with the stream and the handler with its read.
  *
- * Measured on JDK 21, coroutine debug mode off (the task turns it off): a handler that closes its stream costs the pool
- * about 1,035 B and one that reads once first about 1,475 B. Of that, the handler's coroutine is its block (made twice,
+ * Measured on JDK 25, coroutine debug mode off (the task turns it off), through the public `handleStreams`: a handler that
+ * returns at once costs the pool 1,616 B and one that reads once first 2,120 B. Of that, the handler's coroutine is its block (made twice,
  * as a suspend lambda is), its context, its job and its node in the acceptor's job, about 330 B; the rest is the
  * stream's halves and wrappers, the read and the close's FIN, and the test's own handler frames. The acceptor waits for
  * each stream in one frame it keeps. The hand-off allocates nothing: a step is a ring slot, a ready lane a ring push.
@@ -63,17 +63,11 @@ class HandlerAllocationTests {
     fun closeLoops() = loops.close()
 
     @Test
-    fun aHandlerThatClosesItsStreamCostsLittlePerStream() = measure("closes", POOL_GATE_CLOSES) { stream -> stream.close() }
+    fun aHandlerThatClosesItsStreamCostsLittlePerStream() = measure("closes", POOL_GATE_CLOSES) { }
 
     @Test
     fun aHandlerThatReadsOnceThenClosesCostsLittleMorePerStream() =
-        measure("reads once", POOL_GATE_READS) { stream ->
-            when (val read = stream.read(10.seconds).bufferOrNull()) {
-                is ReadBuffer -> read.freeIfNeeded()
-                null -> Unit
-            }
-            stream.close()
-        }
+        measure("reads once", POOL_GATE_READS) { stream -> stream.receive.seam.read { it.remaining() } }
 
     /** The same streams read by a collector of the connection's streams off the pool: what the loop pays without it. */
     @Test
@@ -95,18 +89,20 @@ class HandlerAllocationTests {
      */
     @Test
     fun theLoopAllocatesLittleInThePoolPerOfferedConnection() {
-        val rounds = List(OFFER_ROUNDS) { offerRound() }
-        println("[handler allocation] offer: loop B/connection in the pool's code per round: " + rounds.joinToString { "%.2f".format(it) })
+        val windows = AllocationWindows.Tally()
+        repeat(OFFER_ROUNDS) { offerRound(windows) }
+        val best = windows.smallest.toDouble() / CONNECTIONS
+        println("[handler allocation] offer: loop B/connection in the pool's code, smallest of $OFFER_ROUNDS rounds: %.2f".format(best))
         // A real per-offer allocation happens in every round; a compile request's string resolution, once.
         assertTrue(
-            rounds.min() <= OFFER_GATE,
+            best <= OFFER_GATE,
             "the loop allocated %.2f B in the pool's code per offered connection at best of $OFFER_ROUNDS rounds (gate %d)"
-                .format(rounds.min(), OFFER_GATE),
+                .format(best, OFFER_GATE),
         )
     }
 
     /** One window: the loop offers [CONNECTIONS] seats on its own thread, after [WARM_CONNECTIONS] warm ones; B per connection. */
-    private fun offerRound(): Double {
+    private fun offerRound(windows: AllocationWindows.Tally) {
         val pool = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "offer-allocation", ::poolContained)
         val loop = LoopHandlers(Runnable { }, "offer-loop", HandlerPool.DEFAULT_STALL_BOUND)
         val outbox = loop.outbox
@@ -125,14 +121,10 @@ class HandlerAllocationTests {
         }
         try {
             for (i in 0 until WARM_CONNECTIONS) offerOne(ids[i])
-            val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-            val before = threads.currentThreadAllocatedBytes
-            for (i in WARM_CONNECTIONS until ids.size) offerOne(ids[i])
-            val perConnection = (threads.currentThreadAllocatedBytes - before).toDouble() / CONNECTIONS
+            windows.window { for (i in WARM_CONNECTIONS until ids.size) offerOne(ids[i]) }
             val until = System.nanoTime() + HANDLER_RETURNS_WITHIN.inWholeNanoseconds
             while (ran.get() < ids.size && System.nanoTime() < until) Thread.sleep(1)
             assertTrue(ran.get() == ids.size.toLong(), "the pool ran ${ran.get()} of ${ids.size} offers")
-            return perConnection
         } finally {
             pool.stop()
         }
@@ -175,9 +167,11 @@ class HandlerAllocationTests {
                             .keys
                             .first { it.name == SERVER_LOOP_THREAD }
                             .id
-                    val before = AllocationWindows.allocatedBytes(loop)
-                    repeat(ECHOES) { echo() }
-                    val perEcho = (AllocationWindows.allocatedBytes(loop) - before).toDouble() / ECHOES
+                    val perEcho =
+                        AllocationWindows
+                            .roundsOn(longArrayOf(loop), LOOP_ROUNDS) { repeat(ECHOES / LOOP_ROUNDS) { echo() } }
+                            .smallest(0)
+                            .toDouble() / (ECHOES / LOOP_ROUNDS)
                     println("[handler allocation] echo: server loop %.2f B/echo".format(perEcho))
                     client.connection.close(QuicError.NoError)
                     assertTrue(perEcho < LOOP_GATE, "the server loop allocated %.2f B per echo to a pool handler".format(perEcho))
@@ -188,10 +182,10 @@ class HandlerAllocationTests {
     private fun measure(
         what: String,
         poolGate: Int,
-        handler: suspend (QuicByteStream) -> Unit,
+        handler: suspend (QuicStream) -> Unit,
     ) = measure(what, poolGate, onConnection = { connection, handled ->
-        connection.handleStreams {
-            handler(it)
+        connection.public().handleStreams {
+            handler(this as QuicStream)
             handled.incrementAndGet()
         }
     })
@@ -212,8 +206,12 @@ class HandlerAllocationTests {
                     val target = handled.get() + 1
                     val stream = client.connection.openStream()
                     payload.position(0)
-                    stream.writeAvailable(payload, 10.seconds)
-                    stream.close()
+                    try {
+                        stream.writeAvailable(payload, 10.seconds)
+                        stream.close()
+                    } catch (_: QuicStreamException) {
+                        // A handler that returned with bytes unread stopped the stream first: it was handled all the same.
+                    }
                     when (val awaited = awaitCount(handled, target, HANDLER_RETURNS_WITHIN)) {
                         is CountAwaited.Reached -> Unit
                         is CountAwaited.NotReached ->
@@ -226,20 +224,19 @@ class HandlerAllocationTests {
                 val pool = all.filter { it.name.startsWith(SERVER_HANDLER_THREAD) }.map { it.id }
                 val loop = all.first { it.name == SERVER_LOOP_THREAD }.id
 
-                fun poolBytes() = pool.sumOf { AllocationWindows.allocatedBytes(it) }
                 val recording = jdk.jfr.Recording()
                 recording.enable("jdk.ObjectAllocationSample").with("throttle", "off").withStackTrace()
                 recording.start()
-                val poolBefore = poolBytes()
-                // A cost of every stream is in every round; a class the JVM loads once on the loop (about 40 kB) is in one.
-                val loopRounds =
-                    List(LOOP_ROUNDS) {
-                        val before = AllocationWindows.allocatedBytes(loop)
+                // A cost of every stream is in every round; a class the JVM loads once on the loop (about 40 kB) is in one. The pool's
+                // threads are held to their smallest round too: the loop is thread 0, the pool's threads follow.
+                val measured =
+                    AllocationWindows.roundsOn((listOf(loop) + pool).toLongArray(), LOOP_ROUNDS) {
                         repeat(MEASURED / LOOP_ROUNDS) { oneStream() }
-                        (AllocationWindows.allocatedBytes(loop) - before).toDouble() / (MEASURED / LOOP_ROUNDS)
                     }
-                val perStream = (poolBytes() - poolBefore).toDouble() / MEASURED
-                val loopPerStream = loopRounds.min()
+                val perRound = (MEASURED / LOOP_ROUNDS).toDouble()
+                val loopRounds = measured.all(0).map { it / perRound }
+                val perStream = (0 until LOOP_ROUNDS).minOf { r -> pool.indices.sumOf { measured.all(it + 1)[r] } } / perRound
+                val loopPerStream = measured.smallest(0) / perRound
                 recording.stop()
                 println("[handler allocation] $what: pool %.0f B/stream, loop %.0f B/stream".format(perStream, loopPerStream))
                 println("loop rounds: " + loopRounds.joinToString { "%.0f".format(it) })
@@ -295,8 +292,8 @@ class HandlerAllocationTests {
         const val WARM_UP = 2_000
         const val MEASURED = 5_000
         const val LOOP_ROUNDS = 5
-        const val POOL_GATE_CLOSES = 1_074
-        const val POOL_GATE_READS = 1_525
+        const val POOL_GATE_CLOSES = 1_650
+        const val POOL_GATE_READS = 2_160
         const val CONNECTIONS = 10_000
         const val OFFER_GATE = 720
         const val OFFER_ROUNDS = 8

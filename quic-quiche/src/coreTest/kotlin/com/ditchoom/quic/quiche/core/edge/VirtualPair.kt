@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.SleepPlan
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -19,6 +20,7 @@ import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.clearThreadVirtualTime
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.Loop
+import com.ditchoom.quic.quiche.core.loop.LoopLife
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
 import com.ditchoom.quic.quiche.core.testing.pathKeyOf
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
@@ -439,14 +441,16 @@ internal class VirtualPair private constructor(
         within: Duration = 10.seconds,
         done: () -> Boolean,
     ) {
-        val limit = now() + within.inWholeNanoseconds
+        val limit = clock.at.value + within.inWholeNanoseconds
         val window = PassWindow()
-        while (true) {
-            val due = settle()
-            window.check(due)
-            if (done()) return
-            check(now() < limit) { "not done within $within of virtual time" }
-            advanceTo(minOf(due, nextArrival(), feedTimer.due(), clock.at.value + limit - now()).coerceAtLeast(clock.at.value + MIN_STEP))
+        stopping(limit) {
+            while (true) {
+                val due = settle()
+                window.check(due)
+                if (done()) return
+                check(clock.at.value < limit) { "not done within $within of virtual time" }
+                advanceTo(nextStop(due))
+            }
         }
     }
 
@@ -457,12 +461,38 @@ internal class VirtualPair private constructor(
     suspend fun runFor(length: Duration) {
         val until = clock.at.value + length.inWholeNanoseconds
         val window = PassWindow()
-        while (true) {
-            val due = settle()
-            window.check(due)
-            if (clock.at.value >= until) return
-            advanceTo(minOf(due, nextArrival(), feedTimer.due(), until).coerceAtLeast(clock.at.value + MIN_STEP).coerceAtMost(until))
+        stopping(until) {
+            while (true) {
+                val due = settle()
+                window.check(due)
+                if (clock.at.value >= until) return
+                advanceTo(nextStop(due))
+            }
         }
+    }
+
+    /**
+     * Where each run in progress stops. A test may run the pair from a coroutine that another run drives: both move one clock, so
+     * neither moves it past the time the other waits for.
+     */
+    private val stops = ArrayList<Long>()
+
+    private inline fun stopping(
+        at: Long,
+        run: () -> Unit,
+    ) {
+        stops += at
+        try {
+            run()
+        } finally {
+            stops -= at
+        }
+    }
+
+    /** The next time anything happens: a loop's [due], an arrival, the feed's timer or the end of a run. */
+    private fun nextStop(due: Long): Long {
+        val next = minOf(due, nextArrival(), feedTimer.due()).coerceAtLeast(clock.at.value + MIN_STEP)
+        return stops.fold(next) { first, stop -> if (stop > clock.at.value) minOf(first, stop) else first }
     }
 
     /**
@@ -510,24 +540,32 @@ internal class VirtualPair private constructor(
                     }
                 }
             }
-            val now = clock.at
-            feedTimer.wake(now)
+            feedTimer.wake(clock.at)
             due = Long.MAX_VALUE
             turns.round(
                 YIELDS,
-                server = { due = minOf(due, passOf(server.loop, now)) },
-                client = { due = minOf(due, passOf(client.loop, now)) },
+                server = { due = minOf(due, passOf(server.loop, clock.at)) },
+                client = { due = minOf(due, passOf(client.loop, clock.at)) },
             )
         }
         return due
     }
 
+    /** One pass, and when [loop] needs the next: at once with work left in its port, for which a loop on a thread does not go to sleep. */
     private fun passOf(
         loop: Loop,
         now: Nanos,
     ): Long {
+        // A loop that stopped has no thread any more.
+        if (loop.life.load() is LoopLife.Stopped) return Long.MAX_VALUE
         passes++
-        return loop.pass(now).fold({ Long.MAX_VALUE }, { it })
+        val next = loop.pass(now)
+        val sleeps = loop.port.beginSleep(next)
+        loop.port.endSleep()
+        return when (sleeps) {
+            SleepPlan.Await -> next.fold({ Long.MAX_VALUE }, { it })
+            SleepPlan.Skip -> now.value
+        }
     }
 
     /** The port a datagram arrives at the client on, or the client port it came from at the server; null when lost. */
@@ -792,6 +830,7 @@ internal class VirtualPair private constructor(
             serverOptions: (QuicOptions) -> QuicOptions = { it },
             sight: (LoopClock) -> NetworkSight = { NetworkSight.Unobserved },
             serverFactory: BufferFactory = leakedMemory(),
+            clientFactory: BufferFactory = leakedMemory(),
             /** The payload both ends' interfaces carry, which they advertise and probe up to; unknown sizes them by [options]. */
             ceiling: PathCeiling = PathCeiling.Unknown,
             /** What runs next where more than one thing could: a test that forces a race names it. */
@@ -825,7 +864,7 @@ internal class VirtualPair private constructor(
                         replayClient(
                             clientApi(pair.CountingClientApi(api)),
                             pair.isolated(options),
-                            leakedMemory(),
+                            clientFactory,
                             seat.io(pair.Socket(End.Client)),
                             pair.clock,
                             pair.server.port,

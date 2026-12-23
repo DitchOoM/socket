@@ -5,6 +5,7 @@ import com.ditchoom.quic.quiche.trace.TraceDeliveryQueue
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -98,6 +99,24 @@ class OffLoopTraceSinkTests {
             repeat(1_000) { n -> (if (n % 2 == 0) serverLevel else connection).emit(event(n)) }
             assertTrue(serverLevel.flush(10.seconds))
             assertEquals(List(1_000) { "event-$it" }, seen)
+        }
+
+    @Test
+    fun aSinkThatThrowsACancellationLosesOnlyThatEvent() =
+        recordedBlocking {
+            val seen = Collections.synchronizedList(mutableListOf<String>())
+            val sink =
+                OffLoopTraceSink(
+                    TraceSink { e ->
+                        val m = (e as TraceEvent.Error).message
+                        if (m == "event-1") throw CancellationException("the sink's own")
+                        seen.add(m)
+                    },
+                    TraceDeliveryQueue(Dispatchers.IO),
+                )
+            repeat(3) { sink.emit(event(it)) }
+            assertTrue(sink.flush(5.seconds), "nobody delivers any more")
+            assertEquals(listOf("event-0", "event-2"), seen)
         }
 
     @Test

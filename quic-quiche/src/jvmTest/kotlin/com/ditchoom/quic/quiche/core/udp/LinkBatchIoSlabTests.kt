@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
 package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.buffer.BufferFactory
@@ -8,7 +10,6 @@ import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
-import com.ditchoom.io.datagram.LinkInfo
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PayloadLimit
 import com.ditchoom.io.datagram.PeerKey
@@ -21,6 +22,7 @@ import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.datagram.arrivedOn
 import com.ditchoom.io.datagram.from
+import com.ditchoom.io.datagram.truncated
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.ReplySource
@@ -37,6 +39,8 @@ import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.quiche.link.SlabDoesNotFit
 import com.ditchoom.quic.quiche.link.SlabSourceStopped
 import com.ditchoom.quic.quiche.link.udpErrorOf
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.udp.Beside
 import com.ditchoom.udp.InternalDatagramLoopApi
@@ -48,6 +52,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -481,11 +486,37 @@ class LinkBatchIoSlabTests {
         assertEquals(0, noSlot.slots)
     }
 
+    /** A datagram that was refused is that datagram's, and by QUIC's own name: only a socket that is gone ends the socket. */
+    @Test
+    fun aRefusalIsNamedByItsParentAndNoRouteToTheHostKeepsItsName() {
+        val names =
+            mapOf(
+                DatagramRefusal.PeerRefusal.Unreachable.Port to UdpError.PortUnreachable,
+                DatagramRefusal.PeerRefusal.Unreachable.Protocol to UdpError.HostUnreachable,
+                DatagramRefusal.PeerRefusal.Unreachable.HeaderRefused to UdpError.HostUnreachable,
+                DatagramRefusal.PeerRefusal.Unreachable.Host to UdpError.HostUnreachable,
+                DatagramRefusal.PeerRefusal.Unreachable.Network to UdpError.NetworkUnreachable,
+                DatagramRefusal.PeerRefusal.Unreachable.Interface to UdpError.NetworkUnreachable,
+                DatagramRefusal.LinkRefusal.NetworkGone to UdpError.NetworkUnreachable,
+                DatagramRefusal.NotNow.NoBuffers to UdpError.NoBufferSpace,
+                DatagramRefusal.NotNow.WouldBlock to UdpError.WouldBlock,
+                DatagramRefusal.LinkRefusal.Closed to UdpError.SocketClosed,
+            )
+        for ((refusal, name) in names) assertSame(name, udpErrorOf(refusal), "$refusal")
+        assertIs<UdpError.Unnamed>(udpErrorOf(DatagramRefusal.PeerRefusal.SendFailed(DatagramRefusal.LinkRefusal.Broken.Io)))
+    }
+
     @Test
     fun aRefusalWithNoNamedErrorCarriesTheRefusalItself() {
         val named = assertIs<UdpError.Unnamed>(udpErrorOf(DatagramRefusal.LinkRefusal.Broken.Invalid))
         val breach = assertIs<LinkRefused>(named.thrown.throwable)
         assertEquals(DatagramRefusal.LinkRefusal.Broken.Invalid, breach.refusal)
+    }
+
+    @Test
+    fun aSocketTheSystemTookBackIsTheSocketsEndAsAClosedOneIs() {
+        assertEquals(UdpError.SocketClosed, udpErrorOf(DatagramRefusal.LinkRefusal.Broken.Aborted))
+        assertEquals(udpErrorOf(DatagramRefusal.LinkRefusal.Closed), udpErrorOf(DatagramRefusal.LinkRefusal.Broken.Aborted))
     }
 
     @Test
@@ -572,7 +603,7 @@ private class ScriptedLink(
         for (slot in read.lengths.indices) {
             if (slot >= into.capacity) break
             if (slot in read.truncatedSlots) {
-                into.truncated()
+                into.truncated(PeerKey.v4(4433, 0x7F000001L))
                 cut++
                 continue
             }

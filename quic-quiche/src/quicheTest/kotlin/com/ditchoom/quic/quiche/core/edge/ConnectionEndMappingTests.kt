@@ -59,7 +59,7 @@ class ConnectionEndMappingTests {
             ConnEnd.ByLocal(QuicError.ApplicationError(7)),
             idleEnd,
             ConnEnd.HandshakeTimedOut(progress),
-            ConnEnd.SocketFailed(SocketFault.Repeated(8, Thrown(boom))),
+            ConnEnd.SocketFailed(SocketFault.Unnamed(Thrown(boom))),
             ConnEnd.ProcessingFailed(Thrown(boom)),
             ConnEnd.CallerFailed(Thrown(boom)),
             ConnEnd.LoopFailed(LoopEnd.PassFailed(boom)),
@@ -109,7 +109,8 @@ class ConnectionEndMappingTests {
     /** The public variant each end must map to, numbered as [variant] numbers ends. */
     private fun publicVariant(end: QuicConnectionEnd): Int =
         when (end) {
-            is QuicConnectionEnd.ByASide.ByPeerTransport -> 0
+            // The checked server's refusal of our certificate is the peer's transport close, told by its meaning.
+            is QuicConnectionEnd.ByASide.ByPeerTransport, is QuicConnectionEnd.Refused.ClientCertificate -> 0
             is QuicConnectionEnd.ByASide.ByPeerApplication -> 20
             is QuicConnectionEnd.Lifecycle.NeverSent -> 21
             is QuicConnectionEnd.ByASide.ByLocal -> 1
@@ -196,10 +197,8 @@ class ConnectionEndMappingTests {
         )
 
         val socket =
-            assertIs<QuicConnectionEnd.Network.SocketFailed>(publicEndOf(ConnEnd.SocketFailed(SocketFault.Repeated(8, Thrown(boom)))))
-        val repeated = assertIs<QuicSocketFault.Repeated>(socket.fault)
-        assertEquals(8, repeated.count)
-        assertSame(boom, repeated.thrown)
+            assertIs<QuicConnectionEnd.Network.SocketFailed>(publicEndOf(ConnEnd.SocketFailed(SocketFault.Unnamed(Thrown(boom)))))
+        assertSame(boom, assertIs<QuicSocketFault.Unnamed>(socket.fault).thrown)
         assertIs<QuicSocketFault.Closed>(
             assertIs<QuicConnectionEnd.Network.SocketFailed>(publicEndOf(ConnEnd.SocketFailed(SocketFault.Closed))).fault,
         )

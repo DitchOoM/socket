@@ -103,7 +103,7 @@ class PinReadsTheLeafTests {
         options,
         QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered),
         BufferFactory.deterministic(),
-        HandshakeBudget(10.seconds, Clocks.System.marks.markNow(), Clocks.System),
+        HandshakeBudget(10.seconds, Until.after(10.seconds, Clocks.System)),
         chain::copy,
         closeWith,
     )

@@ -149,11 +149,11 @@ class CoreLentChannelAllocationTests {
                     recording.enable(ALLOCATION_SAMPLE).with("throttle", "off").withStackTrace()
                     recording.start()
                     val from = Instant.now()
-                    val loopBefore = AllocationWindows.allocatedBytes(loopId)
-                    val ioBefore = AllocationWindows.allocatedBytes(ioIds).sum()
-                    repeat(MEASURED) { echoes.echo() }
-                    val loop = (AllocationWindows.allocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
-                    val io = (AllocationWindows.allocatedBytes(ioIds).sum() - ioBefore).toDouble() / MEASURED
+                    val rounds =
+                        AllocationWindows.roundsOn(longArrayOf(loopId) + ioIds, ROUNDS) { repeat(MEASURED / ROUNDS) { echoes.echo() } }
+                    val loop = rounds.smallest(0).toDouble() / (MEASURED / ROUNDS)
+                    // The workers' summed bytes of the round that held the least of them.
+                    val io = (0 until ROUNDS).minOf { r -> ioIds.indices.sumOf { rounds.all(it + 1)[r] } }.toDouble() / (MEASURED / ROUNDS)
                     recording.stop()
                     val dump = Files.createTempFile("core-lent-loop", ".jfr")
                     recording.dump(dump)
@@ -275,6 +275,7 @@ class CoreLentChannelAllocationTests {
         const val PAYLOAD = 64
         const val WARM_UP = 5_000
         const val MEASURED = 20_000
+        const val ROUNDS = 4
         const val TIMEOUT_SECONDS = 120L
     }
 }

@@ -23,12 +23,12 @@ import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.InitialCongestionWindow
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
-import java.lang.management.ManagementFactory
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -125,18 +125,24 @@ class CallerCopyAllocationTests {
         assertTrue(copied != null, "a held caller had $copies copies in 10 s; the test needs $WANTED_COPIES")
         hold.release.countDown()
         assertTrue(hold.done.await(10, TimeUnit.SECONDS), "the caller left the connection")
-        return Round(copies, hold.left - hold.released)
+        return Round(copies, hold.bytes)
     }
 
-    /** The caller's thread: each [Hold] it is handed, it submits until it is inside, and notes what it allocated by leaving. */
+    /**
+     * The caller's thread: each [Hold] it is handed, it submits until it is inside, and notes what it allocated by leaving. The loop runs
+     * the first submission of every hold, as it may run any: the hold declines there, and is submitted again.
+     */
     private fun caller(holds: LinkedBlockingQueue<Hold>) =
         Thread {
             repeat(ROUNDS) {
                 val hold = holds.take()
+                var place = CallerPlace.HandToLoop
                 while (hold.entered.count > 0) {
                     val target = hold.ran.get() + 1
-                    hold.conn.submit(hold, CallerPlace.MayEnter)
-                    hold.left = THREADS.currentThreadAllocatedBytes
+                    hold.conn.submit(hold, place)
+                    // Only this thread enters, inside that call: a hold the loop ran has no mark.
+                    if (hold.entered.count == 0L) hold.bytes = hold.mark.bytesSince(0)
+                    place = CallerPlace.MayEnter
                     while (hold.ran.get() < target) Thread.onSpinWait()
                 }
                 hold.done.countDown()
@@ -178,18 +184,20 @@ class CallerCopyAllocationTests {
         val release = CountDownLatch(1)
         val ran = AtomicInteger()
 
+        // A TOTAL per hold, by design: the bytes the caller's thread allocated from release to leaving are one hold's own, and the
+        // test judges each hold's total by the smallest of its ROUNDS holds (a hold cannot be repeated inside itself).
         @Volatile
-        var released = 0L
+        lateinit var mark: AllocationWindows.TotalMark
 
         @Volatile
-        var left = 0L
+        var bytes = 0L
 
         override fun run(inside: Inside) {
             ran.incrementAndGet()
             if (Thread.currentThread().name != CALLER) return
             entered.countDown()
             release.await()
-            released = THREADS.currentThreadAllocatedBytes
+            mark = AllocationWindows.totalMarkOn(Thread.currentThread().id)
         }
 
         override fun gone(end: ConnEnd) = Unit
@@ -197,7 +205,6 @@ class CallerCopyAllocationTests {
 
     private companion object {
         const val CALLER = "copy-holder"
-        val THREADS = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
         /** Bursts read before the first hold: 8 MB through the read path, one burst in flight at a time. */
         const val WARM_UPS = 8

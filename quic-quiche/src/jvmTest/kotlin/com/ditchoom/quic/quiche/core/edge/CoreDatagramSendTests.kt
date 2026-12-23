@@ -164,28 +164,37 @@ class CoreDatagramSendTests {
             pair.runFor(100.milliseconds)
         }
         val self = Thread.currentThread().id
-        val queued = LongArray(MEASURED_ROUNDS)
-        val refused = LongArray(MEASURED_ROUNDS)
+        var sent = 0
         var answeredOtherwise = 0
-        repeat(MEASURED_ROUNDS) { round ->
-            var sent = 0
-            val before = AllocationWindows.allocatedBytes(self)
-            while (channel.offer(payload) === DatagramAnswer.Queued) sent++
-            val full = AllocationWindows.allocatedBytes(self)
-            repeat(REFUSED) { if (channel.offer(payload) !is DatagramAnswer.QueueFull) answeredOtherwise++ }
-            val after = AllocationWindows.allocatedBytes(self)
-            assertEquals(QUEUED, sent, "round $round: the queue was empty when the measured sends began")
-            queued[round] = full - before
-            refused[round] = after - full
-            pair.runFor(100.milliseconds)
-        }
+        // Two sets of rounds, each the smallest of its own: the sends that queue (from an empty queue), then the sends a full queue refuses.
+        val queued =
+            AllocationWindows.roundsOn(
+                longArrayOf(self),
+                MEASURED_ROUNDS,
+                afterEach = { round ->
+                    assertEquals(QUEUED, sent, "round $round: the queue was empty when the measured sends began")
+                    pair.runFor(100.milliseconds)
+                },
+            ) {
+                sent = 0
+                while (channel.offer(payload) === DatagramAnswer.Queued) sent++
+            }
+        val refused =
+            AllocationWindows.roundsOn(
+                longArrayOf(self),
+                MEASURED_ROUNDS,
+                beforeEach = { while (channel.offer(payload) === DatagramAnswer.Queued) Unit },
+                afterEach = { pair.runFor(100.milliseconds) },
+            ) {
+                repeat(REFUSED) { if (channel.offer(payload) !is DatagramAnswer.QueueFull) answeredOtherwise++ }
+            }
         println(
-            "[core datagram send allocation, $kind] $QUEUED sends queued: ${queued.joinToString()} B; " +
-                "$REFUSED refused: ${refused.joinToString()} B",
+            "[core datagram send allocation, $kind] $QUEUED sends queued: ${queued.all(0).joinToString()} B; " +
+                "$REFUSED refused: ${refused.all(0).joinToString()} B",
         )
         assertEquals(0, answeredOtherwise, "every measured send at a full queue was refused as QueueFull")
-        assertEquals(0L, queued.min(), "$QUEUED sends queued, rounds ${queued.joinToString()} B")
-        assertEquals(0L, refused.min(), "$REFUSED sends refused at a full queue, rounds ${refused.joinToString()} B")
+        assertEquals(0L, queued.smallest(0), "$QUEUED sends queued, rounds ${queued.all(0).joinToString()} B")
+        assertEquals(0L, refused.smallest(0), "$REFUSED sends refused at a full queue, rounds ${refused.all(0).joinToString()} B")
         assertEquals(SMALL, payload.remaining(), "the payload was never moved")
         payload.freeIfNeeded()
     }

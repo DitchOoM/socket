@@ -1,0 +1,44 @@
+Patch:  transport-param-error-is-closed (was the Kotlin function
+        patchQuicheTransportParamErrorIsClosed in quic-quiche/build.gradle.kts)
+For:    RFC 9000 conformance the h3spec rows pin (§7.4 malformed or invalid transport parameters
+        closed with TRANSPORT_PARAMETER_ERROR and told to the peer, §12.4 a cut-short frame is
+        FRAME_ENCODING_ERROR, §17.2/§17.3.1 reserved bits).
+Proof:  QuicheFirstPacketRefusedTests (names this patch); the h3spec rows H3SPEC_TRANSPORT_ROWS in
+        core/conformance/H3SpecTransportRows.kt (the old build-script comment says they pin it)
+Kind:   unknown
+Order:  Applied last: they edit lib.rs and transport_params.rs text the patches above leave alone.
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Patch quiche so a server that rejects the transport parameters in a client's first Initial says so (RFC 9000 §7.4, §10.2).
+
+  **The defect.** `recv` closes the connection on a packet-processing error with `close(false, e.to_wire(), b"")`, and
+  `close` ends the connection at once, writing nothing, when `recv_count == 0` (no packet processed yet; the rule keeps a
+  server from answering junk). The transport parameters ride in the ClientHello, in the first Initial: the packet is
+  decrypted and its CRYPTO frame read when the parameters are found invalid, but `recv_count` is only raised after the
+  frames are processed, so a client that sent a forbidden or out-of-range parameter is never told why. 11 h3spec cases.
+
+  **The fix.** When `recv` is about to close on `InvalidTransportParam`, the packet that carried the parameters has
+  decrypted, so it is counted first and the close is written like any other. Only that error is affected: junk that does
+  not decrypt never reaches it, and every other first-packet failure keeps its silence. An error path, never a per-packet cost.
+
+  Regression guard, outliving this patch: the transport-parameter rows of `H3SpecTransportRows` (`:quic-quiche` coreTest).
+  Idempotent and loud in both directions.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -3013,6 +3013,12 @@ impl<F: BufFactory> Connection<F> {
+                 },
+ 
+                 Err(e) => {
++                    // socket-transport-param-error-is-closed: the packet that carried the invalid parameters decrypted, so it
++                    // counts, and the close is written (RFC 9000 section 7.4) instead of dropped with no packet.
++                    if matches!(e, Error::InvalidTransportParam) {
++                        self.recv_count += 1;
++                    }
++
+                     // In case of error processing the incoming packet, close
+                     // the connection.
+                     self.close(false, e.to_wire(), b"").ok();

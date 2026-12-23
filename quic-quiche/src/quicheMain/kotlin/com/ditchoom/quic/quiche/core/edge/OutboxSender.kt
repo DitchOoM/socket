@@ -185,7 +185,7 @@ internal class SenderGate(
         var held = SenderClaim.Busy
         var answered = SenderClaim.Busy
         try {
-            boundedOn(clocks, deadline) {
+            boundedOn(Until.after(deadline, clocks)) {
                 turn()
                 held = SenderClaim.Taken
             }
@@ -431,6 +431,7 @@ internal sealed interface SendOpen {
 internal fun Queued.Ended.why(): Gone.Over =
     when (this) {
         is Queued.FinishedHere -> Gone.Finished
+        is OutboxState.Closing -> why
         is OutboxState.Over -> why
     }
 
@@ -445,16 +446,22 @@ internal inline fun Queued.answer(full: () -> NotNow.WindowFull): StreamSend =
 /**
  * [block], a sending call's non-suspending try, by the call that has just claimed the sender: it gives the sender back, and
  * only then hands what [block] queued to the loop, so a reply the loop makes at once is not refused as busy for this call.
+ * [settled] is asked last whether the answer still holds: the connection may have ended before the loop had the bytes.
  */
-internal inline fun <R> SendOutbox.sendingNow(block: () -> R): R {
+internal inline fun <R> SendOutbox.sendingNow(
+    settled: (R) -> R,
+    block: () -> R,
+): R {
     deferHandOff()
-    try {
-        return block()
-    } finally {
-        val owed = endDeferral()
-        gate.release()
-        if (owed) handOff()
-    }
+    val answer =
+        try {
+            block()
+        } finally {
+            val owed = endDeferral()
+            gate.release()
+            if (owed) handOff()
+        }
+    return settled(answer)
 }
 
 /**

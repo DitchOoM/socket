@@ -1,18 +1,25 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ReplaySafe
 import com.ditchoom.io.Resettable
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.QuicStreamAbort
+import com.ditchoom.quic.QuicStreamException
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamSide
+import com.ditchoom.quic.ScopedRead
+import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.quic.quiche.HandshakeRecord
@@ -20,8 +27,8 @@ import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.OwnedStream
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.conn.Arrival
+import com.ditchoom.quic.read
 import com.ditchoom.transport.tls.ApplicationProtocol
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlin.time.Duration
@@ -36,6 +43,18 @@ import com.ditchoom.io.Arrival as IoArrival
 /** Opens the next bidirectional stream, as both of its halves behind a [QuicByteStream]. */
 internal suspend fun CoreConnection.openStream(wait: Duration = Duration.INFINITE): QuicByteStream =
     byteStream(halves.openBidirectional(wait))
+
+/** Opens the next bidirectional stream, with the count of what its writes came to beside its [QuicByteStream]. */
+internal suspend fun CoreConnection.openCounted(): CountedStream {
+    val stream = CoreStream(halves.openBidirectional(Duration.INFINITE))
+    return CountedStream(QuicByteStream(stream.id, stream, ByteStreamOrigin.Confirmed), stream.writes)
+}
+
+/** A stream a test writes through [bytes], and how far its bytes got as [writes] tells. */
+internal class CountedStream(
+    val bytes: QuicByteStream,
+    val writes: OwnedWrites,
+)
 
 /** Opens the next unidirectional stream, as its send half behind a [QuicByteStream]. */
 internal suspend fun CoreConnection.openUniStream(): QuicByteStream = byteStream(halves.openSendOnly())
@@ -92,6 +111,116 @@ private fun CoreConnection.originOf(arrival: Arrival): ByteStreamOrigin =
         Arrival.Early -> ByteStreamOrigin.Early(::established)
     }
 
+/**
+ * A receiving half read through the reader every app's stream has ([CoreReceiveStream]), each chunk copied into a buffer
+ * the caller owns. One for each half: the reader keeps what a read left.
+ */
+internal class OwnedReads(
+    private val half: ReceiveHalf,
+) {
+    private val stream = CoreReceiveStream(half.connection, half, Arrival.Confirmed, half.connection.codes, NoRoomSource)
+
+    /** The next chunk, or the peer's end of the stream; the connection's end and a passed [deadline] raise. */
+    suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
+        stream.seam
+            .read(if (deadline.isFinite()) Deadline.Within(deadline) else Deadline.UntilClosed) { copyOf(it) }
+            .fold(
+                { Outcome.ok(it) },
+                { why ->
+                    when (why) {
+                        is ScopedRead.End.PeerFinished -> Outcome.failed(End.PeerFinished)
+                        is ScopedRead.End.PeerReset -> Outcome.failed(End.PeerReset(why.code))
+                        is ScopedRead.End.ConnectionEnded -> half.connection.raiseEnd()
+                        is ScopedRead.DeadlinePassed -> raiseFailure(OpFailure.DeadlinePassed(deadline), QuicCloseCircumstance.Ended)
+                        is ScopedRead.Broken -> error("no frame was read: $why")
+                    }
+                },
+            )
+
+    /** Reads no more, without telling the peer. */
+    fun close() {
+        half.close()
+        stream.complete()
+    }
+
+    fun stop(code: QuicAppErrorCode): Stopping = if (half.isOpen()) Stopping.Now.also { stream.stop(code) } else Stopping.Already
+
+    private fun copyOf(bytes: ReadBuffer): ReadBuffer {
+        val copy = half.connection.bufferFactory.allocate(bytes.remaining().bytes)
+        copy.write(bytes)
+        copy.resetForRead()
+        return copy
+    }
+}
+
+/**
+ * A sending half written through the sender every app's stream has ([CoreSendStream]); what a write came to is raised, as a
+ * byte stream's is. One for each half: the sender keeps the queue.
+ */
+internal class OwnedWrites(
+    private val half: SendHalf,
+) {
+    private val stream = CoreSendStream(half.connection, half, half.connection.codes)
+
+    val id: QuicStreamId get() = half.id
+
+    /** The bytes the stream's queue took since it opened, those of a write that was then refused included: all that goes to the peer. */
+    fun queued(): Long = stream.outbox.queuedEver()
+
+    /** The bytes quiche took of them. */
+    fun handedOver(): Long = stream.outbox.headAt()
+
+    val writePolicy: Deadline get() = half.writePolicy
+
+    /** Whether this half still takes bytes: neither finished nor reset. */
+    fun isOpen(): Boolean = stream.plainState() == PlainState.Open
+
+    /** Writes all of [buffer], waiting at most [deadline] for room. */
+    suspend fun write(
+        buffer: ReadBuffer,
+        deadline: Duration,
+    ): WriteResult {
+        val length = buffer.remaining()
+        if (length == 0) return WriteResult.NothingToWrite
+        val policy = if (deadline.isFinite()) Deadline.Within(deadline) else Deadline.UntilClosed
+        when (val why = stream.seam.write(buffer, SendEnd.More, policy)) {
+            is StreamWrite.Written -> buffer.position(buffer.limit())
+            is StreamWrite.NotWritten -> raised(why, deadline)
+        }
+        return WriteResult.Wrote.of(length, 0)
+    }
+
+    /** Ends this half with our FIN and waits until quiche took it. A half already finished or reset is left as it is. */
+    suspend fun finish() {
+        if (!isOpen()) return
+        when (val why = stream.seam.writeEnd()) {
+            is StreamWrite.Written -> Unit
+            is StreamWrite.NotWritten -> raised(why, Duration.INFINITE)
+        }
+    }
+
+    fun reset(code: QuicAppErrorCode) = stream.reset(code)
+
+    private fun raised(
+        why: StreamWrite.NotWritten,
+        deadline: Duration,
+    ): Nothing =
+        when (why) {
+            is Gone.Finished -> raise(Raised.StreamClosed(id, QuicStreamSide.Write), QuicCloseCircumstance.Ended)
+            is Gone.PeerStopped -> throw QuicStreamException(id, QuicStreamAbort.StopSending(why.code))
+            is Gone.ConnectionEnded -> raiseEnded(why.end, QuicCloseCircumstance.Ended)
+            is Gone.DeadlinePassed -> raiseFailure(OpFailure.DeadlinePassed(deadline), QuicCloseCircumstance.Ended)
+            else -> error("a write of one caller's bytes answered $why")
+        }
+}
+
+/** The connection's end, raised to a caller told of it. */
+private fun CoreConnection.raiseEnd(): Nothing =
+    when (val end = end()) {
+        is EdgeEnd.Ended -> raise(Raised.ConnEnded(end.end), QuicCloseCircumstance.Ended)
+        is EdgeEnd.Open -> error("a stream was told of an end the connection has not")
+    }
+
 /** A bidirectional stream of a [CoreConnection] as the public [OwnedStream] contract sees it: both of its halves. */
 internal class CoreStream(
     private val stream: BidiStream,
@@ -104,29 +233,32 @@ internal class CoreStream(
     /** Open until the caller closes or resets it; our FIN alone leaves it open for reads. */
     override val isOpen: Boolean get() = stream.receive.isOpen()
 
-    // The half's answer is taken in this frame: a layer that only forwarded an Outcome would cost a frame and a box of its own.
-    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = resultOf(stream.receive.take(deadline), currentCoroutineContext())
+    private val reads = OwnedReads(stream.receive)
+    val id: QuicStreamId get() = stream.id
+    val writes = OwnedWrites(stream.send)
+
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = reads.read(deadline)
 
     override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): WriteResult = stream.send.write(buffer, deadline)
+    ): WriteResult = writes.write(buffer, deadline)
 
-    override suspend fun finishWriting() = stream.send.finish()
+    override suspend fun finishWriting() = writes.finish()
 
     override suspend fun close() {
         try {
-            stream.send.finish()
+            writes.finish()
         } finally {
-            stream.receive.close()
+            reads.close()
         }
     }
 
     /** Resets both directions with [errorCode]: STOP_SENDING for the peer's, RESET_STREAM for ours; once only. */
     override suspend fun reset(errorCode: Long) {
         val code = QuicAppErrorCode(errorCode)
-        when (stream.receive.stop(code)) {
-            Stopping.Now -> stream.send.reset(code)
+        when (reads.stop(code)) {
+            Stopping.Now -> writes.reset(code)
             Stopping.Already -> Unit
         }
     }
@@ -137,11 +269,12 @@ internal class CoreStream(
  * stream does not have. The core's own [SendHalf] has no read.
  */
 internal class CoreSendOnlyStream(
-    private val send: SendHalf,
+    half: SendHalf,
     override val readPolicy: Deadline,
 ) : OwnedStream,
     OwnedHalfCloseable,
     Resettable {
+    private val send = OwnedWrites(half)
     override val writePolicy: Deadline get() = send.writePolicy
     override val isOpen: Boolean get() = send.isOpen()
 
@@ -169,7 +302,9 @@ private class ReceiveOnlyByteStream(
     override val readPolicy: Deadline get() = receive.readPolicy
     override val isOpen: Boolean get() = receive.isOpen()
 
-    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = receive.read(deadline)
+    private val reads = OwnedReads(receive)
+
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = reads.read(deadline)
 
     override suspend fun writeAvailable(
         buffer: ReadBuffer,
@@ -178,10 +313,10 @@ private class ReceiveOnlyByteStream(
 
     override suspend fun finishWriting(): Unit = absent(receive.id, QuicStreamSide.Write)
 
-    override suspend fun close() = receive.close()
+    override suspend fun close() = reads.close()
 
     override suspend fun reset(errorCode: Long) {
-        receive.stop(QuicAppErrorCode(errorCode))
+        reads.stop(QuicAppErrorCode(errorCode))
     }
 }
 

@@ -1,0 +1,144 @@
+Patch:  rejected-early-data-is-dropped (was the Kotlin function
+        patchQuicheRejectedEarlyDataIsDropped in quic-quiche/build.gradle.kts)
+For:    A client whose 0-RTT was rejected keeps none of its streams, when the connection asks (RFC
+        9001 §4.6.2): the core replays what it wrote.
+Proof:  unknown (no test named in the old comments)
+Kind:   unknown
+
+Details (the Kotlin function's KDoc, as it was):
+
+  A client whose server rejected its 0-RTT keeps nothing of it (RFC 9001 §4.6.2: the client resets the state of all
+  streams). quiche sends 0-RTT and 1-RTT in one packet number space (`Type::ZeroRTT => Epoch::Application` in packet.rs)
+  and, on BoringSSL's `SSL_ERROR_EARLY_DATA_REJECTED`, only resets the TLS state (tls/mod.rs): the 0-RTT packets stay
+  in flight, are declared lost once 1-RTT packets are acknowledged, and their STREAM frames are retransmitted in 1-RTT
+  (`next_lost_frame` → `stream.send.retransmit` in `send_single`), so the early bytes reach the server under whatever
+  it now negotiated. Here, at the reject, the client discards its application-space packets in flight (all 0-RTT: it has
+  no 1-RTT keys yet), forgets every stream it opened together with its flow-control spend, so a stream it opens again
+  is fresh under the handshake's limits, and takes the negotiated ALPN, so the caller can judge a replay at once.
+
+  Inert unless the connection asked for it with `quiche_conn_reset_streams_on_early_data_reject`: a caller that
+  does not replay what it wrote keeps quiche's re-send. Applied after `resumed-stream-limits-from-the-handshake`,
+  whose `SOCKET_EARLY_DATA_ACCEPTED` it reads. Marker-guarded, loud on drift and on an upstream export.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -2713,3 +2713,9 @@ pub extern "C" fn quiche_conn_set_peer_address_validated(conn: &mut Connection)
+         Err(e) => e.to_c() as c_int,
+     }
+ }
++
++// socket-rejected-early-data-is-dropped: a rejected 0-RTT resets every stream this client opened; the caller replays them.
++#[no_mangle]
++pub extern "C" fn quiche_conn_reset_streams_on_early_data_reject(conn: &mut Connection) {
++    conn.socket_reset_streams_on_early_data_reject();
++}
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -1536,6 +1536,9 @@ where
+     // socket-new-token: a server's NEW_TOKEN frames waiting for a 1-RTT packet.
+     socket_tokens_to_send: VecDeque<Vec<u8>>,
+ 
++    // socket-rejected-early-data-is-dropped: whether a rejected 0-RTT resets every stream this client opened.
++    socket_drop_rejected_early_data: bool,
++
+     did_retry: bool,
+ 
+     /// Whether the peer already updated its connection ID.
+@@ -2219,6 +2222,7 @@ impl<F: BufFactory> Connection<F> {
+ 
+             socket_new_tokens: VecDeque::new(),
+             socket_tokens_to_send: VecDeque::new(),
++            socket_drop_rejected_early_data: false,
+             did_retry: false,
+ 
+             got_peer_conn_id: false,
+@@ -8667,6 +8671,9 @@ impl<F: BufFactory> Connection<F> {
+     ///
+     /// If the connection is already established, it does nothing.
+     fn do_handshake(&mut self, now: Instant) -> Result<()> {
++        // socket-rejected-early-data-is-dropped: whether this call starts in 0-RTT.
++        let socket_was_early = !self.is_server && self.handshake.is_in_early_data();
++
+         let mut ex_data = tls::ExData {
+             application_protos: &self.application_protos,
+ 
+@@ -8758,6 +8765,8 @@ impl<F: BufFactory> Connection<F> {
+                 self.parse_peer_transport_params(peer_params)?;
+             }
+ 
++            self.socket_on_early_data_reject(socket_was_early, now);
++
+             return Ok(());
+         }
+ 
+@@ -9605,6 +9614,36 @@ impl<F: BufFactory> Connection<F> {
+     }
+ 
+     /// Drops the keys and recovery state for the given epoch.
++    /// socket-rejected-early-data-is-dropped: the caller replays what it wrote in 0-RTT, so a reject resets every stream it opened.
++    pub fn socket_reset_streams_on_early_data_reject(&mut self) {
++        self.socket_drop_rejected_early_data = true;
++    }
++
++    // socket-rejected-early-data-is-dropped: the server rejected the 0-RTT this call began in: none of it is kept.
++    fn socket_on_early_data_reject(&mut self, was_early: bool, now: Instant) {
++        if !self.socket_drop_rejected_early_data ||
++            !was_early ||
++            self.handshake.is_in_early_data() ||
++            self.handshake.early_data_reason() == SOCKET_EARLY_DATA_ACCEPTED
++        {
++            return;
++        }
++        let handshake_status = self.handshake_status();
++        for (_, p) in self.paths.iter_mut() {
++            p.recovery.on_pkt_num_space_discarded(
++                packet::Epoch::Application,
++                handshake_status,
++                now,
++            );
++        }
++        self.streams.socket_drop_local_streams(self.is_server);
++        self.tx_data = 0;
++        self.last_tx_data = 0;
++        self.blocked_limit = None;
++        self.alpn = self.handshake.alpn_protocol().to_vec();
++        self.update_tx_cap();
++    }
++
+     fn drop_epoch_state(&mut self, epoch: packet::Epoch, now: Instant) {
+         let crypto_ctx = &mut self.crypto_ctx[epoch];
+         if crypto_ctx.crypto_open.is_none() {
+diff --git a/quiche/src/stream/mod.rs b/quiche/src/stream/mod.rs
+--- a/quiche/src/stream/mod.rs
++++ b/quiche/src/stream/mod.rs
+@@ -766,6 +766,27 @@ impl<F: BufFactory> StreamMap<F> {
+     /// Computes the actual number of bytes in send buffers by summing across
+     /// all streams. This is used for debugging to verify that tx_buffered
+     /// is accurate.
++    // socket-rejected-early-data-is-dropped: every stream this side opened is forgotten, as if never opened.
++    pub fn socket_drop_local_streams(&mut self, is_server: bool) {
++        let local: Vec<u64> =
++            self.streams.keys().copied().filter(|id| is_local(*id, is_server)).collect();
++        for id in local {
++            if let Some(stream) = self.streams.remove(&id) {
++                let key = Arc::clone(&stream.priority_key);
++                self.remove_readable(&key);
++                self.remove_writable(&key);
++                self.remove_flushable(&key);
++            }
++            self.almost_full.remove(&id);
++            self.blocked.remove(&id);
++            self.reset.remove(&id);
++            self.stopped.remove(&id);
++        }
++        self.local_opened_streams_bidi = 0;
++        self.local_opened_streams_uni = 0;
++        self.tx_buffered = self.tx_buffered_actual();
++    }
++
+     fn tx_buffered_actual(&self) -> usize {
+         self.streams
+             .values()

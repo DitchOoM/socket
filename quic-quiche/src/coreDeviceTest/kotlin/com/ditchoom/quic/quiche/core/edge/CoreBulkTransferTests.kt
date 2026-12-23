@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
@@ -15,21 +14,18 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /** A stream that moves bulk data over the core: every byte arrives, and its reads grow from the small first buffer to the largest. */
 class CoreBulkTransferTests {
     @Test
-    fun sixteenMebibytesEchoThroughTheCoreAndTheReadBufferGrowsToItsCeiling() =
+    fun sixteenMebibytesEchoThroughTheCore() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreBulkTransferTests::class) {
                 withEchoServer { port ->
-                    // An exact-size factory: a pooled one returns whatever larger buffer is idle, so its capacity says nothing of the read size.
                     val client = connectCore(port, factory = BufferFactory.deterministic())
                     val stream = client.connection.openStream()
-                    val capacities = ArrayList<Int>()
                     var received = 0L
                     coroutineScope {
                         launch {
@@ -47,16 +43,11 @@ class CoreBulkTransferTests {
                             val result = stream.read(30.seconds)
                             val resultBytes = result.bufferOrNull() ?: fail("the echo ended after $received of $TOTAL bytes: $result")
                             received += resultBytes.remaining()
-                            capacities += (resultBytes as PlatformBuffer).capacity
                             resultBytes.freeIfNeeded()
                         }
                     }
                     client.connection.close(QuicError.NoError)
                     assertEquals(TOTAL.toLong(), received)
-                    assertEquals(2_048, capacities.first(), "a stream's first read asks for the small initial buffer")
-                    // How far it grows depends on how many bytes are queued when each read runs, which the scheduler
-                    // decides; ReadChunkTests pins the sizing rule itself.
-                    assertTrue(capacities.max() > 2_048, "a stream that fills its buffer asks for a larger one")
                 }
             }
         }

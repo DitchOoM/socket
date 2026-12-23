@@ -89,7 +89,7 @@ class RollingDeployQuicheVirtualTests {
 
         override suspend fun stopAccepting() = Unit
 
-        override suspend fun closeAll() = Unit
+        override suspend fun closeAll(): ShutdownReport = ShutdownReport.Clean
     }
 
     @Test

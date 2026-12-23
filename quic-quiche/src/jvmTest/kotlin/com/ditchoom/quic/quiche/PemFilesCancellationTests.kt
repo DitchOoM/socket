@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeText
+import com.ditchoom.quic.quiche.core.testing.KeyFiles
 import com.ditchoom.quic.trySend
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
@@ -18,7 +19,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.File
 import java.util.concurrent.CountDownLatch
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
@@ -36,7 +36,7 @@ class PemFilesCancellationTests {
     @Test
     fun aCallerCancelledWhileItsFilesAreWrittenLeavesNoFileBehind() =
         recordedBlocking {
-            val before = pemFilesInTemp()
+            val before = KeyFiles.now()
             // The lane holds the key's write until the caller has suspended on it, so the lane's end reaches the caller
             // as a dispatched resume and the cancel lands between the two.
             val keyWrite = LaneGate()
@@ -57,7 +57,7 @@ class PemFilesCancellationTests {
                     "the caller as a dispatched resume",
             )
             assertTrue(ended.call.isCancelled, "the call ends cancelled")
-            assertEquals(emptySet(), pemFilesInTemp() - before, "every file the lane created is removed")
+            assertEquals(emptySet(), KeyFiles.now() - before, "every file the lane created is removed")
         }
 
     /**
@@ -124,14 +124,6 @@ class PemFilesCancellationTests {
             writeText(content)
             resetForRead()
         }
-
-    private fun pemFilesInTemp(): Set<String> =
-        File(System.getProperty("java.io.tmpdir"))
-            .listFiles()
-            .orEmpty()
-            .map { it.name }
-            .filter { it.startsWith("ditchoom-peer-") }
-            .toSet()
 
     /** Holds the lane's reads of a content until the test [open]s it: the lane's worker blocks, as on a slow disk. */
     private class LaneGate {

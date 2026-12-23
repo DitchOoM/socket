@@ -79,9 +79,12 @@ class LoopRunOpsAllocationTests {
         recording.enable("jdk.ObjectAllocationSample").with("throttle", "off").withStackTrace()
         recording.start()
         val from = Instant.now()
-        val before = AllocationWindows.allocatedBytes(loopId)
-        repeat(MEASURED) { echo(stream, payload) }
-        val loop = (AllocationWindows.allocatedBytes(loopId) - before).toDouble() / MEASURED
+        // The loop's smallest of ROUNDS rounds: a one-off charged to it in one round (class loading of a first report) is no cost per echo.
+        val loop =
+            AllocationWindows
+                .roundsOn(longArrayOf(loopId), ROUNDS) { repeat(MEASURED / ROUNDS) { echo(stream, payload) } }
+                .smallest(0)
+                .toDouble() / (MEASURED / ROUNDS)
         recording.stop()
         val handed = client.conn.counts.handedToLoop + client.conn.counts.leftForHolder - handedBefore
         if (handed < MEASURED) fail("the loop must run the calls: $handed handed to it in $MEASURED echoes")
@@ -136,6 +139,7 @@ class LoopRunOpsAllocationTests {
         const val PAYLOAD = 64
         const val WARM_UP = 5_000
         const val MEASURED = 20_000
+        const val ROUNDS = 4
 
         /** JIT noise; the loop's own share of a call is meant to be zero. */
         const val LOOP_GATE = 1.0

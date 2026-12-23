@@ -1,0 +1,43 @@
+Patch:  peer-key-update-read-before-confirmation (was the Kotlin function
+        patchQuichePeerKeyUpdateReadBeforeConfirmation in quic-quiche/build.gradle.kts)
+For:    Read a peer's key update once the handshake is complete rather than only once it is
+        confirmed, so a client whose HANDSHAKE_DONE was lost can still read the server's later
+        packets.
+Proof:  unknown (no test named in the old comments)
+Kind:   fix of quiche (the old build also failed when upstream fixed the same spot)
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Read a peer's key update as soon as the handshake is **complete**, not only once it is confirmed.
+
+  **Why.** quiche derives the next 1-RTT keys for a packet whose key phase differs from its own only when
+  `handshake_confirmed` is set, and a client sets that only when HANDSHAKE_DONE arrives. RFC 9001 §6.1 lets a
+  server update its keys as soon as it has completed the handshake and holds an acknowledgement in the
+  current phase. Lose the HANDSHAKE_DONE packet and a server that updates (quinn does) re-sends it, and the
+  response with it, in the new phase: every such packet fails to decrypt and is dropped silently, the client
+  never confirms, and it idles out. The quic-interop-runner's `handshakeloss` against quinn: the client's
+  trace holds nine datagrams from quinn after its last decrypted one, all in the flipped key phase.
+
+  A packet that decrypts under the derived keys proves the peer holds them, so reading it before
+  confirmation weakens nothing.
+
+  The read after confirmation is `KeyUpdateTestSuite`'s; the read before it, the one this patch changes, is guarded only by
+  the interop gate's non-gating cells of our client against quinn, `handshakeloss` and
+  `handshakecorruption` (test-harness/quic-interop/expectations.json).
+
+  **Idempotent and loud in both directions** (the `for-caller-clock` discipline).
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -3296,7 +3296,8 @@ impl<F: BufFactory> Connection<F> {
+         // Check for key update.
+         let mut aead_next = None;
+ 
+-        if self.handshake_confirmed &&
++        // socket-peer-key-update-before-confirmation: a peer may update its keys once its handshake is complete (RFC 9001 §6.1).
++        if (self.handshake_confirmed || self.is_established()) &&
+             hdr.ty != Type::ZeroRTT &&
+             hdr.key_phase != self.key_phase
+         {

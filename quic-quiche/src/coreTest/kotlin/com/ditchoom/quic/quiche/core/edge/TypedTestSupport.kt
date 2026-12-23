@@ -142,6 +142,9 @@ internal class TrackedFactory(
 
     fun live(): Int = made.load() - freed.load()
 
+    /** Runs as a buffer goes back, on the thread that gives it. */
+    var onFree: () -> Unit = {}
+
     override val allocatesNativeMemory: Boolean get() = BufferPool.io.allocatesNativeMemory
 
     override fun allocate(
@@ -150,7 +153,10 @@ internal class TrackedFactory(
     ): PlatformBuffer {
         hold.before(size.toIntClamped())
         made.fetchAndAdd(1)
-        return CountedBuffer(BufferPool.io.allocate(size, byteOrder)) { freed.fetchAndAdd(1) }
+        return CountedBuffer(BufferPool.io.allocate(size, byteOrder)) {
+            freed.fetchAndAdd(1)
+            onFree()
+        }
     }
 
     override fun wrap(

@@ -19,6 +19,7 @@ import com.ditchoom.quic.quiche.core.observe.traced
 import com.ditchoom.quic.quiche.core.path.MoveAnswer
 import com.ditchoom.quic.quiche.core.path.PathStep
 import com.ditchoom.quic.quiche.core.sched.LoopWork
+import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -45,6 +46,9 @@ internal class Turn(
     fun makeTimer(fire: Runnable) = c.timer.make(fire)
 
     fun requestRelease(then: Runnable) = c.release.request(then)
+
+    /** Any thread: what the connection's writes were told is taken. */
+    fun book(): SendBook = c.streams.book
 
     /** Any thread: the connection's life as published. */
     fun life(): Life = c.life.view()

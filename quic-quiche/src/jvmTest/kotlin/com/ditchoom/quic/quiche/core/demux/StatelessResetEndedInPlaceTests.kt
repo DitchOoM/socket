@@ -5,6 +5,7 @@ package com.ditchoom.quic.quiche.core.demux
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.LoopPort
@@ -12,14 +13,15 @@ import com.ditchoom.io.loop.testkit.Turn
 import com.ditchoom.io.loop.testkit.TurnSignal
 import com.ditchoom.io.loop.testkit.awaitBlocking
 import com.ditchoom.io.loop.testkit.markTurn
-import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.edge.ConnectionPhase
 import com.ditchoom.quic.quiche.core.edge.CoreServer
 import com.ditchoom.quic.quiche.core.edge.LOOP_THREAD
+import com.ditchoom.quic.quiche.core.edge.SendsFromInside
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.coreServe
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
@@ -88,12 +90,12 @@ class StatelessResetEndedInPlaceTests {
             try {
                 val stream = client.connection.openStream()
                 val payload =
-                    BufferFactory.Default.allocate(PAYLOAD.bytes).apply {
+                    BufferFactory.deterministic().allocate(PAYLOAD.bytes).apply {
                         writeBytes(ByteArray(PAYLOAD))
                         resetForRead()
                     }
                 // The loop's next pass is held where it begins, before it reads the socket: out of the connection, so the
-                // caller's write enters it and sends the stream's datagram itself.
+                // caller's work enters it and sends the stream's datagram itself.
                 var servesAsked = 0L
                 val loopHeld = CountDownLatch(1)
                 val loopGoes = CountDownLatch(1)
@@ -107,7 +109,8 @@ class StatelessResetEndedInPlaceTests {
                     assertTrue(loopHeld.await(WAIT_SECONDS, TimeUnit.SECONDS), "the loop's pass is held before it reads")
                     gate.arm(client.conn.counts, client.loop.port)
                     servesAsked = client.conn.counts.servesQueuedOnLoop
-                    val write = async(Dispatchers.Default) { stream.writeFully(payload, WAIT) }
+                    val write =
+                        async(Dispatchers.Default) { client.conn.submit(SendsFromInside(stream.streamId, payload), CallerPlace.MayEnter) }
                     assertTrue(gate.sentByCaller.await(WAIT_SECONDS, TimeUnit.SECONDS), "the caller sent the stream's datagram in place")
                     loopGoes.countDown()
                     val closed =

@@ -61,55 +61,47 @@ class CoreDatagramZeroAllocationTests {
             var seen = 0L
             val handler = DatagramHandler { seen += it.payload.remaining }
             val self = Thread.currentThread().id
-            val sent = LongArray(ROUNDS)
-            val refused = LongArray(ROUNDS)
-            val received = LongArray(ROUNDS)
-            val parking = LongArray(ROUNDS)
-            repeat(WARM_ROUNDS + ROUNDS) { round ->
-                val before = AllocationWindows.allocatedBytes(self)
-                var queued = 0
-                while (sender.send(payload) === DatagramSend.Sent) queued++
-                val full = AllocationWindows.allocatedBytes(self)
-                repeat(REFUSED) { sender.send(payload) }
-                val after = AllocationWindows.allocatedBytes(self)
-                assertEquals(DEPTH, queued, "the queue was empty when the sends began")
-                pair.runFor(100.milliseconds)
-                repeat(HELD / DEPTH - 1) {
-                    repeat(DEPTH) { sender.send(payload) }
+            // Phase 0 the sends that queue, 1 the sends a full queue refuses, 2 the receive step that parks, 3 the steps of a lent batch.
+            val phases =
+                AllocationWindows.phasesOn(self, ROUNDS, 4, warm = WARM_ROUNDS) { round ->
+                    var queued = 0
+                    round.measure(0) { while (sender.send(payload) === DatagramSend.Sent) queued++ }
+                    round.measure(1) { repeat(REFUSED) { sender.send(payload) } }
+                    assertEquals(DEPTH, queued, "the queue was empty when the sends began")
+                    pair.runFor(100.milliseconds)
+                    repeat(HELD / DEPTH - 1) {
+                        repeat(DEPTH) { sender.send(payload) }
+                        pair.runFor(100.milliseconds)
+                    }
+                    // The first step finds nothing lent and parks until the connection hands over what it holds.
+                    round.measure(2) {
+                        val first = async(start = CoroutineStart.UNDISPATCHED) { receiver.receiveStep(handler) }
+                        pair.runUntil { first.isCompleted }
+                        assertSame(ReceiveStep.Delivered, first.await())
+                    }
+                    var steps = 0
+                    var undelivered = 0
+                    round.measure(3) {
+                        while (steps < HELD - 1) {
+                            // Not assertSame: kotlin.test looks its asserter up on every call (a 24 B iterator, which only C2 removes).
+                            if (receiver.receiveStep(handler) !== ReceiveStep.Delivered) undelivered++
+                            steps++
+                        }
+                    }
+                    assertEquals(0, undelivered, "every step of the batch delivered")
                     pair.runFor(100.milliseconds)
                 }
-                // The first step finds nothing lent and parks until the connection hands over what it holds.
-                val parkedBefore = AllocationWindows.allocatedBytes(self)
-                val first = async(start = CoroutineStart.UNDISPATCHED) { receiver.receiveStep(handler) }
-                pair.runUntil { first.isCompleted }
-                assertSame(ReceiveStep.Delivered, first.await())
-                val parkedAfter = AllocationWindows.allocatedBytes(self)
-                val receiveBefore = AllocationWindows.allocatedBytes(self)
-                var steps = 0
-                var undelivered = 0
-                while (steps < HELD - 1) {
-                    // Not assertSame: kotlin.test looks its asserter up on every call (a 24 B iterator, which only C2 removes).
-                    if (receiver.receiveStep(handler) !== ReceiveStep.Delivered) undelivered++
-                    steps++
-                }
-                val receiveAfter = AllocationWindows.allocatedBytes(self)
-                assertEquals(0, undelivered, "every step of the batch delivered")
-                if (round >= WARM_ROUNDS) {
-                    val i = round - WARM_ROUNDS
-                    sent[i] = full - before
-                    refused[i] = after - full
-                    parking[i] = parkedAfter - parkedBefore
-                    received[i] = receiveAfter - receiveBefore
-                }
-                pair.runFor(100.milliseconds)
-            }
             println(
-                "[quic datagram zero allocation] $DEPTH sends: ${sent.joinToString()} B; $REFUSED refused: ${refused.joinToString()} B; " +
-                    "${HELD - 1} receive steps: ${received.joinToString()} B; the parking step with its pair run: ${parking.joinToString()} B",
+                "[quic datagram zero allocation] $DEPTH sends: ${phases.all(
+                    0,
+                ).joinToString()} B; $REFUSED refused: ${phases.all(1).joinToString()} B; " +
+                    "${HELD - 1} receive steps: ${phases.all(
+                        3,
+                    ).joinToString()} B; the parking step with its pair run: ${phases.all(2).joinToString()} B",
             )
-            assertEquals(0L, sent.min(), "$DEPTH sends, rounds ${sent.joinToString()} B")
-            assertEquals(0L, refused.min(), "$REFUSED refused sends, rounds ${refused.joinToString()} B")
-            assertEquals(0L, received.min(), "${HELD - 1} receive steps, rounds ${received.joinToString()} B")
+            assertEquals(0L, phases.smallest(0), "$DEPTH sends, rounds ${phases.all(0).joinToString()} B")
+            assertEquals(0L, phases.smallest(1), "$REFUSED refused sends, rounds ${phases.all(1).joinToString()} B")
+            assertEquals(0L, phases.smallest(3), "${HELD - 1} receive steps, rounds ${phases.all(3).joinToString()} B")
             assertEquals(true, seen > 0)
             payload.freeIfNeeded()
         }

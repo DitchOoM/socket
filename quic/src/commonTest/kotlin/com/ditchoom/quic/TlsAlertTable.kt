@@ -8,6 +8,10 @@ import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Script
 import com.ditchoom.sansio.testkit.conformance.Step
 import com.ditchoom.sansio.testkit.conformance.WorkBudget
+import com.ditchoom.transport.TlsAlert
+import com.ditchoom.transport.TlsIoPhase
+import com.ditchoom.transport.sentByPeer
+import com.ditchoom.transport.sentHere
 import com.ditchoom.transport.tls.ApplicationProtocol
 
 /** How a connect that ended on one TLS alert fails, by who ended it: our TLS library (it refused the server) or the peer (it sent the alert). */
@@ -38,15 +42,16 @@ internal class TlsAlertTable : ConformanceTable<AlertOutcome>("tls-alerts") {
     private val dialed = Dialed.Target(Dial("example.test", 443))
     private val offered = listOf(ApplicationProtocol("h3"), ApplicationProtocol("hq-interop"))
 
-    private fun weClosed(alert: Int) =
-        "Failure/Unavailable/Socket/Unreachable(HandshakeFailed(detail=Text(text=this side closed the handshake with TLS alert $alert)) at example.test:443)"
+    // Both sides' answers are the shared ones of the transport module (com.ditchoom.transport.sentHere / sentByPeer): what TCP says of the
+    // same alert. QuicTlsAdviceTests holds the independent table of what each promises about trying again.
+    private fun weClosed(alert: Int) = "Failure/Unavailable/Socket/Unreachable(${TlsAlert(alert).sentHere()} at example.test:443)"
 
     private fun peerClosed(alert: Int) =
-        "Failure/Unavailable/Socket/Unreachable(HandshakeFailed(detail=Text(text=the peer closed the handshake with TLS alert $alert)) at example.test:443)"
+        "Failure/Unavailable/Socket/Unreachable(${TlsAlert(alert).sentByPeer(TlsIoPhase.Handshake)} at example.test:443)"
 
     private fun untrusted(alert: Int) = "Failure/Rejected/Socket/Untrusted(Alerted($alert))"
 
-    private val noCommonProtocol = "Failure/Rejected/Socket/NoCommonProtocol(offered=$offered)"
+    private val noCommonProtocol = "Failure/Unavailable/Socket/NoCommonProtocol(offered=$offered)"
 
     private fun row(
         code: Int,

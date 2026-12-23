@@ -15,12 +15,15 @@ import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketOperation
-import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TlsAlert
+import com.ditchoom.transport.TlsIoPhase
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
+import com.ditchoom.transport.sentByPeer
+import com.ditchoom.transport.sentHere
 import com.ditchoom.transport.tls.ApplicationProtocol
 
 /** Nothing was opened: [refusal] says which option value cannot be honoured on this platform. */
@@ -53,7 +56,8 @@ class EarlyDataRefused internal constructor(
 /**
  * Why a connect that offered [offered] has no connection when its last handshake ended as this: [Untrusted] (the
  * server's certificate, refused by a check or by our TLS library's alert), [NoCommonProtocol] (the server took none of [offered]), [EarlyDataRefused], or [Unreachable]
- * with the reason TCP gives for the same thing. Our own failures (a loop or a call that threw) are defects and raise.
+ * with the reason TCP gives for the same thing. A client certificate the server refused after our check passed is the end an open
+ * connection has for it, so when the refusal came changes nothing. Our own failures (a loop or a call that threw) are defects and raise.
  */
 internal fun QuicConnectionEnd.dialFailure(
     offered: List<ApplicationProtocol>,
@@ -61,29 +65,26 @@ internal fun QuicConnectionEnd.dialFailure(
 ): Failure =
     when (this) {
         is QuicConnectionEnd.Refused.ServerCertificate -> Untrusted(refusal)
+        is QuicConnectionEnd.Refused.ClientCertificate -> clientCertificateRefused()
         is QuicConnectionEnd.Refused.EarlyData -> EarlyDataRefused(reason, change)
         is QuicConnectionEnd.Refused.AccessDenied -> Unreachable(TransportFailure.Connect.AccessDenied(dialed, denial.access), dialed)
         is QuicConnectionEnd.Refused.HandshakeSend -> Unreachable(refusal.failure(dialed), dialed)
         is QuicConnectionEnd.ByASide.ByPeerTransport ->
             when {
                 error is QuicError.CryptoError && error.tlsAlert == TLS_NO_APPLICATION_PROTOCOL -> NoCommonProtocol(offered)
-                error is QuicError.CryptoError ->
-                    Unreachable(
-                        TlsFault.HandshakeFailed(PlatformDetail.Text("the peer closed the handshake with TLS alert ${error.tlsAlert}")),
-                        dialed,
-                    )
+                // The same words TCP's engines use for the same alert: what trying again promises is the alert's own.
+                error is QuicError.CryptoError -> Unreachable(TlsAlert(error.tlsAlert).sentByPeer(TlsIoPhase.Handshake), dialed)
                 else -> Unreachable(TransportFailure.Connect.HandshakeClosedByPeer(dialed, error.code, reason), dialed)
             }
         is QuicConnectionEnd.ByASide.ByPeerApplication ->
             Unreachable(TransportFailure.Connect.HandshakeClosedByPeerApplication(dialed, code.value, reason), dialed)
         is QuicConnectionEnd.ByASide.ByLocal ->
             when {
-                error is QuicError.CryptoError && error.tlsAlert in CERTIFICATE_ALERTS -> Untrusted(TrustFailure.Alerted(error.tlsAlert))
-                error is QuicError.CryptoError ->
-                    Unreachable(
-                        TlsFault.HandshakeFailed(PlatformDetail.Text("this side closed the handshake with TLS alert ${error.tlsAlert}")),
-                        dialed,
+                error is QuicError.CryptoError && error.tlsAlert in CERTIFICATE_ALERTS ->
+                    Untrusted(
+                        TrustFailure.Alerted(TlsAlert(error.tlsAlert)),
                     )
+                error is QuicError.CryptoError -> Unreachable(TlsAlert(error.tlsAlert).sentHere(), dialed)
                 else ->
                     Unreachable(
                         TransportFailure.Connect.Unclassified(
@@ -130,7 +131,6 @@ private fun QuicSocketFault.failure(): TransportFailure =
         is QuicSocketFault.ReopenRefused -> thrown.failure()
         is QuicSocketFault.MoveRefused -> thrown.failure()
         is QuicSocketFault.OpenRefused -> thrown.failure()
-        is QuicSocketFault.Repeated -> thrown.failure()
     }
 
 private fun Throwable.failure(): TransportFailure =

@@ -60,6 +60,20 @@ class EarlyReplayTests {
     }
 
     @Test
+    fun aReplayGivenUpTellsTheBookWhatNeverWentAgain() {
+        val quiche = Quiche(room = 3)
+        val replay = EarlyReplay()
+        val book = SendBook()
+        replay.start(listOf(Replayed(4, 1000, 5, WriteEnd.Finish)), Runnable { error("not over") }, ReplayStart.Now, quiche::send)
+        assertEquals(Replaying.Behind, replay.now(), "a graceful close waits for it")
+        replay.drop(book)
+        assertEquals(Replaying.Clear, replay.now())
+        val told = ArrayList<String>()
+        book.forEachDropped { told += "${it.stream.id}: ${it.taken} went, ${it.left} did not, ${it.from}" }
+        assertEquals(listOf("4: 3 went, 2 did not, Rejected"), told)
+    }
+
+    @Test
     fun aReplayHeldForTheServersCheckHandsQuicheNothingUntilReleased() {
         val quiche = Quiche(room = 100)
         var done = 0

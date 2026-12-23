@@ -7,7 +7,7 @@ import kotlin.test.assertSame
 
 /** The one classifier of send errors (design section 8.3): values in, values out. */
 class SocketErrorsTests {
-    private val errors = SocketErrors(SocketPeers.One)
+    private val errors = SocketErrors()
     private val unnamed = UdpError.Unnamed(Thrown(IllegalStateException()))
 
     @Test
@@ -60,37 +60,9 @@ class SocketErrorsTests {
     }
 
     @Test
-    fun eightUnnamedRefusalsInARowEndTheSocketAndSevenDoNot() {
-        repeat(SocketErrors.REPEATED_LIMIT - 1) {
-            assertIs<SendFault.Datagram>(errors.classify(unnamed, SocketProbe.Open))
-        }
-        val fault = assertIs<SendFault.Socket>(errors.classify(unnamed, SocketProbe.Open))
-        val repeated = assertIs<SocketFault.Repeated>(fault.fault)
-        assertEquals(SocketErrors.REPEATED_LIMIT, repeated.count)
-        assertSame(unnamed.thrown, repeated.thrown)
-    }
-
-    @Test
-    fun aSocketOfManyPeersEndsOnlyWhenItSaysThatItIsClosed() {
-        val many = SocketErrors(SocketPeers.Many)
-        repeat(10 * SocketErrors.REPEATED_LIMIT) { assertIs<SendFault.Datagram>(many.classify(unnamed, SocketProbe.Open)) }
-        assertIs<SendFault.Socket>(many.classify(UdpError.SocketClosed, SocketProbe.Open))
-        assertIs<SendFault.Socket>(many.classify(unnamed, SocketProbe.Closed))
-    }
-
-    @Test
-    fun aDatagramTakenInBetweenBreaksTheRun() {
-        repeat(SocketErrors.REPEATED_LIMIT - 1) { errors.classify(unnamed, SocketProbe.Open) }
-        errors.taken()
-        repeat(SocketErrors.REPEATED_LIMIT - 1) {
-            assertIs<SendFault.Datagram>(errors.classify(unnamed, SocketProbe.Open))
-        }
-    }
-
-    @Test
-    fun namedRefusalsDoNotCountTowardsTheRun() {
-        repeat(SocketErrors.REPEATED_LIMIT - 1) { errors.classify(unnamed, SocketProbe.Open) }
-        repeat(20) { errors.classify(UdpError.PortUnreachable, SocketProbe.Open) }
-        assertIs<SendFault.Socket>(errors.classify(unnamed, SocketProbe.Open))
+    fun aSocketEndsOnlyWhenItSaysThatItIsClosedHoweverOftenItFails() {
+        repeat(100) { assertIs<SendFault.Datagram>(errors.classify(unnamed, SocketProbe.Open)) }
+        assertIs<SendFault.Socket>(errors.classify(UdpError.SocketClosed, SocketProbe.Open))
+        assertIs<SendFault.Socket>(errors.classify(unnamed, SocketProbe.Closed))
     }
 }

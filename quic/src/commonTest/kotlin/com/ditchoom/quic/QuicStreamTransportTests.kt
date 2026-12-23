@@ -182,7 +182,7 @@ class QuicStreamTransportTests {
                 override val clock: Clock get() = MonotonicClock
 
                 override suspend fun run(session: Driven): Failure =
-                    drive(QuicStreamLink(stream), session, clock, Limits.Default, 1024.bytes)
+                    drive(QuicStreamLink(stream), session, clock, Limits.Default, 1024.bytes, memory)
             }
         val done = async(Dispatchers.Default) { session.runOn(transport).last }
         return Run(recorder, done)

@@ -40,7 +40,7 @@ internal sealed interface Side {
     data object NotPart : Ended
 }
 
-/** How many of a connection's streams have a reader parked: a read waiting on the peer. */
+/** How many of a connection's streams have a read that awaits the peer's [Awaits.Reply]. */
 @Confined
 internal class ParkedReads {
     var waiting = 0
@@ -69,10 +69,20 @@ internal class StreamEntry(
     var id: QuicStreamId = id
         private set
     var reader: Waiter = Nobody
-        private set(now) {
-            if (field === Nobody && now !== Nobody) reads.parked()
-            if (field !== Nobody && now === Nobody) reads.left()
+        private set
+
+    /** What a pending read of this stream waits for. */
+    private var pending = shape.pendingRead()
+
+    /** Counted in [reads] while it is [Awaits.Reply]. */
+    private var awaited = Awaits.Nothing
+        set(now) {
+            if (field == now) return
             field = now
+            when (now) {
+                Awaits.Reply -> reads.parked()
+                Awaits.Nothing -> reads.left()
+            }
         }
     var writer: Waiter = Nobody
         private set
@@ -81,11 +91,28 @@ internal class StreamEntry(
      * The send queue of a stream that is not parked as the writer but still holds memory (bytes queued and taken, the
      * queue's open chunk not yet back in the pool): told when the connection ends, which gives that memory back.
      */
-    private var holder: Waiter = Nobody
+    var holder: Waiter = Nobody
+        private set
     var received: Side = shape.receiving()
         private set
     var sent: Side = shape.sending()
         private set
+
+    /** Who uses the stream from inside, if one does: told when the connection ends. */
+    private var user: StreamUser = StreamUser.Nobody
+
+    fun usedBy(turn: StreamTurn) {
+        user = turn
+    }
+
+    /** [turn] is done with the stream: nothing of it stays, in whichever slot it is. Another user stays. */
+    fun leave(turn: StreamTurn) {
+        if (user === turn) user = StreamUser.Nobody
+        if (reader.isOf(turn)) noReader()
+        if (writer.isOf(turn)) writer = Nobody
+    }
+
+    fun user(): StreamUser = user
 
     /** The entry, at rest, becomes [stream]'s, of [shape]. */
     fun reuse(
@@ -93,9 +120,11 @@ internal class StreamEntry(
         shape: StreamShape,
     ): StreamEntry {
         id = stream
-        reader = Nobody
+        noReader()
+        pending = shape.pendingRead()
         writer = Nobody
         holder = Nobody
+        user = StreamUser.Nobody
         stopAfterLooking = NoStop
         received = shape.receiving()
         sent = shape.sending()
@@ -131,8 +160,27 @@ internal class StreamEntry(
         stopAfterLooking = NoStop
     }
 
-    fun parkReader(waiter: Waiter) {
+    /** [waiter] is the stream's reader, and waits for [awaits]. */
+    fun park(
+        waiter: Waiter,
+        awaits: Awaits,
+    ) {
         reader = waiter
+        awaited(awaits)
+    }
+
+    /** The one place that says whether a read counts: the reader says whether one is pending, the stream what that waits for. */
+    private fun awaited(now: Awaits) {
+        awaited =
+            when (now) {
+                Awaits.Reply -> pending
+                Awaits.Nothing -> Awaits.Nothing
+            }
+    }
+
+    private fun noReader() {
+        reader = Nobody
+        awaited = Awaits.Nothing
     }
 
     fun parkWriter(waiter: Waiter) {
@@ -144,6 +192,9 @@ internal class StreamEntry(
         holder = waiter
     }
 
+    /** The bytes that wait in the stream's queue while it is parked for room. */
+    fun waiting(): Long = writer.accepted()
+
     /** [waiter]'s queue holds nothing more. */
     fun releaseQueue(waiter: Waiter) {
         if (holder === waiter) holder = Nobody
@@ -151,16 +202,23 @@ internal class StreamEntry(
 
     /** Clears [waiter] from whichever slot holds it. */
     fun unpark(waiter: Waiter) {
-        if (reader === waiter) reader = Nobody
+        if (reader === waiter) noReader()
         if (writer === waiter) writer = Nobody
     }
 
     fun finished() = receiveEnded(Side.Finished)
 
-    /** Retries a parked reader; it stays parked while it answers [Retry.Again]. */
+    /** Retries a parked reader; it goes once it answers [Retry.Settled]. */
     fun wakeReader(table: StreamTable) {
         val now = reader
-        if (now.retry(table) == Retry.Settled && reader === now) reader = Nobody
+        val answer = now.retry(table)
+        if (reader === now && now !== Nobody) {
+            when (answer) {
+                Retry.Settled -> noReader()
+                Retry.Again -> awaited(Awaits.Reply)
+                Retry.Held -> awaited(Awaits.Nothing)
+            }
+        }
         table.collect(this)
     }
 
@@ -174,12 +232,17 @@ internal class StreamEntry(
         val waitingReader = reader
         val waitingWriter = writer
         val holding = holder
-        reader = Nobody
+        val inside = user
+        noReader()
         writer = Nobody
         holder = Nobody
         waitingReader.connectionEnded(end)
         waitingWriter.connectionEnded(end)
         holding.connectionEnded(end)
+        when (inside) {
+            is StreamTurn -> inside.sink.ended(end)
+            is StreamUser.Nobody -> Unit
+        }
     }
 }
 

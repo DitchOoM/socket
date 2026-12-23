@@ -5,8 +5,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeText
+import com.ditchoom.quic.quiche.core.testing.KeyFiles
 import com.ditchoom.testkit.flight.recordedBlocking
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -19,11 +19,11 @@ class PemFilesFailureTests {
     @Test
     fun aWriteThatThrowsANonIoExceptionLeavesNoFile() =
         recordedBlocking {
-            val before = pemFilesInTemp()
+            val before = KeyFiles.now()
             assertFailsWith<UnreadableContent> {
                 JcaPeerCertificateBackend.withPemFiles(text("certificate"), Unreadable(text("private key"))) { Unit }
             }
-            assertEquals(emptySet(), pemFilesInTemp() - before, "every file the lane created is removed")
+            assertEquals(emptySet(), KeyFiles.now() - before, "every file the lane created is removed")
         }
 
     private fun text(content: String): ReadBuffer =
@@ -31,14 +31,6 @@ class PemFilesFailureTests {
             writeText(content)
             resetForRead()
         }
-
-    private fun pemFilesInTemp(): Set<String> =
-        File(System.getProperty("java.io.tmpdir"))
-            .listFiles()
-            .orEmpty()
-            .map { it.name }
-            .filter { it.startsWith("ditchoom-peer-") }
-            .toSet()
 
     private class UnreadableContent : IllegalStateException("content unreadable")
 

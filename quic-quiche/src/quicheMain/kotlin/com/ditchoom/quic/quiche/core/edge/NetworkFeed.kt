@@ -160,6 +160,8 @@ internal fun CoroutineScope.feedNetwork(
 ): Job {
     // Read before the feed starts: what changes while it waits for its context is news, not where the socket opened.
     val opened = MonitorReading(monitor.state.value, monitor.linkAddresses.value)
+    // What its end releases, the standby link, is taken by its first turn: a feed that never ran holds none.
+    @Suppress("LAUNCH_WITHOUT_END")
     return launch(context + CoroutineName("quic-core/network")) {
         val watch = HomeWatch(onMove)
         val standby = StandbyWatch(target.standby, timer)

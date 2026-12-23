@@ -10,8 +10,12 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.copyRemainingTo
-import com.ditchoom.io.within
 import com.ditchoom.quic.QuicResumptionOutcome
+import com.ditchoom.quic.quiche.core.edge.OnClock
+import com.ditchoom.quic.quiche.core.edge.Until
+import com.ditchoom.quic.quiche.core.edge.boundedOn
+import com.ditchoom.quic.quiche.core.edge.clocks
+import com.ditchoom.quic.quiche.core.edge.left
 import com.ditchoom.quic.trust.PeerCertificateChain
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
@@ -23,7 +27,6 @@ import com.ditchoom.transport.WaitKind
 import com.ditchoom.transport.reportingStall
 import kotlin.time.Duration
 import kotlin.time.Instant
-import kotlin.time.TimeMark
 
 // A real certificate is a few KiB and a real chain three or four deep; the caps only stop a hostile peer
 // from making this client allocate without bound. Over either, the connect fails closed.
@@ -54,17 +57,18 @@ internal sealed interface PlatformChainTrust {
 
 /**
  * What is left of a connect's handshake budget. The chain check runs after the handshake proper but is
- * part of it as far as the caller is concerned: [total] is the bound they passed, [started] when it
- * began to run.
+ * part of it as far as the caller is concerned: [total] is the bound they passed, [until] the
+ * moment it passes, the connect's own.
  */
 @OptIn(InternalIoApi::class)
 internal class HandshakeBudget(
     val total: Duration,
-    private val started: TimeMark,
-    /** The clocks the connect's checks read the calendar and the time on. */
-    val clocks: Clocks,
+    val until: Until,
 ) {
-    fun remaining(): Duration = (total - started.elapsedNow()).coerceAtLeast(Duration.ZERO)
+    /** The clocks the connect's checks read the calendar and the time on. */
+    val clocks: Clocks get() = until.clocks
+
+    fun remaining(): Duration = until.left()
 }
 
 /** The server's certificate chain was still being checked when the handshake's budget of [total] ran out. */
@@ -118,8 +122,9 @@ internal suspend fun verifyServerCertificateChain(
         // The platform store and the verifiers are the caller-visible part of the handshake: past its
         // budget the connect fails with the same typed bound an unanswered handshake does, and the catch
         // below closes the connection. A caller's own cancellation is not this bound and passes through.
-        budget.clocks.monotonic.within(budget.remaining(), { throw ServerCheckOutlastedHandshake(budget.total) }) {
-            judge(serverName, platformTrust, verifiers, chain, now)
+        when (boundedOn(budget.until) { judge(serverName, platformTrust, verifiers, chain, now) }) {
+            is OnClock.Done -> Unit
+            OnClock.Passed -> throw ServerCheckOutlastedHandshake(budget.total)
         }
     } catch (t: Throwable) {
         runCatching { closeConnection() }

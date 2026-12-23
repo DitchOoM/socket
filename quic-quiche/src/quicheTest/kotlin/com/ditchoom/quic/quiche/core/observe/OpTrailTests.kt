@@ -64,7 +64,7 @@ class OpTrailTests {
     fun thePendingTrailsNameTheStageThatNeverCame() {
         val trail = OpTrail(16)
         val parked = trail.mark(OpKind.Read)
-        val done = trail.mark(OpKind.Write)
+        val done = trail.mark(OpKind.DatagramSend)
         trail.put(trail.claim(), MILLI, FlightKind.OpSubmit, parked, OpPlace.HandedToLoop.ordinal, 0L, 0L)
         trail.put(trail.claim(), 2 * MILLI, FlightKind.OpPark, parked, 0, 0L, 10_000 * MILLI)
         trail.put(trail.claim(), 3 * MILLI, FlightKind.OpSubmit, done, OpPlace.InPlace.ordinal, 0L, 0L)
@@ -77,7 +77,7 @@ class OpTrailTests {
             ),
             pending,
         )
-        assertTrue(pending.none { it.startsWith("write") })
+        assertTrue(pending.none { it.startsWith("datagram send") })
     }
 
     private companion object {

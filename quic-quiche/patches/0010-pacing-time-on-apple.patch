@@ -1,0 +1,55 @@
+Patch:  pacing-time-on-apple (was the Kotlin function patchQuichePacingTimeOnApple in
+        quic-quiche/build.gradle.kts)
+For:    Give Apple targets a real `quiche_send_info.at` (upstream writes zero there).
+Proof:  unknown (no test named in the old comments)
+Kind:   fix of quiche (upstream writes zero there, says the build script)
+Order:  Applied after the caller clock so it reads `crate::now()`.
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Make `quiche_send_info.at` carry a time on Apple targets. Upstream's `std_time_to_c` reads Rust's `Instant` as a
+  `timespec` only off Apple and Windows; on macOS and iOS it writes zero, so a caller sees every datagram as due
+  decades ago and nothing is paced.
+
+  Here `at` is written as the host's `CLOCK_UPTIME_RAW` reading (nanoseconds; `mach_absolute_time` converted, the
+  clock `System.nanoTime` reads on macOS) plus how far `at` is from quiche's own now, so a caller compares it with
+  its own monotonic clock directly. No assumption is made about `Instant`'s layout. Windows keeps upstream's zero.
+
+  quiche's now is read first and the host clock after it, so a thread descheduled between the two reads moves `at`
+  later by that pause, never earlier: `at` stays between the caller's clock readings around the write, which is how
+  the core judges the first datagram to be on its clock. Read the other way round, the pause moved `at` before the
+  write began, and the core judged that connection to be on another clock. The Windows conversion reads in this order too.
+
+  Marker-guarded and loud in both directions: a re-run returns, a moved anchor throws, and an upstream that
+  converts the Apple instant itself throws, telling you to delete this patch.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -2221,7 +2221,24 @@ fn std_time_to_c(time: &Instant, out: &mut timespec) {
+     out.tv_nsec = raw_time.subsec_nanos() as libc::c_long;
+ }
+ 
+-#[cfg(any(target_os = "macos", target_os = "ios", target_os = "windows"))]
++// socket-apple-pacing-time: the instant as CLOCK_UPTIME_RAW nanoseconds, the clock a host's monotonic reads on Apple.
++#[cfg(any(target_os = "macos", target_os = "ios"))]
++fn std_time_to_c(time: &Instant, out: &mut timespec) {
++    // quiche's now before the host's: a pause between them makes `at` later, never earlier than the write.
++    let now = crate::now();
++    let mut base: timespec = unsafe { std::mem::zeroed() };
++    unsafe { libc::clock_gettime(libc::CLOCK_UPTIME_RAW, &mut base) };
++    let base_nanos = base.tv_sec as i128 * 1_000_000_000 + base.tv_nsec as i128;
++    let ahead = match time.checked_duration_since(now) {
++        Some(d) => d.as_nanos() as i128,
++        None => -(now.saturating_duration_since(*time).as_nanos() as i128),
++    };
++    let at = base_nanos + ahead;
++    out.tv_sec = at.div_euclid(1_000_000_000) as libc::time_t;
++    out.tv_nsec = at.rem_euclid(1_000_000_000) as libc::c_long;
++}
++
++#[cfg(target_os = "windows")]
+ fn std_time_to_c(_time: &Instant, out: &mut timespec) {
+     // TODO: implement Instant conversion for systems that don't use timespec.
+     out.tv_sec = 0;

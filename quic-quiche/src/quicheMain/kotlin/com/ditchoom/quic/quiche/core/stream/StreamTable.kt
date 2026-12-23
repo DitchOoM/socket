@@ -15,6 +15,7 @@ import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheStreamIter
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
+import com.ditchoom.quic.quiche.core.life.Written
 import com.ditchoom.quic.quiche.core.observe.abortedWithoutCode
 import com.ditchoom.quic.quiche.core.observe.opened
 import kotlinx.coroutines.Runnable
@@ -35,6 +36,7 @@ internal class StreamTable(
     private val role: QuicRole,
     drains: FixedPool<DrainSlot>,
     early: EarlyCopy,
+    val book: SendBook,
 ) {
     private val drain = StreamDrain(io, drains)
 
@@ -54,10 +56,14 @@ internal class StreamTable(
     /** The opens of each kind, and those waiting for the peer's credit. */
     val opens = OpenLanes(q, role)
 
-    /** The streams whose reader is parked. */
+    /** The streams with a read that awaits the peer's reply. */
     val reads = ParkedReads()
 
     var state: Streams = Streams.Open(StreamSend(q, io, early))
+        private set
+
+    /** The coroutine steps that run inside this connection, once one was asked to. */
+    var steps: InsideSteps = InsideSteps.None
         private set
 
     /** Monotonic: received data handed to a parked reader, and streams the peer opened, counted as they are found. */
@@ -72,6 +78,14 @@ internal class StreamTable(
         return made.also { entries[id.id] = it }
     }
 
+    /** [lane] runs this connection's inside steps from here on. */
+    fun runSteps(lane: RunsInside) {
+        steps = lane
+    }
+
+    /** [id]'s entry, or one that says nothing of any stream when it has none; none is made. */
+    fun entryOf(id: QuicStreamId): StreamEntry = entries.getOrDefault(id.id, absent)
+
     /** Whether [id] names a stream that is spent: one this side opened or was told of, whose entry was let go. */
     fun isSpent(id: QuicStreamId): Boolean {
         if (entries.containsKey(id.id)) return false
@@ -82,13 +96,14 @@ internal class StreamTable(
         }
     }
 
-    /** [waiter] is [id]'s reader for the connection's end to find, if the stream still has an entry; none is made for a stream without one. */
-    fun parkReader(
+    /** [waiter] is [id]'s reader and waits for [awaits], if the stream still has an entry; none is made for a stream without one. */
+    fun park(
         id: QuicStreamId,
         waiter: Waiter,
+        awaits: Awaits,
     ) {
         val entry = entries.getOrDefault(id.id, absent)
-        if (entry !== absent) entry.parkReader(waiter)
+        if (entry !== absent) entry.park(waiter, awaits)
     }
 
     /** Clears [waiter] from [id]'s entry, if the stream still has one. */
@@ -109,7 +124,42 @@ internal class StreamTable(
         if (entries.getOrDefault(id.id, absent).sent is Side.Open) {
             io.facts.abortedWithoutCode(id.id, AbortKind.Stop, Doer.Peer, AbortWhy.PeerAsked)
         }
+        book.cut(io, id)
         sendEnded(id, Side.Stopped)
+    }
+
+    /**
+     * The peer stopped [id] while no write of it waits: the queue that still holds memory is told, or its open chunk would stay out
+     * for good once the stream is spent. The code is quiche's answer to one more send, or 0 once it let the stream go.
+     */
+    private fun queueStopped(id: QuicStreamId) {
+        val holder = entryOf(id).holder
+        if (holder !== Nobody) {
+            holder.stoppedByPeer(
+                when (val sender = senderOfWritten()) {
+                    is Streams.Open -> sender.send.send(id, 0L, 0, WriteEnd.More).peer()
+                    is Sender.Refused -> QuicAppErrorCode(0L)
+                },
+            )
+        }
+        stopped(id)
+    }
+
+    /** Our side of [id] ends with a reset that carries [code], because of [why]: what quiche had of it is in the book first. */
+    fun resetSend(
+        id: QuicStreamId,
+        code: QuicAppErrorCode,
+        why: AbortWhy,
+    ) {
+        book.cut(io, id)
+        io.shutdown(id, ShutdownSide.Write, code.value, why)
+        sendEnded(id, Side.Reset(code))
+    }
+
+    /** Before a call on quiche that says whether the peer stopped [id]: with the peer's side over too, quiche lets the stream go in it. */
+    fun mayGo(id: QuicStreamId) {
+        val entry = entries.getOrDefault(id.id, absent)
+        if (if (entry === absent) book.hasFinishing() else entry.received is Side.Ended) book.look(io, id)
     }
 
     /** Stops reading [id] with [code]: what arrived is dropped, and the peer, unless its side ended, is told to stop. */
@@ -175,6 +225,15 @@ internal class StreamTable(
         collect(entry)
     }
 
+    /** [turn] is done with its stream: nothing of it waits here any more, and a spent stream goes. */
+    fun leave(turn: StreamTurn) {
+        val entry = entries.getOrDefault(turn.stream.id, absent)
+        if (entry === absent) return
+        if (entry.writer.isOf(turn)) writeWaiters.remove(turn.stream.id)
+        entry.leave(turn)
+        collect(entry)
+    }
+
     /** [waiter]'s queue for [id] holds memory while it is parked nowhere ([holding]), or holds none; a stream with no entry holds none. */
     fun queueHeld(
         id: QuicStreamId,
@@ -219,7 +278,10 @@ internal class StreamTable(
     fun collect(entry: StreamEntry) {
         if (entry === absent || entry.reader !== Nobody || entry.writer !== Nobody) return
         if (entry.received !is Side.Ended || entry.sent !is Side.Ended) return
+        // A seated stream's user may have ended it in the very call this comes after.
+        if (entryOf(entry.id) !== entry) return
         entries.remove(entry.id.id)
+        if (entry.sent is Side.Finished) book.finished(io, entry.id)
         spare.add(entry)
     }
 
@@ -285,16 +347,38 @@ internal class StreamTable(
     @PublishedApi
     internal fun incomingIds(): LongQueue = incoming
 
-    /** The close point of a close ending with [end]: no stream accepts data from here; a parked write or open is refused. */
-    fun closePoint(end: ConnEnd) {
-        if (state !is Streams.Open) return
-        state = Streams.Closing(end)
+    /**
+     * The close point of a close ending with [end]: no stream accepts data from here; a parked write or open is refused. What a
+     * stream's queue took before goes on to quiche, or is dropped, as [written] says.
+     */
+    fun closePoint(
+        end: ConnEnd,
+        written: Written,
+    ) {
+        val open = state
+        if (open !is Streams.Open) return
+        if (written == Written.Dropped) open.send.dropReplay(book)
+        state =
+            Streams.Closing(
+                end,
+                when (written) {
+                    Written.Delivered -> open
+                    Written.Dropped -> Sender.Refused(SendRefusal.PastClose(end))
+                },
+            )
         writeWaiters.clear()
         val writing = ArrayList<StreamEntry>()
         entries.forEachValue { if (it.writer !== Nobody) writing.add(it) }
         for (entry in writing) entry.wakeWriter(this)
         opens.refuseAll(this)
     }
+
+    /** Whether bytes or a FIN that writes were told is taken are not in quiche yet: in a stream's queue, or in a replay of rejected 0-RTT. */
+    fun holdsWritten(): Boolean =
+        when (val sender = senderOfWritten()) {
+            is Streams.Open -> book.untaken() == Untaken.Some || sender.send.replaying() == Replaying.Behind
+            is Sender.Refused -> false
+        }
 
     /** The connection ended with [end]: every waiting operation fails with it, and so does every later one. */
     fun endAll(end: ConnEnd) {
@@ -357,12 +441,18 @@ internal class StreamTable(
     }
 
     private fun writable(id: QuicStreamId) {
-        when (val now = state) {
-            is Streams.Open -> if (now.send.resume(id) == Replaying.Behind) return
-            is Streams.Closing, is Streams.Ended -> Unit
+        when (val sender = senderOfWritten()) {
+            is Streams.Open -> if (sender.send.resume(id) == Replaying.Behind) return
+            is Sender.Refused -> Unit
         }
         // The waiter may have left with its entry (our reset let it go): an entry made now would stay for good.
         if (writeWaiters.remove(id.id)) return entries.getOrDefault(id.id, absent).let { if (it !== absent) it.wakeWriter(this) }
-        if (io.capacity(id) == QUICHE_ERR_STREAM_STOPPED.toLong()) stopped(id)
+        mayGo(id)
+        // Only the question here: a send, an empty one too, makes quiche list the stream again, and this walk would not end.
+        if (io.capacity(id) != QUICHE_ERR_STREAM_STOPPED.toLong()) return
+        when (val user = entryOf(id).user()) {
+            is StreamTurn -> user.stoppedByPeer()
+            is StreamUser.Nobody -> queueStopped(id)
+        }
     }
 }

@@ -48,9 +48,9 @@ class CoreDatagramFlowTests {
             recording.enable("jdk.ObjectAllocationSample").with("throttle", "off").withStackTrace()
             recording.start()
             val from = Instant.now()
-            val before = AllocationWindows.allocatedBytes(loop)
-            val accepted = send(channel, payload, MEASURED)
-            val perDatagram = (AllocationWindows.allocatedBytes(loop) - before).toDouble() / accepted
+            var accepted = 0L
+            val rounds = AllocationWindows.roundsOn(longArrayOf(loop), ROUNDS) { accepted += send(channel, payload, MEASURED / ROUNDS) }
+            val perDatagram = rounds.smallest(0).toDouble() / (accepted / ROUNDS)
             recording.stop()
             println("[core datagram flow] loop %.2f B/datagram over %d datagrams".format(perDatagram, accepted))
             val gate =
@@ -182,6 +182,7 @@ class CoreDatagramFlowTests {
         const val PAYLOAD = 64
         const val WARM_UP = 20_000
         const val MEASURED = 100_000
+        const val ROUNDS = 4
         const val LOOP_GATE = 8
         const val JDK_LOOP_GATE = 130
 

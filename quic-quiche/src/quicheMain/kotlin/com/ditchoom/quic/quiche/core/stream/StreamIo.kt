@@ -8,6 +8,7 @@ import com.ditchoom.quic.Interleaving
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.StreamPriority
+import com.ditchoom.quic.quiche.StreamRecvResult
 import com.ditchoom.quic.quiche.StreamRecvStep
 import com.ditchoom.quic.quiche.StreamSendStep
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
@@ -31,8 +32,6 @@ internal enum class ShutdownSide { Read, Write }
 @Confined
 internal class StreamIo(
     private val q: QuicheConnRef,
-    /** The code our side is reset with when a write that ends it stops part way. */
-    val cutCode: QuicAppErrorCode,
     /** Where each write handed to quiche is recorded. */
     val actions: DriverActions,
     /** What the connection tells its observer of its streams; off, each place reads one flag. */
@@ -53,17 +52,25 @@ internal class StreamIo(
      */
     fun capacity(stream: QuicStreamId): Long = q.api.connStreamCapacity(q.handle, stream)
 
+    /** Whether any stream has bytes, or a FIN, that the peer has not acknowledged. */
+    fun dataUnacknowledged(): Boolean = q.api.connStreamDataUnacknowledged(q.handle)
+
     /** One count of [stream]'s send side, as it stood before any reset of it: see [QuicheApi.connStreamSendCount]. */
     fun sendCount(
         stream: QuicStreamId,
         which: Int,
     ): Long = q.api.connStreamSendCount(q.handle, stream.id, which)
 
+    /**
+     * Reads up to [length] bytes of [stream] to [address]. A read with no room finds nothing yet, and quiche is not asked: when it
+     * finds a FIN alone, quiche lists the finished stream as readable for as long as the connection lives.
+     */
     fun recv(
         stream: QuicStreamId,
         address: Long,
         length: Int,
     ): StreamRecvStep {
+        if (length <= 0) return StreamRecvStep.of(StreamRecvResult.Done)
         val step = q.api.connStreamRecvStep(q.handle, stream, address, length)
         if (facts.info) {
             step.fold(
@@ -194,8 +201,11 @@ internal class StreamSend(
     /** [stream] can take bytes: what it still has to replay goes first. */
     fun resume(stream: QuicStreamId): Replaying = early.resume(stream.id, raw)
 
-    /** Past the close point nothing more is replayed. */
-    fun dropReplay() = early.drop()
+    /** Whether a replay has bytes quiche did not take yet. */
+    fun replaying(): Replaying = early.now()
+
+    /** Past the close point nothing more is replayed: what is left goes into [book]. */
+    fun dropReplay(book: SendBook) = early.drop(book)
 
     private fun handed(
         stream: QuicStreamId,

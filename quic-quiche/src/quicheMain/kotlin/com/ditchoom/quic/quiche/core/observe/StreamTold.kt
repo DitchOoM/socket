@@ -21,6 +21,7 @@ import com.ditchoom.quic.StreamOpened
 import com.ditchoom.quic.StreamReadGivenBack
 import com.ditchoom.quic.StreamReceived
 import com.ditchoom.quic.StreamWritten
+import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Where
 
 // What a connection tells of its streams: each is one flag read when nobody observes, and a stream's bytes are never in a fact.
@@ -115,6 +116,16 @@ internal fun ConnFacts.deliveredOnLane(
     fin: Boolean,
 ) {
     if (debug) tellElsewhere(com.ditchoom.sansio.Level.Debug) { StreamDelivered(at(stream), bytes.bytes, streamEnd(fin)) }
+}
+
+/** The stream is over and its receiver takes none of the [bytes] it holds, on a handler lane: no pass, that lane is not the loop. */
+internal fun ConnFacts.discardedOnLane(
+    stream: Long,
+    bytes: Int,
+) {
+    if (info) {
+        tellElsewhere(Level.Info) { StreamDiscarded(at(stream), bytes.bytes, StreamEnd.Fin, DiscardWhy.NobodyReads) }
+    }
 }
 
 /** The FIN flag quiche reports, as the fact tells it. */

@@ -77,12 +77,13 @@ class CoreDatagramAllocationTests {
             val callerId = Thread.currentThread().id
             val measured =
                 cleanWindow(listOf(echoes)) {
-                    val loopBefore = AllocationWindows.allocatedBytes(loopId)
-                    val callerBefore = AllocationWindows.allocatedBytes(callerId)
-                    repeat(MEASURED) { echoes.echo() }
-                    val caller = (AllocationWindows.allocatedBytes(callerId) - callerBefore).toDouble() / MEASURED
-                    val loop = (AllocationWindows.allocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
-                    loop to caller
+                    val rounds =
+                        AllocationWindows.roundsOn(
+                            longArrayOf(loopId, callerId),
+                            ROUNDS,
+                        ) { repeat(MEASURED / ROUNDS) { echoes.echo() } }
+                    val ops = (MEASURED / ROUNDS).toDouble()
+                    rounds.smallest(0) / ops to rounds.smallest(1) / ops
                 }
             println("[core datagram allocation] $echoes; ${measured.discarded} measured windows discarded")
             return measured.value
@@ -117,6 +118,7 @@ class CoreDatagramAllocationTests {
         const val PAYLOAD = 64
         const val WARM_UP = 5_000
         const val MEASURED = 20_000
+        const val ROUNDS = 4
         const val TIMEOUT_SECONDS = 120L
     }
 }

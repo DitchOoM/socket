@@ -16,11 +16,15 @@ import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStreamAbort
 import com.ditchoom.quic.QuicStreamException
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamLimit
+import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.QuicStreamSide
+import com.ditchoom.quic.StreamReceive
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StreamSendStep
@@ -29,6 +33,7 @@ import com.ditchoom.quic.quiche.core.conn.StallView
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -136,7 +141,7 @@ class UniStreamLifeVirtualTests {
         VirtualPair.with(options(uni = 100)) { pair ->
             val server = pair.accept()
             val client = pair.client.connection
-            val reset = opened(pair) { client.halves.openSendOnly() }
+            val reset = OwnedWrites(opened(pair) { client.halves.openSendOnly() })
             launch { reset.writeAndFree(bytes(), 1.hours) }
             val resetHere = opened(pair) { server.halves.acceptReceiveOnly() }.receive
             reset.reset(CODE)
@@ -144,7 +149,7 @@ class UniStreamLifeVirtualTests {
             launch { last = readUntilEnd(resetHere) }
             pair.runUntil { last.isPeerReset() }
 
-            val stopped = opened(pair) { client.halves.openSendOnly() }
+            val stopped = OwnedWrites(opened(pair) { client.halves.openSendOnly() })
             launch { stopped.writeAndFree(bytes(), 1.hours) }
             val stopHere = opened(pair) { server.halves.acceptReceiveOnly() }.receive
             assertEquals(Stopping.Now, stopHere.stop(CODE))
@@ -182,6 +187,37 @@ class UniStreamLifeVirtualTests {
             val last = opened(pair) { client.halves.openSendOnly() }
             assertEquals(expected, last.id.id)
         }
+
+    /** The receiver throws at the first bytes, with more to come: the stream is stopped, and nobody reads it any more. */
+    @Test
+    fun aStreamWhoseReceiverThrewLeavesTheTable() =
+        VirtualPair.with(options(uni = 100)) { pair ->
+            val server = pair.accept()
+            val client = pair.client.connection
+            val before = view(pair, server).liveStreams
+            val send = OwnedWrites(opened(pair) { client.halves.openSendOnly() })
+            launch { runCatching { while (true) send.writeAndFree(bytes(), 1.hours) } }
+            var receiving: StreamReceive? = null
+            val serving =
+                launch {
+                    server.public().handleStreams {
+                        receiving = (this as QuicReceiveStream).receive(Throwing)
+                        awaitCancellation()
+                    }
+                }
+            pair.runUntil { receiving != null }
+            assertEquals(StreamReceive.Receiving, receiving)
+            pair.runFor(1.seconds)
+            val after = view(pair, server).liveStreams
+            serving.cancel()
+            assertEquals(before, after)
+        }
+
+    private object Throwing : QuicStreamReceiver {
+        override fun onBytes(bytes: ReadBuffer): Unit = throw IllegalStateException("planted in the receiver")
+
+        override fun onEnd(end: End) = Unit
+    }
 
     @Test
     fun aOneWayStreamRefusesTheDirectionItDoesNotHaveAsAbsentNotClosed() =
@@ -262,14 +298,16 @@ class UniStreamLifeVirtualTests {
 
     private suspend fun sendAll(send: SendHalf) {
         val source = bytes()
-        while (source.remaining() > 0) send.write(source, 1.hours)
-        send.finish()
+        val writes = OwnedWrites(send)
+        writes.write(source, 1.hours)
+        writes.finish()
     }
 
     /** Reads to the stream's end, its FIN or the peer's reset, which it returns. */
     private suspend fun readUntilEnd(receive: ReceiveHalf): Outcome<ReadBuffer> {
+        val reads = OwnedReads(receive)
         while (true) {
-            val r = receive.read(1.hours)
+            val r = reads.read(1.hours)
             val bytes = r.bufferOrNull() ?: return r
             bytes.freeIfNeeded()
         }

@@ -173,7 +173,7 @@ class AndroidStandbyLinkTests {
                         .NetworkHandle(UNKNOWN_HANDLE),
                 )
             val refused = assertIs<Beside.Refused>(toReceiver.openBeside(ANY_V4, SocketTicket.FIRST.next(), pin))
-            assertIs<DatagramRefusal.Pin.Refused>(assertIs<LinkSocketRefused>(refused.thrown.throwable).refusal)
+            assertIs<DatagramRefusal.Pin>(assertIs<LinkSocketRefused>(refused.thrown.throwable).refusal)
             assertSame(toReceiver.carryingWaits(), toReceiver.secondWaits(), "a socket was left for a refused pin")
         }
 

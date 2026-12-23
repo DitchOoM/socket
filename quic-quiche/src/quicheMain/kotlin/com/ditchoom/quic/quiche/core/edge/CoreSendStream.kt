@@ -19,6 +19,7 @@ import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TooLarge
+import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAbortCodes
 import com.ditchoom.quic.QuicAppErrorCode
@@ -73,6 +74,19 @@ internal class CoreSendStream(
         }
     }
 
+    /** Whether a link took this direction: nothing was sent on it, and it was not ended. Every send after is told it is over. */
+    fun takenByLink(): Boolean {
+        if (gate.claim() == SenderClaim.Busy) return false
+        try {
+            if (!outbox.isOpen() || outbox.queuedEver() != 0L || !verdict.compareAndSet(Verdict.Writing, LINKED)) return false
+            // The queue is over for its callers too, so none of its calls puts bytes or our FIN beside the link's.
+            outbox.over(Gone.Finished)
+            return true
+        } finally {
+            gate.release()
+        }
+    }
+
     override val id: QuicStreamId get() = half.id
     override val writePolicy: Deadline get() = half.writePolicy
 
@@ -108,7 +122,7 @@ internal class CoreSendStream(
     ): Boolean {
         val length = bytes.remaining()
         if (length == 0 || gate.claim() == SenderClaim.Busy) return false
-        return outbox.sendingNow {
+        return outbox.sendingNow({ kept -> kept && outbox.settled(Queued.All, WriteEnd.More) === Queued.All }) {
             if (verdict.load() is Verdict.Failed) return@sendingNow false
             // The slice holds the run's memory out of its pool and answers the run's own native address and size.
             val kept = segmentsRunSlice(handleOf(segments), run, 0, length)
@@ -145,12 +159,12 @@ internal class CoreSendStream(
                         }
                     }
                 if (owed) outbox.handOff()
-                when (tried) {
+                when (val sent = if (tried === Queued.All) outbox.settled(tried, WriteEnd.More) else tried) {
                     is Queued.All -> {
                         bytes.position(bytes.limit())
                         return Unit
                     }
-                    is Queued.Ended -> return failureOf(tried.why())
+                    is Queued.Ended -> return failureOf(sent.why())
                     is Queued.Part -> Unit
                 }
             }
@@ -203,7 +217,7 @@ internal class CoreSendStream(
         end: SendEnd,
     ): Any {
         if (end == SendEnd.Finish || gate.claim() == SenderClaim.Busy) return Waits.Turn
-        return outbox.sendingNow {
+        return outbox.sendingNow({ sent -> if (sent === Unit) valueSettled() else sent }) {
             when (val now = verdict.load()) {
                 is Verdict.Failed -> failureOf(now.why)
                 is Verdict.Writing, is Verdict.Reset ->
@@ -216,6 +230,12 @@ internal class CoreSendStream(
             }
         }
     }
+
+    private fun valueSettled(): Any =
+        when (val sent = outbox.settled(Queued.All, WriteEnd.More)) {
+            is Queued.Ended -> failureOf(sent.why())
+            is Queued.All, is Queued.Part -> Unit
+        }
 
     override suspend fun <T> valueWaiting(
         value: T,
@@ -246,18 +266,21 @@ internal class CoreSendStream(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
-    ): Outcome<Unit> = tried { outbox.place(value, encoder, end.writeEnd()) }
+    ): Outcome<Unit> = tried(end.writeEnd()) { outbox.place(value, encoder, end.writeEnd()) }
 
-    override fun tryFinish(): Outcome<Unit> = tried { outbox.finishAsked() }
+    override fun tryFinish(): Outcome<Unit> = tried(WriteEnd.Finish) { outbox.finishAsked() }
 
     override fun finishOwed() {
         outbox.finishOwed()
     }
 
-    private inline fun tried(place: () -> Placed): Outcome<Unit> {
+    private inline fun tried(
+        end: WriteEnd,
+        place: () -> Placed,
+    ): Outcome<Unit> {
         if (gate.claim() == SenderClaim.Busy) return Outcome.failed(SENDER_IN_USE)
         // The loop gets the feed after the sender is given back, so a reply it makes at once is not refused for this send.
-        val placed = outbox.sendingNow(place)
+        val placed = outbox.sendingNow({ if (it is Queued) outbox.settled(it, end) else it }, place)
         return when (placed) {
             is Queued.All -> Outcome.Ok
             is Queued.Part -> Outcome.failed(NO_ROOM)
@@ -279,10 +302,16 @@ internal class CoreSendStream(
         }
     }
 
-    override fun reset(code: QuicAppErrorCode) {
-        verdict.compareAndSet(Verdict.Writing, Verdict.Reset(End.WeReset(code)))
+    /** A direction a link has is over for its callers: the link alone resets it. */
+    override fun reset(code: QuicAppErrorCode) = reset(code, AbortWhy.AppAsked)
+
+    fun reset(
+        code: QuicAppErrorCode,
+        why: AbortWhy,
+    ) {
+        if (!verdict.compareAndSet(Verdict.Writing, Verdict.Reset(End.WeReset(code))) && verdict.load() === LINKED) return
         outbox.resetHere()
-        half.reset(code)
+        half.reset(code, why)
     }
 
     override fun reprioritize(priority: StreamPriority) = half.reprioritize(priority)

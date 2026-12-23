@@ -4,7 +4,6 @@ import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Span
 import com.ditchoom.io.loop.since
 import com.ditchoom.quic.LinkClass
-import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.DrainUntil
@@ -171,8 +170,6 @@ internal class SlotRules(
     val datagrams: DatagramRule = DatagramRule.Off,
     val keepAlive: KeepAliveRule = KeepAliveRule.Off,
     val earlyData: ServerEarlyData = ServerEarlyData.Refused,
-    /** The code our side of a stream is reset with when a write that ends it stops part way. */
-    val writeCut: QuicAppErrorCode = QuicAppErrorCode(0L),
 ) {
     companion object {
         /**
@@ -201,7 +198,6 @@ internal class SlotRules(
             earlyData: ServerEarlyData = ServerEarlyData.Refused,
             ack: AckRule = AckRule.UntilPassEnds,
             mismatch: MismatchResponse = MismatchResponse.Unpaced,
-            writeCut: QuicAppErrorCode = QuicAppErrorCode(0L),
         ) = SlotRules(
             PacingRule.ByQuiche(allowanceNanos = waits.nanos, mismatch = mismatch),
             ack,
@@ -210,7 +206,6 @@ internal class SlotRules(
             datagrams,
             keepAlive,
             earlyData,
-            writeCut,
         )
     }
 }

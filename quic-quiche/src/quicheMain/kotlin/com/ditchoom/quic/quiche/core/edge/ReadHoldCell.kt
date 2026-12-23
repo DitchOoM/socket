@@ -238,20 +238,20 @@ internal abstract class ReadHoldCell {
     ): Landed = woken(waiting, ReadHold.Idle, next)
 
     /**
-     * The stream met [end]: the buffer goes back now, or when the dropping block that has it returns. [Retry.Again]
-     * while bytes are kept, a keeping block has it, or a receiver is taking it: the loop still has it to settle.
+     * The stream met [end]: the buffer goes back now, or when the dropping block that has it returns. [Retry.Held]
+     * while bytes are kept, a keeping block has it, or a receiver is taking it: the loop still has it to settle; [Retry.Again] while a read waits for the kept bytes.
      */
     fun spent(end: ReadEnd.Ended): Retry {
         while (true) {
             when (val now = hold.load()) {
                 is ReadHold.Idle ->
                     if (keptCount() > 0) {
-                        return Retry.Again
+                        return Retry.Held
                     } else if (free(now, end.spent)) {
                         return Retry.Settled
                     }
                 is ReadHold.Lent -> if (hold.compareAndSet(now, end.spentLent)) return Retry.Settled
-                is ReadHold.LentLast, is ReadHold.Passing -> return Retry.Again
+                is ReadHold.LentLast, is ReadHold.Passing -> return Retry.Held
                 // A read parked since the lend (its block returned first): with bytes kept, the loop still answers it.
                 is ReadHold.Waiting -> return if (keptCount() > 0) Retry.Again else Retry.Settled
                 is ReadHold.EndedLent, is ReadHold.EndedKept, is ReadHold.BeingRested, is ReadHold.Leaving, is ReadHold.LeavingLent,

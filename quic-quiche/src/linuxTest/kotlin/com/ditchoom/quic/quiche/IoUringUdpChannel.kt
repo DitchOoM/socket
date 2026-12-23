@@ -6,6 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.RingCompletion
+import com.ditchoom.io.loop.uring.expiryAfter
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recv
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_send
 import kotlinx.cinterop.ByteVar
@@ -30,7 +31,7 @@ internal class IoUringUdpChannel(
     suspend fun receive(buffer: PlatformBuffer): Int {
         val ptr = buffer.nativeMemoryAccess!!.nativeAddress.toCPointer<ByteVar>()!!
         return IoUringManager
-            .submitAndWait(1.seconds, TimeSource.Monotonic) { sqe, _ ->
+            .submitAndWait(expiryAfter(1.seconds, TimeSource.Monotonic)) { sqe, _ ->
                 io_uring_prep_recv(sqe, fd, ptr, buffer.capacity.convert(), 0)
             }.sliceResult()
     }
@@ -44,7 +45,7 @@ internal class IoUringUdpChannel(
         val ptr = buffer.nativeMemoryAccess!!.nativeAddress.toCPointer<ByteVar>()!!
         return sendOutcomeOf {
             IoUringManager
-                .submitAndWait(1.seconds, TimeSource.Monotonic) { sqe, _ ->
+                .submitAndWait(expiryAfter(1.seconds, TimeSource.Monotonic)) { sqe, _ ->
                     io_uring_prep_send(sqe, fd, ptr, len.convert(), 0)
                 }.sliceResult()
         }

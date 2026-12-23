@@ -38,16 +38,8 @@ internal fun errorHanded(choice: CloseChoice): QuicError =
 internal fun ConnParts.issuedClose(error: QuicError) {
     if (!flight.keepsCloseAccount()) return
     val ackInClose = ackOf(error)
-    val owed = UndeliveredStreams.of(streams, streams.io)
-    for (i in 0 until owed.size) {
-        flight.actions.owed(
-            OwedMoment.CloseIssued,
-            owed.stream(i).id,
-            owed.written(i),
-            owed.sent(i),
-            owed.acked(i),
-        )
-    }
+    val owed = UndeliveredStreams.now(streams)
+    for (one in owed) flight.actions.owed(OwedMoment.CloseIssued, one.stream.id, one.written, one.sent, one.acked)
     when (val read = slots.paths.stats()) {
         is QuicStatsRead.Ended -> Unit
         is QuicStatsRead.Read -> {
@@ -55,13 +47,7 @@ internal fun ConnParts.issuedClose(error: QuicError) {
             val counts = PacketCounts(stats.packetsSent, stats.packetsReceived, stats.packetsLost, stats.bytesAcked.bytes)
             flight.actions.acksAtClose(ackInClose, counts)
             flight.facts.info {
-                val split =
-                    List(owed.size) { i ->
-                        val written = owed.written(i)
-                        val sent = owed.sent(i)
-                        QuicStreamUnfinished(owed.stream(i), (written - sent).bytes, (sent - owed.acked(i)).bytes, owed.acked(i).bytes)
-                    }
-                CloseAckState(it, ackInClose, PacketNumbers.NotVisible, counts, split)
+                CloseAckState(it, ackInClose, PacketNumbers.NotVisible, counts, owed.map(StreamAccount::unfinished))
             }
         }
     }
@@ -70,9 +56,11 @@ internal fun ConnParts.issuedClose(error: QuicError) {
 /** The connection ends: the account its report is built from, into the flight recording, before the recording is kept. */
 internal fun ConnParts.recordOwedAtEnd() {
     if (!flight.keepsCloseAccount()) return
-    val owed = UndeliveredStreams.of(streams, streams.io)
-    for (i in 0 until owed.size) flight.actions.owed(OwedMoment.Ended, owed.stream(i).id, owed.written(i), owed.sent(i), owed.acked(i))
+    for (one in UndeliveredStreams.now(streams)) flight.actions.owed(OwedMoment.Ended, one.stream.id, one.written, one.sent, one.acked)
 }
+
+/** The account in the words of the public report. */
+internal fun StreamAccount.unfinished() = QuicStreamUnfinished(stream, (written - sent).bytes, (sent - acked).bytes, acked.bytes)
 
 /**
  * An ACK rides a close only in a Handshake packet of an application close; once the handshake completed, in no 1-RTT packet:

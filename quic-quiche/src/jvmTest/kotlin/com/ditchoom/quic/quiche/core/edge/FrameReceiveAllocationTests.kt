@@ -144,23 +144,38 @@ class FrameReceiveAllocationTests {
                     suspend { run(client, batch) }.startCoroutine(Continuation(dispatcher + Job()) { done.complete(it) })
                     val report = done.get(120, TimeUnit.SECONDS).getOrThrow()
                     println(
-                        "[frame receive allocation: $name] loop %.1f B/echo, caller total %.1f B/echo, codec and value %.1f B/echo, transport %.1f B/echo\n%s"
-                            .format(report.loop, report.caller, report.codec, report.caller - report.codec, report.where),
+                        "[frame receive allocation: $name] loop %.1f B/echo, caller total %.1f B/echo (middle window %.1f, average %.1f), codec and value %.1f B/echo, transport %.1f B/echo\n%s\n%s"
+                            .format(
+                                report.loop,
+                                report.caller,
+                                report.callerMiddle,
+                                report.callerAverage,
+                                report.codec,
+                                report.caller - report.codec,
+                                report.windows,
+                                report.where,
+                            ),
                     )
                     client.connection.close(QuicError.NoError)
                     dispatcher.close()
                     loops.close()
                     val loopGate = loopGateOfThisStack(LOOP_GATE, JDK_LOOP_GATE)
                     assertTrue(
-                        report.loop <= loopGate && report.caller <= callerGate,
-                        "$name: loop %.1f B (gate %d), caller total %.1f B (gate %d; the codec and its value alone measure %.1f, %.1f of it the transport), sampled from:\n%s"
+                        report.loop <= loopGate &&
+                            report.caller <= callerGate &&
+                            report.callerMiddle <= callerGate &&
+                            report.callerAverage <= callerGate,
+                        "$name: loop %.1f B (gate %d), caller total %.1f B, %.1f in its middle window, %.1f on average (gate %d; the codec and its value alone measure %.1f, %.1f of it the transport), %s, sampled from:\n%s"
                             .format(
                                 report.loop,
                                 loopGate,
                                 report.caller,
+                                report.callerMiddle,
+                                report.callerAverage,
                                 callerGate,
                                 report.codec,
                                 report.caller - report.codec,
+                                report.windows,
                                 report.where,
                             ),
                     )
@@ -186,15 +201,21 @@ class FrameReceiveAllocationTests {
         val recording = jdk.jfr.Recording()
         recording.enable("jdk.ObjectAllocationSample").with("throttle", "off").withStackTrace()
         recording.start()
-        val loopBefore = AllocationWindows.allocatedBytes(loopId)
-        val callerBefore = AllocationWindows.allocatedBytes(callerId)
         val from = Instant.now()
-        for (round in 0 until MEASURED / batch) echo(send, receive, batch)
-        val callerBytes = (AllocationWindows.allocatedBytes(callerId) - callerBefore).toDouble() / MEASURED
-        val loopBytes = (AllocationWindows.allocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
+        val rounds =
+            AllocationWindows.roundsOn(longArrayOf(loopId, callerId)) {
+                for (round in 0 until PER_WINDOW / batch) echo(send, receive, batch)
+            }
+        val callerBytes = rounds.smallest(1).toDouble() / PER_WINDOW
+        val loopBytes = rounds.smallest(0).toDouble() / PER_WINDOW
+        val callerMiddle = rounds.median(1).toDouble() / PER_WINDOW
+        val callerAverage = rounds.total(1).toDouble() / MEASURED
+        val windows = "B/echo in each window: loop ${rounds.all(
+            0,
+        ).map { it / PER_WINDOW }}, caller ${rounds.all(1).map { it / PER_WINDOW }}"
         recording.stop()
         send.closeWrite()
-        return Report(loopBytes, callerBytes, codecBytes, where(recording, from))
+        return Report(loopBytes, callerBytes, callerMiddle, callerAverage, codecBytes, windows, where(recording, from))
     }
 
     private suspend fun echo(
@@ -223,9 +244,8 @@ class FrameReceiveAllocationTests {
         }
         for (n in 0 until WARM_UP) once(n.toLong())
         val id = Thread.currentThread().id
-        val before = AllocationWindows.allocatedBytes(id)
-        for (n in 0 until MEASURED) once(n.toLong())
-        val bytes = (AllocationWindows.allocatedBytes(id) - before).toDouble() / MEASURED
+        val bytes =
+            AllocationWindows.smallestOn(id) { for (n in 0 until PER_WINDOW) once(n.toLong()) }.toDouble() / PER_WINDOW
         carrier.freeNativeMemory()
         return bytes
     }
@@ -233,7 +253,10 @@ class FrameReceiveAllocationTests {
     private class Report(
         val loop: Double,
         val caller: Double,
+        val callerMiddle: Double,
+        val callerAverage: Double,
         val codec: Double,
+        val windows: String,
         val where: String,
     )
 
@@ -277,7 +300,10 @@ class FrameReceiveAllocationTests {
         const val HEADER_PLUS_FIELD = 12
         const val BOUND = 4_096
         const val WARM_UP = 5_000
-        const val MEASURED = 20_000
+
+        /** Echoes in one window; a multiple of [BATCH]. */
+        const val PER_WINDOW = 1_024
+        const val MEASURED = PER_WINDOW * AllocationWindows.WINDOWS
 
         /** The outbox's pool node, pushed back as a sent value's chunk is freed: 18–25 B/echo measured on a Mac. */
         const val LOOP_GATE = 32

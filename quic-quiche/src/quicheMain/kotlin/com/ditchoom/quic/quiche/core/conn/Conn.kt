@@ -26,6 +26,7 @@ import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.sched.OwnerWord
 import com.ditchoom.quic.quiche.core.sched.SendPort
 import com.ditchoom.quic.quiche.core.sched.WorkLeft
+import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -47,10 +48,15 @@ internal class Conn(
     private val clock: TurnClock,
     private val loopEntrant: Entrant,
     val counts: ConnCounts,
+    /** Its loop's list of the connections that keep a read buffer. */
+    val rests: RestList,
 ) {
     /** Any thread: the trail of the operations callers hand this connection. */
     val ops: OpLog = turn.flight().ops
     private val sends = turn.flight().sends
+
+    /** Any thread: what its writes were told is taken. */
+    val book: SendBook = turn.book()
     private val owner = OwnerWord()
     private val callerEntrant = Entrant.caller(CALLER_TOKEN)
     private val serveQueued = AtomicInt(IDLE)
@@ -103,6 +109,15 @@ internal class Conn(
 
     /** Loop thread: [work] runs inside in this pass's serve, unless a caller is inside, who runs it. */
     fun submitFromLoop(work: ConnWork) = submit(work).also { touch() }
+
+    /** [work], made once for all the times it runs inside in the loop's next pass, after the loop's other connections had their turn. */
+    fun nextPassOf(work: ConnWork): NextPassWork = NextPassWork(this, work)
+
+    /** Any thread. */
+    fun submitNextPass(work: NextPassWork) = port.submit(work)
+
+    /** Any thread: how many passes the loop has begun. */
+    fun pass(): Long = port.passesBegun()
 
     /** Loop thread: a datagram from [from] on socket [on] at [bytes]' start, read in the pass at [at]; copied for one inside. */
     fun received(
@@ -190,6 +205,9 @@ internal class Conn(
         turn.requestRelease(then)
         if (hold != LoopHold.Out) finishAsLoop() else freeWhenNobodyInside()
     }
+
+    /** Any thread: a reading of the loop's clock now. */
+    internal fun liveNanos(): Long = clock.live().value
 
     /** Inside: the loop's clock reading, which the connection's deadlines are armed on. */
     internal fun nowInside(): Long = clock.now().value

@@ -18,7 +18,7 @@ import kotlin.test.assertTrue
  * PROTOCOL_VIOLATION. Reachable in ordinary use: a client's packet sent before it moved and retired that id arrives
  * after the retirement, from a 4-tuple the server does not hold.
  *
- * Red against a quiche built without `patchQuicheRetiredCidRecvIsDrop` (with `patchQuicheRetiredScidStillReceivedOnAHeldPath`,
+ * Red against a quiche built without `0020-retired-cid-recv-is-drop.patch` (with `0023-retired-scid-still-received-on-a-held-path.patch`,
  * which rewrites the same lookup, left out too).
  */
 class QuichePatchRetiredIdDropTests {

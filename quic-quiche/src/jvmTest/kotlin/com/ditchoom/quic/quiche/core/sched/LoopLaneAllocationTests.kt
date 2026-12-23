@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.Runnable
-import java.lang.management.ManagementFactory
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,17 +33,11 @@ class LoopLaneAllocationTests {
             }
         }
         repeat(WARM_UP) { pass() }
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         ran = 0
-        val rounds =
-            List(ROUNDS) {
-                val before = threads.currentThreadAllocatedBytes
-                repeat(PASSES) { pass() }
-                threads.currentThreadAllocatedBytes - before
-            }
+        val rounds = AllocationWindows.roundsOn(longArrayOf(Thread.currentThread().id), ROUNDS) { repeat(PASSES) { pass() } }
         assertEquals(2L * ROUNDS * PASSES * LANES * STEPS, ran, "every step ran")
         // The least of the rounds: a compile request allocates 64 B on the thread that makes it.
-        assertEquals(0L, rounds.min(), "bytes per round: $rounds")
+        assertEquals(0L, rounds.smallest(0), "bytes per round: ${rounds.all(0)}")
     }
 
     private companion object {

@@ -101,11 +101,10 @@ class PlacementAllocationTests {
                         val loop = serverLoop()
                         // The least of a few rounds: a class loaded or a method compiled once lands in one round, not all.
                         perEcho =
-                            List(ROUNDS) {
-                                val before = AllocationWindows.allocatedBytes(loop)
-                                repeat(ECHOES / ROUNDS) { echo() }
-                                (AllocationWindows.allocatedBytes(loop) - before).toDouble() / (ECHOES / ROUNDS)
-                            }.min()
+                            AllocationWindows
+                                .roundsOn(longArrayOf(loop), ROUNDS) { repeat(ECHOES / ROUNDS) { echo() } }
+                                .smallest(0)
+                                .toDouble() / (ECHOES / ROUNDS)
                         client.connection.close(QuicError.NoError)
                     }
                 }
@@ -150,18 +149,21 @@ class PlacementAllocationTests {
                         }
                         repeat(WARM_UP) { oneStream() }
                         val loop = serverLoop()
+                        var readableBefore = 0L
+                        val wakes = LongArray(ROUNDS)
+                        val measured =
+                            AllocationWindows.roundsOn(
+                                longArrayOf(loop),
+                                ROUNDS,
+                                beforeEach = { readableBefore = server.loop.counts.readableWakes },
+                                afterEach = { wakes[it] = server.loop.counts.readableWakes - readableBefore },
+                            ) { repeat(STREAMS / ROUNDS) { oneStream() } }
                         perStream =
-                            List(ROUNDS) {
-                                val before = AllocationWindows.allocatedBytes(loop)
-                                val readableBefore = server.loop.counts.readableWakes
-                                repeat(STREAMS / ROUNDS) { oneStream() }
-                                val bytes = AllocationWindows.allocatedBytes(loop) - before
-                                StreamRound(
-                                    perStream = bytes.toDouble() / (STREAMS / ROUNDS),
-                                    raw = bytes,
-                                    wakes = server.loop.counts.readableWakes - readableBefore,
-                                )
-                            }.minBy { it.perStream }
+                            measured
+                                .all(0)
+                                .mapIndexed { round, bytes ->
+                                    StreamRound(perStream = bytes.toDouble() / (STREAMS / ROUNDS), raw = bytes, wakes = wakes[round])
+                                }.minBy { it.perStream }
                         client.connection.close(QuicError.NoError)
                     }
                 }

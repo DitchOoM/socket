@@ -1,7 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferWrapper
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.writeFully
@@ -15,7 +19,9 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.testkit.flight.recordedBlocking
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -40,10 +46,11 @@ class CoreClientMemoryTests {
         recordedBlocking {
             withCoreEchoServer { server ->
                 val factory = FreeCountingFactory(BufferPool.io, setOf(FreeCountingFactory.Site.Core))
+                val counted = ReadsCounted(factory)
                 val clients = ArrayList<CoreClient>()
                 try {
-                    repeat(LOOPS) { clients += connectedAndEchoed(server.port, factory) }
-                    settle(clients)
+                    repeat(LOOPS) { clients += connectedAndEchoed(server.port, counted) }
+                    settle(clients, counted)
                     assertEquals(
                         LOOPS,
                         loops.countsOfStarted().size,
@@ -51,8 +58,8 @@ class CoreClientMemoryTests {
                     )
                     val before = factory.heldBytes()
                     val beforeByPlace = factory.heldByPlace()
-                    repeat(CONNECTIONS) { clients += connectedAndEchoed(server.port, factory) }
-                    settle(clients)
+                    repeat(CONNECTIONS) { clients += connectedAndEchoed(server.port, counted) }
+                    settle(clients, counted)
                     val perConnection = (factory.heldBytes() - before) / CONNECTIONS
                     val inventory =
                         factory
@@ -100,11 +107,46 @@ class CoreClientMemoryTests {
 
     /**
      * The session ticket arrives after the echo and the memory it takes is the connection's: each client says when it has it, by
-     * its own ticket state. The timeout is the test's hang guard for a server that never sends one, never a pace.
+     * its own ticket state. And the connections are idle: their read buffers went back to [factory]. The timeout is the test's hang
+     * guard, never a pace.
      */
-    private suspend fun settle(clients: List<CoreClient>) {
+    private suspend fun settle(
+        clients: List<CoreClient>,
+        factory: ReadsCounted,
+    ) {
         withTimeout(HANG_GUARD) {
             clients.forEach { client -> client.connection.sessionTicket.first { it is QuicSessionTicketState.Issued } }
+            factory.reads.first { it == 0 }
+        }
+    }
+
+    /** [real], which also tells how many read buffers are out. */
+    private class ReadsCounted(
+        private val real: BufferFactory,
+    ) : BufferFactory by real {
+        val reads = MutableStateFlow(0)
+
+        override fun allocate(
+            size: ByteCount,
+            byteOrder: ByteOrder,
+        ): PlatformBuffer {
+            val buffer = real.allocate(size, byteOrder)
+            if (size != LentBytes.ROOM.bytes) return buffer
+            reads.update { it + 1 }
+            return Counted(buffer) { reads.update { it - 1 } }
+        }
+    }
+
+    private class Counted(
+        private val real: PlatformBuffer,
+        private val freed: () -> Unit,
+    ) : PlatformBuffer by real,
+        BufferWrapper {
+        override fun wrapped(): PlatformBuffer = real
+
+        override fun freeNativeMemory() {
+            real.freeNativeMemory()
+            freed()
         }
     }
 

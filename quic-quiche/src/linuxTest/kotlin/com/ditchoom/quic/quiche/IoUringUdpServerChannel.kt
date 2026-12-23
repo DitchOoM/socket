@@ -7,6 +7,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.loop.uring.IoUringManager
+import com.ditchoom.io.loop.uring.expiryAfter
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recvmsg
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_sendmsg
 import com.ditchoom.io.loop.uring.linux.iovec
@@ -153,7 +154,7 @@ internal class IoUringUdpServerChannel(
 
         val bytesReceived =
             IoUringManager
-                .submitAndWait(1.seconds, TimeSource.Monotonic) { sqe, _ ->
+                .submitAndWait(expiryAfter(1.seconds, TimeSource.Monotonic)) { sqe, _ ->
                     io_uring_prep_recvmsg(sqe, fd, recvMsg.ptr, 0u)
                 }.sliceResult()
         if (bytesReceived <= 0) {
@@ -211,7 +212,7 @@ internal class IoUringUdpServerChannel(
             msg.msg_controllen = 0u.convert()
 
             IoUringManager
-                .submitAndWait(1.seconds, TimeSource.Monotonic) { sqe, _ ->
+                .submitAndWait(expiryAfter(1.seconds, TimeSource.Monotonic)) { sqe, _ ->
                     io_uring_prep_sendmsg(sqe, fd, msg.ptr, 0u)
                 }.sliceResult()
         } finally {

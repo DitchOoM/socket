@@ -57,14 +57,16 @@ class CoreUniStreamTests {
         val source = BufferFactory.deterministic().allocate(bytes.size.bytes)
         source.writeBytes(bytes)
         source.resetForRead()
-        while (source.remaining() > 0) send.write(source, 10.seconds)
-        send.finish()
+        val writes = OwnedWrites(send)
+        writes.write(source, 10.seconds)
+        writes.finish()
     }
 
     private suspend fun readToEnd(receive: ReceiveHalf): ByteArray {
         val out = ArrayList<Byte>()
+        val reads = OwnedReads(receive)
         while (true) {
-            when (val r = receive.read(10.seconds).bufferOrNull()) {
+            when (val r = reads.read(10.seconds).bufferOrNull()) {
                 is ReadBuffer -> {
                     while (r.remaining() > 0) out += r.readByte()
                     r.freeIfNeeded()

@@ -35,9 +35,7 @@ class DriverActionsAllocationTests {
         }
         repeat(WARM_UP) { cycle() }
         val self = Thread.currentThread().id
-        val before = AllocationWindows.allocatedBytes(self)
-        repeat(CYCLES) { cycle() }
-        val perCycle = (AllocationWindows.allocatedBytes(self) - before).toDouble() / CYCLES
+        val perCycle = AllocationWindows.smallestOn(self, ROUNDS) { repeat(CYCLES / ROUNDS) { cycle() } }.toDouble() / (CYCLES / ROUNDS)
         println("[core driver-action recording allocation] %.2f B per cycle of five records".format(perCycle))
         assertTrue(perCycle < 1.0, "recording the driver's actions allocated %.2f B per cycle".format(perCycle))
     }
@@ -70,5 +68,6 @@ class DriverActionsAllocationTests {
     private companion object {
         const val WARM_UP = 20_000
         const val CYCLES = 20_000
+        const val ROUNDS = 4
     }
 }

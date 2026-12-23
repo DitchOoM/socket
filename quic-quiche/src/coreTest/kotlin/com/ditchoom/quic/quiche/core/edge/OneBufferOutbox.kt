@@ -193,13 +193,22 @@ internal class OneBufferOutbox(
         return asked
     }
 
+    override fun settled(
+        sent: Queued,
+        end: WriteEnd,
+    ): Queued = sent
+
     override fun ready(wants: OutboxWants): OutboxReadiness =
         readiness(state.load(), wants, synchronized(lock) { capacity - (tail - head) >= capacity / 4 })
 
     override fun resetHere() {
-        if (state.settle { OutboxState.ResetHere } == StateMove.Stayed) return
+        if (state.settle({}) { OutboxState.ResetHere } == StateMove.Stayed) return
         letGo()
         gate.wake(this)
+    }
+
+    override fun closing(why: Gone.Over) {
+        if (state.closes(why) == StateMove.Moved) gate.wake(this)
     }
 
     override fun isOpen(): Boolean = state.load() is OutboxState.Open
@@ -257,7 +266,7 @@ internal class OneBufferOutbox(
         }
 
     override fun over(why: Gone.Over) {
-        if (state.settle { OutboxState.Over(why) } == StateMove.Stayed) return
+        if (state.settle({}) { OutboxState.Over(why) } == StateMove.Stayed) return
         letGo()
         gate.wake(this)
     }

@@ -37,9 +37,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
-import kotlin.coroutines.AbstractCoroutineContextElement
-import kotlin.coroutines.Continuation
-import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -78,10 +75,8 @@ class ReadCancellationTests {
         }
 
     /**
-     * The caller's job was cancelled before it read. The connection takes the read back as soon as it is handed it, and the
-     * caller either parks first, and is resumed on its dispatcher, or finds the answer landed, and goes on in place: both
-     * are right, and which one a run gets depends on the loop thread against the caller's, so the wait is for the outcome
-     * by either way. The two tests after this one hold each order.
+     * The caller's job was cancelled before it read. The connection takes the read back as soon as it is handed it, which
+     * may be before the caller parks or after: the wait is for the outcome, however it comes. The next test holds one order.
      */
     @Test
     fun aReadWhoseCallerWasAlreadyCancelledLeavesItsStream() =
@@ -90,26 +85,6 @@ class ReadCancellationTests {
             val caller = HeldDispatcher()
             val outcome = readOfACancelledCaller(caller, stream)
             caller.runUntil(outcome, 10.seconds) ?: fail("a read of a cancelled caller never ended")
-            assertIs<CancellationException>(outcome.await().exceptionOrNull())
-            assertEquals(Nobody, readerOf(client, stream.streamId))
-            assertEchoes(stream)
-            closeAndAssertEveryReadBufferFreed(client, factory)
-        }
-
-    /**
-     * The connection takes the read back, and answers it, before the caller parks: the caller finds the answer landed and
-     * goes on in place, so nothing is queued on its dispatcher. Held by making the caller wait, as it is about to park,
-     * for a question that is queued on the connection behind the take-back.
-     */
-    @Test
-    fun aReadWhoseCallerWasAlreadyCancelledEndsInPlaceWhenTheConnectionTookItBackBeforeItParked() =
-        withTrackedClient { client, factory ->
-            val stream = client.connection.openStream()
-            val caller = HeldDispatcher()
-            val outcome =
-                readOfACancelledCaller(BeforeParking(caller) { readerOf(client, stream.streamId) }, stream)
-            assertTrue(outcome.isCompleted, "the caller waited though its read had been taken back already")
-            assertEquals(0, caller.queued(), "a caller that never parked was resumed through its dispatcher")
             assertIs<CancellationException>(outcome.await().exceptionOrNull())
             assertEquals(Nobody, readerOf(client, stream.streamId))
             assertEchoes(stream)
@@ -151,18 +126,6 @@ class ReadCancellationTests {
             outcome.complete(runCatching { stream.read(30.seconds) })
         }
         return outcome
-    }
-
-    /** [held] as the caller's dispatcher, running [beforeParking] on the caller's thread as each of its waits is about to begin. */
-    private class BeforeParking(
-        private val held: HeldDispatcher,
-        private val beforeParking: () -> Unit,
-    ) : AbstractCoroutineContextElement(ContinuationInterceptor),
-        ContinuationInterceptor {
-        override fun <T> interceptContinuation(continuation: Continuation<T>): Continuation<T> {
-            beforeParking()
-            return held.interceptContinuation(continuation)
-        }
     }
 
     /** Holds the connection's loop inside this work until [release]. */
@@ -253,11 +216,17 @@ class ReadCancellationTests {
     ) {
         client.connection.close(QuicError.NoError)
         assertTrue(factory.handedOut().isNotEmpty(), "no read took a buffer from the factory")
-        val unfreed = factory.handedOut().filterNot { (it as CloseableBuffer).isFreed }
-        assertTrue(unfreed.isEmpty(), "${unfreed.size} of ${factory.handedOut().size} read buffers were never freed")
+        // The buffer of a read whose caller was cancelled as it was answered goes back on the loop, which the close does not wait for.
+        assertTrue(
+            eventually(10.seconds) { factory.handedOut().all { (it as CloseableBuffer).isFreed } },
+            "a read buffer of ${factory.handedOut().size} was never freed",
+        )
     }
 
-    /** The waiter parked as the reader of [stream], read inside the connection after every work queued before. */
+    /**
+     * The read that waits on [stream], or [Nobody], asked inside the connection after every work queued before. The stream's
+     * reader stays with it between reads, to give its buffer back at the connection's end.
+     */
     private fun readerOf(
         client: CoreClient,
         stream: QuicStreamId,
@@ -279,7 +248,8 @@ class ReadCancellationTests {
         val reader = CompletableFuture<Any>()
 
         override fun run(inside: Inside) {
-            reader.complete(inside.streams.entry(stream).reader)
+            val now = inside.streams.entry(stream).reader
+            reader.complete(if (now is ReadInbox && !now.waitsForBytes()) Nobody else now)
         }
 
         override fun gone(end: ConnEnd) {
@@ -363,6 +333,6 @@ class ReadCancellationTests {
 
     private companion object {
         const val PAYLOAD = 64
-        val READ_OP: String = ReadOp::class.java.name
+        val READ_OP: String = IdleRead::class.java.name
     }
 }

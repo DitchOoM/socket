@@ -31,7 +31,7 @@ class KeptWithinOnTheClockTests {
             val opening = CompletableDeferred<Unit>()
             val kept =
                 async(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
-                    keptWithin(clock.clocks(), BOUND, { it: String -> Unit }) {
+                    keptWithin(Until.after(BOUND, clock.clocks()), { it: String -> Unit }) {
                         opening.complete(Unit)
                         awaitCancellation()
                     }

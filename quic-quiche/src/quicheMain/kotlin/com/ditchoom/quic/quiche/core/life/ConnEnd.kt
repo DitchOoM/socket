@@ -16,6 +16,15 @@ import com.ditchoom.quic.session.QuicEarlyDataRejection
 import com.ditchoom.transport.TrustFailure
 import kotlin.time.Duration
 
+/** Whether the client's check of its server had passed. */
+internal enum class PeerKnown {
+    /** The check had not passed, the client asked for none, or this end is a server. */
+    NotChecked,
+
+    /** The handshake completed and the server passed the check the client asked for. */
+    ServerChecked,
+}
+
 /**
  * How a connection ended. Every failure a caller receives carries one, as a required field; nothing reads
  * `Throwable.cause`. [Thrown] and [SocketFault] live in `udp`, below `life`, because a socket's end is one of these.
@@ -24,11 +33,15 @@ internal sealed interface ConnEnd {
     /** The peer's CONNECTION_CLOSE, of one kind or the other. */
     sealed interface ByPeer : ConnEnd
 
-    /** The peer's transport CONNECTION_CLOSE (type 0x1c): its [error], the [frame] it blamed and its [reason] phrase. */
+    /**
+     * The peer's transport CONNECTION_CLOSE (type 0x1c): its [error], the [frame] it blamed and its [reason] phrase, and who sent it, as
+     * far as that was [known] when it was read.
+     */
     class ByPeerTransport(
         val error: QuicTransportError,
         val frame: QuicCloseFrameType = QuicCloseFrameType.NotNamed,
         val reason: String = "",
+        val known: PeerKnown = PeerKnown.NotChecked,
     ) : ByPeer
 
     /** The peer's application CONNECTION_CLOSE (type 0x1d): its [code] and its [reason] phrase. */

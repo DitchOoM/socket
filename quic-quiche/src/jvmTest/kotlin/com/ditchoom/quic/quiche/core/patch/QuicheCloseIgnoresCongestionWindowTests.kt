@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
  * has filled the window still sends its close, and the peer ends on it, not on its idle timer.
  *
  * Each test fills the client's window with a stream write nobody acknowledges, closes the client, and delivers only what
- * the client sends after the close. Red against a quiche built without `patchQuicheCloseIgnoresCongestionWindow`.
+ * the client sends after the close. Red against a quiche built without `0058-close-ignores-congestion-window.patch`.
  */
 class QuicheCloseIgnoresCongestionWindowTests {
     private val env = jvmMigrationSimEnv()

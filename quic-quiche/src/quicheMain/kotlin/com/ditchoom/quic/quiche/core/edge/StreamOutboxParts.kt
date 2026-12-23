@@ -19,12 +19,23 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** Where a stream's send direction stands for its outbox. */
 internal sealed interface OutboxState {
-    data object Open : OutboxState
+    /** The direction's bytes still go to quiche. */
+    sealed interface Going : OutboxState
+
+    /** The sender may queue. */
+    data object Open : Going
 
     /** Our FIN is queued behind the bytes before it: it goes with the step whose bytes end at the queue's count [at]. */
     class FinishAsked(
         val at: Long,
-    ) : OutboxState
+    ) : Going
+
+    /** The connection passed the close point of a graceful close: every later send is refused for [why], and the queue goes on as [was]. */
+    class Closing(
+        val why: Gone.Over,
+        val was: Going,
+    ) : OutboxState,
+        Queued.Ended
 
     /** quiche took our FIN. */
     data object FinTaken : OutboxState
@@ -82,6 +93,7 @@ internal fun stepEnd(
 ): WriteEnd =
     when (state) {
         is OutboxState.FinishAsked -> if (sent + length == state.at) WriteEnd.Finish else WriteEnd.More
+        is OutboxState.Closing -> stepEnd(state.was, sent, length)
         is OutboxState.Open, is OutboxState.FinTaken, is OutboxState.ResetHere, is OutboxState.Over -> WriteEnd.More
     }
 
@@ -95,6 +107,12 @@ internal fun readiness(
         is OutboxState.Over -> OutboxReadiness.Now(state.why)
         is OutboxState.ResetHere -> OutboxReadiness.Now(Gone.Finished)
         is OutboxState.FinTaken -> OUTBOX_ROOM_NOW
+        is OutboxState.Closing ->
+            when (wants) {
+                OutboxWants.Room -> OutboxReadiness.Now(state.why)
+                // Our FIN was asked for before the point and goes, so the wait goes on.
+                OutboxWants.FinTaken -> OutboxReadiness.NotYet
+            }
         is OutboxState.Open, is OutboxState.FinishAsked ->
             when (wants) {
                 OutboxWants.Room -> if (roomy) OUTBOX_ROOM_NOW else OutboxReadiness.NotYet
@@ -131,6 +149,19 @@ internal fun RoomSource.listen(room: RoomListener) =
     when (this) {
         is SendOutbox -> listen(room)
         is NoRoomSource -> Unit
+    }
+
+/** Whether a reply queued now would be taken, or will never be: either way nothing is to be waited for. */
+internal enum class RoomNow { Yes, No }
+
+internal fun RoomSource.hasRoom(): RoomNow =
+    when (this) {
+        is SendOutbox ->
+            when (ready(OutboxWants.Room)) {
+                is OutboxReadiness.Now -> RoomNow.Yes
+                is OutboxReadiness.NotYet -> RoomNow.No
+            }
+        is NoRoomSource -> RoomNow.Yes
     }
 
 /** The bytes one stream queues at most: past them a send is told [NotNow.WindowFull]. */

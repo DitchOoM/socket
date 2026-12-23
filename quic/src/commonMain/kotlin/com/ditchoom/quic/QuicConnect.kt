@@ -9,6 +9,7 @@ import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.io.IoDsl
+import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -38,7 +39,6 @@ import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -163,13 +163,18 @@ private suspend fun dial(
     val chain = config.interceptorChain
     // No interceptor: the dial itself, with no wrapper and no extra suspension.
     if (chain === Interceptors.None) return connectOnce(engine, to, alpn, options, config)
-    return DialOpen { connectOnce(engine, to, alpn, options, config).interceptedBy(config) }
-        .through(chain, OpenCall(OpenKind.Dial, OpenTarget.Dialing(to), ReplaySafety.Safe))
+    return object : DialOpen<QuicConnection>(config.releases) {
+        override suspend fun open() = connectOnce(engine, to, alpn, options, config).interceptedBy(config, options.abortCodes)
+
+        override suspend fun release(value: QuicConnection) = value.close().let { }
+    }.through(chain, OpenCall(OpenKind.Dial, OpenTarget.Dialing(to), ReplaySafety.Safe))
 }
 
 /** The connection of a successful dial as [config]'s interceptors see its stream opens. */
-private fun Outcome<QuicConnection>.interceptedBy(config: TransportConfig): Outcome<QuicConnection> =
-    fold({ Outcome.ok(it.interceptedBy(config)) }, { Outcome.failed(it) })
+private fun Outcome<QuicConnection>.interceptedBy(
+    config: TransportConfig,
+    codes: QuicAbortCodes,
+): Outcome<QuicConnection> = fold({ Outcome.ok(it.interceptedBy(config, codes)) }, { Outcome.failed(it) })
 
 /** One dial of [to], as [config]'s observer, if it has one, is told of it. */
 private suspend fun connectOnce(

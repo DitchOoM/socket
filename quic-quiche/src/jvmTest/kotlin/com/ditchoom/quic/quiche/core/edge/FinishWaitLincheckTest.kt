@@ -7,6 +7,7 @@ import com.ditchoom.quic.StreamRoom
 import com.ditchoom.quic.quiche.LincheckBudget
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.stream.SendBook
 import kotlinx.coroutines.DisposableHandle
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.IntGen
@@ -73,6 +74,10 @@ abstract class FinishWaitModel(
         val pending = AtomicInteger()
         val armedFor = AtomicReference<OutboxSender?>(null)
         override val bufferFactory: BufferFactory = leakedMemory()
+
+        override val book = SendBook()
+
+        override fun closePoint(): ClosePoint = ClosePoint.Before
 
         override fun end(): EdgeEnd = EdgeEnd.Open
 

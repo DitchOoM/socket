@@ -94,6 +94,13 @@ abstract class SendChunksModel(
 
     /** The queue over model chunks; it starts with one slot, so the model grows it. */
     private class Pieces : SendChunks() {
+        override fun over(
+            taken: Long,
+            left: Long,
+        ) = Unit
+
+        override fun refused(left: Long) = Unit
+
         override fun free(chunk: ReadBuffer) {
             (chunk as Piece).frees.incrementAndGet()
         }

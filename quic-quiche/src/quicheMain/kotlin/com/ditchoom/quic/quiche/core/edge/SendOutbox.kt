@@ -11,6 +11,8 @@ import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
+import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -105,6 +107,15 @@ internal interface SendOutbox : RoomSource {
     /** Hands the feed to the loop, which [endDeferral] said is owed. Any thread. */
     fun handOff() {}
 
+    /**
+     * As the call that queued, with [end], once the feed is with the loop: [sent], or why the direction is over when it ended before the
+     * loop had what the call queued, so no call is told that bytes are taken which nobody will send or report.
+     */
+    fun settled(
+        sent: Queued,
+        end: WriteEnd,
+    ): Queued
+
     /** Asks for our FIN after the bytes queued so far. */
     fun finishAsked(): Queued.Settled
 
@@ -151,6 +162,9 @@ internal interface SendOutbox : RoomSource {
 
     /** The direction is over for [why]: what waits is dropped and its memory goes back. */
     fun over(why: Gone.Over)
+
+    /** The connection passed its close point: no send is taken from here, for [why], and what was queued goes on. */
+    fun closing(why: Gone.Over)
 }
 
 /** What a stream's send queue takes from its connection: memory, whether the connection ended, and the loop. */
@@ -170,8 +184,14 @@ internal interface OutboxHost {
      */
     val firstCopyChunk: Int get() = OUTBOX_FIRST_COPY_CHUNK
 
+    /** The connection's account of what its writes were told is taken. */
+    val book: SendBook
+
     /** How the connection stands: open, or ended and how. */
     fun end(): EdgeEnd
+
+    /** Whether the connection passed the close point of a close, and with which end: nothing is queued from there. */
+    fun closePoint(): ClosePoint
 
     /** Any thread: [work] runs inside the connection, on the loop. */
     fun handToLoop(work: ConnWork)
@@ -196,11 +216,25 @@ internal interface OutboxHost {
 /** What a move of the direction's state came to: this call moved it, or the state was already past it. */
 internal enum class StateMove { Moved, Stayed }
 
-/** A connection that ended ends the direction too, before anything more is queued. */
+/** Where a connection stands to the close point of its close. */
+internal sealed interface ClosePoint {
+    data object Before : ClosePoint
+
+    /** Past it: the connection ends with [end]. */
+    class Past(
+        val end: ConnEnd,
+    ) : ClosePoint
+}
+
+/** A connection that ended, or that is closing, ends the direction for its sender too, before anything more is queued. */
 internal fun SendOutbox.noteEnd(host: OutboxHost) {
     when (val end = host.end()) {
         is EdgeEnd.Ended -> if (stateNow() !is OutboxState.Over) over(Gone.ConnectionEnded(publicEndOf(end.end)))
-        is EdgeEnd.Open -> Unit
+        is EdgeEnd.Open ->
+            when (val point = host.closePoint()) {
+                is ClosePoint.Before -> Unit
+                is ClosePoint.Past -> closing(Gone.ConnectionEnded(publicEndOf(point.end)))
+            }
     }
 }
 
@@ -210,6 +244,7 @@ internal fun SendOutbox.refusal(host: OutboxHost): SendOpen {
     return when (val now = stateNow()) {
         is OutboxState.Open -> SendOpen.Takes
         is OutboxState.FinishAsked, is OutboxState.FinTaken, is OutboxState.ResetHere -> Queued.FinishedHere
+        is OutboxState.Closing -> if (now.was is OutboxState.FinishAsked) Queued.FinishedHere else now
         is OutboxState.Over -> now
     }
 }
@@ -227,17 +262,67 @@ internal fun AtomicReference<OutboxState>.askFinish(at: Long): Queued.Settled {
         when (val now = load()) {
             is OutboxState.Open -> if (compareAndSet(now, OutboxState.FinishAsked(at))) return Queued.All
             is OutboxState.FinishAsked, is OutboxState.FinTaken, is OutboxState.ResetHere -> return Queued.FinishedHere
+            is OutboxState.Closing -> return if (now.was is OutboxState.FinishAsked) Queued.FinishedHere else now
             is OutboxState.Over -> return now
         }
     }
 }
 
-/** Moves a direction still sending to the state [to] makes; [StateMove.Stayed] when it had already finished, reset or ended. */
-internal inline fun AtomicReference<OutboxState>.settle(to: () -> OutboxState): StateMove {
+/** A call the direction took before the connection's close point asks for our FIN at the count [at]: it goes past the point too. */
+internal fun AtomicReference<OutboxState>.finishesAt(at: Long): StateMove {
+    while (true) {
+        val now = load()
+        val asked =
+            when (now) {
+                is OutboxState.Open -> OutboxState.FinishAsked(at)
+                is OutboxState.Closing ->
+                    when (now.was) {
+                        is OutboxState.Open -> OutboxState.Closing(now.why, OutboxState.FinishAsked(at))
+                        is OutboxState.FinishAsked -> return StateMove.Stayed
+                    }
+                is OutboxState.FinishAsked -> return StateMove.Stayed
+                is OutboxState.FinTaken, is OutboxState.ResetHere, is OutboxState.Over -> return StateMove.Stayed
+            }
+        if (compareAndSet(now, asked)) return StateMove.Moved
+    }
+}
+
+/** Whether our FIN waits in the queue. */
+internal enum class FinOwed { No, Yes }
+
+internal fun OutboxState.finOwed(): FinOwed =
+    when (this) {
+        is OutboxState.FinishAsked -> FinOwed.Yes
+        is OutboxState.Closing -> was.finOwed()
+        is OutboxState.Open, is OutboxState.FinTaken, is OutboxState.ResetHere, is OutboxState.Over -> FinOwed.No
+    }
+
+/**
+ * Moves a direction still sending to the state [to] makes, and runs [owed] when our FIN was asked for and not taken until then;
+ * [StateMove.Stayed] when it had already finished, reset or ended.
+ */
+internal inline fun AtomicReference<OutboxState>.settle(
+    owed: () -> Unit,
+    to: () -> OutboxState,
+): StateMove {
     while (true) {
         when (val now = load()) {
-            is OutboxState.Open, is OutboxState.FinishAsked -> if (compareAndSet(now, to())) return StateMove.Moved
+            is OutboxState.Going, is OutboxState.Closing ->
+                if (compareAndSet(now, to())) {
+                    if (now.finOwed() == FinOwed.Yes) owed()
+                    return StateMove.Moved
+                }
             is OutboxState.FinTaken, is OutboxState.ResetHere, is OutboxState.Over -> return StateMove.Stayed
+        }
+    }
+}
+
+/** Moves a direction still sending to [OutboxState.Closing] for [why]; [StateMove.Stayed] when it is there, or finished, reset or ended. */
+internal fun AtomicReference<OutboxState>.closes(why: Gone.Over): StateMove {
+    while (true) {
+        when (val now = load()) {
+            is OutboxState.Going -> if (compareAndSet(now, OutboxState.Closing(why, now))) return StateMove.Moved
+            is OutboxState.Closing, is OutboxState.FinTaken, is OutboxState.ResetHere, is OutboxState.Over -> return StateMove.Stayed
         }
     }
 }

@@ -10,7 +10,6 @@ import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
-import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
@@ -77,9 +76,9 @@ class CoreClosePointTests {
                 awaitCancellation()
             }) { server ->
                 val client = connectCore(server.port, loops = loops, options = OPTIONS)
-                val streams = List(WRITERS) { client.connection.openStream() }
+                val streams = List(WRITERS) { client.connection.openCounted() }
                 for (stream in streams) {
-                    stream.writeFully(
+                    stream.bytes.writeFully(
                         BufferFactory
                             .deterministic()
                             .allocate(1.bytes)
@@ -101,10 +100,10 @@ class CoreClosePointTests {
                 for (writer in written) {
                     assertEquals<QuicCloseCircumstance>(QuicCloseCircumstance.Ended, writer.refusal, "a write parked at the close point")
                 }
-                val accepted = written.sumOf { it.accepted } + WRITERS
                 assertTrue(written.all { it.accepted > 0 }, "every writer wrote before the close")
                 assertTrue(eventually(within = 10.seconds) { reading.load() == 0 }, "the server read every stream to its end")
-                assertEquals(accepted, received.load(), "the peer received exactly the bytes accepted before the close point")
+                val taken = streams.sumOf { it.writes.queued() }
+                assertEquals(taken, received.load(), "the peer received exactly the bytes taken before the close point")
             }
         }
 
@@ -116,10 +115,13 @@ class CoreClosePointTests {
 
     /** Writes one stream in a loop until a write is refused; any thread reads whether it is inside a write, and how far it got. */
     private class Writer(
-        private val stream: QuicByteStream,
+        private val stream: CountedStream,
     ) {
         val inWrite = AtomicInt(0)
         val accepted = AtomicLong(0L)
+
+        /** Whether it waits inside a write: quiche took the stream's whole window, and bytes wait in the queue behind it. */
+        fun parked(): Boolean = inWrite.load() == 1 && stream.writes.handedOver() == WINDOW && stream.writes.queued() > WINDOW
 
         suspend fun writeUntilRefused(): Written {
             val chunk = BufferPool.io.allocate(CHUNK.bytes)
@@ -129,7 +131,12 @@ class CoreClosePointTests {
                     chunk.setLimit(CHUNK)
                     inWrite.store(1)
                     try {
-                        accepted.addAndFetch(stream.writeAvailable(chunk, 10.seconds).wroteBytes().toLong())
+                        accepted.addAndFetch(
+                            stream.bytes
+                                .writeAvailable(chunk, 10.seconds)
+                                .wroteBytes()
+                                .toLong(),
+                        )
                     } catch (refused: QuicCloseException) {
                         return Written(accepted.load(), refused.circumstance)
                     } finally {
@@ -142,8 +149,7 @@ class CoreClosePointTests {
         }
     }
 
-    /** Every writer filled its stream's window (its first byte included) and is inside its next write: it is parked. */
-    private fun allParked(writers: List<Writer>): Boolean = writers.all { it.inWrite.load() == 1 && it.accepted.load() + 1 == WINDOW }
+    private fun allParked(writers: List<Writer>): Boolean = writers.all { it.parked() }
 
     private companion object {
         const val WRITERS = 4

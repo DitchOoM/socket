@@ -16,7 +16,7 @@ import platform.posix.fopen
 import platform.posix.fread
 
 internal actual fun pemFileAt(path: String): PemFile {
-    val file = fopen(path, "r")
+    val file = fopen(path, "re")
     if (file == null) return if (errno == ENOENT || errno == ENOTDIR) PemFile.NotFound else PemFile.Unreadable
     try {
         return memScoped {

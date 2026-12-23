@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
@@ -50,11 +51,11 @@ internal fun CoreConnection.afterEnd(
         is HeldTake.Busy -> ReadNext.Busy
         is HeldTake.Finished -> ReadNext.Ended(ScopedRead.End.PeerFinished)
         is HeldTake.Reset -> ReadNext.Ended(ScopedRead.End.PeerReset(held.code))
-        is HeldTake.Closed -> ReadNext.Ended(ScopedRead.End.ConnectionEnded(endNow()))
+        is HeldTake.Closed -> ReadNext.Ended(ScopedRead.End.ConnectionEnded(publicEndNow()))
     }
 
 /** What a read after the connection's end is answered when fewer bytes are kept in one piece than it needs. */
-internal fun CoreConnection.unmetAfterEnd(): ReadNext = ReadNext.Unmet(ScopedRead.End.ConnectionEnded(endNow()))
+internal fun CoreConnection.unmetAfterEnd(): ReadNext = ReadNext.Unmet(ScopedRead.End.ConnectionEnded(publicEndNow()))
 
 /** Whether a read's caller still has to take bytes it was handed. */
 internal fun ReadLend.inHand(): InHand =
@@ -65,7 +66,8 @@ internal fun ReadLend.inHand(): InHand =
         -> InHand.No
     }
 
-private fun CoreConnection.endNow() =
+/** The connection's end as reads are told it; one still open let the stream go. */
+internal fun CoreConnection.publicEndNow(): QuicConnectionEnd =
     when (val end = end()) {
         is EdgeEnd.Ended -> publicEndOf(end.end)
         is EdgeEnd.Open -> publicEndOf(ConnEnd.Released)

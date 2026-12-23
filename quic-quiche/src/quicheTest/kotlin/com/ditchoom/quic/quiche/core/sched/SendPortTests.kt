@@ -19,7 +19,6 @@ import com.ditchoom.quic.quiche.core.testing.batchWith
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
-import com.ditchoom.quic.quiche.core.udp.SocketErrors
 import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.Thrown
@@ -196,22 +195,9 @@ class SendPortTests {
     }
 
     @Test
-    fun eightUnnamedRefusalsOnAnOpenSocketEndItAndSevenDoNot() {
+    fun aSocketThatRefusesEveryDatagramWithAnUnnamedErrorIsOfferedTheNextOne() {
         io.onSend = { SendBatchResult.Partial(0, unnamed) }
-        repeat(SocketErrors.REPEATED_LIMIT - 1) { assertEquals(Flushed.Sent, socket.flush(batchWith(1), flight, clock.at)) }
-        assertSame(SocketHealth.Live, socket.health())
-        assertEquals(Flushed.Dead, socket.flush(batchWith(1), flight, clock.at))
-        assertEquals(SocketErrors.REPEATED_LIMIT, assertIs<SocketFault.Repeated>(deadFault()).count)
-    }
-
-    @Test
-    fun aDatagramTakenInBetweenBreaksTheRun() {
-        io.onSend = { SendBatchResult.Partial(0, unnamed) }
-        repeat(SocketErrors.REPEATED_LIMIT - 1) { socket.flush(batchWith(1), flight, clock.at) }
-        io.onSend = { SendBatchResult.AllTaken }
-        socket.flush(batchWith(1), flight, clock.at)
-        io.onSend = { SendBatchResult.Partial(0, unnamed) }
-        repeat(SocketErrors.REPEATED_LIMIT - 1) { socket.flush(batchWith(1), flight, clock.at) }
+        repeat(100) { assertEquals(Flushed.Sent, socket.flush(batchWith(1), flight, clock.at)) }
         assertSame(SocketHealth.Live, socket.health())
     }
 

@@ -41,19 +41,24 @@ class DatagramValueAllocationTests {
         }
         val self = Thread.currentThread().id
         val rounds =
-            LongArray(ROUNDS) {
+            run {
                 var sent = 0
-                val before = AllocationWindows.allocatedBytes(self)
-                while (channel.offer(Unit, encoder) === DatagramAnswer.Queued) sent++
-                val after = AllocationWindows.allocatedBytes(self)
-                assertEquals(DEPTH, sent, "the queue was empty when the measured sends began")
-                pair.runFor(100.milliseconds)
-                after - before
+                AllocationWindows.roundsOn(
+                    longArrayOf(self),
+                    ROUNDS,
+                    afterEach = {
+                        assertEquals(DEPTH, sent, "the queue was empty when the measured sends began")
+                        pair.runFor(100.milliseconds)
+                    },
+                ) {
+                    sent = 0
+                    while (channel.offer(Unit, encoder) === DatagramAnswer.Queued) sent++
+                }
             }
-        println("[datagram value send allocation, $name] $DEPTH sends: ${rounds.joinToString()} B")
-        val perSend = rounds.min().toDouble() / DEPTH
+        println("[datagram value send allocation, $name] $DEPTH sends: ${rounds.all(0).joinToString()} B")
+        val perSend = rounds.smallest(0).toDouble() / DEPTH
         PerfGates.record(DatagramValueAllocationTests::class.java, name, "caller-bytes", perSend, GATE, "B-per-send")
-        assertEquals(0L, rounds.min(), "$DEPTH value sends, rounds ${rounds.joinToString()} B")
+        assertEquals(0L, rounds.smallest(0), "$DEPTH value sends, rounds ${rounds.all(0).joinToString()} B")
     }
 
     private companion object {

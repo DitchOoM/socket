@@ -1,0 +1,350 @@
+Patch:  handshake-pto-ceiling (was the Kotlin function patchQuicheHandshakePtoCeiling in
+        quic-quiche/build.gradle.kts)
+For:    Export quiche_config_set_initial_rtt and a ceiling on the PTO interval held until the first
+        application-space RTT sample after confirmation, so retransmit gaps follow the caller's
+        prior and growth rule until the connection has a sample of its own.
+Proof:  unknown (no test named in the old comments)
+Kind:   our need: adds a C export that quiche's C API lacks
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Export `quiche_config_set_initial_rtt`, `quiche_conn_set_handshake_pto_ceiling` and
+  `quiche_conn_handshake_pto_ceiling_held`: the RTT quiche assumes before its first sample, a ceiling on the PTO
+  interval that grows with each PTO expiry, and whether the active path still holds it.
+
+  `Config::set_initial_rtt` exists in Rust and has no C function. The ceiling is new. The caller gives its rule (a first
+  ceiling, a growth factor per PTO expiry, a maximum); each path's recovery holds it (`SocketPtoCeiling`): `Unset`,
+  `Held { rule, ceiling }`, or `Released` once the path takes an RTT sample in the application space with the
+  handshake confirmed (the `completed` flag of `HandshakeStatus`, which `pto-waits-for-confirmation` makes
+  mean confirmed). While held, the recovery takes the smaller of its own backed-off PTO and the ceiling in every
+  packet number space, so an estimate inflated by a handshake-era sample (the peer's handshake computation, or its own
+  PTO delaying its ACK) is not held to multi-second retransmit gaps before a sample of the connection proper replaces
+  it. Each PTO expiry grows the ceiling by the rule's factor, up to its maximum; discarding a packet number space's
+  keys starts it again from the first ceiling, as `pto-backoff-resets-on-key-discard` does the backoff (applied
+  before this patch, whose reset it anchors on). A released recovery ignores later rules. Setting a rule re-arms each
+  path's loss-detection timer. A first ceiling of zero across the C seam removes a ceiling not yet released.
+
+  Marker-guarded and loud in both directions: a re-run returns, a moved anchor throws, and an upstream that exports
+  either function throws, telling you to delete this patch.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -2593,3 +2593,33 @@ pub extern "C" fn quiche_conn_probe_now(conn: &mut Connection) -> ssize_t {
+         Err(e) => e.to_c(),
+     }
+ }
++
++// socket-handshake-pto-ceiling-v3: the RTT assumed before the first sample, in nanoseconds.
++#[no_mangle]
++pub extern "C" fn quiche_config_set_initial_rtt(config: &mut Config, v: u64) {
++    config.set_initial_rtt(std::time::Duration::from_nanos(v));
++}
++
++// socket-handshake-pto-ceiling-v3: the longest PTO interval until released, from `first` nanoseconds, times `growth` per PTO
++// expiry up to `max` nanoseconds; a `first` of 0 removes one not yet released.
++#[no_mangle]
++pub extern "C" fn quiche_conn_set_handshake_pto_ceiling(
++    conn: &mut Connection, first: u64, growth: u32, max: u64,
++) {
++    let rule = if first == 0 {
++        None
++    } else {
++        Some(crate::recovery::SocketPtoRule::new(
++            std::time::Duration::from_nanos(first),
++            growth,
++            std::time::Duration::from_nanos(max),
++        ))
++    };
++    conn.socket_set_handshake_pto_ceiling(rule);
++}
++
++// socket-handshake-pto-ceiling-v3: whether the active path still holds a ceiling.
++#[no_mangle]
++pub extern "C" fn quiche_conn_handshake_pto_ceiling_held(conn: &Connection) -> bool {
++    conn.socket_handshake_pto_ceiling_held()
++}
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -7036,6 +7036,25 @@ impl<F: BufFactory> Connection<F> {
+         Ok(())
+     }
+ 
++    /// socket-handshake-pto-ceiling-v3: the rule of a ceiling on the PTO interval of every path until it is released, or none.
++    pub fn socket_set_handshake_pto_ceiling(
++        &mut self, rule: Option<crate::recovery::SocketPtoRule>,
++    ) {
++        let handshake_status = self.handshake_status();
++        let now = crate::now();
++        for (_, p) in self.paths.iter_mut() {
++            p.recovery.socket_set_pto_ceiling(rule, handshake_status, now);
++        }
++    }
++
++    /// socket-handshake-pto-ceiling-v3: whether the active path's recovery holds a ceiling.
++    pub fn socket_handshake_pto_ceiling_held(&self) -> bool {
++        self.paths
++            .get_active()
++            .map(|p| p.recovery.socket_pto_ceiling_held())
++            .unwrap_or(false)
++    }
++
+     pub fn send_ack_eliciting(&mut self) -> Result<()> {
+         if self.is_closed() || self.is_draining() {
+             return Ok(());
+diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/congestion/recovery.rs
+--- a/quiche/src/recovery/congestion/recovery.rs
++++ b/quiche/src/recovery/congestion/recovery.rs
+@@ -359,6 +359,9 @@ pub struct LegacyRecovery {
+ 
+     pto_count: u32,
+ 
++    // socket-handshake-pto-ceiling-v3
++    socket_pto_ceiling: crate::recovery::SocketPtoCeiling,
++
+     rtt_stats: RttStats,
+ 
+     lost_spurious_count: usize,
+@@ -399,6 +402,8 @@ impl LegacyRecovery {
+ 
+             pto_count: 0,
+ 
++            socket_pto_ceiling: crate::recovery::SocketPtoCeiling::Unset,
++
+             rtt_stats: RttStats::new(
+                 recovery_config.initial_rtt,
+                 recovery_config.max_ack_delay,
+@@ -458,6 +463,9 @@ impl LegacyRecovery {
+     ) -> (Option<Instant>, Epoch) {
+         let mut duration = self.pto() * 2_u32.saturating_pow(self.pto_count);
+ 
++        // socket-handshake-pto-ceiling-v3: never wait longer than a held ceiling.
++        duration = self.socket_pto_ceiling.clamp(duration);
++
+         // Arm PTO from now when there are no inflight packets.
+         if self.bytes_in_flight.is_zero() {
+             if handshake_status.has_handshake_keys {
+@@ -790,6 +798,10 @@ impl RecoveryOps for LegacyRecovery {
+                 now,
+                 handshake_status.completed,
+             );
++            // socket-handshake-pto-ceiling-v3: the first sample in the application space after confirmation releases the ceiling.
++            if epoch == crate::packet::Epoch::Application && handshake_status.completed {
++                self.socket_pto_ceiling = crate::recovery::SocketPtoCeiling::Released;
++            }
+         }
+ 
+         // Detect and mark lost packets without removing them from the sent
+@@ -846,6 +858,20 @@ impl RecoveryOps for LegacyRecovery {
+         }
+     }
+ 
++    // socket-handshake-pto-ceiling-v3
++    fn socket_set_pto_ceiling(
++        &mut self, rule: Option<crate::recovery::SocketPtoRule>,
++        handshake_status: HandshakeStatus, now: Instant,
++    ) {
++        self.socket_pto_ceiling = self.socket_pto_ceiling.set(rule);
++        self.set_loss_detection_timer(handshake_status, now);
++    }
++
++    // socket-handshake-pto-ceiling-v3
++    fn socket_pto_ceiling_held(&self) -> bool {
++        matches!(self.socket_pto_ceiling, crate::recovery::SocketPtoCeiling::Held { .. })
++    }
++
+     fn on_loss_detection_timeout(
+         &mut self, handshake_status: HandshakeStatus, now: Instant,
+         trace_id: &str,
+@@ -885,6 +911,9 @@ impl RecoveryOps for LegacyRecovery {
+ 
+         self.pto_count += 1;
+ 
++        // socket-handshake-pto-ceiling-v3: each PTO expiry grows the ceiling.
++        self.socket_pto_ceiling = self.socket_pto_ceiling.grown();
++
+         let epoch = &mut self.epochs[epoch];
+ 
+         epoch.loss_probes =
+@@ -955,6 +984,8 @@ impl RecoveryOps for LegacyRecovery {
+ 
+         // socket-pto-backoff-resets-on-key-discard: RFC 9002 §6.2.1 and A.10.
+         self.pto_count = 0;
++        // socket-handshake-pto-ceiling-v3: and the ceiling starts again from its first.
++        self.socket_pto_ceiling = self.socket_pto_ceiling.restarted();
+ 
+         self.set_loss_detection_timer(handshake_status, now);
+     }
+diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/gcongestion/recovery.rs
+--- a/quiche/src/recovery/gcongestion/recovery.rs
++++ b/quiche/src/recovery/gcongestion/recovery.rs
+@@ -462,6 +462,9 @@ pub struct GRecovery {
+ 
+     pto_count: u32,
+ 
++    // socket-handshake-pto-ceiling-v3
++    socket_pto_ceiling: crate::recovery::SocketPtoCeiling,
++
+     rtt_stats: RttStats,
+ 
+     recovery_stats: RecoveryStats,
+@@ -533,6 +536,8 @@ impl GRecovery {
+             loss_timer: Default::default(),
+             pto_count: 0,
+ 
++            socket_pto_ceiling: crate::recovery::SocketPtoCeiling::Unset,
++
+             lost_count: 0,
+             lost_spurious_count: 0,
+ 
+@@ -615,6 +620,9 @@ impl GRecovery {
+     ) -> (Option<Instant>, packet::Epoch) {
+         let mut duration = self.pto() * 2_u32.saturating_pow(self.pto_count);
+ 
++        // socket-handshake-pto-ceiling-v3: never wait longer than a held ceiling.
++        duration = self.socket_pto_ceiling.clamp(duration);
++
+         // Arm PTO from now when there are no inflight packets.
+         if self.bytes_in_flight.is_zero() {
+             if handshake_status.has_handshake_keys {
+@@ -922,6 +930,10 @@ impl RecoveryOps for GRecovery {
+                 now,
+                 handshake_status.completed,
+             );
++            // socket-handshake-pto-ceiling-v3: the first sample in the application space after confirmation releases the ceiling.
++            if epoch == crate::packet::Epoch::Application && handshake_status.completed {
++                self.socket_pto_ceiling = crate::recovery::SocketPtoCeiling::Released;
++            }
+         }
+ 
+         let (lost_bytes, lost_packets) =
+@@ -990,6 +1002,20 @@ impl RecoveryOps for GRecovery {
+         epoch.lost_frames_pto.extend(unacked_frames.cloned());
+     }
+ 
++    // socket-handshake-pto-ceiling-v3
++    fn socket_set_pto_ceiling(
++        &mut self, rule: Option<crate::recovery::SocketPtoRule>,
++        handshake_status: HandshakeStatus, now: Instant,
++    ) {
++        self.socket_pto_ceiling = self.socket_pto_ceiling.set(rule);
++        self.set_loss_detection_timer(handshake_status, now);
++    }
++
++    // socket-handshake-pto-ceiling-v3
++    fn socket_pto_ceiling_held(&self) -> bool {
++        matches!(self.socket_pto_ceiling, crate::recovery::SocketPtoCeiling::Held { .. })
++    }
++
+     fn on_loss_detection_timeout(
+         &mut self, handshake_status: HandshakeStatus, now: Instant,
+         trace_id: &str,
+@@ -1044,6 +1070,9 @@ impl RecoveryOps for GRecovery {
+ 
+         self.pto_count += 1;
+ 
++        // socket-handshake-pto-ceiling-v3: each PTO expiry grows the ceiling.
++        self.socket_pto_ceiling = self.socket_pto_ceiling.grown();
++
+         let epoch = &mut self.epochs[epoch];
+ 
+         epoch.loss_probes = MAX_PTO_PROBES_COUNT.min(self.pto_count as usize);
+@@ -1109,6 +1138,8 @@ impl RecoveryOps for GRecovery {
+             .saturating_subtract(epoch.discard(&mut self.pacer), now);
+         // socket-pto-backoff-resets-on-key-discard: RFC 9002 §6.2.1 and A.10.
+         self.pto_count = 0;
++        // socket-handshake-pto-ceiling-v3: and the ceiling starts again from its first.
++        self.socket_pto_ceiling = self.socket_pto_ceiling.restarted();
+ 
+         self.set_loss_detection_timer(handshake_status, now);
+     }
+diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
+--- a/quiche/src/recovery/mod.rs
++++ b/quiche/src/recovery/mod.rs
+@@ -184,6 +184,68 @@ pub struct OnLossDetectionTimeoutOutcome {
+     pub lost_bytes: usize,
+ }
+ 
++// socket-handshake-pto-ceiling-v3: how a path's ceiling on its PTO interval starts, grows per PTO expiry, and stops growing.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct SocketPtoRule {
++    first: Duration,
++    growth: u32,
++    max: Duration,
++}
++
++impl SocketPtoRule {
++    pub fn new(first: Duration, growth: u32, max: Duration) -> Self {
++        SocketPtoRule { first, growth: growth.max(1), max: max.max(first) }
++    }
++}
++
++// socket-handshake-pto-ceiling-v3: a path's ceiling on its PTO interval, held until its first RTT sample in the application space
++// with the handshake confirmed.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) enum SocketPtoCeiling {
++    Unset,
++    Held { rule: SocketPtoRule, ceiling: Duration },
++    Released,
++}
++
++impl SocketPtoCeiling {
++    // A released ceiling stays released; otherwise the caller's rule from its first ceiling, or none.
++    pub(crate) fn set(self, rule: Option<SocketPtoRule>) -> Self {
++        match (self, rule) {
++            (SocketPtoCeiling::Released, _) => SocketPtoCeiling::Released,
++            (_, Some(rule)) => SocketPtoCeiling::Held { rule, ceiling: rule.first },
++            (_, None) => SocketPtoCeiling::Unset,
++        }
++    }
++
++    // A PTO expired: the ceiling grows by the rule's factor, up to its maximum.
++    pub(crate) fn grown(self) -> Self {
++        match self {
++            SocketPtoCeiling::Held { rule, ceiling } => SocketPtoCeiling::Held {
++                rule,
++                ceiling: ceiling
++                    .checked_mul(rule.growth)
++                    .map_or(rule.max, |c| std::cmp::min(c, rule.max)),
++            },
++            other => other,
++        }
++    }
++
++    // A packet number space's keys were discarded: the ceiling starts again from the rule's first.
++    pub(crate) fn restarted(self) -> Self {
++        match self {
++            SocketPtoCeiling::Held { rule, .. } => SocketPtoCeiling::Held { rule, ceiling: rule.first },
++            other => other,
++        }
++    }
++
++    pub(crate) fn clamp(self, duration: Duration) -> Duration {
++        match self {
++            SocketPtoCeiling::Held { ceiling, .. } => std::cmp::min(duration, ceiling),
++            SocketPtoCeiling::Unset | SocketPtoCeiling::Released => duration,
++        }
++    }
++}
++
+ #[enum_dispatch::enum_dispatch]
+ /// Api for the Recovery implementation
+ pub trait RecoveryOps {
+@@ -235,6 +297,15 @@ pub trait RecoveryOps {
+     // socket-probe-now: sends up to two probes now, as a PTO would, without counting one.
+     fn socket_probe_now(&mut self, handshake_status: HandshakeStatus, now: Instant);
+ 
++    // socket-handshake-pto-ceiling-v3: bounds the PTO interval by the rule's ceiling until released; re-arms the timer.
++    fn socket_set_pto_ceiling(
++        &mut self, rule: Option<SocketPtoRule>, handshake_status: HandshakeStatus,
++        now: Instant,
++    );
++
++    // socket-handshake-pto-ceiling-v3
++    fn socket_pto_ceiling_held(&self) -> bool;
++
+     fn on_loss_detection_timeout(
+         &mut self, handshake_status: HandshakeStatus, now: Instant,
+         trace_id: &str,

@@ -1,0 +1,42 @@
+Patch:  truncated-frame-is-frame-encoding-error (was the Kotlin function
+        patchQuicheTruncatedFrameIsFrameEncodingError in quic-quiche/build.gradle.kts)
+For:    RFC 9000 conformance the h3spec rows pin (§7.4 malformed or invalid transport parameters
+        closed with TRANSPORT_PARAMETER_ERROR and told to the peer, §12.4 a cut-short frame is
+        FRAME_ENCODING_ERROR, §17.2/§17.3.1 reserved bits).
+Proof:  the h3spec rows H3SPEC_TRANSPORT_ROWS in core/conformance/H3SpecTransportRows.kt (the old
+        build-script comment says they pin it)
+Kind:   unknown
+Order:  Applied last: they edit lib.rs and transport_params.rs text the patches above leave alone.
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Patch quiche so a frame cut short is a FRAME_ENCODING_ERROR (RFC 9000 §12.4, §19, §20.1).
+
+  **The defect.** `Frame::from_bytes` reads each field with `?`, so a STREAM frame promising more data than the packet
+  holds, a cut varint or a short ACK range surfaces as `BufferTooShort`, which `Error::to_wire` maps to
+  PROTOCOL_VIOLATION (0xa). RFC 9000 §12.4 requires FRAME_ENCODING_ERROR (0x7) for a frame that is malformed.
+
+  **The fix.** `recv_single` reports a failure of `Frame::from_bytes` that is `BufferTooShort` as `InvalidFrame`; every other
+  error passes. The mapping runs only when a frame fails to parse, never on a parsed one.
+
+  Regression guard, outliving this patch: the h3spec transport row "a frame is cut short". Idempotent and loud in both
+  directions.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -3610,7 +3610,12 @@ impl<F: BufFactory> Connection<F> {
+ 
+         // Process packet payload.
+         while payload.cap() > 0 {
+-            let frame = frame::Frame::from_bytes(&mut payload, hdr.ty)?;
++            // socket-truncated-frame-is-frame-encoding-error: a frame that runs past the packet is malformed (RFC 9000 section 12.4).
++            let frame = frame::Frame::from_bytes(&mut payload, hdr.ty)
++                .map_err(|e| match e {
++                    Error::BufferTooShort => Error::InvalidFrame,
++                    e => e,
++                })?;
+ 
+             qlog_with_type!(QLOG_PACKET_RX, self.qlog, _q, {
+                 qlog_frames.push(frame.to_qlog());

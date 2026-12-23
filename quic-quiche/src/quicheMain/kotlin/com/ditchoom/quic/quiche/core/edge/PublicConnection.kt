@@ -3,7 +3,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
@@ -33,7 +32,6 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamSide
-import com.ditchoom.quic.QuicStreamUnfinished
 import com.ditchoom.quic.QuicUnfinished
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.StandbyLinkChange
@@ -42,6 +40,9 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.quiche.core.conn.Negotiation
+import com.ditchoom.quic.quiche.core.conn.StreamAccount
+import com.ditchoom.quic.quiche.core.conn.UndeliveredAtEnd
+import com.ditchoom.quic.quiche.core.conn.unfinished
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.DrainUntil
@@ -126,7 +127,7 @@ internal class PublicStreams(
 }
 
 /** More datagrams than this left unsent are told as this many: a report counts them in an `Int`. */
-private const val DATAGRAM_COUNT_CAP = 1_000_000_000L
+internal const val DATAGRAM_COUNT_CAP = 1_000_000_000L
 
 /** A [CoreConnection] as the public [QuicConnection]: its streams in their public shapes, and its outcomes as values. */
 @Published
@@ -387,7 +388,7 @@ internal class CoreQuicConnection(
         why: UnfinishedWhy,
     ): ShutdownReport = ended(by, how, why) { core.close(coreChoiceOf(how, why), it) }
 
-    /** Closes as [close] says, waits until the connection ended and quiche freed it, and answers what it left undelivered. */
+    /** Closes as [close] says, waits until the connection ended, quiche freed it and what every queue held is in the book, and answers what it left undelivered. */
     private suspend fun ended(
         by: CloseAsker,
         how: Shutdown,
@@ -398,6 +399,7 @@ internal class CoreQuicConnection(
         if (how is Shutdown.Graceful) core.clocks.monotonic.within(how.within, { }) { ownership.load().layer.finish() }
         val outcome = close(by)
         core.edge.freed.await()
+        core.book.everyEndIsIn()
         core.hold.letGo()
         return reportOf(outcome, by, how, why)
     }
@@ -412,7 +414,6 @@ internal class CoreQuicConnection(
         val end = core.edge.end()
         if (end !is EdgeEnd.Ended) return ShutdownReport.Clean
         val ended: EdgeEnd.Ended = end
-        val undelivered = ended.held.undelivered
         val datagrams =
             core.counts.datagramsDroppedAtClose
                 .coerceAtMost(DATAGRAM_COUNT_CAP)
@@ -430,16 +431,14 @@ internal class CoreQuicConnection(
                 is CloseOutcome.NotAsked -> UnfinishedWhy.PeerGone(publicEndOf(ended.end).asEnd())
             }
         val streams =
-            List(undelivered.size) { i ->
-                val written = undelivered.written(i)
-                val sent = undelivered.sent(i)
-                val acked = undelivered.acked(i)
-                QuicStreamUnfinished(undelivered.stream(i), (written - sent).bytes, (sent - acked).bytes, acked.bytes)
+            when (val undelivered = ended.held.undelivered) {
+                is UndeliveredAtEnd.Of -> undelivered.streams.list().map(StreamAccount::unfinished)
+                is UndeliveredAtEnd.NotRead -> emptyList()
             }
         // The layer's own account of what it left, told first: it is the upper layer's word. It is shown what the connection holds.
         val layer = ownership.load().layer.owed(linkName(), why, QuicLeft(streams, datagrams))
         val unfinished =
-            if (undelivered.size == 0 && datagrams == 0) layer else layer + QuicUnfinished(linkName(), why, streams, datagrams)
+            if (streams.isEmpty() && datagrams == 0) layer else layer + QuicUnfinished(linkName(), why, streams, datagrams)
         // An owner that asked tells what its end left itself; this tells what a close the app (or the library) asked left.
         if (by !is CloseAsker.Owner) core.edge.watch.reported(unfinished)
         return if (unfinished.isEmpty()) ShutdownReport.Clean else shutdownReportOf(unfinished)

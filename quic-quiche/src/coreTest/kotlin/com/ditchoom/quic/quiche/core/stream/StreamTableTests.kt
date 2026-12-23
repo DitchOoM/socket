@@ -22,7 +22,7 @@ class StreamTableTests {
     private val api = StubQuicheApi()
     private val q = QuicheConnRef(api, QuicheConn(1L))
     private val table =
-        StreamTable(q, StreamIo(q, QuicAppErrorCode(0L), testDriverActions()), QuicRole.Client, testLoopMemory().drains, EarlyCopy.Off)
+        StreamTable(q, StreamIo(q, testDriverActions()), QuicRole.Client, testLoopMemory().drains, EarlyCopy.Off, SendBook())
     private val send = (table.state as Streams.Open).send
 
     private class Counting(
@@ -61,7 +61,7 @@ class StreamTableTests {
     @Test
     fun aReadableStreamThePeerOpenedIsHandedUpOnceAndItsReaderRetried() {
         val reader = Counting(Retry.Again)
-        table.entry(QuicStreamId(4L)).parkReader(reader)
+        table.entry(QuicStreamId(4L)).park(reader, Awaits.Reply)
         api.readableStreams.addAll(listOf(1L, 4L))
         table.wake()
         table.wake()
@@ -69,6 +69,34 @@ class StreamTableTests {
         table.takeIncoming { incoming += it }
         assertEquals(listOf(QuicStreamId(1L)), incoming)
         assertEquals(2, reader.retries)
+    }
+
+    @Test
+    fun aReaderThatOnlyHoldsItsMemoryIsNotAReadWaitingOnThePeer() {
+        val stream = QuicStreamId(4L)
+        table.entry(stream).park(Counting(Retry.Held), Awaits.Reply)
+        assertEquals(1, table.reads.waiting, "a read parked")
+        api.readableStreams.add(4L)
+        table.wake()
+        assertEquals(0, table.reads.waiting, "answered, it holds its buffer and nobody waits")
+        table.entry(stream).park(Counting(Retry.Again), Awaits.Reply)
+        assertEquals(1, table.reads.waiting, "the next read parked")
+        table.park(stream, Counting(Retry.Held), Awaits.Nothing)
+        assertEquals(0, table.reads.waiting, "it was cancelled")
+    }
+
+    /** The peer owes nothing on a stream only it sends on: HTTP/3's control streams are read for as long as the connection lives. */
+    @Test
+    fun aReadOfAStreamOnlyThePeerSendsOnAwaitsNoReply() {
+        val both = QuicStreamId(1L)
+        val control = QuicStreamId(3L)
+        table.entry(control).park(Counting(Retry.Again), Awaits.Reply)
+        assertEquals(0, table.reads.waiting)
+        api.readableStreams.add(3L)
+        table.wake()
+        assertEquals(0, table.reads.waiting, "woken and waiting for more")
+        table.entry(both).park(Counting(Retry.Again), Awaits.Reply)
+        assertEquals(1, table.reads.waiting)
     }
 
     @Test
@@ -124,7 +152,7 @@ class StreamTableTests {
     fun theEndFailsEveryWaiterAndWaitingOpenAndStaysRecorded() {
         val reader = Counting(Retry.Again)
         val open = Counting(Retry.Again)
-        table.entry(QuicStreamId(0L)).parkReader(reader)
+        table.entry(QuicStreamId(0L)).park(reader, Awaits.Reply)
         table.opens.lane(StreamKind.Bidirectional).wait(open)
         table.endAll(idleEnd)
         assertEquals(listOf<ConnEnd>(idleEnd), reader.ended)

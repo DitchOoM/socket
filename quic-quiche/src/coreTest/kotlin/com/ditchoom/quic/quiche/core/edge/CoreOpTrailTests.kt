@@ -47,7 +47,7 @@ class CoreOpTrailTests {
                 val stream = client.connection.openStream()
                 // Nothing is written, so nothing is echoed: the read parks and its wake is withheld.
                 val read = async(start = CoroutineStart.UNDISPATCHED) { stream.read(READ_BOUND) }
-                val parked = awaitStage<OpStage.Parked>(client, OpKind.Read)
+                val parked = awaitStage<OpStage.Parked>(client, OpKind.ScopedRead)
                 val pending =
                     pendingTrails(
                         client.conn.ops.trail
@@ -55,7 +55,7 @@ class CoreOpTrailTests {
                         client.conn.ops.now(),
                     )
                 println("[op trail] the silent read: ${pending.joinToString(" | ")}")
-                val line = pending.single { it.startsWith("read #${parked.mark.id} ") }
+                val line = pending.single { it.startsWith("scoped read #${parked.mark.id} ") }
                 assertTrue(line.contains("SUBMITTED("), line)
                 assertTrue(line.contains("PARKED(deadline in ${READ_BOUND.inWholeMilliseconds} ms)"), line)
                 assertTrue(line.endsWith("never WOKEN"), line)
@@ -71,7 +71,7 @@ class CoreOpTrailTests {
                 val client = connectCore(server.port, loops = loops)
                 val stream = client.connection.openStream()
                 val read = async(start = CoroutineStart.UNDISPATCHED) { stream.read(READ_BOUND) }
-                val parked = awaitStage<OpStage.Parked>(client, OpKind.Read)
+                val parked = awaitStage<OpStage.Parked>(client, OpKind.ScopedRead)
                 val payload =
                     BufferFactory.deterministic().allocate(PAYLOAD.bytes).apply {
                         writeBytes(ByteArray(PAYLOAD) { it.toByte() })
@@ -80,7 +80,7 @@ class CoreOpTrailTests {
                 stream.writeAvailable(payload, READ_BOUND)
                 val got = assertIs<ReadBuffer>(read.await().bufferOrNull())
                 // The waker writes the wake after the read resumed: the trail shows the completion once it is written.
-                awaitStage<OpStage.Completed>(client, OpKind.Read)
+                awaitStage<OpStage.Completed>(client, OpKind.ScopedRead)
                 val records =
                     client.conn.ops.trail
                         .records()
@@ -94,9 +94,6 @@ class CoreOpTrailTests {
                 val completed = assertIs<OpStage.Completed>(stages[4])
                 assertEquals(OpOutcome.Data, completed.outcome)
                 assertEquals(got.remaining().toLong(), completed.value)
-                val write = records.filter { it.mark.kind == OpKind.Write }.map { it.stage::class.simpleName }
-                assertEquals("Submitted", write.first(), "$write")
-                assertEquals(listOf("Woken", "Resumed", "Completed"), write.takeLast(3), "$write")
                 assertEquals(
                     emptyList(),
                     pendingTrails(

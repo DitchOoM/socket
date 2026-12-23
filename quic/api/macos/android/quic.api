@@ -1921,6 +1921,15 @@ public final class com/ditchoom/quic/QuicConnectionEnd$Refused$AccessDenied : co
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/quic/QuicConnectionEnd$Refused$ClientCertificate : com/ditchoom/quic/QuicConnectionEnd$Refused {
+	public synthetic fun <init> (ILjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAlert-9KJ6aDc ()I
+	public final fun getReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/quic/QuicConnectionEnd$Refused$EarlyData : com/ditchoom/quic/QuicConnectionEnd$Refused {
 	public fun <init> (Lcom/ditchoom/quic/session/QuicEarlyDataRejection;Lcom/ditchoom/quic/session/QuicEarlyDataChange;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -2512,6 +2521,10 @@ public final class com/ditchoom/quic/QuicLeft {
 	public fun <init> (Ljava/util/List;I)V
 	public final fun getDatagramsNotSent ()I
 	public final fun getStreams ()Ljava/util/List;
+}
+
+public abstract interface class com/ditchoom/quic/QuicLinkedStream {
+	public abstract fun onLink (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/quic/QuicListener {
@@ -3268,15 +3281,6 @@ public final class com/ditchoom/quic/QuicSocketFault$OpenRefused : com/ditchoom/
 public final class com/ditchoom/quic/QuicSocketFault$ReopenRefused : com/ditchoom/quic/QuicSocketFault {
 	public fun <init> (Ljava/lang/Throwable;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getThrown ()Ljava/lang/Throwable;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/QuicSocketFault$Repeated : com/ditchoom/quic/QuicSocketFault {
-	public fun <init> (ILjava/lang/Throwable;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getCount ()I
 	public final fun getThrown ()Ljava/lang/Throwable;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

@@ -837,18 +837,22 @@ class CoreWorkCountAllocationTests {
          * those, Linux x64 CI (JDK 17, 21, 25; JNI, FFM) and Windows CI, callers in place. The per-pass and per-serve counts,
          * the receives that brought datagrams, the passes and serves, and the operation's clock readings: macOS arm64, JDK 21,
          * JNI and FFM, idle and with every core busy, never above the packets an echo brings.
+         *
+         * An echo's pool acquires, on a connection of its own factory: the test's copy of the reply, and on a new stream its queue's
+         * first chunk. The read's buffer is the one the connection keeps while reads keep coming. A stream's bytes are handed to
+         * quiche by the loop under either rule, so both have the loop's passes.
          */
         val ONE_STREAM =
             Gates(
                 gates(NONE_TREND, 2.000, 1.993, 3.968, 4.959, 0.018, 2.005, 0.0, 1.0, 1.0, 0.0),
-                gates(NONE_TREND, 2.000, 1.998, 1.997, 4.996, 0.021, 2.005, 0.0, 1.0, 1.0, 0.0),
+                gates(NONE_TREND, 2.000, 1.998, 3.968, 4.996, 0.021, 2.005, 0.0, 1.0, 1.0, 0.0),
                 withMargin(1.002),
                 withMargin(2.943),
             )
         val NEW_STREAM =
             Gates(
-                gates(NONE_TREND, 4.021, 3.998, 8.994, 10.990, 0.059, 4.014, 0.0, 1.0, 1.0, 0.0),
-                gates(NONE_TREND, 4.021, 3.999, 3.995, 10.993, 0.050, 4.015, 0.0, 1.0, 1.0, 0.0),
+                gates(NONE_TREND, 4.021, 3.998, 8.994, 10.990, 0.059, 4.014, 0.0, 2.0, 2.0, 0.0),
+                gates(NONE_TREND, 4.021, 3.999, 8.994, 10.993, 0.050, 4.015, 0.0, 2.0, 2.0, 0.0),
                 withMargin(2.015),
                 withMargin(6.856),
             )

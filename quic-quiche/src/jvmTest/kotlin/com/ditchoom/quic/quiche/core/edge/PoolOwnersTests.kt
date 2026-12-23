@@ -41,6 +41,22 @@ class PoolOwnersTests {
         assertEquals(before.total, after.total)
     }
 
+    /** A connection gives a read's buffer to the bank as each read ends: from there it is the bank's, not a connection's that kept it. */
+    @Test
+    fun aRunThatRestsInTheIdleBankIsTheBanksWhoeverTookIt() {
+        val factory = OwnedFactory.of("banked")
+        val reads = IdleRead()
+        val before = PoolOwners.snapshot()
+        // More than the bank keeps now, so one of them is this factory's own.
+        val taken = List(before.runs(PoolOwner.IdleBank) + 1) { reads.take(LentBytes.ROOM, factory) }
+
+        fun mine() = PoolOwners.snapshot().takers.count { (it.owner as PoolOwner.Taker).name == factory.name }
+        assertEquals(1, mine(), "a read has it")
+        taken.forEach { reads.keep(it, factory) }
+        assertEquals(0, mine(), "it rests in the bank")
+        assertEquals(before.runs(PoolOwner.IdleBank) + 1, PoolOwners.snapshot().runs(PoolOwner.IdleBank))
+    }
+
     @Test
     fun theOwnersRunsAddUpToThePoolsOwnCount() {
         val factory = OwnedFactory.of("sum")

@@ -14,7 +14,6 @@ import com.ditchoom.quic.quiche.core.udp.SendFault
 import com.ditchoom.quic.quiche.core.udp.SendRefusal
 import com.ditchoom.quic.quiche.core.udp.SocketErrors
 import com.ditchoom.quic.quiche.core.udp.SocketFault
-import com.ditchoom.quic.quiche.core.udp.SocketPeers
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.UdpError
 
@@ -41,15 +40,15 @@ internal class SendPort(
     private val died: LoopWork,
     private val loopCounts: LoopCounts,
     private val callerCounts: CallerCounts,
-    private val errors: SocketErrors = SocketErrors(SocketPeers.One),
     private val hurry: Hurry = Hurry.Nobody,
 ) {
+    private val errors = SocketErrors()
     private val health = HealthCell()
     private val room = SendGateCell()
 
     /** What this socket's sends have come to. */
     val ledger = SendLedger()
-    private val tally = SendTally(ledger, errors, loopCounts, callerCounts, port)
+    private val tally = SendTally(ledger, loopCounts, callerCounts, port)
     private val gate = LaneGate()
     private val waiting = WaitingLanes()
     private val owed = LanesOwed()
@@ -185,12 +184,14 @@ internal class SendPort(
 
     /**
      * Loop thread, once the socket died or left the loop: every lane it holds is dropped and back, so none stays owed
-     * for a socket that sends no more.
+     * for a socket that sends no more. How many datagrams they held.
      */
-    fun dropWaiting() {
+    fun dropWaiting(): Int {
+        var dropped = 0
         while (true) {
             val lane = waiting.oldest()
-            if (lane !is CallerSend) return
+            if (lane !is CallerSend) return dropped
+            dropped += lane.batch.pending
             lane.batch.took(lane.batch.pending)
             finishOldest(lane)
         }

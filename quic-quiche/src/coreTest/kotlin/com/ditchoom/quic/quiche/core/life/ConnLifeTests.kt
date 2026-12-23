@@ -21,6 +21,7 @@ import com.ditchoom.quic.quiche.core.udp.Room
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.TlsAlert
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -46,7 +47,7 @@ class ConnLifeTests {
         choice: CloseChoice,
         end: ConnEnd,
         now: Nanos,
-    ) = close(choice, end, now) { points += it }
+    ) = close(choice, end, now) { it, _ -> points += it }
 
     @Test
     fun quichesEndIsReadInOrderTimedOutPeerLocalThenNothing() {
@@ -57,6 +58,28 @@ class ConnLifeTests {
         assertIs<ConnEnd.ByPeerTransport>(life.quicheEnd())
         api.timedOut = true
         assertIs<ConnEnd.IdleTimeout>(life.quicheEnd())
+    }
+
+    /**
+     * The peer's alert about our certificate is the server's refusal only once the server passed a check the client asked for. Any other alert is the peer's close at any time.
+     */
+    @Test
+    fun aRefusedClientCertificateIsToldOnlyByAServerThatWasChecked() {
+        for (known in listOf(null, PeerKnown.NotChecked, PeerKnown.ServerChecked)) {
+            val checked = known == PeerKnown.ServerChecked
+            for (number in 1..255) {
+                val life = lifeWith()
+                if (known != null) life.serverPassed(known)
+                api.peerError = QuicError.fromTransportCode(0x100L + number)
+                val end = publicEndOf(life.quicheEnd())
+                val where = "alert $number, $known"
+                if (checked && number in setOf(42, 43, 44, 45, 46, 48, 49, 116)) {
+                    assertEquals(TlsAlert(number), assertIs<QuicConnectionEnd.Refused.ClientCertificate>(end, where).alert, where)
+                } else {
+                    assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(end, where)
+                }
+            }
+        }
     }
 
     @Test
@@ -147,10 +170,10 @@ class ConnLifeTests {
         api.streamDataUnacknowledged = true
         graceful.close(GRACEFUL, BY_LOCAL, Nanos(0L))
         assertIs<Life.Flushing>(graceful.view(), "past the close point, flushing")
-        graceful.flushStep(Nanos(LIMIT - 1))
+        graceful.flushStep(Nanos(LIMIT - 1)) { false }
         assertIs<Life.Flushing>(graceful.view(), "data is unacknowledged and the limit has not passed")
         api.streamDataUnacknowledged = false
-        graceful.flushStep(Nanos(LIMIT - 1))
+        graceful.flushStep(Nanos(LIMIT - 1)) { false }
         assertSame(Wire.Sending, graceful.linger.wire(), "acknowledged: quiche took the close")
         assertSame(CloseOutcome.Drained, assertIs<Life.Handed>(graceful.view()).outcome)
         assertEquals(listOf<QuicError>(QuicError.NoError), api.closeErrors)
@@ -167,14 +190,14 @@ class ConnLifeTests {
         val limited = lifeWith(GRACEFUL)
         api.streamDataUnacknowledged = true
         limited.close(GRACEFUL, BY_LOCAL, Nanos(0L))
-        limited.flushStep(Nanos(LIMIT))
+        limited.flushStep(Nanos(LIMIT)) { false }
         assertSame(Wire.Sending, limited.linger.wire(), "the limit passed with data unacknowledged")
         assertSame(CloseOutcome.LimitReached, assertIs<Life.Handed>(limited.view()).outcome)
 
         val peerDone = CloseChoice.Graceful(LIMIT, DrainUntil.PeerDone)
         val cut = lifeWith(peerDone)
         cut.close(peerDone, BY_LOCAL, Nanos(0L))
-        cut.flushStep(Nanos(1L))
+        cut.flushStep(Nanos(1L)) { false }
         assertIs<Life.Flushing>(cut.view(), "waiting for the peer")
         cut.close(CloseChoice.Immediate(QuicError.ProcessingFailed), ConnEnd.ServerClosed, Nanos(1L))
         assertSame(Wire.Sending, cut.linger.wire())
@@ -204,7 +227,7 @@ class ConnLifeTests {
         graceful.drains(Nanos(LINGER))
         // quiche then reports everything acknowledged: our close was never sent, so the flush did not drain.
         api.streamDataUnacknowledged = false
-        graceful.flushStep(Nanos(1L))
+        graceful.flushStep(Nanos(1L)) { false }
         val outcome = assertIs<CloseOutcome.EndedFirst>(assertIs<Life.Handed>(graceful.view()).outcome)
         assertEquals(QuicAppErrorCode(2), assertIs<ConnEnd.ByPeerApplication>(outcome.end).code)
         assertEquals(emptyList(), api.closeErrors, "nothing of ours goes to a draining quiche")

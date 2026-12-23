@@ -193,7 +193,7 @@ class RollingDeployQuicTests {
                     }.startCoroutineUninterceptedOrReturn(answer)
                 }
                 "stopAccepting" -> Unit.also { log += "stopAccepting" }
-                "closeAll", "close" -> Unit.also { log += "closeAll" }
+                "closeAll", "close" -> ShutdownReport.Clean.also { log += "closeAll" }
                 "toString" -> "a held listener"
                 "hashCode" -> System.identityHashCode(self)
                 "equals" -> self === args[0]

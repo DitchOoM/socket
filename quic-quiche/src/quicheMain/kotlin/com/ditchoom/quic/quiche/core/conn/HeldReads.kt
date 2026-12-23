@@ -172,8 +172,8 @@ internal class HeldReads(
     private val held: Map<Long, HeldStream>,
     private val live: Map<Long, HeldTake>,
     val datagrams: HeldDatagrams = HeldDatagrams.None,
-    /** The streams whose send side still owed the peer bytes when the connection ended. */
-    val undelivered: UndeliveredStreams = UndeliveredStreams.None,
+    /** The streams whose send side still owed the peer something when the connection ended. */
+    val undelivered: UndeliveredAtEnd = UndeliveredAtEnd.NotRead,
 ) {
     /** How many streams still owe their reader something, and how many bytes they hold for it: for the end's fact. */
     fun unread(): Unread {
@@ -190,9 +190,6 @@ internal class HeldReads(
 
     /** The streams that still owe their reader something. */
     fun owing(): Set<QuicStreamId> = held.filterValues { it.owed() == Owed.Yes }.keys.mapTo(HashSet()) { QuicStreamId(it) }
-
-    /** A read of [stream] takes the next piece for good. */
-    fun take(stream: QuicStreamId): HeldTake = held.getOrElse(stream.id) { return spent(stream) }.take()
 
     /** A read of [stream] is lent the next bytes, [need] of them at least, until [back]. */
     fun lend(

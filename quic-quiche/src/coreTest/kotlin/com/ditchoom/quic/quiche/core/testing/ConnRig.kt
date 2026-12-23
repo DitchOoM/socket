@@ -272,7 +272,12 @@ internal class ConnRig(
             SocketRefs(notPolledRef(), notPolledRef()),
             io,
             socket,
-            Route.Fixed(conn, OwnBatch(SendBatch(nativeBytes(maxDatagrams * 1500), BatchLimits(maxDatagrams, 1500))), carried),
+            Route.Fixed(
+                conn,
+                OwnBatch(SendBatch(nativeBytes(maxDatagrams * 1500), BatchLimits(maxDatagrams, 1500))),
+                carried,
+                unwatchedRest(loop),
+            ),
             onLeft,
             ownership = ownership,
         )

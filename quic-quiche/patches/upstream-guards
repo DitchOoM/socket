@@ -1,0 +1,62 @@
+# Upstream guards: what to do when quiche itself may have fixed what a patch fixes. One row per line, five columns
+# separated by TAB: patch file (as in `series`), quiche file (`-` for a row without a check), kind, text, tests to keep.
+#   ABSENT  the text must NOT be in the untouched quiche tree: it being there means upstream added the thing the patch adds
+#           (an export, an attribute). The patch is then to be deleted.
+#   PRESENT the text must be in the untouched tree exactly once: it being gone or repeated means upstream changed the spot
+#           the patch edits, possibly fixing it. The patch is then to be deleted or refitted.
+#   KEEP    no check of its own (the patch's anchors depend on earlier patches, or `git apply` is the check): names the tests
+#           to keep when this patch fails to apply and turns out to be fixed upstream.
+# Text: `\n`, `\t` and `\\` stand for a newline, a tab and a backslash. Checked once on the untouched tree before the series is
+# applied, by tools/CheckGuards.java, which the build and tools/apply.sh both run. These rows are taken from the old Kotlin
+# patch functions' own checks and messages. They change nothing in the patched tree, so they are not part of the cache key.
+sim/0005-for-sim-entropy.patch	quiche/src/rand.rs	PRESENT	pub fn rand_bytes(buf: &mut [u8]) {\n    unsafe {\n        RAND_bytes(buf.as_mut_ptr(), buf.len());\n    }\n}	the tests in the Proof: line of the patch header
+0007-qlog-stub.patch	quiche/src/ffi.rs	PRESENT	#[no_mangle]\n#[cfg(feature = "qlog")]\npub extern "C" fn quiche_conn_set_qlog_path(	the tests in the Proof: line of the patch header
+0009-host-name-for-ip-literal.patch	quiche/src/tls/mod.rs	PRESENT	    pub fn set_host_name(&mut self, name: &str) -> Result<()> {\n        let cstr = ffi::CString::new(name).map_err(|_| Error::TlsFail)?;\n        let rc =	the tests in the Proof: line of the patch header
+0009-host-name-for-ip-literal.patch	quiche/src/tls/mod.rs	PRESENT	    // X509_VERIFY_PARAM\n    fn X509_VERIFY_PARAM_set1_host(	the tests in the Proof: line of the patch header
+0010-pacing-time-on-apple.patch	quiche/src/ffi.rs	PRESENT	#[cfg(any(target_os = "macos", target_os = "ios", target_os = "windows"))]\nfn std_time_to_c(_time: &Instant, out: &mut timespec) {\n    // TODO: implement Instant conversion for systems that don't use timespec.\n    out.tv_sec = 0;\n    out.tv_nsec = 0;\n}	the tests in the Proof: line of the patch header
+0011-pacing-time-on-windows.patch	-	KEEP		the tests in the Proof: line of the patch header
+0012-transport-params-repr.patch	quiche/src/ffi.rs	PRESENT	\npub struct TransportParams {\n	CoreBackendBindingTests
+0012-transport-params-repr.patch	quiche/src/ffi.rs	ABSENT	#[repr(C)]\npub struct TransportParams {\n	CoreBackendBindingTests
+0013-retire-dcid-no-relink.patch	-	KEEP		the tests in the Proof: line of the patch header
+0014-orphan-path-loss.patch	-	KEEP		QuichePatchOrphanPathLossTests
+0020-retired-cid-recv-is-drop.patch	quiche/src/lib.rs	PRESENT	        let (in_scid_seq, mut in_scid_pid) =\n            ids.find_scid_seq(dcid).ok_or(Error::InvalidState)?;	the tests in the Proof: line of the patch header
+0021-retired-scid-is-not-advertised.patch	-	KEEP		QuichePatchCidRetirementTests.theClientKeepsSending
+0022-repeated-retirement-is-ignored.patch	quiche/src/cid.rs	PRESENT	    fn remove(&mut self, seq: u64) -> Result<Option<ConnectionIdEntry>> {\n        if self.inner.len() <= 1 {\n            return Err(Error::OutOfIdentifiers);\n        }\n\n        Ok(self\n            .inner\n            .iter()\n            .position(|e| e.seq == seq)\n            .and_then(|index| self.inner.remove(index)))\n    }	QuichePatchCidRetirementTests.aRepeatedRetirementOfAnIdTheClientAlreadyRetiredLeavesItOpen
+0024-close-before-confirmation-also-in-one-rtt.patch	-	KEEP		QuichePatchHandshakeTests.aClientThatClosesBeforeItsHandshakeIsConfirmedStillClosesTheServer
+0027-early-data-reason-ffi.patch	quiche/src/ffi.rs	ABSENT	fn quiche_conn_early_data_reason	the tests in the Proof: line of the patch header
+0028-stream-data-unacknowledged-ffi.patch	quiche/src/ffi.rs	ABSENT	fn quiche_conn_stream_data_unacknowledged	the tests in the Proof: line of the patch header
+0029-recv-gap-counter.patch	quiche/src/ffi.rs	ABSENT	fn quiche_conn_recv_gaps	the tests in the Proof: line of the patch header
+0030-peer-cert-chain-ffi.patch	quiche/src/ffi.rs	ABSENT	fn quiche_conn_peer_cert_chain	the tests in the Proof: line of the patch header
+0032-stream-send-counts-ffi.patch	quiche/src/ffi.rs	ABSENT	fn quiche_conn_stream_send_count	the tests in the Proof: line of the patch header
+0033-duplicate-data-fin-is-kept.patch	quiche/src/stream/recv_buf.rs	PRESENT	        if self.off >= buf.max_off() {\n            // An exception is applied to empty range buffers, because an empty\n            // buffer's max offset matches the max offset of the recv buffer.\n            //\n            // By this point all spurious empty buffers should have already been\n            // discarded, so allowing empty buffers here should be safe.\n            if !buf.is_empty() {\n                return Ok(());\n            }\n        }	QuichePatchStreamTests.aFinRetransmittedWithBytesTheReaderAlreadyConsumedEndsTheStream
+0034-drained-stream-is-collected.patch	-	KEEP		CoreStreamCreditVirtualTests
+0035-pto-waits-for-confirmation.patch	quiche/src/lib.rs	PRESENT	            completed: self.is_established(),\n	QuichePatchHandshakeTests.aLostFinishedIsSentAgainAtEveryPtoUntilTheHandshakeIsConfirmed
+0036-peer-key-update-read-before-confirmation.patch	quiche/src/lib.rs	PRESENT	        if self.handshake_confirmed &&\n            hdr.ty != Type::ZeroRTT &&\n            hdr.key_phase != self.key_phase\n	the tests in the Proof: line of the patch header
+0043-handshake-confirmed-ffi.patch	quiche/src/ffi.rs	ABSENT	handshake_confirmed	the tests in the Proof: line of the patch header
+0044-coalesced-packets-after-an-undecryptable-one.patch	quiche/src/lib.rs	PRESENT	                Err(Error::Done) => {\n                    // If the packet can't be processed or decrypted, check if\n                    // it's a stateless reset.\n                    if self.is_stateless_reset(&buf[len - left..len]) {\n                        trace!("{} packet is a stateless reset", self.trace_id);\n\n                        self.mark_closed();\n                    }\n\n                    left\n                },\n	QuichePatchHandshakeTests.aOneRttPacketBehindAnUndecryptableHandshakePacketIsStillRead
+0045-pto-backoff-resets-on-key-discard.patch	-	KEEP		QuichePatchHandshakeTests.theClientsPtoBackoffStartsAgainWhenItDiscardsItsHandshakeKeys
+0048-probe-now-ffi.patch	quiche/src/ffi.rs	ABSENT	quiche_conn_probe_now	the tests in the Proof: line of the patch header
+0049-handshake-pto-ceiling.patch	quiche/src/ffi.rs	ABSENT	quiche_config_set_initial_rtt	the tests in the Proof: line of the patch header
+0049-handshake-pto-ceiling.patch	quiche/src/ffi.rs	ABSENT	pto_ceiling	the tests in the Proof: line of the patch header
+0050-one-rtt-ack-confirms.patch	-	KEEP		OneRttAckConfirmsTests
+0051-client-pto-backoff-kept-until-address-validated.patch	-	KEEP		QuichePatchHandshakeTests.aClientAcknowledgedOnlyInInitialsKeepsBackingOffItsProbes
+0053-requeue-path-ffi.patch	quiche/src/ffi.rs	ABSENT	quiche_conn_requeue_path	the tests in the Proof: line of the patch header
+0054-retire-path-dcid-ffi.patch	quiche/src/ffi.rs	ABSENT	quiche_conn_retire_path_dcid	the tests in the Proof: line of the patch header
+0055-probe-path-with-ffi.patch	quiche/src/ffi.rs	ABSENT	quiche_conn_probe_path_with	the tests in the Proof: line of the patch header
+0057-transport-params-fit-their-buffer.patch	quiche/src/tls/mod.rs	PRESENT	        let mut raw_params = [0; 128];\n	CoreRetryDatagramsPublicTests
+0059-new-token-ffi.patch	quiche/src/ffi.rs	ABSENT	quiche_conn_set_token	the tests in the Proof: line of the patch header
+0059-new-token-ffi.patch	quiche/src/ffi.rs	ABSENT	quiche_conn_take_new_token	the tests in the Proof: line of the patch header
+0059-new-token-ffi.patch	quiche/src/ffi.rs	ABSENT	quiche_conn_send_new_token	the tests in the Proof: line of the patch header
+0061-rejected-early-data-is-dropped.patch	quiche/src/ffi.rs	ABSENT	fn quiche_conn_reset_streams_on_early_data_reject	the tests in the Proof: line of the patch header
+0063-new-scid-checks-capacity-first.patch	quiche/src/cid.rs	PRESENT	            // We need to retire the lowest one.\n            self.retire_prior_to = self.lowest_usable_scid_seq()? + 1;	QuichePatchNewScidCapacityTests
+0064-own-ids-ffi.patch	quiche/src/ffi.rs	ABSENT	quiche_conn_socket_own_ids	the tests in the Proof: line of the patch header
+0065-pmtud-waits-for-bulk.patch	-	KEEP		QuichePatchPmtudTests
+0066-pmtud-probes-to-receive-ceiling.patch	-	KEEP		QuichePatchPmtudCeilingTests
+0067-peer-close-frame-type-ffi.patch	quiche/src/ffi.rs	ABSENT	fn quiche_conn_peer_close_frame_type	the tests in the Proof: line of the patch header
+0072-malformed-transport-param-is-invalid.patch	quiche/src/transport_params.rs	PRESENT	    pub(crate) fn decode(\n        buf: &[u8], is_server: bool, unknown_size: Option<usize>,\n    ) -> Result<TransportParams> {\n        let mut params = octets::Octets::with_slice(buf);	the h3spec transport rows (H3SPEC_TRANSPORT_ROWS)
+0073-transport-param-error-is-closed.patch	quiche/src/lib.rs	PRESENT	                Err(e) => {\n                    // In case of error processing the incoming packet, close\n                    // the connection.\n                    self.close(false, e.to_wire(), b"").ok();	the h3spec transport rows (H3SPEC_TRANSPORT_ROWS)
+0074-first-close-is-initial.patch	quiche/src/lib.rs	PRESENT	        // On error send packet in the latest epoch available, but only send\n        // 1-RTT ones when the handshake is completed.\n        if self\n            .local_error\n            .as_ref()\n            .is_some_and(|conn_err| !conn_err.is_app)\n        {	the h3spec transport rows (H3SPEC_TRANSPORT_ROWS)
+0075-truncated-frame-is-frame-encoding-error.patch	quiche/src/lib.rs	PRESENT	            let frame = frame::Frame::from_bytes(&mut payload, hdr.ty)?;\n	the h3spec transport rows (H3SPEC_TRANSPORT_ROWS)
+0076-reserved-bits-must-be-zero.patch	quiche/src/lib.rs	PRESENT	        packet::decrypt_hdr(&mut b, &mut hdr, aead).map_err(|e| {\n            drop_pkt_on_err(e, self.recv_count, self.is_server, &self.trace_id)\n        })?;\n	the h3spec transport rows (H3SPEC_TRANSPORT_ROWS)
+0076-reserved-bits-must-be-zero.patch	quiche/src/lib.rs	PRESENT	        let mut payload = packet::decrypt_pkt(\n            &mut b,\n            pn,\n            pn_len,\n            payload_len,\n            aead,\n        )\n        .map_err(|e| {\n            drop_pkt_on_err(e, self.recv_count, self.is_server, &self.trace_id)\n        })?;\n	the h3spec transport rows (H3SPEC_TRANSPORT_ROWS)
+0077-ack-before-any-send-is-an-error.patch	quiche/src/lib.rs	PRESENT	                    if self.pkt_num_spaces[epoch]\n                        .largest_tx_pkt_num\n                        .is_some_and(|largest_sent| largest_sent < largest_acked)\n                    {\n	AckForUnsentPacketTests

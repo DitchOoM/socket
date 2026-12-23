@@ -140,7 +140,7 @@ internal class LinkEcho(
                 SocketRefs(links.watch { io.carryingWaits() }, links.watch { io.secondWaits() }),
                 io,
                 sendPort,
-                Route.Fixed(conn, OwnBatch(send), unreadCarried()),
+                Route.Fixed(conn, OwnBatch(send), unreadCarried(), unwatchedRest(loop)),
                 Runnable { },
             ),
         )

@@ -34,7 +34,7 @@ class IdleReadBankLincheckTest {
     fun drainBank() = bank.drain()
 
     private fun use(capacity: Int) {
-        val answer = bank.claim(capacity) as? ReadAnswer.Data ?: ReadAnswer.Data(make(capacity))
+        val answer = bank.claim(capacity) as? IdleBuffer ?: IdleBuffer(make(capacity))
         val buffer = answer.buffer as Counted
         buffer.hold()
         buffer.release()

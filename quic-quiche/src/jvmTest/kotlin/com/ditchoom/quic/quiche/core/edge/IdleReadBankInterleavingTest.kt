@@ -41,9 +41,9 @@ class IdleReadBankInterleavingTest {
         val real = AtomicIdleCells(1)
         val gate = PausingCells(real)
         val bank = IdleReadBank(SLOT_BITS, gate)
-        val kept = ReadAnswer.Data(BufferFactory.managed().allocate(8.bytes))
+        val kept = IdleBuffer(BufferFactory.managed().allocate(8.bytes))
         assertTrue(bank.park(kept))
-        val aGot = AtomicReference<ReadAnswer.Data?>()
+        val aGot = AtomicReference<IdleBuffer?>()
         val a = Thread { aGot.set(bank.claimData(8)) }
         gate.pauseNextLoadOf(a)
         a.start()
@@ -62,11 +62,11 @@ class IdleReadBankInterleavingTest {
     private fun race(
         real: IdleCells,
         wrap: (IdleCells) -> IdleCells,
-    ): Pair<ReadAnswer.Data?, ReadAnswer.Data?> {
+    ): Pair<IdleBuffer?, IdleBuffer?> {
         val gate = PausingCells(wrap(real))
         val bank = IdleReadBank(SLOT_BITS, gate)
-        assertTrue(bank.park(ReadAnswer.Data(BufferFactory.managed().allocate(8.bytes))))
-        val aGot = AtomicReference<ReadAnswer.Data?>()
+        assertTrue(bank.park(IdleBuffer(BufferFactory.managed().allocate(8.bytes))))
+        val aGot = AtomicReference<IdleBuffer?>()
         val a = Thread { aGot.set(bank.claimData(8)) }
         gate.pauseNextLoadOf(a)
         a.start()
@@ -97,7 +97,7 @@ class IdleReadBankInterleavingTest {
 
         override fun load(at: Int): Idle {
             val value = inner.load(at)
-            if (value is ReadAnswer.Data && Thread.currentThread() === target) {
+            if (value is IdleBuffer && Thread.currentThread() === target) {
                 target = null
                 paused.countDown()
                 go.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
@@ -120,7 +120,7 @@ class IdleReadBankInterleavingTest {
         }
     }
 
-    private fun IdleReadBank.claimData(capacity: Int): ReadAnswer.Data? = claim(capacity) as? ReadAnswer.Data
+    private fun IdleReadBank.claimData(capacity: Int): IdleBuffer? = claim(capacity) as? IdleBuffer
 
     private companion object {
         const val SLOT_BITS = 0

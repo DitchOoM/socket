@@ -150,27 +150,19 @@ class WriteCopyAllocationTests {
             val mx = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
             val me = Thread.currentThread().id
             val loop = threadId(client.loop.name)
-            val callerBytes = AllocationWindows.allocatedBytes(me)
-            val loopBytes = AllocationWindows.allocatedBytes(loop)
             val callerCpu = mx.getThreadCpuTime(me)
             val loopCpu = mx.getThreadCpuTime(loop)
             val resumes = dispatcher.dispatches.get()
             val perRound = writes / ROUNDS
-            val callerRounds = DoubleArray(ROUNDS)
-            val loopRounds = DoubleArray(ROUNDS)
-            repeat(ROUNDS) { round ->
-                val callerFrom = AllocationWindows.allocatedBytes(me)
-                val loopFrom = AllocationWindows.allocatedBytes(loop)
-                repeat(perRound) { write() }
-                callerRounds[round] = (AllocationWindows.allocatedBytes(me) - callerFrom).toDouble() / perRound
-                loopRounds[round] = (AllocationWindows.allocatedBytes(loop) - loopFrom).toDouble() / perRound
-            }
+            val measured = AllocationWindows.roundsOn(longArrayOf(me, loop), ROUNDS) { repeat(perRound) { write() } }
+            val callerRounds = measured.all(0).map { it.toDouble() / perRound }
+            val loopRounds = measured.all(1).map { it.toDouble() / perRound }
             val n = (perRound * ROUNDS).toDouble()
             val mib = (perRound.toLong() * ROUNDS * size).toDouble() / 1_048_576
             val counted =
                 Counted(
-                    (AllocationWindows.allocatedBytes(me) - callerBytes) / n,
-                    (AllocationWindows.allocatedBytes(loop) - loopBytes) / n,
+                    callerRounds.sum() * perRound / n,
+                    loopRounds.sum() * perRound / n,
                     callerRounds.min(),
                     loopRounds.min(),
                     callerRounds.indices.joinToString { "%.1f/%.1f".format(callerRounds[it], loopRounds[it]) },

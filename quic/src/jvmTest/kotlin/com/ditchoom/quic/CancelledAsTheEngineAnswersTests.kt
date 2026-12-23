@@ -9,6 +9,7 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.sansio.Observer
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.Job
@@ -28,7 +29,7 @@ class CancelledAsTheEngineAnswersTests {
     private inline fun <reified T : Any> countingCloses(): T =
         Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { self, method, args ->
             when (method.name) {
-                "close", "closeAll" -> Unit.also { closes++ }
+                "close", "closeAll" -> ShutdownReport.Clean.also { closes++ }
                 "getPort" -> 4433
                 "toString" -> "a ${T::class.simpleName} that counts its closes"
                 "hashCode" -> System.identityHashCode(self)

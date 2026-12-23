@@ -4,7 +4,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.PinnedRadioUnavailable
 import com.ditchoom.quic.QuicAccessDenial
-import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.quiche.NativeSocketRefusal
@@ -30,13 +29,6 @@ internal sealed interface Raised : OpFailure {
     /** A write, an open or a datagram came after the close point of a close that ends with [end]; a typed frame cut short resets its stream. */
     class PastClose(
         val end: ConnEnd,
-    ) : Raised
-
-    /** quiche refused a write with [code]; a stopped or reset stream carries the peer's [peer] code. */
-    class WriteRefused(
-        val stream: QuicStreamId,
-        val code: Int,
-        val peer: QuicAppErrorCode,
     ) : Raised
 
     class ReadRefused(
@@ -76,6 +68,15 @@ internal sealed interface Raised : OpFailure {
     class FactoryNotNative(
         val buffer: ReadBuffer,
     ) : Raised
+
+    /** A link was asked of a stream whose [side] its callers had used: a stream is one link's or its callers'. */
+    class LinkAfterUse(
+        val stream: QuicStreamId,
+        val side: QuicStreamSide,
+    ) : Raised
+
+    /** A linked stream was used by a coroutine that does not run inside the stream's connection. */
+    data object OutsideConnection : Raised
 
     /** The route to the peer named no local address to bind. */
     class RouteUnresolved(

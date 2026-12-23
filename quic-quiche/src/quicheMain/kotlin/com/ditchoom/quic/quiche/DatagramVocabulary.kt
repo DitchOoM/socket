@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.pinRefusalOf
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.udp.UdpBatching as EngineBatching
 
@@ -32,15 +33,8 @@ internal fun PeerKey.toPathKey(): PathKey =
 internal fun NativeSocketRefusal.toDatagramRefusal(): DatagramRefusal =
     when (refusal) {
         SocketRefusal.EPinRefused ->
-            DatagramRefusal.Pin.Refused(
-                if (reason ==
-                    refusal
-                ) {
-                    DatagramRefusal.LinkRefusal.Broken.Os(-1)
-                } else {
-                    reason.toDatagramRefusal()
-                },
-            )
+            // The refusal itself as its own reason: the platform gave none.
+            if (reason == refusal) refusal.toDatagramRefusal() else pinRefusalOf(reason.toDatagramRefusal())
         else -> refusal.toDatagramRefusal()
     }
 
@@ -63,10 +57,10 @@ internal fun SocketRefusal.toDatagramRefusal(): DatagramRefusal =
         SocketRefusal.EInval -> DatagramRefusal.LinkRefusal.Broken.Invalid
         SocketRefusal.ENoProtoOpt, SocketRefusal.ENoSys -> DatagramRefusal.LinkRefusal.Broken.Unsupported
         SocketRefusal.EUnpinnable -> DatagramRefusal.Pin.Unpinnable
-        SocketRefusal.EPinRefused -> DatagramRefusal.Pin.Refused(DatagramRefusal.LinkRefusal.Broken.Os(-1))
+        SocketRefusal.EPinRefused -> DatagramRefusal.Pin.Refused(DatagramRefusal.LinkRefusal.Broken.Unnamed)
         SocketRefusal.EMFile -> DatagramRefusal.Descriptors.Process
         SocketRefusal.ENFile -> DatagramRefusal.Descriptors.System
-        SocketRefusal.Unmapped -> DatagramRefusal.LinkRefusal.Broken.Os(-1)
+        SocketRefusal.Unmapped -> DatagramRefusal.LinkRefusal.Broken.Unnamed
     }
 
 /** The engine's batching setting for QUIC's. */

@@ -47,8 +47,8 @@ internal suspend fun ByteSink.writeAvailableAndFree(
         buffer.freeIfNeeded()
     }
 
-/** [SendHalf.write] of [buffer], which is then freed. */
-internal suspend fun SendHalf.writeAndFree(
+/** [OwnedWrites.write] of [buffer], which is then freed. */
+internal suspend fun OwnedWrites.writeAndFree(
     buffer: ReadBuffer,
     deadline: Duration,
 ): WriteResult =

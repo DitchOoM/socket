@@ -7,12 +7,26 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.io.ByteLink
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.DeadlinePassed
 import kotlin.jvm.JvmInline
 
 // The stream calls HTTP/3 and WebTransport are written on, with the answers they branch on, until they move to the verbs
 // of every link. An application reads and sends with `read`, `receive` and `send`.
+
+/** A stream whose connection makes a link of it that runs inside the connection: its calls change no threads and copy nothing twice. */
+@InternalQuicApi
+@InternalIoApi
+interface QuicLinkedStream {
+    /**
+     * Gives the stream, which nothing was read from or sent on, to a link for good, and runs [block] on it, on a dispatcher
+     * of the connection's own that every coroutine using the link must stay on. [block] closes the link. It must not block a
+     * thread: the connection waits for each of its steps.
+     */
+    suspend fun <R> onLink(block: suspend (ByteLink) -> R): R
+}
 
 /** A stream's reads, below the verbs: one reader at a time, its bytes the stream's own buffer. */
 @InternalQuicApi

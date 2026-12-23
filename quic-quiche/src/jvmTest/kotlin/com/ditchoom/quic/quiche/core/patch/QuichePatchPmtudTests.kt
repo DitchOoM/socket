@@ -18,7 +18,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Regression guards for `patchQuichePmtudWaitsForBulk`, on a real quiche pair under both recovery implementations the
+ * Regression guards for `0065-pmtud-waits-for-bulk.patch`, on a real quiche pair under both recovery implementations the
  * patch reaches: a path sends its first PMTU probe once it has sent twenty probes' worth of bytes, sizes its
  * datagrams and its congestion window by 1200 bytes until a probe is acknowledged, and is never grown by a probe the
  * path lost.

@@ -3,7 +3,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.QuicOptions
@@ -27,7 +26,6 @@ import com.ditchoom.quic.quiche.trace.QuicTraceRecorder
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.quiche.traceRecorderFor
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.Nanos
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -43,7 +41,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
-import kotlin.time.Duration
 import kotlin.time.TimeSource
 
 /**
@@ -75,7 +72,7 @@ internal suspend fun traceCaptureWithin(
         is Tracing.Off -> Kept.Got(TraceCapture.Off)
         is Tracing.Captured -> {
             val made = applicationCode.async { traceRecorderFor(options, deadline.clocks.marks) }
-            keptWithin(deadline.clocks, deadline.remaining(), release = {}) { made.await() }.also { made.cancel() }
+            keptWithin(deadline.until, release = {}) { made.await() }.also { made.cancel() }
         }
     }
 
@@ -256,24 +253,23 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
         suspend fun <T> run(block: suspend OnSetupLane.() -> T): T = withContext(setupLane) { lane.prepared().block() }
 
         /**
-         * Runs [block] on the setup lane and waits for it until [bound] passes on [clocks], the clocks the caller's deadline
-         * reads, or the caller is cancelled, whichever is first, without waiting for the lane to take it: a lane held by a
+         * Runs [block] on the setup lane and waits for it until [until] comes, the moment the caller's deadline
+         * is, or the caller is cancelled, whichever is first, without waiting for the lane to take it: a lane held by a
          * blocking step delays neither. What [block]
          * returns after its caller left is [release]d on the lane; a block that fails releases what it made itself, and
          * its failure reaches a caller still waiting.
          */
         suspend fun <T> within(
-            bound: Duration,
-            clocks: Clocks,
+            until: Until,
             release: (T) -> Unit,
             block: suspend OnSetupLane.() -> T,
         ): LaneAnswer<T> {
             val hand = LaneHand(release)
-            val turn = LaneTurn(clocks.marks)
+            val turn = LaneTurn(until.clocks.marks)
             val task = handed.async { turn.take { hand.handOver { lane.prepared().block() } } }
             var waited = Waited.Cancelled
             try {
-                joinWithin(bound, clocks, task)
+                joinWithin(until, task)
                 waited = Waited.Ended
                 return when (val closed = hand.close()) {
                     is HandState.Landed -> LaneAnswer.Done(closed.value)
@@ -295,24 +291,23 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
         }
 
         /**
-         * Returns once [task] ended or [bound] passed on [clocks], whichever is first. The bound is counted on the clock the
+         * Returns once [task] ended or [until] came, whichever is first. It is a moment of the clock the
          * caller's deadline reads, so a deadline on a clock of its own (a simulation's) and this wait pass together.
          */
         private suspend fun joinWithin(
-            bound: Duration,
-            clocks: Clocks,
+            until: Until,
             task: Job,
         ) {
-            if (bound.isInfinite()) return task.join()
+            val end =
+                when (until) {
+                    is Until.Never -> return task.join()
+                    is Until.At -> until
+                }
             coroutineScope {
                 // Started now, not dispatched later, so the wait is armed before the caller first suspends.
                 val timer =
                     launch(start = CoroutineStart.UNDISPATCHED) {
-                        clocks.monotonic.sleepUntil(
-                            Nanos(
-                                clocks.monotonic.now().raw + bound.inWholeNanoseconds,
-                            ),
-                        )
+                        end.comes()
                     }
                 select<Unit> {
                     task.onJoin { }

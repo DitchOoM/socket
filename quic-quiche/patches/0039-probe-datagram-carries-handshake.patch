@@ -1,0 +1,90 @@
+Patch:  probe-datagram-carries-handshake (was the Kotlin function
+        patchQuicheProbeDatagramCarriesHandshake in quic-quiche/build.gradle.kts)
+For:    An Initial PTO probe's datagram carries the Handshake packets behind it even when a second
+        probe is due.
+Proof:  QuichePatchHandshakeTests.aServersSecondPtoCoalescesTheHandshakeFlightIntoItsFirstProbe
+Kind:   unknown
+Order:  Applied after 0038-lost-flight-is-resent-whole.patch.
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Coalesce the Handshake packets behind an Initial PTO probe even when a second probe is due, so the first probe
+  datagram carries the whole lost flight.
+
+  **Why.** From its second PTO quiche sends two probes and puts each in a datagram of its own, breaking off a
+  datagram after any probe while another is due. The Initial probe then leaves alone, padded to 1200 bytes, and the
+  Handshake packets `lost-flight-is-resent-whole` queued wait for the next datagram, which an unvalidated
+  server's anti-amplification budget often cannot pay for. quic-interop-runner `handshakecorruption` against s2n-quic
+  (run 47342285260): the two of our six datagrams that got through were Initial-only probes of second PTOs, each the
+  last the budget allowed, every copy of the Handshake flight was corrupted, and the client never got it. RFC 9002
+  §6.2.4 has a probe coalesce the other spaces' data in flight. Reproduced by
+  `QuichePatchHandshakeTests.aServersSecondPtoCoalescesTheHandshakeFlightIntoItsFirstProbe`.
+
+  The edits: `socket_datagram_floor`, the lowest packet number space the datagram being built may still take a packet
+  from, is Initial at the start of every `send_on_path` and bounds `write_pkt_type`'s scan. After an Initial probe with
+  another due, the floor rises to Handshake and the datagram goes on when the next packet would be a Handshake one; the
+  second Initial probe still leaves in a datagram of its own. Applied after `lost-flight-is-resent-whole`, whose
+  field it sits beside.
+
+  **Idempotent and loud** (the `for-caller-clock` discipline).
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -1522,6 +1522,9 @@ where
+     // socket-lost-flight-resent-whole: early re-sends of the handshake flight on a repeated ClientHello.
+     socket_flight_resends: u8,
+ 
++    // socket-probe-datagram-carries-handshake: the lowest space the datagram being built may take a packet from.
++    socket_datagram_floor: packet::Epoch,
++
+     // socket-recv-gaps: ack-eliciting packets received after a gap of two or more packet numbers.
+     socket_recv_gaps: u64,
+ 
+@@ -2189,6 +2192,8 @@ impl<F: BufFactory> Connection<F> {
+ 
+             socket_flight_resends: 0,
+ 
++            socket_datagram_floor: packet::Epoch::Initial,
++
+             socket_recv_gaps: 0,
+ 
+             socket_close_short_sent: false,
+@@ -4073,6 +4078,9 @@ impl<F: BufFactory> Connection<F> {
+             return Err(Error::Done);
+         }
+ 
++        // socket-probe-datagram-carries-handshake: a new datagram may take a packet from any space.
++        self.socket_datagram_floor = packet::Epoch::Initial;
++
+         let mut has_initial = false;
+ 
+         let mut done = 0;
+@@ -4165,7 +4173,15 @@ impl<F: BufFactory> Connection<F> {
+             // so they are sent on separate UDP datagrams.
+             if let Ok(epoch) = ty.to_epoch() {
+                 if self.paths.get_mut(send_pid)?.recovery.loss_probes(epoch) > 0 {
+-                    break;
++                    // socket-probe-datagram-carries-handshake: an Initial probe's datagram still carries the
++                    // Handshake packets (RFC 9002 §6.2.4); the next Initial probe waits.
++                    if epoch != packet::Epoch::Initial {
++                        break;
++                    }
++                    self.socket_datagram_floor = packet::Epoch::Handshake;
++                    if !matches!(self.write_pkt_type(send_pid), Ok(Type::Handshake)) {
++                        break;
++                    }
+                 }
+             }
+ 
+@@ -8522,7 +8538,8 @@ impl<F: BufFactory> Connection<F> {
+         }
+ 
+         for &epoch in packet::Epoch::epochs(
+-            packet::Epoch::Initial..=packet::Epoch::Application,
++            // socket-probe-datagram-carries-handshake: no space below the datagram's floor.
++            self.socket_datagram_floor..=packet::Epoch::Application,
+         ) {
+             let crypto_ctx = &self.crypto_ctx[epoch];
+             let pkt_space = &self.pkt_num_spaces[epoch];

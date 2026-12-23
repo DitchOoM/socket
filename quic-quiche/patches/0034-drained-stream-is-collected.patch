@@ -1,0 +1,78 @@
+Patch:  drained-stream-is-collected (was the Kotlin function patchQuicheDrainedStreamIsCollected in
+        quic-quiche/build.gradle.kts)
+For:    Collect a stream whose receive side the application shut down once the peer's final size
+        arrives, so its stream credit comes back.
+Proof:  CoreStreamCreditVirtualTests
+Kind:   fix of quiche (the old build also failed when upstream fixed the same spot)
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Collect a stream the application stopped reading (`stream_shutdown(Read)`) when the peer's final size arrives
+  afterwards, so the stream's credit goes back to the peer.
+
+  After the shutdown the receive buffer only counts bytes ("draining"): nothing is ever readable again, so the
+  application's next `stream_recv` answers `Done` before it reaches the collection point, and the peer's FIN or
+  RESET_STREAM (its answer to the STOP_SENDING) is applied without one. The receive side is then complete, the
+  stream is not collected, MAX_STREAMS is never sent for it, and a long connection runs out of streams.
+
+  The edit: the STREAM and RESET_STREAM receive arms collect the stream when the buffer was draining and the stream
+  is now complete and unreadable, as the ACK arms already do for the send side. A bidirectional stream whose send
+  side is still open stays until its acknowledgement collects it. Pinned by
+  `CoreStreamCreditVirtualTests`.
+
+  **Idempotent and loud in both directions** (the `for-caller-clock` discipline).
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -8656,6 +8656,13 @@ impl<F: BufFactory> Connection<F> {
+                     consumed_flowcontrol,
+                 } = stream.recv.reset(error_code, final_size)?;
+ 
++                // socket-drained-stream-is-collected: a reset that completes a stream the application
++                // stopped reading leaves nothing to read, so nothing else would collect it.
++                let drained_complete = stream.recv.is_draining() &&
++                    stream.is_complete() &&
++                    !stream.is_readable();
++                let drained_local = stream.local;
++
+                 if max_data_delta > max_rx_data_left {
+                     return Err(Error::FlowControl);
+                 }
+@@ -8671,6 +8678,10 @@ impl<F: BufFactory> Connection<F> {
+ 
+                 self.reset_stream_remote_count =
+                     self.reset_stream_remote_count.saturating_add(1);
++
++                if drained_complete {
++                    self.streams.collect(stream_id, drained_local);
++                }
+             },
+ 
+             frame::Frame::StopSending {
+@@ -8834,6 +8845,13 @@ impl<F: BufFactory> Connection<F> {
+ 
+                 stream.recv.write(data)?;
+ 
++                // socket-drained-stream-is-collected: a FIN that completes a stream the application
++                // stopped reading leaves nothing to read, so nothing else would collect it.
++                let drained_complete = was_draining &&
++                    stream.is_complete() &&
++                    !stream.is_readable();
++                let drained_local = stream.local;
++
+                 if !was_readable && stream.is_readable() {
+                     self.streams.insert_readable(&priority_key);
+                 }
+@@ -8847,6 +8865,10 @@ impl<F: BufFactory> Connection<F> {
+                     // control update.
+                     self.flow_control.add_consumed(max_off_delta);
+                 }
++
++                if drained_complete {
++                    self.streams.collect(stream_id, drained_local);
++                }
+             },
+ 
+             frame::Frame::StreamHeader { .. } => unreachable!(),

@@ -1,0 +1,37 @@
+Patch:  new-scid-checks-capacity-first (was the Kotlin function
+        patchQuicheNewScidChecksCapacityFirst in quic-quiche/build.gradle.kts)
+For:    A new_scid refused at capacity raises no Retire Prior To.
+Proof:  QuichePatchNewScidCapacityTests; QuichePatchNewScidCapacityTests (names this patch)
+Kind:   unknown
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Make `new_scid` with retire_if_needed refuse at quiche's capacity BEFORE it raises Retire Prior To.
+
+  **The defect.** cid.rs `new_scid` sets `retire_prior_to = lowest_usable_scid_seq + 1` and only then inserts the id,
+  and the insert fails `IdLimit` once quiche holds `2 * limit - 1` of our ids (the most it tracks while the peer has not
+  yet retired what Retire Prior To asked for). The refused id leaves Retire Prior To raised with no id issued: the next
+  NEW_CONNECTION_ID asks the peer to retire an id we did not mean to give up (the carrying path's), and a second refusal
+  can raise it past every live id, after which the peer's RETIRE_CONNECTION_ID fails `retire_scid`'s
+  `lowest_usable_scid_seq()?` with InvalidState and quiche closes the connection.
+
+  Regression guards in `QuichePatchNewScidCapacityTests`, red with this patch reverted. Upstream at the time of writing
+  has the same code. Idempotent and loud in both directions.
+
+---
+diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
+--- a/quiche/src/cid.rs
++++ b/quiche/src/cid.rs
+@@ -400,6 +400,12 @@ impl ConnectionIdentifiers {
+                 return Err(Error::IdLimit);
+             }
+ 
++            // socket-new-scid-capacity-first: at the capacity of ids quiche tracks, refuse before
++            // raising Retire Prior To, so a refused id asks the peer for nothing.
++            if self.scids.len() >= self.scids.capacity {
++                return Err(Error::IdLimit);
++            }
++
+             // We need to retire the lowest one.
+             self.retire_prior_to = self.lowest_usable_scid_seq()? + 1;
+         }

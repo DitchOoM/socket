@@ -223,7 +223,8 @@ sealed interface KeepAlivePolicy {
     /**
      * A PING after [interval] with nothing sent or received, on the connection's own timer. [interval] is positive. When
      * [QuicOptions.idleTimeout] is [IdleTimeout.After] and [interval] is not shorter than it, the connect or serve is
-     * refused with [QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout].
+     * refused with [QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout]. A peer whose own idle timeout is shorter ends the connection at that
+     * (RFC 9000 §10.1), so half of the peer's timeout is the interval when it is less than [interval].
      */
     @Value
     class Every private constructor(

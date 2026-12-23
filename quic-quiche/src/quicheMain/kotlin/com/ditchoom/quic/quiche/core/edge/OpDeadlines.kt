@@ -113,8 +113,6 @@ internal class DeadlineSlot(
         operation: Bounded,
         inside: Inside,
     ) = when (operation) {
-        is ReadOp -> operation.expired(inside)
-        is WriteOp -> operation.expired(inside)
         is OpenOp -> operation.expired(inside)
         is ReadInbox -> operation.expired(inside)
         is OutboxFeed -> operation.expired()

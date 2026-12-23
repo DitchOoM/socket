@@ -18,7 +18,6 @@ import com.ditchoom.transport.TransportConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -41,7 +40,6 @@ class SeatOverProcessFactoryTests {
         val (memory, _) = seat()
         assertTrue(memory is BufferSeat, "the config observes Buffers, so the connection has a seat")
         assertTrue(isProcessNetworkFactory(memory))
-        assertSame(IdleHome.Process, IdleRead().homeOf(memory))
     }
 
     @Test
@@ -51,7 +49,7 @@ class SeatOverProcessFactoryTests {
         val baseline = PoolRuns.rawOut()
         val data = idle.take(64 * 1024, memory)
         assertEquals(baseline + 1, PoolRuns.rawOut(), "the read's buffer is a run of the pool")
-        idle.keep(data, idle.homeOf(memory))
+        idle.keep(data, memory)
         BufferSeat.finish(memory)
         val ended =
             recorder

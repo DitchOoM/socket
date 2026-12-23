@@ -1,0 +1,28 @@
+Patch:  diag-soname (was the Kotlin function patchQuicheDiagSoname in quic-quiche/build.gradle.kts)
+For:    Gives the diagnostic library the soname `libquiche_diag.so`, as patchQuicheForSimEntropy
+        gives the simulation library its own: two libraries of one soname cannot be loaded by one
+        process, and the diagnostic one is loaded beside nothing published but must never be
+        mistaken for it. Idempotent, fails loudly on drift.
+Proof:  unknown (no test named in the old comments)
+Kind:   our need: diagnostic library only (never published)
+Used by: the diagnostic library (libquiche_diag) only
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Gives the diagnostic library the soname `libquiche_diag.so`, as `for-sim-entropy` gives the simulation library
+  its own: two libraries of one soname cannot be loaded by one process, and the diagnostic one is loaded beside nothing
+  published but must never be mistaken for it. Idempotent, fails loudly on drift.
+
+---
+diff --git a/quiche/src/build.rs b/quiche/src/build.rs
+--- a/quiche/src/build.rs
++++ b/quiche/src/build.rs
+@@ -86,7 +86,7 @@ fn main() {
+         // but we ship/extract plain libquiche.so and the JNI shim DT_NEEDEDs that exact name.
+         // Emitted after metabuild so it is the last -soname on the link line and wins.
+         if target_os == "linux" {
+-            println!("cargo:rustc-cdylib-link-arg=-Wl,-soname,libquiche.so");
++            println!("cargo:rustc-cdylib-link-arg=-Wl,-soname,libquiche_diag.so");
+         }
+     }
+ }

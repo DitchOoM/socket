@@ -157,10 +157,10 @@ private val TYPES_AND_MACROS =
 
 /**
  * Declarations this repository adds on purpose, absent upstream: the caller-clock patch's FFI (with its monotonic
- * pin), the `early_data_reason` export (`patchQuicheEarlyDataReasonFfi`), the send-side
- * acknowledgement export (`patchQuicheStreamDataUnacknowledgedFfi`), the peer certificate chain
- * export (`patchQuichePeerCertChainFfi`) the handshake-confirmed export (`patchQuicheHandshakeConfirmedFfi`) and the receive-gap
- * counter (`patchQuicheRecvGapCounter`) and the peer close's frame type (`patchQuichePeerCloseFrameTypeFfi`).
+ * pin), the `early_data_reason` export (`0027-early-data-reason-ffi.patch`), the send-side
+ * acknowledgement export (`0028-stream-data-unacknowledged-ffi.patch`), the peer certificate chain
+ * export (`0030-peer-cert-chain-ffi.patch`) the handshake-confirmed export (`0043-handshake-confirmed-ffi.patch`) and the receive-gap
+ * counter (`0029-recv-gap-counter.patch`) and the peer close's frame type (`0067-peer-close-frame-type-ffi.patch`).
  */
 private val OURS =
     setOf(

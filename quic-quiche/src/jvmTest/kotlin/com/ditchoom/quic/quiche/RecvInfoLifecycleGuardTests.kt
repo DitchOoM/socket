@@ -19,7 +19,7 @@ class RecvInfoLifecycleGuardTests {
         handles.forEach(RecvInfoLifecycleGuard::onNew)
         // One pass of the measured code loads and links what it touches (a fixed 944 B measured); both stay short of the
         // compiler that would remove a box, which would prove nothing of the interpreted code a short run executes.
-        AllocationWindows.bytesOf { repeat(MEASURED_ROUNDS) { for (handle in handles) RecvInfoLifecycleGuard.onUse(handle) } }
+        AllocationWindows.Tally().window { repeat(MEASURED_ROUNDS) { for (handle in handles) RecvInfoLifecycleGuard.onUse(handle) } }
         // A real allocation per check is in every window; a compile request's one-time charge is in one.
         val nothing = AllocationWindows.smallestOf { }
         val checked =

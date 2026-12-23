@@ -1,0 +1,123 @@
+Patch:  for-sim-entropy (was the Kotlin function patchQuicheForSimEntropy in
+        quic-quiche/build.gradle.kts)
+For:    Gives the simulation library a seedable `rand_bytes`, the one function every draw quiche
+        makes itself goes through: packet-number skips, PATH_CHALLENGE data, a connection id and a
+        first byte. A skipped packet number changes the peer's ACK ranges and so the size of every
+        ACK after it, so a simulation whose draws differ is not a function of its seed.
+Proof:  unknown (no test named in the old comments)
+Kind:   our need: simulation library only (never published)
+Used by: the simulation library (libquiche_sim) only
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Gives the simulation library a seedable `rand_bytes`, the one function every draw quiche makes itself goes
+  through: packet-number skips, PATH_CHALLENGE data, a connection id and a first byte. A skipped packet number
+  changes the peer's ACK ranges and so the size of every ACK after it, so a simulation whose draws differ is not a
+  function of its seed.
+
+  With `--cfg socket_sim`, `rand_bytes` reads a thread-local splitmix64 state when the calling thread has pinned
+  one and BoringSSL's `RAND_bytes` otherwise, and `ffi.rs` exports the pin, its release and the marker
+  `socket_quiche_sim_build`. Without the cfg every added item is compiled out and `rand_bytes` is upstream's.
+  TLS randomness is BoringSSL's own in both.
+
+  Applied to a [QuicheFlavour.Sim] tree only, where it also renames the Linux soname to the simulation
+  library's file name. Marker-guarded; the anchor is upstream's whole `rand_bytes`, so a quiche bump that
+  changes it throws.
+
+---
+diff --git a/quiche/src/build.rs b/quiche/src/build.rs
+--- a/quiche/src/build.rs
++++ b/quiche/src/build.rs
+@@ -86,7 +86,7 @@ fn main() {
+         // but we ship/extract plain libquiche.so and the JNI shim DT_NEEDEDs that exact name.
+         // Emitted after metabuild so it is the last -soname on the link line and wins.
+         if target_os == "linux" {
+-            println!("cargo:rustc-cdylib-link-arg=-Wl,-soname,libquiche.so");
++            println!("cargo:rustc-cdylib-link-arg=-Wl,-soname,libquiche_sim.so");
+         }
+     }
+ }
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -2477,3 +2477,24 @@ pub extern "C" fn quiche_clear_virtual_time() {
+ pub extern "C" fn quiche_pin_monotonic_time_nanos(nanos: u64) -> i32 {
+     crate::pin_monotonic_time_nanos(nanos)
+ }
++
++
++// socket-sim-entropy: pin and release this thread's seeded random stream (see rand.rs), and the symbol that
++// marks a simulation library.
++#[cfg(socket_sim)]
++#[no_mangle]
++pub extern "C" fn quiche_set_thread_random_state(state: u64) {
++    crate::rand::set_thread_random_state(state);
++}
++
++#[cfg(socket_sim)]
++#[no_mangle]
++pub extern "C" fn quiche_clear_thread_random_state() {
++    crate::rand::clear_thread_random_state();
++}
++
++#[cfg(socket_sim)]
++#[no_mangle]
++pub extern "C" fn socket_quiche_sim_build() -> u32 {
++    1
++}
+diff --git a/quiche/src/rand.rs b/quiche/src/rand.rs
+--- a/quiche/src/rand.rs
++++ b/quiche/src/rand.rs
+@@ -24,6 +24,52 @@
+ // NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+ // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ 
++// socket-sim-entropy: a seeded splitmix64 stream when the calling thread has pinned one, else BoringSSL.
++#[cfg(socket_sim)]
++thread_local! {
++    static SOCKET_RANDOM_STATE: std::cell::Cell<Option<u64>> = std::cell::Cell::new(None);
++}
++
++#[cfg(socket_sim)]
++pub(crate) fn set_thread_random_state(state: u64) {
++    SOCKET_RANDOM_STATE.with(|c| c.set(Some(state)));
++}
++
++#[cfg(socket_sim)]
++pub(crate) fn clear_thread_random_state() {
++    SOCKET_RANDOM_STATE.with(|c| c.set(None));
++}
++
++#[cfg(socket_sim)]
++fn socket_splitmix64(state: &mut u64) -> u64 {
++    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
++    let mut z = *state;
++    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
++    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
++    z ^ (z >> 31)
++}
++
++#[cfg(socket_sim)]
++pub fn rand_bytes(buf: &mut [u8]) {
++    let seeded = SOCKET_RANDOM_STATE.with(|c| match c.get() {
++        Some(mut state) => {
++            for chunk in buf.chunks_mut(8) {
++                let word = socket_splitmix64(&mut state).to_le_bytes();
++                chunk.copy_from_slice(&word[..chunk.len()]);
++            }
++            c.set(Some(state));
++            true
++        },
++        None => false,
++    });
++    if !seeded {
++        unsafe {
++            RAND_bytes(buf.as_mut_ptr(), buf.len());
++        }
++    }
++}
++
++#[cfg(not(socket_sim))]
+ pub fn rand_bytes(buf: &mut [u8]) {
+     unsafe {
+         RAND_bytes(buf.as_mut_ptr(), buf.len());

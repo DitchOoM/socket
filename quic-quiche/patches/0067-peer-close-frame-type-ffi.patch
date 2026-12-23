@@ -1,0 +1,73 @@
+Patch:  peer-close-frame-type-ffi (was the Kotlin function patchQuichePeerCloseFrameTypeFfi in
+        quic-quiche/build.gradle.kts)
+For:    Export the frame type a peer's transport CONNECTION_CLOSE blamed, which quiche parses and
+        drops.
+Proof:  VendoredQuicheHeaderSyncTest (names this patch)
+Kind:   our need: adds a C export that quiche's C API lacks
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Export `quiche_conn_peer_close_frame_type`: the frame type a peer's transport CONNECTION_CLOSE (0x1c) blamed
+  (RFC 9000 §19.19). quiche parses it and drops it, so a server that refuses a transport parameter in the handshake
+  (frame 0x06, CRYPTO) reads, through the C API, the same as any other protocol violation. Answers false for an
+  application close (0x1d), which names no frame, and while the peer has not closed.
+
+  Three edits: a field on `Connection`, set where the frame is read, and the export. Marker-guarded and loud in both
+  directions: a re-run returns, a moved anchor throws, and an upstream that exports the frame type throws, telling
+  you to delete this patch.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -2742,3 +2742,17 @@ pub extern "C" fn quiche_conn_socket_own_ids(conn: &Connection) -> u64 {
+     }
+     packed
+ }
++
++
++// socket-peer-close-frame-type: the frame type the peer's transport CONNECTION_CLOSE blamed; false for an application close or none.
++#[no_mangle]
++pub extern "C" fn quiche_conn_peer_close_frame_type(conn: &Connection, out: *mut u64) -> bool {
++    match (&conn.peer_error, conn.socket_peer_close_frame_type) {
++        (Some(err), Some(frame_type)) if !err.is_app => {
++            unsafe { *out = frame_type };
++            true
++        },
++
++        _ => false,
++    }
++}
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -1504,6 +1504,9 @@ where
+     /// frame.
+     peer_error: Option<ConnectionError>,
+ 
++    /// socket-peer-close-frame-type: the frame type the peer's transport CONNECTION_CLOSE blamed.
++    pub(crate) socket_peer_close_frame_type: Option<u64>,
++
+     /// The connection-level limit at which send blocking occurred.
+     blocked_limit: Option<u64>,
+ 
+@@ -2204,6 +2207,8 @@ impl<F: BufFactory> Connection<F> {
+ 
+             peer_error: None,
+ 
++            socket_peer_close_frame_type: None,
++
+             blocked_limit: None,
+ 
+             idle_timer: None,
+@@ -9571,8 +9576,9 @@ impl<F: BufFactory> Connection<F> {
+             },
+ 
+             frame::Frame::ConnectionClose {
+-                error_code, reason, ..
++                error_code, frame_type, reason,
+             } => {
++                self.socket_peer_close_frame_type = Some(frame_type);
+                 self.peer_error = Some(ConnectionError {
+                     is_app: false,
+                     error_code,

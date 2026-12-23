@@ -1,0 +1,106 @@
+Patch:  pmtud-waits-for-bulk (was the Kotlin function patchQuichePmtudWaitsForBulk in
+        quic-quiche/build.gradle.kts)
+For:    A path sends its first PMTU probe once it has sent twenty probes' worth of bytes, and until
+        then recovery counts the 1200-byte datagrams it sends.
+Proof:  QuichePatchPmtudTests; QuichePatchPmtudTests (names this patch)
+Kind:   unknown
+
+Details (the Kotlin function's KDoc, as it was):
+
+  A path with PMTU discovery sends its first probe once it has sent twenty times its largest probe size (29040 bytes
+  at 1452), rather than as soon as the handshake is confirmed; until then quiche sizes that path's datagrams, its
+  congestion window and its DATAGRAM-frame room by the 1200 bytes it sends.
+
+  **Why.** Upstream probes every connection at confirmation: 1452 bytes of padding a short exchange never earns back,
+  and on a server the first 1-RTT datagram, ahead of HANDSHAKE_DONE and the session ticket. The quic-interop-runner's
+  `zerortt` allows a client 5000 bytes of 1-RTT payload over two connections; two probes alone are 2688 of them.
+  Its second connection sends 15.9 kB in all, so the threshold stands well clear of it, and by construction a probe is
+  at most a twentieth of what its path has sent. The count is the path's own `sent_bytes`, so it covers streams,
+  DATAGRAM frames and acknowledgements alike, and a path migrated to earns its probe again.
+
+  Three edits. pmtud.rs: `Pmtud` holds `released`, which `should_probe` requires and `release_after` sets from the
+  path's sent bytes. lib.rs `send_on_path`: each send offers the path's count, and while probing waits sets recovery's
+  datagram size to the current PMTU. Upstream sets it to the probe size from handshake completion, which only suits a
+  probe about to leave: held there, the window would count datagrams larger than the path sends and
+  `dgram_max_writable_len` would promise room no packet has.
+
+  What is unchanged: a probe is still padding, the datagram size still grows only when a probe is acknowledged, and a
+  lost probe is still retried and searched below as upstream does.
+
+  Regression guards: `QuichePatchPmtudTests`. Idempotent and loud on drift.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -4218,6 +4218,18 @@ impl<F: BufFactory> Connection<F> {
+ 
+         // Increase the maximum datagram size for a PMTUD probe.
+         if let Some(pmtud) = send_path.pmtud.as_mut() {
++            // socket-pmtud-waits-for-bulk: probing starts once the path has sent bulk; until
++            // then recovery counts the datagrams the path sends.
++            pmtud.release_after(send_path.sent_bytes);
++            if !pmtud.is_released() &&
++                send_path.recovery.max_datagram_size() !=
++                    pmtud.get_current_mtu()
++            {
++                send_path
++                    .recovery
++                    .pmtud_update_max_datagram_size(pmtud.get_current_mtu());
++            }
++
+             if pmtud.should_probe() {
+                 let size = if self.handshake_confirmed || self.handshake_completed
+                 {
+diff --git a/quiche/src/pmtud.rs b/quiche/src/pmtud.rs
+--- a/quiche/src/pmtud.rs
++++ b/quiche/src/pmtud.rs
+@@ -26,6 +26,10 @@ pub(crate) const MAX_PROBES_DEFAULT: u8 = 3;
+ /// For QUIC, this is 1200 bytes per https://datatracker.ietf.org/doc/html/rfc9000#section-14.1
+ const MIN_PLPMTU: usize = crate::MIN_CLIENT_INITIAL_LEN;
+ 
++/// socket-pmtud-waits-for-bulk: a path probes once it has sent this many times its largest
++/// probe size, so a probe is at most a twentieth of what the path sent.
++const PROBE_AFTER_PROBES: u64 = 20;
++
+ #[derive(Default)]
+ pub struct Pmtud {
+     /// The PMTU after the completion of PMTUD.
+@@ -54,6 +58,9 @@ pub struct Pmtud {
+     /// The maximum number of failed probe attempts before treating a size as
+     /// failed.
+     max_probes: u8,
++
++    /// socket-pmtud-waits-for-bulk: whether the path has sent enough for probing to start.
++    released: bool,
+ }
+ 
+ impl Pmtud {
+@@ -84,11 +91,26 @@ impl Pmtud {
+     /// Checks there are no probes in flight, that a PMTU has not been
+     /// found, and that the minimum supported MTU has not been reached.
+     pub fn should_probe(&self) -> bool {
+-        !self.in_flight &&
++        self.released &&
++            !self.in_flight &&
+             self.pmtu.is_none() &&
+             self.smallest_failed_probe_size != Some(MIN_PLPMTU)
+     }
+ 
++    /// socket-pmtud-waits-for-bulk: probing starts once the path has sent `sent_bytes`.
++    pub fn release_after(&mut self, sent_bytes: u64) {
++        if sent_bytes >=
++            PROBE_AFTER_PROBES * self.maximum_supported_mtu as u64
++        {
++            self.released = true;
++        }
++    }
++
++    /// socket-pmtud-waits-for-bulk: whether probing has started.
++    pub fn is_released(&self) -> bool {
++        self.released
++    }
++
+     /// Sets the PMTUD probe size.
+     fn set_probe_size(&mut self, probe_size: usize) {
+         self.probe_size = std::cmp::min(probe_size, self.maximum_supported_mtu);

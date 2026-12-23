@@ -320,8 +320,11 @@ class CoreNativeCrossingTests {
 
     /** What each quiche function's count must stay under, given the work counted in the same run. */
     private object Laws {
-        /** The most stream reads and writes an echo makes, client and server together; coalesced chunks make fewer. */
-        private const val RECV_STEPS_PER_ECHO = 4L
+        /**
+         * The most stream reads and writes an echo makes, client and server together; coalesced chunks make fewer. A read
+         * that found bytes asks quiche once more, which is what the count of reads has over the count of chunks.
+         */
+        private const val RECV_STEPS_PER_ECHO = 6L
         private const val SEND_STEPS_PER_ECHO = 2L
         private const val CAPACITY_CALLS_PER_ECHO = 2L
 
@@ -373,6 +376,8 @@ class CoreNativeCrossingTests {
                     // What each stream still owed when the connection ended: its written, sent and acknowledged counts, read once
                     // in the turn that ends the connection (a stream with nothing written is not asked), never while it runs.
                     CountLaws.atMost("connStreamSendCount", n("connStreamSendCount"), 3L * CONNECTIONS * maxOf(echoes, 1), slack),
+                    // Whether anything is unacknowledged: asked once in the turn that ends the connection.
+                    CountLaws.atMost("connStreamDataUnacknowledged", n("connStreamDataUnacknowledged"), CONNECTIONS, slack),
                     // Whether the peer's close arrived: asked once in a turn that handed quiche a datagram.
                     CountLaws.atMost("connIsDraining", n("connIsDraining"), minOf(turns, datagrams), slack),
                     // Whether the peer retired an id of ours: asked once in a turn after datagrams arrived (nothing retired here).

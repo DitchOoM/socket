@@ -115,17 +115,14 @@ internal class RigLinks(
                     if (spec.binding !is NetworkBinding.Handle) return real.engine.open(spec)
                     if (refusal != null) return Opened.Refused(refusal)
                     return real.engine.open(
-                        LinkSpec(
-                            spec.bind,
-                            spec.peering,
-                            NetworkBinding.DefaultRoute,
-                            spec.share,
-                            spec.buffers,
-                            spec.batching,
-                            spec.fragmentation,
-                            spec.watch,
-                            spec.at,
-                        ),
+                        LinkSpec
+                            .of(spec.bind)
+                            .withPeering(spec.peering)
+                            .withBuffers(spec.buffers)
+                            .withBatching(spec.batching)
+                            .withFragmentation(spec.fragmentation)
+                            .withWatch(spec.watch)
+                            .withAt(spec.at),
                     )
                 }
             },

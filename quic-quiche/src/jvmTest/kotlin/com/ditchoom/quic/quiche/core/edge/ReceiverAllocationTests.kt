@@ -55,15 +55,19 @@ class ReceiverAllocationTests {
         measured { port ->
             val connection = connect(port)
             val stream = connection.open().getOrElse { fail("not opened: $it") }
-            val pingPong = PingPong(stream, ECHO_WARM_UP + ECHOES)
+            val pingPong = PingPong(stream)
             // The first ping returns before the receiver is registered: a stream has one sender at a time, and a ping
             // from the lane while this one is still inside trySend would be told SenderBusy.
             pingPong.start()
             assertSame(StreamReceive.Receiving, stream.receive.receive(pingPong))
-            pingPong.reached(ECHO_WARM_UP).get(WAIT_SECONDS, TimeUnit.SECONDS)
-            val from = Counters(callerThread = Thread.currentThread().id)
-            pingPong.reached(ECHO_WARM_UP + ECHOES).get(WAIT_SECONDS, TimeUnit.SECONDS)
-            val row = from.per(ECHOES.toLong())
+            pingPong.marks[0].get(WAIT_SECONDS, TimeUnit.SECONDS)
+            // As the new-stream case below: a one-off charged to the lane (the process's first stall report, 45 KB of class
+            // loading and lambda linkage, when a busy host holds one step over the bound) is in one round, a cost per echo in all.
+            val row =
+                rowOf(Thread.currentThread().id, ECHO_ROUNDS) { round ->
+                    pingPong.marks[round + 1].get(WAIT_SECONDS, TimeUnit.SECONDS)
+                    ECHOES.toLong()
+                }
             report("echo 64 B, replies by trySend from the receiver", row)
             stream.send.tryFinish()
             row.gate(ECHO_LANE_GATE, ECHO_LOOP_GATE, CALLER_GATE)
@@ -77,13 +81,19 @@ class ReceiverAllocationTests {
             val count = Counting(WARM_BYTES)
             assertSame(StreamReceive.Receiving, stream.receive.receive(count))
             if (stream.send.seam.write(byteOf(DOWNLOAD), SendEnd.Finish) !== StreamWrite.Written) fail("the request was not written")
+            // The rounds: a quarter of the download each, from where the warm-up ends (a mark per quarter, the bytes the receiver saw).
+            count.marks[0].get(WAIT_SECONDS, TimeUnit.SECONDS)
+            val row =
+                rowOf(NO_THREAD, DOWNLOAD_ROUNDS) { round ->
+                    val calls = count.calls
+                    count.marks[round + 1].get(WAIT_SECONDS, TimeUnit.SECONDS)
+                    val reads = count.calls - calls
+                    assertTrue(reads >= MIN_MEASURED_READS, "too few reads measured to weigh a read: $reads")
+                    reads
+                }
             withTimeout(WAIT_SECONDS.seconds) { count.end.await() }
             assertTrue(count.bytes == CHUNK.toLong() * CHUNKS, "every byte arrived: ${count.bytes}")
-            val measuring = count.warmup as? Warmup.Measuring ?: fail("still warming after ${count.bytes} B")
-            val reads = count.calls - measuring.atCall
-            assertTrue(reads >= MIN_MEASURED_READS, "too few reads measured to weigh a read: $reads")
-            val row = measuring.from.per(reads)
-            report("16 MiB one way into a receiver, per call", row)
+            report("32 MiB one way into a receiver, per call", row)
             row.gate(DOWNLOAD_LANE_GATE, DOWNLOAD_LOOP_GATE, CALLER_GATE)
         }
 
@@ -105,44 +115,37 @@ class ReceiverAllocationTests {
             repeat(NEW_WARM_UP) { one() }
             // A per-stream cost is paid in every round; a one-off charged to the thread inside one (a JIT compile request
             // resolving its strings, a table growing) is paid in one. The gate takes each thread's smallest round.
-            val rounds =
-                List(NEW_ROUNDS) {
-                    val from = Counters(callerThread = Thread.currentThread().id)
+            val row =
+                rowOf(Thread.currentThread().id, NEW_ROUNDS) {
                     repeat(NEW_STREAMS / NEW_ROUNDS) { one() }
-                    from.per((NEW_STREAMS / NEW_ROUNDS).toLong())
+                    (NEW_STREAMS / NEW_ROUNDS).toLong()
                 }
-            rounds.forEach { report("new stream per echo, a receiver per stream, a round", it) }
-            val row = Row(rounds.minOf { it.caller }, rounds.minOf { it.lane }, rounds.minOf { it.loop })
             report("new stream per echo, a receiver per stream", row)
             row.gate(NEW_LANE_GATE, NEW_LOOP_GATE, NEW_CALLER_GATE)
         }
 
     // ---- the receivers ----------------------------------------------------------------------------------------------
 
-    /** Sends a 64 B ping on start and again each time its echo arrived, from the lane, until [total] echoes. */
+    /** Sends a 64 B ping on start and again each time its echo arrived, from the lane, until the last round's echoes. */
     private class PingPong(
         private val stream: QuicStream,
-        private val total: Int,
     ) : QuicStreamReceiver {
         private val payload = payloadOf(ECHO)
         private var got = 0
         private val echoes = AtomicLong()
-        private val warm = CompletableFuture<Unit>()
-        private val all = CompletableFuture<Unit>()
 
-        /** Completes once [echoes] went by: the warm-up's count, or the total. */
-        fun reached(echoes: Int): CompletableFuture<Unit> = if (echoes == total) all else warm
+        /** The first completes when the warm-up's echoes went by, each later one when a further round's did. */
+        val marks = List(ECHO_ROUNDS + 1) { CompletableFuture<Unit>() }
 
         fun start() = ping()
 
-        /** Sends one ping; a ping not sent ends both waits with what it was told, at once. */
+        /** Sends one ping; a ping not sent ends every wait with what it was told, at once. */
         private fun ping() {
             payload.position(0)
             val sent = stream.send.trySend(payload)
             if (sent.fold({ true }, { false })) return
             val failed = AssertionError("ping ${echoes.get() + 1} was not sent: $sent")
-            warm.completeExceptionally(failed)
-            all.completeExceptionally(failed)
+            marks.forEach { it.completeExceptionally(failed) }
         }
 
         override fun onBytes(bytes: ReadBuffer) {
@@ -151,42 +154,37 @@ class ReceiverAllocationTests {
             while (got >= ECHO) {
                 got -= ECHO
                 val n = echoes.incrementAndGet().toInt()
-                if (n == ECHO_WARM_UP) warm.complete(Unit)
-                if (n == total) all.complete(Unit)
-                if (n < total) ping()
+                val measured = n - ECHO_WARM_UP
+                if (measured >= 0 && measured % ECHOES == 0) marks[measured / ECHOES].complete(Unit)
+                if (measured < ECHO_ROUNDS * ECHOES) ping()
             }
         }
 
         override fun onEnd(end: End) = Unit
     }
 
-    /** Before [Measuring], reads only warm up; from it on, each is weighed against [Measuring.from]. */
-    private sealed interface Warmup {
-        data object Warming : Warmup
-
-        class Measuring(
-            val from: Counters,
-            val atCall: Long,
-        ) : Warmup
-    }
-
     /**
-     * Counts what arrives; takes the counters once [warm] bytes went by. Bytes, not calls: how many reads a
-     * download takes is the loop's batching, which this test does not pin.
+     * Counts what arrives; [marks] number `n` completes once the warm-up's bytes and `n` quarters of the rest went by. Bytes, not
+     * calls: how many reads a download takes is the loop's batching, which this test does not pin.
      */
     private class Counting(
         private val warm: Long,
     ) : QuicStreamReceiver {
-        var calls = 0L
+        @Volatile var calls = 0L
         var bytes = 0L
-        var warmup: Warmup = Warmup.Warming
         val end = CompletableDeferred<End>()
+        val marks = List(DOWNLOAD_ROUNDS + 1) { CompletableFuture<Unit>() }
+        private var next = 0
 
         override fun onBytes(bytes: ReadBuffer) {
             calls++
             this.bytes += bytes.remaining()
             bytes.position(bytes.limit())
-            if (warmup === Warmup.Warming && this.bytes >= warm) warmup = Warmup.Measuring(Counters(callerThread = NO_THREAD), calls)
+            while (next < marks.size &&
+                this.bytes >= warm + next * ((CHUNK.toLong() * CHUNKS - warm) / DOWNLOAD_ROUNDS)
+            ) {
+                marks[next++].complete(Unit)
+            }
         }
 
         override fun onEnd(end: End) {
@@ -277,23 +275,34 @@ class ReceiverAllocationTests {
         }
     }
 
-    /** The client's loop, handler-lane and caller threads' allocation counters from when it is made. */
-    private class Counters(
-        private val callerThread: Long,
-    ) {
-        private val loop = threadsNamed(CLIENT_LOOP).filterNot { it in threadsNamed(CLIENT_LANE) }
-        private val lanes = threadsNamed(CLIENT_LANE)
-        private val loopFrom = bytes(loop)
-        private val lanesFrom = bytes(lanes)
-        private val callerFrom = if (callerThread == NO_THREAD) 0L else AllocationWindows.allocatedBytes(callerThread)
-
-        private fun bytes(ids: List<Long>) = ids.sumOf { AllocationWindows.allocatedBytes(it) }
-
-        fun per(ops: Long): Row {
-            val n = ops.toDouble()
-            val caller = if (callerThread == NO_THREAD) 0.0 else (AllocationWindows.allocatedBytes(callerThread) - callerFrom) / n
-            return Row(caller, (bytes(lanes) - lanesFrom) / n, (bytes(loop) - loopFrom) / n)
+    /**
+     * Each thread's smallest round of [rounds], in bytes per operation: what the code allocates every time it runs. [round] waits
+     * for or does one round's operations and answers how many there were. A cost per operation is in every round; a one-off
+     * charged to a thread inside one (the first stall report's 45 KB of class loading, a table growing) is in one. [callerThread]
+     * is [NO_THREAD] where the caller's own allocation is not weighed.
+     */
+    private inline fun rowOf(
+        callerThread: Long,
+        rounds: Int,
+        round: (Int) -> Long,
+    ): Row {
+        val lanes = threadsNamed(CLIENT_LANE)
+        val loop = threadsNamed(CLIENT_LOOP).filterNot { it in lanes }
+        val ids = (loop + lanes + if (callerThread == NO_THREAD) emptyList() else listOf(callerThread)).toLongArray()
+        val ops = LongArray(rounds)
+        var index = 0
+        val measured = AllocationWindows.roundsOn(ids, rounds) { ops[index] = round(index++) }
+        val smallestPerOp = { threads: IntRange ->
+            (0 until rounds).minOf { r -> threads.sumOf { measured.all(it)[r] }.toDouble() / ops[r] }
         }
+        val row =
+            Row(
+                if (callerThread == NO_THREAD) 0.0 else smallestPerOp(ids.size - 1..ids.size - 1),
+                smallestPerOp(loop.size until loop.size + lanes.size),
+                smallestPerOp(loop.indices),
+            )
+        println("[receiver allocation] rounds: ${ops.toList()} operations each")
+        return row
     }
 
     private fun report(
@@ -308,9 +317,13 @@ class ReceiverAllocationTests {
         const val DOWNLOAD: Byte = 'D'.code.toByte()
         const val ECHO = 64
         const val CHUNK = 1024
-        const val CHUNKS = 16_384
+
+        /** 32 MiB: a round is 8 MiB of it, at least 128 reads when each takes the 64 KiB a read can (a slow host's do). */
+        const val CHUNKS = 32_768
         const val ECHO_WARM_UP = 2_000
         const val ECHOES = 5_000
+        const val ECHO_ROUNDS = 4
+        const val DOWNLOAD_ROUNDS = 3
         const val WARM_BYTES = CHUNK.toLong() * CHUNKS / 4
         const val MIN_MEASURED_READS = 100L
         const val NEW_WARM_UP = 500

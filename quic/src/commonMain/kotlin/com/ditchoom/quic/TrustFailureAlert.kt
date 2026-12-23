@@ -8,7 +8,7 @@ import com.ditchoom.transport.TrustFailure
     get() =
         when (this) {
             is TrustFailure.Pin -> TLS_BAD_CERTIFICATE
-            is TrustFailure.Alerted -> alert
+            is TrustFailure.Alerted -> alert.number
             is TrustFailure.Chain ->
                 when (rejection) {
                     is PeerCertificateRejection.UntrustedBySystem,

@@ -12,6 +12,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.conn.ConnWork
+import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -58,6 +59,10 @@ class OutboxCopyThrowsTests {
     private val host =
         object : OutboxHost {
             override val bufferFactory: BufferFactory get() = failing
+
+            override val book = SendBook()
+
+            override fun closePoint(): ClosePoint = ClosePoint.Before
 
             override fun end(): EdgeEnd = EdgeEnd.Open
 

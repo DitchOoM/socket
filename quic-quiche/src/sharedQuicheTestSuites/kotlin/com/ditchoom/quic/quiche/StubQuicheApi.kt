@@ -282,21 +282,27 @@ internal class StubQuicheApi(
      */
     val connSendQueue: ArrayDeque<Int> = ArrayDeque()
 
-    private fun nextStreamRecv(): StreamRecvStep = streamRecvSteps.removeFirstOrNull() ?: streamRecvStep
+    /** As quiche does, a read of no bytes says whether there are any and takes none. */
+    private fun nextStreamRecv(room: Int): StreamRecvStep {
+        val next = streamRecvSteps.firstOrNull() ?: return streamRecvStep
+        val waiting = next.fold(more = { it }, last = { it }, nothingYet = { 0 }, gone = { 0 }, reset = { 0 }, error = { 0 })
+        if (room == 0 && waiting > 0) return StreamRecvStep.data(0, fin = false)
+        return streamRecvSteps.removeFirst()
+    }
 
     override fun connStreamRecvStep(
         conn: QuicheConn,
         streamId: QuicStreamId,
         buf: Long,
         bufLen: Int,
-    ): StreamRecvStep = nextStreamRecv()
+    ): StreamRecvStep = nextStreamRecv(bufLen)
 
     override fun connStreamRecv(
         conn: QuicheConn,
         streamId: QuicStreamId,
         buf: Long,
         bufLen: Int,
-    ): StreamRecvResult = nextStreamRecv().toResult()
+    ): StreamRecvResult = nextStreamRecv(bufLen).toResult()
 
     /** When set, [connStreamSend] returns this instead of [bufLen] — e.g. -1 (QUICHE_ERR_DONE) or a real error. */
     @Volatile var connStreamSendResult: Int? = null

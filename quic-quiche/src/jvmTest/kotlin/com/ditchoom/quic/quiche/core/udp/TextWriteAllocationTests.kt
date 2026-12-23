@@ -52,11 +52,7 @@ class TextWriteAllocationTests {
         var last = 0
         repeat(WARM_UP) { last = one() }
         val rounds =
-            LongArray(ROUNDS) {
-                val before = AllocationWindows.allocatedBytes(self)
-                repeat(PER_ROUND) { last = one() }
-                AllocationWindows.allocatedBytes(self) - before
-            }
+            AllocationWindows.roundsOn(longArrayOf(self), ROUNDS) { repeat(PER_ROUND) { last = one() } }.all(0)
         println("[$label] $PER_ROUND texts of ${TEXT.length} B: ${rounds.joinToString()} B")
         assertEquals(0L, rounds.min(), "rounds ${rounds.joinToString()} B")
         return last

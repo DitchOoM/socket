@@ -16,6 +16,7 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.StreamRoom
 import com.ditchoom.quic.quiche.core.conn.ConnWork
+import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.testing.ByteSink
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -39,6 +40,10 @@ internal class TestOutboxHost(
     override val firstCopyChunk: Int = OUTBOX_FIRST_COPY_CHUNK,
 ) : OutboxHost {
     val handed = ArrayList<ConnWork>()
+
+    override val book = SendBook()
+
+    override fun closePoint(): ClosePoint = ClosePoint.Before
 
     override fun end(): EdgeEnd = EdgeEnd.Open
 

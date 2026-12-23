@@ -1,0 +1,182 @@
+Patch:  one-rtt-ack-confirms (was the Kotlin function patchQuicheOneRttAckConfirms in
+        quic-quiche/build.gradle.kts)
+For:    A client confirms its handshake when the peer acknowledges a 1-RTT packet (RFC 9001 §4.1.2),
+        no send arms the Application Data PTO before confirmation, and a PTO with no space to probe
+        counts nothing.
+Proof:  OneRttAckConfirmsTests
+Kind:   unknown
+Order:  Applied after 0049-handshake-pto-ceiling.patch, whose PTO edits share the recovery
+        functions.
+
+Details (the Kotlin function's KDoc, as it was):
+
+  A client confirms its handshake when the peer acknowledges a packet it sent with 1-RTT keys (RFC 9001 §4.1.2),
+  exactly as HANDSHAKE_DONE confirms it, and a PTO that finds no packet number space allowed to probe counts nothing.
+
+  **Why.** `pto-waits-for-confirmation` holds a client's Application Data PTO until confirmation, which was
+  HANDSHAKE_DONE alone. A peer that acknowledges the Finished in the Handshake space empties that space, and with its
+  HANDSHAKE_DONE lost no space was left to probe. `send_single` built its own `HandshakeStatus` from
+  `handshake_completed`, so each 1-RTT send still armed an Application PTO; when it fired, the recovery read
+  `handshake_status()`, found no space, and probed Initial, whose keys are gone: a PTO counted, nothing sent, the timer
+  cleared, and the client silent until its idle timeout (quic-interop-runner `handshakeloss`, our client against
+  xquic). Reproduced by `OneRttAckConfirmsTests`.
+
+  The edits:
+   - a connection records the first packet number it sends in a short header (`SocketFirstOneRtt`). An
+     Application-space ACK whose largest acknowledged packet is at or past it acknowledges a 1-RTT packet, not only
+     0-RTT ones, and confirms an unconfirmed client: `handshake_confirmed`, and the Handshake keys dropped, which
+     re-arms the timers with the Application Data PTO.
+   - `send_single` passes `handshake_status()` to recovery, so no send arms the Application Data PTO before
+     confirmation (RFC 9002 §6.2.1).
+   - `on_loss_detection_timeout`, in both recovery implementations, re-arms and returns without counting a PTO or
+     setting probes when `pto_time_and_space` finds no space; `probe-now-ffi`'s `socket_probe_now` returns.
+
+  A 1-RTT acknowledgement proves the server has the client's Finished: a server does not process 1-RTT packets before
+  its handshake completes (RFC 9001 §5.7), and completing confirms it.
+
+  **Idempotent and loud** (the `for-caller-clock` discipline).
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -1329,6 +1329,30 @@ impl StreamsBlockedState {
+     }
+ }
+ 
++// socket-one-rtt-ack-confirms: the first packet number a connection sent in a short header.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum SocketFirstOneRtt {
++    NotSent,
++    Sent(u64),
++}
++
++impl SocketFirstOneRtt {
++    fn on_sent(self, pn: u64) -> Self {
++        match self {
++            SocketFirstOneRtt::NotSent => SocketFirstOneRtt::Sent(pn),
++            sent => sent,
++        }
++    }
++
++    // Whether an Application-space ACK up to `largest_acked` acknowledges a 1-RTT packet, not only 0-RTT ones.
++    fn acked_by(self, largest_acked: u64) -> bool {
++        match self {
++            SocketFirstOneRtt::NotSent => false,
++            SocketFirstOneRtt::Sent(first) => largest_acked >= first,
++        }
++    }
++}
++
+ /// A QUIC connection.
+ pub struct Connection<F = DefaultBufFactory>
+ where
+@@ -1520,6 +1544,9 @@ where
+     /// Whether the connection handshake has been completed.
+     handshake_completed: bool,
+ 
++    // socket-one-rtt-ack-confirms
++    socket_first_one_rtt: SocketFirstOneRtt,
++
+     /// Whether the HANDSHAKE_DONE frame has been sent.
+     handshake_done_sent: bool,
+ 
+@@ -2195,6 +2222,8 @@ impl<F: BufFactory> Connection<F> {
+ 
+             handshake_completed: false,
+ 
++            socket_first_one_rtt: SocketFirstOneRtt::NotSent,
++
+             handshake_done_sent: false,
+             handshake_done_acked: false,
+ 
+@@ -5769,12 +5798,14 @@ impl<F: BufFactory> Connection<F> {
+ 
+         self.next_pkt_num += 1;
+ 
+-        let handshake_status = recovery::HandshakeStatus {
+-            has_handshake_keys: self.crypto_ctx[packet::Epoch::Handshake]
+-                .has_keys(),
+-            peer_verified_address: self.peer_verified_initial_address,
+-            completed: self.handshake_completed,
+-        };
++        // socket-one-rtt-ack-confirms
++        if pkt_type == Type::Short {
++            self.socket_first_one_rtt = self.socket_first_one_rtt.on_sent(pn);
++        }
++
++        // socket-one-rtt-ack-confirms: the status every other recovery call reads, so no send arms the
++        // Application Data PTO before confirmation (RFC 9002 §6.2.1).
++        let handshake_status = self.handshake_status();
+ 
+         self.on_packet_sent(send_pid, sent_pkt, epoch, handshake_status, now)?;
+ 
+@@ -8872,6 +8903,18 @@ impl<F: BufFactory> Connection<F> {
+                     self.acked_bytes += acked_bytes as u64;
+                     self.spurious_lost_count += spurious_losses;
+                 }
++
++                // socket-one-rtt-ack-confirms: an acknowledged 1-RTT packet confirms a client's handshake
++                // (RFC 9001 §4.1.2), as HANDSHAKE_DONE does.
++                if !self.is_server &&
++                    !self.handshake_confirmed &&
++                    epoch == packet::Epoch::Application &&
++                    self.socket_first_one_rtt.acked_by(largest_acked)
++                {
++                    self.peer_verified_initial_address = true;
++                    self.handshake_confirmed = true;
++                    self.drop_epoch_state(packet::Epoch::Handshake, now);
++                }
+             },
+ 
+             frame::Frame::ResetStream {
+diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/congestion/recovery.rs
+--- a/quiche/src/recovery/congestion/recovery.rs
++++ b/quiche/src/recovery/congestion/recovery.rs
+@@ -895,9 +895,18 @@ impl RecoveryOps for LegacyRecovery {
+         let epoch = if self.bytes_in_flight.get() > 0 {
+             // Send new data if available, else retransmit old data. If neither
+             // is available, send a single PING frame.
+-            let (_, e) = self.pto_time_and_space(handshake_status, now);
+-
+-            e
++            // socket-one-rtt-ack-confirms: no space may probe (the Application Data space waits for
++            // confirmation, RFC 9002 §6.2.1): no PTO is counted and no probe is set.
++            match self.pto_time_and_space(handshake_status, now) {
++                (Some(_), e) => e,
++                (None, _) => {
++                    self.set_loss_detection_timer(handshake_status, now);
++                    return OnLossDetectionTimeoutOutcome {
++                        lost_packets: 0,
++                        lost_bytes: 0,
++                    };
++                },
++            }
+         } else {
+             // Client sends an anti-deadlock packet: Initial is padded to earn
+             // more anti-amplification credit, a Handshake packet proves address
+diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/gcongestion/recovery.rs
+--- a/quiche/src/recovery/gcongestion/recovery.rs
++++ b/quiche/src/recovery/gcongestion/recovery.rs
+@@ -1054,9 +1054,18 @@ impl RecoveryOps for GRecovery {
+         let epoch = if self.bytes_in_flight.get() > 0 {
+             // Send new data if available, else retransmit old data. If neither
+             // is available, send a single PING frame.
+-            let (_, e) = self.pto_time_and_space(handshake_status, now);
+-
+-            e
++            // socket-one-rtt-ack-confirms: no space may probe (the Application Data space waits for
++            // confirmation, RFC 9002 §6.2.1): no PTO is counted and no probe is set.
++            match self.pto_time_and_space(handshake_status, now) {
++                (Some(_), e) => e,
++                (None, _) => {
++                    self.set_loss_detection_timer(handshake_status, now);
++                    return OnLossDetectionTimeoutOutcome {
++                        lost_packets: 0,
++                        lost_bytes: 0,
++                    };
++                },
++            }
+         } else {
+             // Client sends an anti-deadlock packet: Initial is padded to earn
+             // more anti-amplification credit, a Handshake packet proves address

@@ -1,0 +1,63 @@
+Patch:  repeated-retirement-is-ignored (was the Kotlin function
+        patchQuicheRepeatedRetirementIsIgnored in quic-quiche/build.gradle.kts)
+For:    Ignore a RETIRE_CONNECTION_ID for an id already retired even when one id is left, instead of
+        closing with PROTOCOL_VIOLATION (the interop runner's handshakeloss / handshakecorruption
+        against quinn, after the previous patch).
+Proof:  QuichePatchCidRetirementTests.aRepeatedRetirementOfAnIdTheClientAlreadyRetiredLeavesItOpen
+Kind:   unknown
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Make removing an id that is not in quiche's connection-id set answer "not there" (`Ok(None)`) before
+  it asks whether the set is down to its last id.
+
+  **The defect.** `BoundedConnectionIdSeqs::remove(seq)` (cid.rs) refuses with `OutOfIdentifiers` whenever
+  the set holds a single id, without looking at `seq`. `retire_scid` — the RETIRE_CONNECTION_ID handler —
+  already treats an absent id as nothing to do (`if let Some(e) = self.scids.remove(seq)? { … } else
+  { None }`), but never gets that far: once the peer has retired every id but one, a RETIRE_CONNECTION_ID
+  repeating any of them fails, and `recv()` closes the connection with PROTOCOL_VIOLATION
+  (`OutOfIdentifiers.to_wire()`). RFC 9000 §13.3 retransmits RETIRE_CONNECTION_ID like any frame, so a
+  repeat arriving after the first copy took effect is ordinary; the handler's real guards — a sequence
+  number we never issued, and retiring the id the packet itself was sent to — are unchanged.
+
+  **Seen in the quic-interop-runner** (`handshakeloss` and `handshakecorruption`, client against quinn,
+  run 41433270213): we had issued ids 0–4; one quinn packet carried RETIRE_CONNECTION_ID 1, 2, 3, 0 and 1
+  again, and the client answered with CONNECTION_CLOSE 0x0a.
+
+  The removal of the last id that IS present still refuses, so `retire_dcid`'s "cannot retire the last
+  destination id" contract stands; an absent destination id now reaches `retire_dcid`'s own
+  `ok_or(InvalidState)` instead of `OutOfIdentifiers`, which the driver treats the same (best-effort).
+
+  Regression guard, outliving this patch:
+  `QuichePatchCidRetirementTests.aRepeatedRetirementOfAnIdTheClientAlreadyRetiredLeavesItOpen`. Upstream at the
+  time of writing has the same code. Idempotent and loud in both directions.
+
+---
+diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
+--- a/quiche/src/cid.rs
++++ b/quiche/src/cid.rs
+@@ -187,15 +187,19 @@ impl BoundedNonEmptyConnectionIdVecDeque {
+     ///
+     /// [`OutOfIdentifiers`]: enum.Error.html#OutOfIdentifiers
+     fn remove(&mut self, seq: u64) -> Result<Option<ConnectionIdEntry>> {
++        // socket-repeated-retirement-is-ignored: an id that is not here is "nothing removed"
++        // whatever is left. Refusing it as OutOfIdentifiers made a repeated RETIRE_CONNECTION_ID —
++        // legal, frames are retransmitted — close the connection once one id was left.
++        let index = match self.inner.iter().position(|e| e.seq == seq) {
++            Some(index) => index,
++            None => return Ok(None),
++        };
++
+         if self.inner.len() <= 1 {
+             return Err(Error::OutOfIdentifiers);
+         }
+ 
+-        Ok(self
+-            .inner
+-            .iter()
+-            .position(|e| e.seq == seq)
+-            .and_then(|index| self.inner.remove(index)))
++        Ok(self.inner.remove(index))
+     }
+ 
+     /// Removes all elements in the collection with sequence numbers less than

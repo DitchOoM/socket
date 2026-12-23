@@ -1293,7 +1293,7 @@ void quiche_h3_conn_free(quiche_h3_conn *conn);
 
 // socket-caller-clock (RFC_UNIFIED_NETWORK_TEST_HARNESS.md §6.1): pin/release this thread's virtual
 // monotonic clock for deterministic simulation. Backed by the marker-guarded source patch applied in
-// quic-quiche/build.gradle.kts (patchQuicheForCallerClock). Simulation-only; unset in production.
+// quic-quiche/patches/0004-for-caller-clock.patch. Simulation-only; unset in production.
 // Declared in this vendored, cinterop/JNI-read header (which the build does not overwrite) so the K/N
 // cinterop and the JNI shim both bind the symbols; the definitions live in the patched libquiche.
 void quiche_set_virtual_time_nanos(uint64_t nanos);
@@ -1307,44 +1307,44 @@ int quiche_pin_monotonic_time_nanos(uint64_t nanos);
 // socket-early-data-reason: BoringSSL's ssl_early_data_reason_t for the connection — why 0-RTT was
 // accepted or not (0 until the handshake has progressed far enough to know). quiche's Rust API has it
 // (`Connection::early_data_reason`) and its C API does not; the export is added by the marker-guarded
-// source patch in quic-quiche/build.gradle.kts (patchQuicheEarlyDataReasonFfi).
+// source patch in quic-quiche/patches/0027-early-data-reason-ffi.patch.
 uint32_t quiche_conn_early_data_reason(const quiche_conn *conn);
 
 // socket-rejected-early-data-is-dropped: a client whose server rejects its 0-RTT keeps none of it — the
 // application-space packets in flight are discarded and every stream it opened is forgotten, so the caller
 // replays what it wrote (RFC 9001 §4.6.2). Call before the first send. Added by the marker-guarded source
-// patch in quic-quiche/build.gradle.kts (patchQuicheRejectedEarlyDataIsDropped).
+// patch in quic-quiche/patches/0061-rejected-early-data-is-dropped.patch.
 void quiche_conn_reset_streams_on_early_data_reject(quiche_conn *conn);
 
 // socket-stream-data-unacknowledged: whether any stream still has data, or a FIN, this endpoint wrote
 // and the peer has not acknowledged — what a graceful close waits for. Added by the marker-guarded source
-// patch in quic-quiche/build.gradle.kts (patchQuicheStreamDataUnacknowledgedFfi).
+// patch in quic-quiche/patches/0028-stream-data-unacknowledged-ffi.patch.
 bool quiche_conn_stream_data_unacknowledged(const quiche_conn *conn);
 
 // socket-stream-send-counts: a stream's send-side count, kept across a reset. which: 0 = written, 1 = sent, 2 = acknowledged.
 // UINT64_MAX for a stream no longer held or another `which`. Added by the marker-guarded source patch in
-// quic-quiche/build.gradle.kts (patchQuicheStreamSendCountsFfi).
+// quic-quiche/patches/0032-stream-send-counts-ffi.patch.
 uint64_t quiche_conn_stream_send_count(const quiche_conn *conn, uint64_t stream_id, uint32_t which);
 
 // socket-recv-gaps: ack-eliciting packets received after a gap of at least two packet numbers (a loss or
 // a reorder), a monotonic count over all packet-number spaces. Added by the marker-guarded source patch in
-// quic-quiche/build.gradle.kts (patchQuicheRecvGapCounter).
+// quic-quiche/patches/0029-recv-gap-counter.patch.
 uint64_t quiche_conn_recv_gaps(const quiche_conn *conn);
 
 // socket-peer-cert-chain: the peer's certificate at `index` of its chain, DER, leaf first (index 0 is
 // what quiche_conn_peer_cert returns). *out_len is 0 past the end of the chain. The bytes are conn-owned.
 // quiche's Rust API has `Connection::peer_cert_chain` and its C API does not; added by the marker-guarded
-// source patch in quic-quiche/build.gradle.kts (patchQuichePeerCertChainFfi).
+// source patch in quic-quiche/patches/0030-peer-cert-chain-ffi.patch.
 void quiche_conn_peer_cert_chain_at(const quiche_conn *conn, size_t index, const uint8_t **out, size_t *out_len);
 
 // socket-handshake-confirmed: whether the handshake is confirmed (RFC 9001 §4.1.2) — for a client, once
 // HANDSHAKE_DONE arrives, one round trip after quiche_conn_is_established turns true. Added by the
-// marker-guarded source patch in quic-quiche/build.gradle.kts (patchQuicheHandshakeConfirmedFfi).
+// marker-guarded source patch in quic-quiche/patches/0043-handshake-confirmed-ffi.patch.
 bool quiche_conn_is_handshake_confirmed(const quiche_conn *conn);
 
 // socket-key-update: start a key update now (RFC 9001 section 6.1); false while one may not be started. quiche
 // also starts one itself before a key reaches its AEAD limit. Added by the marker-guarded source patch in
-// quic-quiche/build.gradle.kts (patchQuicheKeyUpdate).
+// quic-quiche/patches/0078-key-update.patch.
 bool quiche_conn_initiate_key_update(quiche_conn *conn);
 
 // socket-key-update: how many key updates the connection went through, started by either side.
@@ -1352,7 +1352,7 @@ uint64_t quiche_conn_key_updates(const quiche_conn *conn);
 
 // socket-peer-close-frame-type: the frame type the peer's transport CONNECTION_CLOSE (0x1c) blamed, into *out;
 // false for an application close (0x1d) and while the peer has not closed. Added by the marker-guarded source
-// patch in quic-quiche/build.gradle.kts (patchQuichePeerCloseFrameTypeFfi).
+// patch in quic-quiche/patches/0067-peer-close-frame-type-ffi.patch.
 bool quiche_conn_peer_close_frame_type(const quiche_conn *conn, uint64_t *out);
 
 // Patched-in export (socket-own-ids): our id the active path receives on (bits 0-19, known when bit 60 is
@@ -1363,10 +1363,10 @@ uint64_t quiche_conn_socket_own_ids(const quiche_conn *conn);
 // socket-probe-now: the path is usable again after an outage: sends what a PTO would, now — up to two probe
 // packets with the oldest unacknowledged data, past the congestion window, or a PING. Counts no PTO and
 // declares nothing lost. Returns 0 or a negative quiche error. Added by the marker-guarded source patch in
-// quic-quiche/build.gradle.kts (patchQuicheProbeNowFfi).
+// quic-quiche/patches/0048-probe-now-ffi.patch.
 ssize_t quiche_conn_probe_now(quiche_conn *conn);
 
-// socket-new-token (RFC 9000 §8.1.3), added by patchQuicheNewTokenFfi in quic-quiche/build.gradle.kts.
+// socket-new-token (RFC 9000 §8.1.3), added by quic-quiche/patches/0059-new-token-ffi.patch.
 // Client: the token for every Initial of this connection, until a Retry replaces it. Only before the first packet
 // is sent; QUICHE_ERR_INVALID_STATE otherwise, on a server, or for an empty token.
 int quiche_conn_set_token(quiche_conn *conn, const uint8_t *token, size_t token_len);
@@ -1385,14 +1385,14 @@ int quiche_conn_set_peer_address_validated(quiche_conn *conn);
 // socket-requeue-path: the path at local/peer carries nothing more (a client's socket moved away from it); every
 // frame it still owes the peer is queued for retransmission on the active path now. Returns the number of frames
 // moved, or a negative quiche error (QUICHE_ERR_INVALID_STATE for the active path or no path at the 4-tuple). Added
-// by the marker-guarded source patch in quic-quiche/build.gradle.kts (patchQuicheRequeuePathFfi).
+// by the marker-guarded source patch in quic-quiche/patches/0053-requeue-path-ffi.patch.
 ssize_t quiche_conn_requeue_path(quiche_conn *conn,
                                  const struct sockaddr *local, socklen_t local_len,
                                  const struct sockaddr *peer, socklen_t peer_len);
 
 // socket-path-state: what quiche holds of the path at local/peer: 0 none, 1 none and no room for another, 2 its validation
-// failed, 3 not validated yet, 4 validated. Added by the marker-guarded source patch in quic-quiche/build.gradle.kts
-// (patchQuichePathStateFfi).
+// failed, 3 not validated yet, 4 validated. Added by the source patch
+// quic-quiche/patches/0081-path-state-ffi.patch.
 int quiche_conn_path_state(const quiche_conn *conn,
                            const struct sockaddr *local, socklen_t local_len,
                            const struct sockaddr *peer, socklen_t peer_len);
@@ -1400,7 +1400,7 @@ int quiche_conn_path_state(const quiche_conn *conn,
 // socket-retire-path-dcid: retires the destination id quiche links to the path at local/peer now; a peer's Retire
 // Prior To may have moved the path onto another id since it was made. Returns 0, QUICHE_ERR_DONE when the path holds
 // none, or a negative quiche error (QUICHE_ERR_INVALID_STATE for no path at the 4-tuple). Added by the marker-guarded
-// source patch in quic-quiche/build.gradle.kts (patchQuicheRetirePathDcidFfi).
+// source patch in quic-quiche/patches/0054-retire-path-dcid-ffi.patch.
 int quiche_conn_retire_path_dcid(quiche_conn *conn,
                                  const struct sockaddr *local, socklen_t local_len,
                                  const struct sockaddr *peer, socklen_t peer_len);
@@ -1408,8 +1408,8 @@ int quiche_conn_retire_path_dcid(quiche_conn *conn,
 // socket-probe-path-with: quiche_conn_probe_path, and the path's RTT estimate, while it has no sample, starts from
 // initial_rtt_ns (zero keeps the configured initial RTT); its next packet, the one carrying the PATH_CHALLENGE, is a
 // probe the congestion window does not hold. Returns 0 and the destination id sequence number in seq, or a negative
-// quiche error. Added by the marker-guarded source patch in quic-quiche/build.gradle.kts
-// (patchQuicheProbePathWithFfi).
+// quiche error. Added by the source patch
+// quic-quiche/patches/0055-probe-path-with-ffi.patch.
 int quiche_conn_probe_path_with(quiche_conn *conn,
                                 const struct sockaddr *local, socklen_t local_len,
                                 const struct sockaddr *peer, socklen_t peer_len,
@@ -1420,7 +1420,7 @@ int quiche_conn_probe_path_with(quiche_conn *conn,
 // times `growth` per PTO expiry up to `max` nanoseconds, back to `first` when a space's keys are discarded, held by
 // each path until its first RTT sample in the application space after confirmation releases it; and whether the
 // active path still holds one. Setting the ceiling re-arms the loss-detection timer. Added by the marker-guarded
-// source patch in quic-quiche/build.gradle.kts (patchQuicheHandshakePtoCeiling).
+// source patch in quic-quiche/patches/0049-handshake-pto-ceiling.patch.
 void quiche_config_set_initial_rtt(quiche_config *config, uint64_t v);
 void quiche_conn_set_handshake_pto_ceiling(quiche_conn *conn, uint64_t first, uint32_t growth, uint64_t max);
 bool quiche_conn_handshake_pto_ceiling_held(const quiche_conn *conn);

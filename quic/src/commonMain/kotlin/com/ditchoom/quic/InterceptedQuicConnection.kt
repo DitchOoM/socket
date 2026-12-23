@@ -16,17 +16,22 @@ import com.ditchoom.transport.OpenAttempt
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind
 import com.ditchoom.transport.OpenTarget
+import com.ditchoom.transport.Releases
 import com.ditchoom.transport.StreamOnThrow
 import com.ditchoom.transport.TransportConfig
 
 /**
  * [this] connection as [config]'s interceptors see its stream opens: the same connection when [config] has none (nothing is
  * wrapped, so nothing is paid), else one whose every [QuicConnection.open] and [QuicConnection.openUni] (and their
- * block forms) runs through them, once per open and never per packet or byte. Everything else is the connection's own.
+ * block forms) runs through them, once per open and never per packet or byte. Everything else is the connection's own. A stream they
+ * opened and do not answer is cut with [codes], as one its connection's block leaves open is.
  */
-internal fun QuicConnection.interceptedBy(config: TransportConfig): QuicConnection {
+internal fun QuicConnection.interceptedBy(
+    config: TransportConfig,
+    codes: QuicAbortCodes,
+): QuicConnection {
     val chain = config.interceptorChain
-    return if (chain === Interceptors.None) this else InterceptedQuicConnection(this, chain)
+    return if (chain === Interceptors.None) this else InterceptedQuicConnection(this, chain, codes, config.releases)
 }
 
 /** The connection under the interceptors [interceptedBy] put around it: what a protocol that opens its own streams uses. */
@@ -36,29 +41,41 @@ fun QuicConnection.withoutInterceptors(): QuicConnection = if (this is Intercept
 private class InterceptedQuicConnection(
     val inner: QuicConnection,
     private val chain: Interceptors,
+    private val codes: QuicAbortCodes,
+    private val closing: Releases,
 ) : QuicConnection by inner {
-    override suspend fun open(wait: Deadline): StreamOpen<QuicStream> = through("bidirectional") { inner.open(wait) }
+    override suspend fun open(wait: Deadline): StreamOpen<QuicStream> = through("bidirectional", ::cut) { inner.open(wait) }
 
     override suspend fun <R> openStreamBlock(
         wait: Deadline,
         onThrow: StreamOnThrow,
         block: @IoDsl suspend QuicStream.() -> R,
-    ): StreamOpen<R> = through("bidirectional") { inner.openStreamBlock(wait, onThrow, block) }
+    ): StreamOpen<R> = through("bidirectional", { }) { inner.openStreamBlock(wait, onThrow, block) }
 
-    override suspend fun openUni(wait: Deadline): StreamOpen<QuicSendStream> = through("send") { inner.openUni(wait) }
+    override suspend fun openUni(wait: Deadline): StreamOpen<QuicSendStream> =
+        through("send", { it.reset(codes.writeCut) }) { inner.openUni(wait) }
 
     override suspend fun <R> openSendStreamBlock(
         wait: Deadline,
         onThrow: StreamOnThrow,
         block: @IoDsl suspend QuicSendStream.() -> R,
-    ): StreamOpen<R> = through("send") { inner.openSendStreamBlock(wait, onThrow, block) }
+    ): StreamOpen<R> = through("send", { }) { inner.openSendStreamBlock(wait, onThrow, block) }
 
+    private fun cut(stream: QuicStream) {
+        stream.reset(codes.writeCut)
+        stream.stop(codes.leftUnread)
+    }
+
+    /** [open] through the interceptors; [cut] ends a stream they do not answer, and is nothing for a block's value, whose stream has ended. */
     private suspend fun <S> through(
         what: String,
+        cut: (S) -> Unit,
         open: suspend () -> StreamOpen<S>,
     ): StreamOpen<S> =
         StreamOpening(
+            closing,
             inner,
+            cut,
             open,
         ).through(chain, OpenCall(OpenKind.StreamOpen, OpenTarget.Named("$what ${inner.identity}"), ReplaySafety.Safe))
 
@@ -67,15 +84,19 @@ private class InterceptedQuicConnection(
 
 /** One stream open as the interceptors wrap it: nothing is sent by it, so a failed one is repeated when its failure may pass. */
 private class StreamOpening<S>(
+    closing: Releases,
     private val connection: QuicConnection,
+    private val cut: (S) -> Unit,
     private val open: suspend () -> StreamOpen<S>,
-) : OpenAttempt<StreamOpen<S>, S>() {
+) : OpenAttempt<StreamOpen<S>, S>(closing) {
     override suspend fun open(): StreamOpen<S> = open.invoke()
 
     override fun split(answer: StreamOpen<S>): CallResult<S> =
         answer.fold({ CallResult.ok(it) }, { CallResult.failed(it.asFailure(connection.handshake.applicationProtocol)) })
 
     override fun join(value: S): StreamOpen<S> = StreamOpen.Opened(value)
+
+    override suspend fun release(value: S) = cut(value)
 
     override fun foreign(failure: Failure): StreamOpen<S> = StreamOpen.NotOpened.Intercepted(failure)
 

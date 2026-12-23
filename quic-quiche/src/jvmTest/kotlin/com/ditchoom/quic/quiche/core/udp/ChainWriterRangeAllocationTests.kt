@@ -22,11 +22,7 @@ class ChainWriterRangeAllocationTests {
         val self = Thread.currentThread().id // the JDK 17 lane has no threadId()
         repeat(WARM_UP) { copied(writer, open, source) }
         val rounds =
-            LongArray(ROUNDS) {
-                val before = AllocationWindows.allocatedBytes(self)
-                repeat(PER_ROUND) { copied(writer, open, source) }
-                AllocationWindows.allocatedBytes(self) - before
-            }
+            AllocationWindows.roundsOn(longArrayOf(self), ROUNDS) { repeat(PER_ROUND) { copied(writer, open, source) } }.all(0)
         println("[chain writer range allocation] $PER_ROUND ranges of $LENGTH B: ${rounds.joinToString()} B")
         assertEquals(0L, rounds.min(), "rounds ${rounds.joinToString()} B")
     }

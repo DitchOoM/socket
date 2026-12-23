@@ -227,9 +227,7 @@ internal class OwnedQuicListener(
 
     override suspend fun stopAccepting() = inner.stopAccepting()
 
-    override suspend fun closeAll() {
-        inner.closeAll()
-    }
+    override suspend fun closeAll(): ShutdownReport = inner.closeAll()
 
     override suspend fun endGracefully(
         by: ScopeEnd,
@@ -240,18 +238,18 @@ internal class OwnedQuicListener(
         if (live.load() == 0) noneLeft.complete(Unit)
         // The owner ends the connections itself, in parallel; the socket closes after the last of them.
         noneLeft.await()
-        withContext(NonCancellable) { inner.closeAll() }
+        val left = withContext(NonCancellable) { inner.closeAll() }
         counted.dispose()
-        return OwnedEnd.Clean
+        return left.ownedEnd()
     }
 
     override suspend fun endImmediately(
         by: ScopeEnd,
         why: UnfinishedWhy,
     ): OwnedEnd {
-        withContext(NonCancellable) { inner.closeAll() }
+        val left = withContext(NonCancellable) { inner.closeAll() }
         counted.dispose()
-        return OwnedEnd.Clean
+        return left.ownedEnd()
     }
 
     override fun toString(): String = "OwnedQuicListener($inner)"

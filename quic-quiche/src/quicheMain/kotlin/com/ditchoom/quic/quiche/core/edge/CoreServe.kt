@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.QuicOptions
@@ -35,7 +36,6 @@ import com.ditchoom.quic.quiche.core.udp.SocketReport
 import com.ditchoom.quic.quiche.core.udp.listForFailures
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.tuning.UdpBatching
-import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.onSuccess
@@ -293,7 +293,7 @@ private suspend fun coreServe(
                 starter,
                 currentCoroutineContext()[ServeWatch]?.watch ?: config.observe,
                 ledgers,
-            ).start().also(hold)
+            ).start().also { hold(it) }
         }
     }
 }

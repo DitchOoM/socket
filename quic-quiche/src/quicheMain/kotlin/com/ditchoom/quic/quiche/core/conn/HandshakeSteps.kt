@@ -7,6 +7,7 @@ import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
+import com.ditchoom.quic.quiche.core.life.PeerKnown
 import com.ditchoom.quic.quiche.core.life.Refusal
 import com.ditchoom.quic.quiche.core.sched.SendRecord
 import kotlinx.coroutines.Runnable
@@ -187,11 +188,12 @@ internal fun ConnParts.firstFlight(): FlightGate =
             }
     }
 
-/** A client's server passed its check: output held for it leaves. */
-internal fun ConnParts.serverChecked() =
+/** A client is done with its check of the server, which is [known] by it: output held for it leaves. */
+internal fun ConnParts.serverPassed(known: PeerKnown) =
     when (val r = slots.resumption) {
         is Resumption.Server -> Unit
         is Resumption.Client -> {
+            life.serverPassed(known)
             r.session.checked()
             when (val early = r.early) {
                 is EarlyPlan.None -> Unit

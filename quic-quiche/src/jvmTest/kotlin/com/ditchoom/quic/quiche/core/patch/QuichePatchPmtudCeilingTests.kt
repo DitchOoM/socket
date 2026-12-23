@@ -18,7 +18,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Regression guards for `patchQuichePmtudProbesToReceiveCeiling`, on a real quiche pair under both recovery
+ * Regression guards for `0066-pmtud-probes-to-receive-ceiling.patch`, on a real quiche pair under both recovery
  * implementations: an endpoint that advertises its interface's ceiling probes for all of it at once, a path that
  * carries less falls back with no congestion event and no lost data, and no probe exceeds what the peer advertises.
  */

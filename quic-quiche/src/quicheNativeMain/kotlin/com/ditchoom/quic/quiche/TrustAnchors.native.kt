@@ -10,8 +10,11 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.toKString
+import platform.posix.FD_CLOEXEC
+import platform.posix.F_SETFD
 import platform.posix.close
 import platform.posix.fclose
+import platform.posix.fcntl
 import platform.posix.fdopen
 import platform.posix.fputs
 import platform.posix.getenv
@@ -109,6 +112,12 @@ private sealed interface PemBundle {
     data object NotWritten : PemBundle
 }
 
+/** [fd], if it is one, told not to go to a program this process starts. The open that made it takes no flag for that. */
+internal fun closeOnExec(fd: Int): Int {
+    if (fd >= 0) fcntl(fd, F_SETFD, FD_CLOEXEC)
+    return fd
+}
+
 /** `$TMPDIR` first: iOS sandboxes `/tmp`, and macOS sets `TMPDIR` too. */
 private fun writePemBundle(bundle: String): PemBundle =
     memScoped {
@@ -116,7 +125,7 @@ private fun writePemBundle(bundle: String): PemBundle =
         val template = "$dir/ditchoom-quic-ca-XXXXXX"
         // UTF-8 with its NUL, as a path is: a TMPDIR is not always ASCII.
         val path = template.cstr.getPointer(this)
-        val fd = mkstemp(path)
+        val fd = closeOnExec(mkstemp(path))
         if (fd < 0) return@memScoped PemBundle.NotWritten
         val file = fdopen(fd, "w")
         if (file == null) {

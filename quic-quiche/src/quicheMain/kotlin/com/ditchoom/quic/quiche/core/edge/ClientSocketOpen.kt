@@ -6,7 +6,6 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.io.Clocks
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteSource
@@ -19,7 +18,6 @@ import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.pathKeyAt
 import com.ditchoom.quic.tuning.UdpBatching
-import kotlin.time.Duration
 
 /** Where a client's first socket goes: the peer, the route to it, and what bounds the open. */
 internal class FirstSocketAsk(
@@ -76,18 +74,17 @@ internal sealed interface Kept<out T> {
 }
 
 /**
- * Runs [open] for at most [bound]. What it returns is held the moment it returns, so the bound passing or the caller's
+ * Runs [open] until [until] at most. What it returns is held the moment it returns, so the moment coming or the caller's
  * cancellation as it returns never drops it: it is the caller's, or [release]d when the caller is cancelled.
  */
 internal suspend fun <T> keptWithin(
-    clocks: Clocks,
-    bound: Duration,
+    until: Until,
     release: (T) -> Unit,
     open: suspend () -> T,
 ): Kept<T> {
     var held: Kept<T> = Kept.Late
     try {
-        boundedOn(clocks, bound) { held = Kept.Got(open()) }
+        boundedOn(until) { held = Kept.Got(open()) }
         return held.also { held = Kept.Late }
     } finally {
         when (val left = held) {

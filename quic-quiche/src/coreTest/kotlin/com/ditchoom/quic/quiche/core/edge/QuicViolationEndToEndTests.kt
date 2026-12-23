@@ -109,7 +109,7 @@ class QuicViolationEndToEndTests {
                 val bidi =
                     pair.client.connection.halves
                         .openBidirectional()
-                launch { bidi.send.writeAndFinish(ping(), 1.seconds) }
+                launch { CoreStream(bidi).writeAvailable(ping(), 1.seconds) }
             }
             pair.runUntil { served.end() is EdgeEnd.Ended }
             pair.runFor(1.seconds)

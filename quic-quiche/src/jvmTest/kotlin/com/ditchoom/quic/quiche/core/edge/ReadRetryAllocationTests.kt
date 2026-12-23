@@ -59,9 +59,8 @@ class ReadRetryAllocationTests {
             if (entry.reader === Nobody) return void()
             val id = Thread.currentThread().id
             repeat(WARM_UP) { entry.wakeReader(inside.streams) }
-            val before = AllocationWindows.allocatedBytes(id)
-            repeat(MEASURED) { entry.wakeReader(inside.streams) }
-            bytesPerRetry.complete((AllocationWindows.allocatedBytes(id) - before).toDouble() / MEASURED)
+            val smallest = AllocationWindows.smallestOn(id, ROUNDS) { repeat(MEASURED / ROUNDS) { entry.wakeReader(inside.streams) } }
+            bytesPerRetry.complete(smallest.toDouble() / (MEASURED / ROUNDS))
         }
 
         private fun void() {
@@ -76,5 +75,6 @@ class ReadRetryAllocationTests {
     private companion object {
         const val WARM_UP = 5_000
         const val MEASURED = 20_000
+        const val ROUNDS = 4
     }
 }

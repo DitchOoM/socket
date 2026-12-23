@@ -5,7 +5,9 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.AbortKind
+import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.CloseAsked
 import com.ditchoom.quic.CloseDatagramSent
 import com.ditchoom.quic.CloseNotSent
@@ -152,6 +154,35 @@ class QuicFactsVirtualTests {
             facts.filterIsInstance<StreamAborted>().none { it.kind == AbortKind.Stop && it.by == Doer.Us },
             "no stop of ours replaced the peer's end: $facts",
         )
+    }
+
+    /** A write cut short by its deadline resets its stream: the fact says a write was cut, not that the app asked for a reset. */
+    @Test
+    fun aWriteItsDeadlineCutIsToldAsCut() {
+        VirtualPair.with(options, serverConfig = ServerConfig(observe = watch())) { pair ->
+            val server = pair.accept().public()
+            val client = pair.client.connection.public()
+            var answered = false
+            launch {
+                server.handleStreams {
+                    val send = (this as QuicStream).send
+                    val more = BufferFactory.deterministic().allocate((4 * 1024 * 1024).bytes)
+                    send.seam.write(more, SendEnd.Finish, Deadline.Within(1.seconds))
+                    more.freeNativeMemory()
+                    answered = true
+                }
+            }
+            launch {
+                val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
+                val hello = BufferFactory.deterministic().allocate(1.bytes)
+                assertIs<StreamWrite.Written>(stream.send.seam.write(hello, SendEnd.Finish))
+                hello.freeNativeMemory()
+            }
+            pair.runUntil { answered }
+            pair.runFor(pair.oneWay * 2)
+        }
+        val cut = told { it is StreamAborted && it.kind == AbortKind.Reset }.filterIsInstance<StreamAborted>()
+        assertEquals(listOf(AbortWhy.WriteCut), cut.map { it.why })
     }
 
     /** What one run of an unconfirmed server's close showed: the facts told, and what the link carried from the server around the ask. */

@@ -1,0 +1,64 @@
+Patch:  client-pto-backoff-kept-until-address-validated (was the Kotlin function
+        patchQuicheClientPtoBackoffKeptUntilAddressValidated in quic-quiche/build.gradle.kts)
+For:    A client keeps its PTO backoff on an acknowledgement until it knows the server validated its
+        address (RFC 9002 §6.2.1), so a peer that acknowledges its Initials without ever answering
+        does not hold it to a probe every few milliseconds.
+Proof:  QuichePatchHandshakeTests.aClientAcknowledgedOnlyInInitialsKeepsBackingOffItsProbes;
+        QuichePatchPtoBackoffTests (names this patch)
+Kind:   unknown
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Reset the PTO backoff on an acknowledgement only when the peer has validated our address, as RFC 9002 §6.2.1
+  requires: "the PTO backoff is not reset at a client that is not yet certain that the server has finished validating
+  the client's address. That is, a client does not reset the PTO backoff factor on receiving acknowledgments in Initial
+  packets."
+
+  **Why.** quiche's `on_ack_received` set `pto_count = 0` on every acknowledgement. A server that acknowledges a
+  client's Initials and never answers (kwik in quic-interop-runner `handshakecorruption`, run 48104379075) kept the
+  backoff at zero for the whole handshake: 1404 packets in 60 s, a gap of 35 to 140 ms throughout, where the backoff
+  would have spread them out.
+
+  `HandshakeStatus::peer_verified_address` is `peer_verified_initial_address`: true at a server from the start, and at a
+  client once it processes an acknowledgement in a Handshake packet or in an established connection's 1-RTT packet, or
+  HANDSHAKE_DONE (lib.rs sets it before it reads the status). None of this repository's patches sets it otherwise, so
+  it means what the RFC says. The edit guards `self.pto_count = 0` in both recovery implementations; the reset on a
+  discarded packet number space (`pto-backoff-resets-on-key-discard`) stays unconditional. Under
+  `handshake-pto-ceiling` the interval a client waits in the handshake stays capped by the ceiling, which
+  grows by its rule's factor at each expiry whether or not the backoff was reset.
+
+  Reproduced by `QuichePatchHandshakeTests.aClientAcknowledgedOnlyInInitialsKeepsBackingOffItsProbes`.
+
+  **Idempotent and loud** (the `for-caller-clock` discipline).
+
+---
+diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/congestion/recovery.rs
+--- a/quiche/src/recovery/congestion/recovery.rs
++++ b/quiche/src/recovery/congestion/recovery.rs
+@@ -818,7 +818,10 @@ impl RecoveryOps for LegacyRecovery {
+ 
+         self.bytes_in_flight.saturating_subtract(acked_bytes, now);
+ 
+-        self.pto_count = 0;
++        // socket-client-pto-backoff-kept-until-address-validated: RFC 9002 §6.2.1.
++        if handshake_status.peer_verified_address {
++            self.pto_count = 0;
++        }
+ 
+         self.set_loss_detection_timer(handshake_status, now);
+ 
+diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/gcongestion/recovery.rs
+--- a/quiche/src/recovery/gcongestion/recovery.rs
++++ b/quiche/src/recovery/gcongestion/recovery.rs
+@@ -951,7 +951,10 @@ impl RecoveryOps for GRecovery {
+             &mut self.recovery_stats,
+         );
+ 
+-        self.pto_count = 0;
++        // socket-client-pto-backoff-kept-until-address-validated: RFC 9002 §6.2.1.
++        if handshake_status.peer_verified_address {
++            self.pto_count = 0;
++        }
+         self.lost_count += lost_packets;
+ 
+         self.set_loss_detection_timer(handshake_status, now);

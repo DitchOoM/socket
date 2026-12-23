@@ -6,6 +6,7 @@ import com.ditchoom.outcome.Value
 import com.ditchoom.quic.session.QuicEarlyDataChange
 import com.ditchoom.quic.session.QuicEarlyDataRejection
 import com.ditchoom.quic.session.QuicResumption
+import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TrustFailure
 import kotlin.time.Duration
 
@@ -118,6 +119,19 @@ sealed interface QuicConnectionEnd {
         ) : Refused
 
         /**
+         * The server, checked and known, closed the open connection with TLS [alert]: it refuses the client's certificate, or that it has
+         * none, with [reason] as its words. A server says so only after its handshake with the client completed, so the connect had
+         * returned; the next connection ends the same way until the certificate changes.
+         */
+        @Value
+        class ClientCertificate
+            @InternalQuicApi
+            constructor(
+                val alert: TlsAlert,
+                val reason: String,
+            ) : Refused
+
+        /**
          * The server rejected the client's 0-RTT for [reason] and changed what the early bytes relied on, as [change]
          * says: nothing written in the [QuicResumption.ResumeWithEarlyData] block reached the server, and the client
          * ended the connection rather than replay it (RFC 9001 §4.6.2). Connect again; the block runs again on that
@@ -215,6 +229,7 @@ val QuicConnectionEnd.quicError: QuicError
             is QuicConnectionEnd.TimedOut.Handshake -> QuicError.HandshakeTimeout(progress.waited)
             is QuicConnectionEnd.Refused.HandshakeSend -> QuicError.HandshakeTimeout(progress.waited)
             is QuicConnectionEnd.Refused.ServerCertificate -> QuicError.CryptoError(refusal.tlsAlert)
+            is QuicConnectionEnd.Refused.ClientCertificate -> QuicError.CryptoError(alert.number)
             is QuicConnectionEnd.Lifecycle.NeverSent -> QuicError.NeverSent(waited, held)
             is QuicConnectionEnd.OurFailure.Processing -> QuicError.ProcessingFailed
             is QuicConnectionEnd.Lifecycle.ServerClosedUnsettled -> QuicError.ServerStoppedBeforeCloseSent
@@ -425,11 +440,4 @@ sealed interface QuicSocketFault {
     ) : QuicSocketFault {
         override fun toString(): String = "DescriptorsExhausted(${exhaustion.description})"
     }
-
-    /** [count] unnamed errors in a row with no datagram taken in between; [thrown] is the last. */
-    @Value
-    class Repeated(
-        val count: Int,
-        val thrown: Throwable,
-    ) : QuicSocketFault
 }

@@ -13,7 +13,7 @@ import platform.posix.fopen
 
 internal actual fun readTable(path: String): TableRead =
     memScoped {
-        val file = fopen(path, "r") ?: return@memScoped TableRead.Unreadable
+        val file = fopen(path, "re") ?: return@memScoped TableRead.Unreadable
         val line = allocArray<ByteVar>(LINE_BYTES)
         val lines = ArrayList<String>()
         while (fgets(line, LINE_BYTES, file) != null) lines.add(line.toKString().trimEnd('\n'))

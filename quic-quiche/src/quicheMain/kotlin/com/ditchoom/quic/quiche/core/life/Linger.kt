@@ -34,6 +34,9 @@ internal sealed interface CloseChoice {
     }
 }
 
+/** Whether a close delivers what was written before it. */
+internal enum class Written { Delivered, Dropped }
+
 /** What a graceful close waits for before its CONNECTION_CLOSE. */
 internal enum class DrainUntil {
     /** The peer acknowledged every byte and FIN written on the streams. */

@@ -6,6 +6,7 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.conn.Ledgers
+import com.ditchoom.quic.quiche.core.conn.LoopMemory
 import com.ditchoom.quic.quiche.core.edge.IdleReadBank
 import com.ditchoom.quic.quiche.core.edge.OnSetupLane
 import com.ditchoom.quic.quiche.core.edge.PoolRuns
@@ -50,8 +51,8 @@ import kotlin.time.Duration.Companion.seconds
  *
  * Two bounds, for two questions. A class may end with at most [CLASS_LIMIT] runs above where it began: the guard against the kind
  * of class that ran a JDK 21 test JVM out of direct memory (1,297 to 28,535 runs left), named in the report with its count. The
- * run as a whole may end with no run out above the resident ones ([EndOfRun], exact, zero): what the process takes once after its
- * warm-up (the shared client loops' own buffers) is named in the report as resident by design, and every run above it is a
+ * run as a whole may end with no run out above the resident ones ([EndOfRun], exact, zero): what the started shared client loops hold for
+ * themselves (counted by loop, [LoopResidents]) is named in the report as resident by design, and every run above it is a
  * retention by a class, with the stack that took it in the traced run's `pool-out-at-end` file. The strict gate for the library's
  * own connections is `EndingsGiveRunsBackTests`, which fails on one run kept per
  * connection.
@@ -83,8 +84,13 @@ class PoolOutListener : TestExecutionListener {
 
     private val peak = AtomicLong()
 
-    /** The runs out after the warm-up: the shared client loops' own buffers, held for the process's life on purpose. */
-    private var resident = 0
+    /**
+     * The runs one started shared client loop holds for itself, by the datagram class of its set, read once by the warm-up as the change in
+     * the pool's count when a set's loops start. What the process holds for the loops it has started is resident by design
+     * ([LoopResidents.of]), whatever started them and whenever: a class that starts a loop is not charged for it, and a warm-up whose
+     * connections did not finish changes nothing in what a class is judged by.
+     */
+    private val residents = LoopResidents()
 
     /** Nanoseconds spent in this listener, and when the plan began: what the gate costs of the run. */
     private var spent = 0L
@@ -100,14 +106,23 @@ class PoolOutListener : TestExecutionListener {
         // The leak kit settles each test; what the fixtures hold goes back first, whichever listener the platform calls first.
         com.ditchoom.leakkit.LeakKitHooks.fixturesGiveBack = { FixtureGiveBack.runAll() }
         com.ditchoom.leakkit.LeakKitHooks.keptOnPurpose =
-            { mapOf("idle read bank (IdleRead.kt, at most ${IdleReadBank.SLOTS} runs)" to IdleReadBank.process.held()) }
+            {
+                mapOf(
+                    "idle read bank (IdleRead.kt, at most ${IdleReadBank.SLOTS} runs)" to IdleReadBank.process.held(),
+                    "shared loops' copy slots made on use (LoopMemory, at most ${LoopMemory.COPY_CAP} a loop)" to
+                        PoolRuns.sharedLoopCopyRuns().values.sum(),
+                )
+            }
+        // Where only the kit judges (jvmSimTest, jvmDiagTest), the shared loops are started too: the first test would be charged for them.
+        if (!enabled && System.getProperty("leakkit.dir") != null) warmUp()
         if (!enabled) return
         planStart = System.nanoTime()
         warmUp()
-        // What the process holds once the warm-up is done is resident by design (the shared client loops' own buffers): the end of
-        // the run is judged against it, and a class is never charged for it.
-        resident = outWithoutTheBank()
-        report("RESIDENT $resident runs out after the warm-up, by design: ${PoolRuns.describe()}")
+        val now = reading()
+        report(
+            "RESIDENT ${now.resident} runs out after the warm-up, by design (the started shared loops' own buffers, $residents a loop): " +
+                PoolRuns.describe(),
+        )
         spent += System.nanoTime() - planStart
         Thread {
             while (sampling) {
@@ -137,6 +152,8 @@ class PoolOutListener : TestExecutionListener {
                 .withPeerVerification(PeerVerification.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
         try {
+            // The loops' own memory is measured first, on a pool that holds nothing else: no connection is there to take or give back a run.
+            startEveryClassOfShared()
             val ledgers = Ledgers()
             recordedBlocking(ledgers) {
                 withEchoListener("127.0.0.1", platformTlsConfig(), options) { port ->
@@ -160,9 +177,8 @@ class PoolOutListener : TestExecutionListener {
             }
             // A connection starts the loops of the set its path's datagram class names: loopback the jumbo set, a path of an
             // Ethernet frame the standard one. A class whose set the warm-up did not start is started by the first test to
-            // dial such a path, and its loops stay parked on their buffers for the process's life: that class would be charged
-            // for them. Each class's loops are placed on and given back, so every set's loops are running and idle.
-            recordedBlocking { startEveryClassOfShared() }
+            // dial such a path, and its loops stay parked on their buffers for the process's life: they are counted by the loop (see
+            // [perLoop]), so a class that starts one is not charged for it, and the loops are started above, before any connection.
             // A connection gives its runs back in its release, on its loop, after the call that closed it returned: counted before that, they would
             // pass for the process's own, and the end of the run would forgive as many runs that a class left.
             val released = recordedBlocking { withTimeoutOrNull(RELEASE_BOUND) { ledgers.conns.unreleased.first { it == 0 } } }
@@ -173,26 +189,53 @@ class PoolOutListener : TestExecutionListener {
         }
     }
 
-    /** Starts every loop of the process's shared set of each datagram class: placed on [SHARED_LOOP_FILL] times, then given back. */
-    private suspend fun startEveryClassOfShared() {
+    /**
+     * Starts every loop of the process's shared set of each datagram class: placed on [SHARED_LOOP_FILL] times, then given back. What the
+     * pool's count rises by, for the loops that started, is the loop's own memory of that class ([LoopResidents]): the loops of one set make the same memory.
+     */
+    private fun startEveryClassOfShared() {
         for (datagrams in DatagramClass.entries) {
-            OnSetupLane.run {
-                val set = loopsFor(Loops.Shared, datagrams)
-                val placed = List(SHARED_LOOP_FILL) { set.place(BufferPool.io, quicheApi) }
-                // The receive slab a set makes for its clients is made by the first connection on it and held for the set's life.
-                placed.forEach { (it as? Placement.Placed)?.running?.slabs?.slab() }
-                placed.forEach { (it as? Placement.Placed)?.running?.loop?.seatGivenBack() }
-                val notStarted = set.size - set.countsOfStarted().size
-                if (notStarted >
-                    0
-                ) {
-                    report(
-                        "WARM-UP left $notStarted loops of the $datagrams shared set not started: ${placed.map {
-                            it::class.simpleName
-                        }}",
-                    )
-                }
+            val runsBefore = outWithoutTheBank()
+            val startedBefore = PoolRuns.startedLoopsByClass().getOrDefault(datagrams, 0)
+            recordedBlocking { startSharedSet(datagrams) }
+            val started = PoolRuns.startedLoopsByClass().getOrDefault(datagrams, 0) - startedBefore
+            val taken = outWithoutTheBank() - runsBefore
+            if (started == 0) continue
+            if (taken % started != 0) {
+                report("WARM-UP: $started loops of the $datagrams set took $taken runs, which is no whole number a loop")
             }
+            residents.measured(datagrams, taken / started)
+        }
+    }
+
+    private suspend fun startSharedSet(datagrams: DatagramClass) {
+        OnSetupLane.run {
+            val set = loopsFor(Loops.Shared, datagrams)
+            val placed = List(SHARED_LOOP_FILL) { set.place(BufferPool.io, quicheApi) }
+            // The receive slab a set makes for its clients is made by the first connection on it and held for the set's life.
+            placed.forEach { (it as? Placement.Placed)?.running?.slabs?.slab() }
+            placed.forEach { (it as? Placement.Placed)?.running?.loop?.seatGivenBack() }
+            val notStarted = set.size - set.countsOfStarted().size
+            if (notStarted > 0) {
+                report("WARM-UP left $notStarted loops of the $datagrams shared set not started: ${placed.map { it::class.simpleName }}")
+            }
+        }
+    }
+
+    /** The runs out without the bank, and the loops' own among them, read as one: a loop that started between the two reads is read again. */
+    private class Reading(
+        val out: Int,
+        val resident: Int,
+    ) {
+        /** What classes hold: the runs out less the loops' own. */
+        val above: Int get() = out - resident
+    }
+
+    private fun reading(): Reading {
+        IdleReadBank.process.drain()
+        return PoolRuns.consistently(changes = PoolRuns::changesOfEverything) {
+            val started = PoolRuns.startedLoopsByClass()
+            Reading(PoolRuns.out(), residents.of(started))
         }
     }
 
@@ -201,9 +244,10 @@ class PoolOutListener : TestExecutionListener {
         sampling = false
         val wall = (System.nanoTime() - planStart) / 1_000_000
         report("PEAK direct=${peak.get()} reserved=${reserved()}")
-        val total = settle(resident + EndOfRun.ALLOWED_EXCESS)
+        val last = settle(EndOfRun.ALLOWED_EXCESS)
+        val total = last.out
         report("TOTAL runs out at the end: $total by size class: ${PoolRuns.describe()}")
-        val end = EndOfRun.judge(resident, total)
+        val end = EndOfRun.judge(last.resident, total)
         report(end.line(PoolRuns.sharedLoopCopyRuns().values.sum()))
         if (end is EndOfRun.Retained) {
             violationsFile?.appendText("${end.line(PoolRuns.sharedLoopCopyRuns().values.sum())}; by size class: ${PoolRuns.describe()}\n")
@@ -252,7 +296,7 @@ class PoolOutListener : TestExecutionListener {
         if (classId == null && testIdentifier.isContainer && testIdentifier.source.orElse(null) is ClassSource) {
             classId = testIdentifier.uniqueId
             PoolOutEvidence.currentClass = (testIdentifier.source.orElse(null) as ClassSource).className
-            classBefore = outWithoutTheBank()
+            classBefore = reading().above
             classBeforeByClass = PoolRuns.outByClass()
             if (sites) threadsBefore = aliveThreads()
             runsBefore = PoolOutEvidence.outRuns()
@@ -274,7 +318,7 @@ class PoolOutListener : TestExecutionListener {
         classId = null
         val name = (testIdentifier.source.orElse(null) as ClassSource).className
         val settleStart = System.nanoTime()
-        var after = settle(classBefore + CLASS_LIMIT)
+        var after = settle(classBefore + CLASS_LIMIT).above
         // A traced run names the holders of what a class leaves: wait a short bound for the runs that are only closing, so what is named is held.
         if ((PoolTap.enabled || sites) && after > classBefore) after = settleTo(classBefore, sitesSettleNanos)
         val settledMs = (System.nanoTime() - settleStart) / 1_000_000
@@ -342,16 +386,16 @@ class PoolOutListener : TestExecutionListener {
     }
 
     /**
-     * Waits, to a bound, for a class's loops that are still stopping to give their runs back, until no more than [allowed] are
-     * out: a listed class within its allowance is not waited for, so only a class that fails waits out the bound.
+     * Waits, to a bound, for a class's loops that are still stopping to give their runs back, until no more than [allowed] runs are
+     * out above the started loops' own: a listed class within its allowance is not waited for, so only a class that fails waits out the bound.
      */
-    private fun settle(allowed: Int): Int {
-        var now = outWithoutTheBank()
-        if (now <= allowed) return now
+    private fun settle(allowed: Int): Reading {
+        var now = reading()
+        if (now.above <= allowed) return now
         val bound = System.nanoTime() + settleNanos
-        while (now > allowed && System.nanoTime() < bound) {
+        while (now.above > allowed && System.nanoTime() < bound) {
             Thread.sleep(2)
-            now = outWithoutTheBank()
+            now = reading()
         }
         return now
     }
@@ -374,10 +418,10 @@ class PoolOutListener : TestExecutionListener {
         boundNanos: Long,
     ): Int {
         val bound = System.nanoTime() + boundNanos
-        var now = outWithoutTheBank()
+        var now = reading().above
         while (now > allowed && System.nanoTime() < bound) {
             Thread.sleep(25)
-            now = outWithoutTheBank()
+            now = reading().above
         }
         return now
     }

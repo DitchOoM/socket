@@ -130,9 +130,11 @@ class DatagramReceiveShapeCounts {
                                         echoed.incrementAndGet()
                                     }
                                     repeat(ECHO_WARM_UP) { once() }
-                                    val counters = Counters(threadId(client.loop.name), Thread.currentThread().id, dispatcher)
-                                    repeat(ECHOES) { once() }
-                                    counters.since()
+                                    measuredRow(
+                                        threadId(client.loop.name),
+                                        Thread.currentThread().id,
+                                        dispatcher,
+                                    ) { repeat(ECHOES) { once() } }
                                 }
                             val resent = resender.stop()
                             assertTrue(resent > 0, "${shape.label}: the echo the server lost was never sent again")
@@ -194,12 +196,13 @@ class DatagramReceiveShapeCounts {
                                     Placement.Unconfined -> loopId
                                 }
                             val before = statsOf(receiving)
-                            val counters = Counters(loopId, callerId, dispatcher)
                             val deliveredBefore = delivered.get()
                             val load = ManagementFactory.getOperatingSystemMXBean().systemLoadAverage
-                            flood(sending, payload, FLOOD_MS)
-                            settle(delivered)
-                            val row = counters.since()
+                            val row =
+                                measuredRow(loopId, callerId, dispatcher) {
+                                    flood(sending, payload, FLOOD_MS)
+                                    settle(delivered)
+                                }
                             val after = statsOf(receiving)
                             val got = delivered.get() - deliveredBefore
                             val received = after.datagramsReceived - before.datagramsReceived
@@ -277,31 +280,32 @@ class DatagramReceiveShapeCounts {
             )
     }
 
-    /** The two threads' allocation and CPU counters and the caller's dispatches, from when it is made. */
-    private class Counters(
-        private val loop: Long,
-        private val caller: Long,
-        private val dispatches: () -> Long,
-    ) {
-        constructor(loop: Long, caller: Long, dispatcher: CountingDispatcher) : this(loop, caller, { dispatcher.dispatches.get() })
-
-        private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        private val loopFrom = AllocationWindows.allocatedBytes(loop)
-        private val callerFrom = AllocationWindows.allocatedBytes(caller)
-        private val dispatchesFrom = dispatches()
-        private val loopCpuFrom = threads.getThreadCpuTime(loop)
-        private val callerCpuFrom = threads.getThreadCpuTime(caller)
-        private val wallFrom = System.nanoTime()
-
-        fun since() =
-            Row(
-                AllocationWindows.allocatedBytes(loop) - loopFrom,
-                AllocationWindows.allocatedBytes(caller) - callerFrom,
-                dispatches() - dispatchesFrom,
-                threads.getThreadCpuTime(loop) - loopCpuFrom,
-                threads.getThreadCpuTime(caller) - callerCpuFrom,
-                System.nanoTime() - wallFrom,
-            )
+    /**
+     * The two threads' allocation and CPU and the caller's dispatches over one run of [block]. A TOTAL, once, and no gate: this
+     * class prints what each receive shape costs (nothing here asserts a number), and its flood runs for a time, not a count, so
+     * there is no round to repeat.
+     */
+    private inline fun measuredRow(
+        loop: Long,
+        caller: Long,
+        dispatcher: CountingDispatcher,
+        block: () -> Unit,
+    ): Row {
+        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        val dispatchesFrom = dispatcher.dispatches.get()
+        val loopCpuFrom = threads.getThreadCpuTime(loop)
+        val callerCpuFrom = threads.getThreadCpuTime(caller)
+        val wallFrom = System.nanoTime()
+        var loopBytes = 0L
+        val callerBytes = AllocationWindows.totalOfOneRunOn(caller) { loopBytes = AllocationWindows.totalOfOneRunOn(loop) { block() } }
+        return Row(
+            loopBytes,
+            callerBytes,
+            dispatcher.dispatches.get() - dispatchesFrom,
+            threads.getThreadCpuTime(loop) - loopCpuFrom,
+            threads.getThreadCpuTime(caller) - callerCpuFrom,
+            System.nanoTime() - wallFrom,
+        )
     }
 
     private fun report(

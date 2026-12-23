@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StubQuicheApi
@@ -28,7 +27,7 @@ class EndHoldGivesBackTests {
     @Test
     fun aStreamReadThatThrowsLeavesNoChunkOut() {
         val factory = TrackedFactory()
-        val hold = EndHold(StreamIo(q, QuicAppErrorCode(0L), testDriverActions()), factory)
+        val hold = EndHold(StreamIo(q, testDriverActions()), factory)
         assertFailsWith<IllegalStateException> { hold.stream(QuicStreamId(0L)) }
         assertEquals(0, factory.live(), "the chunk made for the read is back")
     }

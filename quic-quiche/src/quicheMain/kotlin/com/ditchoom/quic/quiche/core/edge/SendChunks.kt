@@ -136,6 +136,8 @@ internal class OwnChunk(
  * bytes join while it is the last. One sender and the loop: the sender owns the tail, the loop the head, and each
  * [enter]s before it touches a chunk. The chunks go back once, by whichever of the [close] and the last side to leave
  * after it comes last; before that, the loop frees each chunk once quiche took all of it and nothing more can join it.
+ * A sender may stay inside for as long as its encoder runs, so what the queue still held is said ([over]) before that: by the [close]
+ * that finds only the sender inside, which is a side of its own ([CLOSER]) while it says it, or by the loop as it leaves.
  * Lock-free: the gate changes by compare-and-set, every other shared word has one writer.
  *
  * Counts are of bytes since the stream began. Each chunk carries its own memory, start, length and bound ([SendChunk]),
@@ -162,7 +164,10 @@ internal abstract class SendChunks {
     /** The slots, from none: a stream that never sends takes none, and one that does grows them by doubling from one. */
     private val slots = AtomicReference(NO_SLOTS)
 
-    /** Loop only: the count of the head chunk's first byte. */
+    /**
+     * The loop's: the count of the head chunk's first byte. Once the queue is closed the loop needs it no more, and it is the count up to
+     * which [over] was told, written by whoever tells, inside.
+     */
     private var headStart = 0L
 
     /** The sender's waits so far: moved only by the sender. */
@@ -172,6 +177,18 @@ internal abstract class SendChunks {
 
     /** The chunk goes back to the pool it was lent from. */
     protected abstract fun free(chunk: ReadBuffer)
+
+    /**
+     * The queue is over with [left] more bytes after the first [taken] never handed out. Told of every byte once, before any chunk goes back
+     * and while a sender may still be inside.
+     */
+    protected abstract fun over(
+        taken: Long,
+        left: Long,
+    )
+
+    /** The sender queued [left] bytes and found, leaving, that the queue closed meanwhile: its call is refused, so nobody was told they are taken. */
+    protected abstract fun refused(left: Long)
 
     /** The address of the chunk's memory, at index zero. */
     protected abstract fun addressOf(chunk: ReadBuffer): Long
@@ -190,6 +207,8 @@ internal abstract class SendChunks {
         while (true) {
             val now = gate.load()
             val left = now and side.inv()
+            // The sender alone stays in a closed queue, for as long as its encoder likes: what the queue held is said now.
+            if (side != SENDER && (left and CLOSED) != 0L && (left and INSIDE) == SENDER) tell()
             val owes = (left and CLOSED) != 0L && (left and INSIDE) == 0L
             if (gate.compareAndSet(now, if (owes) left or FREED else left)) return if (owes) GateExit.FreeNow else GateExit.Stay
         }
@@ -199,12 +218,25 @@ internal abstract class SendChunks {
         while (true) {
             val now = gate.load()
             if ((now and CLOSED) != 0L) return GateExit.Stay
-            val owes = (now and INSIDE) == 0L
-            if (gate.compareAndSet(now, if (owes) now or CLOSED or FREED else now or CLOSED)) {
-                return if (owes) GateExit.FreeNow else GateExit.Stay
+            when (now and INSIDE) {
+                0L -> if (gate.compareAndSet(now, now or CLOSED or FREED)) return GateExit.FreeNow
+                SENDER -> if (gate.compareAndSet(now, now or CLOSED or CLOSER)) return leave(CLOSER)
+                // The loop is inside, and says it as it leaves.
+                else -> if (gate.compareAndSet(now, now or CLOSED)) return GateExit.Stay
             }
         }
     }
+
+    /** Inside, in a closed queue the loop is done with: says what the queue holds and was not said yet. */
+    private fun tell() {
+        val from = maxOf(head, headStart)
+        val upTo = tail
+        if (upTo > from) over(head, upTo - from)
+        headStart = maxOf(from, upTo)
+    }
+
+    /** Whether the queue is closed with bytes the loop never took: what a sender just queued went nowhere. */
+    fun lostBytes(): Boolean = (gate.load() and CLOSED) != 0L && head < tail
 
     // ---- the feed ----
 
@@ -367,7 +399,11 @@ internal abstract class SendChunks {
     /** [side] leaves; the last to leave after the close returns the queue's chunks to the pool. */
     fun leaveFreeing(side: Long) =
         when (leave(side)) {
-            GateExit.FreeNow -> freeAll()
+            GateExit.FreeNow -> {
+                // Whoever closed the queue, or the loop, said what it held before this sender's call: the rest is the call's own.
+                if (side == SENDER) refused(tail - maxOf(head, headStart)).also { headStart = tail }
+                freeAll()
+            }
             GateExit.Stay -> Unit
         }
 
@@ -380,6 +416,7 @@ internal abstract class SendChunks {
 
     /** Whoever the gate chose, with nobody inside: every chunk still queued goes back, once. */
     fun freeAll() {
+        tell()
         var first = slotHead
         val tail = slotTail
         while (first < tail) free(chunkAt(first++).memory)
@@ -389,7 +426,10 @@ internal abstract class SendChunks {
     companion object {
         const val SENDER = 1L
         const val LOOP = 2L
-        private const val INSIDE = SENDER or LOOP
+
+        /** The close that found the sender alone inside, while it says what the queue held. */
+        private const val CLOSER = 32L
+        private const val INSIDE = SENDER or LOOP or CLOSER
         private const val CLOSED = 4L
 
         private const val FREED = 8L

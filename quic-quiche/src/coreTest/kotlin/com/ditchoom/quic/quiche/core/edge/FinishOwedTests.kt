@@ -5,6 +5,7 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.conn.ConnWork
+import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.testing.FixtureGiveBack
 import com.ditchoom.testkit.flight.recordedTest
@@ -29,6 +30,10 @@ class FinishOwedTests {
         /** What the loop's reply finds when it runs inside the hand-off: the sender, if free, is taken and given back at once. */
         var replyFound: SenderClaim? = null
         var gate: SenderGate? = null
+
+        override val book = SendBook()
+
+        override fun closePoint(): ClosePoint = ClosePoint.Before
 
         override fun end(): EdgeEnd = EdgeEnd.Open
 
@@ -104,7 +109,7 @@ class FinishOwedTests {
     fun theLoopIsHandedAQueueingOnlyAfterTheSenderIsGivenBack() {
         val rig = Rig()
         assertEquals(SenderClaim.Taken, rig.gate.claim())
-        val placed = rig.outbox.sendingNow { rig.outbox.place(Unit, Ten, WriteEnd.More) }
+        val placed = rig.outbox.sendingNow({ it }) { rig.outbox.place(Unit, Ten, WriteEnd.More) }
         assertSame(Queued.All, placed)
         assertTrue(rig.host.handed.any { it is OutboxFeed }, "the queueing was never handed to the loop")
         // A reply the loop made inside the hand-off found the sender free.
@@ -116,11 +121,11 @@ class FinishOwedTests {
     fun aSendThatHoldsTheSenderAfterItsQueueingStillHandsTheLoopTheFeedOnce() {
         val rig = Rig()
         assertEquals(SenderClaim.Taken, rig.gate.claim())
-        rig.outbox.sendingNow { rig.outbox.place(Unit, Ten, WriteEnd.More) }
+        rig.outbox.sendingNow({ it }) { rig.outbox.place(Unit, Ten, WriteEnd.More) }
         assertEquals(1, rig.host.handed.count { it is OutboxFeed })
         // The next send, queued while the feed is still scheduled, hands nothing again and loses no wake.
         assertEquals(SenderClaim.Taken, rig.gate.claim())
-        rig.outbox.sendingNow { rig.outbox.place(Unit, Ten, WriteEnd.More) }
+        rig.outbox.sendingNow({ it }) { rig.outbox.place(Unit, Ten, WriteEnd.More) }
         assertEquals(1, rig.host.handed.count { it is OutboxFeed })
     }
 }

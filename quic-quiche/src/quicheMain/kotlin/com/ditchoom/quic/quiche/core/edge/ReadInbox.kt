@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
@@ -22,6 +21,7 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.Landed
 import com.ditchoom.quic.quiche.core.observe.OpPlace
 import com.ditchoom.quic.quiche.core.observe.delivered
+import com.ditchoom.quic.quiche.core.stream.Awaits
 import com.ditchoom.quic.quiche.core.stream.InHand
 import com.ditchoom.quic.quiche.core.stream.NoStop
 import com.ditchoom.quic.quiche.core.stream.Retry
@@ -59,6 +59,8 @@ internal class ReadInbox(
     /** Whether this is queued to run inside already: a work is queued once at a time. */
     private val scheduled = AtomicInt(0)
 
+    private fun refusedBy(code: Int) = ReadEnd.Ended(ReadNext.Refused(Raised.ReadRefused(stream, code)))
+
     /** Inside only: the deadline of the read [leaseFor] that parked, and the stream's end. */
     private var lease: Lease = Lease.None
     private var leaseFor: ReadHold = ReadHold.Idle
@@ -88,9 +90,6 @@ internal class ReadInbox(
 
     val room: Int get() = buffer.bytes.room
 
-    /** Inside, once a receiver took the stream ([passOn]): how many bytes the buffer keeps for it. */
-    fun keptCount(): Int = buffer.bytes.kept()
-
     /** The caller's: the slot a receive holds its frames in, made for the stream's first frame. */
     private var frames: FrameHolder = FrameHolder.Unmade
 
@@ -112,17 +111,14 @@ internal class ReadInbox(
     /** The receiver [passOn] was for never came to be. */
     fun unpass() = buffer.unpass()
 
-    /** Inside: the receiver that took the stream copies what is kept into [into], and the buffer goes back. */
-    fun passTo(into: PlatformBuffer): Int = buffer.passTo(into).also { letLeaseGo() }
+    /** Inside: the receiver that took the stream has what is kept: see [ReadLend.passed]. */
+    fun passed(): LentBytes = buffer.passed().also { letLeaseGo() }
 
     /** The receiver that took the stream ended before it took what is kept: the buffer goes back. */
     fun dropPassed() = buffer.leave()
 
     /** Inside: the stream's end as the reads met it, for the receiver that took the stream. */
     fun endMet(): ReadEnd = end
-
-    /** Never handed to the connection: another read made the stream's inbox first. */
-    fun discard() = buffer.discard()
 
     override fun inHand(): InHand = buffer.inHand()
 
@@ -152,7 +148,13 @@ internal class ReadInbox(
 
     override fun run(inside: Inside) {
         scheduled.store(0)
-        guarded(::failed) {
+        guarded({
+            when (failed(it)) {
+                Retry.Settled -> inside.streams.unpark(stream, this)
+                // The buffer still has bytes: the connection's end finds it here.
+                Retry.Held, Retry.Again -> inside.streams.park(stream, this, Awaits.Nothing)
+            }
+        }) {
             when (val state = inside.streams.state) {
                 is Streams.Ended -> return connectionEnded(state.end)
                 is Streams.Live -> Unit
@@ -168,7 +170,7 @@ internal class ReadInbox(
                             Retry.Settled -> inside.streams.unpark(stream, this)
                             // The stream goes on and holds its buffer for the next read, which may never come (its caller was cancelled as
                             // it parked): the connection's end finds only the readers parked in the table, so this is parked as the place-holder.
-                            Retry.Again -> inside.streams.parkReader(stream, this)
+                            Retry.Held, Retry.Again -> inside.streams.park(stream, this, Awaits.Nothing)
                         }
                         return
                     }
@@ -201,7 +203,7 @@ internal class ReadInbox(
             val entry = inside.streams.entry(stream)
             when (drain(inside.streams)) {
                 Retry.Again -> {
-                    entry.parkReader(this)
+                    entry.park(this, Awaits.Reply)
                     when (val now = buffer.now()) {
                         is ReadHold.Waiting -> if (leaseFor !== now) arm(now, inside)
                         is ReadHold.Idle, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent,
@@ -217,6 +219,7 @@ internal class ReadInbox(
                         stopAsked.run()
                     }
                 }
+                Retry.Held -> entry.park(this, Awaits.Nothing)
                 // A read parked on an earlier run is still the entry's reader: it leaves, so the spent entry goes.
                 Retry.Settled -> inside.streams.unpark(stream, this)
             }
@@ -225,7 +228,7 @@ internal class ReadInbox(
 
     override fun retry(table: StreamTable): Retry {
         var answer = Retry.Settled
-        guarded(::failed) {
+        guarded({ answer = failed(it) }) {
             answer =
                 when (buffer.now()) {
                     is ReadHold.Leaving -> {
@@ -235,7 +238,7 @@ internal class ReadInbox(
                     }
                     is ReadHold.Left, is ReadHold.Spent, is ReadHold.SpentLent -> Retry.Settled
                     // The receiver that took the stream parks in this one's place once it took what is kept.
-                    is ReadHold.Passing -> Retry.Again
+                    is ReadHold.Passing -> Retry.Held
                     is ReadHold.Idle, is ReadHold.Waiting, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent,
                     is ReadHold.EndedKept, is ReadHold.BeingRested, is ReadHold.LeavingLent,
                     -> drain(table)
@@ -261,12 +264,11 @@ internal class ReadInbox(
         val bytes = buffer.bytes
         // The want is the read's real need; what the buffer can show in one piece is its room, and a read that needs more grows it as it gives back.
         val need = minOf(waiting.want.need, bytes.room)
-        if (bytes.from == bytes.until) {
-            bytes.holds(0, 0)
-        } else if (bytes.from + need > bytes.room || bytes.room - bytes.until < bytes.room / 4) {
-            if (bytes.from > 0) bytes.compact()
+        if (bytes.from + need > bytes.room || bytes.room - bytes.until < bytes.room / 4) bytes.compact()
+        when (end) {
+            is ReadEnd.Open -> table.fill(stream, bytes, { why -> end = readEndOf(why) }) { code -> end = refusedBy(code) }
+            is ReadEnd.Ended -> Unit
         }
-        end = table.fill(stream, bytes, end)
         val from = bytes.from
         val until = bytes.until
         val length = until - from
@@ -294,7 +296,7 @@ internal class ReadInbox(
         return when (landed) {
             Landed.First -> settledOr()
             // Its read was cancelled as they landed: the bytes are kept for the next read, the end after them.
-            Landed.Late -> Retry.Again
+            Landed.Late -> Retry.Held
         }
     }
 
@@ -414,7 +416,7 @@ internal class ReadInbox(
     ): Retry {
         letLeaseGo()
         buffer.answer(waiting, met.unmet)
-        return Retry.Again
+        return Retry.Held
     }
 
     /** Answers [waiting], the parked read this looked at, with [next], no bytes lent. */
@@ -427,10 +429,10 @@ internal class ReadInbox(
         return settledOr()
     }
 
-    /** Settled once the stream ended and nothing of it is kept; its buffer goes back then, or when the block that has it returns. */
+    /** For a stream no read waits on: held while it goes on, settled once it ended and nothing of it is kept; its buffer goes back then, or when the block that has it returns. */
     private fun settledOr(): Retry =
         when (val now = end) {
-            is ReadEnd.Open -> Retry.Again
+            is ReadEnd.Open -> Retry.Held
             is ReadEnd.Ended -> buffer.spent(now)
         }
 
@@ -472,10 +474,10 @@ internal class ReadInbox(
     }
 
     /** The stream's reads are refused from here: the read that waits now is answered so, as is every read after. */
-    private fun failed(failure: Exception) {
+    private fun failed(failure: Exception): Retry {
         val refused = ReadNext.Refused(Raised.Thrown(failure))
         end = ReadEnd.Ended(refused)
-        when (val now = buffer.now()) {
+        return when (val now = buffer.now()) {
             is ReadHold.Waiting -> answered(now, refused)
             is ReadHold.Idle, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent,
             is ReadHold.EndedKept, is ReadHold.BeingRested, is ReadHold.Passing,

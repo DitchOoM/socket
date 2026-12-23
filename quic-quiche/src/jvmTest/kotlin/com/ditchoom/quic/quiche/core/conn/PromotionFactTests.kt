@@ -20,6 +20,7 @@ import com.ditchoom.quic.quiche.core.path.SocketAsk
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -217,15 +218,15 @@ class PromotionFactTests {
         plain.work(TakeATurn())
         held.runFor(PAST_DARK)
         assertEquals(1, held.opens(), "a move held while landing asked for a socket: ${held.asks}")
-        val heldRounds = LongArray(ROUNDS)
-        val plainRounds = LongArray(ROUNDS)
-        repeat(ROUNDS) { round ->
-            heldRounds[round] = held.allocatedBy(TURNS)
-            plainRounds[round] = plain.allocatedBy(TURNS)
-        }
+        // The two alternate in each round: phase 0 the held connection, 1 the plain one.
+        val rounds =
+            AllocationWindows.phasesOn(Thread.currentThread().id, ROUNDS, 2) { round ->
+                held.turns(round, 0, TURNS)
+                plain.turns(round, 1, TURNS)
+            }
         assertTrue(
-            heldRounds.min() - plainRounds.min() < TURNS,
-            "a held move allocated each serve: rounds ${heldRounds.joinToString()} B over ${plainRounds.joinToString()} B",
+            rounds.smallest(0) - rounds.smallest(1) < TURNS,
+            "a held move allocated each serve: rounds ${rounds.all(0).joinToString()} B over ${rounds.all(1).joinToString()} B",
         )
         held.work(PromotedWork(heldTicket))
         assertEquals(2, held.opens(), "the held move was asked once the landing settled: ${held.asks}")

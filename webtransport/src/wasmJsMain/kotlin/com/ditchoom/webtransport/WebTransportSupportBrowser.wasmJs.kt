@@ -1,12 +1,15 @@
-@file:OptIn(ExperimentalWasmJsInterop::class, com.ditchoom.io.ExperimentalIoApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, ExperimentalWasmJsInterop::class, com.ditchoom.io.ExperimentalIoApi::class)
 
 package com.ditchoom.webtransport
 
 import com.ditchoom.address.Port
 import com.ditchoom.io.Arrival
+import com.ditchoom.io.Begins
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.datagram.Datagrams
+import com.ditchoom.io.startOwed
+import com.ditchoom.io.takeOnce
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.PeerReason
@@ -143,13 +146,7 @@ internal class BrowserWebTransportSession(
                     val chunk = reader.read().await()
                     if (chunk.done) break
                     val stream = make(chunk.value!!)
-                    launch {
-                        try {
-                            each(Arrival.Confirmed(stream))
-                        } finally {
-                            release(stream)
-                        }
-                    }
+                    startOwed(takeOnce(stream) { release(it) }, begins = Begins.WhileActive, work = { each(Arrival.Confirmed(stream)) }) { }
                 }
             } catch (c: CancellationException) {
                 throw c

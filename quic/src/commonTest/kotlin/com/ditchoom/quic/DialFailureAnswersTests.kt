@@ -4,10 +4,12 @@ package com.ditchoom.quic
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NoCommonProtocol
-import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TlsIoPhase
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -66,9 +68,9 @@ class DialFailureAnswersTests {
     }
 
     @Test
-    fun anotherPeerAlertIsATlsHandshakeFailureNamingTheAlert() {
+    fun anotherPeerAlertIsTheRefusalOfThePeerNamingTheAlert() {
         val leaf = why(QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.CryptoError(40)))
-        assertEquals(TlsFault.HandshakeFailed(PlatformDetail.Text("the peer closed the handshake with TLS alert 40")), leaf)
+        assertEquals(TlsFault.RefusedByPeer(TlsAlert(40), TlsIoPhase.Handshake), leaf)
     }
 
     @Test
@@ -78,9 +80,11 @@ class DialFailureAnswersTests {
     }
 
     @Test
-    fun aLocalCloseOverANonCertificateAlertIsATlsHandshakeFailure() {
+    fun aLocalCloseOverANonCertificateAlertSaysWhatTheTableSays() {
+        // protocol_version fails the same way on every try: the stack's own failure, never retried as a transient one.
         val leaf = why(QuicConnectionEnd.ByASide.ByLocal(QuicError.CryptoError(70)))
-        assertEquals(TlsFault.HandshakeFailed(PlatformDetail.Text("this side closed the handshake with TLS alert 70")), leaf)
+        assertIs<TlsFault.Platform>(leaf)
+        assertEquals(FailureFacts.Retry.NotAsIs, leaf.retry)
     }
 
     @Test

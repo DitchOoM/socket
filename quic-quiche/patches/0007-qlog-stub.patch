@@ -1,0 +1,50 @@
+Patch:  qlog-stub (was the Kotlin function patchQuicheQlogStub in quic-quiche/build.gradle.kts)
+For:    Without the qlog feature `quiche_conn_set_qlog_path` stays exported as a failing stub (the
+        production library has no qlog), so the JNI, FFM and Kotlin/Native bindings are unchanged.
+Proof:  unknown (no test named in the old comments)
+Kind:   our need: build (keeps an export when qlog is off)
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Keeps `quiche_conn_set_qlog_path` exported when quiche is built without its `qlog` feature, as a stub that answers false.
+
+  **Why.** The shipped library is built without qlog (a diagnostic: the qlog crate, serde_json and the event plumbing cost
+  size and speed in every shipped binary), but the JNI shim, the FFM downcall and the Kotlin/Native cinterop all bind
+  `quiche_conn_set_qlog_path` by name. Upstream gates the function behind the feature, so without a stub every binding
+  would fail to link or to resolve. With it, a connection that asks for qlog gets `false` (the answer for a path quiche
+  could not open) and runs on; the core then says the build has no qlog (`QuicheApi.qlogBuiltOut`, `TraceEvent.QlogUnavailable`).
+
+  **The probe.** A real quiche answers false for the empty path (`create_new("")` cannot succeed, and it fails before
+  quiche touches the connection); the stub answers TRUE for it, and false for every other path. So an empty path asks the
+  library which kind it is, through the one function every backend already binds. The stub also exports
+  `socket_quiche_no_qlog_build`, which [requireFlavour] looks for.
+
+  Applied to every flavour; the stub is `cfg(not(feature = "qlog"))`, so a qlog build compiles it out and is upstream's.
+  Idempotent, fails loudly on drift OR when upstream stops gating the function.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -769,6 +769,21 @@ pub extern "C" fn quiche_conn_set_keylog_fd(conn: &mut Connection, fd: c_int) {
+     conn.set_keylog(Box::new(writer));
+ }
+ 
++// socket-qlog-stub: without the qlog feature the function stays exported, failing, so the bindings need no change. The empty
++// path is the probe a qlog-less build answers true to (a qlog build answers false: create_new("") cannot succeed).
++#[no_mangle]
++#[cfg(not(feature = "qlog"))]
++pub extern "C" fn quiche_conn_set_qlog_path(
++    _conn: &mut Connection, path: *const c_char, _log_title: *const c_char,
++    _log_desc: *const c_char,
++) -> bool {
++    !path.is_null() && unsafe { *path } == 0
++}
++
++#[no_mangle]
++#[cfg(not(feature = "qlog"))]
++pub static socket_quiche_no_qlog_build: u32 = 1;
++
+ #[no_mangle]
+ #[cfg(feature = "qlog")]
+ pub extern "C" fn quiche_conn_set_qlog_path(

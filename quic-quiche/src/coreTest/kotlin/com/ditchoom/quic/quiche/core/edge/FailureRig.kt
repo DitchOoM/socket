@@ -12,6 +12,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.loop.LoopPort
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.Conn
@@ -45,7 +46,9 @@ import kotlinx.coroutines.withTimeout
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.fetchAndDecrement
+import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -82,10 +85,11 @@ internal class FailureRig(
         suspend fun start(
             port: Int,
             sends: SendRule,
+            factory: BufferFactory,
         ): FailureRig {
             val loops = LoopSet(1, sends = sends, stack = testNetStack)
             val wrapped = ArrayList<RefusingIo>(1)
-            val client = connectCore(port, loops = loops) { RefusingIo(it).also { io -> wrapped.add(io) } }
+            val client = connectCore(port, loops = loops, factory = factory) { RefusingIo(it).also { io -> wrapped.add(io) } }
             return FailureRig(client.connection, client.conn, client.loop, wrapped[0], loops)
         }
     }
@@ -100,12 +104,13 @@ private val EVERY_RULE = listOf(SendRule.ByLoop, SendRule.InPlace)
  */
 internal fun withFailureRig(
     sends: List<SendRule> = EVERY_RULE,
+    factory: BufferFactory = leakedMemory(),
     body: suspend CoroutineScope.(FailureRig) -> Unit,
 ) = recordedBlocking {
     for (rule in sends) {
         withCoreEchoServer(sends = rule) { server ->
             withContext(Dispatchers.IO) {
-                val rig = FailureRig.start(server.port, rule)
+                val rig = FailureRig.start(server.port, rule, factory)
                 try {
                     withTimeout(30.seconds) { body(rig) }
                 } finally {
@@ -131,25 +136,85 @@ internal class RefusingIo(
 
 internal fun onTheLoop(): Boolean = currentThreadName().startsWith(LOOP_THREAD)
 
-/** Answers every allocation with a real buffer whose limit throws what it was given: a read's attempt throws inside the connection. */
+/** Once [armed], answers an allocation with a real buffer that throws [planted] the first time it is limited to the bytes that came: inside the connection. */
 internal class ThrowingFactory(
     private val planted: Exception,
 ) : BufferFactory by BufferPool.io {
+    @Volatile
+    var armed = false
+
+    private val out = AtomicInt(0)
+
+    /** Throwing buffers not given back. */
+    fun unfreed(): Int = out.load()
+
     override fun allocate(
         size: ByteCount,
         byteOrder: ByteOrder,
-    ): PlatformBuffer = ThrowingBuffer(planted, BufferPool.io.allocate(size, byteOrder))
+    ): PlatformBuffer {
+        val real = BufferPool.io.allocate(size, byteOrder)
+        if (!armed) return real
+        out.incrementAndFetch()
+        return ThrowingBuffer(planted, real) { out.decrementAndFetch() }
+    }
+}
+
+/** Counts the buffers it gave that are not back, and once [armed] refuses to give any: it throws [planted]. */
+internal class RefusingFactory(
+    private val planted: Exception,
+) : BufferFactory by BufferPool.io {
+    @Volatile
+    var armed = false
+
+    private val out = AtomicInt(0)
+
+    /** Buffers not given back. */
+    fun unfreed(): Int = out.load()
+
+    override fun allocate(
+        size: ByteCount,
+        byteOrder: ByteOrder,
+    ): PlatformBuffer {
+        if (armed) throw planted
+        out.incrementAndFetch()
+        return CountedOut(BufferPool.io.allocate(size, byteOrder)) { out.decrementAndFetch() }
+    }
+}
+
+@OptIn(InternalBufferApi::class)
+private class CountedOut(
+    private val real: PlatformBuffer,
+    private val freed: () -> Unit,
+) : PlatformBuffer by real,
+    BufferWrapper {
+    override fun wrapped(): PlatformBuffer = real
+
+    override fun freeNativeMemory() {
+        freed()
+        real.freeNativeMemory()
+    }
 }
 
 @OptIn(InternalBufferApi::class)
 private class ThrowingBuffer(
     private val planted: Exception,
     private val real: PlatformBuffer,
+    private val freed: () -> Unit,
 ) : PlatformBuffer by real,
     BufferWrapper {
+    private val threw = AtomicInt(0)
+
     override fun wrapped(): PlatformBuffer = real
 
-    override fun limit(): Int = throw planted
+    override fun freeNativeMemory() {
+        freed()
+        real.freeNativeMemory()
+    }
+
+    override fun setLimit(limit: Int) {
+        if (limit < real.capacity && threw.compareAndSet(expectedValue = 0, newValue = 1)) throw planted
+        real.setLimit(limit)
+    }
 }
 
 internal class ThrowingLoopWork(

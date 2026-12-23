@@ -1,0 +1,121 @@
+Patch:  handshake-probe-carries-app-data (was the Kotlin function
+        patchQuicheHandshakeProbeCarriesAppData in quic-quiche/build.gradle.kts)
+For:    A client's Handshake PTO probe also re-sends its oldest unacknowledged 1-RTT data, which a
+        server that has confirmed can read (RFC 9002 §6.2.4).
+Proof:  QuichePatchHandshakeTests.aHandshakeProbeCarriesTheRequestTheConfirmedServerNeverGot
+Kind:   unknown
+
+Details (the Kotlin function's KDoc, as it was):
+
+  Make a client's Handshake PTO probe also re-send its oldest unacknowledged 1-RTT data while the
+  handshake is unconfirmed, coalesced behind the Handshake packet.
+
+  **Why.** A server discards its Handshake keys once its handshake completes, so a client whose Finished
+  arrived but whose 1-RTT request and the server's HANDSHAKE_DONE were lost probes in a space the server
+  can no longer read, and an unconfirmed client arms no Application Data PTO (RFC 9002 §6.2.1,
+  `pto-waits-for-confirmation`): the request waited for the server's own PTO to bring
+  HANDSHAKE_DONE. RFC 9002 §6.2.4 names this case: a sender SHOULD also send ack-eliciting packets from
+  the other spaces with data in flight, "when the client has both Handshake and Application Data in
+  flight because the peer might only have receive keys for one of the two." quic-interop-runner
+  `handshakeloss` with our client against s2n-quic, quinn and rama (runs 43559668153, 43556869462,
+  43569919260): the server confirmed, HANDSHAKE_DONE was lost, the client sent eight Handshake-only probes
+  over 19 s, and the read deadline or idle timeout fired. Reproduced by
+  `QuichePatchHandshakeTests.aHandshakeProbeCarriesTheRequestTheConfirmedServerNeverGot`.
+
+  The edits: `RecoveryOps` gains `socket_requeue_oldest_unacked_data`, which queues the frames of the
+  space's oldest packet carrying data that is neither acknowledged nor lost, unless frames are already
+  queued there; `on_timeout` calls it for the Application space of every path probing the Handshake space
+  of an unconfirmed client holding 1-RTT keys. The frames go out as ordinary data, under congestion control.
+
+  Chosen over RFC 9001 §4.1.2 (confirming on an acknowledged 1-RTT packet): that needs a 1-RTT
+  acknowledgement to arrive, and in these captures nothing 1-RTT reached the server to be acknowledged.
+
+  **Idempotent and loud** (the `for-caller-clock` discipline).
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -7420,6 +7420,20 @@ impl<F: BufFactory> Connection<F> {
+             self.socket_resend_flight();
+         }
+ 
++        // socket-handshake-probe-carries-app-data: a client's Handshake probe also re-sends its oldest
++        // unacknowledged 1-RTT data, which a confirmed server can read (RFC 9002 §6.2.4).
++        if !self.is_server &&
++            !self.handshake_confirmed &&
++            self.crypto_ctx[packet::Epoch::Application].has_keys()
++        {
++            for (_, p) in self.paths.iter_mut() {
++                if p.recovery.loss_probes(packet::Epoch::Handshake) > 0 {
++                    p.recovery
++                        .socket_requeue_oldest_unacked_data(packet::Epoch::Application);
++                }
++            }
++        }
++
+         // Notify timeout events to the application.
+         self.paths.notify_failed_validations();
+ 
+diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/congestion/recovery.rs
+--- a/quiche/src/recovery/congestion/recovery.rs
++++ b/quiche/src/recovery/congestion/recovery.rs
+@@ -596,6 +596,19 @@ impl RecoveryOps for LegacyRecovery {
+         self.epochs[epoch].has_lost_frames()
+     }
+ 
++    // socket-handshake-probe-carries-app-data
++    fn socket_requeue_oldest_unacked_data(&mut self, epoch: Epoch) {
++        let e = &mut self.epochs[epoch];
++        if e.has_lost_frames() {
++            return;
++        }
++        if let Some(p) = e.sent_packets.iter().find(|p| {
++            p.has_data && p.time_acked.is_none() && p.time_lost.is_none()
++        }) {
++            e.lost_frames_pto.extend_from_slice(&p.frames);
++        }
++    }
++
+     // socket-evicted-path-frames-requeued
+     fn socket_take_outstanding_frames(&mut self, epoch: Epoch) -> Vec<frame::Frame> {
+         let e = &mut self.epochs[epoch];
+diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/gcongestion/recovery.rs
+--- a/quiche/src/recovery/gcongestion/recovery.rs
++++ b/quiche/src/recovery/gcongestion/recovery.rs
+@@ -716,6 +716,21 @@ impl RecoveryOps for GRecovery {
+         self.epochs[epoch].has_lost_frames()
+     }
+ 
++    // socket-handshake-probe-carries-app-data
++    fn socket_requeue_oldest_unacked_data(&mut self, epoch: packet::Epoch) {
++        let e = &mut self.epochs[epoch];
++        if e.has_lost_frames() {
++            return;
++        }
++        let oldest = e.sent_packets.iter().find_map(|p| match &p.status {
++            SentStatus::Sent { has_data: true, frames, .. } => Some(frames.clone()),
++            _ => None,
++        });
++        if let Some(frames) = oldest {
++            e.lost_frames_pto.extend(frames);
++        }
++    }
++
+     // socket-evicted-path-frames-requeued
+     fn socket_take_outstanding_frames(&mut self, epoch: packet::Epoch) -> Vec<frame::Frame> {
+         let e = &mut self.epochs[epoch];
+diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
+--- a/quiche/src/recovery/mod.rs
++++ b/quiche/src/recovery/mod.rs
+@@ -201,6 +201,10 @@ pub trait RecoveryOps {
+     fn get_largest_acked_on_epoch(&self, epoch: packet::Epoch) -> Option<u64>;
+     fn has_lost_frames(&self, epoch: packet::Epoch) -> bool;
+ 
++    // socket-handshake-probe-carries-app-data: queue the frames of the oldest packet in [epoch] carrying data that is
++    // neither acknowledged nor lost, unless frames are already queued there.
++    fn socket_requeue_oldest_unacked_data(&mut self, epoch: packet::Epoch);
++
+     // socket-evicted-path-frames-requeued: every frame of a packet neither acknowledged nor declared lost, and every lost
+     // frame not yet resent, taken out of this recovery.
+     fn socket_take_outstanding_frames(&mut self, epoch: packet::Epoch) -> Vec<frame::Frame>;

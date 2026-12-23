@@ -106,7 +106,13 @@ internal class SlabRecords(
     fun arrivedOf(index: Int): PeerKey =
         keys.of(arrivalFamilies[index], arrivalPorts[index], arrivalHis[index], arrivalLos[index], arrivalScopes[index])
 
-    override fun truncated() {
+    override fun truncated(
+        family: PeerFamily,
+        port: Int,
+        hi: Long,
+        lo: Long,
+        scope: Int,
+    ) {
         truncated++
     }
 

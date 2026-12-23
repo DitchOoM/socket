@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.leakkit.leakedMemory
-import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheConn
@@ -15,6 +14,7 @@ import com.ditchoom.quic.quiche.core.observe.testDriverActions
 import com.ditchoom.quic.quiche.core.stream.EarlyCopy
 import com.ditchoom.quic.quiche.core.stream.Nobody
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_DONE
+import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.stream.Side
 import com.ditchoom.quic.quiche.core.stream.StreamIo
 import com.ditchoom.quic.quiche.core.stream.StreamTable
@@ -38,7 +38,7 @@ class OutboxFeedSettlesTests {
     private val api = TapeBook.api(stub)
     private val q = QuicheConnRef(api, QuicheConn(1L))
     private val table =
-        StreamTable(q, StreamIo(q, QuicAppErrorCode(0L), testDriverActions()), QuicRole.Client, testLoopMemory().drains, EarlyCopy.Off)
+        StreamTable(q, StreamIo(q, testDriverActions()), QuicRole.Client, testLoopMemory().drains, EarlyCopy.Off, SendBook())
     private val stream = QuicStreamId(0L)
     private val host = Host()
     private val outbox = StreamOutbox(host, stream, SenderGate())
@@ -46,6 +46,10 @@ class OutboxFeedSettlesTests {
     private class Host : OutboxHost {
         override val bufferFactory: BufferFactory = leakedMemory()
         val handed = ArrayList<ConnWork>()
+
+        override val book = SendBook()
+
+        override fun closePoint(): ClosePoint = ClosePoint.Before
 
         override fun end(): EdgeEnd = EdgeEnd.Open
 

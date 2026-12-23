@@ -131,13 +131,16 @@ internal class FakeIo : DatagramBatchIo {
 
     /** What a read of the carrying socket throws, if anything; the test may change it. */
     var receiveThrows: Exception? = null
+    var receiveAnswer: ReceiveBatchResult = ReceiveBatchResult.Nothing
+    var onReceive: () -> Unit = { }
     var receives = 0
         private set
 
     override fun receive(into: ReceiveBatch): ReceiveBatchResult {
         receives++
         receiveThrows?.let { throw it }
-        return ReceiveBatchResult.Nothing
+        onReceive()
+        return receiveAnswer
     }
 
     override fun probe(): SocketProbe = probeAnswer

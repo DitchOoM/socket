@@ -3,12 +3,14 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.QuicheApi
@@ -21,7 +23,6 @@ import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
@@ -43,18 +44,19 @@ class FinWithDataVirtualTests {
     fun aRequestThatFitsADatagramLeavesAsOneDatagramCarryingItsFin() =
         VirtualPair.with(options) { pair ->
             val serverSide = pair.accept()
-            val send =
-                pair.client.connection.halves
-                    .openBidirectional()
-                    .send
+            val (send, _) =
+                pair.client.connection
+                    .public()
+                    .open()
+                    .getOrElse { error("no stream was opened: $it") }
             val got = Received(pair)
             launch { got.readAll(serverSide.acceptStream()) }
             val from = pair.now()
-            var wrote = -1
-            launch { wrote = assertIs<Finished.All>(send.writeAndFinish(bytes(REQUEST), 1.hours)).bytes }
+            var wrote: StreamWrite? = null
+            launch { wrote = send.seam.write(bytes(REQUEST), SendEnd.Finish, Deadline.Within(1.hours)) }
             pair.runUntil { got.endedAt >= 0 }
 
-            assertEquals(REQUEST, wrote)
+            assertEquals(StreamWrite.Written, wrote)
             assertEquals(REQUEST.toLong(), got.bytes, "the server read the whole request, then its end")
             val request = pair.sentBy(End.Client, from).filter { it.at < got.endedAt }
             assertEquals(1, request.size, "the request and its FIN left in one datagram: ${request.map { it.bytes.size }}")
@@ -85,8 +87,8 @@ class FinWithDataVirtualTests {
         }
 
     /**
-     * quiche takes what its flow window allows of a write larger than the window; the core offers the FIN with every
-     * piece, and quiche keeps it only with the piece that takes the last byte: the peer reads every byte before the end.
+     * quiche takes what its flow window allows of a write larger than the window, and our FIN goes with the piece that takes the
+     * last byte and with no other: the peer reads every byte before the end.
      */
     @Test
     fun aWriteLargerThanQuicheTakesAtOnceEndsTheStreamOnlyWithItsLastByte() =
@@ -103,24 +105,27 @@ class FinWithDataVirtualTests {
             var serverSide: CoreConnection? = null
             launch { serverSide = pair.accept() }
             pair.runUntil { established && serverSide != null }
-            val send =
-                client.connection.halves
-                    .openBidirectional()
-                    .send
-            var wrote = -1
-            launch { wrote = assertIs<Finished.All>(send.writeAndFinish(bytes(LARGE), 1.hours)).bytes }
+            val (send, _) =
+                client.connection
+                    .public()
+                    .open()
+                    .getOrElse { error("no stream was opened: $it") }
+            var wrote: StreamWrite? = null
+            launch { wrote = send.seam.write(bytes(LARGE), SendEnd.Finish, Deadline.Within(1.hours)) }
             pair.runFor(1.seconds)
-            assertEquals(-1, wrote, "nobody reads yet: the write waits with bytes quiche has not taken")
+            assertEquals(null, wrote, "nobody reads yet: the write waits with bytes quiche has not taken")
 
             val got = Received(pair)
             launch { got.readAll(checkNotNull(serverSide).acceptStream()) }
-            pair.runUntil { got.endedAt >= 0 && wrote >= 0 }
+            pair.runUntil { got.endedAt >= 0 && wrote != null }
 
-            assertEquals(LARGE, wrote)
+            assertEquals(StreamWrite.Written, wrote)
             assertEquals(LARGE.toLong(), got.bytes, "every byte arrived before the end")
             val pieces = sends.filter { it.offered > 0 }
             assertTrue(pieces.size > 1, "quiche took the write in pieces: $pieces")
-            assertTrue(pieces.all { it.fin }, "every piece offered the FIN: $pieces")
+            val ending = pieces.filter { it.fin && it.took == it.offered }
+            assertEquals(1, ending.size, "one piece ended the stream: $pieces")
+            assertEquals(pieces.last { it.took > 0 }, ending.single(), "and it is the last one quiche took: $pieces")
             assertEquals(LARGE, pieces.sumOf { maxOf(it.took, 0) }, "the pieces quiche took add up to the write: $pieces")
         }
 

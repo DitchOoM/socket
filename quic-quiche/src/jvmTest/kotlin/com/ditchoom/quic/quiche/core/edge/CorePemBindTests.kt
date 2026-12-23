@@ -17,6 +17,7 @@ import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.quiche.assertOwnerOnly
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
+import com.ditchoom.quic.quiche.core.testing.KeyFiles
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -48,17 +49,10 @@ class CorePemBindTests {
         return PemIdentity(pem(tls.certChainPath), pem(tls.privKeyPath), QuicSessionTicketKeys.PerServer)
     }
 
-    /** The files this process's PEM hand-off leaves in the temp directory. */
-    private fun leftovers(): List<String> =
-        File(System.getProperty("java.io.tmpdir"))
-            .list { _, name -> name.startsWith("ditchoom-peer-") }
-            .orEmpty()
-            .toList()
-
     @Test
     fun aServerBoundFromInMemoryPemServesAndItsFilesAreOwnerOnlyUntilTheBindReturns() =
         recordedBlocking {
-            val before = leftovers()
+            val before = KeyFiles.now()
             val seen = ArrayList<File>()
             val server =
                 identity().onFiles { files ->
@@ -83,7 +77,7 @@ class CorePemBindTests {
             try {
                 assertEquals(2, seen.size, "the bind was handed the chain and the key")
                 for (file in seen) assertFalse(file.exists(), "${file.path} survived the bind")
-                assertEquals(before, leftovers(), "the hand-off left nothing in the temp directory")
+                assertEquals(before, KeyFiles.now(), "the hand-off left nothing in the temp directory")
                 val client = connectCore(server.port)
                 client.connection.close(QuicError.NoError)
             } finally {
@@ -94,11 +88,11 @@ class CorePemBindTests {
     @Test
     fun theEntryServesFromInMemoryPemAndLeavesNoFileBehind() =
         recordedBlocking {
-            val before = leftovers()
+            val before = KeyFiles.now()
             val served = serveOnTheCore(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), identity(), coreTestOptions, BufferPool.io)
             val serving = assertIs<QuicServe.Serving<CoreListener>>(served)
             try {
-                assertEquals(before, leftovers(), "the bind deleted its files")
+                assertEquals(before, KeyFiles.now(), "the bind deleted its files")
                 val client = connectCore(serving.value.port.number)
                 client.connection.close(QuicError.NoError)
             } finally {
