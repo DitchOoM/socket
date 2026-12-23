@@ -91,6 +91,28 @@ class DatagramHostContractFixesTests {
         assertEquals(200, counts.arrived + net.lostCount, "all that the receiver's ring could hold arrived, none was stuck in the sender")
     }
 
+    /**
+     * A turn that ends at its bound with a machine that still owes asks for the next turn at once: no datagram comes in, so nothing
+     * else would wake the loop. Driven by the host's own wakes alone, where [run] goes on for as long as datagrams move.
+     */
+    @Test
+    fun aTurnEndedAtItsBoundAsksForTheNextWhileTheMachineStillOwes() {
+        val net = VirtualDatagramNet(memory)
+        val owes = Owes(a, b, 200)
+        val host =
+            DatagramHost(
+                owes,
+                memory,
+                HostOptions.Default.withSlots(DatagramSlots.of(8, 1500.bytes)),
+            ).also { it.add(a, net.link(a)) }
+        assertEquals(DatagramWake.at(Nanos(0)), host.turn(Nanos(0)))
+        assertEquals(8 * 8, owes.sent, "eight rounds of eight slots")
+        var turns = 1
+        while (host.turn(Nanos(0)) == DatagramWake.at(Nanos(0))) turns++
+        assertEquals(200, owes.sent)
+        assertEquals(3, turns, "turns that asked for another")
+    }
+
     private class AsksOnUnroutableEnd(
         private val end: PeerKey,
     ) : Recording() {

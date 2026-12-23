@@ -281,7 +281,7 @@ class DatagramHost private constructor(
 
     /**
      * One pass of the loop: receive, flush, send, tell, until nothing is left to do or [maxRounds] passes ran. Answers when to
-     * call again: at the machine's time, or soon when the sockets would not take what it wrote or a flood was left unread.
+     * call again: at the machine's time, or soon when the sockets would not take what it wrote, a flood was left unread, or a round was still due.
      */
     fun turn(now: Nanos): DatagramWake {
         if (closed) return DatagramWake.Idle
@@ -307,8 +307,10 @@ class DatagramHost private constructor(
             val told = sendAll(now) + tellUnrouted(now)
             if (closed) return DatagramWake.Idle
             // A link the machine added in this round is told and read in the next.
-            if (round < pace.maxRounds && (told > 0 || newcomers > 0 || (owed && datagramsOut > sentBefore))) continue
-            if (moreToRead || newcomers > 0) wake = wake.earlier(DatagramWake.at(now))
+            val another = told > 0 || newcomers > 0 || (owed && datagramsOut > sentBefore)
+            if (another && round < pace.maxRounds) continue
+            // At the bound the round still due is the next turn's: nothing else may come to wake the loop for it.
+            if (another || moreToRead) wake = wake.earlier(DatagramWake.at(now))
             break
         }
         for (i in hosted.indices) {
