@@ -56,6 +56,9 @@ internal sealed interface ServerId {
     ) : ServerId
 }
 
+/** Whether an Initial belonged to one the backlog holds. */
+internal enum class Joined { Yes, No }
+
 /** What [Admission.accept] made. */
 internal sealed interface Accepted {
     class Peer(
@@ -70,7 +73,9 @@ internal sealed interface Accepted {
  * Admits, holds or drops an Initial that starts a handshake. Every such Initial is first held in the [backlog] while
  * the loop reads its socket, so reading never waits on a handshake; the loop then starts them [CHUNK] at a time
  * between socket reads, at most [AdmissionBounds.perPass] in a pass, and never more than
- * [AdmissionBounds.inProgress] at once. The only file that calls `quiche_accept`. Loop thread only.
+ * [AdmissionBounds.inProgress] at once. An Initial that names a held one's id from its address belongs to that client and
+ * waits with it ([join]): one client is one connection, whatever copies of its Initials arrive in which order. The only
+ * file that calls `quiche_accept`. Loop thread only.
  */
 @LoopOnly
 internal class Admission(
@@ -123,6 +128,26 @@ internal class Admission(
     fun spareId(): SpareId = resets.spare(random.nextLong(), random.nextLong())
 
     /**
+     * Whether the Initial at [datagram], whose destination id is [cid] and which came [from], belongs to one the backlog
+     * holds: the same id from the same address is a copy the client's timer sent, or another part of a first flight that
+     * takes several datagrams. It was answered when the first was held, so it is asked nothing: it waits behind that one
+     * and reaches the connection it starts. One client's Initials take at most [PER_CLIENT] slots; one past that is dropped.
+     */
+    fun join(
+        cid: CidRead,
+        datagram: NativeBytes,
+        length: Int,
+        from: PathKey,
+        to: ArrivedOn,
+        on: SocketTicket,
+    ): Joined {
+        val held = backlog.heldOf(cid, from)
+        if (held == 0) return Joined.No
+        if (held >= PER_CLIENT) counts.unknownDropped() else hold(cid, datagram, length, from, to, on)
+        return Joined.Yes
+    }
+
+    /**
      * Holds the Initial at [datagram], whose destination id is [cid], which arrived on the socket [on] names, for the
      * next admission chunk, or drops it when a bound is reached. A held Initial's 0-RTT may wait with it ([early]).
      */
@@ -135,7 +160,7 @@ internal class Admission(
         on: SocketTicket,
     ) {
         if (full()) return counts.admissionDropped()
-        when (backlog.hold(datagram, length, from, to, on)) {
+        when (backlog.hold(cid, datagram, length, from, to, on)) {
             Held.Yes -> counts.backlogHeld().also { early.expect(cid) }
             Held.Full -> counts.backlogDropped()
         }
@@ -322,5 +347,11 @@ internal class Admission(
     private companion object {
         /** Handshakes started between two reads of the socket. */
         const val CHUNK = 16
+
+        /**
+         * Initials of one client (one id from one address) held at once: a first flight of up to two datagrams, as a
+         * ClientHello with a post-quantum key share takes, and the copy of each that the client's first timer sends.
+         */
+        const val PER_CLIENT = 4
     }
 }

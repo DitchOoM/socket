@@ -233,6 +233,15 @@ internal class Demux(
     ) {
         if (life.view() != ServerPhase.Running) return counts.unknownDropped(DropReason.ServerNotAccepting)
         if (length < MIN_INITIAL) return counts.runtDropped()
+        // One that belongs to a held Initial is that client's, already answered: it is matched before anything is asked of it.
+        when (mode) {
+            DemuxMode.Receiving ->
+                when (admission.join(header.cid, datagram, length, from, to, arrival)) {
+                    Joined.Yes -> return
+                    Joined.No -> Unit
+                }
+            DemuxMode.Admitting -> Unit
+        }
         when (val tokens = stateless.tokens) {
             is Tokens.None -> admit(Admit.Fresh, id, datagram, length, from, to, at)
             is Tokens.Of ->
@@ -335,15 +344,18 @@ internal class Demux(
     /** [peer] ended: its routes go, and its memory is released once nobody is inside it. */
     private fun unroute(peer: ServerPeer) {
         val endedAs = endedAs(peer)
+        // The id its client's Initials name: the one the client chose, or, after a Retry, the connection's own.
+        val first =
+            when (val route = peer.originalRoute) {
+                is Route<ServerPeer> -> route.also { table.remove(it) }
+                is RouteLink.End -> peer.scidRoute
+            }
         when (val route = peer.scidRoute) {
             is Route<ServerPeer> -> table.remove(route)
             is RouteLink.End -> Unit
         }
-        when (val route = peer.originalRoute) {
-            is Route<ServerPeer> -> {
-                table.remove(route)
-                ended.remember(route, endedAs)
-            }
+        when (first) {
+            is Route<ServerPeer> -> ended.remember(first, endedAs)
             is RouteLink.End -> Unit
         }
         peer.spareRoutes { table.remove(it) }
