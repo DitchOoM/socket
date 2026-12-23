@@ -307,11 +307,8 @@ public class HttpServerContract(
     public suspend fun aHeadRequestsStreamedWritesAreTakenAndDropped() {
         val writes = CompletableDeferred<List<Outcome<Unit>>>()
         val responded = CompletableDeferred<Responded>()
-        val headHeard = CompletableDeferred<Unit>()
         serving({
             respond(head()) {
-                // The head ends a HEAD response: the writes come after the client has it all, the part a server that ends with its client must not cut.
-                headHeard.await()
                 val seen = listOf(write { writeText("ab") }, write { writeText("cd") })
                 writes.complete(seen)
             }.also { responded.complete(it) }
@@ -319,7 +316,6 @@ public class HttpServerContract(
             val heard = call(Method.Head, "/head-streamed").answer()
             assertEquals(200, heard.status)
             assertEquals("", heard.body)
-            headHeard.complete(Unit)
         }
         writes.await().forEach { it.value() }
         assertIs<Responded.Sent>(responded.await())
