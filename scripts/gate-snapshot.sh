@@ -54,6 +54,11 @@
 # the remote worktree, evidence copy, script and pack are removed (only those exact paths, only under the remote
 # root). The summary prints the host's df before and after. Tasks containing "Browser" are refused (no browser or
 # Karma on the laptop). An INT/TERM here stops the remote gate by its exact pid.
+#
+# A Mac compiles nothing of linuxMain, so a gate that auto sends to a Mac brings the LINUX COMPILE of the same commit with it: every
+# module's main and test sources for linuxX64, on alien, when a lane of its is free at that moment. The gate is red when either is. No free
+# lane: it says so and goes on without. Not for a gate that only checks text (ktlint, detekt), nor for a commit whose Linux compile passed
+# before, nor when GATE_HOSTS leaves alien out. GATE_LINUX_COMPILE=0 turns it off.
 # shellcheck disable=SC2029,SC2329,SC2155
 set -uo pipefail
 
@@ -268,10 +273,11 @@ sha12="$(printf '%s' "$sha" | cut -c1-12)"
 
 # --host auto (the default): gate-host.sh chooses the machine; "local" means here, alien-A / alien-B the Linux box's lanes.
 [ -n "$host" ] || host="${GATE_SNAPSHOT_HOST:-auto}"
-alien_lane=""
+alien_lane="" auto=0
 # --host alien names the Linux box, whose gates run inside its lanes (A, B, C) with the box's own paths: it takes the same
 # lane choice as auto, limited to that one machine. (A plain remote copy would create this Mac's /private/... over there.)
 only_hosts=""
+[ "$host" != auto ] || auto=1
 if [ "$host" = "${GATE_ALIEN_HOST:-alien}" ] && [ -x "$here/gate-host.sh" ]; then
   only_hosts="$host"; host=auto
 fi
@@ -298,6 +304,54 @@ if [ "$host" = auto ]; then
 elif [ "$host" = local ]; then
   host=""
 fi
+
+linux_compile_wanted() { # <gradle args...>: this gate goes to a Mac, compiles something, and alien may be asked
+  local a
+  [ "$auto" -eq 1 ] && [ -z "$alien_lane" ] && [ "${GATE_LINUX_COMPILE:-1}" != 0 ] || return 1
+  case " ${GATE_HOSTS:-${GATE_ALIEN_HOST:-alien}} " in *" ${GATE_ALIEN_HOST:-alien} "*) ;; *) return 1 ;; esac
+  for a in "$@"; do
+    case "$a" in -*) ;; *[tT]est | *[tT]est[A-Z]* | *[tT]ests | *compile* | *link* | *:check | check | *build | *assemble) return 0 ;; esac
+  done
+  return 1
+}
+
+# Runs this gate and the Linux compile side by side, each as a run of this script, and gives one answer.
+run_with_linux_compile() { # <sha> <gradle args...>
+  local sha="$1" gate linux code=0 lcode=0 stopped="" again=(--repo "$repo") passed; shift
+  passed="${GATE_SNAPSHOT_ROOT:-$default_root}/.linux-compile/$repo_name-$(git -C "$repo" rev-parse "$sha^{tree}")"
+  if [ -e "$passed" ]; then echo "gate-snapshot: linux compile: passed before for these sources"; return 0; fi
+  if ! GATE_HOSTS="${GATE_ALIEN_HOST:-alien}" "$here/gate-host.sh" compileKotlinLinuxX64 >/dev/null 2>&1; then
+    echo "gate-snapshot: linux compile: NOT RUN, no lane of the Linux box is free. Before a push of an assembled branch: gate-snapshot.sh --host ${GATE_ALIEN_HOST:-alien} $sha12 -- compileKotlinLinuxX64 compileTestKotlinLinuxX64"
+    return 0
+  fi
+  stamp="$(date +%Y%m%d-%H%M%S)-$$"
+  [ -n "$logdir" ] || logdir="$repo/../gate-snapshot-logs/$sha12-$stamp"
+  mkdir -p "$logdir/linux-compile" || die "cannot create $logdir"
+  logdir="$(cd "$logdir" && pwd -P)"
+  [ "$keep" -eq 0 ] || again+=(--keep)
+  [ -z "$remote_repo" ] || again+=(--remote-repo "$remote_repo")
+  echo "gate-snapshot: linux compile: runs beside this gate, log=$logdir/linux-compile"
+  GATE_LINUX_COMPILE=0 bash "$self" --repo "$repo" --host "${GATE_ALIEN_HOST:-alien}" --log "$logdir/linux-compile" "$sha" -- \
+    compileKotlinLinuxX64 compileTestKotlinLinuxX64 --continue --no-daemon --no-scan --no-watch-fs >"$logdir/linux-compile/run.log" 2>&1 &
+  linux=$!
+  GATE_LINUX_COMPILE=0 bash "$self" "${again[@]}" --host "${host:-local}" --log "$logdir" "$sha" -- "$@" &
+  gate=$!
+  trap 'stopped=130; kill -TERM "$gate" "$linux" 2>/dev/null' INT
+  trap 'stopped=143; kill -TERM "$gate" "$linux" 2>/dev/null' TERM
+  while :; do wait "$gate" 2>/dev/null; code=$?; kill -0 "$gate" 2>/dev/null || break; done
+  while :; do wait "$linux" 2>/dev/null; lcode=$?; kill -0 "$linux" 2>/dev/null || break; done
+  trap - INT TERM
+  [ -z "$stopped" ] || exit "$stopped"
+  if [ "$lcode" -eq 0 ]; then
+    mkdir -p "${passed%/*}" && : >"$passed"
+  else
+    grep -aE '^e: |went wrong|error:' "$logdir/linux-compile/run.log" | sort -u | head -20
+  fi
+  echo "gate-snapshot: both: gate=$([ "$code" -eq 0 ] && echo PASS || echo "FAIL($code)") linux-compile=$([ "$lcode" -eq 0 ] && echo PASS || echo "FAIL($lcode)") log=$logdir"
+  [ "$code" -ne 0 ] || code="$lcode"
+  exit "$code"
+}
+if linux_compile_wanted "$@"; then run_with_linux_compile "$sha" "$@"; fi
 
 run_alien() { # <lane A|B|C> <sha> <gradle args...>: alien-run.sh inside the box's gate lane (its lock and CPU set)
   local lane="$1" sha="$2"; shift 2

@@ -375,5 +375,49 @@ check "room: a second gate waits after the first one started, though that one ha
 await 8 'result=PASS' && wait "$gate_pid"
 check "room: and then runs" "$([ $? -eq 0 ] && [ $(($(date +%s) - start_at)) -lt 60 ] && echo 0 || echo 1)"
 
+# --- a Mac gate brings the Linux compile of its commit with it, when the box has a free lane
+side="$tmp/side/scripts"; mkdir -p "$side"; cp "$(dirname "$script")"/gate-*.* "$(dirname "$script")/native-cache.sh" "$side/"
+cat > "$side/gate-host.sh" <<STUB
+#!/usr/bin/env bash
+if [ "\${GATE_HOSTS:-}" = alien ]; then [ "\$(cat "$tmp/box")" = free ] || exit 3; echo "choice=alien-B why=free"; else echo "choice=local why=test"; fi
+STUB
+cat > "$side/alien-run.sh" <<STUB
+#!/usr/bin/env bash
+echo "\$*" >> "$tmp/box-runs"
+echo \$\$ > "$tmp/box-pid"
+case "\$(cat "$tmp/box-mode")" in
+  red) echo "e: file:///x/linuxMain/A.kt:1:1 Argument type mismatch"; exit 1 ;;
+  hang) sleep 60 & wait ;;
+esac
+STUB
+chmod +x "$side"/*.sh
+side_gate() { env -u GATE_SNAPSHOT_HOST -u GATE_HOSTS bash "$side/gate-snapshot.sh" --repo "$repo" --log "$1" "${@:2}" 2>&1; }
+box_runs() { cat "$tmp/box-runs" 2>/dev/null | wc -l | tr -d ' '; }
+echo busy > "$tmp/box"; echo green > "$tmp/box-mode"
+OUT="$(side_gate "$logs/side-busy" "$sha2" -- :sans-io:jvmTest)"; rc=$?
+check "linux compile: no free lane: the gate runs without it and says so" "$([ "$rc" -eq 0 ] && has 'linux compile: NOT RUN' && [ "$(box_runs)" = 0 ] && echo 0 || echo 1)"
+echo free > "$tmp/box"
+OUT="$(side_gate "$logs/side-lint" "$sha2" -- ktlintCheck)"; rc=$?
+check "linux compile: not for a gate that only checks text" "$([ "$rc" -eq 0 ] && ! has 'linux compile' && [ "$(box_runs)" = 0 ] && echo 0 || echo 1)"
+OUT="$(side_gate "$logs/side-local" --host local "$sha2" -- :sans-io:jvmTest)"; rc=$?
+check "linux compile: not with --host local" "$([ "$rc" -eq 0 ] && ! has 'linux compile' && [ "$(box_runs)" = 0 ] && echo 0 || echo 1)"
+echo red > "$tmp/box-mode"
+OUT="$(side_gate "$logs/side-red" "$sha2" -- :sans-io:jvmTest)"; rc=$?
+check "linux compile: red makes the gate red, with the compiler's line" "$([ "$rc" -eq 1 ] && has 'both: gate=PASS linux-compile=FAIL(1)' && has 'Argument type mismatch' && echo 0 || echo 1)"
+echo green > "$tmp/box-mode"
+OUT="$(side_gate "$logs/side-green" "$sha2" -- :sans-io:jvmTest)"; rc=$?
+check "linux compile: main and test sources of the same commit, both green" "$([ "$rc" -eq 0 ] && has 'both: gate=PASS linux-compile=PASS' && [ "$(box_runs)" = 2 ] && grep -q "^$sha2 -- compileKotlinLinuxX64 compileTestKotlinLinuxX64 " "$tmp/box-runs" && echo 0 || echo 1)"
+OUT="$(side_gate "$logs/side-again" "$sha2" -- :sans-io:jvmTest)"; rc=$?
+check "linux compile: once a commit when it passed" "$([ "$rc" -eq 0 ] && has 'passed before for these sources' && [ "$(box_runs)" = 2 ] && echo 0 || echo 1)"
+rm -rf "${GATE_SNAPSHOT_ROOT:?}/.linux-compile"
+OUT="$(GW_MODE=fail side_gate "$logs/side-gate-red" "$sha3" -- :sans-io:jvmTest)"; rc=$?
+check "linux compile: green does not hide a red gate" "$([ "$rc" -ne 0 ] && has 'linux-compile=PASS' && ! has 'gate=PASS' && echo 0 || echo 1)"
+echo hang > "$tmp/box-mode"; rm -rf "${GATE_SNAPSHOT_ROOT:?}/.linux-compile" "$tmp/box-pid"
+side_gate "$logs/side-term" "$sha3" -- :sans-io:jvmTest > "$tmp/side-term.out" & subshell=$!; bg_pids+=("$subshell")
+for _ in $(seq 1 200); do [ -s "$tmp/box-pid" ] && break; sleep 0.05; done
+outer="$(pgrep -P "$subshell" | head -1)"; kill -TERM "${outer:-$subshell}"; wait "$subshell" 2>/dev/null
+for _ in $(seq 1 100); do kill -0 "$(cat "$tmp/box-pid")" 2>/dev/null || break; sleep 0.05; done
+check "linux compile: a TERM to the gate ends it too" "$(kill -0 "$(cat "$tmp/box-pid")" 2>/dev/null && echo 1 || echo 0)"
+
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]
