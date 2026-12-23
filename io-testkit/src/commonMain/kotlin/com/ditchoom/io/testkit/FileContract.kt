@@ -52,6 +52,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -754,7 +755,7 @@ abstract class FileContract {
         assertEquals(
             path.text,
             fs
-                .lock<Unit>(path) { error("a second owner") }
+                .lock<Unit>(path) { fail("a second owner") }
                 .failure<FileFailure.Locked>()
                 .path.text,
         )
@@ -776,11 +777,7 @@ abstract class FileContract {
             assertEquals("done", answer.ok())
             val own: Outcome<Unit> = rig.fs.lock(again) { Outcome.failed(FileFailure.Closed) }
             own.failure<FileFailure.Closed>()
-            try {
-                rig.fs.lock<Unit>(store) { error("block threw") }.fold({ }, { })
-            } catch (expected: IllegalStateException) {
-                assertEquals("block threw", expected.message)
-            }
+            assertFailsWith<OwnFailure> { rig.fs.lock<Unit>(store) { throw OwnFailure() }.fold({ }, { }) }
             rig.fs.lock(store) { Outcome.Ok }.ok()
         }
 
