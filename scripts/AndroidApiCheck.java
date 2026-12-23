@@ -1,3 +1,4 @@
+import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -15,6 +16,7 @@ import java.util.TreeSet;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+import java.util.zip.ZipInputStream;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 
@@ -25,9 +27,14 @@ import javax.tools.ToolProvider;
  * constant-pool reference against the minSdk android.jar by exact name and descriptor, the way the runtime links.
  *
  *     java scripts/AndroidApiCheck.java <android.jar> <classes dir> [<classes dir>...]
+ *     java scripts/AndroidApiCheck.java <android.jar> --published <Maven repository>
  *     java scripts/AndroidApiCheck.java --selftest <android.jar>
  *
- * Only the classes under the given directories are scanned, so the argument names the production classes of the
+ * With --published it reads the classes of every .aar in the repository, which is what an app gets: a class shared by
+ * the JVM and Android that names a JDK-only one compiles for both and throws a NoClassDefFoundError, a
+ * NoSuchFieldError or a NoSuchMethodError on the device.
+ *
+ * Otherwise only the classes under the given directories are scanned, so the argument names the production classes of the
  * core, not their tests. Scanning no class at all is a failure: a scan that matched nothing must not look clean.
  */
 public class AndroidApiCheck {
@@ -46,20 +53,39 @@ public class AndroidApiCheck {
     /** Linked by D8's desugaring of invokedynamic, so the runtime never resolves them. */
     static final Set<String> DESUGARED = Set.of("java/lang/invoke/LambdaMetafactory", "java/lang/invoke/StringConcatFactory");
 
-    /** Classes whose use is chosen by a one-time runtime probe, so the references they hold are never reached. */
-    static final Set<String> GUARDED = Set.of("com/ditchoom/quic/quiche/core/ready/ConsumerScan");
+    /** A class that may name members starting with [member] although the android.jar has none: [why]. */
+    record Accepted(String user, String member, String why) {}
+
+    /** By class and member, never a class as a whole. One that no published class needs any more fails the check too. */
+    static final List<Accepted> ACCEPTED = List.of(
+        new Accepted("com/ditchoom/io/loop/ConsumerScan", "java/nio/channels/Selector.select",
+            "made only where a look at the runtime found these methods (API 33); older Android scans the selected keys"),
+        new Accepted("com/ditchoom/testkit/flight/LoopSampler", "java/lang/management/",
+            "a known limit of alpha09 to alpha11, test kit only: guardLoops needs a JVM; alpha12 removes it"),
+        new Accepted("com/ditchoom/testkit/flight/JvmFlightFilesKt", "java/nio/file/Path.of(Ljava/lang/String;",
+            "called from the JVM's source set only, so never on a device; alpha12 removes it"),
+        new Accepted("com/ditchoom/testkit/flight/JvmFlightFilesKt", "java/nio/file/Files.writeString(",
+            "as the line above"));
+
+    /** The entries of [ACCEPTED] that this run needed. */
+    static final Set<Accepted> USED = new HashSet<>();
 
     public static void main(String[] args) throws Exception {
         if (args.length == 2 && args[0].equals("--selftest")) {
             System.exit(selftest(Paths.get(args[1])));
         }
         if (args.length < 2) {
-            System.err.println("usage: AndroidApiCheck <android.jar> <classes dir>... | --selftest <android.jar>");
+            System.err.println("usage: AndroidApiCheck <android.jar> <classes dir or .aar>... | <android.jar> --published <repository> | --selftest <android.jar>");
             System.exit(2);
         }
         loadApi(Paths.get(args[0]));
         List<Path> roots = new ArrayList<>();
-        for (int i = 1; i < args.length; i++) roots.add(Paths.get(args[i]));
+        boolean published = args[1].equals("--published");
+        if (published) {
+            for (int i = 2; i < args.length; i++) roots.addAll(archivesUnder(Paths.get(args[i])));
+        } else {
+            for (int i = 1; i < args.length; i++) roots.add(Paths.get(args[i]));
+        }
         Map<String, Set<String>> missing = new TreeMap<>();
         int scanned = scan(roots, missing);
         if (scanned == 0) {
@@ -71,7 +97,15 @@ public class AndroidApiCheck {
             missing.forEach((reference, users) -> System.err.println("  " + reference + "  <-  " + users));
             System.exit(1);
         }
-        System.out.println("AndroidApiCheck: " + scanned + " classes, every java.*/javax.* reference is in " + args[0]);
+        for (Accepted a : ACCEPTED) {
+            if (USED.contains(a)) {
+                System.out.println("accepted: " + a.user + " names " + a.member + "...: " + a.why);
+            } else if (published) {
+                System.err.println("AndroidApiCheck: nothing needs the accepted entry " + a.user + " -> " + a.member + " any more; remove it");
+                System.exit(1);
+            }
+        }
+        System.out.println("AndroidApiCheck: " + scanned + " classes of " + roots.size() + " places, every other java.*/javax.* reference is in " + args[0]);
     }
 
     static int selftest(Path androidJar) throws Exception {
@@ -99,12 +133,21 @@ public class AndroidApiCheck {
     }
 
     static boolean isJdk(String owner) {
-        return owner.startsWith("java/") || owner.startsWith("javax/");
+        return owner.startsWith("java/") || owner.startsWith("javax/") || isJdkOnly(owner);
+    }
+
+    /** Packages of the JDK that no android.jar declares: a reference to one never resolves there. */
+    static boolean isJdkOnly(String owner) {
+        return owner.startsWith("com/sun/") || owner.startsWith("sun/") || owner.startsWith("jdk/");
     }
 
     static int scan(List<Path> roots, Map<String, Set<String>> missing) throws IOException {
         int scanned = 0;
         for (Path root : roots) {
+            if (root.toString().endsWith(".aar")) {
+                scanned += scanAar(root, missing);
+                continue;
+            }
             List<Path> classes;
             try (Stream<Path> walk = Files.walk(root)) {
                 classes = walk.filter(p -> p.toString().endsWith(".class")).toList();
@@ -112,18 +155,55 @@ public class AndroidApiCheck {
             for (Path file : classes) {
                 scanned++;
                 try (InputStream in = Files.newInputStream(file)) {
-                    ClassFile cf = ClassFile.read(in);
-                    if (GUARDED.contains(cf.name)) continue;
-                    for (Reference ref : cf.references) {
-                        if (!isJdk(ref.owner) || DESUGARED.contains(ref.owner)) continue;
-                        if (!resolves(ref)) {
-                            missing.computeIfAbsent(ref.text(), k -> new TreeSet<>()).add(cf.name);
-                        }
-                    }
+                    check(ClassFile.read(in), missing);
                 }
             }
         }
         return scanned;
+    }
+
+    /** The classes an app gets from a published library: every one in the archive's classes.jar. */
+    static int scanAar(Path aar, Map<String, Set<String>> missing) throws IOException {
+        int scanned = 0;
+        try (ZipFile zip = new ZipFile(aar.toFile())) {
+            ZipEntry jar = zip.getEntry("classes.jar");
+            if (jar == null) throw new IOException("no classes.jar in " + aar);
+            try (ZipInputStream classes = new ZipInputStream(zip.getInputStream(jar))) {
+                for (ZipEntry e = classes.getNextEntry(); e != null; e = classes.getNextEntry()) {
+                    if (!e.getName().endsWith(".class")) continue;
+                    scanned++;
+                    check(ClassFile.read(new ByteArrayInputStream(classes.readAllBytes())), missing);
+                }
+            }
+        }
+        return scanned;
+    }
+
+    static void check(ClassFile cf, Map<String, Set<String>> missing) {
+        for (Reference ref : cf.references) {
+            if (!isJdk(ref.owner) || DESUGARED.contains(ref.owner)) continue;
+            if (!resolves(ref) && !accepted(cf.name, ref.text())) {
+                missing.computeIfAbsent(ref.text(), k -> new TreeSet<>()).add(cf.name);
+            }
+        }
+    }
+
+    static boolean accepted(String user, String reference) {
+        boolean found = false;
+        for (Accepted a : ACCEPTED) {
+            if (a.user.equals(user) && reference.startsWith(a.member)) {
+                USED.add(a);
+                found = true;
+            }
+        }
+        return found;
+    }
+
+    /** Every release archive of a Maven repository, the Android form of every module in it. */
+    static List<Path> archivesUnder(Path repository) throws IOException {
+        try (Stream<Path> walk = Files.walk(repository)) {
+            return walk.filter(p -> p.toString().endsWith(".aar")).sorted().toList();
+        }
     }
 
     static boolean resolves(Reference ref) {
