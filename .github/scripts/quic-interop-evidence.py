@@ -51,6 +51,12 @@ anti-amplification limit. A connection's "peer_stateless_resets" counts the peer
 that end in a stateless reset token it gave that connection (RFC 9000 §10.3), with the sequence numbers of the ids
 those tokens came with; the tokens themselves are read from our qlog and never written out.
 
+"peer_idle_timeout_ms" in a connection's wire record is the idle limit the PEER ran by, not ours: how long before its close the peer's
+own qlog shows the last event that restarted its idle timer (a readable packet received, or its first ack-eliciting send after the
+last one), for a peer connection it closed on its idle or handshake timer, found by the connection's UDP port. A peer that left no
+such close has the handshake limit of PEER_HANDSHAKE_IDLE_MS (a table by peer, only for a connection of ours that never held 1-RTT
+keys); a peer in neither has none, and the verdict then judges it by the connection's own limit.
+
 A test run under a scenario that drops or corrupts datagrams at random (the runner's "Using scenario:" line) also gets a
 "ledger" (quic-interop-ledger.py): every datagram each side sent per connection, what the link did with it, and the frames it
 carried, read from both captures with the key logs; "late_probe_windows" and the wire's "capture_minus_qlog_ms" tie our qlog
@@ -104,6 +110,11 @@ OUR_SERVER_REQUEST = re.compile(r"\bREQUEST session=([0-9a-f]+) path=(/\S+)")
 HAPROXY_TRACE_TIME = re.compile(r"^<\d+>(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+)\+00:00 ")
 HAPROXY_SESSION_EVENT = re.compile(r"^([0-9a-f]{8}):(fe\.clireq|be\.srvrep|be\.closed)\[[^\]]*\]:?\s*(?:GET (/\S+))?")
 TRANSPORT_SPACE = "transport"
+# The idle limit a peer applies to a handshake that has not completed, for the peer whose own qlog names none (quic-go closes a
+# handshake that idles for 5 s: HandshakeIdleTimeout), by the peer's name in the evidence.
+PEER_HANDSHAKE_IDLE_MS = {"quic-go": 5000.0}
+PEER_CLOSE_TRIGGERS = ("idle_timeout", "handshake_timeout")
+NOT_ACK_ELICITING = ("ack", "padding", "connection_close")
 RESET_TOKEN_LENGTH = 16
 SMALLEST_STATELESS_RESET = 21  # RFC 9000 §10.3: 5 unpredictable bytes before the token
 LONG_HEADER = 0x80
@@ -1058,6 +1069,45 @@ def peer_recv_failures(log_txt):
     return out
 
 
+def peer_idle_limits(peer_qlog_dir):
+    """{UDP port of the connection: ms} for each connection in the peer's qlogs that it closed on its idle or handshake timer:
+    the time from the last event that restarted its idle timer to the close (RFC 9000 §10.1: a packet it processed, or its first
+    ack-eliciting send since its last receipt). The port is either end the qlog names (the peer's own, or ours)."""
+    limits = {}
+    qlogs = sorted(f for f in os.listdir(peer_qlog_dir) if f.endswith(".sqlog")) if os.path.isdir(peer_qlog_dir) else []
+    for name in qlogs:
+        ports, restart, sent_since, closed = [], None, False, None
+        for r in qlog_records(os.path.join(peer_qlog_dir, name)):
+            kind, data, at = r.get("name", ""), r.get("data") or {}, r.get("time")
+            if not isinstance(at, (int, float)):
+                continue
+            if kind.endswith("connection_started"):
+                ports = [end[family]["port"] for end in (data.get("local") or {}, data.get("remote") or {}) for family in end if isinstance(end[family], dict) and "port" in end[family]]
+            elif kind.endswith("packet_received"):
+                restart, sent_since = float(at), False
+            elif kind.endswith("packet_sent") and not sent_since and any(f.get("frame_type") not in NOT_ACK_ELICITING for f in data.get("frames") or []):
+                restart, sent_since = float(at), True
+            elif kind.endswith("connection_closed") and data.get("trigger") in PEER_CLOSE_TRIGGERS:
+                closed = float(at)
+        if closed is not None and restart is not None:
+            for port in ports:
+                limits[port] = round(closed - restart, 3)
+    return limits
+
+
+def attach_peer_idle_limits(connections, peer_qlog_dir, peer):
+    """Writes "peer_idle_timeout_ms" into each connection's wire record that has one to give (see the module's account)."""
+    limits = peer_idle_limits(peer_qlog_dir)
+    for c in connections:
+        wire = c.get("wire")
+        if wire is None:
+            continue
+        if wire["port"] in limits:
+            wire["peer_idle_timeout_ms"] = limits[wire["port"]]
+        elif peer in PEER_HANDSHAKE_IDLE_MS and "1RTT" not in (wire.get("key_windows") or {}):
+            wire["peer_idle_timeout_ms"] = PEER_HANDSHAKE_IDLE_MS[peer]
+
+
 def peer_sent_closes(peer_qlog_dir):
     """[{"code", "space"}] of each CONNECTION_CLOSE frame the peer's own qlog shows it sending, in order: a peer that
     ended a connection itself, whether or not the close reached us. [] without exactly one qlog of the peer's."""
@@ -1474,6 +1524,7 @@ def evidence(logs, direction, peer):
         theirs = peer_connections(os.path.join(test_dir, "client", "log.txt")) if side == "server" else []
         connections = [timer_and_wire(os.path.join(qlog_dir, q), side, captures, gave_up, handshake_timeouts, theirs) for q in qlogs]
         attach_gap_sends(connections, os.path.join(test_dir, "server" if side == "client" else "client", "qlog"))
+        attach_peer_idle_limits(connections, os.path.join(test_dir, "server" if side == "client" else "client", "qlog"), peer)
         tokens = {t: s for q in qlogs for t, s in peer_reset_tokens(qlog_records(os.path.join(qlog_dir, q))).items()}
         unanswered = peer_idle_timeouts(
             os.path.join(test_dir, "client" if side == "server" else "server", "log.txt"), os.path.join(test_dir, "output.txt")

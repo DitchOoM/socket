@@ -402,8 +402,10 @@ def judge_connection(port, c, ledger, ours, peer_role, h, origin_ms=0.0):
     for pn, space, at, later in ignored_packets(ledger, "peer"):
         verdicts.append(PeerFault("acknowledge", f"{q}: our packet {pn} reached the peer intact in the {space} space at {at / 1000:.3f} s; it never acknowledged it and sent in that space at {later / 1000:.3f} s"))
     idle = c["wire"].get("idle_timeout_ms")
+    # The peer ran by its own limit where the evidence has it (its close in its qlog, or the handshake limit of that peer), not ours.
+    peer_idle = c["wire"].get("peer_idle_timeout_ms", idle)
     deadlines = {"us": idle_deadline(ledger, "us", idle, lambda space, at: windows is None or held(space, space_of({"space": space}), at)),
-                 "peer": idle_deadline(ledger, "peer", idle, readable_by_peer(ledger))}
+                 "peer": idle_deadline(ledger, "peer", peer_idle, readable_by_peer(ledger))}
     facts = loss_facts(ledger, c, ours, deadlines) + waited
     if facts:
         verdicts.append(ExplainedByLoss(f"{q}: " + "; ".join(facts)))

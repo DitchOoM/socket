@@ -1,0 +1,1567 @@
+{
+ "direction": "our-client",
+ "peer": "peer",
+ "tests": {
+  "handshakeloss": {
+   "connections": [
+    {
+     "bytes_in_flight_at_end": 59,
+     "bytes_in_flight_before_close": 0,
+     "dropped_0rtt_packets": 0,
+     "end_ms": 60003.169,
+     "fin_sent_streams": 0,
+     "last_rx_ms": 48083.882,
+     "late_probe_windows": [],
+     "late_probes": 0,
+     "local_closes": [
+      {
+       "code": 0,
+       "space": "transport"
+      }
+     ],
+     "local_initial_max_streams_bidi": 100,
+     "longest_wait_in_flight_ms": 11922.446,
+     "max_streams_bidi_sent": 0,
+     "new_connection_ids_tx": 0,
+     "our_streams_unfinished": 0,
+     "our_unacked_streams": [],
+     "path_challenges_rx": 0,
+     "path_challenges_tx": 0,
+     "path_responses_rx": 0,
+     "path_responses_tx": 0,
+     "peer_bidi_streams_opened": 0,
+     "peer_closes": [],
+     "peer_gave_up_requests": 0,
+     "peer_handshake_timeouts": [],
+     "peer_resets": [],
+     "peer_retired_connection_ids": 0,
+     "peer_source_cid_lengths": [
+      12
+     ],
+     "peer_stateless_resets": {
+      "datagrams": 0,
+      "id_seqs": []
+     },
+     "peer_unasked_retirements": 0,
+     "peer_unfinished_stream_bytes": [],
+     "peer_unfinished_streams": 0,
+     "probes_missing_a_space": 0,
+     "pto_expiries_after_last_tx": 0,
+     "qlog": "quiche-client-f611a186d9b9121fdabbd48bdb974652.sqlog",
+     "qlog_end": "whole",
+     "remote_active_connection_id_limit": 0,
+     "remote_disable_active_migration": false,
+     "rx_0rtt_packets": 0,
+     "rx_handshake_acks": 0,
+     "rx_handshake_crypto": 0,
+     "rx_initial_acks": 13,
+     "rx_initial_crypto": 0,
+     "rx_initial_unlogged": 0,
+     "rx_packets": 13,
+     "rx_stream_gaps": [],
+     "tx_after_last_rx": 1,
+     "tx_crypto": 3,
+     "wire": {
+      "capture_minus_qlog_ms": 1798046042490.604,
+      "idle_timeout_ms": null,
+      "key_windows": {
+       "initial": [
+        0.962,
+        null
+       ]
+      },
+      "ours_delivered_after_last_rx": 0,
+      "ours_sent": 25,
+      "ours_sent_after_last_rx": 0,
+      "peer_delivered_after_last_rx": 0,
+      "peer_packets_unread": 0,
+      "peer_sent_after_last_rx": 0,
+      "port": 40000,
+      "scid": "f611a186d9b9121fdabbd48bdb974652"
+     }
+    }
+   ],
+   "exits": {
+    "client": 1
+   },
+   "ledger": {
+    "connections": {
+     "33": {
+      "cids": [
+       "a5c570783bc247903e4d0649ebd35f90",
+       "f3a766fda3d16e3210e155bf",
+       "f611a186d9b9121fdabbd48bdb974652"
+      ],
+      "datagrams": [
+       {
+        "arrived": null,
+        "bytes": 1200,
+        "fate": "lost",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "crypto",
+            0,
+            250
+           ]
+          ],
+          "pn": 0,
+          "space": "initial"
+         }
+        ],
+        "t": 80772.88
+       },
+       {
+        "arrived": 81789.912,
+        "bytes": 1200,
+        "fate": "delivered",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "crypto",
+            0,
+            250
+           ]
+          ],
+          "pn": 1,
+          "space": "initial"
+         }
+        ],
+        "t": 81773.72
+       },
+       {
+        "arrived": 81790.848,
+        "bytes": 1200,
+        "fate": "delivered",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "crypto",
+            0,
+            250
+           ]
+          ],
+          "pn": 2,
+          "space": "initial"
+         }
+        ],
+        "t": 81773.722
+       },
+       {
+        "arrived": null,
+        "bytes": 1200,
+        "fate": "lost",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "crypto",
+            0,
+            90
+           ]
+          ],
+          "pn": 0,
+          "space": "initial"
+         }
+        ],
+        "t": 81791.333
+       },
+       {
+        "arrived": null,
+        "bytes": 207,
+        "fate": "lost",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "crypto",
+            0,
+            146
+           ]
+          ],
+          "pn": 0,
+          "space": "handshake"
+         }
+        ],
+        "t": 81791.444
+       },
+       {
+        "arrived": 81808.094,
+        "bytes": 532,
+        "fate": "delivered",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "crypto",
+            146,
+            470
+           ]
+          ],
+          "pn": 1,
+          "space": "handshake"
+         }
+        ],
+        "t": 81791.534
+       },
+       {
+        "arrived": null,
+        "bytes": 141,
+        "fate": "lost",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "crypto",
+            616,
+            79
+           ]
+          ],
+          "pn": 2,
+          "space": "handshake"
+         }
+        ],
+        "t": 81791.626
+       },
+       {
+        "arrived": 81808.272,
+        "bytes": 97,
+        "fate": "delivered",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "crypto",
+            695,
+            36
+           ]
+          ],
+          "pn": 3,
+          "space": "handshake"
+         }
+        ],
+        "t": 81791.735
+       },
+       {
+        "arrived": null,
+        "bytes": 64,
+        "fate": "lost",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              1,
+              1
+             ]
+            ]
+           ]
+          ],
+          "pn": 1,
+          "space": "initial"
+         }
+        ],
+        "t": 81791.827
+       },
+       {
+        "arrived": 81808.495,
+        "bytes": 63,
+        "fate": "delivered",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              1,
+              2
+             ]
+            ]
+           ]
+          ],
+          "pn": 2,
+          "space": "initial"
+         }
+        ],
+        "t": 81792.023
+       },
+       {
+        "arrived": 82038.868,
+        "bytes": 1200,
+        "fate": "delivered",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              2,
+              2
+             ]
+            ]
+           ],
+           [
+            "ping"
+           ]
+          ],
+          "pn": 3,
+          "space": "initial"
+         }
+        ],
+        "t": 82022.698
+       },
+       {
+        "arrived": 82039.821,
+        "bytes": 1200,
+        "fate": "delivered",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              2,
+              2
+             ]
+            ]
+           ],
+           [
+            "ping"
+           ]
+          ],
+          "pn": 4,
+          "space": "initial"
+         }
+        ],
+        "t": 82022.699
+       },
+       {
+        "arrived": 82054.501,
+        "bytes": 63,
+        "fate": "delivered",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              1,
+              3
+             ]
+            ]
+           ]
+          ],
+          "pn": 3,
+          "space": "initial"
+         }
+        ],
+        "t": 82039.276
+       },
+       {
+        "arrived": null,
+        "bytes": 63,
+        "fate": "lost",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              1,
+              4
+             ]
+            ]
+           ]
+          ],
+          "pn": 4,
+          "space": "initial"
+         }
+        ],
+        "t": 82040.065
+       },
+       {
+        "arrived": 82405.614,
+        "bytes": 1200,
+        "fate": "delivered",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              3,
+              3
+             ]
+            ]
+           ],
+           [
+            "ping"
+           ]
+          ],
+          "pn": 5,
+          "space": "initial"
+         }
+        ],
+        "t": 82389.299
+       },
+       {
+        "arrived": null,
+        "bytes": 1200,
+        "fate": "lost",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              3,
+              3
+             ]
+            ]
+           ],
+           [
+            "ping"
+           ]
+          ],
+          "pn": 6,
+          "space": "initial"
+         }
+        ],
+        "t": 82389.301
+       },
+       {
+        "arrived": 82421.331,
+        "bytes": 63,
+        "fate": "delivered",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              1,
+              5
+             ]
+            ]
+           ]
+          ],
+          "pn": 5,
+          "space": "initial"
+         }
+        ],
+        "t": 82405.975
+       },
+       {
+        "arrived": null,
+        "bytes": 1200,
+        "fate": "lost",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "crypto",
+            0,
+            90
+           ]
+          ],
+          "pn": 6,
+          "space": "initial"
+         }
+        ],
+        "t": 82542.448
+       },
+       {
+        "arrived": null,
+        "bytes": 1200,
+        "fate": "lost",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "crypto",
+            0,
+            90
+           ]
+          ],
+          "pn": 7,
+          "space": "initial"
+         }
+        ],
+        "t": 82542.595
+       },
+       {
+        "arrived": 83044.721,
+        "bytes": 1200,
+        "fate": "delivered",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              5,
+              5
+             ]
+            ]
+           ],
+           [
+            "ping"
+           ]
+          ],
+          "pn": 7,
+          "space": "initial"
+         }
+        ],
+        "t": 83028.51
+       },
+       {
+        "arrived": 83045.655,
+        "bytes": 1200,
+        "fate": "delivered",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              5,
+              5
+             ]
+            ]
+           ],
+           [
+            "ping"
+           ]
+          ],
+          "pn": 8,
+          "space": "initial"
+         }
+        ],
+        "t": 83028.512
+       },
+       {
+        "arrived": 83060.353,
+        "bytes": 65,
+        "fate": "delivered",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              7,
+              7
+             ],
+             [
+              1,
+              5
+             ]
+            ]
+           ]
+          ],
+          "pn": 8,
+          "space": "initial"
+         }
+        ],
+        "t": 83045.144
+       },
+       {
+        "arrived": 83061.099,
+        "bytes": 65,
+        "fate": "delivered",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              7,
+              8
+             ],
+             [
+              1,
+              5
+             ]
+            ]
+           ]
+          ],
+          "pn": 9,
+          "space": "initial"
+         }
+        ],
+        "t": 83045.922
+       },
+       {
+        "arrived": 83077.79,
+        "bytes": 1200,
+        "fate": "delivered",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              8,
+              8
+             ]
+            ]
+           ]
+          ],
+          "pn": 9,
+          "space": "initial"
+         }
+        ],
+        "t": 83061.653
+       },
+       {
+        "arrived": 83307.86,
+        "bytes": 207,
+        "fate": "delivered",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "crypto",
+            0,
+            146
+           ]
+          ],
+          "pn": 4,
+          "space": "handshake"
+         }
+        ],
+        "t": 83292.484
+       },
+       {
+        "arrived": 83308.272,
+        "bytes": 532,
+        "fate": "delivered",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "crypto",
+            146,
+            470
+           ]
+          ],
+          "pn": 5,
+          "space": "handshake"
+         }
+        ],
+        "t": 83292.629
+       },
+       {
+        "arrived": 84076.74,
+        "bytes": 1200,
+        "fate": "delivered",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              8,
+              9
+             ]
+            ]
+           ],
+           [
+            "ping"
+           ]
+          ],
+          "pn": 10,
+          "space": "initial"
+         }
+        ],
+        "t": 84060.525
+       },
+       {
+        "arrived": 84077.674,
+        "bytes": 1200,
+        "fate": "delivered",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              8,
+              9
+             ]
+            ]
+           ],
+           [
+            "ping"
+           ]
+          ],
+          "pn": 11,
+          "space": "initial"
+         }
+        ],
+        "t": 84060.526
+       },
+       {
+        "arrived": 84092.385,
+        "bytes": 65,
+        "fate": "delivered",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              7,
+              10
+             ],
+             [
+              1,
+              5
+             ]
+            ]
+           ]
+          ],
+          "pn": 10,
+          "space": "initial"
+         }
+        ],
+        "t": 84077.176
+       },
+       {
+        "arrived": 84093.109,
+        "bytes": 65,
+        "fate": "delivered",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              7,
+              11
+             ],
+             [
+              1,
+              5
+             ]
+            ]
+           ]
+          ],
+          "pn": 11,
+          "space": "initial"
+         }
+        ],
+        "t": 84077.895
+       },
+       {
+        "arrived": null,
+        "bytes": 1200,
+        "fate": "lost",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "crypto",
+            0,
+            90
+           ]
+          ],
+          "pn": 12,
+          "space": "initial"
+         }
+        ],
+        "t": 85544.827
+       },
+       {
+        "arrived": null,
+        "bytes": 1200,
+        "fate": "lost",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "crypto",
+            0,
+            90
+           ]
+          ],
+          "pn": 13,
+          "space": "initial"
+         }
+        ],
+        "t": 85544.967
+       },
+       {
+        "arrived": 85790.945,
+        "bytes": 1200,
+        "fate": "delivered",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              10,
+              11
+             ]
+            ]
+           ],
+           [
+            "ping"
+           ]
+          ],
+          "pn": 12,
+          "space": "initial"
+         }
+        ],
+        "t": 85774.758
+       },
+       {
+        "arrived": 85791.856,
+        "bytes": 1200,
+        "fate": "delivered",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              10,
+              11
+             ]
+            ]
+           ],
+           [
+            "ping"
+           ]
+          ],
+          "pn": 13,
+          "space": "initial"
+         }
+        ],
+        "t": 85774.759
+       },
+       {
+        "arrived": 85806.524,
+        "bytes": 65,
+        "fate": "delivered",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              7,
+              12
+             ],
+             [
+              1,
+              5
+             ]
+            ]
+           ]
+          ],
+          "pn": 14,
+          "space": "initial"
+         }
+        ],
+        "t": 85791.311
+       },
+       {
+        "arrived": null,
+        "bytes": 65,
+        "fate": "lost",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              7,
+              13
+             ],
+             [
+              1,
+              5
+             ]
+            ]
+           ]
+          ],
+          "pn": 15,
+          "space": "initial"
+         }
+        ],
+        "t": 85792.098
+       },
+       {
+        "arrived": null,
+        "bytes": 1200,
+        "fate": "lost",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              14,
+              14
+             ]
+            ]
+           ],
+           [
+            "ping"
+           ]
+          ],
+          "pn": 14,
+          "space": "initial"
+         }
+        ],
+        "t": 88935.169
+       },
+       {
+        "arrived": null,
+        "bytes": 1200,
+        "fate": "lost",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              14,
+              14
+             ]
+            ]
+           ],
+           [
+            "ping"
+           ]
+          ],
+          "pn": 15,
+          "space": "initial"
+         }
+        ],
+        "t": 88935.17
+       },
+       {
+        "arrived": 89310.05,
+        "bytes": 207,
+        "fate": "delivered",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "crypto",
+            0,
+            146
+           ]
+          ],
+          "pn": 6,
+          "space": "handshake"
+         }
+        ],
+        "t": 89294.618
+       },
+       {
+        "arrived": 89310.411,
+        "bytes": 532,
+        "fate": "delivered",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "crypto",
+            146,
+            470
+           ]
+          ],
+          "pn": 7,
+          "space": "handshake"
+         }
+        ],
+        "t": 89294.773
+       },
+       {
+        "arrived": 95266.181,
+        "bytes": 1200,
+        "fate": "delivered",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              14,
+              14
+             ]
+            ]
+           ],
+           [
+            "ping"
+           ]
+          ],
+          "pn": 16,
+          "space": "initial"
+         }
+        ],
+        "t": 95249.99
+       },
+       {
+        "arrived": null,
+        "bytes": 1200,
+        "fate": "lost",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              14,
+              14
+             ]
+            ]
+           ],
+           [
+            "ping"
+           ]
+          ],
+          "pn": 17,
+          "space": "initial"
+         }
+        ],
+        "t": 95249.991
+       },
+       {
+        "arrived": 95281.761,
+        "bytes": 67,
+        "fate": "delivered",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              16,
+              16
+             ],
+             [
+              7,
+              13
+             ],
+             [
+              1,
+              5
+             ]
+            ]
+           ]
+          ],
+          "pn": 16,
+          "space": "initial"
+         }
+        ],
+        "t": 95266.546
+       },
+       {
+        "arrived": null,
+        "bytes": 1200,
+        "fate": "lost",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              16,
+              16
+             ]
+            ]
+           ]
+          ],
+          "pn": 18,
+          "space": "initial"
+         }
+        ],
+        "t": 95282.151
+       },
+       {
+        "arrived": null,
+        "bytes": 1200,
+        "fate": "lost",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "crypto",
+            0,
+            90
+           ]
+          ],
+          "pn": 17,
+          "space": "initial"
+         }
+        ],
+        "t": 97548.202
+       },
+       {
+        "arrived": null,
+        "bytes": 1200,
+        "fate": "lost",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "crypto",
+            0,
+            90
+           ]
+          ],
+          "pn": 18,
+          "space": "initial"
+         }
+        ],
+        "t": 97548.35
+       },
+       {
+        "arrived": 107221.093,
+        "bytes": 1200,
+        "fate": "delivered",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              16,
+              16
+             ]
+            ]
+           ],
+           [
+            "ping"
+           ]
+          ],
+          "pn": 19,
+          "space": "initial"
+         }
+        ],
+        "t": 107204.911
+       },
+       {
+        "arrived": 107222.033,
+        "bytes": 1200,
+        "fate": "delivered",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              16,
+              16
+             ]
+            ]
+           ],
+           [
+            "ping"
+           ]
+          ],
+          "pn": 20,
+          "space": "initial"
+         }
+        ],
+        "t": 107204.912
+       },
+       {
+        "arrived": 107236.806,
+        "bytes": 69,
+        "fate": "delivered",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              19,
+              19
+             ],
+             [
+              16,
+              16
+             ],
+             [
+              7,
+              13
+             ],
+             [
+              1,
+              5
+             ]
+            ]
+           ]
+          ],
+          "pn": 19,
+          "space": "initial"
+         }
+        ],
+        "t": 107221.583
+       },
+       {
+        "arrived": 107237.512,
+        "bytes": 69,
+        "fate": "delivered",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              19,
+              20
+             ],
+             [
+              16,
+              16
+             ],
+             [
+              7,
+              13
+             ],
+             [
+              1,
+              5
+             ]
+            ]
+           ]
+          ],
+          "pn": 20,
+          "space": "initial"
+         }
+        ],
+        "t": 107222.293
+       },
+       {
+        "arrived": 107253.333,
+        "bytes": 1200,
+        "fate": "delivered",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              19,
+              19
+             ]
+            ]
+           ]
+          ],
+          "pn": 21,
+          "space": "initial"
+         }
+        ],
+        "t": 107237.167
+       },
+       {
+        "arrived": 113317.336,
+        "bytes": 207,
+        "fate": "delivered",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "crypto",
+            0,
+            146
+           ]
+          ],
+          "pn": 8,
+          "space": "handshake"
+         }
+        ],
+        "t": 113301.932
+       },
+       {
+        "arrived": null,
+        "bytes": 532,
+        "fate": "lost",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "crypto",
+            146,
+            470
+           ]
+          ],
+          "pn": 9,
+          "space": "handshake"
+         }
+        ],
+        "t": 113302.086
+       },
+       {
+        "arrived": 128839.2,
+        "bytes": 1200,
+        "fate": "delivered",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              19,
+              20
+             ]
+            ]
+           ],
+           [
+            "ping"
+           ]
+          ],
+          "pn": 22,
+          "space": "initial"
+         }
+        ],
+        "t": 128822.932
+       },
+       {
+        "arrived": 128840.075,
+        "bytes": 1200,
+        "fate": "delivered",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              19,
+              20
+             ]
+            ]
+           ],
+           [
+            "ping"
+           ]
+          ],
+          "pn": 23,
+          "space": "initial"
+         }
+        ],
+        "t": 128822.934
+       },
+       {
+        "arrived": 128854.974,
+        "bytes": 69,
+        "fate": "delivered",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              19,
+              22
+             ],
+             [
+              16,
+              16
+             ],
+             [
+              7,
+              13
+             ],
+             [
+              1,
+              5
+             ]
+            ]
+           ]
+          ],
+          "pn": 21,
+          "space": "initial"
+         }
+        ],
+        "t": 128839.656
+       },
+       {
+        "arrived": 128855.549,
+        "bytes": 69,
+        "fate": "delivered",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "ack",
+            [
+             [
+              19,
+              23
+             ],
+             [
+              16,
+              16
+             ],
+             [
+              7,
+              13
+             ],
+             [
+              1,
+              5
+             ]
+            ]
+           ]
+          ],
+          "pn": 22,
+          "space": "initial"
+         }
+        ],
+        "t": 128840.345
+       },
+       {
+        "arrived": 140793.267,
+        "bytes": 1200,
+        "fate": "delivered",
+        "from": "us",
+        "packets": [
+         {
+          "frames": [
+           [
+            "close",
+            0
+           ]
+          ],
+          "pn": 24,
+          "space": "initial"
+         }
+        ],
+        "t": 140777.063
+       },
+       {
+        "arrived": 140809.021,
+        "bytes": 73,
+        "fate": "delivered",
+        "from": "peer",
+        "packets": [
+         {
+          "frames": [
+           [
+            "close",
+            0
+           ]
+          ],
+          "pn": 10,
+          "space": "handshake"
+         }
+        ],
+        "t": 140793.762
+       }
+      ],
+      "port": 40000
+     }
+    },
+    "origin_ms": 1798045961718.6868
+   },
+   "runner": {
+    "scenario": "drop-rate"
+   }
+  }
+ }
+}

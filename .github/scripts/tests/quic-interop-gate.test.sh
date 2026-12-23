@@ -1607,6 +1607,109 @@ expect_rc "server: the peer's CRYPTO sent four times and never delivered does no
 expect "server: explained by the ledger facts" "$out" "ExplainedByLoss: quiche-server-07a1b983e89f1801577c5c6c2709c5d4.sqlog: peer to us crypto/handshake [0, 36): 4 copies sent, none delivered (last at 36.267 s)"
 expect "server: names the probe that had nothing to carry" "$out" "the probe due at 37.724 s had nothing to carry"
 
+# Two failures of CI run 51389149145 (the fixtures keep the one failing connection each, with its ledger, cut down; no address).
+# Our client's handshake never finished and our own handshake deadline ended it (close code 0, no reason): it held no 1-RTT keys,
+# so it failed, and the data the peer's server sent for it was lost in every copy. Our server's peer is a client that closes a
+# handshake idle for 5 s: its own qlog says so (peer_idle_timeout_ms), and copies of ours that arrived after that reached a
+# connection already gone. Without the peer's limit (what the gate used to judge it by: our 30 s) the second is unexplained.
+fx="$here/fixtures"
+printf '%s' '{"our-client": {"peer": {"handshakeloss": "pass"}}}' >"$tmp/fx-exp-client.json"
+printf '%s' '{"our-server": {"peer": {"handshakeloss": "pass"}}}' >"$tmp/fx-exp-server.json"
+fxjudge() { # <direction> <fixture> [python mutation of the evidence: e (the test), c (the connection), g (its ledger group)]
+  local dir="$tmp/fx-$1-$RANDOM"
+  mkdir -p "$dir"
+  python3 -I - "$fx/$2" "$dir/$1__peer.evidence.json" "${3:-pass}" <<'PY'
+import json, sys
+ev = json.load(open(sys.argv[1]))
+e = ev["tests"]["handshakeloss"]
+c = e["connections"][0]
+g = next(iter(e["ledger"]["connections"].values()))
+exec(sys.argv[3])
+json.dump(ev, open(sys.argv[2], "w"))
+PY
+  runner "$dir/$1__peer.json" handshakeloss:failed
+  out="$(python3 "$script" judge "$tmp/fx-exp-${1#our-}.json" "$dir")"
+  rc=$?
+}
+fxjudge our-client quic-interop-client-handshake-deadline.evidence.json
+expect_rc "client: a handshake that our deadline ended, its data lost in every copy, is explained" $rc 0
+expect "client: ...by the loss" "$out" "random loss: ExplainedByLoss | our-client"
+expect "client: ...the lost data is named" "$out" "peer to us crypto/initial [0, 90): 7 copies sent, none delivered"
+fxjudge our-client quic-interop-client-handshake-deadline.evidence.json 'c["wire"]["key_windows"]["1RTT"] = [1.0, None]'
+expect_rc "client: the same connection with 1-RTT keys did not fail here: nothing to judge, so it blocks" $rc 1
+expect "client: ...it is unexplained" "$out" "no connection of the ledger shows a failure"
+fxjudge our-client quic-interop-client-handshake-deadline.evidence.json 'c["probes_missing_a_space"] = 1'
+expect_rc "client: a probe that left out a space still blocks" $rc 1
+expect "client: ...as our fault" "$out" "OurFault(probe-outstanding-data)"
+fxjudge our-client quic-interop-client-handshake-deadline.evidence.json 'o = e["ledger"]["origin_ms"]; c["late_probes"] = 1; sh = c["wire"]["capture_minus_qlog_ms"] - o; c["late_probe_windows"] = [[81780.0 - sh, 82000.0 - sh]]'
+expect_rc "client: a probe sent late still blocks" $rc 1
+expect "client: ...as our fault" "$out" "OurFault(probe-on-time)"
+fxjudge our-client quic-interop-client-handshake-deadline.evidence.json '
+for d in g["datagrams"]:
+    if d["from"] == "us":
+        for p in d["packets"]:
+            if p["space"] == "initial":
+                p["frames"] = [["ack", [[999, 999]]] if f[0] == "ack" else f for f in p["frames"]]
+for d in g["datagrams"]:
+    if d["from"] == "peer" and d["fate"] == "delivered":
+        d["packets"] = [dict(p, frames=[["crypto", 0, 90]]) if p["space"] == "initial" else p for p in d["packets"]]
+c["wire"]["key_windows"]["initial"] = [0.0, None]'
+expect "client: ...an Initial of the peer's left unanswered is not excused either" "$out" "OurFault(acknowledge)"
+
+fxjudge our-server quic-interop-server-peer-handshake-limit.evidence.json
+expect_rc "server: copies that arrived after the peer's own handshake limit are explained" $rc 0
+expect "server: ...the late copy is named with the deadline" "$out" "came after its receiver's idle deadline at"
+fxjudge our-server quic-interop-server-peer-handshake-limit.evidence.json 'del c["wire"]["peer_idle_timeout_ms"]'
+expect_rc "server: without the peer's own limit it is not explained" $rc 1
+expect "server: ...it is unexplained" "$out" "every datum the failure needed reached its receiver"
+fxjudge our-server quic-interop-server-peer-handshake-limit.evidence.json 'c["wire"]["peer_idle_timeout_ms"] = 30000.0'
+expect_rc "server: a peer that waits 30 s makes the same copies timely: it blocks" $rc 1
+fxjudge our-server quic-interop-server-peer-handshake-limit.evidence.json 'c["probes_missing_a_space"] = 1'
+expect "server: a probe not sent is our fault whatever the peer's limit" "$out" "OurFault(probe-outstanding-data)"
+fxjudge our-server quic-interop-server-peer-handshake-limit.evidence.json '
+for d in g["datagrams"]:
+    if d["from"] == "us":
+        for p in d["packets"]:
+            if p["space"] == "initial":
+                p["frames"] = [["ack", [[999, 999]]] if f[0] == "ack" else f for f in p["frames"]]
+for d in g["datagrams"]:
+    if d["from"] == "peer" and d["fate"] == "delivered":
+        d["packets"] = [dict(p, frames=[["crypto", 0, 90]]) if p["space"] == "initial" else p for p in d["packets"]]
+c["wire"]["key_windows"]["initial"] = [0.0, None]'
+expect "server: an Initial of the peer's never answered is our fault" "$out" "OurFault(acknowledge)"
+
+# What the extractor writes for the peer's limit: from the peer's own close in its qlog (the time from the event that last
+# restarted its idle timer), found by the UDP port; else the handshake limit of that peer, only for a connection that never held
+# 1-RTT keys; a peer in neither table has none.
+expect "extractor: the peer's own close gives its limit; a peer without one, the handshake table; other peers none" "$(python3 - "$here/../quic-interop-evidence.py" "$tmp" <<'PY'
+import importlib.util, json, os, sys
+spec = importlib.util.spec_from_file_location("evidence", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+qdir = os.path.join(sys.argv[2], "peer-qlog"); os.makedirs(qdir, exist_ok=True)
+def rec(t, name, **data): return json.dumps({"time": t, "name": name, "data": data}) + "\n"
+with open(os.path.join(qdir, "a.sqlog"), "w") as f:
+    f.write('{"qlog_format":"JSON-SEQ"}\n')
+    f.write(rec(0.03, "transport:connection_started", local={"address_v4": {"ip": "x", "port": 41000}}, remote={"address_v4": {"ip": "y", "port": 443}}))
+    f.write(rec(0.4, "transport:packet_sent", frames=[{"frame_type": "crypto"}]))
+    f.write(rec(0.5, "transport:packet_sent", frames=[{"frame_type": "crypto"}]))
+    f.write(rec(2000.0, "transport:packet_sent", frames=[{"frame_type": "ack"}, {"frame_type": "padding"}]))
+    f.write(rec(7000.5, "transport:connection_closed", initiator="local", trigger="idle_timeout"))
+with open(os.path.join(qdir, "b.sqlog"), "w") as f:
+    f.write('{"qlog_format":"JSON-SEQ"}\n')
+    f.write(rec(0.03, "transport:connection_started", local={"address_v4": {"ip": "x", "port": 41001}}, remote={"address_v4": {"ip": "y", "port": 443}}))
+    f.write(rec(0.4, "transport:packet_sent", frames=[{"frame_type": "crypto"}]))
+    f.write(rec(100.0, "transport:packet_received", frames=[{"frame_type": "crypto"}]))
+    f.write(rec(150.0, "transport:packet_sent", frames=[{"frame_type": "ack"}]))
+    f.write(rec(900.0, "transport:connection_closed", initiator="local", error_code=0, reason=""))
+print(m.peer_idle_limits(qdir))
+def conns(port, windows): return [{"wire": {"port": port, "key_windows": windows}}]
+a, b, c = conns(41000, {"initial": [0, None]}), conns(41002, {"initial": [0, None]}), conns(41002, {"initial": [0, None], "1RTT": [5, None]})
+m.attach_peer_idle_limits(a, qdir, "other"); m.attach_peer_idle_limits(b, qdir, "quic-go"); m.attach_peer_idle_limits(c, qdir, "quic-go")
+d = conns(41002, {"initial": [0, None]}); m.attach_peer_idle_limits(d, qdir, "other")
+print([x[0]["wire"].get("peer_idle_timeout_ms") for x in (a, b, c, d)])
+PY
+)" "{41000: 7000.1, 443: 7000.1}
+[7000.1, 5000.0, None, None]"
+
 blocked our-client late-probe OurFault "OurFault(probe-on-time)"
 blocked our-client probe-missing-data OurFault "OurFault(probe-outstanding-data)"
 blocked our-client read-intact OurFault "OurFault(read-intact-datagrams)"

@@ -1239,12 +1239,23 @@ def nothing_reached_us_unread(c):
     return "wire" in c and c["wire"]["peer_delivered_after_last_rx"] == 0 and c["wire"]["peer_packets_unread"] == 0
 
 
+def no_1rtt_key_window(c):
+    """The wire facts hold the key windows of the connection (when each space's keys were in hand) and none is a 1-RTT one."""
+    windows = c.get("wire", {}).get("key_windows")
+    return windows is not None and "1RTT" not in windows
+
+
 def failed_here(c, peer_role):
     """This connection is one that failed, not a sibling that finished: our client never established it or a
     request of ours never got a whole response; at our server no request ever arrived, or the peer's own report
-    names it among those it gave up on."""
+    names it among those it gave up on. A client connection that never held 1-RTT keys never finished its handshake, whatever
+    it was closed with: our own handshake deadline ends it with close code 0 and no reason."""
     if peer_role == "server":
-        return c.get("close_reason") == NOT_ESTABLISHED or (qlog_whole(c) and c["our_streams_unfinished"] > 0)
+        return (
+            c.get("close_reason") == NOT_ESTABLISHED
+            or (qlog_whole(c) and c["our_streams_unfinished"] > 0)
+            or (qlog_whole(c) and no_1rtt_key_window(c))
+        )
     return "first_request_ms" not in c or c.get("peer_gave_up_requests", 0) > 0
 
 
