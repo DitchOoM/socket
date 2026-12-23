@@ -114,6 +114,12 @@ jobs:
             findings="${findings}- \`liburing\`: pinned **${pinned_liburing}** → upstream **${latest_liburing}** (https://github.com/axboe/liburing/releases/tag/${latest_liburing_tag})"$'\n'
           fi
 
+          # The fuzz lanes' nightly Rust is one day's. Three months later its sanitizers and coverage are worth moving on.
+          nightly=$(sed 's/^nightly-//' quic-quiche/fuzz/native/nightly-toolchain.txt)
+          if [ $(( ($(date -u +%s) - $(date -u -d "$nightly" +%s)) / 86400 )) -gt 90 ]; then
+            findings="${findings}- nightly Rust of the fuzz lanes (\`quic-quiche/fuzz/native/nightly-toolchain.txt\`): **${nightly}**, more than 90 days old"$'\n'
+          fi
+
           # Ensure the label exists so `--label` never fails the run (idempotent).
           gh label create "$ISSUE_LABEL" --color 0366d6 \
             --description "Dependency updates" 2>/dev/null || true

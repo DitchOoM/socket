@@ -11448,9 +11448,10 @@ fun registerNativeFuzz(
         workCorpus.mkdirs()
         // First positional corpus dir receives new inputs (gitignored build/); the committed seed is
         // passed second so coverage starts warm without mutating the checked-in vectors.
+        val fuzzNightly = projectDir.resolve("fuzz/native/nightly-toolchain.txt").readText().trim()
         commandLine(
             "cargo",
-            "+nightly",
+            "+$fuzzNightly",
             "fuzz",
             "run",
             "--fuzz-dir",

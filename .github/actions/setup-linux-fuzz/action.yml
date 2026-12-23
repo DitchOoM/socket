@@ -142,7 +142,7 @@ runs:
       if: inputs.cargo-fuzz == 'true'
       shell: bash
       run: |
-        rustup toolchain install nightly --profile minimal
+        rustup toolchain install "$(cat quic-quiche/fuzz/native/nightly-toolchain.txt)" --profile minimal
         # Skip the (slow) compile when the cache above restored the binary.
         command -v cargo-fuzz >/dev/null 2>&1 || cargo install cargo-fuzz --version 0.13.2 --locked
 

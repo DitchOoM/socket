@@ -270,7 +270,7 @@ jobs:
           # The runner is vendored: github.com/quic-interop/quic-interop-runner went private on 2026-12-12 and
           # every cell of that night's run failed at the clone. `apply` checks the copy's git tree against the pins.
           cp -R "$GITHUB_WORKSPACE/test-harness/quic-interop/runner" /tmp/runner
-          pip install -r /tmp/runner/requirements.txt
+          pip install --require-hashes -r "$GITHUB_WORKSPACE/test-harness/quic-interop/requirements.txt"
           # Without this the runner dies about once in ten runs on a tshark that exited normally.
           python3 "$GITHUB_WORKSPACE/.github/scripts/patch-pyshark-reap.py"
           cd /tmp/runner

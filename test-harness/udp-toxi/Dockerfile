@@ -12,7 +12,7 @@
 # eclipse-temurin:21-jre-noble: a JDK 21 consumer's runtime for the Java 17 jar, and the controller /
 # quic-echo images' base. The relay loads no natives (pure NIO UDP + TcpListener), so
 # the one jar is arch-neutral and runs under both halves of the multi-arch base image.
-FROM eclipse-temurin:21-jre-noble
+FROM eclipse-temurin:21-jre-noble@sha256:24993b031606539deb2743c4623a63285995177fcabbf8f99378a241dddab5f7
 
 WORKDIR /app
 

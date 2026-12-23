@@ -49,7 +49,7 @@ from the **same** committed seed corpus.
 ./gradlew :quic-quiche:quicConnRecvFuzzNative -PquicFuzzSeconds=600
 
 # or invoke cargo-fuzz directly
-cargo +nightly fuzz run --fuzz-dir quic-quiche/fuzz/native conn_recv quic-quiche/fuzz/corpus/header-info
+cargo +$(cat quic-quiche/fuzz/native/nightly-toolchain.txt) fuzz run --fuzz-dir quic-quiche/fuzz/native conn_recv quic-quiche/fuzz/corpus/header-info
 ```
 
 - **Prereqs (opt-in, not auto-installed):** a nightly Rust toolchain and `cargo install cargo-fuzz`.

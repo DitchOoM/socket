@@ -26,12 +26,13 @@ ctx=$base/interop-runner-ctx
 rm -rf "$ctx"; mkdir -p "$ctx"
 cp .github/scripts/patch-pyshark-reap.py "$ctx/"
 cp -R test-harness/quic-interop/runner "$ctx/runner"
+cp test-harness/quic-interop/requirements.txt "$ctx/"
 cp .github/scripts/fetch-ppa-tshark.sh "$ctx/"
 if [ -d "$base/tshark-last-good" ]; then LAST_GOOD="$base/tshark-last-good" .github/scripts/fetch-ppa-tshark.sh "$ctx/tshark-debs"
 else .github/scripts/fetch-ppa-tshark.sh "$ctx/tshark-debs"; fi
 rm -rf "$base/tshark-last-good"; cp -R "$ctx/tshark-debs" "$base/tshark-last-good"
 cp "${GATE_LG_REMOTE:-$base/in/lg-remote}/interop-runner.Dockerfile" "$ctx/Dockerfile"
-tag=ditchoom-gate-runner:$(cat "$ctx/tshark-debs/VERSION" | tr -c 'A-Za-z0-9.\n' '-')-${runner_sha:0:10}
+tag=ditchoom-gate-runner:$(cat "$ctx/tshark-debs/VERSION" | tr -c 'A-Za-z0-9.\n' '-')-${runner_sha:0:10}-$(sha256sum "$ctx/requirements.txt" "$ctx/Dockerfile" | sha256sum | cut -c1-8)
 docker image inspect "$tag" >/dev/null 2>&1 || docker build -q -t "$tag" "$ctx"
 
 docker tag "$tag" ditchoom-gate-runner:current

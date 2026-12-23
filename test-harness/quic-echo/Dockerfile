@@ -19,7 +19,7 @@
 # META-INF/versions/21/. Native libs sit under META-INF/native/linux-x64/
 # (or linux-arm64/ on aarch64 builders) and are extracted to /tmp by
 # NativeLibLoader on first load.
-FROM eclipse-temurin:21-jre-noble
+FROM eclipse-temurin:21-jre-noble@sha256:24993b031606539deb2743c4623a63285995177fcabbf8f99378a241dddab5f7
 
 WORKDIR /app
 

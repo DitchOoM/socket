@@ -10,9 +10,9 @@
 # quic-echo harness uses; the JNI shim is built against the CI host's glibc 2.39, which the endpoint
 # base (Ubuntu 24.04) matches. If the base ever moves to an older Ubuntu, the jar fails at load with
 # "GLIBC_2.39 not found" — run_endpoint.sh prints the glibc version first so that is visible.
-FROM eclipse-temurin:21-jre-noble AS jre
+FROM eclipse-temurin:21-jre-noble@sha256:24993b031606539deb2743c4623a63285995177fcabbf8f99378a241dddab5f7 AS jre
 
-FROM martenseemann/quic-network-simulator-endpoint:latest
+FROM martenseemann/quic-network-simulator-endpoint:latest@sha256:78d81987a522d543e0781f89c46954a6427588f891b52456f744391ac2b9909b
 
 COPY --from=jre /opt/java/openjdk /opt/java/openjdk
 ENV JAVA_HOME=/opt/java/openjdk

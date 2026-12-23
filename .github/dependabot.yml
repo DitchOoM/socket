@@ -60,3 +60,66 @@ updates:
       interval: "weekly"
     labels:
       - "dependencies"
+
+  # Images are named by tag and digest, Python packages by version and hash; both are used by tests and developer tools only. Merging an
+  # update publishes nothing: merged.yaml honours skip-release on dependabot's pull requests too. Left out: test-harness/quic-interop/runner
+  # is a vendored copy, whose images quic-interop-peer-pins.yaml pins.
+  - package-ecosystem: "docker"
+    directories:
+      - "/.devcontainer"
+      - "/http3/docker-interop"
+      - "/http3/docker-interop/quicgo"
+      - "/http3/h3spec"
+      - "/http3/qpack-diff"
+      - "/scripts/local-gate/remote"
+      - "/test-harness/controller"
+      - "/test-harness/echo"
+      - "/test-harness/linux-gate"
+      - "/test-harness/quic-echo"
+      - "/test-harness/quic-interop"
+      - "/test-harness/rst"
+      - "/test-harness/udp-echo"
+      - "/test-harness/udp-toxi"
+    schedule:
+      interval: "monthly"
+    labels:
+      - "dependencies"
+      - "skip-release"
+    ignore:
+      # A new Java, Ubuntu or Python is a change of its own; an update here is a new digest of the same version, or a patch.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    groups:
+      test-images:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "docker-compose"
+    directory: "/test-harness"
+    schedule:
+      interval: "monthly"
+    labels:
+      - "dependencies"
+      - "skip-release"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    groups:
+      test-images:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "pip"
+    directories:
+      - "/http3/docker-interop"
+      - "/http3/qpack-diff"
+      - "/test-harness/quic-interop"
+    schedule:
+      interval: "monthly"
+    labels:
+      - "dependencies"
+      - "skip-release"
+    groups:
+      test-packages:
+        patterns:
+          - "*"

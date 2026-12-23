@@ -8,7 +8,7 @@
 # Two-stage: build the static-ish binary on the Haskell image, then ship it on a slim runtime. The
 # Haskell build pulls h3spec's deps (the `quic`/`http3` Haskell libs, also kazu-yamamoto's) from
 # Hackage and is SLOW (~10+ min cold) — acceptable for a conformance lane.
-FROM haskell:9.6 AS build
+FROM haskell:9.6@sha256:adba20678db75a4ef90b943bc05520cb20d30837e81f7446e20817f9dcca09a7 AS build
 WORKDIR /src
 RUN git init -q && git fetch -q --depth 1 https://github.com/kazu-yamamoto/h3spec.git 45444f7cb9b4bbe7a9a7295144352ab16c3064ed \
  && git checkout -q FETCH_HEAD
@@ -16,7 +16,7 @@ RUN cabal update \
  && cabal build exe:h3spec \
  && cabal install exe:h3spec --install-method=copy --installdir=/out --overwrite-policy=always
 
-FROM debian:stable-slim
+FROM debian:stable-slim@sha256:09afc6087a444deec19abd798c3329eb75ced50e45e37455e4fe638ef4bc84db
 RUN apt-get update \
  && apt-get install -y --no-install-recommends libgmp10 zlib1g ca-certificates \
  && rm -rf /var/lib/apt/lists/*

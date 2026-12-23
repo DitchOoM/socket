@@ -1,0 +1,2 @@
+# What the vendored runner asks for, without versions (runner/requirements.txt)
+-r runner/requirements.txt

@@ -13,7 +13,7 @@
 # quic-echo image's base (see that Dockerfile for the noble/glibc rationale;
 # the controller itself loads no natives, but sharing the base keeps one
 # image layer cached for both services).
-FROM eclipse-temurin:21-jre-noble
+FROM eclipse-temurin:21-jre-noble@sha256:24993b031606539deb2743c4623a63285995177fcabbf8f99378a241dddab5f7
 
 WORKDIR /app
 

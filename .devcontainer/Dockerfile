@@ -9,7 +9,7 @@
 # Multi-arch: builds natively on linux/amd64 and linux/arm64 (e.g. Apple's
 # `container` CLI on Apple silicon). Caveat: the Android NDK ships x86_64-only
 # Linux host tools, so Android JNI builds require an amd64 image — see README.
-FROM ubuntu:24.04
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
 
 ARG DEBIAN_FRONTEND=noninteractive
 
