@@ -95,4 +95,45 @@ internal object StrictCaseBodies {
             held.forEach { it.close() }
         }
     }
+
+    /** Open, read 4 KiB and close three times in a row on the main thread of a new process: each in us. */
+    fun firstCalls(file: File): String =
+        runBlocking {
+            val into = BufferFactory.Default.allocate(4096.bytes)
+            List(3) {
+                val start = System.nanoTime()
+                into.resetForWrite()
+                FileSystem.System.read(path(file)) { read(FilePosition.Start, into).fold({ Outcome.Ok }, { error("$it") }) }.fold({ }, { error("$it") })
+                (System.nanoTime() - start) / 1000
+            }.joinToString(" ", prefix = "first/second/third(us)=")
+        }
+
+    /** 64 KiB reads one in 5 ms on the main thread, from the page cache or from a sparse file's holes (never twice the same one): percentiles in us. */
+    fun pacedReads(
+        file: File,
+        miss: Boolean,
+    ): String =
+        runBlocking {
+            val count = 64 * 1024
+            val into = BufferFactory.Default.allocate(count.bytes)
+            val times = ArrayList<Long>()
+            FileSystem.System
+                .read(path(file)) {
+                    // One read off the record: the code and the lane's threads are there.
+                    read(FilePosition.Start, into).fold({ }, { error("$it") })
+                    repeat(if (miss) 400 else 800) { op ->
+                        into.resetForWrite()
+                        val at = if (miss) (op + 1L) * (2L shl 20) else (op % 16L) * count
+                        Thread.sleep(5)
+                        val start = System.nanoTime()
+                        val got = read(FilePosition.Start + at.bytes, into).fold({ it }, { error("$it") })
+                        times += (System.nanoTime() - start) / 1000
+                        check(got.count == count) { "read $got" }
+                    }
+                    Outcome.Ok
+                }.fold({ }, { error("$it") })
+            times.sort()
+            fun at(p: Int) = times[(times.size * p / 100).coerceAtMost(times.size - 1)]
+            "p50=${at(50)} p90=${at(90)} p99=${at(99)} max=${times.last()}"
+        }
 }

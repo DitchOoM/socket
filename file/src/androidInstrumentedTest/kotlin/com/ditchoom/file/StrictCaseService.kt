@@ -43,6 +43,11 @@ internal object StrictCases {
     const val CLOSE = "close racing reads"
     const val NEW_WITHOUT_DESCRIPTORS = "new file with no descriptor to finish opening"
 
+    // Measuring cases (AndroidMeasureTests): they answer with what they measured.
+    const val FIRST_CALLS = "first calls of a process"
+    const val HIT_64K = "64 KiB in memory, paced"
+    const val MISS_64K = "64 KiB not in memory, paced"
+
     fun run(
         service: Service,
         case: String,
@@ -64,6 +69,7 @@ internal object StrictCases {
                 .build()
         val before = StrictMode.getThreadPolicy()
         var failed: String? = null
+        var measured = ""
         try {
             failed =
                 when (case) {
@@ -91,6 +97,21 @@ internal object StrictCases {
                         StrictCaseBodies.closeWhileReading(file)
                     }
                     NEW_WITHOUT_DESCRIPTORS -> StrictCaseBodies.newFileWithNoDescriptorLeft(File(dir, "made"))
+                    FIRST_CALLS -> {
+                        val file = File(dir, "first").also { it.writeBytes(ByteArray(4096)) }
+                        measured = StrictCaseBodies.firstCalls(file)
+                        null
+                    }
+                    HIT_64K -> {
+                        val file = File(dir, "hit").also { it.writeBytes(ByteArray(1 shl 20)) }
+                        measured = StrictCaseBodies.pacedReads(file, miss = false)
+                        null
+                    }
+                    MISS_64K -> {
+                        val file = File(dir, "miss").also { RandomAccessFile(it, "rw").use { f -> f.setLength(1L shl 30) } }
+                        measured = StrictCaseBodies.pacedReads(file, miss = true)
+                        null
+                    }
                     else -> "no such case: $case"
                 }
         } catch (e: Throwable) {
@@ -104,7 +125,7 @@ internal object StrictCases {
                 when {
                     failed != null -> "FAILED $failed"
                     seen.isNotEmpty() -> "FAILED ${seen.size} disk access on the main thread: ${seen.joinToString(" | ")}"
-                    else -> "OK"
+                    else -> "OK $measured".trim()
                 }
             reply(answer)
             main.postDelayed({ Process.killProcess(Process.myPid()) }, 100)
