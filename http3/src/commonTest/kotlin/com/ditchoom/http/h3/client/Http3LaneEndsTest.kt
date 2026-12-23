@@ -249,6 +249,22 @@ class Http3LaneEndsTest {
             assertEquals(true, last.headHeard, "the head that came is kept")
         }
 
+    /** `H3_REQUEST_REJECTED` after the head: the server acted on the request all the same, so the call has their reset, not "send it again". */
+    @Test
+    fun aRejectedResetAfterTheHeadIsTheCallsEndWithTheirCode() =
+        recordedTest {
+            withPeer { p ->
+                val events = Recorded { p.lane.standing }
+                p.lane.begin(head(), MessageContent.None, events)
+                events.started.await()
+                p.wire.push(H3Wire.headers(":status" to "200") + H3Wire.data("par"))
+                events.headCame.await()
+                p.wire.resetByPeer(Http3ErrorCode.REQUEST_REJECTED)
+                val last = assertIs<LastEvent.Ended>(events.last.await())
+                assertEquals(Http3ErrorCode.REQUEST_REJECTED, codeOf(assertIs<End.PeerReset>(last.end).code))
+            }
+        }
+
     @Test
     fun aConnectionClosedBeforeTheCallWasBegunIsNotProcessed() =
         recordedTest {
