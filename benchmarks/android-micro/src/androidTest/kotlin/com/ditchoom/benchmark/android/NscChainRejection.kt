@@ -112,9 +112,7 @@ class NscChainRejection {
                 BufferFactory.Default,
             )
         try {
-            val ex = http.begin(Route(Method.Get, ReplaySafety.Safe))
-            ex.path("/1k")
-            val answer = runBlocking { ex.readLent { } }
+            val answer = runBlocking { http.call(Route(Method.Get, ReplaySafety.Safe)) { path("/1k") }.readLent { } }
             assertTrue("$answer", (answer as? HttpResult.NotSent)?.why is Untrusted)
         } finally {
             runBlocking { owner.shutdown(Shutdown.Immediate) }

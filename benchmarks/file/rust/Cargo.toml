@@ -1,0 +1,11 @@
+[package]
+name = "file-compare-tokio"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+tokio = { version = "1", features = ["fs", "io-util", "rt", "macros"] }
+
+[profile.release]
+opt-level = 3

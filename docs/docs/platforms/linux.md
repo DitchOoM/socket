@@ -5,7 +5,7 @@ title: Linux (x64/arm64)
 
 # Linux Native
 
-On Linux, socket uses **io_uring** for high-performance async I/O and **OpenSSL** for TLS, providing zero-copy data transfer with Kotlin/Native.
+On Linux, socket uses **io_uring** for TCP and UDP sockets, **epoll** for QUIC, and **OpenSSL** for TLS, providing zero-copy data transfer with Kotlin/Native.
 
 ## Supported Targets
 
@@ -16,31 +16,32 @@ On Linux, socket uses **io_uring** for high-performance async I/O and **OpenSSL*
 
 ### Kernel Version
 
-**Linux kernel 5.1 or newer** is required for io_uring support. Released in May 2019, this covers:
-- Ubuntu 20.04+
-- Debian 11+
-- Fedora 31+
-- RHEL/CentOS 8+
-- Most modern distributions
+**TCP and UDP sockets need Linux kernel 5.13 or newer** (June 2021), or 5.10.162 or newer of the 5.10 long-term line, which carries the io_uring of 5.15. They are the first whose io_uring has a poll that stays armed, which wakes the library's loop. This covers the standard kernels of:
+- Ubuntu 22.04+ (20.04 with its HWE kernel, 5.15)
+- Debian 12+, and Debian 11 with its current 5.10 kernel (5.10.162 or newer; `uname -v` shows the exact version)
+- Fedora 34+ with updates
+- RHEL 9+ (io_uring is switched off there by default, see `kernel.io_uring_disabled` below)
+
+A 5.10 kernel before 5.10.162, Ubuntu 20.04's first kernel (5.4) and RHEL 8 (4.18) are too old. On such a kernel the first TCP or UDP operation fails with `IoUringUnavailableException`; `errno` is `ENOSYS` (38) when the kernel has an io_uring that is too old. QUIC does not use io_uring.
 
 Check your kernel version:
 ```bash
 uname -r
 ```
 
-### Native Linux needs io_uring
+### TCP and UDP sockets need io_uring
 
-Native Linux sockets (TCP, UDP and QUIC) run only on io_uring; there is no epoll fallback. When the kernel gives the process no ring, the first operation fails with `IoUringUnavailableException` (TCP: `com.ditchoom.transport`; UDP: `com.ditchoom.udp`) carrying the kernel's `errno`. The usual causes:
+Native Linux TCP connections and listeners and `UdpSocket` run only on io_uring; they have no epoll fallback. QUIC (and HTTP/3 and WebTransport over it) has its own epoll loop and needs no io_uring, so it also runs where a container blocks io_uring. When the kernel gives the process no ring, the first operation fails with `IoUringUnavailableException` (TCP: `com.ditchoom.transport`; UDP: `com.ditchoom.udp`) carrying the kernel's `errno`. The usual causes:
 
 - **A container seccomp profile that blocks io_uring.** Docker 25+ and Kubernetes `RuntimeDefault` do. Allow `io_uring_setup`, `io_uring_enter` and `io_uring_register` in the profile, or for a trusted workload run with `docker run --security-opt seccomp=unconfined`. In Kubernetes set `securityContext.seccompProfile.type: Unconfined`, or point `localhostProfile` at a profile that allows those three syscalls.
 - **The `kernel.io_uring_disabled` sysctl** set to `1` or `2` (`sysctl kernel.io_uring_disabled`; `0` enables it).
-- **A kernel older than 5.1.**
+- **A kernel older than 5.13** (or than 5.10.162 in the 5.10 line).
 
 The JVM targets are unaffected.
 
 ### Runtime Dependencies
 
-**None** - both OpenSSL and liburing are statically linked into the library. You only need a compatible kernel (5.1+).
+**None** - both OpenSSL and liburing are statically linked into the library. You only need a compatible kernel (see above).
 
 ### Build Dependencies (for development only)
 
@@ -95,7 +96,7 @@ System CA certificates are loaded from standard locations:
 
 ## Graceful Degradation
 
-If io_uring is not available (kernel < 5.1), socket initialization will fail with a clear error message. There is currently no fallback to poll/select - io_uring is required.
+If io_uring is not available, the first TCP or UDP operation fails with `IoUringUnavailableException`, whose message says why. There is no fallback for these sockets yet. QUIC is not affected: it runs on epoll.
 
 To check if your system supports io_uring:
 ```bash

@@ -57,7 +57,7 @@ Find the latest version on [Maven Central](https://central.sonatype.com/search?q
 | Platform | Backend | Notes |
 |----------|---------|-------|
 | JVM / Android | [quiche](https://github.com/cloudflare/quiche) | FFM on JDK 21+, JNI on JDK ≤20. A JVM needs its [host's library](#on-a-jvm-add-the-hosts-library) |
-| Linux (x64/arm64) | quiche cinterop | Static `libquiche.a`, io_uring UDP |
+| Linux (x64/arm64) | quiche cinterop | Static `libquiche.a`, UDP on an epoll loop (no io_uring needed) |
 | Apple (iOS/macOS) | quiche cinterop | Client UDP over `NWConnection` (path-migration aware), server on a dual-stack POSIX UDP socket |
 | tvOS / watchOS | — | Every connect and bind answers `QuicRejected(QuicRefusal.Platform.NoQuic)` (no quiche build) |
 | JS / wasmJs | — | Every connect and bind answers `QuicRejected(QuicRefusal.Platform.NoQuic)` (no raw UDP) |

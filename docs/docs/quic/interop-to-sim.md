@@ -7,7 +7,7 @@ title: Interop Cell to Simulation
 
 The QUIC interop gate runs our endpoint against other implementations through the interop runner's network simulator
 (handshakeloss, handshakecorruption, ...). When a cell fails, `scripts/interop-to-sim` turns the cell's packet captures into a
-**schedule**, written as one `socket-recording v6` file (the repository's one recording format, labelled SYNTHETIC: no payload, no address): what the network did to each datagram. A test replays that schedule between our own client and our own server on
+**schedule**, written as one `socket-recording` file (the repository's one recording format, labelled SYNTHETIC: no payload, no address): what the network did to each datagram. A test replays that schedule between our own client and our own server on
 a virtual clock, with quiche's random draws pinned, so the same schedule gives the same run every time.
 
 ```

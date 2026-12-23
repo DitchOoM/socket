@@ -1,0 +1,248 @@
+package = com.ditchoom.benchmark.file.c
+compilerOpts.linux = -D_GNU_SOURCE
+---
+#include <errno.h>
+#include <fcntl.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <sys/uio.h>
+#include <time.h>
+#include <unistd.h>
+
+// The ceiling: the system calls of a row in a C loop on the caller's thread, one after another, and what the harness reads of the machine.
+
+static inline int64_t fb_now(void) {
+    struct timespec t;
+#ifdef __APPLE__
+    clock_gettime(CLOCK_UPTIME_RAW, &t); // CLOCK_MONOTONIC counts whole microseconds there
+#else
+    clock_gettime(CLOCK_MONOTONIC, &t);
+#endif
+    return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec;
+}
+
+static inline int64_t fb_cpu(void) {
+    struct rusage u;
+    getrusage(RUSAGE_SELF, &u);
+    return ((int64_t)u.ru_utime.tv_sec + u.ru_stime.tv_sec) * 1000000000 + ((int64_t)u.ru_utime.tv_usec + u.ru_stime.tv_usec) * 1000;
+}
+
+static inline int fb_open(const char *path) { return open(path, O_RDWR | O_CLOEXEC); }
+
+static inline int fb_open_log(const char *path) {
+    unlink(path);
+    return open(path, O_WRONLY | O_APPEND | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+}
+
+// Durability.ordinal: 0 none, 1 ordered, 2 flushed.
+static inline int fb_sync(int fd, int durability) {
+    if (durability == 0) return 0;
+#ifdef __APPLE__
+    return fcntl(fd, durability == 1 ? 85 /* F_BARRIERFSYNC */ : F_FULLFSYNC);
+#else
+    return durability == 1 ? fdatasync(fd) : fsync(fd);
+#endif
+}
+
+// ops operations over files descriptors in turn, places[i / files] on each; how long each took in times. 0, or the errno.
+static int fb_positioned(const int *fds, int files, int is_write, int chunk, int ops, const int64_t *places, int64_t *times) {
+    void *memory = 0;
+    if (posix_memalign(&memory, 16384, chunk)) return ENOMEM;
+    memset(memory, 7, chunk);
+    int failed = 0;
+    for (int i = 0; i < ops && !failed; i++) {
+        int64_t start = fb_now();
+        int fd = fds[i % files];
+        ssize_t n = is_write ? pwrite(fd, memory, chunk, places[i / files]) : pread(fd, memory, chunk, places[i / files]);
+        times[i] = fb_now() - start;
+        if (n != chunk) failed = n < 0 ? errno : EIO;
+    }
+    free(memory);
+    return failed;
+}
+
+// ops groups of group records of chunk bytes, one write each or one writev, then the sync. 0, or the errno.
+static int fb_log(int fd, int is_gathered, int chunk, int group, int durability, int ops, int64_t *times) {
+    char *memory = malloc((size_t)chunk * group);
+    struct iovec *parts = malloc(sizeof(struct iovec) * group);
+    memset(memory, 7, (size_t)chunk * group);
+    for (int i = 0; i < group; i++) {
+        parts[i].iov_base = memory + (size_t)i * chunk;
+        parts[i].iov_len = chunk;
+    }
+    int failed = 0;
+    for (int i = 0; i < ops && !failed; i++) {
+        int64_t start = fb_now();
+        if (is_gathered) {
+            if (writev(fd, parts, group) != (ssize_t)chunk * group) failed = errno ? errno : EIO;
+        } else {
+            for (int r = 0; r < group; r++) if (write(fd, parts[r].iov_base, chunk) != chunk) failed = errno ? errno : EIO;
+        }
+        if (!failed && fb_sync(fd, durability) != 0) failed = errno;
+        times[i] = fb_now() - start;
+    }
+    free(parts);
+    free(memory);
+    return failed;
+}
+
+// Writes the file's dirty pages out and drops its pages from the cache, which needs no root; how many are still there, or -errno.
+static int64_t fb_evict(const char *path) {
+    int fd = open(path, O_RDWR | O_CLOEXEC);
+    if (fd < 0) return -errno;
+    struct stat st;
+    fstat(fd, &st);
+    fsync(fd);
+    void *map = mmap(0, st.st_size, PROT_READ, MAP_SHARED, fd, 0);
+    if (map == MAP_FAILED) { int e = errno; close(fd); return -e; }
+    size_t page = (size_t)sysconf(_SC_PAGESIZE);
+    size_t pages = ((size_t)st.st_size + page - 1) / page;
+#ifdef __APPLE__
+    msync(map, st.st_size, MS_INVALIDATE);
+    char *in = malloc(pages);
+#else
+    munmap(map, st.st_size);
+    posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
+    map = mmap(0, st.st_size, PROT_READ, MAP_SHARED, fd, 0);
+    if (map == MAP_FAILED) { int e = errno; close(fd); return -e; }
+    unsigned char *in = malloc(pages);
+#endif
+    int64_t left = 0;
+    if (mincore(map, st.st_size, (void *)in) == 0) {
+        for (size_t i = 0; i < pages; i++) left += in[i] & 1;
+    } else left = -errno;
+    free(in);
+    munmap(map, st.st_size);
+    close(fd);
+    return left;
+}
+
+#ifdef __linux__
+// Opens or makes the file for writes that go past the page cache to the drive.
+static inline int fb_open_direct(const char *path) { return open(path, O_WRONLY | O_CREAT | O_DIRECT | O_CLOEXEC, 0600); }
+
+// Memory as O_DIRECT wants it.
+static inline void *fb_block(int64_t size) {
+    void *block = 0;
+    return posix_memalign(&block, 4096, (size_t)size) ? 0 : memset(block, 7, (size_t)size);
+}
+
+// Puts count bytes at at (0: all) out of the page cache and has the kernel read nothing ahead.
+static inline void fb_forget(int fd, int64_t at, int64_t count) {
+    if (count == 0) posix_fadvise(fd, 0, 0, POSIX_FADV_RANDOM);
+    posix_fadvise(fd, at, count, POSIX_FADV_DONTNEED);
+}
+
+// A read that answers only what the page cache holds: -EAGAIN when it would have to wait for the drive.
+static inline int64_t fb_read_nowait(int fd, void *into, int64_t count, int64_t at) {
+    struct iovec part = {into, (size_t)count};
+    // The C library of Kotlin's Linux targets is older than the call: preadv2 (x86-64: 327, arm64: 286) with RWF_NOWAIT.
+#ifdef __x86_64__
+    long n = syscall(327, fd, &part, 1L, at, 0L, 8);
+#else
+    long n = syscall(286, fd, &part, 1L, at, 0L, 8);
+#endif
+    return n < 0 ? -(int64_t)errno : n;
+}
+#endif
+
+#ifdef __APPLE__
+#include <dispatch/dispatch.h>
+
+// Step 3's two candidates. Both run on a serial queue of their own; the next operation of a file starts where the last one's answer
+// arrives, as it does for a caller on a connection's queue. The bytes end in the caller's memory in both.
+
+typedef struct {
+    int fd, ops, done, step, is_write, failed;
+    int chunk;
+    const int64_t *places;
+    int64_t *times;
+    int64_t started;
+    void *memory;
+    dispatch_queue_t queue, disk;
+    dispatch_io_t channel;
+    dispatch_group_t all;
+} fb_file;
+
+static void fb_next_plain(fb_file *f);
+
+static void fb_answered(fb_file *f, void (*next)(fb_file *), int failed) {
+    f->times[f->done] = fb_now() - f->started;
+    f->done++;
+    if (failed) f->failed = failed;
+    if (f->done < f->ops && !f->failed) next(f); else dispatch_group_leave(f->all);
+}
+
+// pread or pwrite on the disk queue, the answer back on the caller's queue.
+static void fb_next_plain(fb_file *f) {
+    f->started = fb_now();
+    dispatch_async(f->disk, ^{
+        int64_t at = f->places[f->done];
+        ssize_t n = f->is_write ? pwrite(f->fd, f->memory, f->chunk, at) : pread(f->fd, f->memory, f->chunk, at);
+        int failed = n == f->chunk ? 0 : n < 0 ? errno : EIO;
+        dispatch_async(f->queue, ^{ fb_answered(f, fb_next_plain, failed); });
+    });
+}
+
+static void fb_next_channel(fb_file *f) {
+    f->started = fb_now();
+    int64_t at = f->places[f->done];
+    if (f->is_write) {
+        dispatch_data_t data = dispatch_data_create(f->memory, f->chunk, f->queue, ^{});
+        dispatch_io_write(f->channel, at, data, f->queue, ^(bool done, dispatch_data_t left, int error) {
+            if (done) fb_answered(f, fb_next_channel, error);
+        });
+        dispatch_release(data);
+    } else {
+        __block size_t got = 0;
+        dispatch_io_read(f->channel, at, f->chunk, f->queue, ^(bool done, dispatch_data_t data, int error) {
+            if (data) dispatch_data_apply(data, ^bool(dispatch_data_t region, size_t offset, const void *bytes, size_t size) {
+                memcpy((char *)f->memory + got, bytes, size);
+                got += size;
+                return true;
+            });
+            if (done) fb_answered(f, fb_next_channel, error ? error : got == (size_t)f->chunk ? 0 : EIO);
+        });
+    }
+}
+
+// ops operations over files descriptors, one in flight on each. 0, or an errno.
+static int fb_queued(int uses_channel, const int *fds, int files, int is_write, int chunk, int ops, const int64_t *places, int64_t *times) {
+    dispatch_queue_t queue = dispatch_queue_create("fb.caller", DISPATCH_QUEUE_SERIAL);
+    dispatch_queue_t disk = dispatch_queue_create("fb.disk", files == 1 ? DISPATCH_QUEUE_SERIAL : DISPATCH_QUEUE_CONCURRENT);
+    dispatch_group_t all = dispatch_group_create();
+    fb_file *f = calloc(files, sizeof(fb_file));
+    for (int i = 0; i < files; i++) {
+        f[i] = (fb_file){.fd = fds[i], .ops = ops / files, .is_write = is_write, .chunk = chunk, .places = places,
+            .times = times + (size_t)(ops / files) * i, .memory = malloc(chunk), .queue = queue, .disk = disk, .all = all};
+        memset(f[i].memory, 7, chunk);
+        if (uses_channel) {
+            f[i].channel = dispatch_io_create(DISPATCH_IO_RANDOM, fds[i], queue, ^(int error) {});
+            dispatch_io_set_low_water(f[i].channel, chunk);
+        }
+        dispatch_group_enter(all);
+    }
+    for (int i = 0; i < files; i++) {
+        fb_file *one = &f[i];
+        dispatch_async(queue, ^{ if (uses_channel) fb_next_channel(one); else fb_next_plain(one); });
+    }
+    dispatch_group_wait(all, DISPATCH_TIME_FOREVER);
+    int failed = 0;
+    for (int i = 0; i < files; i++) {
+        if (f[i].failed) failed = f[i].failed;
+        if (uses_channel) { dispatch_io_close(f[i].channel, 0); dispatch_release(f[i].channel); }
+        free(f[i].memory);
+    }
+    dispatch_sync(queue, ^{});
+    free(f);
+    dispatch_release(all);
+    dispatch_release(disk);
+    dispatch_release(queue);
+    return failed;
+}
+#endif

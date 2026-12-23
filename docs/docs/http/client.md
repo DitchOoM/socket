@@ -72,9 +72,12 @@ suspend fun greetingWithOneMoreTry(http: HttpClient): HttpResult<String> {
 }
 ```
 
-**Time.** No call has a time limit of its own, neither for the whole answer nor for a server that stops in the middle: put `withTimeout` around
-the call. It throws `TimeoutCancellationException`, and does not say whether the request had left. Only connecting has a limit, of the owner's
-configuration (`TransportConfig.withConnectTimeout`). Cancelling a call ends only that call.
+**Time.** A call on which nothing moves for 10 seconds ends as `Silent`: the server sent no byte of its answer, and the network took none of
+your request. It is not a limit for the whole call: an upload or a download may take any time while it moves, however large the buffer it was
+handed over in (at least 64 KiB must go within the limit). Change it with `HttpSettings.withSilence(Silence.After.of(…))`, or for one request
+with `HttpRequest.withSilence(…)`; `Silence.Off` switches it off. For a limit on the whole call put `withTimeout` around it: it throws
+`TimeoutCancellationException`, and does not say whether the request had left. Connecting has its own limit, of the owner's configuration
+(`TransportConfig.withConnectTimeout`). Cancelling a call ends only that call.
 
 **Exceptions** come from your side only: what your block or your upload throws, a cancelled caller, and a request built wrongly
 (`HttpRequest.withField` with a line end in the value).
@@ -264,6 +267,8 @@ with its line end, is not sent and not thrown: the call is `NotSent(FieldNotAllo
   `Versions.Only(HttpVersion.Http2)`.
 - HTTP/2 uses one connection for each server, HTTP/1.1 up to six. An unused one is closed after 55 seconds. `HttpSettings.withPool` changes that.
 - `http.shutdown()` lets the calls under way finish. Its report names each request that got no answer.
+- A thread you gave the client (`HttpSettings.withDispatcher`) is closed after `shutdown()` returned, never before: what still waits on a closed
+  thread may never go on. The same holds for every dispatcher, HTTP/2 option or scope you hand to a connection: first the connection, then its thread.
 
 ## When a request is sent again
 

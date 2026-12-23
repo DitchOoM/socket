@@ -293,7 +293,7 @@ Socket builds on the [buffer](https://github.com/DitchOoM/buffer) library for me
 | JVM 1.8+ | Non-blocking `SocketChannel` on the library's own selector loops, on every OS |
 | Android | Non-blocking `SocketChannel` on the library's own selector loops |
 | iOS/macOS/tvOS/watchOS | `NWConnection` (Network.framework) |
-| Linux (x64/arm64) | `io_uring` (kernel 5.1+, static OpenSSL) |
+| Linux (x64/arm64) | `io_uring` (kernel 5.13+ or 5.10.162+, static OpenSSL) |
 | Node.js | `net.Socket` |
 | Browser | Not supported (throws `UnsupportedOperationException`) |
 
@@ -303,7 +303,7 @@ platform, Apple included. There is no Network.framework-native QUIC backend:
 | Platform | Implementation |
 |----------|---------------|
 | JVM / Android | quiche via FFM (JDK 21+) or JNI (JDK ≤20) |
-| Linux (x64/arm64) | quiche cinterop, static `libquiche.a`, io_uring UDP |
+| Linux (x64/arm64) | quiche cinterop, static `libquiche.a`, UDP on an epoll loop (no io_uring needed) |
 | iOS/macOS | quiche cinterop; client UDP over `NWConnection` (path-migration aware), server on a dual-stack POSIX UDP socket |
 | tvOS/watchOS | Not supported (no quiche build) |
 | JS / wasmJs | Not supported (no raw UDP) |

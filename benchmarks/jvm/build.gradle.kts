@@ -47,6 +47,8 @@ kotlin {
     // Built on 25, run on benchLauncher (21 by default): the benchmark's own classes and JMH's generated ones target
     // 21, or a JDK 21 fork cannot load them (UnsupportedClassVersionError, every CI benchmark void 12-05..12-06).
     compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21) }
+    // QuietMachine, which :benchmark-file uses too.
+    sourceSets.main { kotlin.srcDir("../shared") }
 }
 
 tasks.withType<JavaCompile>().configureEach { options.release.set(21) }

@@ -900,6 +900,7 @@ type	com.ditchoom.socket.quic.QuicSendStream	com.ditchoom.quic.QuicSendStream
 type	com.ditchoom.socket.quic.QuicSends	com.ditchoom.quic.QuicSends
 type	com.ditchoom.socket.quic.QuicSocketDrops	com.ditchoom.quic.QuicSocketDrops
 type	com.ditchoom.socket.quic.QuicSocketFault	com.ditchoom.quic.QuicSocketFault
+type	com.ditchoom.socket.quic.QuicSocketFault.Repeated	(deleted in alpha12: a run of socket errors no longer ends a connection; the socket rests and is read again, and only one that says it is closed is given up)
 type	com.ditchoom.socket.quic.QuicStatsRead	com.ditchoom.quic.QuicStatsRead
 type	com.ditchoom.socket.quic.QuicStream	com.ditchoom.quic.QuicStream
 type	com.ditchoom.socket.quic.QuicStreamAbort	com.ditchoom.quic.QuicStreamAbort

@@ -80,7 +80,7 @@ connectTcp(Dial("example.com", 443), tls = tlsConfig) {
 | `Unreachable(TransportFailure.Timeout.Connect)` | no answer within `TransportConfig.connectTimeout` |
 | `Unreachable(TransportFailure.Connect.NotAllowed)` | the config's [dial check](../guides/connecting-to-untrusted-addresses) allowed no address of the target |
 | `Untrusted(rejection)` | the server's certificate chain or name was not trusted |
-| `NoCommonProtocol(offered)` | TLS ALPN: the server speaks none of the protocols offered |
+| `NoCommonProtocol(offered)` | TLS ALPN: the server speaks none of the protocols offered. It fails the dial; a session with a reconnect plan dials on, more and more slowly, up to every 10 minutes |
 | `NotBound(port, why)` | `TcpListener.bind`: the port could not be had |
 
 ### Why a QUIC connect to a closed port ends in a timeout

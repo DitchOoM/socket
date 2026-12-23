@@ -236,10 +236,8 @@ internal class OursH1Client(
 
     override suspend fun get(path: String): Long {
         var total = 0L
-        val ex = http.begin(route)
-        ex.path(path)
         val result =
-            ex.readLent {
+            http.call(route) { path(path) }.readLent {
                 body.readEach {
                     total += remaining
                     skip()

@@ -116,7 +116,7 @@ Perf: the lane's cost of a read turn, 512 B messages, no I/O (single thread, min
 Perf: end to end, `PumpLoadBench` (accepted connections on one pump thread, echo, server CPU and allocation per message), laptop under other agents' load (15 - 40), six and ten interleaved rounds, medians; the ranges overlap in every row, so none is clear: 1 connection 128 B 26.0 -> 26.2 us CPU, 64 KiB 46.8 -> 48.4 us (second run 82.3 -> 81.4); 1,000 connections 128 B 34.7 -> 35.3 us (+1.6%), 64 KiB 61.2 -> 73.3 us (first run) and 93.0 -> 95.6 us (+2.8%, second run, head worse in 7 of 10 rounds). Allocation a message at the server: 2,339 -> 2,337 B (128 B), 4,023 -> 3,998 B (1 connection, 64 KiB), 4,643 -> 4,087 B (1,000 connections, 64 KiB); the hot path of the lane stays at 0 B (`DriverLaneAllocationTest` has a case for the lazy TCP read, `jvmTest` and `jvmAllocationC1Test`, exact). The 13 ns are 0.04% of a message's 30 us; the laptop could not show a difference that small, and the 1,000 x 64 KiB rows are where its load moved the numbers most.
 Rig: Apple silicon laptop (benchmarks) and desktop (retained memory, lane microbench), JDK 25, loopback; base `97aa0e7f7`, new `3b352f9a1`. Not measured: Linux, Android, TLS server rows of the pump bench, the effect of the 5 s trim on a connection with a 5 s request period.
 
-**The idle delay.** `ReceiveChunkPool.IDLE_BEFORE_TRIM_NANOS` = 5 s, no public option. A request/response connection, a UI's think time and a keep-alive burst all read again within 5 s and keep their chunk, so they take and give back nothing per message; a connection idle for longer holds nothing, so a fleet of idle connections shrinks within seconds of going quiet. The lane arms one `trimAt` once its chunks are home and nothing is read (after the first read, then again after the next read once trimmed); the driver's timer fires at it, and a fire that finds a read since then arms only the rest (`lastReadAt + 5 s`), so there is one timer a quiet period, never one a message. Virtual-time tests (`WaitingReadHoldsNothingTests`): busy for 60 s never frees (1 allocation, 0 frees), idle frees once and the lane then asks for no timer, busy again allocates once more, an early fire arms the rest, a read waiting while the trim fires takes its chunk afterwards.
+**The idle delay.** `IdleMemory.KEPT_NANOS` = 5 s, no public option. A request/response connection, a UI's think time and a keep-alive burst all read again within 5 s and keep their chunk, so they take and give back nothing per message; a connection idle for longer holds nothing, so a fleet of idle connections shrinks within seconds of going quiet. The lane arms one `trimAt` once its chunks are home and nothing is read (after the first read, then again after the next read once trimmed); the driver's timer fires at it, and a fire that finds a read since then arms only the rest (`lastReadAt + 5 s`), so there is one timer a quiet period, never one a message. Virtual-time tests (`WaitingReadHoldsNothingTests`): busy for 60 s never frees (1 allocation, 0 frees), idle frees once and the lane then asks for no timer, busy again allocates once more, an early fire arms the rest, a read waiting while the trim fires takes its chunk afterwards.
 
 **Why the gates moved.** The retained-memory gates were set on 2026-12-11 (plain TCP client 3.5 KB, measured 2.8 - 2.9 KB, with coroutine debug on). The same test, debug on, on other commits: v5.0.0-alpha07 3,367 B, alpha09 4,817 B, alpha10 (`a10/assemble`) 5,093 B, `a11/assemble` 5,035 B, this branch about 5,040 B; with debug off (as the task runs now) 4,313 / 4,322 B. So the growth is alpha07 -> alpha09 (+1.45 KB) and alpha09 -> alpha10 (+0.3 KB), nothing in alpha11 or here. Class diff alpha07 -> alpha09 per connection: AtomicReference +18 objects (+288 B), `TcpReads` +1 (+152 B), AtomicLong +6 (+144 B), `SeatTask` +2 (+128 B: eight seat tasks became ten, each with an inbox item holding an AtomicReference), `Recorded` +2.8 (+90 B), `int[]` +1 (+87 B), AtomicInteger +5 (+80 B), AtomicBoolean +5 (+80 B): the unsent-limit rule's counters, the typed read bundle and the loop's reusable inbox items. alpha09 -> alpha10: three `byte[]` (+240 B). None is lazy today; the seat tasks' inbox items (10 AtomicReference, 320 B of tasks) could be made when a task is first submitted (open question, in the report). The gates are the values measured now plus about 13%, with the reason in the test file.
 
@@ -3296,6 +3296,12 @@ Rejected: a table of sender keys per link (it is what grew with the peers); read
 array but is not promised by the JDK. Found on the way: the JVM specialises the handle of a native call once, on the calling thread, after a number of calls
 (47 KB under `Invokers.maybeCustomize`), so an allocation gate over FFM judges the cheapest warmed round and not the last one.
 
+Rejected (2026-12-22): a route probe that only connects, to save one of the two binds of a QUIC dial (the probe's, and the connection's own socket). Under
+WSL2 (kernel 6.18) the whole machine does about 92 UDP binds a second, one after another: 10.8 ms each for one process, 21.8 for two, 43.1 for four, 86.5 for
+eight, and a connect without a bind takes 0.01 ms. That is all of the 85 to 235 ms a loopback dial takes there; the handshake is 2 to 5 ms. But the JDK's
+channel binds by itself inside `connect`, so it needs a change in the native code and a probe through that engine, and the cost was only seen under WSL2.
+Worth another look if a Linux that is not WSL2 shows a bind of milliseconds.
+
 **Not measured:** Linux, Android, Kotlin/Native, Windows, a real network, thousands of machines that are busy at once.
 
 ## Library waits on the clock they are given (`Clock.within`, a11/clock-deadlines)
@@ -3312,3 +3318,115 @@ of http, http2, http-json and tcp pass at their pins on both.
 Rejected: raising the pin; a nullable answer for an elapsed budget (a block that returns null is a block that returned null).
 
 **Not measured:** a real timer firing under load, Linux and Android.
+
+## Files: `:file` against the system calls, java.nio, Node and tokio (b5/a12-files-on-loop)
+
+`./gradlew :benchmark-file:fileCompare`: one process for each platform's contenders, rows interleaved, the order turning with the round; the C loop makes the
+same system calls on the caller's thread and is the ceiling. **Provisional:** the macOS machine was busy with other work, Linux ran in a virtual
+machine (ext4 on a virtual disk; 3 of 7 rounds disturbed). One file, median p50 in us, caller a coroutine:
+
+| | C loop | `:file` | best candidate |
+|---|---|---|---|
+| Linux native, read 4 KiB / 64 KiB, cached | 0.5 / 6.6 | 26 / 35 | `preadv2(RWF_NOWAIT)` on the caller's thread 0.6 / 6.7 |
+| Linux native, the same through the process's ring | | | asked from the ring's thread 1.4 / 8.2, from another 22 / 30 |
+| Linux native, write 4 KiB / 64 KiB into the cache | 0.8 / 10.6 | 27 / 40 | a ring of its own 25 / 35, the process's ring 48 / 60 |
+| macOS native, read 4 KiB / 64 KiB, cached | 0.5 / 4.6 | 33 / 41 | `pread` on a dispatch queue 3.3 / 8.0 (caller on `Dispatchers.Default`), `dispatch_io` 10 / 17 |
+| JVM, read 4 KiB, Linux / macOS | 0.7 / 0.5 | 25 / 33 | `withContext(Dispatchers.IO)` 28 / 47 |
+| Node, read 4 KiB, Linux / macOS | 1.3 / 1.5 (`readSync`) | 25 / 37 | `fs.promises` 29 / 39 |
+
+Uncached reads of 4 KiB at random places, 32 files at once, Linux: C loop 32 MiB/s, `:file` 114, the process's ring 503 at a third of the CPU for each MiB.
+macOS: C loop 49, `:file` 153, queue 508.
+
+**A message store's records** (300 B). 64 in one operation, no sync: one append each 1.8 to 3 ms (64 hand-overs), one gather append 35 to 60 us (C: 5 to 10). One
+record alone with a sync, C loop, `None` / `Ordered` / `Flushed`: macOS native 1.6 us / 0.3 ms / 3.6 to 4.4 ms; Linux 0.2 us / 1.4 ms / 1.4 ms; three Android phones (API 36 and 37, f2fs, a
+plain C program) 2 to 3 us / 0.11 to 0.59 ms / 0.12 to 0.56 ms. The JVM and Node on a Mac pay for `Ordered` what `Flushed` costs. `Ordered` is cheaper than
+`Flushed` only on Apple native.
+
+**Reading:** the hand-over to another thread and back is the cost, not the disk and not the engine behind it, so a ring that is asked from another thread wins
+nothing on a cached read. Worth building: cached reads where they are asked for and misses on the ring (Linux), a dispatch queue as the lane (Apple).
+
+Rejected: io_uring for writes (ext4 hands a buffered write to a kernel thread: 25 us even with nothing around the ring) and for `fsync` or a linked write and
+`fsync` (the drive's 1.4 ms is nearly all of it: the lane is 0 to 11 % above C on synced groups, linked entries up to 6 %); `dispatch_io` (slower than `pread` on a
+queue in every cached row, and it brings memory of its own to copy out of); another engine on the JVM.
+
+**Apple's lane on a dispatch queue (built).** The same `pread` and `write`, the lane's bound and order as before, its threads a global queue's instead of
+`Dispatchers.IO`'s. Medians, busy machine (15 to 24 cores used by others), before from the run above. Caller on `Dispatchers.Default`:
+
+| macOS native, p50 | before | after | C loop |
+|---|---|---|---|
+| read 4 KiB / 64 KiB / 1 MiB, cached | 33.5 / 41 / 112 us | 1.6 / 5.6 / 48 us | 0.5 / 3.0 / 39 us |
+| write 4 KiB / 64 KiB | 48 / 61 us | 10 / 11 us | 3.2 / 7.9 us |
+| 64 records of 300 B, one append each | 3.7 ms | 0.52 ms | 0.25 ms |
+| CPU for each MiB, read 4 KiB | 8.6 ms | 0.9 ms | 0.13 ms |
+
+A caller on a thread of its own that sleeps meanwhile (`runBlocking`) still pays for its own wake: 20 us [14..50] against 33 us [33..43], within noise.
+
+**Linux reads where they are asked for, and the ring for what is not in memory (built).** `preadv2(RWF_NOWAIT)` first, on the caller's thread; what the
+page cache does not hold goes to the ring the process's sockets are on, at most 64 at once, or, with no socket open, to the lane, now up to 32 threads
+instead of 4. Linux desktop as above, 5 rounds, 2 disturbed:
+
+| Linux native | before | after | C loop |
+|---|---|---|---|
+| read 4 KiB / 64 KiB / 1 MiB, cached, p50 | 26 / 35 / 156 us | 0.6 / 7.0 / 112 us | 0.5 / 7.0 / 109 us |
+| in order, 64 KiB, uncached, p50 / MiB/s | 46 us / 953 | 4.3 us / 4161 | 4.3 us / 4510 |
+| 4 KiB at random, 32 files, uncached, MiB/s | 114 | 370 on the lane, 539 beside an open socket | 34 |
+| CPU for each MiB of those | 5.4 ms | 7.6 ms on the lane, 2.3 ms beside a socket | 2.5 ms |
+
+Reads of many files by one caller thread give up parallel copies: 32 files, 64 KiB, cached, 6,729 MiB/s on the lane before, 5,368 on that one thread now, at 62 %
+of the CPU.
+
+**Do these reads hold up the sockets on that ring?** An operation that does nothing, sent round the ring again and again while 256 or 64 readers ask for uncached
+bytes (`ring-delay`), p50 / p99: alone 21 / 52 to 66 us; 64 readers 46 to 62 / 195 to 215; 256 readers 111 to 120 / 312 to 354. With 24 writers that keep the drive's
+own queue full, 47 to 53 / 226 to 231 with 64 readers: a slow drive adds nothing, the number of answers a turn does, hence the bound of 64. The longest single
+wait of a run was 3 to 11 ms with readers and 1 to 15 ms without.
+
+**And large reads?** The kernel copies the bytes of a read on the ring's thread, whether they were in the cache or come from the drive. Reads through `:file` while the
+same operation goes round (`ring-delay-large`, 8 cores, 2 rounds of 2 passes each side, ranges over them), p50 / longest, and what was read:
+
+| readers | before | at most 256 KiB on the ring at once | read, MiB/s, before / after |
+|---|---|---|---|
+| none | 20 to 23 us / 0.5 to 8.6 ms | 20 to 42 us / 2.1 to 21.8 ms | |
+| 1 of 256 MiB, cached | 32 ms (in one pass 0.1, p99 58) / 98 to 170 ms | 21 to 31 us / 1.2 to 11.1 ms | 7,300 to 7,700 / 7,000 to 7,700 |
+| 8 of 4 MiB, cached | 3.5 to 4.1 ms / 15 to 18 ms | 4 to 7 us / 2.8 to 7.3 ms | 7,600 to 9,100 / 25,700 to 49,900 |
+| 64 of 1 MiB, uncached | 5.5 to 6.1 ms (in one pass 0.05) / 13 to 34 ms | 4 to 20 us / 10 to 17 ms | 350 to 580 / 2,400 to 3,300 |
+| 64 of 64 KiB, uncached | 294 to 329 us / 5 to 11 ms | 44 to 54 us / 5.5 to 9.2 ms | 450 to 500 / 1,300 to 2,000 |
+
+A read that finds no room goes to the lane's threads, which copy side by side. 64, 128 and 256 KiB were the same within the spread; 256 leaves room for all 64 reads of
+4 KiB.
+
+Rejected: `IOSQE_ASYNC`, which keeps the ring's thread out of the read altogether: three times the CPU for each MiB (5.1 ms against 1.5) and the same tail.
+
+**A file over a TCP connection and back** (`fileCompare`, rows `ToSocket` and `FromSocket`; the peer is a C thread, the same for all; an operation ends when the other
+side has every byte). Linux desktop, 14 quiet rounds, VALID; median ms and CPU us for each MiB:
+
+| Linux native | `sendfile` in C | read and write in C | `copy(file.reader(), socket)` | the same, each read handed to another thread and back |
+|---|---|---|---|---|
+| 64 KiB to a socket | 0.19 / 501 | 0.20 / 589 | 0.24 / 1362 | 0.29 / 1854 |
+| 1 MiB | 0.66 / 197 | 0.61 / 273 | 0.67 / 380 | 0.81 / 582 |
+| 32 MiB | 17.2 / 182 | 13.9 / 299 | 14.6 / 387 | 14.7 / 430 |
+| 32 MiB from a socket into a file | | 13.9 / 310 | 23.9 / 645 | |
+
+`sendfile` is not faster at any size here; from 1 MiB on it saves about half the CPU of `copy` (macOS, busy: no faster either, 21 to 41 % less CPU). What is left between
+`copy` and the C loop is the socket's side for small files, and for a socket into a file the lane its writes go through, one 64 KiB chunk after the other.
+
+**The One Billion Row Challenge over `:file`** (`benchmarks/onebrc`: buffer's solver, 1 MiB pieces that a free worker takes, 100 million rows, 2.5 GB, cached). With the same kind
+of memory the reads cost what the mapping does; reading alone is 3 to 4 % of the CPU:
+
+| | mapping | the mapping copied into our own memory | `:file` reads |
+|---|---|---|---|
+| Linux native, 8 workers | 1.27 s | 2.09 s (heap memory) | 1.31 s into native memory, 1.71 into heap memory |
+| macOS native, 16 workers, busy | 0.76 s | | 0.72 s |
+| JVM 25, Linux, 8 workers | 0.57 s | 1.24 s | 1.27 s |
+
+So a mapping inside `:file` is not worth having. What the JVM loses, it loses on scanning the library's own memory (2.2 times the mapping's plain direct buffer) and not on reading:
+the copied mapping is as slow. Put out of the cache first, Linux native: mapping 1.34 s, reads 1.81 s against 1.71 cached. The easy program, public API alone: Linux
+native 4.0 s, JVM 1.24 s, macOS native 3.0 s.
+
+**Android, the lane's cost** (three phones, API 36 and 37, charging, a program on ART without an app; caller on `Dispatchers.Default`). Read 4 KiB, cached: channel 2 to 7 us,
+`withContext(Dispatchers.IO)` 144 to 210 us, `:file` 200, 232 and 639 us. 300 B appended: 188 to 640 us without a sync, 0.63 to 1.7 ms `Ordered`, 0.63 to 2.2 ms
+`Flushed`; the same write and sync in C 0.12 to 0.52 ms. The way to the lane costs as much as the drive or more. Not on battery: the phones hang on their cable.
+
+**Byte search** (`ReadBuffer.indexOf(byte)` on the JVM, a byte loop today) against a byte loop that turns to 8 bytes at a time after 16 or 32: up to 26 % faster on macOS from 200 bytes on,
+19 % slower on Linux with heap memory at every length from 20 bytes to 4 KiB. Rejected: no switch wins or ties everywhere.
+
+**Not measured:** bare-metal Linux, XFS and Btrfs (which may take buffered writes without a kernel thread), iOS, a quiet Mac, a real slow drive, TLS.
