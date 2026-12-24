@@ -9,6 +9,8 @@ import com.ditchoom.io.datagram.HostOptions
 import com.ditchoom.io.datagram.OutOfRange
 import com.ditchoom.io.datagram.RangedValue
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
 
 /**
  * A few threads that any number of datagram machines run on ([EngineFound.Ready.loops]): a server's thousand sessions hold
@@ -62,8 +64,16 @@ interface DatagramLoops {
         ended: LoopEnded = LoopEnded.Untold,
     ): DatagramLoop
 
-    /** Ends every machine and every thread. Safe to call twice; it does not wait. */
+    /** Ends every machine and every thread. Safe to call twice; it does not wait: the threads give the loops' memory back a moment later. */
     fun close()
+
+    /**
+     * Ends them as [close] does, also after it, and returns once every thread that ran here has given back what it held: its machines' links, the
+     * memory they shared and what it waited with. A pool of the caller's can be closed right after. [how] sets the limit as for a [Datagrams]
+     * ([close][com.ditchoom.udp.close]): its own for [Shutdown.Graceful], the default one of that for [Shutdown.Immediate]. The machines end at once
+     * either way. A machine or a command that does not return holds its thread, and then the answer is [ShutdownReport.Incomplete], at the limit.
+     */
+    suspend fun close(how: Shutdown): ShutdownReport
 }
 
 /** How [DatagramLoops] are made. */

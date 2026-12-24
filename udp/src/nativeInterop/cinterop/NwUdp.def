@@ -375,6 +375,7 @@ int32_t udp_recv_with_destination(int fd, void * _Nonnull buf, int32_t cap,
     memset(destination, 0, sizeof(*destination));
     ssize_t n = recvmsg(fd, &msg, MSG_DONTWAIT);
     if (n < 0) return -1;
+    if (msg.msg_flags & MSG_TRUNC) return UDP_RECV_CUT;
     for (struct cmsghdr *c = CMSG_FIRSTHDR(&msg); c != NULL; c = CMSG_NXTHDR(&msg, c)) {
         if (c->cmsg_level == IPPROTO_IPV6 && c->cmsg_type == IPV6_PKTINFO) {
             struct in6_pktinfo info;

@@ -59,8 +59,9 @@ expect object UdpSocket {
      * destination, and the channel's `localAddress` is plainly non-null — bind fails fast (before any
      * channel is constructed) if the platform cannot report the bound address via getsockname.
      *
-     * [receiveBufferSize] bounds the per-datagram staging buffer each `receive()` allocates (the largest
-     * datagram delivered without truncation). It defaults to the UDP payload ceiling; a caller that knows
+     * [receiveBufferSize] bounds the staging buffer `receive()` reads into: the largest datagram that is sure to be delivered. One
+     * there is no room for is dropped, as the network drops one, and never handed over cut: the receive goes on,
+     * and the observer of a channel its owner opened (`bindUdp`, `connectUdp`) is told. It defaults to the UDP payload ceiling; a caller that knows
      * its datagrams are small — e.g. the QUIC datapath, whose `max_recv_udp_payload_size` is ~1452 — passes
      * a smaller value to avoid a 64 KB allocation per received packet.
      *

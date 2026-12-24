@@ -6,6 +6,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.GrantedSocketBuffers
+import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PeerAddress
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
@@ -31,22 +32,45 @@ import kotlinx.cinterop.get
  * [NetworkBinding] other than the default route and a Wi-Fi or cellular kind ([DatagramRefusal.Pin.Unpinnable]), a chosen local port
  * ([DatagramRefusal.LinkRefusal.Broken.Unsupported]).
  *
- * [open] waits for the connection to settle, so it must not run on a thread Network.framework's callbacks need (it never does: they
- * run on a queue of their own), and it gives up after [OPEN_BOUND_NANOS].
+ * [open] waits for the connection to settle, so it must not run on a loop, nor on a thread Network.framework's callbacks need (it never
+ * does: they run on a queue of their own). [openWithoutWaiting] does not wait. Either gives up after [OPEN_BOUND_NANOS].
  */
 internal class NwDatagramEngine : DatagramEngine {
-    override fun open(spec: LinkSpec): Opened = connect(spec).told(spec)
+    override fun open(spec: LinkSpec): Opened =
+        when (val made = connect(spec)) {
+            is Connecting.Refused -> Opened.Refused(made.refusal)
+            is Connecting.Made -> {
+                when (val now = made.link.standingAt(made.link.start(OPEN_BOUND_NANOS), made.peer)) {
+                    is NwStanding.Done -> now.opened
+                    // Not settled in time: a path that never came.
+                    is NwStanding.Starting -> {
+                        made.link.abandon()
+                        Opened.Refused(DatagramRefusal.LinkRefusal.NetworkGone)
+                    }
+                }
+            }
+        }.told(spec)
 
-    private fun connect(spec: LinkSpec): Opened {
+    override fun openWithoutWaiting(spec: LinkSpec): Opening =
+        when (val made = connect(spec)) {
+            is Connecting.Refused -> Opening.Settled(Opened.Refused(made.refusal).told(spec))
+            is Connecting.Made -> {
+                made.link.startWithin(OPEN_BOUND_NANOS)
+                Opening.Arriving(NwLinkInTheMaking(made.link, made.peer, spec))
+            }
+        }
+
+    /** The connection [spec] describes, not started, or why there is none. */
+    private fun connect(spec: LinkSpec): Connecting {
         val required = requiredOf(spec.binding)
-        if (required is Required.Unpinnable) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
+        if (required is Required.Unpinnable) return Connecting.Refused(DatagramRefusal.Pin.Unpinnable)
         if (spec.bind is LinkBind.Group || spec.bind.address().port != 0) {
-            return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
+            return Connecting.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
         }
         val peering = spec.peering
-        if (peering !is Peering.OnePeer) return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Invalid)
+        if (peering !is Peering.OnePeer) return Connecting.Refused(DatagramRefusal.LinkRefusal.Broken.Invalid)
         val peer = peering.peer
-        if (peer.family == PeerFamily.Unknown || peer.port == 0) return Opened.Refused(DatagramRefusal.Address.Unavailable)
+        if (peer.family == PeerFamily.Unknown || peer.port == 0) return Connecting.Refused(DatagramRefusal.Address.Unavailable)
         val host = hostOf(peer)
         val port = peer.port.toString()
         val connection =
@@ -66,40 +90,83 @@ internal class NwDatagramEngine : DatagramEngine {
                         nw_udp_create_requiring(host, port, required.nwInterfaceType)
                     }
                 is Required.Unpinnable -> null
-            } ?: return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Io)
-        val link = NwDatagramLink(connection, peer, spec.fragmentation)
-        when (val settled = link.start(OPEN_BOUND_NANOS)) {
-            is NwLinkState.Ready -> Unit
-            is NwLinkState.Ended -> {
-                link.abandon()
-                return Opened.Refused(settled.refusal.forOpen())
-            }
-            // Not settled in time: a path that never came.
-            is NwLinkState.Starting -> {
-                link.abandon()
-                return Opened.Refused(DatagramRefusal.LinkRefusal.NetworkGone)
-            }
-        }
-        val local = localOf(link, peer.family)
-        link.limitPayloadAt(local)
-        link.arm()
-        return Opened.Link(link, NwLinkPaths, LinkGroups.None, local, GrantedSocketBuffers.NotReported)
-    }
-
-    private fun localOf(
-        link: NwDatagramLink,
-        family: PeerFamily,
-    ): PeerKey {
-        val known = link.localAddress()
-        if (known.family != PeerFamily.Unknown) return known
-        // The path has not said yet: the wildcard of the peer's family, as the direct client reports it.
-        return if (family == PeerFamily.V6) PeerKey.v6(0, 0L, 0L) else PeerKey.v4(0, 0L)
+            } ?: return Connecting.Refused(DatagramRefusal.LinkRefusal.Broken.Io)
+        return Connecting.Made(NwDatagramLink(connection, peer, spec.fragmentation), peer)
     }
 
     companion object {
         /** How long a connection may take to become ready or to be refused: a path that exists settles in milliseconds. */
         const val OPEN_BOUND_NANOS = 10_000_000_000L
     }
+}
+
+/** A connection of one peer, or why none was made. */
+private sealed interface Connecting {
+    class Refused(
+        val refusal: DatagramRefusal.OpenRefusal,
+    ) : Connecting
+
+    class Made(
+        val link: NwDatagramLink,
+        val peer: PeerKey,
+    ) : Connecting
+}
+
+/** A connection that was started and nobody waits for; its state handler wakes the loop. */
+private class NwLinkInTheMaking(
+    private val link: NwDatagramLink,
+    private val peer: PeerKey,
+    private val spec: LinkSpec,
+) : LinkInTheMaking {
+    private val arriving = Opening.Arriving(this)
+
+    override val waits: LinkWaits get() = link.waits
+
+    override fun settle(): Opening =
+        when (val now = link.standingAt(link.now(), peer)) {
+            is NwStanding.Done -> Opening.Settled(now.opened.told(spec))
+            is NwStanding.Starting -> arriving
+        }
+
+    override fun abandon() = link.abandon()
+}
+
+/** What a started connection's state makes of its open. */
+private sealed interface NwStanding {
+    data object Starting : NwStanding
+
+    class Done(
+        val opened: Opened,
+    ) : NwStanding
+}
+
+/** What [state] makes of this link's open: a ready one is armed and carries, an ended one is let go. */
+private fun NwDatagramLink.standingAt(
+    state: NwLinkState,
+    peer: PeerKey,
+): NwStanding =
+    when (state) {
+        is NwLinkState.Starting -> NwStanding.Starting
+        is NwLinkState.Ended -> {
+            abandon()
+            NwStanding.Done(Opened.Refused(state.refusal.forOpen()))
+        }
+        is NwLinkState.Ready -> {
+            val local = localOf(this, peer.family)
+            limitPayloadAt(local)
+            arm()
+            NwStanding.Done(Opened.Link(this, NwLinkPaths, LinkGroups.None, local, GrantedSocketBuffers.NotReported))
+        }
+    }
+
+private fun localOf(
+    link: NwDatagramLink,
+    family: PeerFamily,
+): PeerKey {
+    val known = link.localAddress()
+    if (known.family != PeerFamily.Unknown) return known
+    // The path has not said yet: the wildcard of the peer's family, as the direct client reports it.
+    return if (family == PeerFamily.V6) PeerKey.v6(0, 0L, 0L) else PeerKey.v4(0, 0L)
 }
 
 /** The interface a connection is required to use for a binding. */

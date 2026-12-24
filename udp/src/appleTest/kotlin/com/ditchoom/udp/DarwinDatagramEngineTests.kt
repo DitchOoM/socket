@@ -15,6 +15,8 @@ import com.ditchoom.io.datagram.ReceiveBatching
 import com.ditchoom.io.datagram.RoomWake
 import com.ditchoom.io.datagram.SendBatching
 import com.ditchoom.transport.InternalSocketApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -86,6 +88,38 @@ internal class DarwinConnectedLinkTests : DarwinContract() {
             assertEquals(PathEpoch.First, a.link.pathEpoch)
             assertTrue(a.local.port != 0, "the connection's path chose a port: ${a.local}")
         }
+
+    /** A loop's thread may ask for a connection: it is answered at once, and woken when the connection is ready. */
+    @Test
+    fun aConnectionAskedForWithoutWaitingIsArrivingAndWakesItsOwnerOnceItIsReady() =
+        runBlocking {
+            val peer = assertIs<Opened.Link>(engine.open(LinkSpec.of(loopback())))
+            val spec = LinkSpec.of(loopback()).withPeering(Peering.OnePeer(peer.local))
+            val making = assertIs<Opening.Arriving>(engine.openWithoutWaiting(spec)).making
+            val news = Channel<Unit>(Channel.CONFLATED)
+            assertIs<LinkWaits.Callbacks>(making.waits).wake.install { news.trySend(Unit) }
+            var now = making.settle()
+            while (now is Opening.Arriving) {
+                news.receive()
+                now = making.settle()
+            }
+            val made = assertIs<Opened.Link>(assertIs<Opening.Settled>(now).opened)
+            assertTrue(made.local.port != 0)
+            made.link.close()
+            peer.link.close()
+            Unit
+        }
+
+    /** One given up before it was ready is refused afterwards, never a link. */
+    @Test
+    fun aConnectionGivenUpWhileItIsMadeIsNoLink() {
+        val spec = LinkSpec.of(loopback()).withPeering(Peering.OnePeer(PeerKey.v4(9, 0x7F000001L)))
+        val making = assertIs<Opening.Arriving>(engine.openWithoutWaiting(spec)).making
+        making.abandon()
+        assertIs<Opened.Refused>(assertIs<Opening.Settled>(making.settle()).opened)
+    }
+
+    private fun loopback(): LinkBind = LinkBind.At(PeerKey.v4(0, 0x7F000001L))
 
     @Test
     fun aPathUpdateThatChangesTheRouteIsANewEpochAndOneThatChangesNothingIsNot() =

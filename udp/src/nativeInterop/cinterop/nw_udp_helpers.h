@@ -164,7 +164,8 @@ int udp_report_destination(int fd, int ipv6);
 
 // recvmsg one datagram with MSG_DONTWAIT. [peer] receives the source; [destination] the address the
 // datagram was sent to, as a sockaddr with port 0 — or ss_family 0 when the kernel attached none.
-// Returns the byte count, or -1 with errno set.
+// Returns the byte count, -1 with errno set, or UDP_RECV_CUT for a datagram [cap] had no room for: its rest is gone.
+#define UDP_RECV_CUT (-2)
 int32_t udp_recv_with_destination(int fd, void * _Nonnull buf, int32_t cap,
     struct sockaddr_storage * _Nonnull peer, struct sockaddr_storage * _Nonnull destination);
 

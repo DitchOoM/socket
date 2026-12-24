@@ -83,8 +83,11 @@ internal abstract class NioDatagramChannelCore(
     protected val channel: NioChannel,
     private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     private val bufferFactory: BufferFactory = defaultDatagramBufferFactory,
-) : TellsWhenGone {
+) : TellsWhenGone,
+    DropsWhatIsCut {
     override val gone = SocketGone()
+
+    override val cut = CutDatagrams(receiveBufferSize)
 
     /** Open, or closed and why: [DatagramCloseReason.Normal] by [close], [LoopFailed] when the loop died under it. */
     private val life = AtomicReference<Life>(Life.Open)
@@ -167,8 +170,14 @@ internal abstract class NioDatagramChannelCore(
         }
     }
 
-    /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one, freed at close. */
-    private val scratch = ScratchCell(bufferFactory, receiveBufferSize)
+    /**
+     * The endpoint's one receive buffer: allocated by the first receive, reused by every later one, freed at close. One byte larger than
+     * the largest datagram asked for: the JDK cuts a longer one without a word, and a buffer that is full to that byte is how it shows.
+     * The byte has to follow the others: `receive` takes one buffer, and the scattering `read` answers 0 for an empty datagram as for
+     * none. So a pool serves a size that is exactly one of its classes from the class above, once an endpoint; any other size, the
+     * default among them, stays in its class.
+     */
+    private val scratch = ScratchCell(bufferFactory, receiveBufferSize + 1.bytes)
     private val lender = DatagramLender()
     private val failedReads = FailedReads()
 
@@ -238,6 +247,11 @@ internal abstract class NioDatagramChannelCore(
                 if (sender.port == 0) continue
                 failedReads.took()
                 absentPeer.landed()
+                // Full: a datagram there was no room for. Its rest is gone, so it is no datagram of the peer's.
+                if (!byteBuffer.hasRemaining()) {
+                    cut.drop()
+                    continue
+                }
                 val length = byteBuffer.position()
                 // Expose exactly the received datagram as the readable window [0, length).
                 buffer.position(0)

@@ -14,6 +14,7 @@ import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Unfinished
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.after
 import com.ditchoom.sansio.group
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
@@ -179,7 +180,7 @@ internal class OwnedUdp(
             while (true) {
                 when (val sent = body.flushQueued()) {
                     Flush.Drained -> break
-                    Flush.Waiting -> clock.sleepUntil(Nanos(clock.now().raw + BLOCKED_RETRY.inWholeNanoseconds))
+                    Flush.Waiting -> clock.sleepUntil(clock.now().after(BLOCKED_RETRY))
                     is Flush.Stuck -> {
                         done = true
                         return finish(UnfinishedWhy.CloseFailed(sent.failure))
@@ -239,7 +240,7 @@ internal class OwnedUdp(
      * does not have it at the limit ([UnfinishedWhy.LimitReached]).
      */
     suspend fun closeAlone(how: Shutdown): ShutdownReport {
-        val limit = limitOf(if (how is Shutdown.Graceful) how.within else Shutdown.Graceful().within)
+        val limit = clock.limitOf(how)
         val end =
             when (how) {
                 Shutdown.Immediate -> immediately(UnfinishedWhy.Immediate)
@@ -253,29 +254,16 @@ internal class OwnedUdp(
     /** Nothing was left unsent, but somebody still holds the socket: its port may be taken for as long as they do. */
     private fun heldAtTheLimit(): OwnedEnd = OwnedEnd.of(LinkUnfinished(at, UnfinishedWhy.LimitReached, 0, emptyList()))
 
-    private fun limitOf(within: Duration) = Nanos(clock.now().raw + within.inWholeNanoseconds)
+    private fun limitOf(within: Duration) = clock.now().after(within)
 
-    /**
-     * Returns once the system has the socket back, or at [limit]. Off the caller's dispatcher: the system takes its time in real time, and
-     * under `runTest` the system clock's sleep would be virtual, and over at once.
-     */
+    /** Returns once the system has the socket back, or at [limit]. */
     private suspend fun awaitGoneUntil(limit: Nanos) {
-        if (body.isGone) return
-        withContext(Dispatchers.Default) {
-            val gone = async { body.awaitGone() }
-            val over = async { clock.sleepUntil(limit) }
-            select {
-                gone.onAwait { }
-                over.onAwait { }
-            }
-            gone.cancel()
-            over.cancel()
-        }
+        if (!body.isGone) clock.awaitOrUntil(limit) { body.awaitGone() }
     }
 
     private suspend fun gracefullyWithin(within: Duration): OwnedEnd =
         supervisorScope {
-            val deadline = Nanos(clock.now().raw + within.inWholeNanoseconds)
+            val deadline = limitOf(within)
             val attempt = async { gracefully() }
             val limit = async { clock.sleepUntil(deadline) }
             val finished =
@@ -319,6 +307,35 @@ internal class OwnedUdp(
         /** How long a send the system would not take waits before the end tries again, on the owner's clock. */
         val BLOCKED_RETRY: Duration = 1.milliseconds
     }
+}
+
+/** When a close that waits, [how], stops waiting: an immediate one waits as long as a graceful one does by default. */
+internal fun Clock.limitOf(how: Shutdown): Nanos {
+    val within =
+        when (how) {
+            is Shutdown.Graceful -> how.within
+            Shutdown.Immediate -> Shutdown.DEFAULT_WITHIN
+        }
+    return now().after(within)
+}
+
+/**
+ * Returns when [gone] does, or at [limit]. Off the caller's dispatcher: the system takes its time in real time, and under `runTest` the system
+ * clock's sleep would be virtual, and over at once. On no other dispatcher either: a caller may block every thread there is of the default one
+ * in this very wait. So both run on, for a few instructions, where they are resumed: on the thread that let go and on the timer's.
+ */
+internal suspend fun Clock.awaitOrUntil(
+    limit: Nanos,
+    gone: suspend () -> Unit,
+) = withContext(Dispatchers.Unconfined) {
+    val isGone = async { gone() }
+    val over = async { sleepUntil(limit) }
+    select {
+        isGone.onAwait { }
+        over.onAwait { }
+    }
+    isGone.cancel()
+    over.cancel()
 }
 
 /**

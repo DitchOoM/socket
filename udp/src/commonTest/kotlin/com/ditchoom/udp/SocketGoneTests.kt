@@ -4,6 +4,7 @@ package com.ditchoom.udp
 
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.UnfinishedWhy
@@ -21,7 +22,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** A suspending close waits for the socket to be gone, never past its limit: each order forced, on a clock the test moves. */
@@ -41,6 +44,18 @@ class SocketGoneTests {
         override val isGone: Boolean get() = gone.isGone
 
         override suspend fun awaitGone() = gone.await()
+    }
+
+    /** A [HeldSocket] whose one datagram the system takes only once the test says so. */
+    private class FullSocket(
+        private val held: HeldSocket = HeldSocket(),
+    ) : UdpBody by held {
+        val gone get() = held.gone
+        var room = Flush.Waiting as Flush
+
+        override fun flushQueued(): Flush = room
+
+        override fun queuedNow() = if (room == Flush.Drained) emptyList() else listOf(PeerNotSent(PeerKey.Unknown, 1))
     }
 
     private val clock = LinkTestClock()
@@ -95,6 +110,23 @@ class SocketGoneTests {
             // On virtual time this delay outlasts the limit; on real time it is nothing.
             delay(2.hours)
             assertFalse(closing.isCompleted, "the limit ran on the test's virtual time")
+            socket.gone.tell()
+            assertSame(ShutdownReport.Clean, closing.await())
+        }
+
+    /** The clock does not start at zero, where a limit that wraps would look like a late one. */
+    @Test
+    fun withoutALimitItSendsWhatIsQueuedAndWaits() =
+        runTest {
+            clock.advance(1.seconds)
+            val socket = FullSocket()
+            val owned = OwnedUdp(socket, LinkNames.next("udp"), OnThrow.Cut, clock)
+            val closing = async(start = CoroutineStart.UNDISPATCHED) { owned.closeAlone(Shutdown.Graceful(Duration.INFINITE)) }
+            clock.awaitSleeperUntil(1.seconds + 1.milliseconds)
+            socket.room = Flush.Drained
+            clock.advance(1.milliseconds)
+            clock.awaitSleeperUntil(Duration.INFINITE)
+            assertFalse(closing.isCompleted, "it returned while the socket was held")
             socket.gone.tell()
             assertSame(ShutdownReport.Clean, closing.await())
         }

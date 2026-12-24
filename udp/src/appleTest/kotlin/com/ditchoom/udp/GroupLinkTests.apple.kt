@@ -8,6 +8,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.address.InterfaceIndex
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.Via
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -54,4 +55,8 @@ internal class DarwinSharedLoopTests : SharedLoopContract() {
 
 internal class DarwinLoopPollerTests : LoopPollerContract() {
     override val engine = DarwinDatagramEngine(linkTestFactory)
+}
+
+internal class DarwinLoopsCloseTests : LoopsCloseContract() {
+    override fun engineOver(factory: BufferFactory) = DarwinDatagramEngine(factory)
 }

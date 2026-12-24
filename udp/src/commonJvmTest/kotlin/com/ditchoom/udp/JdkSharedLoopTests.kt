@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
@@ -32,4 +33,8 @@ internal fun hearOnThisJvmThread(
 
 internal class JdkLoopPollerTests : LoopPollerContract() {
     override val engine = JdkDatagramEngine(linkTestFactory)
+}
+
+internal class JdkLoopsCloseTests : LoopsCloseContract() {
+    override fun engineOver(factory: BufferFactory) = JdkDatagramEngine(factory)
 }

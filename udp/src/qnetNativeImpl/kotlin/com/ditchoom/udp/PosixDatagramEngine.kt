@@ -44,6 +44,8 @@ class PosixDatagramEngine(
 
     override fun networkChanged() = limits.changed()
 
+    override fun openWithoutWaiting(spec: LinkSpec): Opening = Opening.Settled(open(spec))
+
     override fun open(spec: LinkSpec): Opened =
         if (spec.binding == NetworkBinding.DefaultRoute) {
             openQnetLink(LinkedSocketCalls, factory, spec, limits).told(spec)

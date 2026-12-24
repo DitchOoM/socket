@@ -54,6 +54,8 @@ class QnetDatagramEngine(
 
     override fun open(spec: LinkSpec): Opened = openSocket(spec).told(spec)
 
+    override fun openWithoutWaiting(spec: LinkSpec): Opening = Opening.Settled(open(spec))
+
     override fun networkChanged() = limits.changed()
 
     /**

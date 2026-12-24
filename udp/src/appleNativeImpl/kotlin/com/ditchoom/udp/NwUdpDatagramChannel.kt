@@ -69,9 +69,12 @@ internal class NwUdpDatagramChannel(
     private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     private val bufferFactory: BufferFactory = defaultDatagramBufferFactory,
 ) : OnePeerDatagramChannel,
-    TellsWhenGone {
+    TellsWhenGone,
+    DropsWhatIsCut {
     /** Told when Network.framework says that the connection is cancelled; it lets go of the port a moment later and does not say when. */
     override val gone = SocketGone()
+
+    override val cut = CutDatagrams(receiveBufferSize)
 
     private val conn = NwUdpConnection(ready, ::changed) {}
     private val closedFlag = AtomicInt(0)
@@ -139,10 +142,15 @@ internal class NwUdpDatagramChannel(
     private sealed interface Armed {
         data object None : Armed
 
-        /** One receive that copies its datagram into [payload]: settled once, by Network.framework's answer or by the channel's [end]. */
+        /**
+         * One receive that copies its datagram into [payload]: settled once, by Network.framework's answer or by the channel's [end]. A
+         * datagram [payload] has no room for settles nothing: it is dropped ([cut]), and [conn] is asked for the next.
+         */
         class Receive(
             private val payload: PlatformBuffer,
+            private val conn: NwUdpConnection,
             private val terminal: CompletableDeferred<Unit>,
+            private val cut: CutDatagrams,
         ) : Armed,
             NwReceiveSink {
             /** The datagram's length, or -1 when the connection ended. */
@@ -151,9 +159,13 @@ internal class NwUdpDatagramChannel(
             private val settled = AtomicInt(0)
 
             override fun datagram(content: NSData) {
+                val len = content.length.toInt()
+                if (len > payload.capacity) {
+                    cut.drop()
+                    if (settled.value == 0) conn.receive(this)
+                    return
+                }
                 if (!settled.compareAndSet(0, 1)) return
-                val available = content.length.toInt()
-                val len = if (available > payload.capacity) payload.capacity else available
                 if (len > 0) memcpy(dst, content.bytes, len.convert())
                 done.complete(len)
             }
@@ -187,7 +199,7 @@ internal class NwUdpDatagramChannel(
 
     /** Arms one receive of the connection that copies its datagram into [payload]. */
     private fun armedReceive(payload: PlatformBuffer): Armed.Receive {
-        val receive = Armed.Receive(payload, terminal)
+        val receive = Armed.Receive(payload, conn, terminal, cut)
         // Stored before the end is read, and an end is stored before it takes the receive: one of the two sees the other.
         last.value = receive
         conn.receive(receive)

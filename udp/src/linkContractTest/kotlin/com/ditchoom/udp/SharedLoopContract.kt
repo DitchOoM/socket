@@ -2,6 +2,10 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ByteOrder
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.Arrived
@@ -15,12 +19,17 @@ import com.ditchoom.io.datagram.HostOptions
 import com.ditchoom.io.datagram.LinkAdded
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.RecordOutcome
+import com.ditchoom.io.loop.Poller
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.TestResult
@@ -601,6 +610,47 @@ internal abstract class SharedLoopContract {
             assertEquals(0, loop.ask { machine.lost })
         }
     }
+
+    /** The memory of the loop's machines cannot be freed: its poller is closed all the same, and the close does not say that all is back. */
+    @Test
+    fun whatCannotBeGivenBackIsReportedAndTheRestIsGivenBack(): TestResult =
+        runTest {
+            val mine = IllegalStateException("cannot be freed")
+            val factory =
+                object : BufferFactory by linkTestFactory {
+                    override fun allocate(
+                        size: ByteCount,
+                        byteOrder: ByteOrder,
+                    ): PlatformBuffer =
+                        object : PlatformBuffer by linkTestFactory.allocate(size, byteOrder) {
+                            override fun freeNativeMemory() = throw mine
+                        }
+                }
+            val bodies = ArrayList<() -> Unit>()
+            var pollersClosed = 0
+            val real = waitingFor(engine)
+            val counted =
+                object : LoopWaiting by real {
+                    override val poller =
+                        object : Poller by real.poller {
+                            override fun close() {
+                                pollersClosed++
+                                real.poller.close()
+                            }
+                        }
+                }
+            val loops = SharedLinkLoops(engine, clock, factory, makeWaiting = { counted }, startThread = { _, body -> bodies += body })
+            val told = ArrayList<LoopEnd>()
+            loops.host(NumberedEcho(1)) { told += it }
+            loops.close()
+            loops.host(NumberedEcho(2)) { told += it }
+            hearOnThisThread(mine) { }
+            bodies.single()()
+            assertEquals(listOf<LoopEnd>(LoopEnd.Closed, LoopEnd.Closed), told)
+            assertEquals(1, pollersClosed)
+            val left = assertIs<ShutdownReport.Incomplete>(loops.close(Shutdown.Immediate)).unfinished
+            for (u in left) assertSame(mine, assertIs<End.Threw>(assertIs<UnfinishedWhy.CloseFailed>(u.why).failure).cause)
+        }
 
     private fun tellsGone(told: (LoopEnd) -> Unit) =
         object : LoopCommand {

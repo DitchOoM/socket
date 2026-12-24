@@ -8,6 +8,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.address.InterfaceIndex
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.Via
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -82,4 +83,8 @@ internal class PosixSharedLoopTests : SharedLoopContract() {
 
 internal class PosixLoopPollerTests : LoopPollerContract() {
     override val engine = PosixDatagramEngine(linkTestFactory)
+}
+
+internal class PosixLoopsCloseTests : LoopsCloseContract() {
+    override fun engineOver(factory: BufferFactory) = PosixDatagramEngine(factory)
 }

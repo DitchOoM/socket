@@ -47,6 +47,12 @@ class DarwinDatagramEngine internal constructor(
             is Peering.AnyPeer -> if (spec.bind.isDualStack()) openDualStack(spec) else posix.open(oneAtATime(spec))
         }
 
+    override fun openWithoutWaiting(spec: LinkSpec): Opening =
+        when (spec.peering) {
+            is Peering.OnePeer -> network.openWithoutWaiting(spec)
+            is Peering.AnyPeer -> Opening.Settled(open(spec))
+        }
+
     /**
      * A socket of both families, where the host has IPv6. The kernel draws the port of a dual-stack bind from the IPv6 table, and
      * on Darwin that bind does not own the port's IPv4 half: an IPv4 wildcard holder of the same port keeps every IPv4 datagram, and the

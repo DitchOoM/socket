@@ -26,6 +26,7 @@ import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.LoopTime
 import com.ditchoom.io.loop.NextDue
 import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.io.loop.PollingDriver
 import com.ditchoom.io.loop.PortWork
 import com.ditchoom.io.loop.ReadyTokens
@@ -40,6 +41,7 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
+import kotlinx.coroutines.CompletableJob
 import com.ditchoom.io.loop.Nanos as LoopNanos
 
 /** Work on a [LinkLoop]: runs once on its thread, or is told that the loop ended. */
@@ -90,6 +92,10 @@ internal class LinkLoop(
     slots: DatagramSlots,
     /** Told on the loop's thread that it failed, before its machines are: what they start then finds another loop. */
     private val onFailed: () -> Unit,
+    /** Hears of each thing of this loop that threw when it was given back. The rest is given back all the same. */
+    private val onKept: (Throwable) -> Unit,
+    /** Completed when the memory and the poller are given back, and nothing of this loop is left but its thread's last steps. */
+    private val stopped: CompletableJob,
 ) : LoopPass {
     private val waiting = LateWaiting(makeWaiting)
     private val poller: Poller = waiting
@@ -125,19 +131,18 @@ internal class LinkLoop(
         port.submit(
             object : LinkTask() {
                 override fun run(now: Nanos) {
-                    while (sessions.isNotEmpty()) sessions[sessions.size - 1].end(LoopEnd.Closed, now)
                     after = AfterPass.End
+                    endAll(LoopEnd.Closed, now)
                 }
 
                 override fun gone(how: LoopEnd) = Unit
             },
         )
 
-    /** For a loop whose thread is never started. */
-    fun discard() {
-        port.stop(LoopEnd.Closed)
-        memory.free()
-        poller.close()
+    /** For a loop whose thread is never started; what was handed to it hears [how]. */
+    fun discard(how: LoopEnd) {
+        port.stop(how)
+        giveBack()
     }
 
     /** The body of the loop's thread. */
@@ -145,11 +150,38 @@ internal class LinkLoop(
         try {
             PollingDriver(poller, port, time, ready).drive(this)
         } finally {
-            port.stop(how)
-            memory.free()
-            poller.close()
+            endAll(how, passBegan)
+            freeing { port.stop(how) }
+            giveBack()
         }
     }
+
+    /** However many machines are here and whatever their ends throw, none is here afterwards. */
+    private fun endAll(
+        how: LoopEnd,
+        now: Nanos,
+    ) {
+        while (sessions.isNotEmpty()) {
+            val session = sessions[sessions.size - 1]
+            freeing { session.end(how, now) }
+            sessions.remove(session)
+        }
+    }
+
+    private fun giveBack() {
+        freeing { memory.free() }
+        freeing { poller.close() }
+        stopped.complete()
+    }
+
+    /** One step of giving back: the next ones are taken whatever it throws. */
+    private inline fun freeing(step: () -> Unit) =
+        try {
+            step()
+        } catch (thrown: Throwable) {
+            onKept(thrown)
+            reportOnThisThread(thrown)
+        }
 
     // ------------------------------------------------------------------------------------------------------------- a pass
 
@@ -187,7 +219,7 @@ internal class LinkLoop(
     override fun failed(failure: Throwable) {
         how = LoopEnd.LoopFailed(End.Threw(failure))
         onFailed()
-        while (sessions.isNotEmpty()) sessions[sessions.size - 1].end(how, passBegan)
+        endAll(how, passBegan)
     }
 
     private inner class Tasks : PortWork<LinkTask, LoopEnd> {
@@ -237,11 +269,7 @@ internal class LinkLoop(
             val wanted = if (full) WriteInterest.Wanted else WriteInterest.None
             if (wanted == write) return
             write = wanted
-            try {
-                poller.interest(token, wanted)
-            } catch (refused: PollerRefused) {
-                lostToThePoller()
-            }
+            watchedOr(poller.interest(token, wanted)) { lostToThePoller() }
         }
 
         /** Reading the link failed: off the poller, which would report the failure at once each time, until [watch]. */
@@ -269,15 +297,18 @@ internal class LinkLoop(
             write = WriteInterest.None
             watched = Watched.Yes
             when (val ref = waiting.refOf(link)) {
-                is SeatRef.Polled ->
-                    try {
-                        poller.add(ref.socket, token)
-                    } catch (refused: PollerRefused) {
-                        lostToThePoller()
-                    }
+                is SeatRef.Polled -> watchedOr(poller.add(ref.socket, token)) { lostToThePoller() }
                 is SeatRef.CallsBack, SeatRef.NotHere -> Unit
             }
         }
+    }
+
+    private inline fun watchedOr(
+        answer: PollerAnswer,
+        refused: () -> Unit,
+    ) = when (answer) {
+        PollerAnswer.Taken -> Unit
+        is PollerAnswer.Refused -> refused()
     }
 
     private fun seat(
@@ -290,9 +321,7 @@ internal class LinkLoop(
         when (val ref = waiting.refOf(link)) {
             is SeatRef.Polled -> {
                 if (link is SeatedLink && link.seated(seat) == Seating.LinkClosed) return Seated.NotDriven
-                try {
-                    poller.add(ref.socket, token)
-                } catch (refused: PollerRefused) {
+                watchedOr(poller.add(ref.socket, token)) {
                     if (link is SeatedLink) link.unseated()
                     return Seated.NotDriven
                 }
@@ -379,12 +408,18 @@ internal class LinkLoop(
         val opening: LinkTask =
             object : LinkTask() {
                 override fun run(now: Nanos) {
+                    // The close was handed over before it, and this pass is the last one.
+                    if (after == AfterPass.End) return gone(LoopEnd.Closed)
                     stage = Stage.Running
                     sessions.add(this@Session)
                     news()
                 }
 
-                override fun gone(how: LoopEnd) = tell(how)
+                /** The loop ended before it took the machine in: the host has no link yet, and memory of its own all the same. */
+                override fun gone(how: LoopEnd) {
+                    freeing { host.close(clock.now()) }
+                    tell(how)
+                }
             }
 
         override fun post(command: LoopCommand) =

@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
@@ -20,4 +21,8 @@ internal class QnetSharedLoopTests : SharedLoopContract() {
 
 internal class QnetLoopPollerTests : LoopPollerContract() {
     override val engine = QnetDatagramEngine(qnetCallsOfThisRuntime(), linkTestFactory)
+}
+
+internal class QnetLoopsCloseTests : LoopsCloseContract() {
+    override fun engineOver(factory: BufferFactory) = QnetDatagramEngine(qnetCallsOfThisRuntime(), factory)
 }

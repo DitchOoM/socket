@@ -155,20 +155,35 @@ actual object UdpSocket {
         options: Sockopt,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
-    ): AnyPeerDatagramChannel {
-        val fd = openSocket(local)
-        // No SO_REUSEADDR here: it is multicast-only (see [setReuseAddr]).
-        widenSendBuffer(fd)
-        when (options) {
-            Sockopt.Plain -> Unit
-            Sockopt.DualStack -> setV6Only(fd, false)
-            Sockopt.V6Only -> setV6Only(fd, true)
+    ): AnyPeerDatagramChannel =
+        closedIfSetupFails(openSocket(local)) { fd ->
+            // No SO_REUSEADDR here: it is multicast-only (see [setReuseAddr]).
+            widenSendBuffer(fd)
+            when (options) {
+                Sockopt.Plain -> Unit
+                Sockopt.DualStack -> setV6Only(fd, false)
+                Sockopt.V6Only -> setV6Only(fd, true)
+            }
+            bindTo(fd, local)
+            // Fail fast BEFORE constructing the addressed channel: an AnyPeerDatagramChannel's
+            // localAddress is non-null by construction (getsockname failure is a construct-time error).
+            channelOver(fd, local, receiveBufferSize, bufferFactory)
         }
-        bindTo(fd, local)
-        // Fail fast BEFORE constructing the addressed channel: an AnyPeerDatagramChannel's
-        // localAddress is non-null by construction (getsockname failure is a construct-time error).
-        return channelOver(fd, local, receiveBufferSize, bufferFactory)
-    }
+
+    /**
+     * Runs [setup] on [fd], a fresh descriptor that nothing owns until the channel it returns does: whatever is thrown before that (a
+     * refused bind, a constructor that asks the caller's factory) closes it. No step in between closes it itself.
+     */
+    private inline fun <T> closedIfSetupFails(
+        fd: Int,
+        setup: (fd: Int) -> T,
+    ): T =
+        try {
+            setup(fd)
+        } catch (thrown: Throwable) {
+            close(fd)
+            throw thrown
+        }
 
     @InternalSocketApi
     actual suspend fun connect(
@@ -261,17 +276,19 @@ actual object UdpSocket {
     ): MulticastDatagramChannel {
         val v6 = family == IpFamily.V6
         val local = AppleEndpoint(if (v6) IpAddress.V6(0L, 0L) else IpAddress.V4(0), port.number())
-        val fd = openSocket(local)
-        // SO_REUSEADDR + SO_REUSEPORT: the normal arrangement so several multicast listeners can share the
-        // group's well-known port on one host. A v6 multicast socket is kept v6-only for a clean join family.
-        setReuseAddr(fd)
-        setReusePort(fd)
-        widenSendBuffer(fd)
-        if (v6) setV6Only(fd, true)
-        bindTo(fd, local)
         // The multicast channel is handed the base channel, not the descriptor: `fd` now has exactly one
         // owner, and the control plane borrows it back through the same admission the data plane passes.
-        val base = channelOver(fd, local, receiveBufferSize, bufferFactory)
+        val base =
+            closedIfSetupFails(openSocket(local)) { fd ->
+                // SO_REUSEADDR + SO_REUSEPORT: the normal arrangement so several multicast listeners can share the
+                // group's well-known port on one host. A v6 multicast socket is kept v6-only for a clean join family.
+                setReuseAddr(fd)
+                setReusePort(fd)
+                widenSendBuffer(fd)
+                if (v6) setV6Only(fd, true)
+                bindTo(fd, local)
+                channelOver(fd, local, receiveBufferSize, bufferFactory)
+            }
         return MulticastPosixUdpDatagramChannel(ipv6 = v6, base = base)
     }
 
@@ -382,10 +399,12 @@ actual object UdpSocket {
     internal fun wildcardPortOwnedForIpv4(requestedPort: Int): Int {
         val probeLocal = AppleEndpoint(IpAddress.V4(0), requestedPort)
         val probeFd = openSocket(probeLocal)
-        bindTo(probeFd, probeLocal) // closes probeFd and fails typed if the IPv4 half is taken
-        val bound = boundAddressOf(probeFd, probeLocal)
-        close(probeFd)
-        return bound.port.number
+        try {
+            bindTo(probeFd, probeLocal) // fails typed if the IPv4 half is taken
+            return boundAddressOf(probeFd, probeLocal).port.number
+        } finally {
+            close(probeFd)
+        }
     }
 
     /** A datagram socket of [local]'s family, or a typed refusal carrying `socket(2)`'s errno. */
@@ -395,7 +414,7 @@ actual object UdpSocket {
         return fd
     }
 
-    /** Binds [fd] to [local]; a refusal closes [fd] and throws, typed, with the errno `bind(2)` set. */
+    /** Binds [fd] to [local]; a refusal throws, typed, with the errno `bind(2)` set. */
     private fun bindTo(
         fd: Int,
         local: AppleEndpoint,
@@ -403,11 +422,7 @@ actual object UdpSocket {
         memScoped {
             val addr = alloc<sockaddr_storage>()
             val len = local.writeSockaddr(addr)
-            if (bind(fd, addr.ptr.reinterpret(), len) != 0) {
-                val error = bindErrnoToError() // before close(), which may overwrite errno
-                close(fd)
-                throw UdpBindException(local.asBindTo(), error)
-            }
+            if (bind(fd, addr.ptr.reinterpret(), len) != 0) throw UdpBindException(local.asBindTo(), bindErrnoToError())
         }
     }
 
@@ -426,16 +441,11 @@ actual object UdpSocket {
         }
     }
 
-    /** The address [fd] is bound to; a `getsockname` failure closes [fd] and throws, typed. */
+    /** The address [fd] is bound to; a `getsockname` failure throws, typed. */
     private fun boundAddressOf(
         fd: Int,
         local: AppleEndpoint,
-    ): SocketAddress =
-        localAddressOf(fd) ?: run {
-            val error = UdpBindError.SocketUnavailable(errno)
-            close(fd)
-            throw UdpBindException(local.asBindTo(), error)
-        }
+    ): SocketAddress = localAddressOf(fd) ?: throw UdpBindException(local.asBindTo(), UdpBindError.SocketUnavailable(errno))
 
     private fun localAddressOf(fd: Int): SocketAddress? =
         memScoped {

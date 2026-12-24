@@ -94,6 +94,7 @@ private class ChannelBody(
     override fun closeSockets(): Failure? =
         try {
             channel.close()
+            if (channel is DropsWhatIsCut) channel.cut.tellRest()
             null
         } catch (t: Throwable) {
             End.Threw(t)
@@ -159,7 +160,9 @@ private suspend fun <C : Datagrams> ConnectionScope.holdingChannel(
     config: TransportConfig,
     wrap: (C, OwnedUdp) -> C,
 ): Outcome<C> {
-    val owned = OwnedUdp(ChannelBody(channel), LinkNames.next("udp"), onThrow, config.clocks.monotonic)
+    val at = LinkNames.next("udp")
+    if (channel is DropsWhatIsCut) channel.cut.tellTo(config.watch, at, config.clocks.monotonic)
+    val owned = OwnedUdp(ChannelBody(channel), at, onThrow, config.clocks.monotonic)
     val held = wrap(channel, owned)
     if (!admitted(owned)) return Outcome.failed(refusal() ?: ScopeEnded(ScopeEnd.ShutdownCalled))
     return Outcome.ok(held)

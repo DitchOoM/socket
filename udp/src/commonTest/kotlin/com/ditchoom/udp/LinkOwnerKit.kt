@@ -130,6 +130,8 @@ class VirtualEngine(
     var opens = 0
         private set
 
+    override fun openWithoutWaiting(spec: LinkSpec): Opening = Opening.Settled(open(spec))
+
     override fun open(spec: LinkSpec): Opened {
         opens++
         val link = GatedLink(net.link(spec.bind.address()))

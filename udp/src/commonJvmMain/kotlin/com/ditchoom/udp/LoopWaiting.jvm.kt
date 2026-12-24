@@ -10,6 +10,7 @@ import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
 import com.ditchoom.io.loop.Ops
 import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SeatKey
 import com.ditchoom.io.loop.SelectorPoller
@@ -20,6 +21,8 @@ import com.ditchoom.io.loop.selectedKeysOfThisRuntime
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.QnetCalls
 import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
+import java.nio.channels.CancelledKeyException
+import java.nio.channels.ClosedChannelException
 import java.util.function.IntSupplier
 
 internal fun waitingFor(engine: DatagramEngine): LoopWaiting =
@@ -61,8 +64,15 @@ private class ChannelPoller(
     override fun add(
         socket: SocketRef,
         token: Int,
-    ) {
-        keys[token] = selector.seat(socket, Ops.READ, token)
+    ): PollerAnswer {
+        try {
+            keys[token] = selector.seat(socket, Ops.READ, token)
+        } catch (closed: ClosedChannelException) {
+            return PollerAnswer.Refused(closed)
+        } catch (cancelled: CancelledKeyException) {
+            return PollerAnswer.Refused(cancelled)
+        }
+        return PollerAnswer.Taken
     }
 
     override fun remove(token: Int) {
@@ -76,16 +86,22 @@ private class ChannelPoller(
     override fun interest(
         token: Int,
         write: WriteInterest,
-    ) {
-        val key = keys[token] ?: return
+    ): PollerAnswer {
+        val key = keys[token] ?: return PollerAnswer.Taken
         // A channel closed under the loop has a key that takes no interest any more; its link says so when it is next used.
-        if (!key.isValid()) return
-        key.interest =
+        if (!key.isValid()) return PollerAnswer.Taken
+        val wanted =
             when (write) {
                 WriteInterest.None -> Ops.READ
                 WriteInterest.Wanted -> Ops.READ or Ops.WRITE
                 WriteInterest.Alone -> Ops.WRITE
             }
+        try {
+            key.interest = wanted
+        } catch (cancelled: CancelledKeyException) {
+            return PollerAnswer.Refused(cancelled)
+        }
+        return PollerAnswer.Taken
     }
 
     override fun await(

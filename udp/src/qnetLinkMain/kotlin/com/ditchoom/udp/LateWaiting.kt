@@ -7,6 +7,7 @@ import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
 import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
@@ -34,14 +35,14 @@ internal class LateWaiting(
     override fun add(
         socket: SocketRef,
         token: Int,
-    ) = made.poller.add(socket, token)
+    ): PollerAnswer = made.poller.add(socket, token)
 
     override fun remove(token: Int) = made.poller.remove(token)
 
     override fun interest(
         token: Int,
         write: WriteInterest,
-    ) = made.poller.interest(token, write)
+    ): PollerAnswer = made.poller.interest(token, write)
 
     override fun await(
         until: NextDue,
@@ -63,14 +64,14 @@ private object NothingYet : LoopWaiting, Poller {
     override fun add(
         socket: SocketRef,
         token: Int,
-    ) = Unit
+    ): PollerAnswer = PollerAnswer.Taken
 
     override fun remove(token: Int) = Unit
 
     override fun interest(
         token: Int,
         write: WriteInterest,
-    ) = Unit
+    ): PollerAnswer = PollerAnswer.Taken
 
     override fun await(
         until: NextDue,

@@ -11,6 +11,7 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.RoomWake
 import com.ditchoom.io.datagram.SendWait
 import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.io.loop.WriteInterest
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
@@ -37,7 +38,7 @@ internal abstract class LoopPollerContract {
                 override fun interest(
                     token: Int,
                     write: WriteInterest,
-                ): Unit = throw PollerRefused(ENOMEM)
+                ): PollerAnswer = PollerAnswer.Refused(PollerRefused(ENOMEM))
             }
     }
 

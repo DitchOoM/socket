@@ -28,6 +28,7 @@ import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.stagedIfManaged
+import com.ditchoom.udp.nw.UDP_RECV_CUT
 import com.ditchoom.udp.nw.udp_recv_with_destination
 import com.ditchoom.udp.nw.udp_report_destination
 import com.ditchoom.udp.nw.udp_send_from
@@ -139,22 +140,31 @@ internal class PosixUdpDatagramChannel(
     private val bufferFactory: BufferFactory = defaultDatagramBufferFactory,
     private val beforeDispatch: suspend () -> Unit = {},
 ) : AnyPeerDatagramChannel,
-    TellsWhenGone {
+    TellsWhenGone,
+    DropsWhatIsCut {
     /** Who releases the descriptors and the dispatcher — the last party out — in one CAS; see [LastOutHandoff]. */
     private val handoff = LastOutHandoff()
 
     override val gone = SocketGone()
 
+    override val cut = CutDatagrams(receiveBufferSize)
+
+    /**
+     * The endpoint's one receive buffer: allocated by the first receive, reused by every later one, freed at close. Declared before the
+     * pipes: it asks the caller's factory, whose failure must not leave them open behind a constructor that never returns.
+     */
+    private val scratch = ScratchCell(bufferFactory.stagedIfManaged(), receiveBufferSize)
+
     // Declared before recvDispatcher on purpose: a pipe() this process cannot satisfy must not leave a
     // dispatcher thread running behind a constructor that never returns.
-    private val wake = WakePipe.openOrClose(fd)
+    private val wake = WakePipe.openOrClose()
 
     /**
      * Ends a receiver's `poll` when its coroutine is cancelled, leaving the socket open: a socket is not
      * always its reader's to close (a connection riding a port another party owns cancels its reader
      * and must leave the port serving). Non-blocking at both ends, and drained by the receiver it wakes.
      */
-    private val interrupt = WakePipe.openOrClose(fd, wake.readEnd, wake.writeEnd, nonBlocking = true)
+    private val interrupt = WakePipe.openOrClose(wake.readEnd, wake.writeEnd, nonBlocking = true)
 
     /** `internal` only so the handoff tests can prove it is closed once the channel is; not an API. */
     internal val recvDispatcher = newSingleThreadContext("apple-udp-recv-$fd")
@@ -181,8 +191,6 @@ internal class PosixUdpDatagramChannel(
             present(DatagramCapability.SourceAddressSelect)
         }
 
-    /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one, freed at close. */
-    private val scratch = ScratchCell(bufferFactory.stagedIfManaged(), receiveBufferSize)
     private val lender = DatagramLender()
     private val failedReads = FailedReads()
     private val closedResult = DatagramReceipt.Closed()
@@ -374,6 +382,10 @@ internal class PosixUdpDatagramChannel(
             if (socketEvents and (POLLHUP or POLLNVAL) != 0) return Step.Gone
             val n = udp_recv_with_destination(fd, payload, capacity, addr, destination)
             if (n >= 0) return Step.Delivered(n)
+            if (n == UDP_RECV_CUT) {
+                cut.drop()
+                continue
+            }
             val code = errno
             // EAGAIN here means the readability poll reported is already gone: wait for it again.
             if (code == EINTR || code == EAGAIN || code == EWOULDBLOCK) continue
@@ -624,9 +636,8 @@ internal class PosixUdpDatagramChannel(
             private const val DRAIN_CHUNK = 64
 
             /**
-             * Opens the pipe, or closes every descriptor in [owned] and throws. The channel has taken
-             * ownership of those by the time this runs, so a construction that cannot complete must not
-             * leak them. [nonBlocking] sets `O_NONBLOCK` on both ends.
+             * Opens the pipe, or closes every descriptor in [owned] and throws: those are the channel's own, and a construction that
+             * cannot complete must not leak them. The socket stays its opener's until the channel exists. [nonBlocking] sets `O_NONBLOCK` on both ends.
              */
             fun openOrClose(
                 vararg owned: Int,
@@ -649,7 +660,7 @@ internal class PosixUdpDatagramChannel(
         }
     }
 
-    /** No descriptor was left for a pipe of the receive's wake ([errno]); the socket is closed. */
+    /** No descriptor was left for a pipe of the receive's wake ([errno]); the socket is the opener's to close. */
     internal class NoWakePipe(
         val errno: Int,
     ) : IllegalStateException("pipe() for the receive wake failed: errno $errno")

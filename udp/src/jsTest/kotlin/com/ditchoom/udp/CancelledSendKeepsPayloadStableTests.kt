@@ -35,6 +35,7 @@ class CancelledSendKeepsPayloadStableTests {
                 var held: dynamic = null
                 val fake = js("({})")
                 fake.on = { _: String, _: dynamic -> }
+                fake.getRecvBufferSize = { 65_536 }
                 fake.removeAllListeners = { }
                 fake.close = { _: dynamic -> }
                 fake.unref = { }

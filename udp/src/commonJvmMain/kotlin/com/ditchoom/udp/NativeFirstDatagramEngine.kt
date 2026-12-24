@@ -91,6 +91,8 @@ internal class NativeFirstDatagramEngine(
             Settled.NotYet -> Unit
         }
 
+    override fun openWithoutWaiting(spec: LinkSpec): Opening = Opening.Settled(open(spec))
+
     override fun open(spec: LinkSpec): Opened =
         when (val seen = settled.get()) {
             is Settled.On -> openOn(seen, spec)

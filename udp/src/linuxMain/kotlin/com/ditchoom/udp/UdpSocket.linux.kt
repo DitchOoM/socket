@@ -18,6 +18,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.loop.uring.IoUringManager
+import com.ditchoom.io.loop.uring.SocketSeat
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.udp.linux.socket_bind
@@ -78,28 +79,63 @@ actual object UdpSocket {
         bufferFactory: BufferFactory,
     ): AnyPeerDatagramChannel {
         val local = at.toEndpoint()
-        val fd = openDatagramSocket(local)
-        if (at.isIpv6Alone()) setV6Only(fd)
-        // NO SO_REUSEADDR here — see [reuseAddrIsMulticastOnly]. Unicast binds must keep the kernel's
-        // duplicate-bind check, or two sockets can share a port and the later binder steals the traffic.
-        bindTo(fd, local)
-        // Addressed contract: localAddress is non-null by construction, so an unreportable getsockname
-        // fails fast HERE — before the channel exists and before IoUringManager counts the socket.
-        val boundLocal =
-            localAddressOf(fd) ?: run {
-                val error = UdpBindError.SocketUnavailable(errno) // before close(), which may overwrite errno
-                close(fd)
-                throw UdpBindException(local.asBindTo(), error)
-            }
-        return AnyPeerIoUringDatagramChannel(
-            fd = fd,
-            localAddress = boundLocal,
-            ipv6 = local.family == IpFamily.V6,
-            clocks = datagramClocks,
-            receiveBufferSize = receiveBufferSize,
-            bufferFactory = bufferFactory,
-            seat = IoUringManager.onSocketOpened(),
-        )
+        return closedIfSetupFails(openDatagramSocket(local)) { fd ->
+            if (at.isIpv6Alone()) setV6Only(fd)
+            // NO SO_REUSEADDR here — see [reuseAddrIsMulticastOnly]. Unicast binds must keep the kernel's
+            // duplicate-bind check, or two sockets can share a port and the later binder steals the traffic.
+            bindTo(fd, local)
+            addressed(fd, local, receiveBufferSize, bufferFactory)
+        }
+    }
+
+    /**
+     * The addressed channel over [fd], bound to [local]. Its localAddress is non-null by construction, so an unreportable
+     * getsockname fails fast here, before the channel exists and before [IoUringManager] counts the socket.
+     */
+    private fun addressed(
+        fd: Int,
+        local: LinuxEndpoint,
+        receiveBufferSize: ByteCount,
+        bufferFactory: BufferFactory,
+    ): AnyPeerIoUringDatagramChannel {
+        val bound = localAddressOf(fd) ?: throw UdpBindException(local.asBindTo(), UdpBindError.SocketUnavailable(errno))
+        return seated { seat ->
+            AnyPeerIoUringDatagramChannel(
+                fd = fd,
+                localAddress = bound,
+                ipv6 = local.family == IpFamily.V6,
+                clocks = datagramClocks,
+                receiveBufferSize = receiveBufferSize,
+                bufferFactory = bufferFactory,
+                seat = seat,
+            )
+        }
+    }
+
+    /**
+     * Runs [setup] on [fd], a fresh descriptor that nothing owns until the channel it returns does: whatever is thrown before that (a
+     * refused bind, a constructor that asks the caller's factory) closes it. No step in between closes it itself.
+     */
+    private inline fun <T> closedIfSetupFails(
+        fd: Int,
+        setup: (fd: Int) -> T,
+    ): T =
+        try {
+            setup(fd)
+        } catch (thrown: Throwable) {
+            close(fd)
+            throw thrown
+        }
+
+    /** Makes a [channel] with its place in the ring's open-socket count: one that cannot be made leaves the place again. */
+    private inline fun <T> seated(channel: (SocketSeat) -> T): T {
+        val seat = IoUringManager.onSocketOpened()
+        return try {
+            channel(seat)
+        } catch (thrown: Throwable) {
+            seat.close()
+            throw thrown
+        }
     }
 
     @InternalSocketApi
@@ -114,6 +150,16 @@ actual object UdpSocket {
         // failing call, so a sealed reason is constructible on Linux.
         val fd = socket(if (peer.family == IpFamily.V6) AF_INET6 else AF_INET, SOCK_DGRAM or SOCK_CLOEXEC, IPPROTO_UDP)
         if (fd < 0) throw UdpConnectException(connectErrnoToError())
+        return closedIfSetupFails(fd) { connected(it, peer, from, receiveBufferSize, bufferFactory) }
+    }
+
+    private fun connected(
+        fd: Int,
+        peer: LinuxSocketAddress,
+        from: BindTo,
+        receiveBufferSize: ByteCount,
+        bufferFactory: BufferFactory,
+    ): OnePeerDatagramChannel {
         // NO SO_REUSEADDR here — see [reuseAddrIsMulticastOnly].
         // Bind the local endpoint only when one was named (else the kernel auto-binds on connect).
         if (from != BindTo.Ephemeral) {
@@ -121,35 +167,29 @@ actual object UdpSocket {
             memScoped {
                 val addr = alloc<sockaddr_storage>()
                 val len = local.writeSockaddr(addr)
-                if (socket_bind(fd, addr.ptr.reinterpret(), len) != 0) {
-                    val error = connectErrnoToError()
-                    close(fd)
-                    throw UdpConnectException(error)
-                }
+                if (socket_bind(fd, addr.ptr.reinterpret(), len) != 0) throw UdpConnectException(connectErrnoToError())
             }
         }
         memScoped {
             val addr = alloc<sockaddr_storage>()
             val len = peer.writeSockaddr(addr)
-            if (socket_connect(fd, addr.ptr.reinterpret(), len) != 0) {
-                val error = connectErrnoToError()
-                close(fd)
-                throw UdpConnectException(error)
-            }
+            if (socket_connect(fd, addr.ptr.reinterpret(), len) != 0) throw UdpConnectException(connectErrnoToError())
         }
         // Connected contract: localAddress is the typed maybe-known state — a failing getsockname
         // degrades to LocalAddress.Unknown rather than aborting a perfectly usable connected socket.
         val local = localAddressOf(fd)?.let { LocalAddress.of(it) } ?: LocalAddress.Unknown
-        return OnePeerIoUringDatagramChannel(
-            fd = fd,
-            peer = peer,
-            localAddress = local,
-            ipv6 = peer.family == IpFamily.V6,
-            clocks = datagramClocks,
-            receiveBufferSize = receiveBufferSize,
-            bufferFactory = bufferFactory,
-            seat = IoUringManager.onSocketOpened(),
-        )
+        return seated { seat ->
+            OnePeerIoUringDatagramChannel(
+                fd = fd,
+                peer = peer,
+                localAddress = local,
+                ipv6 = peer.family == IpFamily.V6,
+                clocks = datagramClocks,
+                receiveBufferSize = receiveBufferSize,
+                bufferFactory = bufferFactory,
+                seat = seat,
+            )
+        }
     }
 
     @InternalSocketApi
@@ -161,35 +201,21 @@ actual object UdpSocket {
     ): MulticastDatagramChannel {
         val v6 = family == IpFamily.V6
         val local = LinuxEndpoint(if (v6) WILDCARD_V6 else WILDCARD_V4, port.number())
-        val fd = openDatagramSocket(local)
-        if (v6) setV6Only(fd)
-        // SO_REUSEADDR + SO_REUSEPORT: several multicast listeners can share the group's well-known port.
-        bindShared(
-            port = local.portNumber,
-            picked = PickedPort.SharedOnceBound,
-            share = {
-                setReuseAddr(fd)
-                setReusePort(fd)
-            },
-            bind = { bindTo(fd, local) },
-        )
-        // Same addressed fail-fast as bind(): no channel exists until the bound endpoint is known.
-        val boundLocal =
-            localAddressOf(fd) ?: run {
-                val error = UdpBindError.SocketUnavailable(errno) // before close(), which may overwrite errno
-                close(fd)
-                throw UdpBindException(local.asBindTo(), error)
-            }
         val base =
-            AnyPeerIoUringDatagramChannel(
-                fd = fd,
-                localAddress = boundLocal,
-                ipv6 = v6,
-                clocks = datagramClocks,
-                receiveBufferSize = receiveBufferSize,
-                bufferFactory = bufferFactory,
-                seat = IoUringManager.onSocketOpened(),
-            )
+            closedIfSetupFails(openDatagramSocket(local)) { fd ->
+                if (v6) setV6Only(fd)
+                // SO_REUSEADDR + SO_REUSEPORT: several multicast listeners can share the group's well-known port.
+                bindShared(
+                    port = local.portNumber,
+                    picked = PickedPort.SharedOnceBound,
+                    share = {
+                        setReuseAddr(fd)
+                        setReusePort(fd)
+                    },
+                    bind = { bindTo(fd, local) },
+                )
+                addressed(fd, local, receiveBufferSize, bufferFactory)
+            }
         return MulticastIoUringDatagramChannel(ipv6 = v6, base = base)
     }
 
@@ -267,11 +293,7 @@ actual object UdpSocket {
         memScoped {
             val addr = alloc<sockaddr_storage>()
             val len = local.writeSockaddr(addr)
-            if (socket_bind(fd, addr.ptr.reinterpret(), len) != 0) {
-                val error = bindErrnoToError() // before close(), which may overwrite errno
-                close(fd)
-                throw UdpBindException(local.asBindTo(), error)
-            }
+            if (socket_bind(fd, addr.ptr.reinterpret(), len) != 0) throw UdpBindException(local.asBindTo(), bindErrnoToError())
         }
     }
 

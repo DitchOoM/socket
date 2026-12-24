@@ -1,11 +1,13 @@
 package com.ditchoom.udp
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.net.BindException
 import java.net.NoRouteToHostException
 import java.net.SocketException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.seconds
 
 /** JVM/Android member of the #534 contract, plus the JDK-type classification it rests on. */
 class UdpConnectErrorTests {
@@ -14,6 +16,10 @@ class UdpConnectErrorTests {
 
     @Test
     fun aReceiveOutlivesAnAbsentPeer() = runBlocking { assertAReceiveOutlivesAnAbsentPeer() }
+
+    @Test
+    fun aDatagramThatDoesNotFitIsDroppedNotCut() =
+        runBlocking { withTimeout(10.seconds) { assertADatagramThatDoesNotFitIsDroppedNotCut() } }
 
     @Test
     fun theJdkTypesAndPhrasesClassifyOntoTheSealedReason() {

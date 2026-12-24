@@ -62,8 +62,8 @@ import com.ditchoom.outcome.Value
  *   would not check) and the rest after one failed. Unconstructible on JVM/Android NIO, Node and
  *   Network.framework *by design* — a backend advertising `DatagramCapability.SourceAddressSelect`
  *   absent never reads a [SourceAddress.From] at all, so it has nothing to refuse.
- * - [WouldBlock] — `EAGAIN`, `EWOULDBLOCK`, `ENOBUFS`; on JVM/Android the send budget running out, and
- *   `"No buffer space available"`.
+ * - [WouldBlock] — `EAGAIN`, `EWOULDBLOCK`, `ENOBUFS`, `ENOMEM`; on JVM/Android the send budget running out,
+ *   `"No buffer space available"` and `"Cannot allocate memory"`.
  * - [OsError] — every other errno on the three POSIX backends. **Never on JVM/Android or Node**: NIO
  *   and Node never surface an errno, so [Transport] is their raw member instead.
  * - [PlatformError] — Apple Network.framework's non-POSIX domains (dns, tls) only. Never elsewhere.

@@ -152,6 +152,7 @@ class JvmSendErrorMappingTests {
     fun noBufferSpaceAvailable_reportsWouldBlock() {
         assertIs<DatagramSendError.WouldBlock>(report(SocketException("No buffer space available")))
         assertIs<DatagramSendError.WouldBlock>(report(IOException("No buffer space available")))
+        assertIs<DatagramSendError.WouldBlock>(report(SocketException("Cannot allocate memory")))
     }
 
     /**

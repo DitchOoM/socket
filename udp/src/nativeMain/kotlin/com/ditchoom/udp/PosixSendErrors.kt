@@ -13,6 +13,7 @@ import platform.posix.EMSGSIZE
 import platform.posix.ENETDOWN
 import platform.posix.ENETUNREACH
 import platform.posix.ENOBUFS
+import platform.posix.ENOMEM
 import platform.posix.ENOPROTOOPT
 import platform.posix.EPROTO
 import platform.posix.EWOULDBLOCK
@@ -46,7 +47,7 @@ internal fun sendErrnoToError(
         ECONNREFUSED -> DatagramSendError.PortUnreachable
         EACCES -> DatagramSendError.NotPermitted(code)
         // ENOBUFS is Darwin's "the interface queue is full right now" — transient, same class as
-        // EAGAIN, and never a reason to tear a connection down.
-        EAGAIN, EWOULDBLOCK, ENOBUFS -> DatagramSendError.WouldBlock
+        // EAGAIN, and never a reason to tear a connection down. ENOMEM: the kernel had no memory for this datagram, and may have for the next.
+        EAGAIN, EWOULDBLOCK, ENOBUFS, ENOMEM -> DatagramSendError.WouldBlock
         else -> DatagramSendError.OsError(code)
     }

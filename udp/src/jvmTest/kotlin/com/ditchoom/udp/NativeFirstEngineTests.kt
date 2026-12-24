@@ -80,6 +80,8 @@ internal class NativeFirstEngineTests {
     private class Refusing : DatagramEngine {
         var opens = 0
 
+        override fun openWithoutWaiting(spec: LinkSpec): Opening = Opening.Settled(open(spec))
+
         override fun open(spec: LinkSpec): Opened {
             opens++
             return Opened.Refused(DatagramRefusal.Descriptors.Process)

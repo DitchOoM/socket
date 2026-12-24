@@ -10,6 +10,7 @@ import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.wrapNodeBuffer
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.Unclaimed
 import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
@@ -23,12 +24,13 @@ import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.transport.ExperimentalDatagramApi
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import org.khronos.webgl.Uint8Array
 
 /** 65535 − 8 (UDP header) − 20 (IPv4 header). Large enough that no real datagram is truncated. */
 private val MAX_UDP_PAYLOAD: ByteCount = 65507.bytes
+
+/** What a waiting datagram counts beside its bytes, so that empty ones are bounded too: what Linux charges a socket's buffer for the smallest. */
+private const val DATAGRAM_CHARGE = 768
 
 /** Datagrams Node may hold between the caller and the wire before a send is dropped as full. */
 private const val MAX_IN_FLIGHT = 128
@@ -38,9 +40,11 @@ private const val MAX_IN_FLIGHT = 128
  * lift; `dgram` is the only backend with no quiche ancestor). Cleaned to the public datagram shape:
  *
  * - **per-packet source exposed** — the `message` event carries `rinfo`, surfaced as [Datagram.peer].
- * - **event → suspend bridge** — inbound datagrams push into an UNLIMITED [Channel]; [receive] drains
- *   it. A cancelled [receive] (e.g. a `withTimeout` expiry) cancels the channel wait WITHOUT closing
- *   the socket, matching the JVM/native cancel≠close contract.
+ * - **event → suspend bridge** — inbound datagrams wait in an [Unclaimed]; [receive] drains it. Node reads its socket whether or not anybody
+ *   receives, so what the kernel's receive buffer bounds on the other platforms is bounded here, by the same size: past it a new datagram is
+ *   dropped and counted ([droppedUnread]). A cancelled
+ *   [receive] (e.g. a `withTimeout` expiry) closes nothing and loses nothing: the datagram that woke it is the next
+ *   receive's, matching the JVM/native cancel≠close contract.
  * - **control plane at the Node ceiling (§7.1 Node row)** — `dgram` exposes only `setTTL`, so
  *   [capabilities] advertises `hopLimitSend` alone; every other send field is a no-op and every
  *   read-side field degrades to its §7.2 typed absent state ([Ecn.Unknown] / [HopLimit.Unknown] /
@@ -60,8 +64,17 @@ internal abstract class NodeDatagramChannelCore(
 
     override val gone = SocketGone()
 
-    // UNLIMITED so a burst of `message` events never blocks the event loop; receive() drains in order.
-    private val incoming = Channel<Arrival>(Channel.UNLIMITED)
+    private val incoming = Unclaimed<Arrival>()
+
+    /** The socket's own receive buffer, which is what may wait here. */
+    private val room = socket.getRecvBufferSize()
+
+    /** What the datagrams in [incoming] count together. */
+    private var waiting = 0
+
+    /** Datagrams dropped because as much as [room] waited for a receive. */
+    var droppedUnread = 0L
+        private set
 
     private val lender = DatagramLender()
 
@@ -89,8 +102,19 @@ internal abstract class NodeDatagramChannelCore(
             // Port 0 is no address a caller could answer: passed over, as on the other platforms.
             if (!closed && rinfo.port != 0) {
                 absentPeer.landed()
-                val payload = PlatformBuffer.wrapNodeBuffer(msg)
-                incoming.trySend(Arrival(payload, SocketAddress(IpAddress(rinfo.address).unmapped(), Port(rinfo.port))))
+                if (waiting < room) {
+                    val payload = PlatformBuffer.wrapNodeBuffer(msg)
+                    val arrival =
+                        Arrival(
+                            payload,
+                            SocketAddress(IpAddress(rinfo.address).unmapped(), Port(rinfo.port)),
+                            msg.length + DATAGRAM_CHARGE,
+                        )
+                    waiting += arrival.counts
+                    incoming.offer(arrival)
+                } else {
+                    droppedUnread++
+                }
             }
         }
         // Node raises what a read met as `error` and reads on. An ICMP answer to an earlier send is word of the path, not of the socket:
@@ -128,21 +152,22 @@ internal abstract class NodeDatagramChannelCore(
         }
     }
 
-    /** A datagram Node delivered, waiting for a receive: the wrapped Node Buffer (no copy) and its source. */
+    /** A datagram Node delivered, waiting for a receive: the wrapped Node Buffer (no copy), its source, and what it [counts] of the room. */
     private class Arrival(
         val payload: PlatformBuffer,
         val peer: SocketAddress,
+        val counts: Int,
     )
 
     suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         if (closed) return closedResult
-        val arrival =
-            try {
-                incoming.receive()
-            } catch (_: ClosedReceiveChannelException) {
-                return closedResult
-            }
-        return lender.lend(arrival.payload, arrival.peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
+        return incoming.next(
+            got = {
+                waiting -= it.counts
+                lender.lend(it.payload, it.peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
+            },
+            over = { closedResult },
+        )
     }
 
     /**
@@ -203,7 +228,7 @@ internal abstract class NodeDatagramChannelCore(
     fun close() {
         if (closed) return
         closed = true
-        incoming.close() // releases a parked receive() with ClosedReceiveChannelException → Closed
+        incoming.close() // a parked receive() answers Closed
         runCatching { socket.removeAllListeners() }
         // Node throws where the socket is closed already, and calls back nobody then.
         runCatching { socket.close { gone.tell() } }.onFailure { gone.tell() }
@@ -279,7 +304,7 @@ private fun nodeSendError(
         -> DatagramSendError.Unreachable(ERRNO_NOT_SURFACED)
         "ECONNREFUSED" -> DatagramSendError.PortUnreachable
         "EACCES" -> DatagramSendError.NotPermitted(ERRNO_NOT_SURFACED)
-        "EAGAIN", "ENOBUFS" -> DatagramSendError.WouldBlock
+        "EAGAIN", "ENOBUFS", "ENOMEM" -> DatagramSendError.WouldBlock
         else -> DatagramSendError.Transport(NodeSendFailure(error.toString()))
     }
 

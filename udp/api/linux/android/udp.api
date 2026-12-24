@@ -237,6 +237,7 @@ public abstract interface class com/ditchoom/udp/DatagramEngine {
 	public fun getLinksWaitBy ()Lcom/ditchoom/udp/LinksWaitBy;
 	public fun networkChanged ()V
 	public abstract fun open (Lcom/ditchoom/udp/LinkSpec;)Lcom/ditchoom/udp/Opened;
+	public abstract fun openWithoutWaiting (Lcom/ditchoom/udp/LinkSpec;)Lcom/ditchoom/udp/Opening;
 }
 
 public final class com/ditchoom/udp/DatagramEngine$DefaultImpls {
@@ -256,6 +257,7 @@ public abstract interface class com/ditchoom/udp/DatagramLoop {
 
 public abstract interface class com/ditchoom/udp/DatagramLoops {
 	public abstract fun close ()V
+	public abstract fun close (Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getEngine ()Lcom/ditchoom/udp/DatagramEngine;
 	public abstract fun getRunning ()I
 	public abstract fun host (Lcom/ditchoom/io/datagram/DatagramMachine;Lcom/ditchoom/io/datagram/HostOptions;Lcom/ditchoom/udp/LoopEnded;)Lcom/ditchoom/udp/DatagramLoop;
@@ -653,6 +655,7 @@ public final class com/ditchoom/udp/JdkDatagramEngine : com/ditchoom/udp/Datagra
 	public fun getLinksWaitBy ()Lcom/ditchoom/udp/LinksWaitBy;
 	public fun networkChanged ()V
 	public fun open (Lcom/ditchoom/udp/LinkSpec;)Lcom/ditchoom/udp/Opened;
+	public fun openWithoutWaiting (Lcom/ditchoom/udp/LinkSpec;)Lcom/ditchoom/udp/Opening;
 }
 
 public final class com/ditchoom/udp/JvmSendErrorsKt {
@@ -718,6 +721,12 @@ public final class com/ditchoom/udp/LinkGroups$DefaultImpls {
 public final class com/ditchoom/udp/LinkGroups$None : com/ditchoom/udp/LinkGroups {
 	public fun join-y2QPMHQ (Lcom/ditchoom/io/datagram/PeerKey;ILcom/ditchoom/udp/GroupSource;)Lcom/ditchoom/udp/GroupChange;
 	public fun leave-y2QPMHQ (Lcom/ditchoom/io/datagram/PeerKey;ILcom/ditchoom/udp/GroupSource;)Lcom/ditchoom/udp/GroupChange;
+}
+
+public abstract interface class com/ditchoom/udp/LinkInTheMaking {
+	public abstract fun abandon ()V
+	public abstract fun getWaits ()Lcom/ditchoom/io/datagram/LinkWaits;
+	public abstract fun settle ()Lcom/ditchoom/udp/Opening;
 }
 
 public abstract interface class com/ditchoom/udp/LinkPaths {
@@ -1023,6 +1032,25 @@ public final class com/ditchoom/udp/Opened$Refused : com/ditchoom/udp/Opened {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/udp/Opening {
+}
+
+public final class com/ditchoom/udp/Opening$Arriving : com/ditchoom/udp/Opening {
+	public fun <init> (Lcom/ditchoom/udp/LinkInTheMaking;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMaking ()Lcom/ditchoom/udp/LinkInTheMaking;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/udp/Opening$Settled : com/ditchoom/udp/Opening {
+	public fun <init> (Lcom/ditchoom/udp/Opened;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOpened ()Lcom/ditchoom/udp/Opened;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/udp/Peering {
 }
 
@@ -1050,6 +1078,7 @@ public final class com/ditchoom/udp/QnetDatagramEngine : com/ditchoom/udp/Datagr
 	public final fun isOpen (Lcom/ditchoom/io/datagram/DatagramLink;)Z
 	public fun networkChanged ()V
 	public fun open (Lcom/ditchoom/udp/LinkSpec;)Lcom/ditchoom/udp/Opened;
+	public fun openWithoutWaiting (Lcom/ditchoom/udp/LinkSpec;)Lcom/ditchoom/udp/Opening;
 }
 
 public final class com/ditchoom/udp/QnetDatagramEngine$Companion {

@@ -9,6 +9,7 @@ import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.InternalLinkLoopApi
 import com.ditchoom.io.datagram.LinkFragmentation
+import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -30,8 +31,15 @@ interface DatagramEngine {
     @InternalLinkLoopApi
     val linksWaitBy: LinksWaitBy get() = LinksWaitBy.Descriptor
 
-    /** Opens the socket [spec] describes, or says why it could not. */
+    /** Opens the socket [spec] describes, or says why it could not. It may wait for the platform, so never call it on a loop. */
     fun open(spec: LinkSpec): Opened
+
+    /**
+     * As [open], and never waits: the one way to open a socket on a loop's thread, where a wait holds up every link of the loop. An engine
+     * whose platform takes its time answers [Opening.Arriving]; one whose [open] never waits answers [Opening.Settled] with it. It has no
+     * default, so that each engine says which of the two it is.
+     */
+    fun openWithoutWaiting(spec: LinkSpec): Opening
 
     /**
      * The device's network changed, as whoever watches it says: what the engine keeps of the host's interfaces for its links' payload limits
@@ -75,6 +83,38 @@ sealed interface Opened {
     class Refused(
         val refusal: DatagramRefusal.OpenRefusal,
     ) : Opened
+}
+
+/** What a [DatagramEngine.openWithoutWaiting] did. */
+@InternalDatagramLoopApi
+@OptIn(InternalIoApi::class)
+sealed interface Opening {
+    /** The socket is open or refused: nothing was waited for. */
+    @Value
+    class Settled(
+        val opened: Opened,
+    ) : Opening
+
+    /** The platform is still making the socket: [making] says when it is done. */
+    @Value
+    class Arriving(
+        val making: LinkInTheMaking,
+    ) : Opening
+}
+
+/** A socket the platform is still making. Its owner asks [settle] until it answers [Opening.Settled], or gives it up with [abandon]. */
+@InternalDatagramLoopApi
+@OptIn(InternalIoApi::class)
+@SubclassOptInRequired(InternalDatagramLoopApi::class)
+interface LinkInTheMaking {
+    /** What says that [settle] has news. */
+    val waits: LinkWaits
+
+    /** What became of the socket by now, without waiting. The engine ends one that never gets ready, as a refusal. */
+    fun settle(): Opening
+
+    /** Gives up a socket that did not settle; nothing is told of it afterwards. */
+    fun abandon()
 }
 
 /**

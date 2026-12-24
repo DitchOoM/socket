@@ -1,4 +1,10 @@
-@file:OptIn(InternalIoApi::class, InternalDatagramLoopApi::class, ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(
+    InternalIoApi::class,
+    InternalDatagramLoopApi::class,
+    InternalSocketApi::class,
+    ExperimentalSansIoApi::class,
+    ExperimentalAtomicApi::class,
+)
 
 package com.ditchoom.udp
 
@@ -6,8 +12,17 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramMachine
 import com.ditchoom.io.datagram.HostOptions
+import com.ditchoom.io.loop.reportOnThisThread
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.UnfinishedWhy
+import com.ditchoom.sansio.Where
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.transport.shutdownReportOf
+import kotlinx.coroutines.Job
 import kotlin.concurrent.atomics.AtomicArray
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
@@ -23,9 +38,17 @@ internal class SharedLinkLoops(
     private val options: LoopsOptions = LoopsOptions.Default,
     /** What a loop waits with; called on that loop's thread. */
     private val makeWaiting: () -> LoopWaiting = { waitingFor(engine) },
+    /** Runs a loop's body on a thread of its own with this name; throws when the system has none. */
+    private val startThread: (String, () -> Unit) -> Unit = ::startLoopThread,
 ) : DatagramLoops {
     private val places = AtomicArray<Place>(options.threads) { Place.Empty }
     private val state = AtomicReference<State>(State.Open)
+
+    /** Parent of what each loop completes when it has stopped, so of loops that failed as well. Over when these are closed and all have. */
+    private val stopped = Job()
+
+    /** What a loop could not give back, for whoever asks what a close left. */
+    private val kept = AtomicReference<List<End.Threw>>(emptyList())
 
     private enum class State { Open, Closed }
 
@@ -47,7 +70,25 @@ internal class SharedLinkLoops(
         options: HostOptions,
         ended: LoopEnded,
     ): DatagramLoop {
-        val place = place()
+        // Until this is over [stopped] is not either: whoever closes these loops waits for the memory a machine takes that comes meanwhile.
+        val coming = Job(stopped)
+        try {
+            if (coming.isActive) return hostOn(place(), machine, options, ended)
+        } finally {
+            coming.complete()
+        }
+        return neverHosted(ended)
+    }
+
+    private fun neverHosted(ended: LoopEnded) = NeverHosted.also { it.tell { ended.ended(LoopEnd.Closed) } }
+
+    private fun hostOn(
+        place: Place,
+        machine: DatagramMachine,
+        options: HostOptions,
+        ended: LoopEnded,
+    ): DatagramLoop {
+        if (place !is Place.Running) return neverHosted(ended)
         place.machines.incrementAndFetch()
         return place.loop.host(machine, factory, options) { how ->
             place.machines.decrementAndFetch()
@@ -63,10 +104,28 @@ internal class SharedLinkLoops(
                 Place.Empty -> Unit
             }
         }
+        stopped.complete()
     }
 
-    private fun place(): Place.Running {
+    override suspend fun close(how: Shutdown): ShutdownReport {
+        close()
+        if (!stopped.isCompleted) clock.awaitOrUntil(clock.limitOf(how)) { stopped.join() }
+        val left = ArrayList<UnfinishedWhy>()
+        if (!stopped.isCompleted) left.add(UnfinishedWhy.LimitReached)
+        kept.load().mapTo(left) { UnfinishedWhy.CloseFailed(it) }
+        return shutdownReportOf(left.map { LinkUnfinished(Where.Link(options.name), it, 0, emptyList()) })
+    }
+
+    private fun keep(thrown: Throwable) {
         while (true) {
+            val before = kept.load()
+            if (kept.compareAndSet(before, before + End.Threw(thrown))) return
+        }
+    }
+
+    /** Where the next machine goes, or [Place.Empty] when these loops are closed. */
+    private fun place(): Place {
+        while (state.load() == State.Open) {
             var emptiest: Place = places.loadAt(0)
             var at = 0
             for (i in 1 until places.size) {
@@ -81,24 +140,61 @@ internal class SharedLinkLoops(
                 Place.Empty -> {
                     val made =
                         Place.Running(
-                            LinkLoop("${options.name}-$at", makeWaiting, clock, factory, options.slots) { places.storeAt(at, Place.Empty) },
+                            LinkLoop(
+                                "${options.name}-$at",
+                                makeWaiting,
+                                clock,
+                                factory,
+                                options.slots,
+                                onFailed = { places.storeAt(at, Place.Empty) },
+                                onKept = ::keep,
+                                stopped = Job(stopped),
+                            ),
                         )
                     if (places.compareAndSetAt(at, found, made)) {
-                        startLoopThread("${options.name}-$at", made.loop::run)
+                        start("${options.name}-$at", at, made)
                         // Closed meanwhile: the thread ends as every other does, and tells the machine that is put on it.
                         if (state.load() == State.Closed) made.loop.close()
                         return made
                     }
-                    made.loop.discard()
+                    made.loop.discard(LoopEnd.Closed)
                 }
             }
         }
+        return Place.Empty
+    }
+
+    /** Without a thread its place is empty again, and the machines that others put on it meanwhile hear why. */
+    private fun start(
+        name: String,
+        at: Int,
+        made: Place.Running,
+    ) = try {
+        startThread(name, made.loop::run)
+    } catch (thrown: Throwable) {
+        places.compareAndSetAt(at, made, Place.Empty)
+        made.loop.discard(LoopEnd.LoopFailed(End.Threw(thrown)))
+        throw thrown
     }
 
     private fun machinesOn(place: Place): Int =
         when (place) {
             Place.Empty -> 0
             is Place.Running -> place.machines.load()
+        }
+}
+
+/** For a machine that came when the loops were closed: each command is told so, on the thread that posts it. */
+private object NeverHosted : DatagramLoop {
+    override fun post(command: LoopCommand) = tell { command.gone(LoopEnd.Closed) }
+
+    override fun close() = Unit
+
+    inline fun tell(told: () -> Unit) =
+        try {
+            told()
+        } catch (thrown: Throwable) {
+            reportOnThisThread(thrown)
         }
 }
 

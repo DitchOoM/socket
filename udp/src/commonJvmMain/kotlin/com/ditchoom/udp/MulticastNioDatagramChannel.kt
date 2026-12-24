@@ -28,7 +28,8 @@ internal class MulticastNioDatagramChannel(
     private val base: AnyPeerNioDatagramChannel,
 ) : MulticastDatagramChannel,
     AnyPeerDatagramChannel by base,
-    TellsWhenGone by base {
+    TellsWhenGone by base,
+    DropsWhatIsCut by base {
     /** (group address, interface) → live membership, so a leave targets the exact join. */
     private val memberships = mutableMapOf<MembershipPair, MembershipKey>()
 

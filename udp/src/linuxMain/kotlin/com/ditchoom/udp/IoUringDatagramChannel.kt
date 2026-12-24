@@ -91,6 +91,7 @@ import platform.posix.IPPROTO_UDP
 import platform.posix.IPV6_TCLASS
 import platform.posix.IP_TOS
 import platform.posix.IP_TTL
+import platform.posix.MSG_TRUNC
 import platform.posix.SOCK_CLOEXEC
 import platform.posix.SOCK_DGRAM
 import platform.posix.close
@@ -207,7 +208,10 @@ internal abstract class IoUringDatagramChannelCore(
      * nothing and pays an empty suspend call per receive.
      */
     private val beforeSubmit: suspend () -> Unit = {},
-) : TellsWhenGone {
+) : TellsWhenGone,
+    DropsWhatIsCut {
+    override val cut = CutDatagrams(receiveBufferSize)
+
     /**
      * Who releases the descriptor — the last party out — in one CAS; see [LastOutHandoff].
      *
@@ -460,7 +464,7 @@ internal abstract class IoUringDatagramChannelCore(
                                 closedResult
                             } else {
                                 when {
-                                    // UDP has no EOF: 0 or more is a whole datagram (0 is a valid empty one).
+                                    // UDP has no EOF: 0 or more is a datagram (0 is a valid empty one).
                                     landed >= 0 -> {
                                         failedReads.took()
                                         absentPeer.landed()
@@ -470,8 +474,12 @@ internal abstract class IoUringDatagramChannelCore(
                                             } else {
                                                 sockaddrToLinuxSocketAddress(addr.ptr.reinterpret<sockaddr>())
                                             }
-                                        // Unroutable/unknown source family (spurious CQE) — skip, keep waiting.
-                                        if (peer == null) {
+                                        if (msg.msg_flags and MSG_TRUNC != 0) {
+                                            // The buffer had no room for it: its rest is gone, so it is no datagram of the peer's.
+                                            cut.drop()
+                                            null
+                                        } else if (peer == null) {
+                                            // Unroutable/unknown source family (spurious CQE) — skip, keep waiting.
                                             null
                                         } else {
                                             val cp = parseControlPlane(msg.ptr)

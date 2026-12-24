@@ -135,6 +135,8 @@ private fun byStrerrorPhrase(
         // Reported rather than retried on readiness: OP_WRITE keys on the socket buffer, which is not
         // what is full, so a readiness-driven retry would spin for the whole budget.
         message.contains("No buffer space available") -> DatagramSendError.WouldBlock
+        // ENOMEM: no memory for this datagram, as on K/N.
+        message.contains("Cannot allocate memory") -> DatagramSendError.WouldBlock
         // EACCES: a broadcast destination without SO_BROADCAST. BindException on the JDK's send0
         // (Net.c:146-150 files EACCES with the bind errors), a plain SocketException on Android's
         // (libcore Net.c:823-853 has no EACCES case), a bare IOException on write0 — one member for

@@ -3,11 +3,13 @@
 package com.ditchoom.udp
 
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.DescriptorHolders
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
 import com.ditchoom.io.loop.PollHandle
 import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
@@ -68,38 +70,46 @@ internal class QnetPoller(
 ) : Poller {
     private val poller: Long = opened(calls.open(CAPACITY))
     private val handoff = LastOutHandoff()
+    private val holders = DescriptorHolders()
     private var descriptors = IntArray(CAPACITY) { UNWATCHED }
 
     override fun add(
         socket: SocketRef,
         token: Int,
-    ) {
+    ): PollerAnswer {
         val polled = socket.pollHandle()
-        if (polled !is PollHandle.Descriptor) return
-        accepted(calls.add(poller, polled.fd, token))
+        if (polled !is PollHandle.Descriptor) return PollerAnswer.Taken
+        val result = calls.add(poller, polled.fd, token)
+        if (result < 0) return PollerAnswer.Refused(PollerRefused(-result))
         if (token >= descriptors.size) grow(token)
         descriptors[token] = polled.fd
+        holders.hold(polled.fd, token)
+        return PollerAnswer.Taken
     }
 
     override fun remove(token: Int) {
         if (token >= descriptors.size || descriptors[token] == UNWATCHED) return
-        // A descriptor the system let go of already is as good as removed.
-        calls.remove(poller, descriptors[token])
+        val fd = descriptors[token]
+        // A descriptor the system let go of already is as good as removed, and its number may be another link's by now.
+        if (holders.holds(fd, token)) calls.remove(poller, fd)
+        holders.release(fd, token)
         descriptors[token] = UNWATCHED
     }
 
     override fun interest(
         token: Int,
         write: WriteInterest,
-    ) {
-        if (token >= descriptors.size || descriptors[token] == UNWATCHED) return
+    ): PollerAnswer {
+        if (token >= descriptors.size || descriptors[token] == UNWATCHED) return PollerAnswer.Taken
+        if (!holders.holds(descriptors[token], token)) return PollerAnswer.Refused(PollerRefused(Qn.EBADF))
         val watch =
             when (write) {
                 WriteInterest.None -> Qn.WATCH_READ
                 WriteInterest.Wanted -> Qn.WATCH_BOTH
                 WriteInterest.Alone -> Qn.WATCH_WRITE
             }
-        accepted(calls.modify(poller, descriptors[token], token, watch))
+        val result = calls.modify(poller, descriptors[token], token, watch)
+        return if (result < 0) PollerAnswer.Refused(PollerRefused(-result)) else PollerAnswer.Taken
     }
 
     override fun await(

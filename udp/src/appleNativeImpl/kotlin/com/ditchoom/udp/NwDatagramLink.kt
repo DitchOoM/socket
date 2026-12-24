@@ -189,6 +189,20 @@ internal class NwDatagramLink(
         return state.load()
     }
 
+    /** Starts the connection and returns: its state handler wakes the loop once it settled, as ended if it did not within [boundNanos]. */
+    fun startWithin(boundNanos: Long) {
+        nw_udp_start(connection.connection)
+        dispatch_after(
+            dispatch_time(DISPATCH_TIME_NOW, boundNanos),
+            dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT.convert(), 0u),
+        ) {
+            if (state.compareAndSet(NwLinkState.Starting, NwLinkState.Ended(DatagramRefusal.LinkRefusal.NetworkGone))) wake.fire()
+        }
+    }
+
+    /** Where the connection stands now. */
+    fun now(): NwLinkState = state.load()
+
     /** The address the connection's path leaves from, or [PeerKey.Unknown] while it has none. */
     fun localAddress(): PeerKey =
         memScoped {
