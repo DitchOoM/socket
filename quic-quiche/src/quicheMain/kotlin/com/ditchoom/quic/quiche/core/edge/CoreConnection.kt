@@ -160,6 +160,11 @@ internal class CoreConnection(
 
     override fun chain(): ChainedWriteBuffer = staging().chain()
 
+    override fun chainDone() {
+        val now = builds.load()
+        if (now is Builds.Made) now.staging.settled()
+    }
+
     override val chunkFactory: BufferFactory
         get() {
             val made = bufferFactory

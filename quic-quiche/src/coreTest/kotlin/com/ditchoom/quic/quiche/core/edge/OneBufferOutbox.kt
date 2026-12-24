@@ -36,6 +36,8 @@ internal class OneBufferOutbox(
 
     override fun chain(): ChainedWriteBuffer = host.chain()
 
+    override fun chainDone() = host.chainDone()
+
     private val lock = SynchronizedObject()
     private val state = AtomicReference<OutboxState>(OutboxState.Open)
     private val feed = OutboxFeed(this, host)

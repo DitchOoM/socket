@@ -139,6 +139,7 @@ abstract class FinishWaitModel(
                 },
                 outbox.nextWait(),
                 watch,
+                Duration.INFINITE,
             )
         val wait = Parked(waiting, caller, watch, AtomicInteger())
         parked.add(wait)

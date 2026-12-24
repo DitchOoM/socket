@@ -49,7 +49,7 @@ class WatchLetGoBeforeTheCallerRunsTests {
         val watch = Watch()
         var letGoWhenResumed: Boolean? = null
         val caller = Caller<StreamRoom> { letGoWhenResumed = watch.letGo }
-        OutboxSender.Waiting(caller, OutboxWants.Room, 1.hours, 0, watch).answered(StreamRoom.DeadlinePassed)
+        OutboxSender.Waiting(caller, OutboxWants.Room, 1.hours, 0, watch, 1.hours).answered(StreamRoom.DeadlinePassed)
         assertEquals(true, letGoWhenResumed, "the caller ran with the send's watch still in its job's list")
     }
 
@@ -58,7 +58,7 @@ class WatchLetGoBeforeTheCallerRunsTests {
         val watch = Watch()
         var letGoWhenResumed: Boolean? = null
         val caller = Caller<StreamRoom> { letGoWhenResumed = watch.letGo }
-        OutboxSender.Waiting(caller, OutboxWants.Room, 1.hours, 0, watch).cancelled()
+        OutboxSender.Waiting(caller, OutboxWants.Room, 1.hours, 0, watch, 1.hours).cancelled()
         assertEquals(true, letGoWhenResumed, "the caller ran with the send's watch still in its job's list")
     }
 }

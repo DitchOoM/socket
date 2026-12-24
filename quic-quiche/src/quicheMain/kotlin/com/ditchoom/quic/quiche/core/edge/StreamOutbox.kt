@@ -44,10 +44,15 @@ internal class StreamOutbox(
 
     override fun chain(): ChainedWriteBuffer = host.chain()
 
+    override fun chainDone() = host.chainDone()
+
     override fun listen(room: RoomListener) = listener.store(room)
 
-    /** A chunk the queue is done with goes back to the pool it came from. */
-    override fun free(chunk: ReadBuffer) = chunk.freeIfNeeded()
+    /** A chunk the queue is done with goes back to the pool it came from; an adopted run may be the last of a write that left before. */
+    override fun free(chunk: ReadBuffer) {
+        chunk.freeIfNeeded()
+        host.chainDone()
+    }
 
     /** Every chunk was checked for an address when it was queued. */
     override fun addressOf(chunk: ReadBuffer): Long = checkedAddress(stream, chunk)

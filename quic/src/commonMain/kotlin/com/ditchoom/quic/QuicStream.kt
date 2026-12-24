@@ -36,9 +36,13 @@ sealed interface QuicIncomingStream {
  * A send's failure ends this direction, and every later call answers the same: [com.ditchoom.outcome.End.PeerReset] when the
  * peer asked to stop (STOP_SENDING) with its [QuicAppErrorCode], how the connection ended, or
  * [com.ditchoom.outcome.DeadlinePassed], after which the direction is reset so that the peer never reads a part as the
- * whole. So a sender may send without looking and read [closeWrite]'s answer. [com.ditchoom.outcome.TooLarge] and
+ * whole; one that passes with nothing of the message taken leaves the stream as it was. So a sender may send without looking and read [closeWrite]'s answer. [com.ditchoom.outcome.TooLarge] and
  * [com.ditchoom.outcome.Busy] took nothing and end nothing. After our own [closeWrite] or [reset], a send answers
  * [com.ditchoom.outcome.End.WeFinished] or [com.ditchoom.outcome.End.WeReset].
+ *
+ * A send's [com.ditchoom.io.Deadline.Within] counts the time without progress, not the whole call: its wait for its turn and for the first
+ * room share the one bound, and from then on every byte of the queue the connection takes starts it anew, up to the wait for our FIN.
+ * A large send to a slow reader that keeps taking goes on past the bound, and ends a bound after the last bytes taken.
  */
 @IoDsl
 @OptIn(InternalSocketApi::class)

@@ -9,8 +9,10 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.chunk.Staging
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAppErrorCode
@@ -42,7 +44,12 @@ import kotlin.time.Duration.Companion.milliseconds
 internal class TestOutboxHost(
     override val bufferFactory: BufferFactory = leakedMemory(),
     override val firstCopyChunk: Int = OUTBOX_FIRST_COPY_CHUNK,
+    private val built: Staging = Staging(bufferFactory),
 ) : OutboxHost {
+    override fun chain(): ChainedWriteBuffer = built.chain()
+
+    override fun chainDone() = built.settled()
+
     val handed = ArrayList<ConnWork>()
 
     override val book = SendBook()

@@ -77,12 +77,14 @@ internal suspend inline fun CoreSendStream.queued(
         when (val sent = outbox.queue(bytes, first + taken(start), end)) {
             is Queued.All -> return StreamWrite.Written
             is Queued.Ended -> return over(sent.why(), taken(start))
-            is Queued.Part ->
+            is Queued.Part -> {
+                if (taken(start) > 0) until.partQueued()
                 when (val room = outbox.awaitRoomOrFinish(bytes, first + taken(start), taken(start), end, until)) {
-                    is StreamRoom.Room -> Unit
+                    is StreamRoom.Room -> until.tookSome(outbox.gate.clocks)
                     is StreamRoom.DeadlinePassed -> return passed(taken(start))
                     is Gone.Over -> return over(room, taken(start))
                 }
+            }
         }
     }
 }
@@ -121,7 +123,7 @@ internal fun CoreSendStream.endAsked(): StreamWrite =
 /** As the sender: asks for our FIN, if it was not asked for, and waits until quiche took it; inline, so it runs in its caller's one frame. */
 internal suspend inline fun CoreSendStream.finished(until: CallEnd): StreamWrite {
     val asked = finAsked()
-    return if (asked === StreamWrite.Written) finTaken(outbox.awaitFinTaken(until)) else asked
+    return if (asked === StreamWrite.Written) finTaken(outbox.awaitFinTaken(until.partQueued())) else asked
 }
 
 internal fun CoreSendStream.finAsked(): StreamWrite =

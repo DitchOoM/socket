@@ -57,6 +57,8 @@ internal class CoreSendStream(
 
     override fun chain(): ChainedWriteBuffer = outbox.chain()
 
+    override fun chainDone() = outbox.chainDone()
+
     /** The stream's send queue; its receive direction listens to it for room. */
     val outbox: SendOutbox = StreamOutbox(connection, half.id, SenderGate(connection.clocks))
 
@@ -119,8 +121,8 @@ internal class CoreSendStream(
 
     /**
      * The runs of one message, as the sender from the first to the last: no other call's bytes, and no FIN, come between them. A caller that
-     * leaves with a part queued has the rest queued on its way out, as a write of one buffer does ([awaitRoomOrFinish]); a deadline, which
-     * is one for the call, resets the direction when it passes with a part queued ([passed]).
+     * leaves with a part queued has the rest queued on its way out, as a write of one buffer does ([awaitRoomOrFinish]); a deadline
+     * ([CallEnd]) resets the direction when it passes with a part queued ([passed]).
      */
     override suspend fun sendRunsWaiting(
         now: Any,
@@ -345,7 +347,7 @@ internal class CoreSendStream(
         val until = CallEnd.of(policy, gate.clocks)
         if (!gate.awaitTurn(until)) return Outcome.failed(DEADLINE_PASSED)
         try {
-            return when (val room = outbox.awaitRoom(until)) {
+            return when (val room = outbox.awaitRoom(until.partQueued())) {
                 is StreamRoom.Room -> Outcome.Ok
                 is StreamRoom.DeadlinePassed -> Outcome.failed(DEADLINE_PASSED)
                 is Gone.Over -> Outcome.failed(failureOf(room))

@@ -40,6 +40,9 @@ internal interface SendOutbox : RoomSource {
     /** A chain to build one write in, over the connection's memory: shared by the connection's streams, not held by each. */
     fun chain(): ChainedWriteBuffer
 
+    /** The write built in a [chain] is over and its runs were given back: a connection that ended meanwhile keeps none of them. Any thread. */
+    fun chainDone()
+
     /** The queue's state now, in words: read for a failure's report only, never on a send. */
     fun report(): String
 
@@ -174,6 +177,9 @@ internal interface OutboxHost {
 
     /** A chain over [bufferFactory] to build one write in; a host that makes writes keeps one memory for all its streams. */
     fun chain(): ChainedWriteBuffer = Staging(bufferFactory).chain()
+
+    /** Runs of a [chain] were given back, by the write that built them or by a queue that held them: a host whose memory ended frees what they left idle. */
+    fun chainDone() {}
 
     /** Where the queue's chunks come from: [bufferFactory], or a factory of its own that is told they are send chunks ([PurposeFactory]). */
     val chunkFactory: BufferFactory get() = bufferFactory

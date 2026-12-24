@@ -48,7 +48,8 @@ internal sealed interface OutboxSender {
      * caller's job, made before this was published: the job's cancellation names this wait's [epoch]. Whichever of the
      * loop's answer, the bound passing on the loop and the cancellation moves it off the gate (one compare-and-set)
      * resumes [caller], once, and lets the watch go; a later wait has an epoch of its own, so an answer or a cancellation
-     * made for an earlier one touches nothing.
+     * made for an earlier one touches nothing. [afresh] is what the wait has from a take of quiche's on, once [bound] passed: nothing when
+     * takes do not count for its call.
      */
     class Waiting(
         val caller: Continuation<StreamRoom>,
@@ -56,6 +57,7 @@ internal sealed interface OutboxSender {
         val bound: Duration,
         val epoch: Int,
         private val watch: DisposableHandle,
+        val afresh: Duration,
     ) : Held {
         /** The move off the gate was this wait's: [caller] takes [room], and its job is watched no more. */
         fun answered(room: StreamRoom) {
@@ -316,7 +318,8 @@ internal class SenderGate(
         outbox: SendOutbox,
         wants: OutboxWants,
         bound: Duration,
-    ): StreamRoom = suspendCoroutineUninterceptedOrReturn { raw -> park(outbox, raw.intercepted(), raw.context, wants, bound) }
+        afresh: Duration,
+    ): StreamRoom = suspendCoroutineUninterceptedOrReturn { raw -> park(outbox, raw.intercepted(), raw.context, wants, bound, afresh) }
 
     /** The answer at once when [outbox] has it by the time the wait is published, else [COROUTINE_SUSPENDED] with the wait parked. */
     @OptIn(InternalCoroutinesApi::class)
@@ -326,11 +329,12 @@ internal class SenderGate(
         context: CoroutineContext,
         wants: OutboxWants,
         bound: Duration,
+        afresh: Duration,
     ): Any {
         val epoch = outbox.nextWait()
         // The watch is made before the wait is published, so it is in place whenever an answer lands.
         val watch = context[Job]?.invokeOnCompletion(onCancelling = true) { _ -> cancelledAt(outbox, epoch) } ?: NonDisposableHandle
-        return published(outbox, OutboxSender.Waiting(caller, wants, bound, epoch, watch), context.isActive)
+        return published(outbox, OutboxSender.Waiting(caller, wants, bound, epoch, watch, afresh), context.isActive)
     }
 
     /**
@@ -366,27 +370,30 @@ private fun linedOrHeld(
 ): OutboxSender = if (line.isEmpty()) sender else OutboxSender.Lined(sender, line)
 
 /** As the sender: suspends until the queue has room, or its direction is over, or [policy]'s deadline passes. */
-internal suspend fun SendOutbox.awaitRoom(policy: Deadline): StreamRoom = awaitFor(OutboxWants.Room, deadlineOf(policy))
+internal suspend fun SendOutbox.awaitRoom(policy: Deadline): StreamRoom = awaitFor(OutboxWants.Room, deadlineOf(policy), deadlineOf(policy))
 
 /** [awaitRoom], within the bound of a call that waits more than once. */
-internal suspend fun SendOutbox.awaitRoom(end: CallEnd): StreamRoom = awaitFor(OutboxWants.Room, end.left(gate.clocks))
+internal suspend fun SendOutbox.awaitRoom(end: CallEnd): StreamRoom = awaitFor(OutboxWants.Room, end.left(gate.clocks), end.afresh())
 
 /** [awaitFinTaken], within the bound of a call that waited before. */
-internal suspend fun SendOutbox.awaitFinTaken(end: CallEnd): StreamRoom = awaitFor(OutboxWants.FinTaken, end.left(gate.clocks))
+internal suspend fun SendOutbox.awaitFinTaken(end: CallEnd): StreamRoom =
+    awaitFor(OutboxWants.FinTaken, end.left(gate.clocks), end.afresh())
 
 /** As the sender: suspends until quiche took our FIN, or the direction is over, or [policy]'s deadline passes. */
-internal suspend fun SendOutbox.awaitFinTaken(policy: Deadline): StreamRoom = awaitFor(OutboxWants.FinTaken, deadlineOf(policy))
+internal suspend fun SendOutbox.awaitFinTaken(policy: Deadline): StreamRoom =
+    awaitFor(OutboxWants.FinTaken, deadlineOf(policy), deadlineOf(policy))
 
 /** As the sender: waits on the queue's [SendOutbox.gate] for what [wants] asks, as [SendOutbox.ready] answers it. */
 private suspend fun SendOutbox.awaitFor(
     wants: OutboxWants,
-    deadline: Duration,
+    bound: Duration,
+    afresh: Duration,
 ): StreamRoom {
     when (val now = ready(wants)) {
         is OutboxReadiness.Now -> return now.room
         is OutboxReadiness.NotYet -> Unit
     }
-    return gate.parked(this, wants, deadline)
+    return gate.parked(this, wants, bound, afresh)
 }
 
 /** Whether a sending call's first try gives the sender back, or passes it on, held, to the step that waits. */

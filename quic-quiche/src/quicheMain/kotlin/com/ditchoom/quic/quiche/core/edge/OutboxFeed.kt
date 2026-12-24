@@ -123,8 +123,8 @@ internal class OutboxFeed(
         val now = outbox.gate.now()
         letLeaseGo()
         if (now !== armedFor || now !is OutboxSender.Waiting) return
-        // The peer let bytes through since this wait parked: it has what is left of its bound from the last of them, which the next run arms.
-        val left = if (progress === Progress.Made) now.bound.inWholeNanoseconds - (host.nowRaw() - tookAt) else 0L
+        // The peer let bytes through since this wait parked: it has what is left of its bound from the last of them, once a part of its message is queued, which the next run arms.
+        val left = if (progress === Progress.Made) now.afresh.inWholeNanoseconds - (host.nowRaw() - tookAt) else 0L
         progress = Progress.None
         if (left > 0) {
             leftToArm = left
