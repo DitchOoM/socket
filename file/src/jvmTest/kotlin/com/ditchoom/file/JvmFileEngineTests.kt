@@ -13,8 +13,8 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
-import java.lang.management.ManagementFactory
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -32,21 +32,45 @@ class JvmFileEngineTests {
 
     private fun path(p: Path): FilePath = FilePath.of(p.toString()).fold({ it }, { error("$it") })
 
-    private val unix = ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.UnixOperatingSystemMXBean
+    private fun targetOf(descriptor: Path): String? =
+        try {
+            Files.readSymbolicLink(descriptor).toString()
+        } catch (_: NoSuchFileException) {
+            // swallowed-cause-ok: a descriptor that closed since it was listed, the listing's own among them, is not open
+            null
+        }
 
-    private fun openDescriptors(): Long = unix?.openFileDescriptorCount ?: 0L
+    /**
+     * The files at or under [dir] this process has open, as the system names them. Not the process's count of descriptors: the JVM opens and
+     * closes files of its own while a test runs. None on a system that has neither way to ask (Windows).
+     */
+    private fun openUnder(dir: Path): List<String>? {
+        val real = dir.toRealPath().toString()
+        val linux = Path.of("/proc/self/fd")
+        val names =
+            when {
+                Files.isDirectory(linux) ->
+                    Files.newDirectoryStream(linux).use { all -> all.mapNotNull(::targetOf) }
+                Files.isExecutable(LSOF) ->
+                    ProcessBuilder(LSOF.toString(), "-p", ProcessHandle.current().pid().toString(), "-Fn")
+                        .redirectErrorStream(true)
+                        .start()
+                        .inputStream
+                        .bufferedReader()
+                        .useLines { lines -> lines.filter { it.startsWith("n") }.map { it.substring(1) }.toList() }
+                else -> return null
+            }
+        return names.filter { it == real || it.startsWith("$real/") }
+    }
 
     @Test
     fun noDescriptorIsLeftAfterOpensClosesFailuresAndCancels() =
         runBlocking {
-            // The descriptor count is a Unix bean; Windows has no equivalent in the JDK, so the leak is checked on the Unix hosts.
-            if (unix == null) return@runBlocking
             val d = dir()
+            // Windows has no equivalent in the JDK, so the leak is checked on the Unix hosts.
+            if (openUnder(d) == null) return@runBlocking
             val file = path(d.resolve("f"))
             fs.write(file) { write(FilePosition.Start, "x".toReadBuffer()) }.fold({ }, { error("$it") })
-            // Warm the lane's threads and the class loading so the count below is the steady state.
-            repeat(50) { fs.read(file) { size() } }
-            val before = openDescriptors()
             repeat(5_000) {
                 fs.read(file) { size() }.fold({ }, { error("$it") })
                 fs.write(file) { truncate(1.bytes) }.fold({ }, { error("$it") })
@@ -68,8 +92,9 @@ class JvmFileEngineTests {
                     }
                 }
             inside.await()
+            assertEquals(1, openUnder(d)?.size, "the file a block has open is seen")
             job.cancelAndJoin()
-            assertEquals(before, openDescriptors(), "open descriptors before and after")
+            assertEquals(emptyList(), openUnder(d), "files left open")
         }
 
     @Test
@@ -170,4 +195,8 @@ class JvmFileEngineTests {
                 }.fold({ }, { error("$it") })
             assertEquals(listOf(FileKind.File), seen)
         }
+
+    private companion object {
+        val LSOF: Path = Path.of("/usr/sbin/lsof")
+    }
 }
