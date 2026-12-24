@@ -62,6 +62,8 @@ A test run under a scenario that drops or corrupts datagrams at random (the runn
 carried, read from both captures with the key logs; "late_probe_windows" and the wire's "capture_minus_qlog_ms" tie our qlog
 to it. quic-interop-verdict.py judges the failure from them. A ledger that cannot be built is {"missing": reason}.
 
+"peer_relinked_paths" lists the paths a stock quiche server's log shows it giving another of our connection ids.
+
 The output maps test -> {"connections": [...], "exits": {"client": n, "server": n}, "migrations": [...]}. A
 connection, exit or summary the logs do not show is absent, never written as a placeholder. A test the cell's job
 ran again (the runner's retry logs, the optional fifth argument) carries the retry attempt's own record of the same
@@ -88,6 +90,7 @@ EMPTY_DOWNLOAD = re.compile(r"doesn't match\. Original: \d+ bytes, downloaded: 0
 EMPTY_DOWNLOAD_FILE = re.compile(r"File size of \S*?([^/\s]+) doesn't match\. Original: \d+ bytes, downloaded: 0 bytes")
 SIM_REBINDING = re.compile(r"\brebinding: ([\d.]+:\d+) -> ([\d.]+:\d+)")
 SIM_UNKNOWN_BINDING = re.compile(r"unknown binding for destination ([\d.]+:\d+), dropping packet")
+QUICHE_PATH_RELINKED = re.compile(r"path ID (\d+) changed DCID: old seq num (\d+) new seq num (\d+)")
 QUICHE_SERVER_RECV_FAILED = re.compile(r"\bERROR quiche_server\] [0-9a-f]{20,} recv failed: (\w+)")
 NGINX_NO_CLIENT_ID = re.compile(r"quic no available client ids for new path")
 DOWNLOADS_VERIFIED = re.compile(r"Check of downloaded files succeeded\.")
@@ -1069,6 +1072,19 @@ def peer_recv_failures(log_txt):
     return out
 
 
+def peer_relinked_paths(log_txt):
+    """[{"path", "from_seq", "to_seq"}] of each path the stock quiche server's own log says it gave another of our connection ids
+    when we retired the one it had ("path ID 0 changed DCID: old seq num 0 new seq num 8"), in order. Its left paths are given one too."""
+    out = []
+    if os.path.exists(log_txt):
+        with open(log_txt, errors="replace") as f:
+            for line in f:
+                m = QUICHE_PATH_RELINKED.search(line)
+                if m:
+                    out.append({"path": int(m.group(1)), "from_seq": int(m.group(2)), "to_seq": int(m.group(3))})
+    return out
+
+
 def peer_idle_limits(peer_qlog_dir):
     """{UDP port of the connection: ms} for each connection in the peer's qlogs that it closed on its idle or handshake timer:
     the time from the last event that restarted its idle timer to the close (RFC 9000 §10.1: a packet it processed, or its first
@@ -1552,6 +1568,7 @@ def evidence(logs, direction, peer):
             "peer_new_destinations": peer_new_destinations(captures, side, tokens),
             "peer_backend_unanswered": peer_backend_unanswered(os.path.join(test_dir, "server", "log.txt")) if side == "client" else [],
             "peer_recv_failures": peer_recv_failures(os.path.join(test_dir, "server", "log.txt")) if side == "client" else [],
+            "peer_relinked_paths": peer_relinked_paths(os.path.join(test_dir, "server", "log.txt")) if side == "client" else [],
             "peer_sent_closes": peer_sent_closes(os.path.join(test_dir, "server", "qlog")) if side == "client" else [],
         }
         if side == "server":

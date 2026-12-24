@@ -397,6 +397,7 @@ if (org.gradle.internal.os.OperatingSystem
         filter.excludeTestsMatching("com.ditchoom.udp.QnetLinkFactsTests")
         filter.excludeTestsMatching("com.ditchoom.udp.QnetSharedLoopTests")
         filter.excludeTestsMatching("com.ditchoom.udp.QnetLoopPollerTests")
+        filter.excludeTestsMatching("com.ditchoom.udp.QnetLoopsCloseTests")
         filter.excludeTestsMatching("com.ditchoom.udp.QnetNoticeTests")
         filter.excludeTestsMatching("com.ditchoom.udp.FullInterfaceQueueTests.aQnetLink*")
         filter.excludeTestsMatching("com.ditchoom.udp.QnetPayloadLimitTests")

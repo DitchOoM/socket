@@ -1708,6 +1708,9 @@ afterEvaluate {
                 .isWindows
         ) {
             filter.excludeTestsMatching("com.ditchoom.quic.quiche.core.edge.NativeLinksJvmTests")
+            // The two that open the first and the second socket through nativeLinks(): the same qnet engine, none on this host.
+            filter.excludeTestsMatching("com.ditchoom.quic.quiche.core.edge.FirstSocketOpenNeverHoldsTheLaneTests")
+            filter.excludeTestsMatching("com.ditchoom.quic.quiche.core.edge.SecondSocketOpenNeverWaitsTests")
         }
         // Put staged natives on the test runtime classpath so NativeLibLoader
         // can extract them as classloader resources.

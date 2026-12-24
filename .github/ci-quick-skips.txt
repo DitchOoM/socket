@@ -5,7 +5,7 @@
 # kn-tests, the ABI leg) that a quick run holds when an API dump, a build definition, published natives, a consumer project or Apple code
 # changed (.github/scripts/quick-scope.py) and leaves out otherwise.
 build-linux.yaml|lincheck|*|Lincheck model checks (3 shards, 12-27 min each): full run only
-build-linux.yaml|lincheck-quiche|*|Lincheck quiche (4 shards): full run only
+build-linux.yaml|lincheck-quiche|*|Lincheck quiche (5 shards): full run only
 build-linux.yaml|fuzz-jvm|*|Fuzz JVM (4 lanes): full run only
 build-linux.yaml|fuzz-native|*|Fuzz native ASAN: full run only
 build-linux.yaml|fuzz-boringssl-asan|*|Fuzz BoringSSL-C ASAN proof: full run only

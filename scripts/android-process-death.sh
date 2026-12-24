@@ -7,6 +7,8 @@
 # debuggerd's or ActivityManager's, else the one libc prints after the pid.
 #
 # Kinds:
+#   expected       a process of this project that ends itself on purpose, found by its exact name (see below), and
+#                  died with no native crash. The same process crashing with a signal stays `ours`.
 #   ours           a process of this project (`com.ditchoom.*`).
 #   other          any other process.
 # Argument: the logcat file (threadtime format).
@@ -39,6 +41,9 @@ named_process_deaths() {
       note(p)
     }
     END {
+      # Processes a test ends on purpose, by exact name: :file'"'"'s StrictCaseService kills its own process (Process.killProcess) once it has
+      # answered, so that each StrictMode case runs in a process of its own.
+      selfending["com.ditchoom.file.test:strictcase"] = 1
       for (i = 1; i <= n; i++) {
         p = order[i]
         who = (p in pkg) ? pkg[p] : ((p in comm) ? comm[p] : "process")
@@ -48,7 +53,8 @@ named_process_deaths() {
         } else {
           how = "died with no native crash recorded (pid " p ")"
         }
-        if (who ~ /^com\.ditchoom\./) kind = "ours"
+        if (!(p in sig) && (who in selfending)) kind = "expected"
+        else if (who ~ /^com\.ditchoom\./) kind = "ours"
         else kind = "other"
         print kind "\t" who " " how "; last test started: " ((p in last) ? last[p] : "none")
       }
@@ -57,12 +63,15 @@ named_process_deaths() {
 }
 
 # Reports each death in the logcat $1 as a workflow annotation for the API level $2: an error for a process
-# of ours or any other. Returns 1 when a process of ours
+# of ours or any other, a notice for one that ends itself on purpose. Returns 1 when a process of ours
 # died, which fails the run whatever its tests reported. Needs gh_escape.
 report_process_deaths() {
   local logcat="$1" api="$2" kind death ours_died=0
   while IFS=$'\t' read -r kind death; do
     case "$kind" in
+      expected)
+        echo "::notice title=Process ended on purpose (API ${api})::$(gh_escape "${death}")"
+        ;;
       ours)
         ours_died=1
         echo "::error title=Our process died (API ${api})::$(gh_escape "${death}

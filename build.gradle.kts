@@ -1814,8 +1814,10 @@ project(":quic-quiche") {
             "com.ditchoom.quic.quiche.SimLibrarySeedsQuicheTests",
             "com.ditchoom.quic.quiche.SimKeyUpdateTests",
             "com.ditchoom.quic.quiche.SimKeyUpdateEngineTests",
-            // Plays a recording with quiche told where the recorded connection skipped a packet number.
+            // Play a recording they made with quiche told where the recorded connection skipped a packet number.
             "com.ditchoom.quic.quiche.replay.RecordedMovesReplayTests",
+            "com.ditchoom.quic.quiche.replay.DriverCallReplayTests",
+            "com.ditchoom.quic.quiche.replay.CoreRecordingReplayTests",
             // Plays the traces of a folder outside the repository (TRIP_RECORDINGS), skips told as above; skipped without one.
             "com.ditchoom.quic.quiche.replay.TripTracesReplayTests",
             "com.ditchoom.quic.quiche.replay.conditions.*",
@@ -2182,7 +2184,11 @@ project(":quic-quiche") {
             doFirst { environment(jvmTestTask.environment - "QUIC_RECVINFO_GUARD") }
             systemProperty("kotlinx.coroutines.debug", "off")
             jvmArgs("-Xbatch") // as coreAllocationTest: some of these are allocation gates
-            filter { includeTestsMatching("com.ditchoom.quic.quiche.*.Pending*") }
+            filter {
+                includeTestsMatching("com.ditchoom.quic.quiche.*.Pending*")
+                // No such test is the good state: nothing is owed.
+                isFailOnNoMatchingTests = false
+            }
         }
         // jvmTest's own conditions but the recv_info guard, a diagnostic wrapper whose own work would be timed with the core's;
         // the allocation gates among the names stay in coreAllocationTest.

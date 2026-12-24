@@ -315,6 +315,16 @@ kotlin.jvm().compilations.getByName("test") {
 afterEvaluate {
     tasks.named<Test>("jvmTest") {
         dependsOn("compileJava21KotlinJvm")
+        // The tests of the Java 21 tier: a 17 launcher loads none of its classes, some not even for JUnit to look at the test.
+        // Every other launcher runs them.
+        if (providers.gradleProperty("jvmTestLauncher").orNull == "17") {
+            exclude(
+                "**/RoutingMonitorGoesOnTest*",
+                "**/RoutingMonitorCloseTest*",
+                "**/MessagesReadTogetherJvmTest*",
+                "**/RoutingDescriptorsStayHereTest*",
+            )
+        }
         classpath +=
             kotlin
                 .jvm()

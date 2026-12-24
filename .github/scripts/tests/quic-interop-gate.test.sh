@@ -250,6 +250,34 @@ moves_case "a third outcome is a regression" \
   'MIGRATION-SUMMARY attempted=6 succeeded=2 consecutive=2 firstUnmoved=move 3: PathNotValidated attempts=1' \
   '{"attempted":6,"succeeded":2,"first_unmoved":"PathNotValidated"}' 0 1 \
   "| REGRESSION | our-client-migrating | m | active-migration | failed | flaky | failed, but not as migration-out-of-ids-peer-retired-nothing"
+# A stock quiche server that gives a left path a new id has no path slot for the eighth move; its first six are a cell of their own.
+cat >"$tmp/slots-exp.json" <<'EOF2'
+{"our-client-migrating": {"q": {"transfer": "pass", "active-migration-first-six": "pass",
+  "active-migration": {"known-failure": {"why": "peer: keeps left paths", "signature": {"kind": "migration-peer-kept-left-path"}}}}}}
+EOF2
+slots_case() { # <name> <succeeded> <first unmoved> <relinked json> <expected rc> <line>
+  rm -rf "$tmp/slots" && mkdir "$tmp/slots"
+  runner "$tmp/slots/our-client-migrating__q.json" transfer:succeeded
+  echo "MIGRATION-SUMMARY attempted=$(($2 + 1)) succeeded=$2 consecutive=$2 firstUnmoved=move $(($2 + 1)): $3" >"$tmp/slots/our-client-migrating__q.summary"
+  evidence "$tmp/slots/our-client-migrating__q.evidence.json" our-client-migrating q transfer \
+    "{\"connections\":[{\"qlog\":\"q.sqlog\",\"remote_active_connection_id_limit\":8,\"path_challenges_tx\":70,\"path_challenges_rx\":$2,\"peer_closes\":[]}],\"exits\":{},\"peer_relinked_paths\":$4,\"migrations\":[{\"attempted\":$(($2 + 1)),\"succeeded\":$2,\"first_unmoved\":\"$3\"}]}"
+  out="$(python3 "$script" judge "$tmp/slots-exp.json" "$tmp/slots" --stale=fail)"
+  expect_rc "$1" $? "$5"
+  expect "$1 (shown)" "$out" "$6"
+}
+relinked='[{"path":0,"from_seq":0,"to_seq":8}]'
+slots_case "the eighth move hung on a peer that kept a left path is the known failure" 7 Hung "$relinked" 0 \
+  "| known-failure (signature) | our-client-migrating | q | active-migration | failed | known-failure | the peer's log: path ID 0 changed DCID: old seq num 0 new seq num 8; its 8 path slots were full after 7 moves, and move 8 was Hung |"
+slots_case "the eighth move hung without the peer's log line is a regression" 7 Hung '[]' 1 \
+  "| REGRESSION | our-client-migrating | q | active-migration | failed | known-failure | failed, but not as migration-peer-kept-left-path"
+slots_case "the fifth move hung is a regression whatever the log says" 4 Hung "$relinked" 1 \
+  "| REGRESSION | our-client-migrating | q | active-migration-first-six | failed | pass | MIGRATION-SUMMARY attempted=5 succeeded=4"
+printf '[x TRACE quiche] c0 path ID 0 changed DCID: old seq num 0 new seq num 8\n[x TRACE quiche] c0 rx frm PING\n' >"$tmp/relinked.txt"
+expect "the server's log line is read" "$(python3 -c '
+import importlib.util,sys
+spec=importlib.util.spec_from_file_location("e",sys.argv[1]); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+print(m.peer_relinked_paths(sys.argv[2]))' "$here/../quic-interop-evidence.py" "$tmp/relinked.txt")" "[{'path': 0, 'from_seq': 0, 'to_seq': 8}]"
+
 sed 's/"flaky": {"why"/"known-failure": {"why"/' "$tmp/moves-exp.json" >"$tmp/bad-exp.json"
 python3 "$script" judge "$tmp/bad-exp.json" "$tmp/moves" >/dev/null 2>"$tmp/bad.err"
 expect_rc "a pass signature on a known failure stops the gate" $? 1

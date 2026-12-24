@@ -134,7 +134,7 @@ io/src/commonMain/kotlin/com/ditchoom/io/DriverLane.kt|Z:nullable|6|burn-down: p
 io/src/commonMain/kotlin/com/ditchoom/io/InPlaceReads.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/LateLoops.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/Lent.kt|Z:bare-exception|2|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
-io/src/commonMain/kotlin/com/ditchoom/io/OutcomeWrites.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/MessageTurn.kt|Z:lock|3|the one lock that orders the messages of a direction with no queue of its own; it replaced the ones in OutcomeWrites, OrderedWrites, TlsRecords and LinuxTcpConnection
 io/src/commonMain/kotlin/com/ditchoom/io/ScopedReads.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/SystemClocks.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/ChunkReads.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
@@ -147,10 +147,10 @@ io/src/commonMain/kotlin/com/ditchoom/io/chunk/HeldFrames.kt|Z:nullable|2|burn-d
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/Leases.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/NowWrite.kt|N|1|(b) memory safety: the caller leaves only once the gather no longer reads its memory; the gather owner settles the deferred (released/over) on completion or failure, and the driver ending fails the write in flight. Bounding it would free memory under the kernel
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/NowWrite.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
-io/src/commonMain/kotlin/com/ditchoom/io/chunk/PackingWriter.kt|N|1|(b) same wait as NowWrite: watchOver completes when the taken write is over (written/failed) or withdrawn, and the link ending fails it; bounding it would free the caller memory early
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/PackingWriter.kt|N|2|(b) same wait as NowWrite: watchOver completes when the taken write is over (written/failed) or withdrawn, and the link ending fails it; bounding it would free the caller memory early; the second is the same wait of a cancelled group, told once for all its buffers
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/PackingWriter.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/PackingWriter.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
-io/src/commonMain/kotlin/com/ditchoom/io/chunk/PackingWriter.kt|Z:nullable|19|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/PackingWriter.kt|Z:nullable|25|burn-down: predates the rule, not a measured performance exception; the links of its pre-allocated chains, where a wrapper would allocate on each write
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/PendingRuns.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/PendingRuns.kt|Z:nullable|11|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/ReceiveChunkPool.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
@@ -555,7 +555,7 @@ tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmTlsHandler.kt|Z:nullable|13|bur
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsClientContexts.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsIdentityKeys.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsRecords.kt|Z:bare-exception|2|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
-tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsRecords.kt|Z:lock|3|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsRecords.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsRecords.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsRecords.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsServerContexts.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
@@ -594,8 +594,7 @@ tcp/src/commonMain/kotlin/com/ditchoom/tcp/FrameFeed.kt|Z:nullable|7|burn-down: 
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/MemoryLink.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/MemoryLink.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/MemoryLink.kt|DC|1|burn-down: a default that hides the system's clock; the parent or the configuration passes it
-tcp/src/commonMain/kotlin/com/ditchoom/tcp/OrderedWrites.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
-tcp/src/commonMain/kotlin/com/ditchoom/tcp/OrderedWrites.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/OrderedWrites.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/ReachOpen.kt|N|1|(b) stopAccepting only closes the listening socket
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpConfig.kt|Z:nullable|2|burn-down: moved from TransportConfig (the tls / serverTls views), predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpConnection.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
@@ -755,7 +754,7 @@ tcp/src/linuxMain/kotlin/com/ditchoom/tcp/IoUringGatherSink.kt|Z:nullable|2|burn
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/IoUringUtils.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxServerTls.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxSocketWrapper.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxTcpConnection.kt|Z:lock|3|burn-down: predates the rule, not a measured performance exception; the third holds one SSL_write to its end, across its waits
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxTcpConnection.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxTcpConnection.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxTcpConnection.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxTcpListener.kt|N|1|(b) closing the listening descriptor: local, no peer wait
@@ -1421,7 +1420,7 @@ quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/replay/DriverCallReplayT
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/replay/RecordedMovesReplayTests.kt|TC|2|burn-down: convert to a clock of the test's own
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/replay/conditions/ConditionReplay.kt|TC|1|burn-down: convert to a clock of the test's own
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/trace/BoundedRecordingTests.kt|TC|10|burn-down: convert to a clock of the test's own
-quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/trace/CaptureMemoryTests.kt|TC|7|a measurement, not a check
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/trace/CaptureMemoryTests.kt|TC|6|a measurement, not a check
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/trace/CaptureOfAConnectionTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/trace/RecordingLoadTests.kt|TC|1|burn-down: convert to a clock of the test's own
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/trace/StuckSinkTests.kt|TC|2|burn-down: convert to a clock of the test's own

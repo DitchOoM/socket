@@ -89,6 +89,27 @@ else
   ok "our crash among platform deaths still fails the run"
 fi
 
+# A process of ours that ends itself on purpose (:file's StrictCaseService kills its own process after each answer) is named by its
+# exact name and is no failure; the same name crashing with a signal, and any other process of ours, still fails the run.
+strict="$here/fixtures/api29-strictcase-kill/logcat.txt"
+out=$(named_process_deaths "$strict")
+if [ "$(cut -f1 <<<"$out" | sort -u)" = "expected" ] && [ "$(wc -l <<<"$out" | tr -d ' ')" = "4" ]; then
+  ok "the strict-case process's own end is kind expected"
+else
+  bad "the strict-case deaths were not all kind expected" "$out"
+fi
+out=$(report_process_deaths "$strict" 29)
+status=$?
+if [ "$status" = "0" ] && ! grep -qF '::error' <<<"$out" && grep -qF '::notice title=Process ended on purpose (API 29)::com.ditchoom.file.test:strictcase' <<<"$out"; then
+  ok "the strict-case process ending itself neither annotates an error nor fails the run"
+else
+  bad "the strict-case process ending itself was reported as a failure (status $status)" "$out"
+fi
+sed 's/com\.ditchoom\.file\.test:strictcase (pid 3689)/com.ditchoom.file.test:other (pid 3689)/' "$strict" >"$tmp/other.txt"
+if report_process_deaths "$tmp/other.txt" 29 >/dev/null; then bad "another process of ours dying like it did not fail the run"; else ok "another process of ours dying the same way still fails the run"; fi
+{ cat "$strict"; echo '12-24 01:30:20.000  3689  3700 F libc    : Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x0 in tid 3700 (main), pid 3689 (com.ditchoom.file.test:strictcase)'; } >"$tmp/crash.txt"
+if report_process_deaths "$tmp/crash.txt" 29 >/dev/null; then bad "the strict-case process crashing with a signal did not fail the run"; else ok "the strict-case process crashing with a signal still fails the run"; fi
+
 echo "---"
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

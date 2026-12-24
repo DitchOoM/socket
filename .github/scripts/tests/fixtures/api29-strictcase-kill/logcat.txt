@@ -1,0 +1,12 @@
+12-24 01:30:19.141  1904  1932 I ActivityManager: Start proc 3689:com.ditchoom.file.test:strictcase/u0a116 for service {com.ditchoom.file.test/com.ditchoom.file.StrictCaseService}
+12-24 01:30:20.510  1904  2152 I ActivityManager: Process com.ditchoom.file.test:strictcase (pid 3689) has died: vis FGS 
+12-24 01:30:20.511  1904  2152 W ActivityManager: Scheduling restart of crashed service com.ditchoom.file.test/com.ditchoom.file.StrictCaseService in 1000ms
+12-24 01:30:20.532  1904  1932 I ActivityManager: Start proc 3712:com.ditchoom.file.test:strictcase/u0a116 for service {com.ditchoom.file.test/com.ditchoom.file.StrictCaseService}
+12-24 01:30:21.380  1904  2152 I ActivityManager: Process com.ditchoom.file.test:strictcase (pid 3712) has died: vis FGS 
+12-24 01:30:21.381  1904  2152 W ActivityManager: Scheduling restart of crashed service com.ditchoom.file.test/com.ditchoom.file.StrictCaseService in 1000ms
+12-24 01:30:21.398  1904  1932 I ActivityManager: Start proc 3735:com.ditchoom.file.test:strictcase/u0a116 for service {com.ditchoom.file.test/com.ditchoom.file.StrictCaseService}
+12-24 01:30:22.230  1904  2728 I ActivityManager: Process com.ditchoom.file.test:strictcase (pid 3735) has died: vis FGS 
+12-24 01:30:22.230  1904  2728 W ActivityManager: Scheduling restart of crashed service com.ditchoom.file.test/com.ditchoom.file.StrictCaseService in 1000ms
+12-24 01:30:22.247  1904  1932 I ActivityManager: Start proc 3756:com.ditchoom.file.test:strictcase/u0a116 for service {com.ditchoom.file.test/com.ditchoom.file.StrictCaseService}
+12-24 01:30:23.090  1904  2149 I ActivityManager: Process com.ditchoom.file.test:strictcase (pid 3756) has died: vis FGS 
+12-24 01:30:23.090  1904  2149 W ActivityManager: Scheduling restart of crashed service com.ditchoom.file.test/com.ditchoom.file.StrictCaseService in 1000ms

@@ -1897,12 +1897,12 @@ jobs:
             wrap: ""
             netns: "false"
           # :udp:jvmTest on a JDK 17 launcher, what an Android or legacy-JVM consumer runs. Inside a network namespace of its own (the
-          # tests count datagrams and their order); it has no network, so the call is --offline: the compile step before it fetched
-          # everything the tests need.
+          # tests count datagrams and their order); it has no network, so the call is --offline: the compile step before it fetches
+          # everything the tests need, what only the running tests have on their classpath included (resolveProjectDependencies).
           - name: "jdk17 udp"
             slug: "jdk17-udp"
             tasks: ":udp:jvmTest"
-            compile: ":udp:jvmTestClasses"
+            compile: ":udp:jvmTestClasses :udp:resolveProjectDependencies"
             interop: "false"
             launcher: "17"
             args: "-PjfrEvidence -PjvmTestLauncher=17 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64 --offline"
@@ -3366,7 +3366,9 @@ jobs:
           - name: "wrap and stop"
             args: "--tests '*SendChunksWrapAroundLincheckTest' --tests '*LoopLaneStopLincheckTest' --tests '*LaneRingLincheckTest' --tests '*SenderGateOwedLincheckTest'"
           - name: "rest"
-            args: "-PlincheckExclude=*SendChunksWrapAroundLincheckTest,*LoopLaneStopLincheckTest,*LaneRingLincheckTest,*SenderGateOwedLincheckTest,*SendChunksEncodeLincheckTest,*HandlerLaneLincheckTest,*FinishWaitLincheckTest,*ReadWaitCancelLincheckTest,*SendChunksLincheckTest,*DatagramQueueLincheckTest,*ReadHoldCellLincheckTest,*CopySlotsLincheckTest"
+            args: "-PlincheckExclude=*SendBookLincheckTest,*InsideLinkLincheckTest,*HeldStreamLincheckTest,*LanesOwedLincheckTest,*InsideLaneLincheckTest,*AcceptLineLincheckTest,*TraceRingLincheckTest,*TraceLaneLincheckTest,*TraceHoldersLincheckTest,*SendChunksWrapAroundLincheckTest,*LoopLaneStopLincheckTest,*LaneRingLincheckTest,*SenderGateOwedLincheckTest,*SendChunksEncodeLincheckTest,*HandlerLaneLincheckTest,*FinishWaitLincheckTest,*ReadWaitCancelLincheckTest,*SendChunksLincheckTest,*DatagramQueueLincheckTest,*ReadHoldCellLincheckTest,*CopySlotsLincheckTest"
+          - name: "books and links"
+            args: "--tests '*SendBookLincheckTest' --tests '*InsideLinkLincheckTest' --tests '*HeldStreamLincheckTest' --tests '*LanesOwedLincheckTest' --tests '*InsideLaneLincheckTest' --tests '*AcceptLineLincheckTest' --tests '*TraceRingLincheckTest' --tests '*TraceLaneLincheckTest' --tests '*TraceHoldersLincheckTest'"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

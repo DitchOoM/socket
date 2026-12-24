@@ -6,7 +6,8 @@ for the native lanes that run without the runner (test-harness/quic-interop/nati
   our-client            our client against the peer's server
   our-server            the peer's client against our server
   our-client-migrating  our client's `transfer` with ten active migrations (QuicInteropEndpoint.kt), plus the
-                        pseudo-test `active-migration`: every move the client made succeeded
+                        pseudo-test `active-migration`: every move the client made succeeded; and, for a peer whose
+                        expectations name it, `active-migration-first-six`: none of the first six moves failed
 
   our-server-raised-streams  `multiplexing` against our server advertising 128 bidirectional streams
                         (SERVER_PARAMS=streams=raised), beside the standard 100 in our-server
@@ -54,6 +55,9 @@ import shutil
 import sys
 
 MIGRATION_TEST = "active-migration"
+FIRST_MOVES_TEST = "active-migration-first-six"
+FIRST_MOVES = 6
+MIGRATION_TESTS = (MIGRATION_TEST, FIRST_MOVES_TEST)
 CELL_FILE = re.compile(r"((?:[a-z0-9]+-)*our-(?:client-migrating|client|server-raised-streams|server))__([^.]+)\.json")
 STREAM_LIMIT_ERROR = 0x4
 FRAME_ENCODING_ERROR = 0x7
@@ -232,6 +236,34 @@ class MigrationPeerNeverAnsweredPathChallenge:
                     f"{c['qlog']}: {c['path_challenges_tx']} PATH_CHALLENGEs of ours, no PATH_RESPONSE; "
                     f"the first move was Hung ({hung[0]['succeeded']} of {hung[0]['attempted']} moves)"
                 )
+        return NotMatched()
+
+
+class MigrationPeerKeptLeftPath:
+    """Our client's move after the last its peer has a path slot for was never carried (the typed result Hung): the peer, a stock
+    quiche server, gave a path we had left another of our ids when we retired the one it had, so that path never made room. It had made
+    one path for each id it may hold (its active_connection_id_limit: the first path and one for each move that succeeded), sent no
+    PATH_CHALLENGE for the move that hung, and closed nothing. Our own quiche carries a patch against it (0013-retire-dcid-no-relink)."""
+
+    kind = "migration-peer-kept-left-path"
+
+    def __init__(self, fields):
+        no_fields(self.kind, fields)
+
+    def match(self, test_evidence, peer_role):
+        relinked = test_evidence.get("peer_relinked_paths", [])
+        connections = test_evidence.get("connections", [])
+        hung = [m for m in test_evidence.get("migrations", []) if m.get("first_unmoved") == "Hung"]
+        if not relinked or len(hung) != 1 or len(connections) != 1 or connections[0]["peer_closes"]:
+            return NotMatched()
+        moved, c = hung[0]["succeeded"], connections[0]
+        full = moved + 1 == c["remote_active_connection_id_limit"]
+        if full and c["path_challenges_rx"] == moved and c["path_challenges_tx"] > moved:
+            r = relinked[0]
+            return Matched(
+                f"the peer's log: path ID {r['path']} changed DCID: old seq num {r['from_seq']} new seq num {r['to_seq']}; its "
+                f"{moved + 1} path slots were full after {moved} moves, and move {moved + 1} was Hung"
+            )
         return NotMatched()
 
 
@@ -1541,6 +1573,7 @@ SIGNATURES = {
         MigrationOutOfIdsPeerRetiredNothing,
         MigrationPeerRetiredUnasked,
         MigrationPeerNeverAnsweredPathChallenge,
+        MigrationPeerKeptLeftPath,
         PeerResetPathItNeverValidated,
         FrameEncodingErrorFromZeroLengthCidPeer,
         PeerSilentUntilOurTimeout,
@@ -1645,6 +1678,14 @@ def migration_outcome(summary_path):
     return "failed", line
 
 
+def first_moves_outcome(result, line):
+    """The `active-migration-first-six` pseudo-test, for a peer that cannot follow all moves: none of the first six failed."""
+    consecutive = re.search(r"consecutive=(\d+)", line)
+    if result == "failed" and consecutive and int(consecutive.group(1)) >= FIRST_MOVES:
+        return "succeeded", line
+    return result, line
+
+
 def expectation(exp, direction, peer, test):
     """(kind, Reason) for one cell; the Reason of a pass, unsupported or absent cell has no signature."""
     value = exp.get(direction, {}).get(peer, {}).get(test)
@@ -1699,7 +1740,7 @@ def retry_results(results_dir, direction, peer):
     return runner_results(path) if os.path.exists(path) else {}
 
 
-def load_cells(results_dir):
+def load_cells(results_dir, exp):
     """{(direction, peer, test): (result, detail)} with a passing retry turning a failure into 'retried'."""
     cells = {}
     for name in sorted(os.listdir(results_dir)):
@@ -1715,9 +1756,10 @@ def load_cells(results_dir):
             else:
                 cells[(direction, peer, test)] = (result, "")
         if direction.endswith("our-client-migrating"):
-            cells[(direction, peer, MIGRATION_TEST)] = migration_outcome(
-                os.path.join(results_dir, f"{direction}__{peer}.summary")
-            )
+            moves = migration_outcome(os.path.join(results_dir, f"{direction}__{peer}.summary"))
+            cells[(direction, peer, MIGRATION_TEST)] = moves
+            if FIRST_MOVES_TEST in exp.get(direction, {}).get(peer, {}):
+                cells[(direction, peer, FIRST_MOVES_TEST)] = first_moves_outcome(*moves)
     return cells
 
 
@@ -1876,7 +1918,7 @@ def cmd_judge(args):
         for peer, tests in peers.items():
             for test in tests:
                 expectation(exp, direction, peer, test)  # raises ExpectationError on an entry it cannot judge
-    cells = load_cells(results_dir)
+    cells = load_cells(results_dir, exp)
     evidence = load_evidence(results_dir)
     ran_rows = {(d, p) for d, p, _ in cells}
 
@@ -1887,11 +1929,11 @@ def cmd_judge(args):
     for (direction, peer, test), (result, detail) in sorted(cells.items()):
         kind, reason = expectation(exp, direction, peer, test)
         note = reason.why or detail
-        # The active-migration pseudo-test is judged on the transfer it ran in.
-        ran = "transfer" if test == MIGRATION_TEST else test
+        # The active-migration pseudo-tests are judged on the transfer they ran in.
+        ran = "transfer" if test in MIGRATION_TESTS else test
         test_evidence = evidence.get((direction, peer), {}).get(ran)
         loss = None
-        if result in ("failed", "retried") and test != MIGRATION_TEST:
+        if result in ("failed", "retried") and test not in MIGRATION_TESTS:
             retried_as = retry_results(results_dir, direction, peer).get(test) if result == "failed" else None
             loss = random_loss_verdicts(test_evidence, retried_as, peer_role(direction))
         if kind in ("known-failure", "flaky") and result == "failed":
