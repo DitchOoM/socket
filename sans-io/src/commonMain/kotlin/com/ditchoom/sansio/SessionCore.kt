@@ -338,6 +338,9 @@ public class Session internal constructor(
     /** When the lane first saw the close ask, and the ask its [closeAt] was computed from (a stricter one replaces it). */
     private var closeBegan = 0L
     private var closeSeen: Life = Life.Running
+
+    /** [life] as the turn under way found it when it began ([turnBegan]). */
+    private var lifeAtTurn: Life = Life.Running
     private var liveSince = 0L
     private var turn: LinkTurn = LinkTurn.None
 
@@ -953,7 +956,7 @@ public class Session internal constructor(
         offline.takeNow()
         wakeNow.store(wake)
         carriers = layers
-        phase = Phase.Opened(link.rung)
+        phase = Phase.Opened(link.rung, if (recordedHere) replay.load() else ReplayLane.Off)
         turn.up()
         return lane
     }
@@ -974,8 +977,29 @@ public class Session internal constructor(
 
     internal fun reachedTop(): Boolean = phase is Phase.Up || phase is Phase.Over
 
-    /** Whether the link is up, has not reached the protocol machine, and was abandoned by a close: its pump is to abort it. */
-    internal fun abandonsLink(): Boolean = phase is Phase.Opened && isAbandoned()
+    /**
+     * A turn of the link begins: the one place that looks whether the app asked for the end. A close that comes after it is the next turn's,
+     * so whatever this turn does of a close is what its recording says of it.
+     */
+    internal fun turnBegan() {
+        lifeAtTurn = life.load()
+    }
+
+    /** Whether the turn under way found the session closing before its link reached the protocol machine: the link is to be aborted ([abandonLink]). */
+    internal fun abandonsLink(): Boolean = phase is Phase.Opened && lifeAtTurn is Life.Closing
+
+    /** What a turn that [abandonsLink] answers: nobody is there to say goodbye to. */
+    internal fun abandonLink(): Next {
+        val p = phase
+        val l = lifeAtTurn
+        if (p is Phase.Opened && l is Life.Closing && closeSeen !== l) {
+            closeSeen = l
+            p.lane.closeSeen(link, l.within, l.code)
+        }
+        // Whoever closes may not have come this far yet: the dial is given up whichever of the two is first.
+        abandonDial()
+        return Next.abort(EndCode.None)
+    }
 
     private fun machine(now: Nanos): Machine =
         when (val p = phase) {
@@ -1011,7 +1035,7 @@ public class Session internal constructor(
         val m = machine(now)
         val lane = replay.load()
         if (lane === ReplayLane.Off) table.drain(now) else drainKept(lane, now)
-        val l = life.load()
+        val l = lifeAtTurn
         if (l is Life.Closing) {
             if (closeSeen !== l) {
                 val first = closeSeen === Life.Running
@@ -1092,9 +1116,10 @@ public class Session internal constructor(
         /** No link, or one being dialled. */
         object Down : Phase
 
-        /** A link is up; the protocol machine is not reached yet (a carrier's handshake). */
+        /** A link is up; the protocol machine is not reached yet (a carrier's handshake). What the session does to it is told to [lane], when it is recorded already. */
         class Opened(
             val rung: RungName,
+            val lane: ReplayLane,
         ) : Phase
 
         class Up(
@@ -1288,7 +1313,8 @@ private class Stack(
         now: Nanos,
     ): Next {
         val lane = lane
-        if (session.abandonsLink() && bottom !is AbandonedLink) bottom = AbandonedLink(bottom)
+        session.turnBegan()
+        if (session.abandonsLink() && bottom !is AbandonedLink) bottom = AbandonedLink(session, bottom)
         return if (lane === LinkLane.Off) bottom.onFlush(out, now) else lane.flush(bottom, out, now)
     }
 
@@ -1303,6 +1329,7 @@ private class Stack(
 
 /** A link whose session closed before anything reached its machine ([below] is a carrier still at its handshake): it is aborted. */
 private class AbandonedLink(
+    private val session: Session,
     private val below: Machine,
 ) : Machine {
     override fun onBytes(
@@ -1317,7 +1344,7 @@ private class AbandonedLink(
     override fun onFlush(
         out: Outlet,
         now: Nanos,
-    ): Next = Next.abort(EndCode.None)
+    ): Next = session.abandonLink()
 
     override fun onEnd(
         end: Failure,

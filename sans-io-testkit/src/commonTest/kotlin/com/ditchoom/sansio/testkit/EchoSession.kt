@@ -106,6 +106,8 @@ class Echoes(
     private val reconnect: Reconnect = Reconnect.Never,
     /** What its sessions run on, over the transport they are given. */
     private val runsOn: (Transport) -> Transport = { it },
+    /** Runs as a session makes the machine of a link, in the link's first turn. */
+    private val asMade: (Session) -> Unit = {},
 ) : Protocol("echo/1") {
     val log = StringBuilder()
     private val machines = HashMap<Session, EchoMachine>()
@@ -132,6 +134,7 @@ class Echoes(
             EchoMachine(log).also {
                 machine = it
                 machines[session] = it
+                asMade(session)
             }
 
         override fun verdict(end: Failure): Failure = end

@@ -22,6 +22,7 @@ internal class RecordedOrder(
     /** The index of the turn or pass that took each place first. */
     private val taken = HashMap<Where.Session, HashMap<Long, Int>>()
     private val closesSeen = HashMap<Where.Session, Int>()
+    private val lasts = HashMap<Where.Session, Int>()
 
     /** For the index of each [Leaving], that of its answer. */
     private val answers = HashMap<Int, Int>()
@@ -29,7 +30,9 @@ internal class RecordedOrder(
     init {
         val leaving = HashMap<Where.Session, HashMap<Long, Int>>()
         for ((i, r) in facts.withIndex()) {
-            when (val f = r.fact) {
+            val fact = r.fact
+            if (fact is ReplayFact) lasts[fact.at] = i
+            when (val f = fact) {
                 is CallsTaken -> took(f.at, f.places, i)
                 is OfflinePassBegan -> took(f.at, f.places, i)
                 is CloseSeen -> closesSeen[f.at] = i
@@ -60,6 +63,9 @@ internal class RecordedOrder(
         at: Where.Session,
         seq: Long,
     ): Boolean = takenAt(at, seq) >= 0
+
+    /** The index of the last fact of the session [at]; -1 when there is none. */
+    fun lastOf(at: Where.Session): Int = lasts[at] ?: -1
 
     /** Where the session answered the caller that began to leave at [index]; -1 when the recording ends before. */
     fun answerOf(index: Int): Int = answers[index] ?: -1

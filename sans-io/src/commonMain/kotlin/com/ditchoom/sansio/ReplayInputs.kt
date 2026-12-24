@@ -183,7 +183,8 @@ public class CallsTaken internal constructor(
 
 /**
  * The turn under way was the first to see that the app had asked the session to end, within [within] of then, aborting with [code]. The
- * asking itself ([CloseAsked]) is told before it takes effect: turns can lie between the two.
+ * asking itself ([CloseAsked]) is told before it takes effect: turns can lie between the two. A turn looks once, as it begins; one that
+ * finds the close before the link reached the protocol machine aborts the link.
  */
 @ExperimentalSansIoApi
 public class CloseSeen internal constructor(

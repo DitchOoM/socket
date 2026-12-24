@@ -411,6 +411,12 @@ private class Playing(
                 step(i) { execute(i) }
                 i + 1
             }
+            is DialAnswered -> {
+                // The answer may end the session, and with it every place, before this returns: until the session is seen to go on.
+                tellAgain(i) { it.at == f.at && (it is LinkOpened || it is OfflinePassBegan) }
+                step(i) { execute(i) }
+                i + 1
+            }
             else -> {
                 step(i) { execute(i) }
                 i + 1
@@ -420,21 +426,28 @@ private class Playing(
 
     /**
      * What the protocol told its recording while the lane call at [i] was under way, up to the fact that [ends] it, is told again before it; and
-     * what the lane saw in that call of what other threads did, where the recording says when it saw it.
+     * what the lane saw in that call of what other threads did, where the recording says when it saw it. So does a caller that left in that
+     * call and was in time leave before it: the lane had not come to its place, and here the call runs through at once.
      */
     private inline fun tellAgain(
         i: Int,
         ends: (ReplayFact) -> Boolean,
     ) {
         val at = (facts[i].fact as ReplayFact).at
-        for (j in i + 1 until facts.size) {
+        for (j in i + 1..order.lastOf(at)) {
             val f = facts[j].fact as ReplayFact
             if (ends(f)) return
-            if (f.at == at && !playedEarly[j] && (f is LayerEvent || saysSightings && isSeenByNow(f))) {
-                step(j) { execute(j) }
-                playedEarly[j] = true
+            if (f.at == at && (f is LayerEvent || saysSightings && isSeenByNow(f) || f is Leaving && leftInTime(j, f))) {
+                playEarly(j)
             }
         }
+    }
+
+    /** Plays the fact at [index] before its own place comes, once: a fact that another brought with it is not played again. */
+    private fun playEarly(index: Int) {
+        if (playedEarly[index]) return
+        playedEarly[index] = true
+        step(index) { execute(index) }
     }
 
     /** Whether [f] is something the lane saw, of a thing the replay's machine has already: what it makes and is given back in one call comes after. */
@@ -565,6 +578,7 @@ private class Playing(
             }
             is Abandoned -> {
                 clock.advanceTo(r.at)
+                if (f.seq in lane.late) return
                 if (f.seq in lane.held) {
                     lane.leavers += f.seq
                     return
@@ -578,6 +592,7 @@ private class Playing(
             }
             is QueuedCancelled -> {
                 clock.advanceTo(r.at)
+                if (f.seq in lane.late) return
                 // One that came too late changed nothing, so there is nothing to do again.
                 if (f.cancel == QueuedCancel.Cancelled && f.seq !in lane.held && lane.cancelled.add(f.seq)) {
                     val cancel = lane.session.cancelQueued(Seq(f.seq))
@@ -681,16 +696,34 @@ private class Playing(
         lane: Lane,
         f: Leaving,
     ) {
+        if (!leftInTime(index, lane, f)) return
         val at = order.answerOf(index)
-        if (at < 0 || playedEarly[at]) return
-        when (val answer = facts[at].fact) {
-            is Abandoned -> if (answer.settle.isGone) return
+        playEarly(at)
+    }
+
+    /** Whether the leaving at [index] is to be played where it began: see [leave]. */
+    private fun leftInTime(
+        index: Int,
+        lane: Lane,
+        f: Leaving,
+    ): Boolean {
+        val at = order.answerOf(index)
+        if (at < 0 || playedEarly[at]) return false
+        return when (val answer = facts[at].fact) {
+            is Abandoned -> !answer.settle.isGone
             is QueuedCancelled ->
-                if (answer.cancel != QueuedCancel.Cancelled || f.seq in lane.held || order.takenAt(f.at, f.seq) in index..at) return
-            else -> return
+                answer.cancel == QueuedCancel.Cancelled && f.seq !in lane.held && order.takenAt(f.at, f.seq) !in index..at
+            else -> false
         }
-        step(at) { execute(at) }
-        playedEarly[at] = true
+    }
+
+    /** As the other, of a caller whose place the replay has given out already. */
+    private fun leftInTime(
+        index: Int,
+        f: Leaving,
+    ): Boolean {
+        val lane = lanes[f.at.name] ?: return false
+        return f.seq in lane.places && leftInTime(index, lane, f)
     }
 
     /** The turn or the pass that follows takes [places]: they are submitted now, in its order, and what was given up is given up. */
@@ -877,8 +910,7 @@ private class Playing(
                 g is DialAnswered || g is LinkOpened -> runsCalls = false
                 g is CallsTaken && g.isOf(began) -> given += j
                 g is CloseSeen && g.isOf(began) -> {
-                    step(j) { execute(j) }
-                    playedEarly[j] = true
+                    playEarly(j)
                 }
                 runsCalls && (g is Reserved || g is Submitted) && (if (saysOrder) g.place() !in places else lane.inbox >= takes) ->
                     placedLate += g.place()
@@ -886,8 +918,7 @@ private class Playing(
                 saysOrder && g is Abandoned && g.settle.isGone -> Unit
                 runsCalls && g.place() in placedLate -> Unit
                 g is Released && g.isOf(began) || runsCalls && (g.isTheApps() || g is LayerEvent) -> {
-                    step(j) { execute(j) }
-                    playedEarly[j] = true
+                    playEarly(j)
                 }
             }
         }
