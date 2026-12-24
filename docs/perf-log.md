@@ -39,6 +39,25 @@ processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000
 
 
 
+## 2026-12-24 5.0.0-alpha13 against 5.0.0-alpha12: latency and throughput the same; one large value through a codec costs more (34597f45db -> 61a9c35597)
+
+Perf (median old -> new). JVM on a 36-core arm64 Mac: TCP round trip of 64 B p50 33.5 -> 33.6 us, 2,739 -> 2,395 B allocated (clear); 8 pieces of
+1 KiB in one write p50 34.1 -> 34.0 us; TLS 1.3 of 64 B p50 27.2 -> 27.8 us, of 64 KiB 137 -> 132 us; QUIC round trip of 64 B p50 44.9 -> 44.0 us; 1,000 QUIC
+streams one after another 11,983 -> 11,713/s; a small GET per second HTTP/1.1 22,413 -> 23,515, HTTP/2 13,700 -> 13,796, HTTP/3 7,937 -> 7,863; 1 MiB down
+1,380 -> 1,390, 1,429 -> 1,450, 419 -> 418 MiB/s; 1 MiB up 1,673 -> 1,673, 1,266 -> 1,261, 244 -> 229 MiB/s (within noise).
+
+- **Slower: one value of 64 KiB written through a codec**, p50 86 -> 94 to 97 us on the Mac (clear), 397 -> 405 us on Linux (within noise); allocation
+  3,015 -> about 3,650 B, 430 B of it since a message is one write call (753472dbfa -> bdb104016f). Kept for the rule that no part of a message is lost
+  or mixed; to be looked at in the next alpha.
+- **More memory: a QUIC stream** allocates 2.3 % (135 B, a stream per request) and 2.8 % (150 B, 1,000 streams) more, in 12 of 12 pairs on Linux.
+- Small QUIC messages on Linux looked 2 to 15 % slower in the first 5 rounds, each within noise. 12 pairs on an idle machine: round trip p50 ratio 0.95, a
+  stream per request 0.95, streams per second 1.01; processor time of 1,000 streams 1.13, worse in 8 of 12 pairs, not decided. Single pairs range from 0.78
+  to 1.33, so under 5 % is not seen here.
+- QUIC bulk on the Mac: 1,338 -> 992 MiB/s with ranges of 732 to 1,382 and 583 to 1,390: the new side had more rounds beside other programs. Linux 231.5 -> 228.7.
+
+Rig: the Mac and an x64 Linux box pinned to 8 processors, JDK 25, loopback, at least 5 interleaved rounds a side. Not measured: native Linux, the CONNECT
+tunnel, Android, Windows, HTTP/1.1 and HTTP/2 on Linux.
+
 ## 2026-12-23 b5/a13-ci-quic: an idle QUIC client holds no coroutine for a wake it does not want (e500f9d6b3 -> this commit)
 
 Heap per idle client connection, `:quic-quiche:retainedMemoryTest`, slope 1,000 -> 10,000 connections, Mac, JDK 25, one run each:
