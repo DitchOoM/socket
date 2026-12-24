@@ -1,6 +1,7 @@
 package com.ditchoom.io.testkit.contract
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
@@ -15,6 +16,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.testkit.JupiterTest
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import kotlinx.coroutines.coroutineScope
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -29,6 +31,8 @@ import kotlin.test.assertTrue
  * - a codec write is a write: the FIN that follows it as the very last act leaves after its bytes, never before;
  * - our writes after it fail `WeFinished`, and closing twice is harmless;
  * - the two directions end independently, and bytes arrive in the order they were written;
+ * - a clean end follows whole messages only, whichever coroutine wrote them, and whether their writes returned, were cancelled or ran out of
+ *   time ([WholeMessages]);
  * - the caller's buffer is borrowed: its cursor moves past what was sent and it is still the caller's.
  *
  * Runs under JUnit 4 and JUnit 5 alike, as the other contract kits.
@@ -154,5 +158,67 @@ abstract class BidiStreamContract(
             assertTrue(buffer.hasRemaining(), "the buffer is still the caller's to read")
             pair.left.closeWrite().mustSucceed()
             assertEquals("hello", pair.right.readToEnd().text)
+        }
+
+    /** How many bytes one write of the whole-message cases has: more than the carrier holds with no reader, so that write waits part way. */
+    protected open val longMessage: ByteCount get() = LONG_MESSAGE
+
+    @Test
+    @JupiterTest
+    fun aFinishBehindAWriteThatStillWaitsComesAfterAllOfIt() = wholeMessage { theFinishWaitsForTheWriteBeforeIt(it) }
+
+    @Test
+    @JupiterTest
+    fun aFinishAfterACancelledWriteNeverEndsAPartOfAMessage() = wholeMessage { noFinishAfterAPart(it) }
+
+    @Test
+    @JupiterTest
+    fun aFinishCancelledTogetherWithTheWriteBeforeItNeverEndsAPartOfAMessage() = wholeMessage { noFinishAfterAPartWhenBothAreCancelled(it) }
+
+    @Test
+    @JupiterTest
+    fun aFinishAfterAWriteWhoseBoundPassedNeverEndsAPartOfAMessage() = wholeMessage { noFinishAfterAPassedBound(it) }
+
+    @Test
+    @JupiterTest
+    fun twoLongWritesDoNotMixAndTheFinishComesAfterBoth() = wholeMessage { twoWritesStayWhole(it) }
+
+    @Test
+    @JupiterTest
+    fun aWriteAfterACancelledOneNeverFollowsAPartOfIt() = wholeMessage { noWriteAfterAPart(it) }
+
+    @Test
+    @JupiterTest
+    fun aFinishCancelledWhileItWaitsLeavesTheWriteAlone() = wholeMessage { aCancelledFinishLeavesTheWriteAlone(it) }
+
+    /** The caller's code that builds a message runs before the message has its place in line: it may write, and never waits for itself. */
+    @Test
+    @JupiterTest
+    fun aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt() =
+        runContractTest(factory) {
+            val pair = factory.create()
+            pair.left
+                .write {
+                    pair.left.write { writeText("inner") }.mustSucceed()
+                    writeText("outer")
+                }.mustSucceed()
+            pair.left.closeWrite().mustSucceed()
+            assertEquals("innerouter", pair.right.readToEnd().text)
+        }
+
+    /** Each case with a message handed over in every [MessageShape]. */
+    private inline fun wholeMessage(crossinline case: suspend WholeMessages.(MessageShape) -> Unit) =
+        runContractTest(factory) {
+            for (shape in MessageShape.entries) {
+                val pair = factory.create()
+                coroutineScope {
+                    WholeMessages(
+                        this,
+                        pair.left,
+                        pair.right,
+                        longMessage,
+                    ) { pair.right.write { writeByte(1) }.fold({ }, { }) }.case(shape)
+                }
+            }
         }
 }

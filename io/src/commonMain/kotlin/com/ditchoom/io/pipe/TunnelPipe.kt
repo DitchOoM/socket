@@ -15,11 +15,14 @@ import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.byteSegmentsOfRun
 import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.io.ChunkedReads
-import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.OneByOne
+import com.ditchoom.io.OneByOneSends
+import com.ditchoom.io.OutcomeWrites
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.chunk.NotNow
+import com.ditchoom.io.within
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -51,7 +54,7 @@ import kotlin.time.Duration.Companion.seconds
 @InternalIoApi
 class TunnelPipe(
     private val memory: BufferFactory,
-    clock: Clock,
+    private val clock: Clock,
     private val piece: Int,
 ) {
     /** Whether our direction is still writable. */
@@ -171,7 +174,20 @@ class TunnelPipe(
      * them. A write that finds the pipe free and the lane taking at once makes no suspension ([TunnelSends.sendNow]); one that waits
      * suspends once, in [lentWrite].
      */
-    val sends: ScopedSends = TunnelSends(this, ScopedSends({ memory }) { bytes, wait -> write(bytes, wait) })
+    private val tunnelSends = TunnelSends(this, OneByOneSends(OutcomeWrites(clock, InTurn())) { memory })
+    val sends: ScopedSends get() = tunnelSends
+
+    private inner class InTurn : OneByOne {
+        override suspend fun take(
+            bytes: ReadBuffer,
+            deadline: Duration,
+        ) = write(bytes, deadline)
+
+        override suspend fun takeAll(
+            buffers: List<ReadBuffer>,
+            deadline: Duration,
+        ) = writeAll(buffers, deadline)
+    }
 
     /** The reader leaves: what is unread is closed, and so is the piece a read stopped in (once no block has it). */
     fun leave() {
@@ -191,6 +207,9 @@ class TunnelPipe(
         data object Free : Turn
 
         data object Held : Turn
+
+        /** Held by a write of which a piece went and more is to come: one that leaves now leaves a part of a message out. */
+        data object HeldPartOut : Turn
     }
 
     private val turn = AtomicReference<Turn>(Turn.Free)
@@ -242,7 +261,7 @@ class TunnelPipe(
                 if (answer === Unit) answer = lendWhileLetGo(bytes)
             }
         } catch (cancelled: CancellationException) {
-            if (!takeBack()) cut()
+            leaveMessage()
             throw cancelled
         } finally {
             giveTurn()
@@ -292,6 +311,7 @@ class TunnelPipe(
     private fun pieceDone(bytes: ReadBuffer) {
         bytes.setLimit(pieceLast)
         bytes.position(pieceFirst + pieceLength)
+        if (bytes.hasRemaining()) turn.store(Turn.HeldPartOut)
         pieceLength = 0
     }
 
@@ -300,35 +320,83 @@ class TunnelPipe(
         bytes: ReadBuffer,
         wait: Duration,
     ): Outcome<Unit> {
-        claimed()
+        if (!claimedWithin(wait)) return Outcome.failed(DeadlinePassed(0))
         try {
-            while (bytes.hasRemaining()) {
-                var answer = lend(bytes)
-                if (answer === Lent) {
-                    answer = Unit
-                    try {
-                        if (wait.isInfinite()) {
-                            letGo.await()
-                        } else if (withTimeoutOrNull(wait) { letGo.await() } == null) {
-                            if (!takeBack()) cut()
-                            answer = DeadlinePassed(0)
-                        }
-                    } catch (cancelled: CancellationException) {
-                        if (!takeBack()) cut()
-                        throw cancelled
-                    }
-                    if (answer === Unit) {
-                        answer = pieceLetGo(bytes)
-                    } else {
-                        pieceDone(bytes)
-                    }
-                }
-                if (answer is Failure) return Outcome.failed(answer)
+            return writeInTurn(bytes, wait)
+        } finally {
+            giveTurn()
+        }
+    }
+
+    /** Several buffers, one message: the turn is held from its first piece to its last. */
+    private suspend fun writeAll(
+        buffers: List<ReadBuffer>,
+        wait: Duration,
+    ): Outcome<Unit> {
+        if (!claimedWithin(wait)) return Outcome.failed(DeadlinePassed(0))
+        try {
+            for (bytes in buffers) {
+                if (!bytes.hasRemaining()) continue
+                writeInTurn(bytes, wait).fold({ turn.store(Turn.HeldPartOut) }, { return Outcome.failed(it) })
             }
             return Outcome.Ok
         } finally {
             giveTurn()
         }
+    }
+
+    /** Waits for the turn no longer than [wait]: whether it is ours. */
+    private suspend fun claimedWithin(wait: Duration): Boolean {
+        if (claim()) return true
+        var held = false
+        try {
+            clock.within(wait, elapsed = { }) {
+                claimed()
+                held = true
+            }
+        } catch (cancelled: CancellationException) {
+            if (held) giveTurn()
+            throw cancelled
+        }
+        return held
+    }
+
+    private suspend fun writeInTurn(
+        bytes: ReadBuffer,
+        wait: Duration,
+    ): Outcome<Unit> {
+        while (bytes.hasRemaining()) {
+            var answer = lend(bytes)
+            if (answer === Lent) {
+                answer = Unit
+                try {
+                    if (wait.isInfinite()) {
+                        letGo.await()
+                    } else if (withTimeoutOrNull(wait) { letGo.await() } == null) {
+                        leaveMessage()
+                        answer = DeadlinePassed(0)
+                    }
+                } catch (cancelled: CancellationException) {
+                    leaveMessage()
+                    throw cancelled
+                }
+                if (answer === Unit) {
+                    answer = pieceLetGo(bytes)
+                } else {
+                    pieceDone(bytes)
+                }
+            }
+            if (answer is Failure) return Outcome.failed(answer)
+        }
+        return Outcome.Ok
+    }
+
+    /** The write in the turn gives up: nothing of it stays behind that a later write, or our finish, could follow as if it were whole. */
+    private suspend fun leaveMessage() {
+        val tookBack = takeBack()
+        if (tookBack && turn.load() === Turn.Held) return
+        if (tookBack) ender.load().aborted() else cut()
+        endWrites(LocalClose)
     }
 
     /** The lent bytes, if the lane never took them: closed here, and whether they were. */
@@ -352,15 +420,22 @@ class TunnelPipe(
     /** [SendStream.closeWrite]: our direction ends in order, after everything written. */
     suspend fun closeWrite(): Outcome<Unit> {
         val now = writeEnd.load()
-        if (now is WriteEnd.Ended) return if (now.end === End.WeFinished) Outcome.Ok else Outcome.failed(now.end)
-        // What a codec write still owes enters the pipe first, as every stream's closeWrite does: the finish must not overtake it.
-        val owed = sends.flushed(Deadline.UntilClosed)
-        if (owed is Failure) return Outcome.failed(owed)
-        if (!writeEnd.compareAndSet(WriteEnd.Open, WriteEnd.Ended(End.WeFinished))) return closeWrite()
-        wake()
-        halfOver()
-        return Outcome.Ok
+        if (now is WriteEnd.Ended) return finishedAs(now)
+        return tunnelSends.finishing {
+            claimed()
+            try {
+                if (writeEnd.compareAndSet(WriteEnd.Open, WriteEnd.Ended(End.WeFinished))) {
+                    wake()
+                    halfOver()
+                }
+            } finally {
+                giveTurn()
+            }
+            finishedAs(writeEnd.load() as WriteEnd.Ended)
+        }
     }
+
+    private fun finishedAs(over: WriteEnd.Ended): Outcome<Unit> = if (over.end === End.WeFinished) Outcome.Ok else Outcome.failed(over.end)
 
     companion object {
         /** No piece waits. */

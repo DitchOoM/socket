@@ -43,7 +43,7 @@ abstract class ScopedSends protected constructor() {
     ): Any
 
     /**
-     * Sends run [run] of [segments], which [bytes] views and the caller is about to close: as [sendNow], and a link that can use
+     * Sends the only run of [segments], which [bytes] views and the caller is about to close: as [sendNow], and a link that can use
      * the run's memory as it is (a queue that sends from where the bytes lie) keeps it, so nothing is copied; what it answers is
      * [sendNow]'s, and then [sendWaiting]. The default sends [bytes].
      */
@@ -53,6 +53,23 @@ abstract class ScopedSends protected constructor() {
         bytes: ReadBuffer,
         policy: Deadline,
     ): Any = sendNow(bytes, policy)
+
+    /**
+     * Sends all runs of [segments], two or more, as the ONE message they are: no other write's bytes and no finish between them, and a caller
+     * that leaves part way leaves no part behind that a clean end could follow. [Unit], the [Failure] why not, or what [sendRunsWaiting] goes
+     * on with, which must then be called. The default takes nothing.
+     */
+    open fun sendRunsNow(
+        segments: ByteSegments,
+        policy: Deadline,
+    ): Any = NotNow
+
+    /** After [sendRunsNow] answered neither: the rest of it, waiting as [policy] allows, for the turn too. */
+    abstract suspend fun sendRunsWaiting(
+        now: Any,
+        segments: ByteSegments,
+        policy: Deadline,
+    ): Any
 
     /** After [sendNow] answered neither: the rest of it, waiting as [policy] allows. */
     abstract suspend fun sendWaiting(

@@ -6,6 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.NowWrite
@@ -32,7 +33,7 @@ import kotlin.coroutines.CoroutineContext
 @OptIn(ExperimentalAtomicApi::class)
 @InternalIoApi
 open class ChunkedSends(
-    private val route: WriteRoute,
+    internal val route: WriteRoute,
     private val failures: ThrownFailures,
     /** Where staging and codec writes take memory from, read at the first one: the link's own factory, never a private allocator. */
     private val memoryOf: () -> BufferFactory = { BufferFactory.Default },
@@ -115,6 +116,36 @@ open class ChunkedSends(
                 pending.load()?.drained(policy)?.let { return it }
                 counted(bytes)
                 route.write(bytes, policy.toDuration())
+            }
+            Unit
+        } catch (e: Exception) {
+            failures.failure(e)
+        }
+
+    final override fun sendRunsNow(
+        segments: ByteSegments,
+        policy: Deadline,
+    ): Any {
+        if (policy != Deadline.UntilClosed || pending.load()?.owes() == true) return NotNow
+        val runs = segments.runsInPlace()
+        val answer = route.nowGroup(runs)
+        // A group in flight is waited for by [sendRunsWaiting], as one buffer is by [sendWaiting].
+        if (answer !== NotNow && answer !is Throwable) counted(segments.size.inWholeBytes)
+        return settled(answer)
+    }
+
+    final override suspend fun sendRunsWaiting(
+        now: Any,
+        segments: ByteSegments,
+        policy: Deadline,
+    ): Any =
+        try {
+            if (now is NowWrite) {
+                now.await()
+            } else {
+                pending.load()?.drained(policy)?.let { return it }
+                counted(segments.size.inWholeBytes)
+                route.writeGroup(segments.runsInPlace(), policy.toDuration())
             }
             Unit
         } catch (e: Exception) {

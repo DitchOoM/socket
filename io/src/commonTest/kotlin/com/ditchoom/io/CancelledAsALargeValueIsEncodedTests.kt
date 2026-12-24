@@ -26,6 +26,13 @@ import kotlin.time.Duration
 /** A value too large for a run is encoded on a worker. A writer cancelled as that worker is done never gets it, and it goes back. */
 class CancelledAsALargeValueIsEncodedTests {
     private object Takes : WriteRoute {
+        override suspend fun writeGroup(
+            buffers: List<ReadBuffer>,
+            deadline: Duration,
+        ) {
+            for (bytes in buffers) write(bytes, deadline)
+        }
+
         override suspend fun write(
             bytes: ReadBuffer,
             deadline: Duration,

@@ -123,6 +123,13 @@ class ScopeShapeAllocationTest {
             return Unit
         }
 
+        override suspend fun writeGroup(
+            buffers: List<ReadBuffer>,
+            deadline: Duration,
+        ) {
+            for (bytes in buffers) write(bytes, deadline)
+        }
+
         override suspend fun write(
             bytes: ReadBuffer,
             deadline: Duration,

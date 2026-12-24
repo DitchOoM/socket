@@ -29,6 +29,10 @@ interface ByteIn {
 /**
  * The sending half of a link of ordered bytes. [send] from any number of coroutines: each call's bytes go out whole, and
  * one caller's calls in the order it made them.
+ *
+ * One call is one message, however many buffers or pieces it was given. A write whose caller leaves, or whose deadline passes, before
+ * any of it went sends nothing, and the link goes on. With a part of it gone, either the rest still goes or the direction is cut: the
+ * peer reads a reset or the connection's end, never the next message and never a clean end, and later writes fail with that end.
  */
 @OptIn(InternalIoApi::class)
 @SubclassOptInRequired(InternalIoApi::class)

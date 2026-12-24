@@ -158,6 +158,13 @@ private class MessageChannelStream<K, C : StreamCode>(
                 }
             }
 
+            override suspend fun writeGroup(
+                buffers: List<ReadBuffer>,
+                deadline: Duration,
+            ) {
+                for (bytes in buffers) write(bytes, deadline)
+            }
+
             override fun failure(thrown: Throwable): Failure = if (thrown is Refused) thrown.failure else throw thrown
 
             private fun pieceEnd(

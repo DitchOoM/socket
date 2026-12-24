@@ -100,6 +100,7 @@ class CodecWriteTests {
 
         override fun nowGroup(buffers: List<ReadBuffer>): Any =
             if (takesAtOnce) {
+                seen.addAll(buffers)
                 calls.add(bytesOf(buffers))
                 Unit
             } else {
@@ -313,7 +314,7 @@ class CodecWriteTests {
             var released = 0
             val segments = foreignByteSegments(listOf(first, second)) { released++ }
             assertTrue(out.write(segments).isOk())
-            assertEquals(listOf(listOf<Byte>(1, 2, 3), listOf<Byte>(4, 5)), route.calls.map { it.toList() })
+            assertEquals(listOf(listOf<Byte>(1, 2, 3, 4, 5)), route.calls.map { it.toList() })
             assertTrue(route.seen[0] === first && route.seen[1] === second, "the runs themselves went to the link: no copy")
             assertEquals(2, released, "taken over: every run went back once the link had it")
             assertFailsWith<SegmentsGone> { segments.size }
@@ -480,6 +481,13 @@ class CodecWriteTests {
                     override fun now(bytes: ReadBuffer): Any = boom
 
                     override fun nowGroup(buffers: List<ReadBuffer>): Any = boom
+
+                    override suspend fun writeGroup(
+                        buffers: List<ReadBuffer>,
+                        deadline: Duration,
+                    ) {
+                        for (bytes in buffers) write(bytes, deadline)
+                    }
 
                     override suspend fun write(
                         bytes: ReadBuffer,

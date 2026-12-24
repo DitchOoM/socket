@@ -133,13 +133,13 @@ enum class PayloadKind {
         }
     }
 
-    /** It hides its memory on purpose. */
-    private class OpaqueBuffer(
-        inner: ReadBuffer,
-    ) : ReadBuffer by inner
-
     private companion object {
         /** A byte beside the window, which nobody may send. */
         const val OUTSIDE: Byte = 0x7F
     }
 }
+
+/** It hides its memory on purpose. */
+internal class OpaqueBuffer(
+    inner: ReadBuffer,
+) : ReadBuffer by inner

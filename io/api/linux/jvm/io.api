@@ -221,6 +221,8 @@ public class com/ditchoom/io/ChunkedSends : com/ditchoom/io/ScopedSends {
 	public final fun owedBytes ()J
 	public final fun sendDone (Lcom/ditchoom/buffer/PlatformBuffer;)V
 	public final fun sendNow (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
+	public final fun sendRunsNow-PUpKoNI (JLcom/ditchoom/io/Deadline;)Ljava/lang/Object;
+	public final fun sendRunsWaiting-LYwIv6U (Ljava/lang/Object;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun sendWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun valueNow (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Ljava/lang/Object;
 	public final fun valueWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -849,6 +851,10 @@ public final class com/ditchoom/io/Offered : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/io/Offered;
 }
 
+public final class com/ditchoom/io/OneByOneSends : com/ditchoom/io/ChunkedSends {
+	public final fun finishing-ogkYw7w (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class com/ditchoom/io/OpenPreparation {
 	public fun <init> (Lkotlin/jvm/functions/Function1;)V
 	public final fun ensure (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -877,8 +883,8 @@ public final class com/ditchoom/io/OurSide : java/lang/Enum {
 }
 
 public final class com/ditchoom/io/OutcomeWritesKt {
-	public static final fun ScopedSends (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function3;)Lcom/ditchoom/io/ChunkedSends;
-	public static final fun ScopedSends (Lkotlin/jvm/functions/Function3;)Lcom/ditchoom/io/ChunkedSends;
+	public static final fun ScopedSends (Lkotlin/jvm/functions/Function0;Lcom/ditchoom/sansio/Clock;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function3;)Lcom/ditchoom/io/OneByOneSends;
+	public static final fun ScopedSends (Lkotlin/jvm/functions/Function3;)Lcom/ditchoom/io/OneByOneSends;
 }
 
 public abstract interface class com/ditchoom/io/OwedWork {
@@ -1011,6 +1017,8 @@ public abstract class com/ditchoom/io/ScopedSends {
 	public abstract fun sendDone (Lcom/ditchoom/buffer/PlatformBuffer;)V
 	public abstract fun sendNow (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
 	public fun sendRunNow-xMm7GQY (JILcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
+	public fun sendRunsNow-PUpKoNI (JLcom/ditchoom/io/Deadline;)Ljava/lang/Object;
+	public abstract fun sendRunsWaiting-LYwIv6U (Ljava/lang/Object;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun sendWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun valueNow (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Ljava/lang/Object;
 	public abstract fun valueWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1382,6 +1390,29 @@ public abstract interface class com/ditchoom/io/chunk/LentKeeper {
 	public abstract fun keep-wlGDZ5Q (Lcom/ditchoom/buffer/ReadBuffer;)J
 }
 
+public final class com/ditchoom/io/chunk/MessageTurn {
+	public static final field Companion Lcom/ditchoom/io/chunk/MessageTurn$Companion;
+	public static final synthetic fun box-impl (Lkotlinx/coroutines/sync/Mutex;)Lcom/ditchoom/io/chunk/MessageTurn;
+	public static fun constructor-impl ()Lkotlinx/coroutines/sync/Mutex;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Lkotlinx/coroutines/sync/Mutex;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Lkotlinx/coroutines/sync/Mutex;Lkotlinx/coroutines/sync/Mutex;)Z
+	public static final fun give-impl (Lkotlinx/coroutines/sync/Mutex;)V
+	public fun hashCode ()I
+	public static fun hashCode-impl (Lkotlinx/coroutines/sync/Mutex;)I
+	public static final fun holding-impl (Lkotlinx/coroutines/sync/Mutex;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun take-QmWK3TQ (Lkotlinx/coroutines/sync/Mutex;JLcom/ditchoom/sansio/Clock;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun take-impl (Lkotlinx/coroutines/sync/Mutex;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Lkotlinx/coroutines/sync/Mutex;)Ljava/lang/String;
+	public static final fun tryTake-impl (Lkotlinx/coroutines/sync/Mutex;)Z
+	public final synthetic fun unbox-impl ()Lkotlinx/coroutines/sync/Mutex;
+}
+
+public final class com/ditchoom/io/chunk/MessageTurn$Companion {
+	public final fun getPASSED-UwyO8pc ()J
+}
+
 public final class com/ditchoom/io/chunk/NotNow {
 	public static final field INSTANCE Lcom/ditchoom/io/chunk/NotNow;
 }
@@ -1417,9 +1448,9 @@ public final class com/ditchoom/io/chunk/PackingWriter {
 	public fun <init> (Lcom/ditchoom/io/chunk/GatherSink;Lcom/ditchoom/io/chunk/WriteTally;Lcom/ditchoom/io/chunk/WriterResume;)V
 	public synthetic fun <init> (Lcom/ditchoom/io/chunk/GatherSink;Lcom/ditchoom/io/chunk/WriteTally;Lcom/ditchoom/io/chunk/WriterResume;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun advance (J)Z
-	public final fun awaitWritesBefore (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun callersIn (Lcom/ditchoom/io/chunk/PendingWrite;I)I
 	public final fun close (Ljava/lang/Throwable;)V
+	public final fun endAfterWrites (Ljava/lang/Throwable;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun enter (Lcom/ditchoom/io/chunk/PendingWrite;Lcom/ditchoom/io/chunk/GatherStart;)Lcom/ditchoom/io/chunk/Entry;
 	public final fun gatherDone (J)V
 	public final fun gatherFailed (Ljava/lang/Throwable;)V
@@ -1438,6 +1469,7 @@ public final class com/ditchoom/io/chunk/PackingWriter {
 	public final fun writeGroup (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun writeGroupNow (Ljava/util/List;)Ljava/lang/Object;
 	public final fun writeNow (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
+	public final fun writeStaged (Ljava/util/List;Lcom/ditchoom/io/chunk/StagedPieces;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract class com/ditchoom/io/chunk/PendingWrite : com/ditchoom/io/chunk/QueueTop {
@@ -1479,6 +1511,12 @@ public final class com/ditchoom/io/chunk/SendBudget {
 
 public final class com/ditchoom/io/chunk/SendBudget$Companion {
 	public final fun getDefault ()Lcom/ditchoom/io/chunk/SendBudget;
+}
+
+public abstract interface class com/ditchoom/io/chunk/StagedPieces {
+	public abstract fun getBytes ()I
+	public abstract fun put (Lcom/ditchoom/buffer/ReadBuffer;II)Lcom/ditchoom/buffer/ReadBuffer;
+	public abstract fun takes (Lcom/ditchoom/buffer/ReadBuffer;)Z
 }
 
 public final class com/ditchoom/io/chunk/Staging {
@@ -1536,14 +1574,13 @@ public abstract interface class com/ditchoom/io/chunk/WriteRoute {
 	public fun nowGroup (Ljava/util/List;)Ljava/lang/Object;
 	public fun nowRuns (Ljava/util/List;)Ljava/lang/Object;
 	public abstract fun write-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun writeGroup-8Mi8wO0 (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun writeGroup-8Mi8wO0 (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/chunk/WriteRoute$DefaultImpls {
 	public static fun now (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
 	public static fun nowGroup (Lcom/ditchoom/io/chunk/WriteRoute;Ljava/util/List;)Ljava/lang/Object;
 	public static fun nowRuns (Lcom/ditchoom/io/chunk/WriteRoute;Ljava/util/List;)Ljava/lang/Object;
-	public static fun writeGroup-8Mi8wO0 (Lcom/ditchoom/io/chunk/WriteRoute;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/io/chunk/WriteTally {
@@ -3882,7 +3919,6 @@ public final class com/ditchoom/io/pipe/TunnelPipe$Companion {
 }
 
 public final class com/ditchoom/io/pipe/TunnelSends : com/ditchoom/io/ScopedSends {
-	public fun <init> (Lcom/ditchoom/io/pipe/TunnelPipe;Lcom/ditchoom/io/ChunkedSends;)V
 	public fun appendNow (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;)Ljava/lang/Object;
 	public fun appendWaiting (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/CoroutineContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun chain ()Lcom/ditchoom/buffer/pool/ChainedWriteBuffer;
@@ -3894,6 +3930,7 @@ public final class com/ditchoom/io/pipe/TunnelSends : com/ditchoom/io/ScopedSend
 	public fun owedBytes ()J
 	public fun sendDone (Lcom/ditchoom/buffer/PlatformBuffer;)V
 	public fun sendNow (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
+	public fun sendRunsWaiting-LYwIv6U (Ljava/lang/Object;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun sendWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun valueNow (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Ljava/lang/Object;
 	public fun valueWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

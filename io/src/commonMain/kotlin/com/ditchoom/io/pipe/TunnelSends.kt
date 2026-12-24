@@ -7,12 +7,14 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
-import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.OneByOneSends
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.chunk.NotNow
+import com.ditchoom.outcome.Outcome
 import kotlin.coroutines.CoroutineContext
 
 /**
@@ -22,9 +24,9 @@ import kotlin.coroutines.CoroutineContext
  * sends over the pipe's turn-taking write, so order and memory are as every link's.
  */
 @InternalIoApi
-class TunnelSends(
+class TunnelSends internal constructor(
     private val pipe: TunnelPipe,
-    private val slow: ChunkedSends,
+    private val slow: OneByOneSends,
 ) : ScopedSends() {
     override val memory: BufferFactory get() = slow.memory
 
@@ -43,11 +45,20 @@ class TunnelSends(
             else -> NotNow
         }
 
+    override suspend fun sendRunsWaiting(
+        now: Any,
+        segments: ByteSegments,
+        policy: Deadline,
+    ): Any = slow.sendRunsWaiting(now, segments, policy)
+
     override suspend fun sendWaiting(
         now: Any,
         bytes: ReadBuffer,
         policy: Deadline,
     ): Any = if (now === NotNow) slow.sendWaiting(now, bytes, policy) else pipe.lentWrite(bytes)
+
+    /** [OneByOneSends.finishing], for the pipe's finish. */
+    internal suspend fun finishing(finish: suspend () -> Outcome<Unit>): Outcome<Unit> = slow.finishing(finish)
 
     override fun <T> valueNow(
         value: T,

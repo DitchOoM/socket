@@ -345,12 +345,21 @@ public final class com/ditchoom/io/testkit/contract/BidiPair {
 public abstract class com/ditchoom/io/testkit/contract/BidiStreamContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
 	public final fun aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt ()V
+	public final fun aFinishAfterACancelledWriteNeverEndsAPartOfAMessage ()V
+	public final fun aFinishAfterAWriteWhoseBoundPassedNeverEndsAPartOfAMessage ()V
+	public final fun aFinishBehindAWriteThatStillWaitsComesAfterAllOfIt ()V
+	public final fun aFinishCancelledTogetherWithTheWriteBeforeItNeverEndsAPartOfAMessage ()V
+	public final fun aFinishCancelledWhileItWaitsLeavesTheWriteAlone ()V
+	public final fun aWriteAfterACancelledOneNeverFollowsAPartOfIt ()V
+	public final fun aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt ()V
 	public final fun afterTheEndEveryReadSaysSoAgain ()V
 	public final fun closeWriteLetsThePeerReadEverythingThenFinish ()V
 	public final fun closeWriteTwiceIsHarmless ()V
+	protected fun getLongMessage-6dmygjs ()J
 	public final fun theCallersBufferIsBorrowedNotFreed ()V
 	public final fun theSideThatClosedItsWriteKeepsReading ()V
 	public final fun theSideThatWasClosedOnKeepsWriting ()V
+	public final fun twoLongWritesDoNotMixAndTheFinishComesAfterBoth ()V
 	public final fun writesAfterCloseWriteFailWeFinished ()V
 }
 
@@ -537,6 +546,16 @@ public final class com/ditchoom/io/testkit/contract/MessagePair {
 	public final fun getRight ()Lcom/ditchoom/io/message/MessageChannel;
 }
 
+public final class com/ditchoom/io/testkit/contract/MessageShape : java/lang/Enum {
+	public static final field ForeignBuffer Lcom/ditchoom/io/testkit/contract/MessageShape;
+	public static final field ManyBuffers Lcom/ditchoom/io/testkit/contract/MessageShape;
+	public static final field ManyPieces Lcom/ditchoom/io/testkit/contract/MessageShape;
+	public static final field OneBuffer Lcom/ditchoom/io/testkit/contract/MessageShape;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/testkit/contract/MessageShape;
+	public static fun values ()[Lcom/ditchoom/io/testkit/contract/MessageShape;
+}
+
 public abstract class com/ditchoom/io/testkit/contract/MessageStreamContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
 	public final fun aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt ()V
@@ -616,6 +635,23 @@ public abstract class com/ditchoom/io/testkit/contract/UniStreamsContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
 	public final fun afterTheConnectionEndedOpenUniFailsWithItsEnd ()V
 	public final fun theOpenerOnlyWritesAndTheAccepterOnlyReads ()V
+}
+
+public final class com/ditchoom/io/testkit/contract/WholeMessages {
+	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/io/SendStream;Lcom/ditchoom/io/ByteIn;JLkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/io/SendStream;Lcom/ditchoom/io/ByteIn;JLkotlin/jvm/functions/Function1;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun aCancelledFinishLeavesTheWriteAlone (Lcom/ditchoom/io/testkit/contract/MessageShape;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun noFinishAfterAPart (Lcom/ditchoom/io/testkit/contract/MessageShape;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun noFinishAfterAPartWhenBothAreCancelled (Lcom/ditchoom/io/testkit/contract/MessageShape;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun noFinishAfterAPassedBound (Lcom/ditchoom/io/testkit/contract/MessageShape;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun noWriteAfterAPart (Lcom/ditchoom/io/testkit/contract/MessageShape;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun theFinishWaitsForTheWriteBeforeIt (Lcom/ditchoom/io/testkit/contract/MessageShape;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun twoWritesStayWhole (Lcom/ditchoom/io/testkit/contract/MessageShape;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/testkit/contract/WholeMessagesKt {
+	public static final fun writeMessage-Busm098 (Lcom/ditchoom/io/ByteOut;CJLcom/ditchoom/io/testkit/contract/MessageShape;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun writeMessage-Busm098$default (Lcom/ditchoom/io/ByteOut;CJLcom/ditchoom/io/testkit/contract/MessageShape;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/io/testkit/datagram/Fate {

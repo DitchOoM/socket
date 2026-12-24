@@ -1,12 +1,17 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
 package com.ditchoom.io
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.chunk.MessageTurn
 import com.ditchoom.io.chunk.WriteRoute
+import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import kotlin.time.Duration
 
 /**
@@ -19,17 +24,37 @@ import kotlin.time.Duration
  * ends with; anything else thrown is a bug and is thrown on.
  */
 internal class OutcomeWrites(
-    private val take: suspend (ReadBuffer, Duration) -> Outcome<Unit>,
+    private val clock: Clock,
+    private val sink: OneByOne,
 ) : WriteRoute,
     ThrownFailures {
-    private val order = Mutex()
+    private val turn = MessageTurn()
 
     override suspend fun write(
         bytes: ReadBuffer,
         deadline: Duration,
-    ) = order.withLock {
-        take(bytes, deadline).fold({}, { failure: Failure -> throw Refused(failure) })
+    ) = inTurn(deadline) { sink.take(bytes, it) }
+
+    override suspend fun writeGroup(
+        buffers: List<ReadBuffer>,
+        deadline: Duration,
+    ) = inTurn(deadline) { sink.takeAll(buffers, it) }
+
+    private suspend inline fun inTurn(
+        deadline: Duration,
+        send: (Duration) -> Outcome<Unit>,
+    ) {
+        val left = turn.take(deadline, clock)
+        if (left == MessageTurn.PASSED) throw Refused(DeadlinePassed(0))
+        try {
+            send(left).fold({}, { failure: Failure -> throw Refused(failure) })
+        } finally {
+            turn.give()
+        }
     }
+
+    /** [finish] in its place in the order: after every write before it, and with no write running beside it. */
+    suspend fun finishing(finish: suspend () -> Outcome<Unit>): Outcome<Unit> = turn.holding { finish() }
 
     override fun failure(thrown: Throwable): Failure = if (thrown is Refused) thrown.failure else throw thrown
 
@@ -39,18 +64,82 @@ internal class OutcomeWrites(
     ) : Exception()
 }
 
-/** The scoped sends of a byte sink that answers an [Outcome] for each whole buffer. */
+/** What [OutcomeWrites] writes to, in its turn. */
+internal interface OneByOne {
+    suspend fun take(
+        bytes: ReadBuffer,
+        deadline: Duration,
+    ): Outcome<Unit>
+
+    /** Takes several buffers as one message. When it stops with some of them taken, it ends the sink's direction with no clean end. */
+    suspend fun takeAll(
+        buffers: List<ReadBuffer>,
+        deadline: Duration,
+    ): Outcome<Unit>
+}
+
+/** The scoped sends of a sink that takes a buffer at a time, with the place of its finish among them. */
+@InternalIoApi
+class OneByOneSends internal constructor(
+    writes: OutcomeWrites,
+    memoryOf: () -> BufferFactory,
+) : ChunkedSends(writes, writes, memoryOf) {
+    // The route it was made with: a field of its own would be one more in every stream.
+    private val writes: OutcomeWrites get() = route as OutcomeWrites
+
+    /**
+     * Runs [finish], which ends the sink's direction, after everything written before it, codec writes that are owed too; no other write runs
+     * beside it. Every `closeWrite` over these sends goes through it, so that a clean end follows whole messages only.
+     */
+    suspend fun finishing(finish: suspend () -> Outcome<Unit>): Outcome<Unit> {
+        val owed = flushed(Deadline.UntilClosed)
+        return if (owed is Failure) Outcome.failed(owed) else writes.finishing(finish)
+    }
+}
+
+/** The scoped sends of a byte sink that answers an [Outcome] for each whole buffer, and nobody finishes: a file, an in-memory sink. */
 @Suppress("ktlint:standard:function-naming")
 @InternalIoApi
-fun ScopedSends(take: suspend (ReadBuffer, Duration) -> Outcome<Unit>): ChunkedSends = OutcomeWrites(take).let { ChunkedSends(it, it) }
+fun ScopedSends(take: suspend (ReadBuffer, Duration) -> Outcome<Unit>): OneByOneSends =
+    ScopedSends({ BufferFactory.Default }, clock = MonotonicClock, cut = { }, take = take)
 
 /**
- * [ScopedSends] whose staging and codec writes take memory from [memoryOf], read at the first one: the link's own factory
- * (`TransportConfig.bufferFactory`), never a private allocator.
+ * The scoped sends of a stream that takes a buffer at a time ([take]), whose staging and codec writes take memory from [memoryOf], read at the
+ * first one: the link's own factory (`TransportConfig.bufferFactory`), never a private allocator. A write of several buffers that stopped after
+ * some of them runs [cut], which must end the direction with no clean end.
  */
 @Suppress("ktlint:standard:function-naming")
 @InternalIoApi
 fun ScopedSends(
     memoryOf: () -> BufferFactory,
+    clock: Clock,
+    cut: () -> Unit,
     take: suspend (ReadBuffer, Duration) -> Outcome<Unit>,
-): ChunkedSends = OutcomeWrites(take).let { ChunkedSends(it, it, memoryOf) }
+): OneByOneSends =
+    OneByOneSends(
+        OutcomeWrites(
+            clock,
+            object : OneByOne {
+                override suspend fun take(
+                    bytes: ReadBuffer,
+                    deadline: Duration,
+                ) = take.invoke(bytes, deadline)
+
+                override suspend fun takeAll(
+                    buffers: List<ReadBuffer>,
+                    deadline: Duration,
+                ): Outcome<Unit> {
+                    var taken = 0
+                    try {
+                        while (taken < buffers.size) {
+                            take.invoke(buffers[taken], deadline).fold({ taken++ }, { return Outcome.failed(it) })
+                        }
+                        return Outcome.Ok
+                    } finally {
+                        if (taken in 1 until buffers.size) cut()
+                    }
+                }
+            },
+        ),
+        memoryOf,
+    )

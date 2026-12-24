@@ -79,6 +79,13 @@ class StagingCloseTests {
 private class OutcomeWritesRoute :
     com.ditchoom.io.chunk.WriteRoute,
     com.ditchoom.io.ThrownFailures {
+    override suspend fun writeGroup(
+        buffers: List<com.ditchoom.buffer.ReadBuffer>,
+        deadline: kotlin.time.Duration,
+    ) {
+        for (bytes in buffers) write(bytes, deadline)
+    }
+
     override suspend fun write(
         bytes: com.ditchoom.buffer.ReadBuffer,
         deadline: kotlin.time.Duration,

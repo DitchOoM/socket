@@ -18,13 +18,21 @@ class ContractRunsRecordTheirTestTests :
         object : ContractFactory<BidiPair> {
             private var before: TestStartMarker.Start = TestStartMarker.Start.None
 
+            // A test may make several pairs; they all belong to its one start.
+            private var inTest = false
+
+            override suspend fun dispose() {
+                inTest = false
+            }
+
             override suspend fun create(): BidiPair {
                 val start = assertIs<TestStartMarker.Start.At>(TestStartMarker.current())
                 assertTrue(
-                    start !== before,
+                    inTest || start !== before,
                     "the marker is the one the test before left: this test did not record its own start:\n${start.frames}",
                 )
                 before = start
+                inTest = true
                 val (left, right) = memoryStreamPair()
                 return BidiPair(left, right)
             }

@@ -26,15 +26,13 @@ interface WriteRoute {
     fun nowRuns(buffers: List<ReadBuffer>): Any = if (buffers.size == 1) now(buffers[0]) else nowGroup(buffers)
 
     /**
-     * Writes all of [buffers], in order, within [deadline], in one gather where the link can make one. The default writes
-     * them one after another, which leaves a gap another caller's write may fall into: a link with a gather overrides it.
+     * Writes all of [buffers], in order, within [deadline], in one gather where the link can make one. They are one message: no other write's
+     * bytes and no finish come between them, and none is left half sent for a clean end to follow.
      */
     suspend fun writeGroup(
         buffers: List<ReadBuffer>,
         deadline: Duration,
-    ) {
-        for (i in 0 until buffers.size) write(buffers[i], deadline)
-    }
+    )
 
     /** Writes all of [bytes] within [deadline]; throws as the link's writes do. */
     suspend fun write(

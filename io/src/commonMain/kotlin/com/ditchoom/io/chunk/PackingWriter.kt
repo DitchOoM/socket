@@ -185,7 +185,7 @@ class PackingWriter(
      * Writes all of every buffer's remaining bytes, in order, as ONE gather where the link can make one: the buffers join
      * the queue together, so nothing queued by another writer lands between them, and the sink writes them in one
      * operating-system operation (a short write resumes from the exact byte, across buffer boundaries). Answers how many
-     * bytes. A list longer than [MAX_BATCH] non-empty buffers (the vector limit) goes as several gathers, in order, and
+     * bytes. A list longer than [MAX_BATCH] non-empty buffers (the vector limit) goes as several gathers, one behind the other, and
      * counts a [WriteTally.split]. Position moves as in [write]: the sink's to say.
      */
     suspend fun writeGroup(buffers: List<ReadBuffer>): Int {
@@ -201,49 +201,101 @@ class PackingWriter(
         if (runs == 0) return 0
         if (runs == 1) return write(buffers.first { it.remaining() > 0 })
         if (runs > MAX_BATCH) tally.split()
-        var at = 0
-        var left = runs
-        while (left > 0) {
-            val n = minOf(left, MAX_BATCH)
-            at = writeRun(buffers, at, n)
-            left -= n
-        }
+        val group = GroupWait(resume)
+        val members = arrayOfNulls<GroupMember>(runs)
+        var made = 0
+        for (buffer in buffers) if (buffer.remaining() > 0) members[made++] = BufferMember(buffer, group)
+        writeMembers(group, members)
         return total
     }
 
-    /** The next [n] non-empty buffers from [from], as one group; answers where the next run starts. */
-    private suspend fun writeRun(
+    /**
+     * As [writeGroup], where the sink cannot take some of [buffers] where they lie: [pieces] says which, and puts those, a piece at a time,
+     * into one memory it can take. Each piece is put when its gather begins, so one is held however long they are. That memory is the
+     * caller's again on return.
+     */
+    suspend fun writeStaged(
         buffers: List<ReadBuffer>,
-        from: Int,
-        n: Int,
+        pieces: StagedPieces,
     ): Int {
-        val group = GroupWait(resume)
-        val members = arrayOfNulls<GroupMember>(n)
-        var at = from
-        var made = 0
-        while (made < n) {
-            val buffer = buffers[at++]
-            if (buffer.remaining() == 0) continue
-            val member = GroupMember(buffer, group)
-            member.continuesGroup = made > 0
-            if (made > 0) {
-                members[made - 1]!!.nextInBatch = member
-                member.below = members[made - 1]!!
-            }
-            members[made++] = member
+        var total = 0
+        var count = 0
+        for (buffer in buffers) {
+            val remaining = buffer.remaining()
+            total += remaining
+            if (remaining > 0) count += if (pieces.takes(buffer)) (remaining - 1) / pieces.bytes + 1 else 1
         }
-        group.last = members[n - 1]!!
+        if (count == 0) return 0
+        val group = GroupWait(resume)
+        val members = arrayOfNulls<GroupMember>(count)
+        var made = 0
+        for (buffer in buffers) {
+            if (buffer.remaining() == 0) continue
+            if (!pieces.takes(buffer)) {
+                members[made++] = BufferMember(buffer, group)
+                continue
+            }
+            for (at in buffer.position() until buffer.limit() step pieces.bytes) {
+                members[made++] = StagedMember(buffer, at, minOf(pieces.bytes, buffer.limit() - at), pieces, group)
+            }
+        }
+        writeMembers(group, members)
+        return total
+    }
+
+    /** One caller's message, whatever number of [members] it has: they enter the queue in one step, and go or stay together. */
+    private suspend fun writeMembers(
+        group: GroupWait,
+        members: Array<GroupMember?>,
+    ) {
+        for (i in 1 until members.size) {
+            val member = members[i]!!
+            val before = members[i - 1]!!
+            member.continuesGroup = true
+            before.nextInBatch = member
+            member.below = before
+        }
+        group.last = members[members.size - 1]!!
         try {
             suspendCancellableCoroutine<Unit> { cont ->
                 group.cont = cont
-                submitGroup(members[0]!!, group.last, n)
+                submitGroup(members[0]!!, group.last, members.size)
             }
         } catch (cancelled: CancellationException) {
-            val expired = cancelled.isElapsedBudget()
-            for (member in members) cancelledAndOver(member!!, expired)
+            groupCancelled(members, cancelled.isElapsedBudget())
             throw cancelled
         }
-        return at
+    }
+
+    /**
+     * The caller of a group stopped waiting. The first member answers for all: still queued, the whole message stays out. Once it is in a
+     * gather the message goes on, the members in no gather yet from copies, so nothing reads the caller's memory and nothing can follow a part
+     * of it. A deadline that passed then has a part out, which ends the link.
+     */
+    private suspend fun groupCancelled(
+        members: Array<GroupMember?>,
+        expired: Boolean,
+    ) {
+        val first = members[0]!!
+        if (first.cancel() || first.isWithdrawn) return
+        if (expired) leftBytes.incrementAndFetch()
+        for (member in members) member!!.goOnFromCopy(sink.copies)
+        if (sink.cancelledCaller == CancelledCaller.Leaves) return
+        // Every member is flagged before the owner is asked once: it settles all of them between two calls.
+        val waits = members.map { member -> if (member!!.isTaken) member.watchOver() else null }
+        for (i in members.indices) {
+            if (waits[i] == null) continue
+            members[i]!!.markGaveUp(if (expired) GaveUp.EXPIRED else GaveUp.CANCELLED)
+            abandoned.incrementAndFetch()
+        }
+        try {
+            if (members.any { it!!.isTaken }) sink.abandoned(expired)
+            withContext(NonCancellable) {
+                for (i in members.indices) if (members[i]!!.isTaken) waits[i]?.await()
+            }
+        } finally {
+            for (i in members.indices) if (waits[i] != null) settled(members[i]!!)
+        }
     }
 
     /** Offers a group whose members are linked, oldest first, by [PendingWrite.nextInBatch] and (newest to oldest) [PendingWrite.below]. */
@@ -255,14 +307,10 @@ class PackingWriter(
         tally.writeCall(count)
         when (val offered = queue.offerChain(first, last)) {
             Offered.Start -> {
-                var member: PendingWrite? = first
-                while (member != null) {
-                    member.take()
-                    member = member.nextInBatch
-                }
-                batchHead = first
-                batchCount = count
-                sink.gather(first, count)
+                batchHead = null
+                batchCount = 0
+                append(null, first)
+                sink.gather(batchHead!!, batchCount)
             }
             Offered.Queued -> Unit
             is Offered.Refused -> {
@@ -277,12 +325,13 @@ class PackingWriter(
     }
 
     /**
-     * Suspends until every write made before this call is over: written, given back or failed, a cancelled one's rest that goes on from a copy
-     * included. For whoever ends the stream after them. Throws what they failed with while this waited; returns at once on a free or closed link.
+     * For whoever ends the stream: suspends until every write made before this call is over (written, given back or failed, a cancelled one's
+     * rest that goes on from a copy included), and from that moment the link takes no write, so none can be half out as the stream ends: a write
+     * made after this call fails with [refusal]. Throws what the writes before failed with while this waited; returns at once on a closed link.
+     * A call cancelled while it waits changes nothing.
      */
-    suspend fun awaitWritesBefore() {
-        if (queue.isIdle()) return
-        val mark = QueueMark(resume)
+    suspend fun endAfterWrites(refusal: Throwable) {
+        val mark = QueueMark(refusal, resume)
         try {
             suspendCancellableCoroutine<Unit> { cont ->
                 mark.cont = cont
@@ -290,16 +339,24 @@ class PackingWriter(
                     Offered.Queued -> Unit
                     is Offered.Refused -> resume.resume(cont, Result.success(Unit))
                     Offered.Start -> {
-                        // The link became free meanwhile. The queue goes back as it was: idle, or with what queued since on its way.
-                        if (stageNext()) sink.gather(batchHead!!, batchCount)
+                        endQueue(null, refusal)
                         resume.resume(cont, Result.success(Unit))
                     }
                 }
             }
         } catch (cancelled: CancellationException) {
-            mark.cancel()
-            throw cancelled
+            // Its turn came first: the link takes no more writes, so the end that was asked for goes on.
+            if (mark.cancel()) throw cancelled
         }
+    }
+
+    /** Owner only: the link takes no more writes. Those from [behind] on, and those still queued, fail with [refusal]; an end asked for twice is one. */
+    private fun endQueue(
+        behind: PendingWrite?,
+        refusal: Throwable,
+    ) {
+        failChain(behind, Int.MAX_VALUE, refusal, endedInOrder = true)
+        failChain(queue.close(refusal), Int.MAX_VALUE, refusal, endedInOrder = true)
     }
 
     private val nowWrite = NowWrite(this, resume)
@@ -578,9 +635,11 @@ class PackingWriter(
         var before: PendingWrite? = null
         var w = batchHead
         var left = batchCount
-        var linkEnded = false
+        // The first buffer still in the batch of the message [w] is of: its caller answers for all of them at once.
+        var message = batchHead
         while (left > 0 && w != null) {
             val next = w.nextInBatch
+            if (!w.continuesGroup) message = w
             val gaveUp = w.gaveUpHow()
             if (gaveUp != GaveUp.NO && gaveUp != GaveUp.SETTLED && w.isTaken) {
                 val grouped = w.continuesGroup || (left > 1 && next?.continuesGroup == true)
@@ -599,8 +658,12 @@ class PackingWriter(
                     sink.takenCancelled()
                     settled(w)
                 } else {
-                    val length = w.unsent
-                    w.detach(sink.copies.allocate(length.bytes).also { it.set(0, w.buffer, w.unsentFrom, length) }, length)
+                    var member = message
+                    while (member != null) {
+                        val length = member.unsent
+                        if (member.detached == null) member.detach(member.copyOfUnsent(sink.copies, length), length)
+                        member = if (member === w) null else member.nextInBatch
+                    }
                     settled(w)
                     w.released()
                 }
@@ -688,17 +751,35 @@ class PackingWriter(
         var w: PendingWrite? = from
         while (w != null && batchCount < MAX_BATCH) {
             val next = w.nextInBatch
+            // One caller's message goes whole: once its first buffer was taken, the others are.
+            if (w.continuesGroup) {
+                if (last != null && (w.isAlone || last.isAlone)) break
+                w.take()
+                if (last == null) batchHead = w else last.nextInBatch = w
+                last = w
+                batchCount++
+                w = next
+                continue
+            }
             if (w is QueueMark) {
                 // It is over once everything before it is: it waits for the batch being made, and then never joins one.
                 if (last != null) break
-                if (w.completeAny()) w.written()
+                if (w.completeAny()) {
+                    endQueue(next, w.refusal)
+                    w.written()
+                    rest = null
+                    return
+                }
                 w = next
                 continue
             }
             // Its caller gave up while it was queued: skipped, its bytes never touched.
-            if (w.callerGaveUp) {
-                w.cancel()
-            } else if (w.take()) {
+            if (last != null && (w.isAlone || last.isAlone)) break
+            if (w.callerGaveUp) w.cancel()
+            if (!w.take()) {
+                w = next.pastGroup()
+                continue
+            } else {
                 if (last == null) batchHead = w else last.nextInBatch = w
                 last = w
                 batchCount++
@@ -709,16 +790,30 @@ class PackingWriter(
         last?.nextInBatch = w
     }
 
+    /** What follows a write that is skipped: its message's other buffers are skipped with it. */
+    private fun PendingWrite?.pastGroup(): PendingWrite? {
+        var w = this
+        while (w != null && w.continuesGroup) w = w.nextInBatch
+        return w
+    }
+
     private fun failChain(
         first: PendingWrite?,
         count: Int,
         cause: Throwable,
+        endedInOrder: Boolean = false,
     ) {
         var w = first
         var n = count
         while (w != null && n > 0) {
             val next = w.nextInBatch
-            if (w.completeAny()) w.failed(cause)
+            if (w.completeAny()) {
+                if (endedInOrder && w is QueueMark) {
+                    w.written()
+                } else {
+                    w.failed(cause)
+                }
+            }
             w = next
             n--
         }
@@ -754,10 +849,11 @@ class PackingWriter(
             if (expired) leftBytes.incrementAndFetch()
             return expired
         }
+        // The watch stands before the flag: the owner settles a flagged write at once, on its own thread, and wakes only who watches by then.
+        val over = write.watchOver()
         write.markGaveUp(if (expired) GaveUp.EXPIRED else GaveUp.CANCELLED)
         abandoned.incrementAndFetch()
         try {
-            val over = write.watchOver()
             if (write.isTaken) {
                 sink.abandoned(expired)
                 withContext(NonCancellable) { over.await() }
@@ -842,6 +938,9 @@ abstract class PendingWrite : QueueTop() {
     val unsent: Int get() = total - sent
 
     private var start = 0
+
+    /** Whether this write is the only one of its gather: its memory is made when the gather begins, and one is held at a time. */
+    internal open val isAlone: Boolean get() = false
 
     /** The copy of the unsent rest this write finishes from once its caller was cancelled: [buffer] answers it from then on. */
     internal var detached: ReadBuffer? = null
@@ -931,11 +1030,26 @@ abstract class PendingWrite : QueueTop() {
     @InternalIoApi
     open val callerGaveUp: Boolean get() = false
 
+    /** A copy of the [length] bytes not written yet, read from the caller's memory. */
+    internal open fun copyOfUnsent(
+        copies: BufferFactory,
+        length: Int,
+    ): ReadBuffer = copies.allocate(length.bytes).also { it.set(0, buffer, unsentFrom, length) }
+
     /** Ready to submit with [buffer]'s remaining bytes; again, for a reused write, once its last submission is done. */
     fun arm() {
+        detached = null // [buffer] answers it
+        arm(buffer.position(), buffer.remaining())
+    }
+
+    /** As [arm], for [length] bytes that will start at [from] in [buffer]. */
+    internal fun arm(
+        from: Int,
+        length: Int,
+    ) {
         detached = null
-        start = buffer.position()
-        total = buffer.remaining()
+        start = from
+        total = length
         sent = 0
         nextInBatch = null
         below = BusyTop
@@ -943,7 +1057,9 @@ abstract class PendingWrite : QueueTop() {
         word.store(QUEUED)
     }
 
-    internal fun take(): Boolean = move(QUEUED, TAKEN)
+    internal open fun take(): Boolean = move(QUEUED, TAKEN)
+
+    internal val isQueued: Boolean get() = state == QUEUED
 
     @InternalIoApi
     fun cancel(): Boolean = move(QUEUED, CANCELLED)
@@ -1024,8 +1140,10 @@ private open class SuspendedWrite(
     override fun failed(cause: Throwable) = resume.resume(cont, Result.failure(cause))
 }
 
-/** A place in the queue, with no bytes: over once every write before it is. */
+/** The end of the queue, with no bytes: over once every write before it is, and nothing behind it is written. */
 private class QueueMark(
+    /** What a write behind it fails with. */
+    val refusal: Throwable,
     private val resume: WriterResume,
 ) : PendingWrite() {
     override val buffer: ReadBuffer get() = ReadBuffer.EMPTY_BUFFER
@@ -1065,18 +1183,30 @@ private class GroupLead : PendingWrite() {
     override fun failed(cause: Throwable) = Unit
 }
 
-/** One buffer of a group: only the last one, written or failed, answers the caller. */
-private class GroupMember(
-    private val source: ReadBuffer,
+/** One piece of a group: only the last one, written or failed, answers the caller. */
+@OptIn(ExperimentalAtomicApi::class)
+private abstract class GroupMember(
     private val group: GroupWait,
 ) : PendingWrite() {
-    override val buffer: ReadBuffer get() = detached ?: source
-
-    init {
-        arm()
-    }
+    /** What the cancelled caller gave in place of its own memory while this was queued. */
+    private val given = AtomicReference<ReadBuffer?>(null)
 
     override val callerGaveUp: Boolean get() = group.cont.isCancelled
+
+    /**
+     * The cancelled caller: this member, if no gather has it yet, goes on from a copy. The copy is published before the state is looked at
+     * again, and the owner looks for it after [take] moved the state: one of the two sees the other, and a member the owner took without
+     * the copy is settled as every taken write is.
+     */
+    fun goOnFromCopy(copies: BufferFactory) {
+        if (isQueued) given.store(copyOfUnsent(copies, unsent))
+    }
+
+    override fun take(): Boolean {
+        val taken = super.take()
+        if (taken) given.load()?.let { detach(it, unsent) }
+        return taken
+    }
 
     override fun written() {
         if (this === group.last) group.resume.resume(group.cont, Result.success(Unit))
@@ -1085,6 +1215,59 @@ private class GroupMember(
     override fun failed(cause: Throwable) {
         if (this === group.last) group.resume.resume(group.cont, Result.failure(cause))
     }
+}
+
+/** One buffer of the caller's. */
+private class BufferMember(
+    private val source: ReadBuffer,
+    group: GroupWait,
+) : GroupMember(group) {
+    override val buffer: ReadBuffer get() = detached ?: source
+
+    init {
+        arm()
+    }
+}
+
+/** The [length] bytes of [source] at [from], which [pieces] puts into the memory it is gathered from. */
+private class StagedMember(
+    private val source: ReadBuffer,
+    private val from: Int,
+    private val length: Int,
+    private val pieces: StagedPieces,
+    group: GroupWait,
+) : GroupMember(group) {
+    private var put: ReadBuffer? = null
+
+    override val buffer: ReadBuffer get() = detached ?: put ?: pieces.put(source, from, length).also { put = it }
+
+    override val isAlone: Boolean get() = true
+
+    init {
+        arm(0, length)
+    }
+
+    override fun copyOfUnsent(
+        copies: BufferFactory,
+        length: Int,
+    ): ReadBuffer = copies.allocate(length.bytes).also { it.set(0, source, from + sent, length) }
+}
+
+/** How a message whose memory a link cannot take is put into memory it can ([PackingWriter.writeStaged]). */
+@InternalIoApi
+interface StagedPieces {
+    /** Whether [buffer] is one the sink cannot take where it lies. */
+    fun takes(buffer: ReadBuffer): Boolean
+
+    /** The most one piece has. */
+    val bytes: Int
+
+    /** Puts the [length] bytes of [source] at [from], read by index, over the piece before, and answers them ready to be read from position 0. */
+    fun put(
+        source: ReadBuffer,
+        from: Int,
+        length: Int,
+    ): ReadBuffer
 }
 
 /** A write whose caller may wait out a turn before its gather starts: the immediate path never makes one. */

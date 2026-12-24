@@ -83,6 +83,8 @@ private fun bytes(text: String): ReadBuffer =
 
 private class Broken : Exception()
 
+private class Finished : Exception()
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class PackingWriterTests {
     private val sink = ManualSink()
@@ -301,8 +303,8 @@ class PackingWriterTests {
         runTest {
             async(start = CoroutineStart.UNDISPATCHED) { writer.write(bytes("abcd")) }
             async(start = CoroutineStart.UNDISPATCHED) { writer.write(bytes("ef")) }
-            val end = async(start = CoroutineStart.UNDISPATCHED) { writer.awaitWritesBefore() }
-            val after = async(start = CoroutineStart.UNDISPATCHED) { writer.write(bytes("gh")) }
+            val end = async(start = CoroutineStart.UNDISPATCHED) { writer.endAfterWrites(Finished()) }
+            val after = async(start = CoroutineStart.UNDISPATCHED) { runCatching { writer.write(bytes("gh")) } }
             sink.complete(2)
             sink.complete()
             runCurrent()
@@ -310,9 +312,70 @@ class PackingWriterTests {
             assertEquals(listOf("ef"), sink.gathers.last(), "a write after it stays out of the gather before it")
             sink.complete()
             end.await()
-            assertEquals(listOf("gh"), sink.gathers.last())
+            assertTrue(after.await().exceptionOrNull() is Finished, "a write after the end may be half out as the stream ends")
+            assertTrue(!sink.inFlight)
+            writer.endAfterWrites(Finished())
+        }
+
+    /** Its caller leaves while it waits: the end is not asked for any more, and the link goes on. */
+    @Test
+    fun anEndCancelledWhileItWaitsChangesNothing() =
+        runTest {
+            val write = async(start = CoroutineStart.UNDISPATCHED) { writer.write(bytes("ab")) }
+            val end = async(start = CoroutineStart.UNDISPATCHED) { writer.endAfterWrites(Finished()) }
+            val after = async(start = CoroutineStart.UNDISPATCHED) { writer.write(bytes("cd")) }
+            end.cancel()
+            runCurrent()
+            sink.complete()
+            assertEquals(2, write.await())
             sink.complete()
             assertEquals(2, after.await())
+        }
+
+    @Test
+    fun aMessageOfMoreBuffersThanAGatherTakesIsOneWriteToTheEndAndToOtherWriters() =
+        runTest {
+            val many = List(PackingWriter.MAX_BATCH * 2) { bytes("a") }
+            val message = async(start = CoroutineStart.UNDISPATCHED) { writer.writeGroup(many) }
+            val other = async(start = CoroutineStart.UNDISPATCHED) { writer.write(bytes("b")) }
+            val end = async(start = CoroutineStart.UNDISPATCHED) { writer.endAfterWrites(Finished()) }
+            sink.complete()
+            runCurrent()
+            assertTrue(!end.isCompleted && !message.isCompleted, "half of the message is not on its way yet")
+            assertTrue(sink.gathers.last().all { it == "a" }, "another write went into the message")
+            sink.complete()
+            assertEquals(many.size, message.await())
+            sink.complete()
+            other.await()
+            end.await()
+        }
+
+    @Test
+    fun aMessageCancelledAfterItsFirstGatherGoesWholeFromCopies() =
+        runTest {
+            sink.cancelledCaller = CancelledCaller.WaitsForTheGather
+            val many = List(PackingWriter.MAX_BATCH + 2) { bytes("a") }
+            val message = async(start = CoroutineStart.UNDISPATCHED) { writer.writeGroup(many) }
+            message.cancel()
+            runCurrent()
+            sink.complete(1)
+            runCurrent()
+            assertTrue(message.isCompleted, "the caller left")
+            sink.complete()
+            assertEquals(listOf("a", "a"), sink.gathers.last(), "the rest of the message goes on")
+        }
+
+    @Test
+    fun aMessageCancelledBeforeItsFirstGatherLeavesNothing() =
+        runTest {
+            val first = async(start = CoroutineStart.UNDISPATCHED) { writer.write(bytes("x")) }
+            val message = async(start = CoroutineStart.UNDISPATCHED) { writer.writeGroup(List(PackingWriter.MAX_BATCH + 2) { bytes("a") }) }
+            message.cancel()
+            runCurrent()
+            sink.complete()
+            first.await()
+            assertEquals(listOf(listOf("x")), sink.gathers)
+            assertTrue(!sink.inFlight)
         }
 
     /** The caller is gone, and the rest of its message goes on from a copy: that is a write before it too. */
@@ -327,7 +390,7 @@ class PackingWriterTests {
             sink.complete(0)
             runCurrent()
             assertTrue(write.isCompleted, "the caller left")
-            val end = async(start = CoroutineStart.UNDISPATCHED) { writer.awaitWritesBefore() }
+            val end = async(start = CoroutineStart.UNDISPATCHED) { writer.endAfterWrites(Finished()) }
             assertTrue(!end.isCompleted, "the rest of the message is on its way")
             assertEquals(listOf("bcd"), sink.gathers.last())
             sink.complete()
@@ -338,16 +401,14 @@ class PackingWriterTests {
     @Test
     fun aWaitForTheWritesBeforeEndsWithTheLinkOrItsCaller() =
         runTest {
-            writer.awaitWritesBefore()
-            assertTrue(sink.gathers.isEmpty(), "a free link has nothing to wait for")
             val write = async(start = CoroutineStart.UNDISPATCHED) { runCatching { writer.write(bytes("a")) } }
-            val left = async(start = CoroutineStart.UNDISPATCHED) { writer.awaitWritesBefore() }
+            val left = async(start = CoroutineStart.UNDISPATCHED) { writer.endAfterWrites(Finished()) }
             left.cancel()
             runCurrent()
-            val failed = async(start = CoroutineStart.UNDISPATCHED) { runCatching { writer.awaitWritesBefore() } }
+            val failed = async(start = CoroutineStart.UNDISPATCHED) { runCatching { writer.endAfterWrites(Finished()) } }
             sink.fail(Broken())
             assertTrue(write.await().exceptionOrNull() is Broken)
             assertTrue(failed.await().exceptionOrNull() is Broken)
-            writer.awaitWritesBefore()
+            writer.endAfterWrites(Finished())
         }
 }

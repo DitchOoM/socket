@@ -869,6 +869,20 @@ sealed interface com.ditchoom.testkit.migration/RunVerdict { // com.ditchoom.tes
     }
 }
 
+sealed interface com.ditchoom.testkit.search/SearchHost { // com.ditchoom.testkit.search/SearchHost|null[0]
+    final object Desktop : com.ditchoom.testkit.search/SearchHost { // com.ditchoom.testkit.search/SearchHost.Desktop|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.search/SearchHost.Desktop.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.search/SearchHost.Desktop.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.search/SearchHost.Desktop.toString|toString(){}[0]
+    }
+
+    final object Emulator : com.ditchoom.testkit.search/SearchHost { // com.ditchoom.testkit.search/SearchHost.Emulator|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.search/SearchHost.Emulator.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.search/SearchHost.Emulator.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.search/SearchHost.Emulator.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.testkit.skip/SkipGate { // com.ditchoom.testkit.skip/SkipGate|null[0]
     final class HostCannotProvideIt : com.ditchoom.testkit.skip/SkipGate { // com.ditchoom.testkit.skip/SkipGate.HostCannotProvideIt|null[0]
         constructor <init>(kotlin/String) // com.ditchoom.testkit.skip/SkipGate.HostCannotProvideIt.<init>|<init>(kotlin.String){}[0]
@@ -1982,6 +1996,24 @@ final class com.ditchoom.testkit.osnet/OsNetWatch { // com.ditchoom.testkit.osne
     final suspend fun follow(com.ditchoom.network/NetworkMonitor) // com.ditchoom.testkit.osnet/OsNetWatch.follow|follow(com.ditchoom.network.NetworkMonitor){}[0]
 }
 
+final class com.ditchoom.testkit.search/SearchBreadth { // com.ditchoom.testkit.search/SearchBreadth|null[0]
+    final val count // com.ditchoom.testkit.search/SearchBreadth.count|{}count[0]
+        final fun <get-count>(): kotlin/Int // com.ditchoom.testkit.search/SearchBreadth.count.<get-count>|<get-count>(){}[0]
+    final val onDesktop // com.ditchoom.testkit.search/SearchBreadth.onDesktop|{}onDesktop[0]
+        final fun <get-onDesktop>(): kotlin/Int // com.ditchoom.testkit.search/SearchBreadth.onDesktop.<get-onDesktop>|<get-onDesktop>(){}[0]
+    final val onEmulator // com.ditchoom.testkit.search/SearchBreadth.onEmulator|{}onEmulator[0]
+        final fun <get-onEmulator>(): kotlin/Int // com.ditchoom.testkit.search/SearchBreadth.onEmulator.<get-onEmulator>|<get-onEmulator>(){}[0]
+    final val seeds // com.ditchoom.testkit.search/SearchBreadth.seeds|{}seeds[0]
+        final fun <get-seeds>(): kotlin.ranges/LongRange // com.ditchoom.testkit.search/SearchBreadth.seeds.<get-seeds>|<get-seeds>(){}[0]
+
+    final fun <#A1: kotlin/Any?> of(kotlin.collections/List<#A1>): kotlin.collections/List<#A1> // com.ditchoom.testkit.search/SearchBreadth.of|of(kotlin.collections.List<0:0>){0§<kotlin.Any?>}[0]
+    final fun on(com.ditchoom.testkit.search/SearchHost): kotlin/Int // com.ditchoom.testkit.search/SearchBreadth.on|on(com.ditchoom.testkit.search.SearchHost){}[0]
+
+    final object Companion { // com.ditchoom.testkit.search/SearchBreadth.Companion|null[0]
+        final fun of(kotlin/Int, kotlin/Int): com.ditchoom.testkit.search/SearchBreadth // com.ditchoom.testkit.search/SearchBreadth.Companion.of|of(kotlin.Int;kotlin.Int){}[0]
+    }
+}
+
 final class com.ditchoom.testkit.trace/TraceBudget { // com.ditchoom.testkit.trace/TraceBudget|null[0]
     constructor <init>(com.ditchoom.buffer/ByteCount, kotlin/Long, kotlin/Int) // com.ditchoom.testkit.trace/TraceBudget.<init>|<init>(com.ditchoom.buffer.ByteCount;kotlin.Long;kotlin.Int){}[0]
 
@@ -2365,6 +2397,26 @@ open class com.ditchoom.testkit/FakeTcpConnection : com.ditchoom.tcp/TcpConnecti
     open suspend fun localPort(): kotlin/Int // com.ditchoom.testkit/FakeTcpConnection.localPort|localPort(){}[0]
     open suspend fun remotePort(): kotlin/Int // com.ditchoom.testkit/FakeTcpConnection.remotePort|remotePort(){}[0]
     open suspend fun writeAvailable(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.io/WriteResult // com.ditchoom.testkit/FakeTcpConnection.writeAvailable|writeAvailable(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
+}
+
+sealed class com.ditchoom.testkit.search/SearchBreadthRefused : kotlin/IllegalArgumentException { // com.ditchoom.testkit.search/SearchBreadthRefused|null[0]
+    final class EmulatorOutsideDesktop : com.ditchoom.testkit.search/SearchBreadthRefused { // com.ditchoom.testkit.search/SearchBreadthRefused.EmulatorOutsideDesktop|null[0]
+        constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.testkit.search/SearchBreadthRefused.EmulatorOutsideDesktop.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
+
+        final val onDesktop // com.ditchoom.testkit.search/SearchBreadthRefused.EmulatorOutsideDesktop.onDesktop|{}onDesktop[0]
+            final fun <get-onDesktop>(): kotlin/Int // com.ditchoom.testkit.search/SearchBreadthRefused.EmulatorOutsideDesktop.onDesktop.<get-onDesktop>|<get-onDesktop>(){}[0]
+        final val onEmulator // com.ditchoom.testkit.search/SearchBreadthRefused.EmulatorOutsideDesktop.onEmulator|{}onEmulator[0]
+            final fun <get-onEmulator>(): kotlin/Int // com.ditchoom.testkit.search/SearchBreadthRefused.EmulatorOutsideDesktop.onEmulator.<get-onEmulator>|<get-onEmulator>(){}[0]
+    }
+
+    final class FewerCasesThanTheDesktopRuns : com.ditchoom.testkit.search/SearchBreadthRefused { // com.ditchoom.testkit.search/SearchBreadthRefused.FewerCasesThanTheDesktopRuns|null[0]
+        constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.testkit.search/SearchBreadthRefused.FewerCasesThanTheDesktopRuns.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
+
+        final val listed // com.ditchoom.testkit.search/SearchBreadthRefused.FewerCasesThanTheDesktopRuns.listed|{}listed[0]
+            final fun <get-listed>(): kotlin/Int // com.ditchoom.testkit.search/SearchBreadthRefused.FewerCasesThanTheDesktopRuns.listed.<get-listed>|<get-listed>(){}[0]
+        final val onDesktop // com.ditchoom.testkit.search/SearchBreadthRefused.FewerCasesThanTheDesktopRuns.onDesktop|{}onDesktop[0]
+            final fun <get-onDesktop>(): kotlin/Int // com.ditchoom.testkit.search/SearchBreadthRefused.FewerCasesThanTheDesktopRuns.onDesktop.<get-onDesktop>|<get-onDesktop>(){}[0]
+    }
 }
 
 final object com.ditchoom.testkit.fault/FaultScheduleCodec { // com.ditchoom.testkit.fault/FaultScheduleCodec|null[0]

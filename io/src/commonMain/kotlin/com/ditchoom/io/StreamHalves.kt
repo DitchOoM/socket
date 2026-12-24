@@ -18,6 +18,11 @@ interface SendStream : ByteOut {
      * Ends our direction after everything written: the peer reads to the end of it and then `End.PeerFinished` (a FIN), while
      * reads of this stream's receive half, where it has one, go on. Idempotent; a stream already ended another way answers
      * the failure it ended with.
+     *
+     * The peer never reads this end after a part of a message, a message being what one write call was given ([ByteOut]). The finish
+     * waits for the writes made before it, each under its own deadline; a finish that is cancelled while it waits ends nothing and
+     * touches nobody's write. Behind a write that was cut (cancelled, or its deadline passed, with a part of it sent) there is no finish:
+     * the peer reads a reset, or the connection's end where the carrier has no reset, and this answers that end.
      */
     suspend fun closeWrite(): Outcome<Unit>
 }
