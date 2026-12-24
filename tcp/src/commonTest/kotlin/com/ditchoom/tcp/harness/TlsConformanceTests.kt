@@ -10,7 +10,7 @@ import com.ditchoom.tcp.assertTlsRefused
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.dialFailure
 import com.ditchoom.tcp.harnessHost
-import com.ditchoom.tcp.isHarnessAvailable
+import com.ditchoom.tcp.requireHarness
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
@@ -73,7 +73,7 @@ class TlsConformanceTests {
     @Test
     fun tlsHarnessValidPassesWithDefault() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(TlsConformanceTests::class)) return@runTestNoTimeSkipping
             connectTcp(
                 Dial(harnessHost(), HarnessConfig.tlsValidPort),
                 (
@@ -99,7 +99,7 @@ class TlsConformanceTests {
     @Test
     fun tlsHarnessValidGetReturnsHttp() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(TlsConformanceTests::class)) return@runTestNoTimeSkipping
             val prefix =
                 connectTcp(
                     Dial(harnessHost(), HarnessConfig.tlsValidPort),
@@ -131,7 +131,7 @@ class TlsConformanceTests {
     @Test
     fun tlsHarnessSelfSignedFailsWithDefault() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(TlsConformanceTests::class)) return@runTestNoTimeSkipping
             assertTlsRefused(
                 dialFailure(
                     harnessHost(),
@@ -148,7 +148,7 @@ class TlsConformanceTests {
     @Test
     fun tlsHarnessSelfSignedPassesWithInsecure() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(TlsConformanceTests::class)) return@runTestNoTimeSkipping
             connectTcp(
                 Dial(harnessHost(), HarnessConfig.tlsSelfSignedPort),
                 (
@@ -169,7 +169,7 @@ class TlsConformanceTests {
     @Test
     fun tlsHarnessExpiredFailsWithDefault() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(TlsConformanceTests::class)) return@runTestNoTimeSkipping
             assertTlsRefused(
                 dialFailure(
                     harnessHost(),
@@ -186,7 +186,7 @@ class TlsConformanceTests {
     @Test
     fun tlsHarnessExpiredPassesWithInsecure() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(TlsConformanceTests::class)) return@runTestNoTimeSkipping
             connectTcp(
                 Dial(harnessHost(), HarnessConfig.tlsExpiredPort),
                 (
@@ -207,7 +207,7 @@ class TlsConformanceTests {
     @Test
     fun tlsHarnessWrongHostFailsWithDefault() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(TlsConformanceTests::class)) return@runTestNoTimeSkipping
             // Cert SAN is `other.test`; we connect with `127.0.0.1` → hostname mismatch.
             assertTlsRefused(
                 dialFailure(
@@ -225,7 +225,7 @@ class TlsConformanceTests {
     @Test
     fun tlsHarnessWrongHostPassesWithHostnameVerifyOff() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(TlsConformanceTests::class)) return@runTestNoTimeSkipping
             // Turning off only hostname verification still requires the cert to chain to a
             // trusted CA. Even after CI's CA-injection makes the harness root trusted, a
             // hostname-verify-only relaxation API isn't exposed on SocketOptions today;
@@ -250,7 +250,7 @@ class TlsConformanceTests {
     @Test
     fun tlsHarnessUntrustedRootFailsWithDefault() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(TlsConformanceTests::class)) return@runTestNoTimeSkipping
             assertTlsRefused(
                 dialFailure(
                     harnessHost(),
@@ -267,7 +267,7 @@ class TlsConformanceTests {
     @Test
     fun tlsHarnessUntrustedRootPassesWithInsecure() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(TlsConformanceTests::class)) return@runTestNoTimeSkipping
             connectTcp(
                 Dial(harnessHost(), HarnessConfig.tlsUntrustedPort),
                 (

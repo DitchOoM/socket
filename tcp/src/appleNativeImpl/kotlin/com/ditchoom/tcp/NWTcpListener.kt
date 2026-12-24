@@ -7,6 +7,7 @@ import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.Stack
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.tcp.forAccepted
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.tcp.nwhelpers.nw_helper_create_listener
@@ -35,7 +36,6 @@ import kotlinx.cinterop.value
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.suspendCancellableCoroutine
 import platform.Network.nw_listener_t
 import platform.darwin.sysctlbyname
 import platform.posix.EACCES
@@ -55,7 +55,7 @@ import kotlin.coroutines.suspendCoroutine
  *
  * Accepts incoming connections and returns zero-copy socket wrappers.
  */
-@OptIn(ExperimentalForeignApi::class, InternalSocketApi::class)
+@OptIn(ExperimentalForeignApi::class, InternalSocketApi::class, ExperimentalSansIoApi::class)
 internal class NWTcpListener(
     private val config: TcpConfig = TcpConfig.Default,
 ) : PlatformTcpListener,
@@ -290,46 +290,34 @@ internal class NWTcpListener(
             nw_helper_start(conn)
         }
 
-        // Listener state: 0=invalid, 1=waiting, 2=ready, 3=failed, 4=cancelled
-        // NW calls this on a concurrent queue: the start is settled exactly once.
-        val settled = AtomicInt(0)
-        val start: ListenStart =
+        val starting =
+            ListenerStart(config.clocks.monotonic, config.connectTimeout) { says ->
+                listenerReady = says == ListenerSays.Started
+                if (says == ListenerSays.Ended) channel.close().let { }
+            }
+        val started =
             try {
-                suspendCancellableCoroutine<ListenStart> { continuation ->
+                starting.await {
                     nw_helper_listener_set_state_handler(nwListener) { state, errorDomain, errorCode, errorDesc, nwEntryNs ->
                         trace.listenerState(state, errorDomain, errorCode, errorDesc, nwEntryNs.toLong())
-                        when (state) {
-                            2 -> { // ready
-                                listenerReady = true
-                                if (settled.compareAndSet(0, 1)) continuation.resume(ListenStart.Ready(nwListener))
-                            }
-                            3 -> { // failed: a port held by another socket is POSIX EADDRINUSE
-                                listenerReady = false
-                                if (settled.compareAndSet(0, 1)) {
-                                    val error = NWSocketWrapper.mapSocketException(errorDomain, errorDesc, binding, errorCode)
-                                    val inUse = errorDomain == SocketErrorTypePosix && errorCode == EADDRINUSE
-                                    continuation.resume(ListenStart.Failed(error, inUse))
-                                } else {
-                                    channel.close() // a listener that was ready has died
-                                }
-                            }
-                            4 -> { // cancelled
-                                if (listener === nwListener) {
-                                    listenerReady = false
-                                    channel.close()
-                                }
-                            }
-                        }
+                        starting.on(NwListenerState.of(state), NwSaid(errorDomain, errorCode, errorDesc ?: NwSaid.Nothing.words))
                     }
-
                     nw_helper_listener_start(nwListener)
                 }
             } catch (e: Throwable) {
                 nw_helper_listener_cancel(nwListener)
                 throw e
             }
-        if (start is ListenStart.Failed) nw_helper_listener_cancel(nwListener)
-        return start
+        return when (started) {
+            ListenerStarted.Listening -> ListenStart.Ready(nwListener)
+            is ListenerStarted.Refused -> {
+                nw_helper_listener_cancel(nwListener)
+                val why = started.why
+                // A port held by another socket is POSIX EADDRINUSE.
+                val inUse = why.domain == SocketErrorTypePosix && why.code == EADDRINUSE
+                ListenStart.Failed(NWSocketWrapper.mapSocketException(why.domain, why.words, binding, why.code), inUse)
+            }
+        }
     }
 
     override fun isListening(): Boolean = listenerReady

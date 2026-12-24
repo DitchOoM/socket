@@ -99,7 +99,7 @@ class SocketTransportTests {
                 ),
             )
         assertSame(PeerCertificateRejection.NoPeerCertificate, assertIs<TrustFailure.Chain>(assertIs<Untrusted>(untrusted).why).rejection)
-        assertIs<Rejected>(untrusted, "never retried")
+        assertIs<Rejected>(untrusted, "a single dial ends with it")
         val pinned =
             TransportException(TlsFault.CertificateInvalid(PlatformDetail.Text("bad certificate")))
         assertIs<Untrusted>(dialEnd(pinned))

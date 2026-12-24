@@ -169,6 +169,27 @@ static nw_privacy_context_t _Nonnull chain_only_context(void)
     return context;
 }
 
+// Where Network.framework keeps the TLS sessions of connections that check the chain and the name. Not the process's own context: there
+// lie the sessions of whatever else the app connects with, which may have checked less. Only sessions are apart: a proxy the app sets on the
+// process's context covers a context made here too, whenever either was made (AppleProxyTests).
+static nw_privacy_context_t _Nonnull checked_context(void)
+{
+    static nw_privacy_context_t context;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ context = nw_privacy_context_create("TLS with every check"); });
+    return context;
+}
+
+// For connections whose checks are their own (a name, anchors, an identity): they keep no session, so one place serves them all.
+// Network.framework keeps every context it is given for as long as the process runs, so none is made for a connection.
+static nw_privacy_context_t _Nonnull no_session_context(void)
+{
+    static nw_privacy_context_t context;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ context = nw_privacy_context_create("TLS without sessions"); });
+    return context;
+}
+
 // [anchors] (DER NSData) as SecCertificates, or NULL for none; the caller releases a non-NULL result.
 static CFArrayRef _Nullable copy_anchor_certificates(NSArray<NSData *> * _Nullable anchors)
 {
@@ -262,6 +283,8 @@ static nw_parameters_t _Nonnull create_tcp_parameters(
     nw_helper_chain_judged_t _Nonnull judged)
 {
     nw_parameters_t params;
+    // Sessions are kept by privacy context, endpoint host and port. The server name is no part of that key, nor are anchors or an identity.
+    bool checks_of_its_own = anchors != nil || sni_override != nil || identity != nil;
     if (security == ConnectionSecurityPlain) {
         params = nw_parameters_create_secure_tcp(
             NW_PARAMETERS_DISABLE_PROTOCOL,
@@ -280,8 +303,9 @@ static nw_parameters_t _Nonnull create_tcp_parameters(
             }
             if (sni_override != nil) sec_protocol_options_set_tls_server_name(sec_options, sni_override.UTF8String);
             if (identity_of_holder(identity) != nil) sec_protocol_options_set_local_identity(sec_options, identity_of_holder(identity));
-            // Resuming: off unless asked for, and TLS 1.2 only (1.3 is never resumed without early data).
-            sec_protocol_options_set_tls_tickets_enabled(sec_options, true);
+            // A connection resumes unless its checks are its own, and TLS 1.2 only: 1.3 is resumed only with early data, which nothing here asks for.
+            sec_protocol_options_set_tls_tickets_enabled(sec_options, !checks_of_its_own);
+            sec_protocol_options_set_tls_resumption_enabled(sec_options, !checks_of_its_own);
             if (security == ConnectionSecurityTlsUnchecked) {
                 sec_protocol_options_set_peer_authentication_required(sec_options, false);
             } else {
@@ -292,16 +316,16 @@ static nw_parameters_t _Nonnull create_tcp_parameters(
             nw_tcp_options_set_connection_timeout(tcp_options, timeout_seconds);
             apply_tcp_options(tcp_options, no_delay, keep_alive);
         });
-    // A resumed session's certificate is not looked at again, and the verify block is not called. Sessions are kept by
-    // privacy context, endpoint host and port, so each set of checks keeps its own: one made with fewer checks must not be
-    // resumed by a connection that makes more. The server name is no part of that key, so a connection to an address
-    // under a name of its own keeps its sessions to itself, as does one given its own anchors.
-    if (anchors != nil || sni_override != nil || identity != nil) {
-        nw_parameters_set_privacy_context(params, nw_privacy_context_create("TLS of one connection"));
+    // A resumed session's certificate is not looked at again, and the verify block is not called. So each set of checks keeps its
+    // sessions apart: one made with fewer checks must not be resumed by a connection that makes more.
+    if (checks_of_its_own) {
+        nw_parameters_set_privacy_context(params, no_session_context());
     } else if (security == ConnectionSecurityTlsUnchecked) {
         nw_parameters_set_privacy_context(params, unchecked_context());
     } else if (security == ConnectionSecurityTlsChainOnly) {
         nw_parameters_set_privacy_context(params, chain_only_context());
+    } else {
+        nw_parameters_set_privacy_context(params, checked_context());
     }
     return params;
 }
@@ -604,6 +628,11 @@ int32_t nw_helper_send_tcp_gather(
     }
     dispatch_data_t data = dispatch_data_create(block, total,
         dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), DISPATCH_DATA_DESTRUCTOR_FREE);
+    if (data == NULL) {
+        // Network.framework takes a send of nothing and answers it as sent.
+        free(block);
+        return -1;
+    }
     nw_connection_send(connection, data, NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT, true,
         ^(nw_error_t _Nullable error) {
             int32_t error_domain = 0, error_code = 0;

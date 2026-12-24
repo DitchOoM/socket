@@ -15,7 +15,7 @@ import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.harnessHost
-import com.ditchoom.tcp.isHarnessAvailable
+import com.ditchoom.tcp.requireHarness
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
@@ -67,7 +67,7 @@ class TlsValidPathConformanceTests {
     @Test
     fun tlsHarnessValidJsonGet() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(TlsValidPathConformanceTests::class)) return@runTestNoTimeSkipping
             val response =
                 connectTcp(
                     Dial(harnessHost(), HarnessConfig.tlsValidPort),
@@ -114,7 +114,7 @@ class TlsValidPathConformanceTests {
     @Test
     fun tlsHarnessReadIntoWriteBuffer() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(TlsValidPathConformanceTests::class)) return@runTestNoTimeSkipping
             connectTcp(
                 Dial(harnessHost(), HarnessConfig.tlsValidPort),
                 (
@@ -153,7 +153,7 @@ class TlsValidPathConformanceTests {
     @Test
     fun tlsHarnessBothReadOverloadsReturnSameData() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(TlsValidPathConformanceTests::class)) return@runTestNoTimeSkipping
             val request =
                 "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n"
 
@@ -220,7 +220,7 @@ class TlsValidPathConformanceTests {
     @Test
     fun tlsHarnessMultipleSequentialReads() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(TlsValidPathConformanceTests::class)) return@runTestNoTimeSkipping
             connectTcp(
                 Dial(harnessHost(), HarnessConfig.tlsValidPort),
                 (
@@ -275,7 +275,7 @@ class TlsValidPathConformanceTests {
     @Test
     fun tlsHarnessFirstReadReturnsData() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(TlsValidPathConformanceTests::class)) return@runTestNoTimeSkipping
             connectTcp(
                 Dial(harnessHost(), HarnessConfig.tlsTls13Port),
                 (
@@ -308,7 +308,7 @@ class TlsValidPathConformanceTests {
     @Test
     fun tlsHarnessConcurrentConnections() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(TlsValidPathConformanceTests::class)) return@runTestNoTimeSkipping
             coroutineScope {
                 val results =
                     (1..5).map {
@@ -361,7 +361,7 @@ class TlsValidPathConformanceTests {
     @Test
     fun tlsHarnessLargerResponse() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(TlsValidPathConformanceTests::class)) return@runTestNoTimeSkipping
             connectTcp(
                 Dial(harnessHost(), HarnessConfig.tlsValidPort),
                 (
@@ -433,7 +433,7 @@ class TlsValidPathConformanceTests {
     @Test
     fun tlsHarnessReconnectAfterClose() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(TlsValidPathConformanceTests::class)) return@runTestNoTimeSkipping
             val requestText =
                 "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n"
 

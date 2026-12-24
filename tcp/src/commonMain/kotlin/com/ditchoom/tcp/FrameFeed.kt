@@ -25,6 +25,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.asEnd
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SlowStep
 import kotlinx.coroutines.CoroutineDispatcher
@@ -324,7 +325,7 @@ class FrameFeed<T>(
                     }
                 var finished = false
                 read.fold({ }, { why ->
-                    end = if (why is End) why else End.PeerFinished
+                    end = why.asEnd()
                     finished = true
                 })
                 flushOnWorker()

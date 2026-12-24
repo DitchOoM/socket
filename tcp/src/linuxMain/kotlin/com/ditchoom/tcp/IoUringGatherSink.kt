@@ -13,6 +13,7 @@ import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.io.loop.uring.Expiry
 import com.ditchoom.io.loop.uring.IoUringManager
+import com.ditchoom.io.loop.uring.endedByACancel
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_sendmsg
 import com.ditchoom.io.loop.uring.linux.iovec
 import com.ditchoom.io.loop.uring.linux.msghdr
@@ -41,7 +42,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
-import platform.posix.ECANCELED
 import platform.posix.EINTR
 import platform.posix.MSG_DONTWAIT
 import platform.posix.MSG_NOSIGNAL
@@ -224,7 +224,9 @@ internal class IoUringGatherSink(
                 }
             // A send the kernel was asked to cancel for a caller that gave up: it left nothing of the message out that this
             // operation carried, so the owner settles the write (withdrawn whole, or finished from a copy) and goes on.
-            val result = if (sent == -ECANCELED && writer.abandonedPending && descriptor.isOpen) 0 else sent
+            // The cancel may name an earlier send of the same write and find this one in its place: nothing went then either, and the
+            // rest is sent again. Only a close ends it, and a closed descriptor refuses the next send.
+            val result = if (endedByACancel(sent) && descriptor.isOpen) 0 else sent
             if (result < 0) {
                 when (val answer = StreamAnswer.of(-result)) {
                     is StreamAnswer.Ended -> sendEnded(answer)

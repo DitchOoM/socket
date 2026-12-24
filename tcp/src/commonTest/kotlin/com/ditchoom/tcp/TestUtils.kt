@@ -223,6 +223,24 @@ internal suspend fun isHarnessAvailable(): Boolean {
 }
 
 /**
+ * Gate for the harness-backed tests: `true` means run the body. A harness that answers nothing is a skip that says so
+ * (a `[TEST-SKIPPED]` line naming [site] and the endpoint probed, counted by the inventory), never a silent early return that
+ * reads as a pass: a test that did not run must not look like one that did. A host that has no Docker cannot provide the
+ * harness, so this is no failure under `SOCKET_REQUIRE_ALL_TESTS=1` (as [requireNetemBlackhole]).
+ */
+internal suspend fun requireHarness(site: KClass<*>): Boolean {
+    if (isHarnessAvailable()) return true
+    recordSkip(
+        site,
+        SkipReason.HarnessUnreachableFromDevice(
+            "docker harness echo at ${harnessHost()}:${HarnessConfig.echoPort} answered nothing from this process — stack not up on this host",
+        ),
+        gate = SkipGate.HostCannotProvideIt("docker test harness"),
+    )
+    return false
+}
+
+/**
  * What the harness `netem-blackhole` endpoint did with one SYN.
  *
  * Three outcomes, and none may be folded into another. The `isNetemAvailable(): Boolean` this

@@ -10,7 +10,7 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.harnessHost
-import com.ditchoom.tcp.isHarnessAvailable
+import com.ditchoom.tcp.requireHarness
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.orThrow
@@ -39,7 +39,7 @@ class HarnessConformanceTests {
     @Test
     fun harnessEchoRoundTrip() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(HarnessConformanceTests::class)) return@runTestNoTimeSkipping
             val payload = "harness-echo-roundtrip"
             val echoed =
                 connectTcp(Dial(harnessHost(), HarnessConfig.echoPort), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
@@ -64,7 +64,7 @@ class HarnessConformanceTests {
     @Test
     fun harnessHttpStatusLine() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(HarnessConformanceTests::class)) return@runTestNoTimeSkipping
             val prefix =
                 connectTcp(Dial(harnessHost(), HarnessConfig.httpPort), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
                     val socket = this

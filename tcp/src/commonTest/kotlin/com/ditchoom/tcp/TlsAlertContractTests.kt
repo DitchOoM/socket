@@ -70,6 +70,12 @@ class TlsAlertContractTests {
 internal suspend fun dialToAServerAnsweringWith(
     alert: Int,
     tls: TlsConfig = TlsConfig.Insecure,
+): Failure = dialToAPlainServer(tls) { alertRecord(alert) }
+
+/** The dial of a client with TLS to a plain server that answers the client's hello with what [answer] writes, and closes. */
+internal suspend fun dialToAPlainServer(
+    tls: TlsConfig,
+    answer: WriteBuffer.() -> Unit,
 ): Failure {
     val server = PlatformTcpListener.allocate(TcpConfig.server(TransportConfig.Default.leaked(), tls = ServerTls.Plaintext))
     try {
@@ -82,7 +88,7 @@ internal suspend fun dialToAServerAnsweringWith(
                     try {
                         // The hello is read first, so closing leaves nothing unread to turn the close into a reset.
                         connection.readCopyOrNull(Deadline.UntilClosed)
-                        connection.write { alertRecord(alert) }.orThrow()
+                        connection.write { answer() }.orThrow()
                     } finally {
                         connection.close()
                     }
@@ -90,7 +96,7 @@ internal suspend fun dialToAServerAnsweringWith(
             val refused =
                 TcpConnection.connect(Dial(LOOPBACK_V4, server.port()), client).fold<Failure>({
                     it.close()
-                    error("connected to a server that sent alert $alert")
+                    error("connected to a server that speaks no TLS")
                 }, { it })
             peer.await()
             refused

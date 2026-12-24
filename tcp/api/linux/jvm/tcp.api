@@ -112,6 +112,14 @@ public final class com/ditchoom/tcp/ConnectionEnd$Lost : com/ditchoom/tcp/Connec
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/tcp/ConnectionEnd$LostForGood : com/ditchoom/tcp/ConnectionEnd {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy-0OPBoro ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/tcp/ConnectionEnd$Other : com/ditchoom/tcp/ConnectionEnd {
 	public static final field INSTANCE Lcom/ditchoom/tcp/ConnectionEnd$Other;
 	public fun equals (Ljava/lang/Object;)Z

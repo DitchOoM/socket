@@ -13,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -28,15 +29,16 @@ class SeatTlsRawReadTests {
     @Test
     fun recordsWaitingInTheSocketArriveWholeAndInOrderAcrossChunkBoundaries() =
         runBlocking {
+            val release = CountDownLatch(1)
             ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
-                val written =
-                    thread(name = "raw-read-writer") {
-                        server.accept().use { peer ->
-                            peer.getOutputStream().write(ByteArray(RECORDS * RECORD) { (it % 251).toByte() })
-                            peer.getOutputStream().flush()
-                            Thread.sleep(30_000)
-                        }
+                thread(name = "raw-read-writer") {
+                    server.accept().use { peer ->
+                        peer.getOutputStream().write(ByteArray(RECORDS * RECORD) { (it % 251).toByte() })
+                        peer.getOutputStream().flush()
+                        // The peer holds the connection open until the test has read it all.
+                        release.await()
                     }
+                }
                 val client = SeatTcpClientConnection(TcpConfig.client(TransportConfig.Default.leaked()))
                 try {
                     client.open(Dial(InetAddress.getLoopbackAddress().hostAddress, server.localPort))
@@ -55,7 +57,7 @@ class SeatTlsRawReadTests {
                     assertEquals(RECORDS * RECORD, total)
                 } finally {
                     client.close()
-                    written.interrupt()
+                    release.countDown()
                 }
             }
         }

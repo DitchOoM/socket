@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.Lent
 import com.ditchoom.io.LentAfterScope
@@ -62,7 +63,7 @@ class ScopedReadsTests {
             assertTrue(chunks.back.isEmpty(), "kept, not given back at the end of the block")
             var runs = 0
             kept.forEachRun {
-                assertSame(chunks.given[0], it, "the link's own buffer, handed over: no copy")
+                assertSame(chunks.given[0].unwrapFully(), it.unwrapFully(), "the link's own buffer, handed over: no copy")
                 assertEquals("hello", it.readText(it.remaining()))
                 runs++
             }

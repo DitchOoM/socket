@@ -235,6 +235,17 @@ sealed interface com.ditchoom.tcp/ConnectionEnd { // com.ditchoom.tcp/Connection
         final fun toString(): kotlin/String // com.ditchoom.tcp/ConnectionEnd.Lost.toString|toString(){}[0]
     }
 
+    final class LostForGood : com.ditchoom.tcp/ConnectionEnd { // com.ditchoom.tcp/ConnectionEnd.LostForGood|null[0]
+        constructor <init>(com.ditchoom.outcome/LossKind) // com.ditchoom.tcp/ConnectionEnd.LostForGood.<init>|<init>(com.ditchoom.outcome.LossKind){}[0]
+
+        final val why // com.ditchoom.tcp/ConnectionEnd.LostForGood.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.outcome/LossKind // com.ditchoom.tcp/ConnectionEnd.LostForGood.why.<get-why>|<get-why>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/ConnectionEnd.LostForGood.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/ConnectionEnd.LostForGood.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp/ConnectionEnd.LostForGood.toString|toString(){}[0]
+    }
+
     final object Companion // com.ditchoom.tcp/ConnectionEnd.Companion|null[0]
 
     final object Other : com.ditchoom.tcp/ConnectionEnd { // com.ditchoom.tcp/ConnectionEnd.Other|null[0]

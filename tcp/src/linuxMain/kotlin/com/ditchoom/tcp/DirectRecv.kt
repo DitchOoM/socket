@@ -4,7 +4,6 @@ import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.convert
-import platform.posix.EAGAIN
 import platform.posix.EINTR
 import platform.posix.MSG_DONTWAIT
 import platform.posix.errno
@@ -28,8 +27,6 @@ internal fun recvNow(
         if (e != EINTR) return -e
     }
 }
-
-internal const val NOTHING_BUFFERED: Int = -EAGAIN
 
 /**
  * Keeps a reader that always finds data from monopolising its thread: every [EVERY]th direct read is preceded by a

@@ -73,9 +73,10 @@ class LinuxAcceptDescriptorExhaustionTests {
                 assertSocketCountReturnsTo(bound)
                 val (limit, told) =
                     atDescriptorLimit(spare = 1) { limit ->
-                        limitLowered.complete(Unit)
-                        // The client takes the one spare descriptor; the accept that follows has none.
+                        // The client takes the one spare descriptor while no accept is armed: an armed one reserves a number each time it
+                        // looks for a connection, and could hold the spare for that moment. The accept that follows has none.
                         val second = TcpConnection.connect(Dial("127.0.0.1", server.port())).orReturn { error("no connection: $it") }
+                        limitLowered.complete(Unit)
                         try {
                             limit to withTimeout(30.seconds) { events.receiveAcceptFailed() }
                         } finally {

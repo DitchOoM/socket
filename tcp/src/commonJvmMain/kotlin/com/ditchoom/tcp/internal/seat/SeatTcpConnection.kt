@@ -454,6 +454,10 @@ internal abstract class SeatTcpConnection(
         return if (same) buffers else buffers.map { it.unwrapFully() }
     }
 
+    internal override suspend fun awaitWritesBefore() {
+        if (tlsHandler == null && ::seat.isInitialized) seat.writer.awaitWritesBefore()
+    }
+
     internal override suspend fun rawSocketWrite(
         buffer: BaseJvmBuffer,
         timeout: Duration,

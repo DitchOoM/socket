@@ -20,6 +20,9 @@ import kotlin.concurrent.AtomicLong
 import kotlin.concurrent.AtomicReference
 import kotlin.coroutines.CoroutineContext
 
+/** A second wait began on a side while one already waited: each side has one waiter at a time. */
+internal class ConcurrentWait : IllegalStateException()
+
 /**
  * A socket's descriptor, owned so that no operation can ever name its number after the number is freed.
  *
@@ -59,7 +62,7 @@ internal class SocketDescriptor(
     /** Bit 0: closing began. The remaining bits: parties admitted and not yet left. */
     private val state = AtomicInt(OPEN_EMPTY)
 
-    /** The `user_data` of each lane's operation once the poller has prepared it, or [NO_OPERATION]. */
+    /** Each lane's one place: [NO_OPERATION] while it is free, [CLAIMED] by a submit, then the `user_data` of its operation once the poller prepared it. */
     private val inFlight = Array(Lane.entries.size) { AtomicLong(NO_OPERATION) }
 
     val isOpen: Boolean get() = state.value and CLOSED_BIT == 0 && descriptor.value >= 0
@@ -85,8 +88,11 @@ internal class SocketDescriptor(
         data object Reset : Ending
     }
 
-    /** Who submits on a descriptor concurrently: one reader and one writer. Each lane has one operation in flight. */
-    enum class Lane { Read, Write }
+    /**
+     * Who submits on a descriptor concurrently: one reader, one writer, and the TLS goodbye, which a close sends while a write may still
+     * wait. Each lane has one operation in flight, so [close] can cancel every one; a second is refused ([ConcurrentWait]).
+     */
+    enum class Lane { Read, Write, Goodbye }
 
     /**
      * Makes [fd] this socket's descriptor and counts the socket. A socket closed before its descriptor arrived
@@ -155,6 +161,8 @@ internal class SocketDescriptor(
      * before it was prepared (the asker cancels [inFlight] after raising its flag, so one of the two always sees the other).
      * An [until] that comes ends the operation as [RingCompletion.DeadlineExpired]; the kernel's own result, `-ETIMEDOUT` included, is a
      * [RingCompletion.Kernel] one.
+     *
+     * @throws ConcurrentWait when [lane] has an operation under way: nothing was submitted, and that one is undisturbed.
      */
     suspend fun submit(
         fd: Int,
@@ -166,7 +174,7 @@ internal class SocketDescriptor(
         prepare: (sqe: CPointer<io_uring_sqe>, fd: Int) -> Unit,
     ): RingCompletion {
         val slot = inFlight[lane.ordinal]
-        val prepared = AtomicLong(NO_OPERATION)
+        if (!slot.compareAndSet(NO_OPERATION, CLAIMED)) throw ConcurrentWait()
         val refused = AtomicInt(0)
         val result =
             try {
@@ -179,7 +187,6 @@ internal class SocketDescriptor(
                     // Publish, then check: [close] sets the bit, then reads the slot. Each side writes before it
                     // reads, so at least one sees the other — this prepares a no-op, or [close] cancels this
                     // user_data, which it enqueues behind the SQE being prepared now.
-                    prepared.value = userData
                     slot.value = userData
                     if (state.value and CLOSED_BIT != 0) {
                         refused.value = 1
@@ -192,7 +199,7 @@ internal class SocketDescriptor(
                     }
                 }
             } finally {
-                slot.compareAndSet(prepared.value, NO_OPERATION)
+                slot.value = NO_OPERATION
             }
         // A no-op completes with 0, which a read would take for end-of-stream and an accept for descriptor 0.
         if (refused.value != 0) throw TransportException(ClosedFault.Closed)
@@ -200,7 +207,10 @@ internal class SocketDescriptor(
     }
 
     /** The `user_data` of [lane]'s operation while the poller has it prepared, else 0. */
-    fun inFlight(lane: Lane): Long = inFlight[lane.ordinal].value
+    fun inFlight(lane: Lane): Long {
+        val held = inFlight[lane.ordinal].value
+        return if (held == CLAIMED) NO_OPERATION else held
+    }
 
     /**
      * Refuses every further use, cancels each lane's prepared operation so it completes at once, and leaves
@@ -214,7 +224,7 @@ internal class SocketDescriptor(
 
     /** After the bit is set: see [submit]. A lane with nothing prepared has nothing to cancel. */
     private fun cancelParked() {
-        Lane.entries.forEach { lane -> IoUringManager.cancelOperation(inFlight[lane.ordinal].value) }
+        Lane.entries.forEach { lane -> IoUringManager.cancelOperation(inFlight(lane)) }
     }
 
     /**
@@ -354,6 +364,9 @@ internal class SocketDescriptor(
         val NEVER: () -> Boolean = { false }
         const val NO_DESCRIPTOR = -1
         const val NO_OPERATION = 0L
+
+        /** No `user_data`: the ring counts those up from 1. */
+        const val CLAIMED = -1L
         const val CLOSED_BIT = 1
         const val ONE_PARTY = 2
         const val OPEN_EMPTY = 0

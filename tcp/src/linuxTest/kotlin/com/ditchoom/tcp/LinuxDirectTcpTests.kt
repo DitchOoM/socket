@@ -43,6 +43,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import platform.posix.AF_UNIX
 import platform.posix.EAGAIN
+import platform.posix.ECANCELED
 import platform.posix.EINTR
 import platform.posix.ENOBUFS
 import platform.posix.ENOMEM
@@ -299,6 +300,37 @@ class LinuxDirectTcpTests {
             }
         }
 
+    /**
+     * As above, with the kernel's other answer to the cancel: a send one of its workers had ends with `-EINTR`. The ring's place is
+     * taken by a send that answers it once its caller gave up; what follows goes to the real ring.
+     */
+    @Test
+    fun aCancelledWriteAWorkerHadFinishesFromACopyAndTheLinkStaysUp() =
+        runTestNoTimeSkipping(timeout = 30.seconds) {
+            val parked = CompletableDeferred<Unit>()
+            val finishing = CompletableDeferred<Unit>()
+            val interrupted =
+                RingSend { descriptor, fd, first, count, callerGaveUp ->
+                    if (parked.complete(Unit)) {
+                        withContext(Dispatchers.Default) { while (!callerGaveUp()) yield() }
+                        -EINTR
+                    } else {
+                        finishing.complete(Unit)
+                        RingSend.Ring.send(descriptor, fd, first, count, callerGaveUp)
+                    }
+                }
+            SinkRig(interrupted).use { rig ->
+                val memory = filled(BIG, 1)
+                val caller = launch(Dispatchers.Default) { rig.writer.write(memory) }
+                parked.await()
+                caller.cancelAndJoin()
+                assertTrue(rig.descriptor.isOpen, "a cancel after the message started must not close the link")
+                // The peer has read nothing, so the rest of the message can only go by the ring.
+                withTimeout(10.seconds) { finishing.await() }
+                rig.drain(BIG) { i, v -> check(v == ((i * 31 + 1) and 0xFF).toByte()) { "byte $i is not the message's" } }
+            }
+        }
+
     /** The ring may answer a send that it has to be made again, more than once in a row: the message arrives whole, and the link stays up. */
     @Test
     fun aSendTheRingAnswersAgainIsMadeAgainFromTheExactByte() =
@@ -329,6 +361,39 @@ class LinuxDirectTcpTests {
                     assertTrue(refusals > 0, "the ring was never asked")
                     assertTrue(rig.descriptor.isOpen, "errno $errno ended the link")
                 }
+            }
+        }
+
+    /**
+     * A cancel names the send its asker saw. One that comes late finds the next send of the same lane in its place, whose callers want it: that
+     * send is made again, and the link and what is queued behind it go on.
+     */
+    @Test
+    fun aSendThatALateCancelEndedIsMadeAgain() =
+        runTestNoTimeSkipping(timeout = 30.seconds) {
+            var cancelled = false
+            val hit =
+                RingSend { descriptor, fd, first, count, gaveUp ->
+                    if (!cancelled) {
+                        cancelled = true
+                        -ECANCELED
+                    } else {
+                        RingSend.Ring.send(descriptor, fd, first, count, gaveUp)
+                    }
+                }
+            SinkRig(ringSend = hit).use { rig ->
+                val write =
+                    async(Dispatchers.Default) {
+                        try {
+                            rig.writer.write(filled(BIG, 3))
+                        } catch (failed: Throwable) {
+                            rig.descriptor.close() // or the peer would wait for ever for the rest
+                            throw failed
+                        }
+                    }
+                rig.drain(BIG) { i, v -> check(v == ((i * 31 + 3) and 0xFF).toByte()) { "byte $i of the message" } }
+                assertEquals(BIG, write.await())
+                assertTrue(cancelled, "the ring was never asked")
             }
         }
 

@@ -14,9 +14,8 @@ internal sealed interface StreamAnswer {
     /** No byte moved and the connection stands: the same call is made again after a wait ([SendRoom], [receiveAgain]). */
     enum class Again : StreamAnswer {
         /**
-         * EAGAIN: the socket has no room, or no bytes, now. The ring answers it too: its poll reports the peer's half-close (POLLRDHUP) to every
-         * waiter, so a send parked behind a full socket is tried at once, over and over, until the kernel's limit of poll retries, and the
-         * last try, on a non-blocking descriptor, is the answer.
+         * EAGAIN: the socket has no room, or no bytes, now. The ring answers it too, for a non-blocking descriptor: it does not always wait
+         * for room itself.
          */
         NotReady,
 
@@ -49,6 +48,9 @@ internal sealed interface StreamAnswer {
     }
 
     companion object {
+        /** Whether a call that answered [result] found the kernel short of memory. */
+        fun isShortage(result: Int): Boolean = result < 0 && of(-result) == Again.Shortage
+
         fun of(errno: Int): StreamAnswer = Ended.unlessAgain(errno)
     }
 }

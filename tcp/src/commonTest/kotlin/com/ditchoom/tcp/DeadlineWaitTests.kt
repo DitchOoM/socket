@@ -6,6 +6,7 @@ import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -43,7 +44,7 @@ class DeadlineWaitTests {
 
     @Test
     fun theCompletionWinsAndLetsGoOfTheDeadline() =
-        runTestNoTimeSkipping {
+        runTest {
             val wait = async(start = CoroutineStart.UNDISPATCHED) { source.awaitWithin(5.seconds, timer) }
             assertEquals(1, timer.armed.size)
             assertEquals(5_000_000_000L, timer.armed[0].delayNanos)
@@ -56,7 +57,7 @@ class DeadlineWaitTests {
 
     @Test
     fun theDeadlineWinsAndLeavesTheValueForTheNextWait() =
-        runTestNoTimeSkipping {
+        runTest {
             val wait = async(start = CoroutineStart.UNDISPATCHED) { source.awaitWithin(5.seconds, timer) }
             timer.armed[0].fire()
             assertEquals(WithinDeadline.Expired, wait.await())
@@ -70,7 +71,7 @@ class DeadlineWaitTests {
 
     @Test
     fun theCancelWinsAndLetsGoOfTheDeadlineAndTheWatch() =
-        runTestNoTimeSkipping {
+        runTest {
             val wait = async(start = CoroutineStart.UNDISPATCHED) { source.awaitWithin(5.seconds, timer) }
             wait.cancelAndJoin()
             assertTrue(timer.armed[0].disposed)
@@ -83,7 +84,7 @@ class DeadlineWaitTests {
 
     @Test
     fun aDeadlineThatFiresAfterTheWaitWasAnsweredNeverTouchesTheNextWait() =
-        runTestNoTimeSkipping {
+        runTest {
             val first = async(start = CoroutineStart.UNDISPATCHED) { source.awaitWithin(5.seconds, timer) }
             timer.armed[0].fire()
             assertEquals(WithinDeadline.Expired, first.await())
@@ -98,7 +99,7 @@ class DeadlineWaitTests {
 
     @Test
     fun aCompletionAfterTheDeadlineAnswersNothingTwice() =
-        runTestNoTimeSkipping {
+        runTest {
             val wait = async(start = CoroutineStart.UNDISPATCHED) { source.awaitWithin(5.seconds, timer) }
             timer.armed[0].fire()
             source.complete("x")
@@ -107,7 +108,7 @@ class DeadlineWaitTests {
 
     @Test
     fun aDeferredThatFailedAnswersItsFailure() =
-        runTestNoTimeSkipping {
+        runTest {
             val wait = async(start = CoroutineStart.UNDISPATCHED) { runCatching { source.awaitWithin(5.seconds, timer) } }
             source.completeExceptionally(IllegalStateException("boom"))
             assertTrue(wait.await().exceptionOrNull() is IllegalStateException)
@@ -116,7 +117,7 @@ class DeadlineWaitTests {
 
     @Test
     fun aCompleteDeferredIsAnsweredAtOnceWithNothingArmed() =
-        runTestNoTimeSkipping {
+        runTest {
             source.complete("ready")
             val result = source.awaitWithin(5.seconds, timer)
             assertIs<WithinDeadline.Completed<String>>(result)

@@ -84,6 +84,16 @@ public sealed interface ConnectionEnd {
         public val why: LossKind,
     ) : ConnectionEnd
 
+    /**
+     * The link was lost for [why], and the same dial fails again ([End.Lost.retry] is [FailureFacts.Retry.NotAsIs]): the peer said that
+     * it will refuse (a TLS alert about our certificate), or this side refused what it was asked. Which of the two is not kept. A peer
+     * plays it as a lost link with the same reason; the app finds the advice itself.
+     */
+    @Value
+    public class LostForGood(
+        public val why: LossKind,
+    ) : ConnectionEnd
+
     /** Our side closed the connection: nothing for a peer to play, the app closes again. */
     public data object WeClosed : ConnectionEnd
 
@@ -100,6 +110,7 @@ public sealed interface ConnectionEnd {
                 1L -> PeerReset
                 2L -> Lost(LossKind(detail.toInt()))
                 3L -> WeClosed
+                5L -> LostForGood(LossKind(detail.toInt()))
                 else -> Other
             }
     }
@@ -197,7 +208,12 @@ internal val ConnectAnswer.code: Long
         }
 
 internal val ConnectionEnd.detail: Long
-    get() = if (this is ConnectionEnd.Lost) why.id.toLong() else 0L
+    get() =
+        when (this) {
+            is ConnectionEnd.Lost -> why.id.toLong()
+            is ConnectionEnd.LostForGood -> why.id.toLong()
+            else -> 0L
+        }
 
 internal val ConnectionEnd.code: Long
     get() =
@@ -207,4 +223,5 @@ internal val ConnectionEnd.code: Long
             is ConnectionEnd.Lost -> 2L
             ConnectionEnd.WeClosed -> 3L
             ConnectionEnd.Other -> 4L
+            is ConnectionEnd.LostForGood -> 5L
         }

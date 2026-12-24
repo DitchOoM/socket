@@ -12,7 +12,7 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.harnessHost
-import com.ditchoom.tcp.isHarnessAvailable
+import com.ditchoom.tcp.requireHarness
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
@@ -86,7 +86,7 @@ class ExceptionConformanceTests {
     @Test
     fun writeAfterProxyDown_producesSocketClosedException() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(ExceptionConformanceTests::class)) return@runTestNoTimeSkipping
             if (!Toxiproxy.isToxiproxyAvailable()) return@runTestNoTimeSkipping
             Toxiproxy.ensureDefaultProxies()
             try {
@@ -151,7 +151,7 @@ class ExceptionConformanceTests {
     @Test
     fun writeAfterPeerReset_producesSocketClosedException() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(ExceptionConformanceTests::class)) return@runTestNoTimeSkipping
             if (!Toxiproxy.isToxiproxyAvailable()) return@runTestNoTimeSkipping
             Toxiproxy.ensureDefaultProxies()
             try {
@@ -235,7 +235,7 @@ class ExceptionConformanceTests {
     @Test
     fun pendingReadDuringPeerReset_producesSocketClosedException() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(ExceptionConformanceTests::class)) return@runTestNoTimeSkipping
             val socket =
                 TcpConnection
                     .connect(

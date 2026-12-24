@@ -1,14 +1,17 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.peerClosed
 import java.nio.ByteBuffer
 import java.nio.ReadOnlyBufferException
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult
 import javax.net.ssl.SSLEngineResult.HandshakeStatus
+import javax.net.ssl.SSLException
 
 /** Where a pass of the engine over ciphertext stopped. */
 internal enum class Opened {
@@ -145,7 +148,15 @@ internal class TlsEngineSteps(
         ciphertext: ByteBuffer,
         plaintext: ByteBuffer,
     ): Opened {
-        val result = engineCall { engine.unwrap(ciphertext, plaintext) }
+        val isRecord = !ciphertext.hasRemaining() || ciphertext.get(ciphertext.position()) in RECORD_TYPES
+        val result =
+            try {
+                engineCall { engine.unwrap(ciphertext, plaintext) }
+            } catch (e: SSLException) {
+                if (isRecord || !engine.useClientMode) throw e
+                // Not a TLS record: a login page or a proxy that answers in plain HTTP, say. It presented no certificate, so it is not the server.
+                throw TransportException(TransportFailure.Tls.ServerCertificateRejected(PeerCertificateRejection.NoPeerCertificate), e)
+            }
         return when (result.status) {
             SSLEngineResult.Status.BUFFER_OVERFLOW -> Opened.MoreAfterThis
             SSLEngineResult.Status.BUFFER_UNDERFLOW -> Opened.PartOfRecord
@@ -210,6 +221,9 @@ internal class TlsEngineSteps(
          * only uploads (the peer sends no application data) the count runs over the whole connection.
          */
         const val MAX_WITHOUT_DATA = 32
+
+        /** The first byte of every TLS record (RFC 8446 section 5.1): change_cipher_spec, alert, handshake, application_data. */
+        private val RECORD_TYPES = 20..23
 
         private val keyUpdateLimit = TlsFault.Platform(PlatformDetail.Text("The peer sent KeyUpdate after KeyUpdate, no data between them"))
         private val newHandshakeRefused = TlsFault.Platform(PlatformDetail.Text("The peer began a new handshake on an open connection"))

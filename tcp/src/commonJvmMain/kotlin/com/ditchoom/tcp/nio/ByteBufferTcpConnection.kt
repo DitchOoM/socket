@@ -42,7 +42,10 @@ import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketOperation
+import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TlsIoPhase
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.askedClose
@@ -138,6 +141,9 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
         buffer: BaseJvmBuffer,
         timeout: Duration,
     ): Int
+
+    /** Suspends until every plain write made before is over. Under TLS the handler keeps the order itself, and this returns. */
+    internal abstract suspend fun awaitWritesBefore()
 
     /** Pooled direct staging for the buffers [writeAny] cannot hand to the channel as they are. */
     private val stagings = lazy { ReadBufferSource(config) }
@@ -261,7 +267,7 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
 
     /** Ends our direction after every byte written: close_notify first under TLS, then a FIN. Reads go on. */
     final override suspend fun closeWrite(): Outcome<Unit> =
-        endingOurDirection {
+        endingOurDirection(writesLeft = { awaitWritesBefore() }) {
             offTheAndroidMainThread {
                 if (!isOpen) throw TransportException(ClosedFault.Closed)
                 // The JDK answers success to a shutdown of a socket the peer reset (it swallows ENOTCONN): ask the link first. Under TLS the
@@ -278,6 +284,13 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
                     // The limit counts from here, the wait behind a write that holds the connection included.
                     when (tlsHandler?.sendCloseNotify(limit)) {
                         null, CloseNotifyEnd.Sent, CloseNotifyEnd.AlreadySent -> Unit
+                        CloseNotifyEnd.WriteCut ->
+                            throw TransportException(
+                                TlsFault.IoFailed(
+                                    TlsIoPhase.Shutdown,
+                                    PlatformDetail.Text("an earlier write was cut, so our direction has no clean end"),
+                                ),
+                            )
                         CloseNotifyEnd.NothingSent, CloseNotifyEnd.AlertCut ->
                             throw TransportException(TransportFailure.Timeout.Write(limit, LocalStall.Unsupported))
                     }

@@ -16,11 +16,11 @@ import com.ditchoom.testkit.fault.UnitDecision
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.withTimeout
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
@@ -62,7 +62,7 @@ import kotlin.time.Duration
 class ImpairedStreamPipe(
     clientToServer: FaultSchedule,
     serverToClient: FaultSchedule = FaultSchedule.CLEAN,
-    private val scope: CoroutineScope,
+    private val scope: TestScope,
     private val config: TransportConfig = TransportConfig.Default.leaked(),
 ) {
     init {

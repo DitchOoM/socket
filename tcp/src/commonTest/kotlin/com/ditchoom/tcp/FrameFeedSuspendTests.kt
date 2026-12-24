@@ -18,13 +18,14 @@ import com.ditchoom.io.read
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.testkit.net.FakeNetwork
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -131,15 +132,10 @@ class FrameFeedSuspendTests {
         }
     }
 
-    /** Runs the worker until [done] holds: its link writes complete on the real socket, off virtual time. */
-    private suspend fun settle(done: () -> Boolean) {
-        withTimeout(10.seconds) {
-            while (true) {
-                scheduler.advanceUntilIdle()
-                if (done()) return@withTimeout
-                delay(1)
-            }
-        }
+    /** Runs the worker and the simulated network until no work is due; [done] must hold then (no time passes, none is waited for). */
+    private fun settle(done: () -> Boolean) {
+        scheduler.runCurrent()
+        assertTrue(done(), "the worker did not get there: no work is due")
     }
 
     /** The ids of [count] replies the worker wrote to the link, as the peer reads them. */
@@ -162,8 +158,8 @@ class FrameFeedSuspendTests {
 
     @Test
     fun aSuspendedHandlerHoldsBackTheFramesAfterItAndEveryFrameAndReplyKeepsTheSendersOrder() =
-        runTestNoTimeSkipping {
-            val wire = Wire(leakedConfig())
+        runTest(StandardTestDispatcher(scheduler)) {
+            val wire = Wire(leakedConfig(), VirtualWire(FakeNetwork(this), this))
             wire.open()
             try {
                 val gate = CompletableDeferred<Unit>()
@@ -184,7 +180,7 @@ class FrameFeedSuspendTests {
                 assertEquals(listOf(1), loopSent)
                 // A chunk that still comes is queued behind the parked frames, never run before them.
                 feed.pass(chunk(4))
-                scheduler.advanceUntilIdle()
+                scheduler.runCurrent()
                 assertEquals(listOf("1:start:loop", "2:start:loop"), ran, "nothing runs while frame 2's handler waits")
                 assertEquals(0, resumed)
                 assertTrue(givenBack.isEmpty())
@@ -213,8 +209,8 @@ class FrameFeedSuspendTests {
 
     @Test
     fun aSendThatFindsTheQueueFullSendsTheQueueAndWaitsForTheSocketThenGoesOnOffTheLoop() =
-        runTestNoTimeSkipping {
-            val wire = Wire(leakedConfig())
+        runTest(StandardTestDispatcher(scheduler)) {
+            val wire = Wire(leakedConfig(), VirtualWire(FakeNetwork(this), this))
             wire.open()
             try {
                 sendsComplete = false
@@ -228,7 +224,7 @@ class FrameFeedSuspendTests {
                 // Frame 3's send found the queue full: it sent 1 and 2 (the socket has not taken them yet) and waits.
                 assertEquals(listOf("1:sent:loop", "2:sent:loop"), ran)
                 assertEquals(listOf(1, 2), loopSent)
-                scheduler.advanceUntilIdle()
+                scheduler.runCurrent()
                 assertEquals(listOf("1:sent:loop", "2:sent:loop"), ran, "the send waits for the socket")
                 sendsComplete = true
                 pendingDone!!.run()
@@ -244,8 +240,8 @@ class FrameFeedSuspendTests {
 
     @Test
     fun aConnectionThatEndsWhileAHandlerWaitsCancelsItAndGivesTheKeptChunkBack() =
-        runTestNoTimeSkipping {
-            val wire = Wire(leakedConfig())
+        runTest(StandardTestDispatcher(scheduler)) {
+            val wire = Wire(leakedConfig(), VirtualWire(FakeNetwork(this), this))
             wire.open()
             try {
                 val never = CompletableDeferred<Unit>()
@@ -273,8 +269,8 @@ class FrameFeedSuspendTests {
 
     @Test
     fun aHandlerThatThrowsAfterItSuspendedEndsTheConnectionAndTheFramesAfterItAreNotHandled() =
-        runTestNoTimeSkipping {
-            val wire = Wire(leakedConfig())
+        runTest(StandardTestDispatcher(scheduler)) {
+            val wire = Wire(leakedConfig(), VirtualWire(FakeNetwork(this), this))
             wire.open()
             try {
                 val gate = CompletableDeferred<Unit>()
@@ -299,8 +295,8 @@ class FrameFeedSuspendTests {
 
     @Test
     fun aHandlerThatSuspendsOnAFrameJoinedFromTwoChunksParksTheFeedsOwnCopyAndKeepsNoChunk() =
-        runTestNoTimeSkipping {
-            val wire = Wire(leakedConfig())
+        runTest(StandardTestDispatcher(scheduler)) {
+            val wire = Wire(leakedConfig(), VirtualWire(FakeNetwork(this), this))
             wire.open()
             try {
                 val gate = CompletableDeferred<Unit>()
@@ -342,15 +338,13 @@ class FrameFeedSuspendTests {
         }
     }
 
-    private suspend fun settleLoop(done: () -> Boolean) {
-        withTimeout(10.seconds) {
-            while (true) {
-                runPosted()
-                scheduler.advanceUntilIdle()
-                if (port.posted.isEmpty() && done()) return@withTimeout
-                delay(1)
-            }
-        }
+    private fun settleLoop(done: () -> Boolean) {
+        // The loop's turns and the worker's feed each other: run both until neither has anything left.
+        do {
+            runPosted()
+            scheduler.runCurrent()
+        } while (port.posted.isNotEmpty())
+        assertTrue(done(), "the loop and the worker did not get there: no work is due")
     }
 
     private fun bigBuffer(size: Int): PlatformBuffer {
@@ -362,8 +356,8 @@ class FrameFeedSuspendTests {
 
     @Test
     fun aHandlerResumedFromTheLoopsOwnThreadContinuesThereAndOneResumedFromAnyOtherThreadContinuesOnAWorker() =
-        runTestNoTimeSkipping {
-            val wire = Wire(leakedConfig())
+        runTest(StandardTestDispatcher(scheduler)) {
+            val wire = Wire(leakedConfig(), VirtualWire(FakeNetwork(this), this))
             wire.open()
             try {
                 val fromLoop = CompletableDeferred<Unit>()
@@ -410,8 +404,8 @@ class FrameFeedSuspendTests {
 
     @Test
     fun aLargeReplyIsWrittenFromWhereItIsInOneGatherBehindTheSmallOnesQueuedBeforeIt() =
-        runTestNoTimeSkipping {
-            val wire = Wire(leakedConfig())
+        runTest(StandardTestDispatcher(scheduler)) {
+            val wire = Wire(leakedConfig(), VirtualWire(FakeNetwork(this), this))
             wire.open()
             try {
                 val big = bigBuffer(8_192)
@@ -437,8 +431,8 @@ class FrameFeedSuspendTests {
 
     @Test
     fun aLargeReplyWaitsBehindWhatTheSocketStillHasOfTheQueueAndThenLeavesAlone() =
-        runTestNoTimeSkipping {
-            val wire = Wire(leakedConfig())
+        runTest(StandardTestDispatcher(scheduler)) {
+            val wire = Wire(leakedConfig(), VirtualWire(FakeNetwork(this), this))
             wire.open()
             try {
                 val big = bigBuffer(8_192)
@@ -451,7 +445,7 @@ class FrameFeedSuspendTests {
                 assertEquals(listOf(1), loopSent, "the socket took part of the first reply and has the rest")
                 // The next reply is large: it may not overtake what the socket still has, so it waits, and the connection stops reading.
                 assertEquals(ChunkUse.Kept, feed.pass(chunk(2)))
-                scheduler.advanceUntilIdle()
+                scheduler.runCurrent()
                 assertTrue(port.writes.isEmpty(), "nothing leaves while the socket has the earlier bytes")
                 sendsComplete = true
                 pendingDone!!.run()
@@ -467,8 +461,8 @@ class FrameFeedSuspendTests {
 
     @Test
     fun theReplyBufferGrowsWithWhatTheRepliesNeedAndShrinksWhenTheyNoLongerDoAndABigReplyLeavesItAlone() =
-        runTestNoTimeSkipping {
-            val wire = Wire(leakedConfig())
+        runTest(StandardTestDispatcher(scheduler)) {
+            val wire = Wire(leakedConfig(), VirtualWire(FakeNetwork(this), this))
             wire.open()
             try {
                 val feed =

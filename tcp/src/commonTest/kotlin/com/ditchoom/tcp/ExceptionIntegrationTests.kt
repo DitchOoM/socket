@@ -11,6 +11,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
@@ -256,8 +257,9 @@ class ExceptionIntegrationTests {
             ) {
                 println("SLOW-TLS-TO-PLAIN-SERVER: ${ex::class.simpleName} after $connectTook\n${diagnostics()}")
             }
-            // A handshake that failed, or (Windows NIO2) the channel closed ahead of the alert: either is Unreachable.
-            if (ex !is Unreachable) fail("Expected Unreachable, got $ex\n${diagnostics()}")
+            // Which of the two each platform tells is pinned in its own PlainHttpInTheServersPlaceTests; here only that the handshake
+            // ends the dial, and when.
+            if (ex !is Unreachable && ex !is Untrusted) fail("Expected a dial that failed, got $ex\n${diagnostics()}")
 
             server.close()
             serverJob.cancel()

@@ -322,7 +322,7 @@ class WrapNodeErrorMappingTests {
     fun anSslErrorThatNamesNoAlertIsThePlatformsOwn() {
         val result =
             wrapNodeError(
-                nodeError("ERR_SSL_WRONG_VERSION_NUMBER", "error:0A00010B:SSL routines:ssl3_get_record:wrong version number"),
+                nodeError("ERR_SSL_BAD_RECORD_TYPE", "error:0A0001BB:SSL routines:ssl3_read_bytes:bad record type"),
                 dialing,
                 NodeHost.Other,
             )

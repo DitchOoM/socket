@@ -22,6 +22,7 @@ import com.ditchoom.io.decode.DeclaresDecodeCost
 import com.ditchoom.io.decode.DecodeCost
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration.Companion.seconds
 
@@ -110,14 +112,23 @@ internal class TickCodec(
     }
 }
 
+/** The simulated network a [Wire] runs over, and the scope that runs the server's accept on it: both are the test's own, on its virtual time. */
+internal class VirtualWire(
+    val net: FakeNetwork,
+    val scope: TestScope,
+)
+
 /**
  * A bound server on loopback, observed as [config] says, whose first accepted connection is [served]; [client] is connected to it.
- * [served] stays open until [close].
+ * [served] stays open until [close]. With [virtual] the pair runs on that simulated network (nothing real, no clock but the test's);
+ * without it, on the platform's own sockets.
  */
 internal class Wire(
     private val config: TransportConfig,
+    private val virtual: VirtualWire? = null,
 ) {
     private var server: TcpListener? = null
+    private var virtualServer: PlatformTcpListener? = null
     private val accepted = CompletableDeferred<TcpConnection>()
     private var serving: Job? = null
     lateinit var client: TcpClientConnection
@@ -126,6 +137,17 @@ internal class Wire(
         private set
 
     suspend fun open(clientConfig: TransportConfig = config) {
+        if (virtual != null) {
+            val net = virtual.net
+            val listener = net.server(config)
+            virtualServer = listener
+            val flow = net.bindLoopback(listener)
+            serving = virtual.scope.launch { flow.collect { accepted.complete(it) } }
+            client = net.client(clientConfig)
+            client.open(Dial(FAKE_SERVER, listener.port()))
+            served = withTimeout(10.seconds) { accepted.await() }
+            return
+        }
         val bound = TcpListener.bindLoopback(0, config).orReturn { error("not bound: $it") }
         server = bound
         serving =
@@ -144,6 +166,10 @@ internal class Wire(
         client.close()
         serving?.cancel()
         server?.stopAccepting()
+        if (virtualServer != null) {
+            served.close()
+            virtualServer?.close()
+        }
     }
 }
 

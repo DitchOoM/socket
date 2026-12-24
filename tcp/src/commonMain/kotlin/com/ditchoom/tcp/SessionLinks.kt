@@ -5,9 +5,7 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
-import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Joined
@@ -16,6 +14,7 @@ import com.ditchoom.sansio.LinkTurn
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.tell
 import com.ditchoom.transport.BufferSeat
 import com.ditchoom.transport.Buffers
@@ -140,7 +139,7 @@ class SocketLinkTurn private constructor(
                     }
                 is State.Up ->
                     if (state.compareAndSet(seen, State.Done)) {
-                        val closed = if (end is End) end else End.Lost(LossKind.Other)
+                        val closed = end.asEnd()
                         watch.tell { Ended(closed, LinkTotals(bytesIn.load().bytes, bytesOut.load().bytes), seen.since.elapsedNow(), at) }
                         finished()
                         return

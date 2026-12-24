@@ -402,7 +402,7 @@ internal open class NodeSocket(
 
     /** Ends our direction (`end()`: close_notify under TLS, then a FIN) after what was written; reads go on. */
     override suspend fun closeWrite(): Outcome<Unit> =
-        endingOurDirection {
+        endingOurDirection(writesLeft = { packerNow()?.awaitWritesBefore() }) {
             val socket = netSocket
             if (socket == null || !isOpen) {
                 // A connection the peer reset ended with that reset, whether or not a read saw it: not with a close of ours.

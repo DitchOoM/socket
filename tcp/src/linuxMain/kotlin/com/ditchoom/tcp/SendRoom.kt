@@ -22,16 +22,20 @@ import platform.posix.POLLIN
 import platform.posix.POLLNVAL
 import platform.posix.POLLOUT
 import platform.posix.close
+import kotlin.jvm.JvmInline
 
 /**
  * The wait between a send that was told [StreamAnswer.Again] and the next one. One send's owner at a time.
  *
  * The first time a send gets nowhere it waits for room and no more. When the socket says there is room and the send still moves no byte, the
  * kernel is short of memory: nothing tells when that is over (TCP's own blocking send pauses on a timer there too), so it pauses first, for
- * twice as long each time up to [LONGEST_PAUSE_MILLIS]. A send that moved bytes starts over ([moved]).
+ * twice as long each time up to [LONGEST_PAUSE_MILLIS]. A send that moved bytes starts over ([moved]). A wait that said nothing of room, as
+ * one that was cancelled, does not count.
  */
 internal class SendRoom {
-    private var fruitless = 0
+    /** How often in a row the socket said there is room, and the send before it had moved nothing. */
+    var fruitless = 0
+        private set
 
     fun moved() {
         fruitless = 0
@@ -47,15 +51,36 @@ internal class SendRoom {
         if (fruitless > 0 || answer == StreamAnswer.Again.Shortage) {
             descriptor.pause(fd, SocketDescriptor.Lane.Write, Expiry.Never, fruitless, declined)
         }
-        fruitless++
-        descriptor.awaitRoom(fd, SocketDescriptor.Lane.Write, Expiry.Never, declined)
+        val said = descriptor.awaitRoom(fd, SocketDescriptor.Lane.Write, Expiry.Never, declined)
+        if (said is RingCompletion.Kernel && said.result > 0) fruitless++
     }
 }
 
 /**
- * Waits until [fd] takes bytes, or has an error to tell. Not by a poll of the socket on the ring: that one completes for the peer's half-close
- * (POLLRDHUP) whatever it was asked for, and so at once, for ever, once the peer finished. An epoll descriptor reports only what it was
- * asked for, errors and hang-ups; the ring waits for that descriptor, and nothing runs meanwhile. It exists only while a write waits here.
+ * The turns of one TLS call that asks to be made again until it is done. It waits for the socket each time. When the socket said it is ready
+ * and the call moved no byte all the same, the kernel is short of memory, and a pause comes first, as in [SendRoom].
+ * A plain number: a call that is done at once makes no object for it.
+ */
+@JvmInline
+internal value class TlsTurns private constructor(
+    private val fruitless: Int,
+) {
+    /** The call asked to be made again; [moved] says whether the socket moved a byte for it. */
+    fun again(moved: Boolean): TlsTurns = TlsTurns(if (moved) 0 else fruitless + 1)
+
+    /** The step of the pause that is due before the wait, or [NO_PAUSE]: the first call that moves nothing only waits. */
+    val pauseStep: Int get() = if (fruitless < 2) NO_PAUSE else fruitless - 2
+
+    companion object {
+        const val NO_PAUSE = -1
+        val Start = TlsTurns(0)
+    }
+}
+
+/**
+ * Waits until [fd] takes bytes, or has an error to tell. Not by a poll of the socket on the ring, which also completes for POLLRDHUP: an epoll
+ * descriptor reports only what it was asked for, errors and hang-ups, and the ring waits for that descriptor. It exists only while a write
+ * waits here.
  */
 @OptIn(ExperimentalForeignApi::class)
 internal suspend fun SocketDescriptor.awaitRoom(
@@ -82,7 +107,7 @@ internal suspend fun SocketDescriptor.awaitRoom(
     }
 }
 
-/** Whether a poll of the socket for POLLOUT that completed with [events] says so, or only that the peer half-closed. */
+/** Whether a poll of the socket for POLLOUT that completed with [events] says so, or tells something else (POLLRDHUP). */
 internal fun saysRoom(events: Int): Boolean = events and (POLLOUT or POLLERR or POLLHUP or POLLNVAL) != 0
 
 /** A pause on the ring, 2 ms doubled [step] times and [LONGEST_PAUSE_MILLIS] at the most: it ends early for a close, a cancel or [until]. */
@@ -96,10 +121,27 @@ internal suspend fun SocketDescriptor.pause(
 ): RingCompletion =
     memScoped {
         val time = alloc<__kernel_timespec>()
-        time.tv_sec = 0
-        time.tv_nsec = pauseMillis(step) * NANOS_PER_MILLI
+        time.lasts(step)
         submit(fd, lane, until, declined = declined) { sqe, _ -> io_uring_prep_timeout(sqe, time.ptr, 0u, 0u) }
     }
+
+/** [pause] for a call that is in no lane: a connect, or a close's drain. */
+@OptIn(ExperimentalForeignApi::class)
+internal suspend fun pauseOnRing(
+    until: Expiry,
+    step: Int,
+): RingCompletion =
+    memScoped {
+        val time = alloc<__kernel_timespec>()
+        time.lasts(step)
+        submitOnRing(until) { sqe, _ -> io_uring_prep_timeout(sqe, time.ptr, 0u, 0u) }
+    }
+
+@OptIn(ExperimentalForeignApi::class)
+private fun __kernel_timespec.lasts(step: Int) {
+    tv_sec = 0
+    tv_nsec = pauseMillis(step) * NANOS_PER_MILLI
+}
 
 internal fun pauseMillis(step: Int): Long = minOf(2L shl minOf(step, LONGEST_PAUSE_STEP), LONGEST_PAUSE_MILLIS)
 

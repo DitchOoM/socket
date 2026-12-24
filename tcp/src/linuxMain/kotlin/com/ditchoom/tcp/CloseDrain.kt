@@ -65,36 +65,48 @@ internal class CloseDrain(
     private suspend fun drain() {
         try {
             dropWhatComes(queued = { unreadBytes(fd) }, now = ::dropNow, passed = until::hasPassed) {
-                val completion =
-                    IoUringManager.submitAndWait(until) { sqe, _ ->
-                        io_uring_prep_recv(sqe, fd, DropSink.address, DropSink.SIZE.convert(), 0)
-                    }
-                when (completion) {
-                    is RingCompletion.Kernel -> droppedOf(completion.result)
-                    // The receive was cancelled at the limit.
-                    RingCompletion.DeadlineExpired -> Dropped.Nothing
-                }
+                receiveOnRing()
             }
         } catch (_: Throwable) {
             // Cancelled by an abort, or the ring failed: either way the descriptor closes now.
         }
     }
 
+    /** The next bytes, or the end. The ring waits for them itself: an answer that asks for the receive again gets it after a pause. */
+    private suspend fun receiveOnRing(): Dropped {
+        var step = 0
+        while (true) {
+            val completion =
+                IoUringManager.submitAndWait(until) { sqe, _ ->
+                    io_uring_prep_recv(sqe, fd, DropSink.address, DropSink.SIZE.convert(), 0)
+                }
+            when (completion) {
+                is RingCompletion.Kernel -> {
+                    val dropped = if (aborted.value != 0) Dropped.Over else droppedOf(completion.result)
+                    if (dropped != Dropped.Nothing) return dropped
+                }
+                // The receive was cancelled at the limit.
+                RingCompletion.DeadlineExpired -> return Dropped.Nothing
+            }
+            if (pauseOnRing(until, step++) == RingCompletion.DeadlineExpired) return Dropped.Nothing
+        }
+    }
+
     /** One receive of what is there, without waiting: the descriptor is this drain's alone. */
     private fun dropNow(): Dropped = if (aborted.value != 0) Dropped.Over else droppedOf(recvNow(fd, DropSink.address, DropSink.SIZE))
-
-    private fun droppedOf(result: Int): Dropped =
-        when {
-            aborted.value != 0 -> Dropped.Over
-            result > 0 -> Dropped.Bytes(result)
-            result == NOTHING_BUFFERED -> Dropped.Nothing
-            else -> Dropped.Over
-        }
 
     private companion object {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     }
 }
+
+/** What a receive that answered [result] dropped: [Dropped.Nothing] when it is to be made again ([StreamAnswer.Again]). */
+internal fun droppedOf(result: Int): Dropped =
+    when {
+        result > 0 -> Dropped.Bytes(result)
+        result < 0 && StreamAnswer.of(-result) is StreamAnswer.Again -> Dropped.Nothing
+        else -> Dropped.Over
+    }
 
 /** The bytes that arrived on [fd] and nobody has read; none when the system does not say. */
 @OptIn(ExperimentalForeignApi::class)

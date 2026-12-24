@@ -10,6 +10,7 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.HeardAlert
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PeerProof
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
@@ -271,6 +272,10 @@ internal fun wrapNodeError(
             TransportException(TlsFault.CertificateInvalid(detail))
         code == "ERR_TLS_CERT_ALTNAME_INVALID" ->
             TransportException(TlsFault.CertificateInvalid(detail))
+        // OpenSSL's reason for bytes that are no TLS record: a login page or a proxy that answers in plain HTTP, say. It presented no certificate,
+        // so it is not the server.
+        code == "ERR_SSL_WRONG_VERSION_NUMBER" && context is WhileDialing.To ->
+            TransportException(TransportFailure.Tls.ServerCertificateRejected(PeerCertificateRejection.NoPeerCertificate))
         // The peer's alert, by the number OpenSSL writes into its text ("SSL alert number 48") or by the alert in Node's code.
         heard is HeardAlert.Told -> TransportException(heard.alert.sentByPeer(context.tlsPhase, peer))
         errorStr.contains("ERR_TLS") || errorStr.contains("SSL") ->

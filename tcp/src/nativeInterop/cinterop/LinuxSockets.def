@@ -48,16 +48,28 @@ static inline int socket_bind(int sockfd, const struct sockaddr *addr, socklen_t
 // Linux a write to a connection the peer reset raises SIGPIPE, whose default ends the process. Kotlin/Native leaves
 // it at the default (the JVM ignores it). Reads, retries and the fd's ownership (never closed here) are the stock
 // BIO's; only the write sends with MSG_NOSIGNAL. Written against both BoringSSL and OpenSSL. 1, or 0 on failure.
-static int socket_bio_should_retry(int result) {
-    return result == -1 && (errno == EWOULDBLOCK || errno == EAGAIN || errno == EINTR || errno == ENOTCONN ||
-                            errno == EPROTO || errno == EINPROGRESS || errno == EALREADY);
+// ENOBUFS and ENOMEM are the kernel's shortage, not the connection's end (StreamAnswer): the stock BIO takes them for an end.
+static inline int socket_bio_asks_again(int error) {
+    return error == EWOULDBLOCK || error == EAGAIN || error == EINTR || error == ENOTCONN || error == EPROTO ||
+           error == EINPROGRESS || error == EALREADY || error == ENOBUFS || error == ENOMEM;
 }
+
+static int socket_bio_should_retry(int result) { return result == -1 && socket_bio_asks_again(errno); }
+
+// Whether the socket moved a byte for this thread's TLS call since ssl_socket_moved_nothing(): a call that asks to be made again and
+// moved none, after a poll that said ready, must pause before it is made once more (TlsTurns).
+static __thread int socket_bio_moved;
+
+static inline void ssl_socket_moved_nothing(void) { socket_bio_moved = 0; }
+
+static inline int ssl_socket_moved(void) { return socket_bio_moved; }
 
 static int socket_bio_fd(BIO *bio) { return (int) (intptr_t) BIO_get_data(bio); }
 
 static int socket_bio_write(BIO *bio, const char *data, int length) {
     int sent = (int) send(socket_bio_fd(bio), data, (size_t) length, MSG_NOSIGNAL);
     BIO_clear_retry_flags(bio);
+    if (sent > 0) socket_bio_moved = 1;
     if (sent <= 0 && socket_bio_should_retry(sent)) BIO_set_retry_write(bio);
     return sent;
 }
@@ -65,6 +77,7 @@ static int socket_bio_write(BIO *bio, const char *data, int length) {
 static int socket_bio_read(BIO *bio, char *out, int length) {
     int read = (int) recv(socket_bio_fd(bio), out, (size_t) length, 0);
     BIO_clear_retry_flags(bio);
+    if (read > 0) socket_bio_moved = 1;
     if (read <= 0 && socket_bio_should_retry(read)) BIO_set_retry_read(bio);
     return read;
 }
@@ -139,6 +152,14 @@ static inline int ssl_verify_failed_now(void) {
     unsigned long first = ERR_peek_error();
     return (ERR_GET_LIB(last) == ERR_LIB_SSL && ERR_GET_REASON(last) == SSL_R_CERTIFICATE_VERIFY_FAILED) ||
         (ERR_GET_LIB(first) == ERR_LIB_SSL && ERR_GET_REASON(first) == SSL_R_CERTIFICATE_VERIFY_FAILED);
+}
+
+// Whether what the peer answered to this call is no TLS record (SSL_R_WRONG_VERSION_NUMBER in its error queue): plain HTTP, say.
+static inline int ssl_peer_speaks_no_tls(void) {
+    unsigned long last = ERR_peek_last_error();
+    unsigned long first = ERR_peek_error();
+    return (ERR_GET_LIB(last) == ERR_LIB_SSL && ERR_GET_REASON(last) == SSL_R_WRONG_VERSION_NUMBER) ||
+        (ERR_GET_LIB(first) == ERR_LIB_SSL && ERR_GET_REASON(first) == SSL_R_WRONG_VERSION_NUMBER);
 }
 
 // How many trusted certificates the context's store holds now: a CA file's roots, loaded at once. A CA directory's

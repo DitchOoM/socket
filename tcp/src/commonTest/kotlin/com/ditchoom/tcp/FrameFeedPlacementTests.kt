@@ -16,11 +16,13 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.io.decode.DecodeCost
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.testkit.net.FakeNetwork
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -103,8 +105,8 @@ class FrameFeedPlacementTests {
 
     @Test
     fun aLargeFrameLeavesTheLoopAndOrderHoldsAndTheStageComesBackWhenTheWorkerCaughtUp() =
-        runTestNoTimeSkipping {
-            val wire = Wire(leakedConfig())
+        runTest(StandardTestDispatcher(scheduler)) {
+            val wire = Wire(leakedConfig(), VirtualWire(FakeNetwork(this), this))
             wire.open()
             try {
                 val ran = ArrayList<String>()
@@ -126,7 +128,7 @@ class FrameFeedPlacementTests {
                 pass(chunk(2 to 64 * 1024))
                 pass(chunk(3 to 48))
                 assertEquals(listOf("1:loop"), ran, "the worker has not run yet")
-                scheduler.advanceUntilIdle()
+                scheduler.runCurrent()
                 assertEquals(listOf("1:loop", "2:worker", "3:worker"), ran)
                 // The worker caught up and holds no part of a frame: the next small frame is the loop's again.
                 pass(chunk(4 to 48))
@@ -139,8 +141,8 @@ class FrameFeedPlacementTests {
 
     @Test
     fun theRepliesOfOnePassLeaveInOneSendNotOnePerFrame() =
-        runTestNoTimeSkipping {
-            val wire = Wire(leakedConfig())
+        runTest(StandardTestDispatcher(scheduler)) {
+            val wire = Wire(leakedConfig(), VirtualWire(FakeNetwork(this), this))
             wire.open()
             try {
                 val ran = ArrayList<String>()
@@ -160,8 +162,8 @@ class FrameFeedPlacementTests {
 
     @Test
     fun aFrameThatArrivesInPartsIsHeldUntilItIsWholeAndThenDelivered() =
-        runTestNoTimeSkipping {
-            val wire = Wire(leakedConfig())
+        runTest(StandardTestDispatcher(scheduler)) {
+            val wire = Wire(leakedConfig(), VirtualWire(FakeNetwork(this), this))
             wire.open()
             try {
                 val ran = ArrayList<String>()
@@ -186,8 +188,8 @@ class FrameFeedPlacementTests {
      */
     @Test
     fun aPartiallySentReplyBufferIsNotHandedOutAgainBeforeItIsReleased() =
-        runTestNoTimeSkipping {
-            val wire = Wire(leakedConfig())
+        runTest(StandardTestDispatcher(scheduler)) {
+            val wire = Wire(leakedConfig(), VirtualWire(FakeNetwork(this), this))
             wire.open()
             try {
                 val out = ArrayList<Byte>()

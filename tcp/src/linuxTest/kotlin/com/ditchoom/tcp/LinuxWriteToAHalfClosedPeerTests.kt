@@ -34,8 +34,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * A write that waits for a peer which has ended its own direction (a request, its FIN, and then a large answer read slowly) goes on until the
- * peer took all of it. The ring's poll tells the half-close to every waiter, whatever it waits for, so the ring answered such a send EAGAIN and
- * the write failed on a healthy connection.
+ * peer took all of it: with every byte in order, and ended by a deadline, a cancel, a close and the peer's abort as any other write.
  */
 class LinuxWriteToAHalfClosedPeerTests {
     @Test
@@ -122,7 +121,7 @@ class LinuxWriteToAHalfClosedPeerTests {
             write.await()
         }
 
-    /** The same under TLS, whose writes wait for room by a poll of their own. */
+    /** The same under TLS, whose writes wait on their own. */
     @Test
     fun aTlsWriteThatWaitsForAPeerThatFinishedSubmitsNothingMeanwhile() =
         runTestNoTimeSkipping(timeout = 60.seconds) {

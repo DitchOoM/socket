@@ -21,6 +21,7 @@ import com.ditchoom.transport.DescriptorLimitLow
 import com.ditchoom.transport.DescriptorLimitPolicy
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LOW_DESCRIPTOR_LIMIT
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -43,7 +44,7 @@ class DescriptorRaiseNativeTests {
 
     @Test
     fun aFirstBindRaisesTheSoftLimitToTheHardLimit_andNeverAgain() =
-        runTestNoTimeSkipping {
+        runTest {
             atDescriptorLimit(spare = SPARE) { low ->
                 val budget = DescriptorBudget()
                 assertEquals(low, soft())
@@ -62,7 +63,7 @@ class DescriptorRaiseNativeTests {
 
     @Test
     fun anEmbedderThatOptsOut_keepsItsLimit_andIsToldItIsLowWithTheHardLimitAndWhatWasDeclined() =
-        runTestNoTimeSkipping {
+        runTest {
             atDescriptorLimit(spare = SPARE) { low ->
                 val seen = Seen()
                 val budget = DescriptorBudget()
@@ -81,7 +82,7 @@ class DescriptorRaiseNativeTests {
 
     @Test
     fun aRaiseIsReportedWithWhereItCameFromAndWhereItWent() =
-        runTestNoTimeSkipping {
+        runTest {
             atDescriptorLimit(spare = SPARE) { low ->
                 val seen = Seen()
                 // A limit raised to somewhere still low (a hard limit under the threshold) is told as low, with the raise.

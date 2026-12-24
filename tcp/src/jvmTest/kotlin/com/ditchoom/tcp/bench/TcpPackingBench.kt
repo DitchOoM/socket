@@ -8,9 +8,16 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.read
+import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpConfig
@@ -45,12 +52,13 @@ import kotlin.time.Duration.Companion.milliseconds
  * One line per cell on stdout, tab-separated:
  * `mode size writers nodelay msgs/s write-syscalls/msg data-segments/msg cpu-ms/MiB`.
  * `oneway`: every writer writes [size]-byte messages back to back; the server only reads. `echo`: the server writes
- * back what it reads (its own write path packs too) and one client reader counts what returns.
+ * back what it reads (its own write path packs too) and one client reader counts what returns. `codec` (only when asked for): as
+ * `oneway`, each message written as a value through its codec, which packs them into the link's runs under its send budget.
  * Write syscalls come from `/proc/self/io` (`syscw`: write and writev; the server only reads in `oneway`) and data
  * segments from `ss` on the client's socket, so both are Linux only and print `-` elsewhere.
  *
  * Args: `host` (`::1` on WSL2, where 127.0.0.1 is a virtual NIC), seconds per cell, rounds, then optional filters
- * `modes=oneway,echo sizes=16,128 writers=1,8,64 nodelay=on,off`.
+ * `modes=oneway,echo,codec sizes=16,128 writers=1,8,64 nodelay=on,off`.
  */
 fun main(args: Array<String>) {
     val host = args.getOrElse(0) { "127.0.0.1" }
@@ -74,6 +82,24 @@ fun main(args: Array<String>) {
             }
         }
     }
+}
+
+/** A message of [size] bytes, copied whole. */
+private class Copied(
+    size: Int,
+) : Codec<ReadBuffer> {
+    override val wireSize: WireSize = WireSize.exact(size.bytes)
+
+    override fun encode(
+        buffer: WriteBuffer,
+        value: ReadBuffer,
+        context: EncodeContext,
+    ) = buffer.write(value)
+
+    override fun decode(
+        buffer: ReadBuffer,
+        context: DecodeContext,
+    ): ReadBuffer = error("only written")
 }
 
 private val procIo = File("/proc/self/io")
@@ -155,11 +181,16 @@ private suspend fun cell(
                 load.launch {
                     val msg = BufferFactory.Default.allocate(size.bytes)
                     repeat(size) { msg.writeByte(7) }
+                    val codec = Copied(size)
                     try {
                         while (running.get()) {
                             msg.position(0)
                             msg.setLimit(size)
-                            while (msg.hasRemaining()) client.writeAvailable(msg, Duration.INFINITE)
+                            if (mode == "codec") {
+                                client.write(msg, codec).orReturn { error("not written: $it") }
+                            } else {
+                                while (msg.hasRemaining()) client.writeAvailable(msg, Duration.INFINITE)
+                            }
                         }
                     } catch (_: Exception) {
                     }

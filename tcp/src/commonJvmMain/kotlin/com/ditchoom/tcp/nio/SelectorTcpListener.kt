@@ -268,10 +268,14 @@ class SelectorTcpListener(
 
     /** Waits end, the loop lets go of the listener's key, and the channel closes. Idempotent. */
     private suspend fun closeBound(bound: Listener.Bound) {
-        if (bound.closing.compareAndSet(Closing.Open, Closing.Closed)) bound.seat.close()
-        offTheAndroidMainThread { bound.channel.aClose() }
-        // The channel is closed: the loop is told to drop its key (see ReadinessSeat.channelClosed).
-        bound.seat.channelClosed()
+        // Shielded outside the hop: a stop by a caller that is already cancelled (a stop in its finally) must still close the channel, and
+        // on Android's main thread the hop to Dispatchers.IO is entered at once cancelled, which would leave the port bound.
+        withContext(NonCancellable) {
+            if (bound.closing.compareAndSet(Closing.Open, Closing.Closed)) bound.seat.close()
+            offTheAndroidMainThread { bound.channel.aClose() }
+            // The channel is closed: the loop is told to drop its key (see ReadinessSeat.channelClosed).
+            bound.seat.channelClosed()
+        }
     }
 
     private companion object {

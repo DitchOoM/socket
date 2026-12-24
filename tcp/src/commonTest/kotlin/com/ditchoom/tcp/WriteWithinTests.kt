@@ -6,7 +6,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.chunk.GatherSink
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
@@ -16,6 +15,7 @@ import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.isClosedFailure
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -77,33 +77,33 @@ class WriteWithinTests {
 
     @Test
     fun aLinkThatTakesTheBytesAtOnceAnswersWithoutSuspendingUnderAFiniteDeadline() =
-        runTestNoTimeSkipping {
-            val write = async(start = CoroutineStart.UNDISPATCHED) { writer.writeWithin(bytes("abcd"), 5.seconds, MonotonicClock) }
+        runTest {
+            val write = async(start = CoroutineStart.UNDISPATCHED) { writer.writeWithin(bytes("abcd"), 5.seconds, HandClock()) }
             assertTrue(write.isCompleted, "a write the link took at once suspended")
             assertEquals(4, write.await())
         }
 
     @Test
     fun anEmptyBufferWritesNothing() =
-        runTestNoTimeSkipping {
-            assertEquals(0, writer.writeWithin(bytes(""), 5.seconds, MonotonicClock))
+        runTest {
+            assertEquals(0, writer.writeWithin(bytes(""), 5.seconds, HandClock()))
             assertEquals(0, sink.gathers)
         }
 
     @Test
     fun aGatherThatFailsIsTheWritesFailure() =
-        runTestNoTimeSkipping {
+        runTest {
             sink.mode = Sink.Mode.Fails
             val write =
-                async(start = CoroutineStart.UNDISPATCHED) { runCatching { writer.writeWithin(bytes("abcd"), 5.seconds, MonotonicClock) } }
+                async(start = CoroutineStart.UNDISPATCHED) { runCatching { writer.writeWithin(bytes("abcd"), 5.seconds, HandClock()) } }
             assertTrue(write.await().exceptionOrNull().isClosedFailure())
         }
 
     @Test
     fun aWriteTheLinkHoldsWaitsAndEndsWhenTheLinkTakesIt() =
-        runTestNoTimeSkipping {
+        runTest {
             sink.mode = Sink.Mode.Holds
-            val write = async(start = CoroutineStart.UNDISPATCHED) { writer.writeWithin(bytes("abcd"), 5.seconds, MonotonicClock) }
+            val write = async(start = CoroutineStart.UNDISPATCHED) { writer.writeWithin(bytes("abcd"), 5.seconds, HandClock()) }
             assertFalse(write.isCompleted)
             sink.finishHeld()
             assertEquals(4, write.await())
@@ -111,7 +111,7 @@ class WriteWithinTests {
 
     @Test
     fun aWriteTheLinkHoldsPastItsDeadlineAnswersExpired() =
-        runTestNoTimeSkipping {
+        runTest {
             sink.mode = Sink.Mode.Holds
             val clock = HandClock()
             val write = async { writer.writeWithin(bytes("abcd"), 50.milliseconds, clock) }
@@ -124,9 +124,9 @@ class WriteWithinTests {
 
     @Test
     fun aWriteBehindOneInFlightWaitsOnTheQueueAndExpires() =
-        runTestNoTimeSkipping {
+        runTest {
             sink.mode = Sink.Mode.Holds
-            val first = async(start = CoroutineStart.UNDISPATCHED) { writer.writeWithin(bytes("ab"), Duration.INFINITE, MonotonicClock) }
+            val first = async(start = CoroutineStart.UNDISPATCHED) { writer.writeWithin(bytes("ab"), Duration.INFINITE, HandClock()) }
             yield()
             val clock = HandClock()
             val second = async { writer.writeWithin(bytes("cd"), 50.milliseconds, clock) }

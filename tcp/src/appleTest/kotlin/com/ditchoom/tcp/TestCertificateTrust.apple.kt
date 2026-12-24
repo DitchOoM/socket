@@ -33,7 +33,7 @@ internal object CompliantTestCertificate {
 }
 
 /** The DER bytes of a one-certificate [pem]. */
-private fun derOf(pem: String): NSData {
+internal fun derOf(pem: String): NSData {
     val base64 = pem.lines().filterNot { it.startsWith("-----") }.joinToString("")
     return NSData.create(base64EncodedString = base64, options = 0u) ?: error("not base64: $pem")
 }

@@ -283,7 +283,7 @@ open class LinuxSocketWrapper(
 
     /** Ends our direction with a FIN after every byte written; reads go on. */
     override suspend fun closeWrite(): Outcome<Unit> =
-        endingOurDirection {
+        endingOurDirection(writesLeft = { packerNow()?.awaitWritesBefore() }) {
             ourDirection.endWith(abort = ::closeInternal) {
                 descriptor.withOpen { fd ->
                     if (platform.posix.shutdown(fd, platform.posix.SHUT_WR) != 0) throwSocketException("shutdown")

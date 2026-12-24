@@ -8,7 +8,7 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.harnessHost
-import com.ditchoom.tcp.isHarnessAvailable
+import com.ditchoom.tcp.requireHarness
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.orThrow
@@ -51,7 +51,7 @@ class PartialReadConformanceTests {
     @Test
     fun slicer_perByteReads_utf8Roundtrip() =
         runTestNoTimeSkipping {
-            if (!isHarnessAvailable()) return@runTestNoTimeSkipping
+            if (!requireHarness(PartialReadConformanceTests::class)) return@runTestNoTimeSkipping
             if (!Toxiproxy.isToxiproxyAvailable()) return@runTestNoTimeSkipping
             Toxiproxy.ensureDefaultProxies()
             // A non-2xx response makes addSlicerToxic throw (see Toxiproxy.httpRequest),

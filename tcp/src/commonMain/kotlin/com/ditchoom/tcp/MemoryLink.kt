@@ -86,6 +86,8 @@ class MemoryLink(
 
     private var undelivered: ReadBuffer = ReadBuffer.EMPTY_BUFFER
     private val arrivals = Channel<Step>(Channel.UNLIMITED) { if (it is Step.Chunk) undelivered = it.bytes }
+
+    @Suppress("UNDELIVERED_ELEMENT") // A hold has no bytes, and nobody waits in a receive: [resumeReads] only looks.
     private val holds = Channel<Step.Hold>(Channel.UNLIMITED)
 
     /** The hold the reader has reached and not yet passed. */

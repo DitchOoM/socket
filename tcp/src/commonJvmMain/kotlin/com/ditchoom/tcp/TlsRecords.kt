@@ -293,6 +293,8 @@ internal class TlsRecords(
      */
     internal suspend fun closeNotifyInOrder(atItsTurn: () -> Unit): CloseNotifyEnd =
         writeOrder.withLock {
+            // A clean end after it would vouch for a message that is not whole ([outbound]).
+            if (outbound === Outbound.Cut) return@withLock CloseNotifyEnd.WriteCut
             atItsTurn()
             try {
                 when (sealCloseNotify(Duration.INFINITE)) {
@@ -696,4 +698,7 @@ internal sealed interface CloseNotifyEnd {
 
     /** The limit passed with the alert partly out: the peer may hold part of a record. */
     data object AlertCut : CloseNotifyEnd
+
+    /** A write before it failed or was cancelled with a part of its bytes out: nothing was sent, and nothing may say the stream is whole. */
+    data object WriteCut : CloseNotifyEnd
 }

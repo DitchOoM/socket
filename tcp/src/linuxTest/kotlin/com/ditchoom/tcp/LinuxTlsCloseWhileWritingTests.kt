@@ -32,14 +32,19 @@ class LinuxTlsCloseWhileWritingTests {
     @Test
     fun aCloseEndsAWriteThePeerDoesNotTake() = aWaitingWriteIsEndedBy { close() }
 
+    /** The end of our direction comes after every byte written, so it waits for that write; the close ends both, and neither succeeds. */
     @Test
-    fun aCloseAfterTheEndOfOurDirectionEndsAWriteThePeerDoesNotTake() =
+    fun aCloseEndsAWriteThePeerDoesNotTakeAndTheEndOfOurDirectionBehindIt() =
         aWaitingWriteIsEndedBy {
-            // Not dispatched, so it returns here at its first wait: the end of our direction has none beside the write.
+            // Not dispatched, so it returns here at its first wait.
             val ended = CoroutineScope(Dispatchers.Default).async(start = CoroutineStart.UNDISPATCHED) { closeWrite() }
-            assertTrue(ended.isCompleted, "close_notify waited beside a waiting write")
-            assertIs<End.Lost>(ended.await().fold({ error("our direction ended behind a record that did not go out") }, { it }))
+            assertTrue(!ended.isCompleted, "our direction ended beside a write that still waits")
             close()
+            assertIs<End>(
+                withTimeout(
+                    HANG_GUARD,
+                ) { ended.await() }.fold({ error("our direction ended behind a record that did not go out") }, { it }),
+            )
         }
 
     private fun aWaitingWriteIsEndedBy(end: suspend LinuxTcpConnection.() -> Unit) =

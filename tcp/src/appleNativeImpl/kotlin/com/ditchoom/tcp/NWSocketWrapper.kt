@@ -492,7 +492,7 @@ internal open class NWSocketWrapper(
      */
     override suspend fun closeWrite(): Outcome<Unit> {
         if (underTls) return Outcome.failed(HalfCloseNotOnTheWire)
-        return endingOurDirection {
+        return endingOurDirection(writesLeft = { packerNow()?.awaitWritesBefore() }) {
             // A connection a receive saw fail ended with that failure (a reset), not with a close of ours.
             if (closedLocally) throw endedByError ?: TransportException(ClosedFault.Closed)
             val conn = connection ?: throw TransportException(ClosedFault.Closed)
