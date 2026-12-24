@@ -16,6 +16,12 @@ object ChildJvm {
     /** The variables a JVM takes options from. */
     private val optionVariables = listOf("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")
 
+    /** What this JVM was opened with for native code: the options of a child that uses it, which has no memory with an address on Java 17 without them. */
+    fun nativeAccess(): List<String> =
+        ManagementFactory.getRuntimeMXBean().inputArguments.filter {
+            it.startsWith("--enable-native-access") || it.startsWith("--add-opens")
+        }
+
     /** What a child is started with besides the options its test names: the system properties among [inputs], a JVM's own arguments. */
     fun inherited(inputs: List<String>): List<String> = inputs.filter { it.startsWith("-D") }
 

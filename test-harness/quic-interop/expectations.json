@@ -1127,7 +1127,15 @@
       "transfer": "pass"
     },
     "quiche": {
-      "active-migration": "pass",
+      "active-migration": {
+        "known-failure": {
+          "why": "peer: the stock quiche server gives a path our client left another of our ids when that path's id is retired (its log at move 7: path ID 0 changed DCID: old seq num 0 new seq num 8), so the path never makes room; it holds 8 paths, the first and seven moves, and drops every datagram of move 8 unanswered (run 51480536024). Our quiche has patch 0013 against it. The first six moves are gated by the cell below",
+          "signature": {
+            "kind": "migration-peer-kept-left-path"
+          }
+        }
+      },
+      "active-migration-first-six": "pass",
       "transfer": "pass"
     },
     "quinn": {

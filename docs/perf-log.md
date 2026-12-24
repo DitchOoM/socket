@@ -39,6 +39,19 @@ processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000
 
 
 
+## 2026-12-23 b5/a13-ci-quic: an idle QUIC client holds no coroutine for a wake it does not want (e500f9d6b3 -> this commit)
+
+Heap per idle client connection, `:quic-quiche:retainedMemoryTest`, slope 1,000 -> 10,000 connections, Mac, JDK 25, one run each:
+
+| case | alpha12 (34597f45db) | before | after | gate |
+|---|---|---|---|---|
+| no stream | 37,616 | 41,481 to 41,523 (41,617 on CI, Linux) | 37,903 | 41,000 |
+| one echo | not measured | 45,409 (CI, Linux) | 41,602 | 43,000 |
+
+The 3.9 KB since alpha12 are coroutines and channels of the network feed (4 more `Object[]` of 872 B in all, 12 `CombinedContext`, 6 `DispatchedContinuation`, 2 conflated channels, 3 jobs), nearly all from 5c35481593 (a silent path is probed at the platform's news): it gave the feed's `merge` two more sources, and each source is a coroutine with its channel, `flatMapLatest` two. One of them only waited for a probe that an answering path never owes. The return schedule's source, older than alpha12, was the same.
+
+Both waits are now a coroutine that starts when something is owed (`DueWait`) and leaves what fell due to the feed's own wake. What stays, about 290 B over alpha12, is the source that hears the platform's news, minus the return schedule's. The gates stay where they were.
+
 ## 2026-12-23 a13/recording-exact: small pieces of a recording share cells of 4 KiB
 
     Perf: memory a recorded echo of 10 B (POST and answer) keeps from the pool, HTTP/1.1 768 B -> 159 B, HTTP/2 1,024 B -> 135 B

@@ -34,7 +34,7 @@ public class Http2Peer(
     private val link: ScriptedLink,
     private val scope: CoroutineScope,
     connect: ConnectSetting = ConnectSetting.Advertised,
-    window: PeerWindow = PeerWindow.Default,
+    private val window: PeerWindow = PeerWindow.Default,
 ) : TunnelPeer {
     override var request: String = ""
         private set
@@ -64,7 +64,8 @@ public class Http2Peer(
 
     /**
      * Opens the client's send windows by [increment] bytes, on the stream and on the connection (WINDOW_UPDATE, RFC 9113 section
-     * 6.9). Call after [accept]; a peer that never calls it never lets the client send past what its SETTINGS allowed.
+     * 6.9). Call after [accept]; a peer with a [PeerWindow.Initial] of the test's own lets the client send past it only by this call. One with
+     * the default window gives back what it took, as a server does.
      */
     public fun grant(increment: Int) {
         val payload = BufferFactory.managed().allocate(4.bytes)
@@ -127,7 +128,11 @@ public class Http2Peer(
             when {
                 f.type == SETTINGS && f.flags and ACK == 0 -> link.peerSends(frame(SETTINGS, ACK, 0))
                 f.type == DATA && f.stream == streamId -> {
-                    if (f.payload.remaining() > 0) ours.write(f.payload)
+                    val taken = f.payload.remaining()
+                    if (taken > 0) {
+                        ours.write(f.payload)
+                        if (window === PeerWindow.Default) grant(taken)
+                    }
                     if (f.flags and END_STREAM != 0) ours.closeWrite()
                 }
                 // RFC 9113 section 6.4: the client's RST_STREAM is its abrupt end of both directions.
