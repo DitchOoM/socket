@@ -405,7 +405,10 @@ public class HttpServerContract(
             }
         }) { assertWhole(listOf('a'), it.answer()) }
 
-    /** A write that was cancelled part way, then the return of the block: the client never takes the part for the whole answer. */
+    /**
+     * A write that was cancelled, wherever it was by then, and the return of the block: the client hears all of it, or nothing of it (it was
+     * cancelled with no byte out, and an answer without it is whole), or a cut. Never a part and a clean end.
+     */
     public suspend fun aFinishAfterACancelledWriteNeverEndsAPartOfAnAnswer() =
         eachShape({ shape ->
             coroutineScope {
@@ -414,10 +417,20 @@ public class HttpServerContract(
             }
         }) {
             when (it) {
-                is Heard.Answer -> assertWhole(listOf('a'), it)
+                is Heard.Answer -> if (it.body.isNotEmpty()) assertWhole(listOf('a'), it)
                 is Heard.Cut -> Unit
             }
         }
+
+    /** A write cancelled while it waits behind another one, so with nothing of it out: the other goes whole, and the answer ends clean. */
+    public suspend fun aWriteCancelledBehindAnotherLeavesNothingOfItself() =
+        eachShape({ shape ->
+            coroutineScope {
+                val before = async(start = CoroutineStart.UNDISPATCHED) { long('a', shape) }
+                launch(start = CoroutineStart.UNDISPATCHED) { long('b', shape).fold({ }, { }) }.cancelAndJoin()
+                before.await().value()
+            }
+        }) { assertWhole(listOf('a'), it.answer()) }
 
     /** Two coroutines write the answer at once: neither write is cut in two by the other. */
     public suspend fun twoLongWritesDoNotMix() =

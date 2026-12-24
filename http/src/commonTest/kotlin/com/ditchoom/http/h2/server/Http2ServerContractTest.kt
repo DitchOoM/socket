@@ -175,6 +175,8 @@ class Http2ServerContractTest {
 
     @Test fun aFinishAfterACancelledWriteNeverEndsAPartOfAnAnswer() = contract { aFinishAfterACancelledWriteNeverEndsAPartOfAnAnswer() }
 
+    @Test fun aWriteCancelledBehindAnotherLeavesNothingOfItself() = contract { aWriteCancelledBehindAnotherLeavesNothingOfItself() }
+
     @Test fun twoLongWritesDoNotMix() = contract { twoLongWritesDoNotMix() }
 
     @Test fun aHeadRequestsAnswerHasTheContentLengthItsContentWouldHave() =
