@@ -16,6 +16,7 @@ import com.ditchoom.io.testkit.awaitTeardown
 import com.ditchoom.io.testkit.contract.BidiPair
 import com.ditchoom.io.testkit.contract.BidiStreamContract
 import com.ditchoom.io.testkit.contract.ContractFactory
+import com.ditchoom.io.testkit.contract.PairClose
 import com.ditchoom.io.testkit.contract.map
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
@@ -49,7 +50,13 @@ import kotlin.test.assertTrue
 @ExperimentalIoApi
 public abstract class TunnelContract(
     private val rigs: ContractFactory<TunnelRig>,
-) : BidiStreamContract(rigs.map { it.opened().let { open -> BidiPair(open.client, open.server) } }) {
+) : BidiStreamContract(
+        rigs.map {
+            it.opened().let { open ->
+                BidiPair(open.client, open.server, PairClose({ open.client.close() }, { open.client.abort() }))
+            }
+        },
+    ) {
     @Test
     public fun aServerThatDoesNotSwitchIsADeclinedRefusalWithItsStatus() =
         runTunnelContract(rigs) {

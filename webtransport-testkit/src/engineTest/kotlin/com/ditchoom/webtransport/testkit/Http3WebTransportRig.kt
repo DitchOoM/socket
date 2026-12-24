@@ -19,6 +19,7 @@ import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.read
 import com.ditchoom.io.testkit.contract.BidiConnection
 import com.ditchoom.io.testkit.contract.BidiPair
+import com.ditchoom.io.testkit.contract.PairClose
 import com.ditchoom.io.testkit.contract.ResettablePair
 import com.ditchoom.io.testkit.contract.StoppablePair
 import com.ditchoom.io.testkit.contract.UniConnection
@@ -168,7 +169,16 @@ internal class Http3WebTransportRig : WebTransportContractRig {
 
     // ---- one stream, both ends ------------------------------------------------------------------------------
 
-    private suspend fun streamPair(): Pair<WebTransportStream, WebTransportStream> =
+    private suspend fun streamPair(): Pair<WebTransportStream, WebTransportStream> = withClient().let { it.left to it.right }
+
+    /** Both ends of a stream, and the session that opened it. */
+    private class ClientPair(
+        val left: WebTransportStream,
+        val right: WebTransportStream,
+        val client: WebTransportSession,
+    )
+
+    private suspend fun withClient(): ClientPair =
         withContext(Dispatchers.Default) {
             val sessions = sessions()
             val arrivals = Channel<WebTransportStream>(Channel.UNLIMITED)
@@ -195,10 +205,14 @@ internal class Http3WebTransportRig : WebTransportContractRig {
             left.write { writeText(PRIME) }.fold({ }, { fail("the priming write failed: $it") })
             val right = withTimeout(WAIT) { arrivals.receive() }
             right.read { readString(PRIME.length) }.fold({ }, { fail("the priming read failed: $it") })
-            left to right
+            ClientPair(left, right, sessions.client)
         }
 
-    override suspend fun bidiPair(): BidiPair = streamPair().let { (left, right) -> BidiPair(left, right) }
+    /** [streamPair]; a session has one close, and what ends a stream at once is its reset. */
+    override suspend fun bidiPair(): BidiPair {
+        val pair = withClient()
+        return BidiPair(pair.left, pair.right, PairClose({ pair.client.close(0u, "") }, { pair.left.reset(WebTransportAppErrorCode(1u)) }))
+    }
 
     override suspend fun resettablePair(): ResettablePair<WebTransportAppErrorCode, WebTransportStream> =
         streamPair().let { (left, right) -> ResettablePair(left, right) { WebTransportAppErrorCode(it.toUInt()) } }
