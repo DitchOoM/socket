@@ -4,12 +4,15 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.quiche.trace.LiveTraces
+import com.ditchoom.quic.trace.RecordingWrites
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
@@ -53,7 +56,7 @@ internal actual suspend fun coreConnectOver(
     identity: Host,
     options: QuicOptions,
     timeout: Duration,
-): QuicConnect<QuicConnection> = connectQuicOnCore(channel, peer, identity, options, timeout)
+): QuicConnect<QuicConnection> = connectQuicOnCore(channel, peer, identity, options, timeout, clocks = Clocks.System)
 
 @OptIn(ExperimentalDatagramApi::class)
 internal actual suspend fun coreServeOver(
@@ -61,5 +64,7 @@ internal actual suspend fun coreServeOver(
     tls: QuicTlsConfig,
     options: QuicOptions,
 ): QuicServe<QuicListener> = serveQuicOnCore(channel, tls, options)
+
+internal actual suspend fun coreMemoryBack(writes: RecordingWrites.Gathered) = LiveTraces.memoryBack(writes)
 
 internal actual val stackPeerCertificates: PeerCertificateSupport get() = corePeerCertificates

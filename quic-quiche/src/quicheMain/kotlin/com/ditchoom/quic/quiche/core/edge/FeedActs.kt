@@ -11,10 +11,31 @@ import com.ditchoom.quic.quiche.core.conn.NetworkChange
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.path.Need
 import com.ditchoom.quic.quiche.core.path.NextRung
+import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 
 // What the network feed asks of its connection for each step it judges: a move, a rehome, a rebind, or the way back.
+
+/** The platform, whose network is [state], said something: a silent path is probed for it, as often as [probe] lets it. */
+internal fun FeedTarget.newsProbed(
+    state: NetworkState,
+    probe: NewsProbe,
+) {
+    if (probed(state) && probe.news() == NewsAsks.Probe) network(NetworkChange.News)
+}
+
+/** The probe [armed] owes fell due while the platform's network is [state]. */
+internal fun FeedTarget.probeOwed(
+    state: NetworkState,
+    probe: NewsProbe,
+    armed: NewsPace,
+) {
+    if (probe.due(armed) == NewsAsks.Probe && probed(state)) network(NetworkChange.News)
+}
+
+/** Only a silent path is probed for news, and only over a network there is. */
+private fun FeedTarget.probed(state: NetworkState): Boolean = state is NetworkState.Up && news.read() is PathNews.Silent
 
 /** The return schedule fell due: the default route the platform names is asked, from a second socket. */
 internal suspend fun FeedTarget.returnAsked(
@@ -47,11 +68,22 @@ internal suspend fun defaultRung(
         }
     }
 
-/** A move off a socket pinned to the standby link is a way back: the standby carries, so the move is optional. */
-private fun needOf(carried: Carried): Need =
+/**
+ * A move off a socket pinned to the standby link is a way back: the standby carries, so the move is made only to a path
+ * that answers in time. Onto a VPN, or a network that may be one, it is made however slow that is: what the connection
+ * sends belongs there.
+ */
+private fun needOf(
+    carried: Carried,
+    route: DefaultRoute,
+): Need =
     when (carried.pin) {
         is SocketPin.Default -> Need.Required
-        is SocketPin.Network -> Need.Optional
+        is SocketPin.Network ->
+            when (route) {
+                is DefaultRoute.Tunnel, is DefaultRoute.Unnamed -> Need.Optional
+                is DefaultRoute.Bare -> Need.Prompt
+            }
     }
 
 /** The address [carried] is bound to, on a port of its own. */
@@ -82,7 +114,11 @@ internal suspend fun FeedTarget.act(
         HomeStep.Usable -> network(NetworkChange.Usable)
         HomeStep.Gone -> network(NetworkChange.Gone)
         HomeStep.Moved -> network(NetworkChange.Moved)
-        HomeStep.Migrate -> towardRoute(now, bindKey) { bind, network -> migrate(bind, prior, network, named, needOf(now.carried)) }
+        HomeStep.Migrate ->
+            towardRoute(
+                now,
+                bindKey,
+            ) { bind, network -> migrate(bind, prior, network, named, needOf(now.carried, defaultRouteOf(now.reading.state))) }
         HomeStep.Claim -> rehome(now.carried.ticket, named)
         HomeStep.Rehome -> {
             rehome(now.carried.ticket, named)

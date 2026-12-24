@@ -8,6 +8,9 @@ import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuichePeerClose
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
+import com.ditchoom.quic.quiche.core.testing.RigClock
 import com.ditchoom.quic.quiche.core.testing.currentThreadName
 import com.ditchoom.quic.quiche.core.testing.platformPeerCertificates
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
@@ -33,13 +36,15 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A core client checks the server's certificate after the handshake and before the connect returns, as the 4.x engine
  * does: a leaf-hash pin, a [ServerCertVerifier], and RequireBoth. A refused server ends with the typed failure 4.x
  * raises and a CONNECTION_CLOSE carrying the TLS alert; a verifier never runs on the loop thread.
  */
 class CorePeerVerificationTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -65,11 +70,12 @@ class CorePeerVerificationTests {
                                     if (close is QuichePeerClose.Transport) told.complete(close.error)
                                 }
                         }
-                    withMintedCoreServer(served, api = serverApi, onConnection = { awaitCancellation() }) { port ->
+                    withMintedCoreServer(realClock, served, api = serverApi, onConnection = { awaitCancellation() }) { port ->
                         val failure =
                             assertIs<TrustFailure.Pin>(
                                 refusedBy {
                                     connectCore(
+                                        realClock,
                                         port,
                                         loops = loops,
                                         options = coreTestOptions.withServerCertificateHashes(listOf(pinned.hash)),
@@ -93,9 +99,14 @@ class CorePeerVerificationTests {
     fun aClientPinnedToTheServedCertificateConnects() =
         recordedBlocking {
             mint().use { served ->
-                withMintedCoreServer(served, onConnection = { awaitCancellation() }) { port ->
+                withMintedCoreServer(realClock, served, onConnection = { awaitCancellation() }) { port ->
                     val client =
-                        connectCore(port, loops = loops, options = coreTestOptions.withServerCertificateHashes(listOf(served.hash)))
+                        connectCore(
+                            realClock,
+                            port,
+                            loops = loops,
+                            options = coreTestOptions.withServerCertificateHashes(listOf(served.hash)),
+                        )
                     assertIs<EdgeEnd.Open>(client.connection.end(), "a matching pin hands over an open connection")
                     client.connection.close(QuicError.NoError)
                 }
@@ -114,11 +125,16 @@ class CorePeerVerificationTests {
                         leafMatched = bytesOf(chain.leaf).contentEquals(bytesOf(served.der()))
                         ServerCertVerdict.Rejected("not our key")
                     }
-                withMintedCoreServer(served, onConnection = { awaitCancellation() }) { port ->
+                withMintedCoreServer(realClock, served, onConnection = { awaitCancellation() }) { port ->
                     val failure =
                         assertIs<TrustFailure.Chain>(
                             refusedBy {
-                                connectCore(port, loops = loops, options = coreTestOptions.withServerCertVerifiers(listOf(rejecting)))
+                                connectCore(
+                                    realClock,
+                                    port,
+                                    loops = loops,
+                                    options = coreTestOptions.withServerCertVerifiers(listOf(rejecting)),
+                                )
                             },
                         )
                     assertEquals<PeerCertificateRejection>(
@@ -143,8 +159,9 @@ class CorePeerVerificationTests {
                         assertContentEquals(bytesOf(served.der()), bytesOf(chain.leaf))
                         ServerCertVerdict.Trusted
                     }
-                withMintedCoreServer(served, onConnection = { awaitCancellation() }) { port ->
-                    val client = connectCore(port, loops = loops, options = coreTestOptions.withServerCertVerifiers(listOf(trusting)))
+                withMintedCoreServer(realClock, served, onConnection = { awaitCancellation() }) { port ->
+                    val client =
+                        connectCore(realClock, port, loops = loops, options = coreTestOptions.withServerCertVerifiers(listOf(trusting)))
                     assertEquals(1, consulted, "the verifier is consulted once, before the connect returns")
                     client.connection.close(QuicError.NoError)
                 }
@@ -155,12 +172,12 @@ class CorePeerVerificationTests {
     fun requireBothRefusesASelfSignedCertificateEvenWhenItsHashMatches() =
         recordedBlocking {
             mint().use { served ->
-                withMintedCoreServer(served, onConnection = { awaitCancellation() }) { port ->
+                withMintedCoreServer(realClock, served, onConnection = { awaitCancellation() }) { port ->
                     val requireBoth =
                         coreTestOptions
                             .withServerCertificateHashes(listOf(served.hash))
                             .withCertificateHashVerification(CertificateHashVerification.RequireBoth)
-                    val outcome = runCatching { connectCore(port, loops = loops, options = requireBoth) }
+                    val outcome = runCatching { connectCore(realClock, port, loops = loops, options = requireBoth) }
                     outcome.onSuccess {
                         it.connection.close(QuicError.NoError)
                         fail("RequireBoth accepted a self-signed certificate on a hash match alone")
@@ -192,10 +209,13 @@ internal fun bytesOf(buffer: com.ditchoom.buffer.ReadBuffer): ByteArray {
  * as files only while the core server loads it.
  */
 internal suspend fun withMintedCoreServer(
+    clock: RigClock,
     certificate: PeerCertificate,
     api: QuicheApi = platformQuicheApi(),
     onConnection: suspend kotlinx.coroutines.CoroutineScope.(CoreConnection) -> Unit,
     body: suspend (port: Int) -> Unit,
 ) {
-    certificate.withPemFiles { tls -> withCoreServer(tls = tls, api = api, onConnection = onConnection) { server -> body(server.port) } }
+    certificate.withPemFiles { tls ->
+        withCoreServer(clock, tls = tls, api = api, onConnection = onConnection) { server -> body(server.port) }
+    }
 }

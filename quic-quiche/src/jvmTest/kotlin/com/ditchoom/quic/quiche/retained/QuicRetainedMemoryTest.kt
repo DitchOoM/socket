@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.retained
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
+import com.ditchoom.quic.AcceptQueueLength
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
@@ -225,6 +226,10 @@ class QuicRetainedMemoryTest {
     @Test
     fun quicServerIdle() = serverCase("quic-server-idle", GATE_SERVER_HEAP, GATE_SERVER_DIRECT, "echo")
 
+    /** Connections that ended before anybody accepted them, each with one byte to read: what the line of those that wait keeps of one. */
+    @Test
+    fun quicServerEndedUnread() = serverCase("quic-server-ended-unread", GATE_SERVER_ENDED_HEAP, GATE_SERVER_ENDED_DIRECT, "ends-unread")
+
     private fun serverCase(
         name: String,
         gateHeap: Long,
@@ -237,10 +242,11 @@ class QuicRetainedMemoryTest {
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
                 .withPeerVerification(PeerVerification.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(30.minutes) as IdleTimeout.After.Made.Ok).timeout)
+                .withAcceptQueue((AcceptQueueLength.of(WARM_UP + many) as AcceptQueueLength.Made.Ok).length)
         val tls = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
         val served = serveQuic(tls, options, BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
         val listener = (served as? QuicServe.Serving)?.value ?: fail("not serving: $served")
-        val serving = scope.launch { listener.serve { echoConnection(this) } }
+        val serving = scope.launch { if (mode != "ends-unread") listener.serve { echoConnection(this) } }
         try {
             Peer("com.ditchoom.quic.quiche.retained.QuicRetainedPeer", listener.port.toString(), mode).use { peer ->
                 peer.line("READY")
@@ -337,6 +343,8 @@ class QuicRetainedMemoryTest {
         private const val GATE_CLIENT_DIRECT = 14_336L // measured 10,240, = no stream (was 90,112)
         private const val GATE_SERVER_HEAP = 24_000L // measured 21,821 (29,170 on 12-12: the trail is made at its first stage)
         private const val GATE_SERVER_DIRECT = 10_240L // measured 6,144, = no stream (was 86,016)
+        private const val GATE_SERVER_ENDED_HEAP = 20_000L // measured 16,567 on 2026-12-23
+        private const val GATE_SERVER_ENDED_DIRECT = 2_048L // measured 0
         private const val GATE_STREAM_HEAP = 128L // measured 6 - 9 B a finished stream on one connection (2026-12-12)
         private const val GATE_STREAM_DIRECT = 2_048L // measured 0
         private const val GATE_CLIENT_NS_HEAP = 41_000L // measured 37,011 on 2026-12-22 (37,336 on 12-12) (was 102,564 - 103,985)

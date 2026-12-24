@@ -37,8 +37,8 @@ internal interface Waiter {
     /** We reset the stream's sending side while the operation was not parked and its queue still held memory. */
     fun resetByUs() = Unit
 
-    /** Whether a read's caller still has to take bytes it was handed; nothing else ever holds any. */
-    fun inHand(): InHand = InHand.No
+    /** Inside: it is the stream's reader no more. */
+    fun left() = Unit
 
     /**
      * Whether a read waits for bytes: parked, and nothing it was handed is still to be taken. A reader that is only the stream's

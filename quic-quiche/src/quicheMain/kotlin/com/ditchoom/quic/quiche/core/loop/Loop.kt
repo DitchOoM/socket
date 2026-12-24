@@ -263,7 +263,7 @@ internal class Loop(
     internal fun attach(endpoint: Endpoint) {
         val token = slots.take(LoopSlot.Taken(endpoint))
         endpoint.placed(token, poller, this)
-        poller.add(endpoint.refs.carrying, token)
+        endpoint.watched(poller.add(endpoint.refs.carrying, token), poller, this)
     }
 
     /** A token naming [slot]: a second socket's, which the poller reports as its [Via.Probing]. */

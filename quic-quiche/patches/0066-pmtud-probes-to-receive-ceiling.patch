@@ -13,9 +13,8 @@ Details (the Kotlin function's KDoc, as it was):
   sizes and ignores the peer's.
 
   **Why.** The core advertises its path's interface ceiling (8972 bytes on a 9000-byte MTU) as its receive size and
-  keeps its send size at the options' 1452. quiche sends that send size, unprobed, on every path it opens without
-  discovery (a migrated-to path, a server's view of a client that moved), so it must stay a size every path carries;
-  only the path that discovers may grow, and its first probe asks for the whole ceiling (the optimistic search of
+  keeps its send size at the options' 1452. A path made later discovers its size too (0085), up to the same ceiling; a
+  path's first probe asks for the whole ceiling (the optimistic search of
   pmtud.rs), so a jumbo path is found in one round trip. Capped by the peer's `max_udp_payload_size`: a probe the peer
   drops by its own advertised limit only costs three lost probes and a longer search.
 

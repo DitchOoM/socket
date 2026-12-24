@@ -48,8 +48,11 @@ internal suspend fun InteropHost.downloadAllMigrating(
     capture.discard()
 }
 
-private const val MOVES = 6
-private const val MOVE_EVERY_BYTES = 1_500_000L
+/** More moves than a client has spare ids at a limit of 8: each move has to give back what it used, whatever the peer does with the path left. */
+private const val MOVES = 10
+
+/** Ten of them are below the 10 MB the runner's transfer has. */
+private const val MOVE_EVERY_BYTES = 900_000L
 
 private class Move(
     val number: Int,

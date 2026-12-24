@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.loop
 
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.MoveRefusal
@@ -202,7 +203,10 @@ internal fun Carriage.One.open(
     }
 }
 
-/** The second socket [opening] names is open at [local]: it is seated, and the connection told it moved. */
+/**
+ * The second socket [opening] names is open at [local]: it is seated, and the connection told it moved. One the poller refuses would never
+ * be heard: it is closed, its slot given back, and the move refused as if it had not opened.
+ */
 private fun seat(
     opening: Carriage.Opening,
     local: PathKey,
@@ -212,11 +216,17 @@ private fun seat(
     endpoint: Endpoint,
 ): Step.Kept<Carriage> {
     val token = seats.seat(LoopSlot.Second(endpoint))
-    io.seatBeside(poller, token)
-    return Step.Moves(
-        Carriage.Two(opening.carrying, opening.beside, token, local),
-        MoveFact.Moved(MoveTo(local, opening.prior, opening.beside.ticket)),
-    )
+    return when (io.seatBeside(poller, token)) {
+        PollerAnswer.Taken ->
+            Step.Moves(
+                Carriage.Two(opening.carrying, opening.beside, token, local),
+                MoveFact.Moved(MoveTo(local, opening.prior, opening.beside.ticket)),
+            )
+        is PollerAnswer.Refused -> {
+            io.dropBeside(poller, seats, token)
+            Step.Moves(Carriage.One(opening.carrying), MoveFact.Refused(opening.beside.ticket, MoveRefusal.Unopened))
+        }
+    }
 }
 
 private fun Carriage.besideOn(

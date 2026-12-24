@@ -1,0 +1,103 @@
+@file:OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
+
+package com.ditchoom.quic.quiche.core.edge
+
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.core.testing.nativeBytes
+import com.ditchoom.quic.quiche.core.udp.Beside
+import com.ditchoom.quic.quiche.core.udp.SocketBuffers
+import com.ditchoom.quic.quiche.core.udp.SocketPeer
+import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.quic.quiche.link.LinkLedger
+import com.ditchoom.quic.quiche.link.NativeLinks
+import com.ditchoom.quic.quiche.link.ReceiveSlab
+import com.ditchoom.quic.quiche.link.nativeLinks
+import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.udp.DatagramEngine
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.LinkSpec
+import com.ditchoom.udp.Opened
+import kotlinx.coroutines.channels.Channel
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+
+/**
+ * A client's second socket is opened on its loop's thread, which every connection of that loop shares: with this platform's own engine it
+ * is asked for without waiting, never by the call that may wait for the platform (Network.framework's was seen to take 7 s). One that is
+ * still being made wakes the loop once there is news of it.
+ */
+class SecondSocketOpenNeverWaitsTests {
+    private val loopback = PathKey(family = 4, port = 0, hi = 0L, lo = 0x7F000001L)
+    private val buffers = SocketBuffers(receiveBytes = 1 shl 18, sendBytes = 1 shl 18)
+
+    /** This platform's engine, whose waiting call is for the first socket only. */
+    private class OffTheLoopOnly(
+        private val real: DatagramEngine,
+    ) : DatagramEngine by real {
+        override fun open(spec: LinkSpec): Opened = throw AssertionError("a second socket was opened by the call that may wait")
+    }
+
+    @Test
+    fun aSecondSocketIsAskedForWithoutWaitingAndWakesTheLoopWhenItIsMade() =
+        recordedBlocking {
+            moving { io, wakes, first ->
+                var beside = io.openBeside(loopback, SocketTicket(1), SocketPin.Default)
+                while (beside === Beside.Arriving) {
+                    wakes.receive()
+                    beside = io.settleBeside()
+                }
+                assertNotEquals(first.port, assertIs<Beside.Opened>(beside).local.port, "the second socket shares the first one's port")
+                io.promote()
+                io.closeSecond()
+            }
+        }
+
+    /** A move given up while its socket is made: the socket is let go, and the next one opens. */
+    @Test
+    fun aSecondSocketGivenUpWhileItIsMadeLeavesRoomForTheNext() =
+        recordedBlocking {
+            moving { io, wakes, _ ->
+                io.openBeside(loopback, SocketTicket(1), SocketPin.Default)
+                io.closeSecond()
+                assertEquals<Beside>(Beside.Unsupported, io.settleBeside(), "nothing is being made any more")
+                var beside = io.openBeside(loopback, SocketTicket(2), SocketPin.Default)
+                while (beside === Beside.Arriving) {
+                    wakes.receive()
+                    beside = io.settleBeside()
+                }
+                assertIs<Beside.Opened>(beside)
+            }
+        }
+
+    private suspend fun moving(body: suspend (com.ditchoom.quic.quiche.link.LinkBatchIo, Channel<Unit>, PeerKey) -> Unit) {
+        val links = nativeLinks()
+        val server = assertIs<Opened.Link>(links.engine.open(specOf(loopback, SocketPeer.Unconnected, buffers, links.clients)))
+        try {
+            val peer = SocketPeer.Connected(PathKey(4, server.local.port, 0L, 0x7F000001L))
+            val first = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peer, buffers, links.clients)))
+            val onLoop = NativeLinks(OffTheLoopOnly(links.engine), links.probe, links.watch, links.clients)
+            val wakes = Channel<Unit>(Channel.CONFLATED)
+            val io =
+                LinkedSocket(first, onLoop, peer, buffers, UdpBatching.Newest, links.clients)
+                    .io(ReceiveSlab(nativeBytes(SLOTS * DATAGRAM), SLOTS, DATAGRAM), LinkLedger()) { wakes.trySend(Unit) }
+            try {
+                body(io, wakes, first.local)
+            } finally {
+                io.close()
+            }
+        } finally {
+            server.link.close()
+        }
+    }
+
+    private companion object {
+        const val SLOTS = 8
+        const val DATAGRAM = 1500
+    }
+}

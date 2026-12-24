@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.quic.quiche.core.testing.StillClock
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.channels.Channel
@@ -27,6 +28,7 @@ class LoopHandlersTests {
             },
             "loop",
             1.seconds,
+            clock = StillClock,
         )
 
     private fun LoopHandlers.lane(): HandlerLane = lane(LaneName("c"), ::testContained)

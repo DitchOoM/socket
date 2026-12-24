@@ -13,6 +13,8 @@ import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.trace.NetworkObservations
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -26,6 +28,8 @@ import java.util.Collections
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.ToConvert)
 
 /**
  * A client that supplied a network monitor and asked for its observations to be recorded gets the monitor's identity,
@@ -44,7 +48,7 @@ class CoreConnectivityTraceTests {
     fun theMonitorsStateReachesAClientsTraceBesideItsDatagrams() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreConnectivityTraceTests::class) {
-                withCoreEchoServer { server ->
+                withCoreEchoServer(realClock) { server ->
                     val lines = Collections.synchronizedList(mutableListOf<String>())
                     val monitor = SettableMonitor()
                     val migratedTo = NetworkId.Link(NetworkKind.Wifi, 9L)
@@ -61,7 +65,8 @@ class CoreConnectivityTraceTests {
                                         .withNetworkObservations(NetworkObservations.Recorded),
                                 ),
                             )
-                    val client = connectCore(server.port, options = options, factory = BufferFactory.Default)
+                    val client =
+                        connectCore(realClock, server.port, options = options, factory = BufferFactory.Default, loops = realClock.loops)
                     echoOver(client.connection.openStream(), ByteArray(PAYLOAD) { it.toByte() })
 
                     // One change at a time: the monitor's single state flow conflates.

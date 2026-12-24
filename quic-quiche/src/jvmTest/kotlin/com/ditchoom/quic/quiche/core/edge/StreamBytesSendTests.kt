@@ -10,6 +10,8 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -24,9 +26,11 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /** Bytes sent on a stream are read in place: `trySend(bytes)` takes all of them or none, and `write` never moves them. */
 class StreamBytesSendTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -67,7 +71,7 @@ class StreamBytesSendTests {
     private fun withCollectingStream(body: suspend (QuicSendStream, suspend () -> ByteArray) -> Unit) =
         recordedBlocking {
             val got = CompletableDeferred<ByteArray>()
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 core.public().handleStreams {
                     val kept = ByteArrayOutputStream()
                     ValueSendTests.receiveOf(this).seam.readEach { kept.write(it.readByteArray(it.remaining())) }
@@ -84,7 +88,7 @@ class StreamBytesSendTests {
     /** A stream whose peer reads everything as it arrives. */
     private fun withDrainedStream(body: suspend (QuicSendStream) -> Unit) =
         recordedBlocking {
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 core.public().handleStreams {
                     ValueSendTests.receiveOf(this).seam.readEach { it.position(it.limit()) }
                 }
@@ -100,7 +104,7 @@ class StreamBytesSendTests {
     private fun withHeldStream(body: suspend (QuicSendStream) -> Unit) =
         recordedBlocking {
             val done = CompletableDeferred<Unit>()
-            withCoreServer(onConnection = { core -> core.public().handleStreams { done.await() } }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { done.await() } }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.open().getOrElse { fail("no stream was opened: $it") }
                 body(send)
@@ -109,7 +113,7 @@ class StreamBytesSendTests {
             }
         }
 
-    private suspend fun connect(port: Int): QuicConnection = connectCore(port, loops = loops).connection.public()
+    private suspend fun connect(port: Int): QuicConnection = connectCore(realClock, port, loops = loops).connection.public()
 
     private companion object {
         const val SMALL = 48

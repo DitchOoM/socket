@@ -19,6 +19,8 @@ import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.MoveAsk
 import com.ditchoom.quic.quiche.core.conn.MoveRefusal
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.PinBinding
 import com.ditchoom.quic.quiche.core.udp.SocketPin
@@ -38,6 +40,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A core connection pinned to a radio on Apple: its first Network.framework connection is required to use that radio's
@@ -68,7 +72,7 @@ class AppleCorePinnedRadioTests {
             }
             val failure =
                 assertFailsWith<PinnedRadioUnavailableException> {
-                    connectCore(443, host = DOC_PEER, options = pinnedOptions(NetworkKind.Cellular))
+                    connectCore(realClock, 443, host = DOC_PEER, options = pinnedOptions(NetworkKind.Cellular), loops = realClock.loops)
                 }
             assertEquals(NetworkKind.Cellular, failure.radio)
             // NoPath is the answer of the pin's own check, before anything is sent: not a connect that ran out its deadline.
@@ -84,8 +88,15 @@ class AppleCorePinnedRadioTests {
                     println("SKIPPED-VACUOUS: this host has no Wi-Fi interface with a route")
                     return@recordedBlocking
                 }
-            withCoreEchoServer(bind = PathKey(4, 0, 0L, 0L)) { server ->
-                val client = connectCore(server.port, host = wifiAddress, options = pinnedOptions(NetworkKind.Wifi))
+            withCoreEchoServer(realClock, bind = PathKey(4, 0, 0L, 0L)) { server ->
+                val client =
+                    connectCore(
+                        realClock,
+                        server.port,
+                        host = wifiAddress,
+                        options = pinnedOptions(NetworkKind.Wifi),
+                        loops = realClock.loops,
+                    )
                 try {
                     val carried = client.parts.carried.read()
                     assertEquals(

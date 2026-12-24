@@ -33,7 +33,17 @@ Details (the Kotlin function's KDoc, as it was):
 diff --git a/quiche/src/stream/recv_buf.rs b/quiche/src/stream/recv_buf.rs
 --- a/quiche/src/stream/recv_buf.rs
 +++ b/quiche/src/stream/recv_buf.rs
-@@ -137,16 +137,22 @@ impl RecvBuf {
+@@ -117,6 +117,9 @@ impl RecvBuf {
+             return Ok(());
+         }
+ 
++        // socket-duplicate-data-fin-is-kept: whether an earlier frame carried the FIN.
++        let fin_known = self.fin_off.is_some();
++
+         if buf.fin() {
+             self.fin_off = Some(buf.max_off());
+         }
+@@ -137,16 +140,24 @@ impl RecvBuf {
  
          // Check if data is fully duplicate, that is the buffer's max offset is
          // lower or equal to the offset already stored in the recv buffer.
@@ -49,8 +59,10 @@ diff --git a/quiche/src/stream/recv_buf.rs b/quiche/src/stream/recv_buf.rs
 +        // which this branch admits. Discarding it whole records the final size where nothing
 +        // reports it: the stream is never readable again and later FIN-only copies are dropped
 +        // because the final size is already known.
++        // Once an earlier frame carried the FIN, this one repeats an end the reader has or is about to
++        // read: kept, it would make a stream that was read to its end readable once more.
 +        let buf = if self.off >= buf.max_off() && !buf.is_empty() {
-+            if !buf.fin() {
++            if !buf.fin() || fin_known {
                  return Ok(());
              }
 -        }

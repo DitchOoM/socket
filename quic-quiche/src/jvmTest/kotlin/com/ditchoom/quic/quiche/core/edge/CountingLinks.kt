@@ -12,6 +12,7 @@ import com.ditchoom.udp.DatagramEngine
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.LinkSpec
 import com.ditchoom.udp.Opened
+import com.ditchoom.udp.Opening
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -29,6 +30,8 @@ internal class CountingLinks {
         val real = stack.platformLinks()
         NativeLinks(
             object : DatagramEngine {
+                override fun openWithoutWaiting(spec: LinkSpec): Opening = Opening.Settled(open(spec))
+
                 override fun open(spec: LinkSpec): Opened =
                     when (val opened = real.engine.open(spec)) {
                         is Opened.Link -> Opened.Link(counting(opened.link), opened.paths, opened.groups, opened.local, opened.granted)

@@ -9,6 +9,8 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
@@ -20,6 +22,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * What one 1 KiB echo allocates on the Kotlin heap on Kotlin/Native, client and server in this process together: the
  * heap grown over a run with the collector held off, read from the collections that bound it. A report, not a gate.
@@ -28,9 +32,9 @@ class NativeEchoAllocationReport {
     @Test
     fun oneKibEchoesAllocate() =
         recordedBlocking {
-            val loops = LoopSet(1, stack = testNetStack)
-            withCoreEchoServer { server ->
-                val client = connectCore(server.port, loops = loops)
+            val loops = LoopSet(1, clock = realClock, stack = testNetStack)
+            withCoreEchoServer(realClock) { server ->
+                val client = connectCore(realClock, server.port, loops = loops)
                 val stream = client.connection.openStream()
                 val out = BufferPool.io.allocate(PAYLOAD.bytes)
                 val echo: suspend () -> Unit = {

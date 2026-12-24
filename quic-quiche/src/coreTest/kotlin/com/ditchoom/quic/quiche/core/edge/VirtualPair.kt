@@ -21,12 +21,14 @@ import com.ditchoom.quic.quiche.clearThreadVirtualTime
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.Loop
 import com.ditchoom.quic.quiche.core.loop.LoopLife
+import com.ditchoom.quic.quiche.core.testing.FakePoller
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
 import com.ditchoom.quic.quiche.core.testing.pathKeyOf
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testBindFailure
 import com.ditchoom.quic.quiche.core.testing.testIoFailure
+import com.ditchoom.quic.quiche.core.time.ClockBase
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.ArrivedOn
 import com.ditchoom.quic.quiche.core.udp.BatchCapability
@@ -43,6 +45,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.quiche.core.udp.UdpError
+import com.ditchoom.quic.quiche.currentThreadId
 import com.ditchoom.quic.quiche.replay.conditions.LOCALHOST
 import com.ditchoom.quic.quiche.replay.conditions.ReplayClient
 import com.ditchoom.quic.quiche.replay.conditions.replayClient
@@ -60,6 +63,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withTimeout
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.update
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -134,8 +140,9 @@ internal class VirtualPair private constructor(
     /** Where the pair's io, clock and turns are told: the tape of its api. */
     private val seat: TapeSeat,
     private val turns: SimTurns,
+    base: ClockBase,
 ) {
-    val clock = VirtualClock(Nanos(ORIGIN))
+    val clock = VirtualClock(Nanos(ORIGIN), base = base)
 
     /**
      * The network between the ends: delay, jitter, loss, reordering, duplication, MTU and NAT rebinding, on this pair's
@@ -240,9 +247,59 @@ internal class VirtualPair private constructor(
     /** Whether the client's next sockets are made without waiting and never get ready, as a Network.framework one awaiting a path. */
     var opensStayInTheMaking = false
 
+    /** Whether the client's carrying socket has no room: every send on it waits. */
+    var clientSocketFull = false
+
+    /** How long the client's next sockets take to open, made without waiting: as a Network.framework one, seconds on a poor network. */
+    var opensTake: Duration = Duration.ZERO
+
+    /** The second socket being made and when it is, while [opensTake] says it takes time. */
+    private class Making(
+        val at: Long,
+        val open: () -> Beside,
+    )
+
+    private var making: Making? = null
+
+    /** When each of them was asked, in virtual nanoseconds from the pair's start. */
+    val openedAt = ArrayList<Long>()
+
     /** How many second sockets the client's loop asked its io for. */
     var opensAsked = 0
         private set
+
+    /** Where each of them was asked to bind. */
+    val bindsAsked = ArrayList<PathKey>()
+
+    /** What an open of a second socket is refused with, one after another, before any opens again ([refuseOpens] refuses alike for ever). */
+    val openAnswers = ArrayDeque<Beside>()
+
+    /** The client sockets that failed for good, by the error every later call on them gives. */
+    private val dead = HashMap<SocketTicket, UdpError>()
+
+    /** The socket that carries the client fails for good with [error], as the system says it once the socket's network is gone. */
+    fun carryingDies(error: UdpError) {
+        dead[carrying] = error
+    }
+
+    /** The socket whose reads throw, and whether it said first that it holds datagrams back. */
+    private class Throwing(
+        val ticket: SocketTicket,
+    ) {
+        var saidBacklog = false
+    }
+
+    private var throwing: Throwing? = null
+
+    /** Each read of the socket that carries the client throws from now on, after one that says more datagrams wait inside the io. */
+    fun carryingReadsThrow() {
+        throwing = Throwing(carrying)
+    }
+
+    /** The second socket the client has open fails for good with [error]. */
+    fun secondDies(error: UdpError) {
+        dead[secondTicket()] = error
+    }
 
     /** The ticket of the client's second socket, while the loop holds one. */
     fun secondTicket(): SocketTicket = second?.ticket ?: throw AssertionError("no second socket")
@@ -367,6 +424,9 @@ internal class VirtualPair private constructor(
     /** Whether the client's sockets on the default route carry nothing, as a dark Wi-Fi link: pinned ones still carry. */
     var defaultDark = false
 
+    /** What the default route's path takes longer than the link each way, as a slow Wi-Fi beside a fast standby link. */
+    var defaultSlower: Duration = Duration.ZERO
+
     /** Whether the client's sockets pinned to a network carry nothing either, as a standby link that answers nothing. */
     var pinnedDark = false
 
@@ -407,6 +467,9 @@ internal class VirtualPair private constructor(
 
     /** The client's first path as quiche reports it: its PMTU, congestion window and packets counted lost. */
     fun clientFirstPath(): com.ditchoom.quic.quiche.QuicPathStats = api.connPathStats(clientConn, 0) ?: error("the client has no path")
+
+    /** How many more bidirectional streams the server lets the client open. */
+    fun clientStreamsLeft(): Long = api.connPeerStreamsLeftBidi(clientConn)
 
     fun clientScidsLeft(): Long = api.connScidsLeft(clientConn)
 
@@ -491,7 +554,8 @@ internal class VirtualPair private constructor(
 
     /** The next time anything happens: a loop's [due], an arrival, the feed's timer or the end of a run. */
     private fun nextStop(due: Long): Long {
-        val next = minOf(due, nextArrival(), feedTimer.due()).coerceAtLeast(clock.at.value + MIN_STEP)
+        val made = making?.at ?: Long.MAX_VALUE
+        val next = minOf(due, nextArrival(), feedTimer.due(), made).coerceAtLeast(clock.at.value + MIN_STEP)
         return stops.fold(next) { first, stop -> if (stop > clock.at.value) minOf(first, stop) else first }
     }
 
@@ -527,6 +591,42 @@ internal class VirtualPair private constructor(
 
     private fun nextArrival(): Long = link.nextArrival()
 
+    /**
+     * How long after its time a timed wait of the client's loop ends, as on a phone, whose waits count whole milliseconds and whose
+     * core sleeps meanwhile. A datagram for the client, or work handed to its loop, still wakes it at once.
+     */
+    var clientTimersLate: Duration = Duration.ZERO
+
+    /** The client loop's timed wait, while it is in one: it published its sleep as its own driver does. */
+    private var clientSleep: ClientSleep? = null
+
+    private class ClientSleep(
+        /** When the late timer ends the wait, or [Long.MAX_VALUE]. */
+        val until: Long,
+        /** How often the loop's poller had been woken when the wait began. */
+        val wakesBefore: Int,
+    )
+
+    private fun clientPass(now: Nanos): Long {
+        if (clientTimersLate == Duration.ZERO || client.loop.life.load() is LoopLife.Stopped) return passOf(client.loop, now)
+        val poller = client.loop.poller as FakePoller
+        clientSleep?.let { sleep ->
+            val woken = poller.wakes != sleep.wakesBefore || waiting.getValue(End.Client).isNotEmpty() || now.value >= sleep.until
+            if (!woken) return sleep.until
+            client.loop.port.endSleep()
+            clientSleep = null
+        }
+        passes++
+        val next = client.loop.pass(now)
+        val until = next.fold({ Long.MAX_VALUE }, { maxOf(it, now.value) + clientTimersLate.inWholeNanoseconds })
+        if (client.loop.port.beginSleep(next) == SleepPlan.Skip) {
+            client.loop.port.endSleep()
+            return now.value
+        }
+        clientSleep = ClientSleep(until, poller.wakes)
+        return until
+    }
+
     private suspend fun settle(): Long {
         var due = Long.MAX_VALUE
         repeat(ROUNDS) {
@@ -545,7 +645,7 @@ internal class VirtualPair private constructor(
             turns.round(
                 YIELDS,
                 server = { due = minOf(due, passOf(server.loop, clock.at)) },
-                client = { due = minOf(due, passOf(client.loop, clock.at)) },
+                client = { due = minOf(due, clientPass(clock.at)) },
             )
         }
         return due
@@ -597,8 +697,18 @@ internal class VirtualPair private constructor(
         override val capability: BatchCapability = BatchCapability.OneByOne
 
         override fun send(batch: SendBatch): SendBatchResult {
+            if (end == End.Client && clientSocketFull) return SendBatchResult.Partial(0, UdpError.WouldBlock)
             for (n in 0 until batch.pending) {
                 val written = ByteArray(batch.lengthOf(n)) { batch.storage.byteAt(batch.offsetOf(n) + it).toByte() }
+                val died = if (end == End.Client) dead[batch.socketOf(n)] else null
+                // A second socket's refusal is dropped, as every io drops it; the carrying one's is told.
+                if (died != null) {
+                    if (batch.socketOf(n) == carrying) {
+                        return SendBatchResult.Partial(n, died)
+                    } else {
+                        continue
+                    }
+                }
                 sent += Sent(end, now(), written)
                 val bytes = forge?.invoke(end, written) ?: written
                 if (!link.admit(end, bytes.size)) continue
@@ -636,19 +746,30 @@ internal class VirtualPair private constructor(
                     }
                 val pinned = port in pinnedPorts
                 if (port in deadClientPorts || (defaultDark && !pinned) || (pinnedDark && pinned)) continue
-                link.carry(end, bytes, port, source)
+                link.carry(end, bytes, port, source, extra = if (pinned) Duration.ZERO else defaultSlower)
             }
             return SendBatchResult.AllTaken
         }
 
         override fun receive(into: ReceiveBatch): ReceiveBatchResult =
-            if (end == End.Client) receiveOn(into, clientKey.port) else receiveOn(into, ANY_PORT)
+            when {
+                end == End.Server -> receiveOn(into, ANY_PORT)
+                throwing?.ticket == carrying -> thrownRead()
+                else -> dead[carrying]?.let { ReceiveBatchResult.Failed(it) } ?: receiveOn(into, clientKey.port)
+            }
+
+        private fun thrownRead(): ReceiveBatchResult {
+            val now = checkNotNull(throwing)
+            if (now.saidBacklog) throw testIoFailure("the read failed")
+            now.saidBacklog = true
+            return ReceiveBatchResult.GotWithBacklog
+        }
 
         override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult =
             when (val now = second) {
                 null -> receiveLeft(into)
                 else ->
-                    when (secondReads) {
+                    when (if (now.ticket in dead) SecondReads.Dead else secondReads) {
                         SecondReads.Normally -> receiveOn(into, now.key.port)
                         SecondReads.FailAfterARead ->
                             when (receiveOn(into, now.key.port)) {
@@ -686,10 +807,19 @@ internal class VirtualPair private constructor(
 
         override fun settleBeside(): Beside =
             when {
+                making != null -> made()
                 opensStayInTheMaking -> Beside.Arriving
                 opensArriveThenFail -> Beside.Refused(Thrown(testIoFailure("the connection failed")))
                 else -> Beside.Unsupported
             }
+
+        /** The socket being made once its time came; until then it still is. */
+        private fun made(): Beside {
+            val now = making ?: return Beside.Unsupported
+            if (clock.at.value < now.at) return Beside.Arriving
+            making = null
+            return now.open()
+        }
 
         /** What waits for the client socket on [port], or for the server. */
         private fun receiveOn(
@@ -714,7 +844,7 @@ internal class VirtualPair private constructor(
             return if (got > 0) ReceiveBatchResult.Got else ReceiveBatchResult.Nothing
         }
 
-        override fun probe(): SocketProbe = SocketProbe.Open
+        override fun probe(): SocketProbe = if (end == End.Client && carrying in dead) SocketProbe.Closed else SocketProbe.Open
 
         /**
          * The client's second socket opens on the next port, or on the port a test queued ([movePorts]): the server sees
@@ -728,6 +858,21 @@ internal class VirtualPair private constructor(
             pins += pin
             if (refusePins && pin is SocketPin.Network) return Beside.Unpinnable
             opensAsked++
+            bindsAsked += bind
+            openedAt += now()
+            if (opensTake > Duration.ZERO) {
+                making = Making(clock.at.value + opensTake.inWholeNanoseconds) { opened(ticket, pin) }
+                return Beside.Arriving
+            }
+            return opened(ticket, pin)
+        }
+
+        /** The client's second socket is open, or refused as the test says. */
+        private fun opened(
+            ticket: SocketTicket,
+            pin: SocketPin,
+        ): Beside {
+            openAnswers.removeFirstOrNull()?.let { return it }
             if (refuseOpens) return Beside.Refused(Thrown(testBindFailure("Can't assign requested address")))
             if (opensArriveThenFail || opensStayInTheMaking) return Beside.Arriving
             val host = moveHosts.removeFirstOrNull() ?: if (pin is SocketPin.Network) pinnedHost else unpinnedHost ?: clientKey
@@ -753,6 +898,7 @@ internal class VirtualPair private constructor(
         }
 
         override fun closeSecond() {
+            making = null
             if (second == null && left != null) {
                 left = null
                 clientSockets = 1
@@ -817,7 +963,8 @@ internal class VirtualPair private constructor(
             standby: StandbySource = StandbySource.None,
             oneWay: Duration = 30.milliseconds,
             tls: QuicTlsConfig = platformTlsConfig(),
-            serverConfig: ServerConfig = ServerConfig(),
+            /** The server's configuration, on the clocks it is given: the pair's. */
+            serverConfig: (Clocks) -> ServerConfig = { ServerConfig(clocks = it) },
             delivery: Delivery = Delivery.ToEnd,
             /** The seed of the link's draws: loss, jitter, reordering and duplication replay from it. */
             linkSeed: Long = 1L,
@@ -835,12 +982,14 @@ internal class VirtualPair private constructor(
             ceiling: PathCeiling = PathCeiling.Unknown,
             /** What runs next where more than one thing could: a test that forces a race names it. */
             order: TurnOrder = TurnOrder.Stated,
+            /** [ClockBase.Libquiche] obeys the send times quiche's pacer asks for, as a real connection does; the pair's default sends at once. */
+            base: ClockBase = ClockBase.Own,
             body: suspend CoroutineScope.(VirtualPair) -> Unit,
         ) = recordedBlocking {
             val taped = platformQuicheApi()
             val seat = TapeBook.seat()
             val turns = SimTurns(TapeBook.order(order), seat.sink())
-            val pair = VirtualPair(oneWay, OverlapCheckQuicheApi(taped, turns), delivery, linkSeed, seat, turns)
+            val pair = VirtualPair(oneWay, OverlapCheckQuicheApi(taped, turns), delivery, linkSeed, seat, turns, base)
             turns.run {
                 pair.link.network()
                 pair.clock.tap = seat.clockTap()
@@ -850,13 +999,13 @@ internal class VirtualPair private constructor(
                     pair.server =
                         // A server keeps no standby link: the client's ask of one is not the server's to refuse.
                         replayServer(
-                            serverApi(api),
+                            serverApi(DrivenClockApi(api)),
                             serverOptions(options).withStandbyLink(StandbyLink.OnDemand),
                             serverFactory,
                             seat.io(pair.Socket(End.Server)),
                             pair.clock,
                             tls,
-                            serverConfig,
+                            serverConfig(pair.clocks()),
                             ceiling,
                         )
                     pair.serverKey = pathKeyOf(LOCALHOST, pair.server.port)
@@ -867,6 +1016,7 @@ internal class VirtualPair private constructor(
                             clientFactory,
                             seat.io(pair.Socket(End.Client)),
                             pair.clock,
+                            pair.clocks(),
                             pair.server.port,
                             1L,
                             LinkClass.Ethernet,
@@ -941,7 +1091,7 @@ internal class VirtualPair private constructor(
         runUntil { old.connection.end() is EdgeEnd.Ended }
         // No connect ran for this client: the server's chain its handshake kept is let go here, as a connect lets it go.
         old.check().letGo()
-        old.loop.close(Runnable { })
+        old.loop.close(Runnable { old.handlers.stop() })
         old.loop.run()
         old.scope.cancel()
         loseInFlight(End.Server)
@@ -953,6 +1103,7 @@ internal class VirtualPair private constructor(
                 leakedMemory(),
                 seat.io(Socket(End.Client)),
                 clock,
+                clocks(),
                 server.port,
                 ++seeds,
                 LinkClass.Ethernet,
@@ -970,7 +1121,7 @@ internal class VirtualPair private constructor(
 
     /** The server's loop runs its stop now, as a restart's first half does; the pair stops it again at its end. */
     fun stopServer() {
-        server.loop.close(Runnable { })
+        server.loop.close(Runnable { server.handlers.stop() })
         server.loop.run()
     }
 
@@ -979,7 +1130,16 @@ internal class VirtualPair private constructor(
         stopServer()
         loseInFlight(End.Server)
         loseInFlight(End.Client)
-        server = replayServer(api, options, leakedMemory(), seat.io(Socket(End.Server)), clock, platformTlsConfig())
+        server =
+            replayServer(
+                api,
+                options,
+                leakedMemory(),
+                seat.io(Socket(End.Server)),
+                clock,
+                platformTlsConfig(),
+                ServerConfig(clocks = clocks()),
+            )
         serverKey = pathKeyOf(LOCALHOST, server.port)
     }
 
@@ -1005,9 +1165,9 @@ internal class VirtualPair private constructor(
         accepted.forEach { it.abandon(com.ditchoom.quic.QuicError.NoError) }
         client.check().letGo()
         client.connection.abandon(com.ditchoom.quic.QuicError.NoError)
-        client.loop.close(Runnable { })
+        client.loop.close(Runnable { client.handlers.stop() })
         client.loop.run()
-        server.loop.close(Runnable { })
+        server.loop.close(Runnable { server.handlers.stop() })
         server.loop.run()
         client.scope.cancel()
     }
@@ -1016,35 +1176,75 @@ internal class VirtualPair private constructor(
 private fun com.ditchoom.quic.quiche.core.edge.ConnectionPhase.isEstablished(): Boolean =
     this is com.ditchoom.quic.quiche.core.edge.ConnectionPhase.Established
 
-/** A [FeedTimer] on a pair's virtual clock: its waits are woken by the pair's runs once the clock reaches them. */
+/**
+ * [inner] with no clock pin bound to it, so a server whose clock stands in for libquiche's still leaves quiche on the clock the pair
+ * drives: the pin's probe lets go of the thread's clock, which would leave the server's first calls on the machine's.
+ */
+private class DrivenClockApi(
+    inner: QuicheApi,
+) : QuicheApi by inner
+
+/**
+ * A [FeedTimer] on a rig's virtual clock: its waits are woken by the rig's runs once the clock reaches them. A wait of the rig's own thread is
+ * a stop of its time ([due]). What another thread waits for, as a recording that is handed on beside the connection, is woken by the time that
+ * passes and never moves it: when that thread comes is no part of the rig's order.
+ */
+@OptIn(ExperimentalAtomicApi::class)
 internal class PairTimer(
     private val clock: () -> Nanos,
 ) : FeedTimer {
-    private val sleeping = ArrayList<Pair<Long, CompletableDeferred<Unit>>>()
+    private sealed interface Sleep {
+        val at: Long
+        val woken: CompletableDeferred<Unit>
 
-    /** How many waits ran out: each a wake of the feed or of a test's coroutine. */
+        class OfTheRig(
+            override val at: Long,
+            override val woken: CompletableDeferred<Unit>,
+        ) : Sleep
+
+        class OfAnotherThread(
+            override val at: Long,
+            override val woken: CompletableDeferred<Unit>,
+        ) : Sleep
+    }
+
+    private val owner = currentThreadId()
+    private val sleeping = AtomicReference<List<Sleep>>(emptyList())
+
+    /** How many waits of the rig's own ran out: each a wake of the feed or of a test's coroutine. */
     var wakes = 0L
         private set
 
+    /** How long the device slept, all in all, while the pair's clock stood still. */
+    var slept = 0L
+
     override fun now(): Nanos = clock()
+
+    override fun sleepless(): Nanos = clock() + slept
 
     override suspend fun until(at: Nanos) {
         if (at <= now()) return
         val woken = CompletableDeferred<Unit>()
-        val sleep = at.value to woken
-        sleeping += sleep
+        val sleep = if (currentThreadId() == owner) Sleep.OfTheRig(at.value, woken) else Sleep.OfAnotherThread(at.value, woken)
+        sleeping.update { it + sleep }
+        // The time may have come between the first look and the list.
+        if (at <= now()) woken.complete(Unit)
         try {
             woken.await()
         } finally {
-            sleeping -= sleep
+            sleeping.update { it - sleep }
         }
     }
 
-    fun due(): Long = sleeping.minOfOrNull { it.first } ?: Long.MAX_VALUE
+    fun due(): Long =
+        sleeping
+            .load()
+            .filterIsInstance<Sleep.OfTheRig>()
+            .minOfOrNull { it.at } ?: Long.MAX_VALUE
 
     fun wake(now: Nanos) {
-        for (sleep in sleeping.toList()) {
-            if (sleep.first <= now.value && sleep.second.complete(Unit)) wakes++
+        for (sleep in sleeping.load()) {
+            if (sleep.at <= now.value && sleep.woken.complete(Unit) && sleep is Sleep.OfTheRig) wakes++
         }
     }
 }

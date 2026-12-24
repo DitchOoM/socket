@@ -21,6 +21,8 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -36,6 +38,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+
+private val realClock = RealClock(RealTime.Measurement)
 
 /** A 64-byte frame: its length, then filler. A fixed size, so the loop decodes it on its own thread. */
 private class Beat(
@@ -83,7 +87,7 @@ private class BeatCodec(
  * asserts only that A kept running, because the numbers are the machine's.
  */
 class LoopTurnBudgetMeasureTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -96,7 +100,7 @@ class LoopTurnBudgetMeasureTests {
             val codec = BeatCodec { 0L }
             val spinning = BeatCodec { spin }
             val connections = AtomicInt(0)
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 if (connections.addAndFetch(1) == 1) {
                     core.public().handleStreams {
                         val stream = this as QuicStream
@@ -129,9 +133,9 @@ class LoopTurnBudgetMeasureTests {
                 }
             }) { server ->
                 // The server treats its first connection as A's: A connects first.
-                val aCore = connectCore(server.port, loops = loops)
+                val aCore = connectCore(realClock, server.port, loops = loops)
                 val a = aCore.connection.public()
-                val bCore = connectCore(server.port, loops = loops)
+                val bCore = connectCore(realClock, server.port, loops = loops)
                 val b = bCore.connection.public()
                 val (aSend, aReceive) = a.open().getOrElse { error("no stream") }
                 val (bSend, bReceive) = b.open().getOrElse { error("no stream") }

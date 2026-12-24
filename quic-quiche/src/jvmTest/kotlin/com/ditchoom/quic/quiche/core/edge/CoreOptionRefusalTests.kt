@@ -14,8 +14,11 @@ import com.ditchoom.quic.QuicRefusedException
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
+import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -37,6 +40,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A core connect or serve whose options carry a value the core cannot honour fails with the typed refusal that names the
@@ -73,13 +78,14 @@ class CoreOptionRefusalTests {
             options = options,
             factory = leakedMemory(),
             api = platformQuicheApi(),
-            deadline = ConnectDeadline.after(2.seconds),
+            deadline = ConnectDeadline.after(2.seconds, realClock.clocks),
             readPolicy = Deadline.Within(2.seconds),
             writePolicy = Deadline.Within(2.seconds),
             routeSource = {
                 routesAsked.incrementAndGet()
                 it.routeSourceAddress()
             },
+            loops = realClock.loops,
         )
 
     private suspend fun serveWith(options: QuicOptions) =
@@ -93,6 +99,8 @@ class CoreOptionRefusalTests {
             readPolicy = Deadline.Within(2.seconds),
             writePolicy = Deadline.Within(2.seconds),
             stack = testNetStack,
+            config = ServerConfig(clocks = realClock.clocks),
+            clock = realClock,
         )
 
     private fun refusedConnect(options: QuicOptions): QuicRefusal =
@@ -168,8 +176,14 @@ class CoreOptionRefusalTests {
         recordedBlocking {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
                 val caller = Thread.currentThread()
-                withCoreEchoServer { server ->
-                    val client = connectCore(server.port, options = coreTestOptions.withTrace(Tracing.Captured(tracing())))
+                withCoreEchoServer(realClock) { server ->
+                    val client =
+                        connectCore(
+                            realClock,
+                            server.port,
+                            options = coreTestOptions.withTrace(Tracing.Captured(tracing())),
+                            loops = realClock.loops,
+                        )
                     client.connection.close(QuicError.NoError)
                 }
                 assertEquals(1, factoryThreads.size)
@@ -251,6 +265,7 @@ class CoreOptionRefusalTests {
                 "sessionStore",
                 "incomingStreams",
                 "abortCodes",
+                "acceptQueue",
             )
         val declared =
             QuicOptions::class.java.declaredFields

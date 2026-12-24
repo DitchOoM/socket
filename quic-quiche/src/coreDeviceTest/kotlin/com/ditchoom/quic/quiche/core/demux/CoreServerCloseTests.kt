@@ -12,6 +12,8 @@ import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -42,13 +44,15 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /** Closing a server, and what one connection's failure does to the others. */
 class CoreServerCloseTests {
     @get:org.junit.Rule
     val noLeak: org.junit.rules.TestRule = NoServerLoopLeft()
 
     /** Client loops of this class's own, so connections it leaves ending never share a thread with another test's. */
-    private val loops = LoopSet(2, stack = testNetStack)
+    private val loops = LoopSet(2, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -61,8 +65,8 @@ class CoreServerCloseTests {
     @Test
     fun closeDuringAFloodReturnsPromptlyEndsItsConnectionsAndStopsTheLoopThread() =
         recordedBlocking {
-            withCoreEchoServer { server ->
-                val client = connectCore(server.port, loops = loops)
+            withCoreEchoServer(realClock) { server ->
+                val client = connectCore(realClock, server.port, loops = loops)
                 val payload = Random(1).nextBytes(2_000)
                 assertContentEquals(payload, echoOver(client.connection.openStream(), payload))
 
@@ -92,8 +96,8 @@ class CoreServerCloseTests {
     @Test
     fun closingAServerSendsConnectionCloseToItsClients() =
         recordedBlocking {
-            withCoreEchoServer { server ->
-                val client = connectCore(server.port, loops = loops)
+            withCoreEchoServer(realClock) { server ->
+                val client = connectCore(realClock, server.port, loops = loops)
                 val payload = Random(2).nextBytes(100)
                 assertContentEquals(payload, echoOver(client.connection.openStream(), payload))
                 server.close()
@@ -109,8 +113,8 @@ class CoreServerCloseTests {
     @Test
     fun closesThatRaceAllReturnOnceTheLoopHasStopped() =
         recordedBlocking {
-            withCoreEchoServer { server ->
-                val client = connectCore(server.port, loops = loops)
+            withCoreEchoServer(realClock) { server ->
+                val client = connectCore(realClock, server.port, loops = loops)
                 val closes = (0 until 4).map { async(Dispatchers.IO) { withTimeout(5.seconds) { server.close() } } }
                 closes.awaitAll()
                 assertEquals(0, liveServerLoops())
@@ -121,9 +125,9 @@ class CoreServerCloseTests {
     @Test
     fun aServerThatWasClosedAcceptsNoMoreConnections() =
         recordedBlocking {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 server.close()
-                val outcome = runCatching { withTimeout(2.seconds) { connectCore(server.port, loops = loops) } }
+                val outcome = runCatching { withTimeout(2.seconds) { connectCore(realClock, server.port, loops = loops) } }
                 assertTrue(outcome.isFailure, "a connect to a closed server fails")
             }
         }
@@ -145,9 +149,9 @@ class CoreServerCloseTests {
                     OfferOrder.AsOffered -> accepted::addLast
                     OfferOrder.Reversed -> accepted::addFirst
                 }
-            withCoreEchoServer(api = api, onAccepted = keep) { server ->
-                val doomed = connectCore(server.port, loops = loops)
-                val healthy = connectCore(server.port, loops = loops)
+            withCoreEchoServer(realClock, api = api, onAccepted = keep) { server ->
+                val doomed = connectCore(realClock, server.port, loops = loops)
+                val healthy = connectCore(realClock, server.port, loops = loops)
                 val doomedStream = doomed.connection.openStream()
                 val healthyStream = healthy.connection.openStream()
                 val first = Random(3).nextBytes(300)

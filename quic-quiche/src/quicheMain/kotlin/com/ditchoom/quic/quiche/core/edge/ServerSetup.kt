@@ -62,6 +62,7 @@ import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.encodeToNative
 import com.ditchoom.quic.quiche.link.NativeLinks
+import com.ditchoom.quic.quiche.trace.TraceMemory
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.PassCounter
 import com.ditchoom.sansio.SystemEntropy
@@ -69,7 +70,6 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Runnable
-import kotlinx.coroutines.channels.Channel
 
 /** Everything [coreServe] builds, in order: memory first (so a factory without native memory fails before any socket), then the socket and the loop. */
 internal class ServerSetup(
@@ -114,6 +114,7 @@ internal class ServerSetup(
 
     /** Builds the server, telling [moved] each time what the setup opened passes to a new owner. */
     private fun opened(moved: (SetupOwner) -> Unit): CoreServer {
+        val traces = serverTraceMemory(options, config.clocks, memory)
         val batches = ServerBatches(memory, datagrams, port, sends)
         val limits = batches.limits
         val send = batches.send
@@ -148,7 +149,7 @@ internal class ServerSetup(
                 poller::wake,
             )
         moved(SetupOwner.Opened(memory, poller, quicheConfig, socketIo.io))
-        return serve(socket, socketIo, poller, quicheConfig, limits, send, lanes, batches.receive, backlog, scratch, moved)
+        return serve(socket, socketIo, poller, quicheConfig, limits, send, lanes, batches.receive, backlog, scratch, traces, moved)
     }
 
     private fun serve(
@@ -162,6 +163,7 @@ internal class ServerSetup(
         receiveBuffers: List<ReceiveBuffer>,
         backlog: InitialBacklog,
         scratch: DemuxScratch,
+        traces: TraceMemory,
         /** Told each time what the setup opened passes to a new owner. */
         moved: (SetupOwner) -> Unit,
     ): CoreServer {
@@ -201,11 +203,11 @@ internal class ServerSetup(
         moved(SetupOwner.Built(loop, socketIo.io))
         val sendPort =
             SendPort(io, loop.port, lanes, SocketDiedNotice(), loop.counts, loop.callerCounts)
-        // A connection no application took (the offer reached a stopped server, or the server stopped with it queued) is
-        // given back: what an ended one holds for its readers is freed, and a live one is closed.
-        val accepted = Channel<CoreConnection>(Channel.UNLIMITED, onUndeliveredElement = ::givenBack)
+        // [finished] empties it, and an offer that comes later gives its connection back itself.
+        val accepted = AcceptLine<CoreConnection>(options.acceptQueue, config.waitingRoom)
         val handlers = ServerHandlers(config.handlers, driver, loop, config.handlerStallBound, clock)
-        val edge = ServerEdge(options, factory, readPolicy, writePolicy, accepted, handlers.seats, config.clocks, observe, ledgers)
+        val edge =
+            ServerEdge(options, factory, readPolicy, writePolicy, accepted, counts, handlers.seats, config.clocks, observe, ledgers, traces)
         val parts =
             ServerParts(
                 SlotRules.forWaits(
@@ -250,13 +252,13 @@ internal class ServerSetup(
                 counts,
                 config.addressValidation,
             )
-        val demux = Demux(admission, stateless, scratch, loop.port, clock, counts, parts.rules.close)
+        val demux = Demux(admission, accepted, stateless, scratch, loop.port, clock, counts, parts.rules.close)
         val stopped = CompletableDeferred<Unit>()
         val finished =
             Runnable {
                 accepted.close()
                 // The server's stop is the listener's: connections still queued for an accept are given back.
-                while (true) accepted.tryReceive().getOrNull()?.let(::givenBack) ?: break
+                accepted.drain(::givenBack)
                 handlers.pool.stop()
                 stopped.complete(Unit)
             }
@@ -309,5 +311,5 @@ internal class ServerSetup(
     }
 }
 
-/** A connection nobody accepted: closed without waiting, and what it holds for readers goes back to the pool. */
+/** A connection nobody accepted: a live one is closed without waiting, and what it holds for readers goes back to the pool. */
 private fun givenBack(connection: CoreConnection) = connection.abandon(QuicError.NoError)

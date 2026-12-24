@@ -27,6 +27,7 @@ import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.stream.StreamIo
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.core.testing.testLoopMemory
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
@@ -53,7 +54,7 @@ class StreamInboxAgainTests {
     private val host = LoopInboxHost()
     private val lane = PlayedLane()
     private val receiver = TakesAll()
-    private val outbox = StreamOutbox(host, stream, SenderGate())
+    private val outbox = StreamOutbox(host, stream, SenderGate(HandClock().clocks()))
     private val inbox = StreamInbox(host, stream, lane, receiver, QuicAppErrorCode(1L), NoRoomSource)
 
     @AfterTest
@@ -166,7 +167,7 @@ class StreamInboxAgainTests {
     @Test
     fun aReceiverThatLeavesBytesForWantOfRoomIsAskedAgainOnceThereIsSome() {
         val cut = LoopInboxHost()
-        val replies = StreamOutbox(cut, other, SenderGate())
+        val replies = StreamOutbox(cut, other, SenderGate(HandClock().clocks()))
         replies.queue(BufferFactory.deterministic().allocate(OUTBOX_CAPACITY.bytes), 0, WriteEnd.More)
         val waits = TakesNothing()
         val inbox = StreamInbox(cut, other, lane, waits, QuicAppErrorCode(1L), replies)
@@ -211,7 +212,7 @@ class StreamInboxAgainTests {
         override val bufferFactory: BufferFactory = leakedMemory(),
     ) : OutboxHost,
         InboxHost {
-        override val clocks: com.ditchoom.io.Clocks = com.ditchoom.io.Clocks.System
+        override val clocks: com.ditchoom.io.Clocks = HandClock().clocks()
         override var decodePolicy: com.ditchoom.io.decode.DecodePolicy = com.ditchoom.io.decode.DecodePolicy.Measured
         override val decodePlacement: com.ditchoom.io.decode.DecodeDemotions =
             com.ditchoom.io.decode

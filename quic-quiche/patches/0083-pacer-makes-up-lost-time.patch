@@ -1,0 +1,177 @@
+Patch:  pacer-makes-up-lost-time
+For:    A paced sender that woke late sends what it owes at once, an initial window or 2 ms of its rate at most, so a late timer costs it no throughput and the path no line-rate burst.
+Proof:  LateWakeUploadVirtualTests, PacerBurstTests
+Kind:   quiche defect
+
+Details:
+
+  The BBR2 pacer gives each packet a release time, one transfer time after the last. Its field `pacing_limited` is documented
+  as "indicates whether pacing throttles the sending. If true, make up for lost time", as in the pacer it was ported from,
+  where a sender that only pacing holds back counts the next release from the last RELEASE time, and any other sender from
+  the time the last packet was sent. The port counts from the time sent in both cases, so every wake that comes late moves
+  the whole schedule later and the lost time is never made up.
+
+  **What it costs.** A host whose timed waits end L after their time sends a datagram every P + L, not every P. BBR learns the
+  bandwidth from what it delivers and probes for more at 1.25 times it; once L is more than a quarter of the time between two
+  waits, the probe delivers no more than the estimate it started from, and the estimate never grows again. A connection whose
+  startup ended early (a wireless link that stalled for a moment) then stays at a few hundred kilobytes a second for as long as it
+  lives, with no loss, a window it does not use and no limit named. Android waits in whole milliseconds and wakes a sleeping
+  core late: 1 to 1.5 ms after a 1.5 ms release. In virtual time, 1.2 ms late, on a link that carries 0.4 MB/s for its first
+  half second and 5 MB/s after: 0.34 MB/s without this patch, about 3 MB/s with it and with timers that are exact.
+
+  **The change.** While `pacing_limited` holds, the next release counts from the last release time, as Chromium's
+  `PacingSender::OnPacketSent` has it; quiche's port left that branch out. Chromium lets the debt grow until the congestion window
+  stops it, so a sender held for longer (a garbage collection, an app the phone put to sleep) comes back with the free part of its
+  window at once, about one round trip's worth of the link, into a queue that may hold far less. Three bounds are added:
+
+  - **The initial window.** RFC 9002, section 7.7: "Senders SHOULD limit bursts to the initial congestion window", ten datagrams and
+    14,720 bytes at most (section 7.2). What is made up for is what still fits into that window beside what the caller sends ahead of the
+    release times, 1 ms of the rate in the core's loop. It counts in bytes of the path's present datagram size, so a path that starts at 1200 bytes has 12,000.
+    A path that carries 8972 bytes has two datagrams, 17,944 bytes (section 7.2 again), and two are taken off for the one being sent and
+    the one written before the sender learns that it must wait: nothing is left of it, and only the next bound makes up for anything.
+  - **2 ms of the rate, 64 KB at most** (`SOCKET_BURST_TIME`, `SOCKET_MOST_BURST`), where that is more than the initial window: from about
+    6 MB/s on, with datagrams of 8972 bytes from about 9 MB/s on. The 64 KB are reached at 33 MB/s. **The limit:** what the caller sends ahead, 1 ms of the rate, is 64 KB less two datagrams
+    near 62 MB/s of pacing rate (63 with 1200-byte datagrams); from there on nothing is made up for, and what a late sender sends at once is that millisecond's worth alone.
+    With datagrams of 8972 bytes there is a lower end too: the two datagrams and the millisecond are more than 2 ms of the rate below about
+    18 MB/s, so there a late sender is where it was before this patch, and it loses what each late wake costs. A link of such frames is a
+    local one and faster than that; a path that does not carry them does not count in them (0085).
+  - **10 ms** (`SOCKET_MOST_LATENESS_MADE_UP`), the lower of the two only below about 1 MB/s.
+
+  Others: Linux fq and TCP's own pacing take at most half a packet's gap off for lateness, so a late timer never makes a burst; quic-go's
+  bucket holds the larger of 10 datagrams and 2 ms of the rate; msquic sends the time since its last send times the rate, a quarter of the
+  window at most with BBR; the BBR draft's send quantum is 1 ms of the rate, 2 datagrams to 64 KB, which is what the loop's step already
+  sends. Paying the rest of the debt later at 1.25 or 1.5 times the rate was tried and dropped: a host that is late is late for the added
+  releases too, so within the bound it gained nothing at 1 and 5 MB/s, and at 50 MB/s only where every wake was 1 ms late (56 to 96 %).
+
+  **What 2 ms change.** Every wake 1 ms late, part of the line in the third second, with the initial window alone and as it is here: 96 and
+  96 % at 5 MB/s, 34 and 96 % at 20, 56 and 96 % at 50, 96 and 96 % at 100. Most bytes at one moment after a hold of 10 ms: 10,800 and 10,800
+  at 5 MB/s, 20,400 and 38,400 at 20, 50,400 and 63,600 at 50, 100,800 and 100,800 at 100. Two flows, one with late timers, one punctual,
+  on 20 MB/s: the late one's part, the punctual one's, and the punctual one's loss of 1000:
+
+      queue   late      initial window alone      this
+      15 KB   none      45 %   44 %   3.3         43 %   44 %   3.8
+      15 KB   1 ms      30 %   60 %   1.6         36 %   53 %   1.9
+      15 KB   1.2 ms    29 %   58 %   2.5         33 %   56 %   1.8
+      15 KB   5 ms      13 %   78 %   1.9         12 %   76 %   1.4
+      25 KB   none      44 %   44 %   0.5         44 %   46 %   1.2
+      25 KB   1 ms      28 %   62 %   1.8         40 %   51 %   1.0
+      25 KB   1.2 ms    25 %   64 %   1.5         39 %   53 %   1.6
+      25 KB   5 ms      15 %   79 %   0.9         15 %   78 %   1.2
+
+  On 5 MB/s the two bounds are nearly one, and so are their numbers.
+
+  **Numbers of the initial window alone.** Virtual time, 1200-byte datagrams, 20 ms round trip, a line that carries 8 % of its rate for half a second and then opens;
+  part of the line in the third second. "Timers" are late alone, arrivals wake the host at once; "every wake" is late for arrivals too:
+
+      rate      late                  before   10 ms made up   initial window
+      1 MB/s    1.2 ms, timers        48 %           96 %     96 %
+      1 MB/s    5 ms, timers          27 %           96 %     96 %
+      1 MB/s    10 ms, timers         16 %           96 %     96 %
+      5 MB/s    1.2 ms, timers         6 %           96 %     96 %
+      5 MB/s    5 ms, timers           6 %           96 %     96 %
+      5 MB/s    10 ms, timers          7 %           96 %     96 %
+      50 MB/s   1.2 ms, timers        96 %           96 %     96 %
+      50 MB/s   5 ms, timers           0 %           96 %     96 %
+      50 MB/s   10 ms, timers          0 %           96 %     96 %
+      1 MB/s    1 ms, every wake      51 %           96 %     96 %
+      1 MB/s    5 ms, every wake      13 %           96 %     96 %
+      1 MB/s    10 ms, every wake      7 %           96 %     96 %
+      5 MB/s    1 ms, every wake       7 %           96 %     96 %
+      5 MB/s    5 ms, every wake       3 %           96 %     33 %
+      5 MB/s    10 ms, every wake      1 %           96 %     17 %
+      50 MB/s   1 ms, every wake      51 %           96 %     56 %
+      50 MB/s   5 ms, every wake       0 %           96 %      3 %
+      50 MB/s   10 ms, every wake      0 %           36 %      1 %
+
+  Where every wake is 5 ms late or more and a wake may send an initial window, 12,000 bytes per wake is all the rate there is: that is the
+  price of the bound. Most datagrams at one moment after a hold of 10 ms: 5 at 5 MB/s before, 43 with 10 ms made up, 9 with the initial window; 42, 417
+  and 42 at 50 MB/s, where the 42 are the loop's own 1 ms step.
+  The times packets are recorded as sent are unchanged, never before they left.
+
+  Only BBR2 has this pacer. CUBIC and Reno run in quiche's other recovery (`recovery/congestion`), whose send time is always now: they are
+  not paced, before and after this patch.
+
+---
+diff --git a/quiche/src/recovery/gcongestion/bbr2.rs b/quiche/src/recovery/gcongestion/bbr2.rs
+--- a/quiche/src/recovery/gcongestion/bbr2.rs
++++ b/quiche/src/recovery/gcongestion/bbr2.rs
+@@ -552,6 +552,11 @@ impl BBRv2 {
+         }
+     }
+ 
++    // socket-pacer-makes-up-lost-time: the datagram size the pacer's burst bound counts in.
++    pub(super) fn socket_mss(&self) -> usize {
++        self.mss
++    }
++
+     pub fn time_sent_set_to_now(&self) -> bool {
+         self.params.time_sent_set_to_now
+     }
+diff --git a/quiche/src/recovery/gcongestion/pacer.rs b/quiche/src/recovery/gcongestion/pacer.rs
+--- a/quiche/src/recovery/gcongestion/pacer.rs
++++ b/quiche/src/recovery/gcongestion/pacer.rs
+@@ -58,6 +58,22 @@ const LUMPY_PACING_MIN_BANDWIDTH_KBPS: Bandwidth =
+ /// never larger than the current CWND in packets.
+ const INITIAL_UNPACED_BURST: usize = 10;
+ 
++// socket-pacer-makes-up-lost-time: the longest lateness made up for. It bounds a slow connection, whose initial window is many
++// milliseconds of its rate; from about 1 MB/s on, the initial window is the lower bound (`Pacer::socket_made_up`).
++const SOCKET_MOST_LATENESS_MADE_UP: std::time::Duration =
++    std::time::Duration::from_millis(10);
++
++// socket-pacer-makes-up-lost-time: how far ahead of a release time the caller sends (its timer's step). What it sends ahead leaves
++// in the same burst as what is made up, so the two share one bound.
++const SOCKET_SENT_AHEAD: std::time::Duration =
++    std::time::Duration::from_millis(1);
++
++// socket-pacer-makes-up-lost-time: how much of its rate, in time, a late sender may send at once where that is more than the initial
++// window, and the most bytes that may come to: the bounds of a send quantum.
++const SOCKET_BURST_TIME: std::time::Duration =
++    std::time::Duration::from_millis(2);
++const SOCKET_MOST_BURST: u64 = 64 * 1024;
++
+ #[derive(Debug)]
+ pub struct Pacer {
+     /// Should this [`Pacer`] be making any release decisions?
+@@ -186,12 +202,40 @@ impl Pacer {
+         }
+ 
+         self.lumpy_tokens -= 1;
+-        self.ideal_next_packet_send_time.set_max(sent_time);
++        // socket-pacer-makes-up-lost-time: while only pacing holds the sending, a packet that left after
++        // its release time does not push the next release: the schedule goes on from the release time.
++        let from = if self.pacing_limited {
++            let made_up = self.socket_made_up(bytes_in_flight, bytes, rtt_stats);
++            sent_time.checked_sub(made_up).unwrap_or(sent_time)
++        } else {
++            sent_time
++        };
++        self.ideal_next_packet_send_time.set_max(from);
+         self.ideal_next_packet_send_time.inc(delay);
+         // Stop making up for lost time if underlying sender prevents sending.
+         self.pacing_limited = self.sender.can_send(bytes_in_flight + bytes);
+     }
+ 
++    /// socket-pacer-makes-up-lost-time: how much of its lateness a sender may
++    /// make up for, so that all it sends at once, with what the caller sends
++    /// ahead, stays within the initial window (RFC 9002, sections 7.2 and
++    /// 7.7), or within 2 ms of its rate and 64 KB where that is more. Two
++    /// datagrams are taken off: the one being sent, and the one the caller
++    /// writes before it learns that it must wait.
++    fn socket_made_up(
++        &self, bytes_in_flight: usize, bytes: usize, rtt_stats: &RttStats,
++    ) -> std::time::Duration {
++        let mss = self.sender.socket_mss() as u64;
++        let rate = self.pacing_rate(bytes_in_flight + bytes, rtt_stats);
++        let initial_window = (10 * mss).min(14_720.max(2 * mss));
++        let quantum = rate
++            .to_bytes_per_period(SOCKET_BURST_TIME)
++            .min(SOCKET_MOST_BURST);
++        rate.transfer_time(initial_window.max(quantum).saturating_sub(2 * mss))
++            .saturating_sub(SOCKET_SENT_AHEAD)
++            .min(SOCKET_MOST_LATENESS_MADE_UP)
++    }
++
+     #[allow(clippy::too_many_arguments)]
+     #[inline]
+     pub fn on_congestion_event(

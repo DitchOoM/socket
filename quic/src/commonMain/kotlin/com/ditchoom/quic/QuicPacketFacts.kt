@@ -113,7 +113,7 @@ enum class DropReason(
     /** An Initial dropped because its address already held its share of the unfinished handshakes while the server was nearly full (three quarters of its handshake bound). */
     AddressShareReached(Level.Warning),
 
-    /** A reply (Retry, version negotiation, stateless reset) the server could not write. */
+    /** A reply (Retry, version negotiation, stateless reset, refusal) the server could not write. */
     ReplyUnsendable(Level.Warning),
 
     /** A DATAGRAM-frame message refused because the queue of messages to send was full. */
@@ -249,6 +249,12 @@ enum class PathMoveStep {
 
     /** A reopen of the carrying socket on another network was refused: the old socket carries on and is probed at once. */
     ReopenKept,
+
+    /**
+     * The carrying socket failed for good (the system took it, or its network went) and the connection has no path now. It lives on, asks for
+     * another socket at once and again until one carries ([Migrated]), and ends only when its idle timeout passes.
+     */
+    SocketLost,
     ;
 
     /** How much the step matters: a refusal, a failed probe and a silent path are warnings; the rest is told as it happens. */
@@ -256,7 +262,7 @@ enum class PathMoveStep {
         get() =
             when (this) {
                 Refused, OpenRefused, LentRefused, NoSecond, Unpinnable, PinnedRefused, ProbeFailed, Abandoned, SecondLost, Silent,
-                PushRefused, RebindForbidden, RebindGaveUp, ReopenKept,
+                PushRefused, RebindForbidden, RebindGaveUp, ReopenKept, SocketLost,
                 -> Level.Warning
                 else -> Level.Info
             }
@@ -292,6 +298,9 @@ enum class NetworkChangeKind {
 
     /** The network the connection's socket is pinned to is gone. */
     PinnedLost,
+
+    /** The system said something of a network it calls usable as before, while the path was silent: the path was probed for it. */
+    News,
     ;
 
     /** A network with nothing to carry the connection is a warning. */

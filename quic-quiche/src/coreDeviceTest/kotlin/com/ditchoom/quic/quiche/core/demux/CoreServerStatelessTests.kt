@@ -9,6 +9,8 @@ import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -25,13 +27,15 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /** Version Negotiation and Retry: the packets a server answers with before it has a connection. */
 class CoreServerStatelessTests {
     @get:org.junit.Rule
     val noLeak: org.junit.rules.TestRule = NoServerLoopLeft()
 
     /** Client loops of this class's own, so connections it leaves ending never share a thread with another test's. */
-    private val loops = LoopSet(2, stack = testNetStack)
+    private val loops = LoopSet(2, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -39,7 +43,7 @@ class CoreServerStatelessTests {
     @Test
     fun anInitialOfAnUnsupportedVersionGetsAVersionNegotiationListingQuichesVersionsAndNoConnection() =
         recordedBlocking {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val dcid = Random(1).nextBytes(16)
                 val scid = Random(2).nextBytes(8)
                 val reply = exchange(server.port, initial(version = 0x1a2a3a4a, dcid = dcid, scid = scid))
@@ -62,7 +66,7 @@ class CoreServerStatelessTests {
     @Test
     fun aRuntInitialOfAnUnsupportedVersionIsDroppedUnanswered() =
         recordedBlocking {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val runt = initial(version = 0x1a2a3a4a, dcid = Random(1).nextBytes(8), scid = Random(2).nextBytes(8), size = 600)
                 // A full-size Initial of the same version after it is answered once the server's loop has taken the runt.
                 val marker = initial(version = 0x1a2a3a4a, dcid = Random(3).nextBytes(8), scid = Random(4).nextBytes(8))
@@ -76,8 +80,11 @@ class CoreServerStatelessTests {
     @Test
     fun aClientCompletesTheHandshakeThroughRetry() =
         recordedBlocking {
-            withCoreEchoServer(ServerConfig(addressValidation = AddressValidation.Retry())) { server ->
-                val client = connectCore(server.port, loops = loops)
+            withCoreEchoServer(
+                realClock,
+                ServerConfig(addressValidation = AddressValidation.Retry(), clocks = realClock.clocks),
+            ) { server ->
+                val client = connectCore(realClock, server.port, loops = loops)
                 try {
                     val payload = Random(7).nextBytes(4_096)
                     assertContentEquals(payload, echoOver(client.connection.openStream(), payload))
@@ -92,7 +99,10 @@ class CoreServerStatelessTests {
     @Test
     fun anInitialWithAForgedRetryTokenIsDroppedAndCreatesNoConnection() =
         recordedBlocking {
-            withCoreEchoServer(ServerConfig(addressValidation = AddressValidation.Retry())) { server ->
+            withCoreEchoServer(
+                realClock,
+                ServerConfig(addressValidation = AddressValidation.Retry(), clocks = realClock.clocks),
+            ) { server ->
                 // A Retry token says so in its first byte; one that fails its check is dropped (RFC 9000 §8.1.2).
                 val token = Random(3).nextBytes(45).also { it[0] = 0x52 }
                 val forged = initial(version = 1, dcid = Random(1).nextBytes(16), scid = Random(2).nextBytes(8), token = token)
@@ -109,7 +119,10 @@ class CoreServerStatelessTests {
     @Test
     fun anInitialWithATokenThatIsNotARetryTokenIsAnsweredWithRetryAsIfItHadNone() =
         recordedBlocking {
-            withCoreEchoServer(ServerConfig(addressValidation = AddressValidation.Retry())) { server ->
+            withCoreEchoServer(
+                realClock,
+                ServerConfig(addressValidation = AddressValidation.Retry(), clocks = realClock.clocks),
+            ) { server ->
                 // RFC 9000 §8.1.3: an unusable NEW_TOKEN token (another server's, a lost key's) must not cost the connection.
                 val token = Random(3).nextBytes(45).also { it[0] = 0x4E }
                 val reply =

@@ -10,7 +10,7 @@ import kotlin.time.Duration
 /**
  * Why a connect or a serve was refused before any socket opened: what it asked for cannot be done here, so it fails
  * with the reason instead of running without it. Named subject first: an [Option] out of range, what this [Platform]
- * lacks, or a resource already [InUse].
+ * lacks, a recording's [CaptureMemory] that could not be made, or a resource already [InUse].
  */
 sealed interface QuicRefusal {
     /** An option's value can never work. */
@@ -174,6 +174,28 @@ sealed interface QuicRefusal {
         ) : Identity
     }
 
+    /**
+     * The memory of the connect's or serve's [com.ditchoom.quic.trace.QuicTraceCapture] could not be made: its
+     * [com.ditchoom.quic.trace.RecordingWrites.Gathered.bufferFactory] was asked for [memory], and [why] says what came of it.
+     */
+    @Value
+    class CaptureMemory(
+        val memory: ByteCount,
+        val why: Why,
+    ) : QuicRefusal {
+        /** Why there is no memory. */
+        sealed interface Why {
+            /** The factory, or the buffer it made, threw [cause], which is the [QuicRefusedException]'s cause too. */
+            @Value
+            class FactoryThrew(
+                val cause: Throwable,
+            ) : Why
+
+            /** The factory answered with memory that has no address: use one that makes native memory, as `BufferPool.io` does. */
+            data object NotNative : Why
+        }
+    }
+
     /** What the connect or serve needs is already taken. */
     sealed interface InUse : QuicRefusal {
         /**
@@ -193,10 +215,20 @@ enum class IdentityFile {
     PrivateKey,
 }
 
-/** A connect or a serve refused for [refusal], raised before any socket opens. */
+/** A connect or a serve refused for [refusal], raised before any socket opens. Its cause is what the refusal says was thrown. */
 class QuicRefusedException(
     val refusal: QuicRefusal,
-) : UnsupportedOperationException(refusal.toString())
+) : UnsupportedOperationException(
+        refusal.toString(),
+        when (refusal) {
+            is QuicRefusal.CaptureMemory ->
+                when (val why = refusal.why) {
+                    is QuicRefusal.CaptureMemory.Why.FactoryThrew -> why.cause
+                    QuicRefusal.CaptureMemory.Why.NotNative -> null
+                }
+            is QuicRefusal.Option, is QuicRefusal.Platform, is QuicRefusal.Identity, is QuicRefusal.InUse -> null
+        },
+    )
 
 /** The refusal of a connect that cannot be pinned to [radio], for [reason]; the same at every candidate endpoint. */
 @InternalQuicApi fun notPinnable(

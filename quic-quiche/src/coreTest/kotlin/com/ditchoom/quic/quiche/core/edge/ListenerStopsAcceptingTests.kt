@@ -17,6 +17,8 @@ import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.connectQuicOnCore
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.testkit.flight.recordedTest
@@ -32,6 +34,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.ToConvert)
 
 /**
  * A listener that stopped accepting takes no new client but keeps its port and the connections it has: real quiche on both
@@ -62,6 +66,7 @@ class ListenerStopsAcceptingTests {
                         Host("localhost"),
                         options,
                         30.seconds,
+                        realClock.clocks,
                         memory = leakedMemory(),
                     ).getOrElse { throw AssertionError("not connected before the listener stopped: $it") }
                 assertSharedPortEchoes(before, 0)
@@ -75,6 +80,7 @@ class ListenerStopsAcceptingTests {
                         Host("localhost"),
                         options,
                         2.seconds,
+                        realClock.clocks,
                         memory = leakedMemory(),
                     )
                 assertIs<QuicConnect.Failed>(after, "a new client's Initial is dropped, so nothing connects: $after")

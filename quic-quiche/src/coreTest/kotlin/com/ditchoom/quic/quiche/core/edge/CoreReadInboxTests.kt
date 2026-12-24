@@ -20,6 +20,8 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
@@ -43,12 +45,14 @@ import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * The suspend read, layered on the receiver's lent buffer: a deadline that passes, a cancelled read, a second read while
  * one is out, and a read that hands the stream to a receiver part way, each losing no byte, on every platform.
  */
 class CoreReadInboxTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -70,7 +74,7 @@ class CoreReadInboxTests {
     fun aReadWhoseDeadlinePassesLosesNothingOfWhatComesAfter() =
         recordedBlocking {
             val cue = Channel<Unit>(Channel.UNLIMITED)
-            withCoreServer(onConnection = { core -> core.public().handleStreams { echoOnCue(this, cue) } }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { echoOnCue(this, cue) } }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.open().orFail()
                 assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(message(0))))
@@ -90,7 +94,7 @@ class CoreReadInboxTests {
     fun aCancelledReadLosesNoBytes() =
         recordedBlocking {
             val cue = Channel<Unit>(Channel.UNLIMITED)
-            withCoreServer(onConnection = { core -> core.public().handleStreams { echoOnCue(this, cue) } }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { echoOnCue(this, cue) } }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.open().orFail()
                 repeat(ROUNDS) { round ->
@@ -113,7 +117,7 @@ class CoreReadInboxTests {
     fun aSecondReadWhileOneIsOutIsRefusedAndTheFirstGetsTheBytes() =
         recordedBlocking {
             val cue = Channel<Unit>(Channel.UNLIMITED)
-            withCoreServer(onConnection = { core -> core.public().handleStreams { echoOnCue(this, cue) } }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { echoOnCue(this, cue) } }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.open().orFail()
                 assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(message(0))))
@@ -131,7 +135,7 @@ class CoreReadInboxTests {
     @Test
     fun aStreamReadThenHandedToAReceiverLosesNoBytes() =
         recordedBlocking {
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 core.public().handleStreams {
                     val stream = this as QuicStream
                     stream.receive.seam.readEach { stream.send.seam.write(it) }
@@ -156,7 +160,7 @@ class CoreReadInboxTests {
     @Test
     fun readsAfterTheEndAnswerTheEndAgain() =
         recordedBlocking {
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 core.public().handleStreams {
                     val stream = this as QuicStream
                     stream.receive.seam.readEach { stream.send.seam.write(it) }
@@ -174,7 +178,7 @@ class CoreReadInboxTests {
             }
         }
 
-    private suspend fun connect(port: Int): QuicConnection = connectCore(port, loops = loops).connection.public()
+    private suspend fun connect(port: Int): QuicConnection = connectCore(realClock, port, loops = loops).connection.public()
 
     private fun <S> com.ditchoom.io.StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
 

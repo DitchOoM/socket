@@ -91,4 +91,13 @@ internal class MigrationSimEnv(
     val privKeyPath: String,
     val codec: SocketAddressCodec,
     val draws: SimDraws,
+    val skips: SkipTeller = SkipTeller {},
 )
+
+/** Whether an end's quiche skips a packet number before a packet: as it draws, or as a recording says. */
+internal enum class PacketNumber { AsDrawn, Kept, Skipped }
+
+/** Tells quiche on this thread whether it skips a packet number before the next packet. */
+internal fun interface SkipTeller {
+    fun tell(next: PacketNumber)
+}

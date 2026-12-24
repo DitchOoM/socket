@@ -25,6 +25,7 @@ import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.fold
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
@@ -37,6 +38,8 @@ import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.quic.trace.RecordingWrites
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.Resolution
@@ -127,13 +130,23 @@ internal interface InteropConnectionCapture {
 
     /** No trace: the platform has nowhere to keep one. */
     object None : InteropConnectionCapture {
-        override fun options(base: QuicOptions): QuicOptions = base
+        override fun options(base: QuicOptions): QuicOptions = base.withQlogWrittenThrough()
 
         override fun keep() = Unit
 
         override fun discard() = Unit
     }
 }
+
+/**
+ * These options for an endpoint whose process is killed when its test is over: a qlog the environment asks for is in its file before the
+ * connection goes on. The capture that says so hears of every event and keeps none.
+ */
+internal fun QuicOptions.withQlogWrittenThrough(): QuicOptions =
+    when (environmentSetting("quic.qlog.dir", "QUIC_QLOG_DIR")) {
+        EnvironmentSetting.Unset -> this
+        is EnvironmentSetting.Value -> withTrace(Tracing.Captured(QuicTraceCapture.sharing { }.withWrites(RecordingWrites.Through)))
+    }
 
 /** A response body being written to disk. */
 internal interface InteropDownload {
@@ -574,7 +587,9 @@ private suspend fun receive(
         }
     when (end) {
         ScopedRead.End.PeerFinished -> Unit
-        is ScopedRead.End.PeerReset, is ScopedRead.End.ConnectionEnded, ScopedRead.DeadlinePassed, is ScopedRead.Broken ->
+        is ScopedRead.End.PeerReset, is ScopedRead.End.ConnectionEnded, ScopedRead.DeadlinePassed, is ScopedRead.Broken,
+        is ScopedRead.EndedShort,
+        ->
             throw IllegalStateException("the response for ${url.path} ended $end")
     }
 }

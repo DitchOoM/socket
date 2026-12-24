@@ -188,6 +188,13 @@ internal class HeldReads(
         return Unread(streams, bytes, datagrams.left().toLong())
     }
 
+    /** [unread], as what it takes of memory. */
+    fun leftUnread(): LeftUnread {
+        val now = unread()
+        val pieces = now.streams + now.messages
+        return if (pieces == 0L) LeftUnread.Nothing else LeftUnread.Held(now.bytes + datagrams.bytesLeft() + pieces * LeftUnread.PIECE)
+    }
+
     /** The streams that still owe their reader something. */
     fun owing(): Set<QuicStreamId> = held.filterValues { it.owed() == Owed.Yes }.keys.mapTo(HashSet()) { QuicStreamId(it) }
 
@@ -222,3 +229,18 @@ internal class Unread(
     val bytes: Long,
     val messages: Long,
 )
+
+/** What a connection holds for reads after its end. */
+internal sealed interface LeftUnread {
+    data object Nothing : LeftUnread
+
+    /** Streams or messages nobody read, in [bytes] of memory. */
+    class Held(
+        val bytes: Long,
+    ) : LeftUnread
+
+    companion object {
+        /** What a stream or a message takes beside its bytes. */
+        const val PIECE = 256L
+    }
+}

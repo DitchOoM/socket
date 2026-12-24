@@ -12,6 +12,8 @@ import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.assumeWildcardRepliesLeaveFromArrival
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -27,6 +29,8 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A server bound to the wildcard answers from the address each client sent to. The client here sends from 127.0.0.1
  * to another of the host's addresses, so the address the kernel would pick for a reply to 127.0.0.1 is not the one
@@ -35,7 +39,7 @@ import kotlin.time.Duration.Companion.seconds
  * address the kernel picks skips it, loudly.
  */
 class CoreWildcardReplySourceTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -46,7 +50,7 @@ class CoreWildcardReplySourceTests {
         recordedBlocking {
             val dialed = anotherLocalAddress()
             lateinit var served: CoreServer
-            withCoreEchoServer(bind = wildcardV4()) { server ->
+            withCoreEchoServer(realClock, bind = wildcardV4()) { server ->
                 served = server
                 val client =
                     coreConnect(
@@ -56,7 +60,7 @@ class CoreWildcardReplySourceTests {
                         options = coreTestOptions,
                         factory = leakedMemory(),
                         api = platformQuicheApi(),
-                        deadline = ConnectDeadline.after(10.seconds),
+                        deadline = ConnectDeadline.after(10.seconds, realClock.clocks),
                         readPolicy = Deadline.Within(10.seconds),
                         writePolicy = Deadline.Within(10.seconds),
                         loops = loops,

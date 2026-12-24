@@ -794,6 +794,17 @@ internal class StubQuicheApi(
         outLen: Int,
     ) = 0
 
+    override fun refuse(
+        scidAddr: Long,
+        scidLen: Int,
+        dcidAddr: Long,
+        dcidLen: Int,
+        version: Int,
+        errorCode: Long,
+        outAddr: Long,
+        outLen: Int,
+    ) = 0
+
     // --- Stream iteration ---
 
     /**
@@ -1115,6 +1126,8 @@ internal class StubQuicheApi(
     @Volatile var recvGaps = 0L
 
     override fun connRecvGaps(conn: QuicheConn): Long = recvGaps
+
+    override fun connSkippedNumbers(conn: QuicheConn): Long = 0L
 
     /** What [connStreamSendCount] reports per stream: written, sent, acked; absent for a stream the stub holds nothing of. */
     val streamSendCounts = HashMap<Long, LongArray>()

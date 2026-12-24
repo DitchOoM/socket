@@ -8,12 +8,15 @@ import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
 import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
 import com.ditchoom.io.loop.WriteInterest
+import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.SendTarget
+import com.ditchoom.quic.quiche.SocketRefusal
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.time.ClockBase
@@ -47,11 +50,26 @@ internal class FakePoller : Poller {
     var wakes = 0
         private set
 
+    /** How many sockets it was given, the refused ones too. */
+    var adds = 0
+        private set
+
+    /** The adds it refuses, by their number ([adds], the first is 1): as the system does out of memory, or a closed descriptor. */
+    val refusedAdds = HashSet<Int>()
+
+    /** The tokens whose changes of interest it refuses. */
+    val refusedInterests = HashSet<Int>()
+
+    private fun refusal() = PollerAnswer.Refused(NativeSocketRefusal(SocketRefusal.ENoMem))
+
     override fun add(
         socket: SocketRef,
         token: Int,
-    ) {
+    ): PollerAnswer {
+        adds++
+        if (adds in refusedAdds) return refusal()
         watched += token
+        return PollerAnswer.Taken
     }
 
     override fun remove(token: Int) {
@@ -63,13 +81,15 @@ internal class FakePoller : Poller {
     override fun interest(
         token: Int,
         write: WriteInterest,
-    ) {
-        if (token !in watched) return
+    ): PollerAnswer {
+        if (token !in watched) return PollerAnswer.Taken
+        if (token in refusedInterests) return refusal()
         when (write) {
             WriteInterest.None -> awaitingRoom -= token
             WriteInterest.Wanted, WriteInterest.Alone -> awaitingRoom += token
         }
         if (write == WriteInterest.Alone) notRead += token else notRead -= token
+        return PollerAnswer.Taken
     }
 
     override fun await(
@@ -189,8 +209,13 @@ internal class FakeIo : DatagramBatchIo {
     var secondReceives = 0
         private set
 
+    /** Those of [secondReceives] that read a left socket: the one a promotion made the second. */
+    var leftReceives = 0
+        private set
+
     override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult {
         secondReceives++
+        if (promotes > 0) leftReceives++
         secondReceiveThrows?.let { throw it }
         return secondReceiveAnswer
     }

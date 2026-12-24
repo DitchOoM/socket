@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.loop
 
 import com.ditchoom.quic.quiche.core.edge.TrackedFactory
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.openDescriptors
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.socketsAmong
@@ -9,6 +11,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * The case that made a descriptor check of cancelled connects fail on macOS now and then: a client LoopSet starts its next
@@ -19,7 +23,7 @@ class SecondLoopStartTests {
     @Test
     fun theSecondLoopOfASetStartingLateAddsOnePollerAndNoSocket() {
         val factory = TrackedFactory()
-        val set = LoopSet(2, stack = testNetStack, placing = LoopPlacing.Spread)
+        val set = LoopSet(2, clock = realClock, stack = testNetStack, placing = LoopPlacing.Spread)
         val api = platformQuicheApi()
         val first = assertIs<Placement.Placed>(set.place(factory, api)).running
         val before = openDescriptors()

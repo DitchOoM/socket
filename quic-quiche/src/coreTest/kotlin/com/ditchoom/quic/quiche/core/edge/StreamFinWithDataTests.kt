@@ -13,6 +13,8 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.write
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -25,6 +27,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A short stream (a request with its FIN, echoed with its FIN) as a program writes it: the server's handler runs on the
  * loop of its connection, the client reads in place. A read that took the bytes together with the peer's FIN leaves its
@@ -34,7 +38,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 @OptIn(InternalIoApi::class)
 class StreamFinWithDataTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -51,7 +55,7 @@ class StreamFinWithDataTests {
         recordedBlocking {
             val server = Seen()
             val serverOps = CompletableDeferred<Long>()
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 core.public().handleStreams {
                     val stream = this as QuicStream
                     val policy = Deadline.Within(10.seconds)
@@ -68,7 +72,7 @@ class StreamFinWithDataTests {
                     serverOps.complete(core.queued() - before)
                 }
             }) { listener ->
-                val client = connectCore(listener.port, loops = loops)
+                val client = connectCore(realClock, listener.port, loops = loops)
                 val connection = client.connection.public()
                 val (send, receive) = connection.open().getOrElse { error("no stream: $it") }
                 val stream = receive as CoreReceiveStream

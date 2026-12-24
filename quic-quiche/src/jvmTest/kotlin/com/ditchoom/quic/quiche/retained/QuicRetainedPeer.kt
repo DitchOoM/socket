@@ -19,6 +19,8 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.connectQuic
 import com.ditchoom.quic.quiche.core.edge.ConnectDeadline
 import com.ditchoom.quic.quiche.core.edge.connectOnTheCore
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.echoConnection
 import com.ditchoom.quic.quiche.serveQuic
 import com.ditchoom.quic.read
@@ -29,7 +31,9 @@ import java.io.InputStreamReader
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-/** The QUIC clients of a server-side retained-memory case, in a JVM of its own: `<port>` as the argument, then a connection count per stdin line; prints `DONE <total>`. Dies with its parent. */
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
+/** The QUIC clients of a server-side retained-memory case, in a JVM of its own: `<port>` and what they do as the arguments, then a connection count per stdin line; prints `DONE <total>`. Dies with its parent. */
 internal object QuicRetainedPeer {
     private val held = ArrayList<QuicConnection>()
 
@@ -37,13 +41,13 @@ internal object QuicRetainedPeer {
     fun main(args: Array<String>) {
         if (args[0] == "serve") return serve(args[1], args[2])
         val port = args[0].toInt()
-        val echoed = args.getOrNull(1) != "no-stream"
+        val mode = args.getOrNull(1)
         val stdin = BufferedReader(InputStreamReader(System.`in`))
         Thread {
             while (true) {
                 val line = stdin.readLine() ?: break
                 try {
-                    recordedBlocking { dial(port, line.trim().toInt(), echoed) }
+                    recordedBlocking { dial(port, line.trim().toInt(), mode) }
                     println("DONE ${held.size}")
                 } catch (e: Throwable) {
                     println("FAIL $e")
@@ -87,9 +91,29 @@ internal object QuicRetainedPeer {
     private suspend fun dial(
         port: Int,
         count: Int,
-        echoed: Boolean,
+        mode: String?,
     ) {
-        repeat(count) { held += connectEchoed(port, echoed) }
+        repeat(count) {
+            held +=
+                when (mode) {
+                    "ends-unread" -> connectEchoed(port, echoed = false).also { sendOneAndClose(it) }
+                    else -> connectEchoed(port, echoed = mode != "no-stream")
+                }
+        }
+    }
+
+    /** One byte on a finished stream, which the server's quiche acknowledges, and the connection's close. */
+    private suspend fun sendOneAndClose(connection: QuicConnection) {
+        val (send, _) = connection.open().getOrElse { error("no stream: $it") }
+        val one = connection.bufferFactory.allocate(1.bytes)
+        one.writeByte(7)
+        one.resetForRead()
+        try {
+            send.seam.write(one, SendEnd.Finish, Deadline.Within(30.seconds))
+        } finally {
+            one.freeIfNeeded()
+        }
+        connection.close()
     }
 }
 
@@ -134,8 +158,9 @@ internal suspend fun connectEchoedWith(
                     retainedClientOptions,
                     transport,
                     com.ditchoom.quic.quiche.core.edge.ConnectDeadline
-                        .after(60.seconds),
+                        .after(60.seconds, realClock.clocks),
                     factory,
+                    loops = realClock.loops,
                 ).getOrElse { error("no connection: $it") }
         }
     if (!echoed) return connection

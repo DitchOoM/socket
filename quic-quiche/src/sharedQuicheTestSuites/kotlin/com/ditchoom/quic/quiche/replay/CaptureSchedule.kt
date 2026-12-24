@@ -1,6 +1,9 @@
 package com.ditchoom.quic.quiche.replay
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.quiche.QuicRole
+import com.ditchoom.quic.quiche.core.edge.DatagramSize
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.milliseconds
@@ -242,6 +245,10 @@ internal data class TransportSetup(
     val maxStreamDataUni: Long = 1_048_576,
     val maxStreamsBidi: Long = 100,
     val maxStreamsUni: Long = 100,
+    /** How the endpoint sizes its datagrams: a core connection's is [DatagramSize.Probed], whose probe is a datagram a replay must send too. */
+    val datagramSize: DatagramSize = DatagramSize.Configured,
+    /** The largest datagram the endpoint takes and probes for. */
+    val largest: ByteCount = 1452.bytes,
 )
 
 internal enum class ActiveMigration { Allowed, Disabled }

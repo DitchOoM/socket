@@ -52,6 +52,8 @@ import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quicError
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.readEach
@@ -75,6 +77,8 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * The public entry points on the core: a raced connect, a listener's accept and its handlers, refusals as values, the
@@ -341,8 +345,14 @@ class CoreEntryTests {
     fun theHandshakeFactsCarryTheSha256OfTheServersLeaf() =
         recordedBlocking {
             mint().use { served ->
-                withMintedCoreServer(served, onConnection = { }) { port ->
-                    val client = connectCore(port, options = coreTestOptions.withServerCertificateHashes(listOf(served.hash)))
+                withMintedCoreServer(realClock, served, onConnection = { }) { port ->
+                    val client =
+                        connectCore(
+                            realClock,
+                            port,
+                            options = coreTestOptions.withServerCertificateHashes(listOf(served.hash)),
+                            loops = realClock.loops,
+                        )
                     val leaf =
                         assertIs<QuicPeerLeaf.Presented>(
                             client.connection
@@ -354,9 +364,9 @@ class CoreEntryTests {
                 }
             }
             mint().use { served ->
-                withMintedCoreServer(served, onConnection = { }) { port ->
+                withMintedCoreServer(realClock, served, onConnection = { }) { port ->
                     // Read from quiche when nothing checks the chain after the handshake.
-                    val client = connectCore(port)
+                    val client = connectCore(realClock, port, loops = realClock.loops)
                     val leaf =
                         assertIs<QuicPeerLeaf.Presented>(
                             client.connection
@@ -401,7 +411,7 @@ class CoreEntryTests {
             }
             mint().use { pinned ->
                 mint().use { served ->
-                    withMintedCoreServer(served, onConnection = { }) { port ->
+                    withMintedCoreServer(realClock, served, onConnection = { }) { port ->
                         val failed =
                             assertIs<QuicConnect.Failed>(connect(port, clientOptions.withServerCertificateHashes(listOf(pinned.hash))))
                         val refused = assertIs<QuicConnectionEnd.Refused.ServerCertificate>(failed.end, "the check refused the server")

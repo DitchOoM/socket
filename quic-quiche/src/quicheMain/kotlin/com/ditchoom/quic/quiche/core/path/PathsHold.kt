@@ -93,10 +93,17 @@ internal enum class Need {
     Required,
 
     /**
-     * The path it is on works (a way back off the standby link): the move is taken only with a spare id in hand, never
-     * waited for, and a move that cannot be made leaves the connection where it is.
+     * The path it is on works: the move is taken only with a spare id in hand, never waited for, and a move that cannot be
+     * made leaves the connection where it is.
      */
     Optional,
+
+    /**
+     * [Optional], and only if the new path answers its first challenge before an answer would be late on the one the
+     * connection is on ([SilenceThreshold.late]): a way back off the standby link onto a link that answers badly would be
+     * left again at the next late answer.
+     */
+    Prompt,
 }
 
 /**
@@ -120,6 +127,14 @@ internal sealed interface HeldMove {
     class Waiting(
         val wanted: MoveWanted,
         val darkAt: Nanos,
+    ) : HeldMove
+
+    /**
+     * As [Waiting], while no socket carries: no id can come until an attempt already made answers, so nothing is final here and only the
+     * idle timeout bounds the wait. Asked at the serve that finds an id.
+     */
+    class Kept(
+        val wanted: MoveWanted,
     ) : HeldMove
 }
 
@@ -163,6 +178,8 @@ internal fun MoveWanted.unnamed(): MoveWanted =
 internal class MoveHold(
     private val q: QuicheConnRef,
     private val ears: PeerHearing,
+    /** Whether the socket the connection carries on is open. */
+    private val socket: () -> CarryingSocket,
     private val open: (Nanos, MoveWanted) -> Opening,
 ) {
     var held: HeldMove = HeldMove.None
@@ -184,7 +201,7 @@ internal class MoveHold(
     ): Want {
         when (held) {
             is HeldMove.Unconfirmed -> if (settled == Served.Already) return Want.Skipped.also { held = HeldMove.None }
-            is HeldMove.None, is HeldMove.Waiting -> Unit
+            is HeldMove.None, is HeldMove.Waiting, is HeldMove.Kept -> Unit
         }
         when (q.api.connPeerMigrationPermission(q.handle)) {
             is PeerMigrationPermission.Forbidden -> return moveNow(now, wanted)
@@ -196,8 +213,12 @@ internal class MoveHold(
         }
         if (q.api.connAvailableDcids(q.handle) > 0L) return moveNow(now, wanted)
         when (wanted.need) {
-            Need.Optional -> return Want.Skipped
+            Need.Optional, Need.Prompt -> return Want.Skipped
             Need.Required -> Unit
+        }
+        when (socket()) {
+            is CarryingSocket.Open -> Unit
+            is CarryingSocket.Gone -> return Want.Waiting.also { held = HeldMove.Kept(wanted) }
         }
         return when (ears.judge(now)) {
             is Hearing.Dark -> {
@@ -214,7 +235,7 @@ internal class MoveHold(
     /** A required [wanted] is held until the handshake is confirmed, in place of any held; an optional one never waits. */
     private fun untilConfirmed(wanted: MoveWanted): Want =
         when (wanted.need) {
-            Need.Optional -> Want.Skipped
+            Need.Optional, Need.Prompt -> Want.Skipped
             Need.Required -> Want.Unconfirmed.also { held = HeldMove.Unconfirmed(wanted) }
         }
 
@@ -225,10 +246,19 @@ internal class MoveHold(
                 is HeldMove.None -> return
                 is HeldMove.Unconfirmed -> h.wanted
                 is HeldMove.Waiting -> h.wanted
+                is HeldMove.Kept -> h.wanted
             }
         when (wanted.pin) {
             is SocketPin.Default -> Unit
             is SocketPin.Network -> held = HeldMove.None
+        }
+    }
+
+    /** The connection settled on [on] at last: a want kept for want of an id that it already serves is dropped. */
+    fun settledOn(on: PathKey) {
+        when (val h = held) {
+            is HeldMove.Kept -> if (on.carries(h.wanted) == Served.Already) held = HeldMove.None
+            is HeldMove.None, is HeldMove.Unconfirmed, is HeldMove.Waiting -> Unit
         }
     }
 
@@ -243,13 +273,13 @@ internal class MoveHold(
     ): Want {
         when (wanted.need) {
             Need.Required -> held = HeldMove.None
-            Need.Optional -> Unit
+            Need.Optional, Need.Prompt -> Unit
         }
         return when (open(now, wanted)) {
             Opening.Asked -> Want.Moving
             Opening.AfterLanding ->
                 when (wanted.need) {
-                    Need.Optional -> Want.Skipped
+                    Need.Optional, Need.Prompt -> Want.Skipped
                     Need.Required -> Want.Waiting.also { held = HeldMove.Waiting(wanted, ears.darkAt()) }
                 }
         }
@@ -268,11 +298,19 @@ internal class MoveHold(
             when (val h = held) {
                 is HeldMove.None -> return PathStep.Steady
                 is HeldMove.Unconfirmed -> return confirmed(now, h, gate)
+                is HeldMove.Kept -> {
+                    if (q.api.connAvailableDcids(q.handle) > 0L) moveNow(now, h.wanted.unnamed())
+                    return PathStep.Steady
+                }
                 is HeldMove.Waiting -> h
             }
         if (q.api.connAvailableDcids(q.handle) > 0L) {
             moveNow(now, waiting.wanted.unnamed())
             return PathStep.Steady
+        }
+        when (socket()) {
+            is CarryingSocket.Open -> Unit
+            is CarryingSocket.Gone -> return PathStep.Steady.also { held = HeldMove.Kept(waiting.wanted) }
         }
         return when (ears.observe(now)) {
             Observed.Renewed -> {
@@ -310,6 +348,6 @@ internal class MoveHold(
     fun offerWake(sink: WakeSink) =
         when (val h = held) {
             is HeldMove.Waiting -> sink.offer(h.darkAt)
-            is HeldMove.None, is HeldMove.Unconfirmed -> Unit
+            is HeldMove.None, is HeldMove.Unconfirmed, is HeldMove.Kept -> Unit
         }
 }

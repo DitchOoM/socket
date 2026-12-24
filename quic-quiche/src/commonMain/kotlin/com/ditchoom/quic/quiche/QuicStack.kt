@@ -10,6 +10,7 @@ import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.trace.RecordingWrites
 import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -69,6 +70,9 @@ internal expect suspend fun coreServeOver(
     tls: QuicTlsConfig,
     options: QuicOptions,
 ): QuicServe<QuicListener>
+
+/** Suspends until the memory of the recordings that gather by [writes] went back to its factory. */
+internal expect suspend fun coreMemoryBack(writes: RecordingWrites.Gathered)
 
 /** Whether this platform's stack can mint a [PeerCertificate]. */
 internal expect val stackPeerCertificates: PeerCertificateSupport

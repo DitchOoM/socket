@@ -16,6 +16,8 @@ import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.MoveWantedWork
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.path.MoveWanted
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -36,6 +38,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A move on a lent socket: the loop refuses it typed, since the caller's socket cannot be replaced, and the connection
@@ -60,7 +64,7 @@ class CoreSharedPortMoveTests {
                         BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                         bufferFactory = leakedMemory(),
                     ).shareQuic(this)
-            val loops = LoopSet(1, stack = testNetStack)
+            val loops = LoopSet(1, clock = realClock, stack = testNetStack)
             try {
                 val client =
                     coreConnect(
@@ -70,7 +74,7 @@ class CoreSharedPortMoveTests {
                         options = coreTestOptions.withSessionStore(QuicSessionStore.NotKept),
                         factory = leakedMemory(),
                         api = platformQuicheApi(),
-                        deadline = ConnectDeadline.after(WAIT),
+                        deadline = ConnectDeadline.after(WAIT, realClock.clocks),
                         readPolicy = Deadline.Within(WAIT),
                         writePolicy = Deadline.Within(WAIT),
                         loops = loops,

@@ -6,12 +6,12 @@ import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.DatagramReceived
 import com.ditchoom.quic.DatagramSent
 import com.ditchoom.quic.Dropped
-import com.ditchoom.quic.NetworkChangeKind
 import com.ditchoom.quic.NetworkTold
 import com.ditchoom.quic.PathLabel
 import com.ditchoom.quic.PathMoveStep
 import com.ditchoom.quic.PathStepTaken
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.TimerFired
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
@@ -20,6 +20,7 @@ import com.ditchoom.quic.quiche.core.life.errorCode
 import com.ditchoom.quic.quiche.core.life.flightCode
 import com.ditchoom.quic.quiche.core.observe.ConnFacts
 import com.ditchoom.quic.quiche.core.observe.DriverActions
+import com.ditchoom.quic.quiche.core.observe.DriverCall
 import com.ditchoom.quic.quiche.core.observe.FlightKind
 import com.ditchoom.quic.quiche.core.observe.FlightRing
 import com.ditchoom.quic.quiche.core.observe.OpRecord
@@ -30,6 +31,7 @@ import com.ditchoom.quic.quiche.core.observe.pathLabel
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.toTracePath
+import com.ditchoom.quic.quiche.trace.DatagramTrace
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.trace.Evidence
 import com.ditchoom.trace.FlightEvidence
@@ -113,7 +115,11 @@ internal class ConnFlight(
 
     /** Any thread: the stages of the operations callers hand the connection, which this writes among its records. */
     val ops = OpLog(OpTrail(size.ops), clock)
-    private val ring = FlightRing(size.records)
+    private val ring: FlightRing =
+        when (capture) {
+            is TraceCapture.Off -> FlightRing(size.records)
+            is TraceCapture.On -> FlightRing(size.records, beforeOverwrite = ::keepOldest)
+        }
 
     /** Where a caller inside the connection records its in-place sends' answers (`SendPort.sendInPlace`). */
     val sends: FlightRing get() = ring
@@ -127,10 +133,22 @@ internal class ConnFlight(
             is TraceCapture.Off -> TraceSink { }
             is TraceCapture.On -> TraceSink { capture.recorder.record(it) }
         }
+    private val datagramTrace: DatagramTrace =
+        when (capture) {
+            is TraceCapture.Off -> DatagramTrace { _, _, _, _, _ -> }
+            is TraceCapture.On -> capture.recorder.datagrams(peer)
+        }
     private var traced = 0L
     private var opsTraced = 0L
     private var opsRead = 0L
     private val opRecords = ArrayList<OpRecord>()
+
+    /** How often the time of a datagram's write is asked for. */
+    val clockReads: ClockReads =
+        when (capture) {
+            is TraceCapture.Off -> ClockReads.Few
+            is TraceCapture.On -> ClockReads.EachWrite
+        }
 
     /** The datagrams out since the last pass was recorded. */
     private var passOut = 0
@@ -159,13 +177,13 @@ internal class ConnFlight(
         datagram(FlightKind.DatagramOut, now, bytes, offset, length)
     }
 
-    /** The connection was told the network changed: [code] is the change's ordinal. */
+    /** The connection was told [change] of its network. */
     fun network(
         now: Nanos,
-        code: Int,
+        change: NetworkChange,
     ) {
-        facts.leveled(NetworkChangeKind.entries[code].level) { NetworkTold(it, NetworkChangeKind.entries[code]) }
-        ring.event(FlightKind.NetworkEvent, now.value, code, 0, peerId, 0L, 0L)
+        facts.leveled(change.kind.level) { NetworkTold(it, change.kind) }
+        ring.event(FlightKind.NetworkEvent, now.value, change.ordinal, 0, peerId, 0L, 0L)
     }
 
     /** A datagram of [length] bytes, for or from the address [family]/[port]/[hi]/[lo], was dropped for [why]. */
@@ -188,6 +206,17 @@ internal class ConnFlight(
         offsetNanos: Long,
     ) = ring.event(FlightKind.PacingClockMismatch, now.value, 0, 0, peerId, offsetNanos, 0L)
 
+    /** The handshake completed as [outcome] says; written to a trace that is on, as a replay's handshake must start the same. */
+    fun resumption(outcome: QuicResumptionOutcome) =
+        when (capture) {
+            is TraceCapture.Off -> Unit
+            is TraceCapture.On ->
+                when (outcome) {
+                    is QuicResumptionOutcome.Resumed -> actions.call(DriverCall.Resumed, ops.now(), 0, 1L, 0L)
+                    is QuicResumptionOutcome.FullHandshake -> actions.call(DriverCall.Resumed, ops.now(), 0, 0L, 0L)
+                }
+        }
+
     /** The connection's deadline fell due and quiche's timeout runs at [now]. */
     fun timerFired(now: Nanos) {
         facts.debug { TimerFired(it) }
@@ -196,14 +225,38 @@ internal class ConnFlight(
 
     /**
      * A write-out pass ended as [wrote]: recorded after its datagrams, with how many, at the newest record's time. One that
-     * wrote nothing and ended nothing is not, as every turn makes one.
+     * wrote nothing and ended nothing is not, as every turn makes one, except in a trace: there a pass that found quiche dry
+     * is recorded when anything was since the last such, because quiche does in it what a datagram read or a timeout left to do
+     * (a PATH_CHALLENGE judged lost is asked again), and a replay without it does something else. A paced pass that wrote
+     * nothing asked quiche nothing.
      */
     fun passed(wrote: Wrote): Wrote {
         when (wrote) {
-            Wrote.All, Wrote.Paced, Wrote.BatchFull -> if (passOut > 0) pass(wrote)
+            Wrote.All -> if (passOut > 0 || (capture is TraceCapture.On && actedSinceDry())) pass(wrote)
+            Wrote.Paced, Wrote.BatchFull -> if (passOut > 0) pass(wrote)
             Wrote.ClockMismatch, Wrote.Refused, Wrote.DatagramRefused -> pass(wrote)
         }
         return wrote
+    }
+
+    /** Whether anything reached quiche since the pass that last left it dry: the records after it say so. */
+    private fun actedSinceDry(): Boolean {
+        var i = ring.size - 1
+        while (i >= 0) {
+            when (ring.kindAt(i)) {
+                FlightKind.PassEnded -> return ring.subAt(i) != Wrote.All.ordinal
+                FlightKind.DatagramIn, FlightKind.TimerFire, FlightKind.StreamWrite, FlightKind.CloseAsked, FlightKind.IdIssued,
+                FlightKind.DriverCall,
+                -> return true
+                FlightKind.DatagramOut, FlightKind.TimerArm, FlightKind.OpSubmit, FlightKind.OpPark, FlightKind.OpWake,
+                FlightKind.OpResume, FlightKind.OpComplete, FlightKind.OpEnd, FlightKind.NetworkEvent, FlightKind.QuichePathEvent,
+                FlightKind.ConnEnd, FlightKind.DatagramDropped, FlightKind.PacingClockMismatch, FlightKind.HandOff,
+                FlightKind.SendGate, FlightKind.Wake, FlightKind.CloseOwed, FlightKind.CloseOwedSplit, FlightKind.CloseAcks,
+                FlightKind.CloseAcksCounts, FlightKind.HandlerHeld, FlightKind.HandlerMoved,
+                -> i--
+            }
+        }
+        return false
     }
 
     private fun pass(wrote: Wrote) {
@@ -258,8 +311,17 @@ internal class ConnFlight(
             is TraceCapture.On -> {
                 traced = write(traced, toTrace, opsFrom = opsTraced)
                 opsTraced = opsRead
+                when (endLine) {
+                    is EndLine.Ended -> capture.recorder.hurry()
+                    EndLine.Running -> Unit
+                }
             }
         }
+
+    /** A turn may record more than the ring holds: what the trace does not have yet is written before it is gone. */
+    private fun keepOldest() {
+        if (ring.dropped >= traced) toTrace()
+    }
 
     /** The newest record, seen at [now]. */
     fun tail(now: Nanos): FlightTail =
@@ -297,7 +359,7 @@ internal class ConnFlight(
                 val total = ring.dropped + ring.size
                 write(traced, toTrace, total - 1, opsTraced)
                 opsTraced = opsRead
-                emitDatagram(kind, ring.size - 1, length, bytes.hex(offset, minOf(length, arena.capacity)), toTrace)
+                datagramTrace.datagram(directionOf(kind), now.value - originNanos, bytes, offset, length)
                 traced = total
             }
         }
@@ -305,7 +367,9 @@ internal class ConnFlight(
 
     /**
      * Writes the records from absolute record [from] up to [until], and the operation stages from [opsFrom] among them by
-     * time; returns the absolute count written up to, and leaves in [opsRead] the stage written up to.
+     * time; returns the absolute count written up to, and leaves in [opsRead] the stage written up to. Records and stages
+     * that were overwritten before are said to be missing, each in a line of its own. A record whose second half is still
+     * to come waits for it.
      */
     private fun write(
         from: Long,
@@ -316,19 +380,15 @@ internal class ConnFlight(
         opRecords.clear()
         opsRead = ops.trail.read(opsFrom, opRecords)
         // A trail that overwrote its oldest stages says so, so a short trail is not read as a quiet connection.
-        val stages = ops.trail.written()
-        if (opsFrom == 0L && stages > ops.trail.capacity) {
-            emit.emit(
-                TraceEvent.Drop(
-                    Duration.ZERO,
-                    OP_TRAIL_TYPE,
-                    trailNote(ops.trail.capacity, stages),
-                ),
-            )
+        val stages = opsRead - opsFrom
+        if (stages > opRecords.size) {
+            val at = if (opsFrom == 0L || opRecords.isEmpty()) Duration.ZERO else (opRecords.first().nanos - originNanos).nanoseconds
+            emit.emit(TraceEvent.Drop(at, OP_TRAIL_TYPE, trailNote(opRecords.size, stages)))
         }
         var op = 0
         val oldest = ring.dropped
-        val total = until
+        val total = if (until > maxOf(from, oldest) && ring.isFirstHalf((until - 1 - oldest).toInt())) until - 1 else until
+        if (oldest > from) emit.emit(TraceEvent.Drop(sinceOrigin(0), FLIGHT_RING_TYPE, ringNote(until - oldest, until - from)))
         for (n in maxOf(from, oldest) until total) {
             val i = (n - oldest).toInt()
             while (op < opRecords.size && opRecords[op].nanos <= ring.nanosAt(i)) emit.emit(opAt(opRecords[op++]))
@@ -396,6 +456,15 @@ internal fun ConnEnd.inError(): Boolean =
         -> true
     }
 
+/** The type of the note a recording carries when its ring overwrote records: it is not the whole connection, whatever its edition says. */
+internal const val FLIGHT_RING_TYPE = "flight-ring"
+
+/** What a recording says when its ring overwrote records: how many it holds of how many were recorded. */
+internal fun ringNote(
+    held: Long,
+    recorded: Long,
+): String = "the flight ring holds the last $held of $recorded records; earlier ones were overwritten"
+
 /** The type of the note a recording carries when its operation trail overwrote stages. */
 internal const val OP_TRAIL_TYPE = "op-trail"
 
@@ -404,3 +473,6 @@ internal fun trailNote(
     held: Int,
     recorded: Long,
 ): String = "the operation trail holds the last $held of $recorded stages; earlier ones were overwritten"
+
+/** Whether a write reads the clock for each datagram that may be paced, or only where its departure lies far off. */
+internal enum class ClockReads { Few, EachWrite }

@@ -16,6 +16,8 @@ import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.quiche.sampleFootprint
@@ -32,6 +34,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Measurement)
+
 /**
  * The process's native footprint stays flat across thousands of stream reads on a real core client and echo server.
  *
@@ -45,7 +49,7 @@ import kotlin.time.Duration.Companion.seconds
  * It times a loop against the wall clock and measures the process, so it runs in the timing-sensitive task, alone.
  */
 class CoreStreamReadMemorySoakTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     private val options =
         QuicOptions.Default
@@ -66,8 +70,8 @@ class CoreStreamReadMemorySoakTests {
             withTimeout(SOAK_BUDGET) {
                 // The server's reads wait out the measuring pauses: a footprint sample on Windows starts a PowerShell, which
                 // with the settling GCs can take longer than the default 10 s.
-                withCoreEchoServer(options = options, opBound = SOAK_BUDGET) { server ->
-                    val client = connectCore(server.port, loops = loops, options = options)
+                withCoreEchoServer(realClock, options = options, opBound = SOAK_BUDGET) { server ->
+                    val client = connectCore(realClock, server.port, loops = loops, options = options)
                     val stream = client.connection.openStream()
                     // One send buffer for the whole soak, caller-owned and reused: nothing the write side allocates drifts in.
                     val out = BufferPool.io.allocate(PAYLOAD.length.bytes)

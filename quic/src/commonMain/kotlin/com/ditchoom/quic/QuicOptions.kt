@@ -127,6 +127,36 @@ value class DatagramQueueLength private constructor(
     }
 }
 
+/** How many connections a server keeps for its application to accept: a count above zero, as a server that kept none could offer none. */
+@JvmInline
+value class AcceptQueueLength private constructor(
+    /** The length in connections, above zero. */
+    val connections: Int,
+) {
+    /** What [of] made: the length, or the refusal of one that is none. */
+    sealed interface Made {
+        /** [length] is the length asked for. */
+        @Value
+        class Ok(
+            val length: AcceptQueueLength,
+        ) : Made
+
+        /** The length was zero or below; [given] is what was asked for. */
+        @Value
+        class NotPositive(
+            val given: Int,
+        ) : Made
+    }
+
+    companion object {
+        /** 1,024 connections. */
+        val Default: AcceptQueueLength = AcceptQueueLength(1_024)
+
+        /** The length of [connections], or [Made.NotPositive]. */
+        fun of(connections: Int): Made = if (connections > 0) Made.Ok(AcceptQueueLength(connections)) else Made.NotPositive(connections)
+    }
+}
+
 /**
  * The bounds of a connection's RFC 9221 datagram queues, carried by [DatagramSupport.Enabled].
  *
@@ -208,7 +238,13 @@ sealed interface IdleTimeout {
         }
     }
 
-    /** The connection never ends for being idle; the peer's own idle timeout still applies. */
+    /**
+     * The connection never ends for being idle; the peer's own idle timeout still applies.
+     *
+     * With [Never] on both ends a connection whose path went silent, or whose socket failed with no network to open another on
+     * ([MigrationPolicy.Automatic]), lives until the application closes it. It does not poll meanwhile: its tries for a new path grow
+     * further apart up to one every few minutes, and only news of the network makes it try sooner.
+     */
     data object Never : IdleTimeout
 }
 
@@ -490,8 +526,8 @@ class QuicOptions
          */
         val resumption: QuicResumption,
         /**
-         * **Client-side, under [MigrationPolicy.Automatic]**: whether a second link is kept attached for a
-         * dead path to move onto. Defaults to [StandbyLink.OnDemand]; [QuicConnection.changeStandbyLink] changes it while
+         * **Client-side, under [MigrationPolicy.Automatic]**: whether a second link is kept attached, or asked for
+         * once the path's answers are late, for the connection to move onto. Defaults to [StandbyLink.OnDemand]; [QuicConnection.changeStandbyLink] changes it while
          * the connection runs. A connect asking for [StandbyLink.KeepCellularReady] is refused with
          * [QuicRefusal.Platform.StandbyLinkNotHeld] where no standby link can be held (every platform but Android with a socket that
          * can be pinned) and under every [MigrationPolicy] but [MigrationPolicy.Automatic]. Ignored for the server role.
@@ -525,6 +561,19 @@ class QuicOptions
         val incomingStreams: IncomingStreams,
         /** The application error codes the library resets a stream with when it must do so itself. */
         val abortCodes: QuicAbortCodes,
+        /**
+         * **Server-side**: how many connections wait at once for the application to accept them, [AcceptQueueLength.Default] unless
+         * set. While that many wait, a new client is refused with CONNECTION_REFUSED at its first packet and the server keeps nothing
+         * of it. A connection that ends while it waits stays in the queue when it received something nobody read, and is accepted with that
+         * and its end; one that holds nothing leaves the queue.
+         *
+         * New clients are refused the same way while 16 MiB arrived for the connections that wait, the open and the ended ones together. No open
+         * connection is cut for that: each may go on sending until its window is full, so the most that waits is this number times [flowControl]'s
+         * [FlowControl.initialMaxData] (10 MiB unless set), and a server that accepts slowly sets one of the two smaller. A connection that ends
+         * while the ended ones alone hold 16 MiB is let go with what it received, and the observer is told ([EndedConnectionLetGo]).
+         * Ignored for the client role.
+         */
+        val acceptQueue: AcceptQueueLength,
     ) {
         private fun copy(
             applicationProtocols: List<ApplicationProtocol> = this.applicationProtocols,
@@ -559,6 +608,7 @@ class QuicOptions
             sessionStore: QuicSessionStore = this.sessionStore,
             incomingStreams: IncomingStreams = this.incomingStreams,
             abortCodes: QuicAbortCodes = this.abortCodes,
+            acceptQueue: AcceptQueueLength = this.acceptQueue,
         ): QuicOptions =
             QuicOptions(
                 applicationProtocols = applicationProtocols,
@@ -593,6 +643,7 @@ class QuicOptions
                 sessionStore = sessionStore,
                 incomingStreams = incomingStreams,
                 abortCodes = abortCodes,
+                acceptQueue = acceptQueue,
             )
 
         /** These options offering [applicationProtocols]: set by the connect or bind from its [Alpn], not by a caller. */
@@ -658,6 +709,9 @@ class QuicOptions
 
         /** This value with [earlyData]. */
         fun withEarlyData(earlyData: ServerEarlyData): QuicOptions = copy(earlyData = earlyData)
+
+        /** This value with [acceptQueue]. */
+        fun withAcceptQueue(acceptQueue: AcceptQueueLength): QuicOptions = copy(acceptQueue = acceptQueue)
 
         /** This value with [grease]. */
         fun withGrease(grease: Grease): QuicOptions = copy(grease = grease)
@@ -732,7 +786,8 @@ class QuicOptions
                 udpBatching == other.udpBatching &&
                 sessionStore == other.sessionStore &&
                 incomingStreams == other.incomingStreams &&
-                abortCodes == other.abortCodes
+                abortCodes == other.abortCodes &&
+                acceptQueue == other.acceptQueue
 
         override fun hashCode(): Int {
             var h = 0
@@ -768,6 +823,7 @@ class QuicOptions
             h = 31 * h + sessionStore.hashCode()
             h = 31 * h + incomingStreams.hashCode()
             h = 31 * h + abortCodes.hashCode()
+            h = 31 * h + acceptQueue.hashCode()
             return h
         }
 
@@ -804,7 +860,8 @@ class QuicOptions
                 "udpBatching=$udpBatching, " +
                 "sessionStore=$sessionStore, " +
                 "incomingStreams=$incomingStreams, " +
-                "abortCodes=$abortCodes)"
+                "abortCodes=$abortCodes, " +
+                "acceptQueue=$acceptQueue)"
 
         companion object {
             /** Every option at its default. */
@@ -842,6 +899,7 @@ class QuicOptions
                     sessionStore = QuicSessionStore.Default,
                     incomingStreams = IncomingStreams.ByRole,
                     abortCodes = QuicAbortCodes.Default,
+                    acceptQueue = AcceptQueueLength.Default,
                 )
         }
     }

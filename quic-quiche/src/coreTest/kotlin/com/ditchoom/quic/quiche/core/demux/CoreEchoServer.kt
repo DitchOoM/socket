@@ -16,9 +16,11 @@ import com.ditchoom.quic.quiche.core.edge.CoreServer
 import com.ditchoom.quic.quiche.core.edge.closeWhenServed
 import com.ditchoom.quic.quiche.core.edge.coreServe
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
-import com.ditchoom.quic.quiche.core.edge.streams
+import com.ditchoom.quic.quiche.core.edge.eachConnection
+import com.ditchoom.quic.quiche.core.edge.eachStream
 import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.sched.sendRuleOfThisRuntime
+import com.ditchoom.quic.quiche.core.testing.RigClock
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -44,7 +46,8 @@ internal fun wildcardV4(port: Int = 0): PathKey = PathKey(4, port, 0L, 0L)
  * is closed afterwards. Each of the server's reads and writes is bounded by [opBound]. [body] gets the server.
  */
 internal suspend fun withCoreEchoServer(
-    config: ServerConfig = ServerConfig(),
+    clock: RigClock,
+    config: ServerConfig = ServerConfig(clocks = clock.clocks),
     opBound: Duration = ECHO_OP_BOUND,
     bind: PathKey = loopbackV4(),
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
@@ -56,6 +59,7 @@ internal suspend fun withCoreEchoServer(
     sends: SendRule = sendRuleOfThisRuntime,
     body: suspend CoroutineScope.(CoreServer) -> Unit,
 ) = withCoreStreamServer(
+    clock = clock,
     config = config,
     bind = bind,
     wrapIo = wrapIo,
@@ -76,7 +80,8 @@ internal suspend fun withCoreEchoServer(
  * out. [body] gets the server.
  */
 internal suspend fun withCoreStreamServer(
-    config: ServerConfig = ServerConfig(),
+    clock: RigClock,
+    config: ServerConfig = ServerConfig(clocks = clock.clocks),
     bind: PathKey = loopbackV4(),
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
     api: QuicheApi = platformQuicheApi(),
@@ -100,6 +105,7 @@ internal suspend fun withCoreStreamServer(
             readPolicy = Deadline.Within(opBound),
             writePolicy = Deadline.Within(opBound),
             config = config,
+            clock = clock,
             wrapIo = wrapIo,
             sends = sends,
             stack = testNetStack,
@@ -140,12 +146,12 @@ private suspend fun serveStreams(
 ) {
     try {
         coroutineScope {
-            server.connections().collect { connection ->
+            server.eachConnection { connection ->
                 onAccepted(connection)
                 launch {
                     try {
                         connection.unsolicited()
-                        connection.streams().collect { stream ->
+                        connection.eachStream { stream ->
                             launch {
                                 // The peer closing the connection ends a handler; it is not a failure of the server.
                                 try {

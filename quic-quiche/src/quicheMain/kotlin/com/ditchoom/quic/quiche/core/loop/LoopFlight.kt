@@ -36,7 +36,7 @@ internal class LoopFlight(
                 FlightKind.NetworkEvent, FlightKind.QuichePathEvent, FlightKind.ConnEnd, FlightKind.DatagramDropped,
                 FlightKind.PacingClockMismatch, FlightKind.StreamWrite, FlightKind.CloseAsked, FlightKind.PassEnded, FlightKind.IdIssued,
                 FlightKind.CloseOwed, FlightKind.CloseOwedSplit, FlightKind.CloseAcks, FlightKind.CloseAcksCounts,
-                FlightKind.HandlerHeld, FlightKind.HandlerMoved,
+                FlightKind.HandlerHeld, FlightKind.HandlerMoved, FlightKind.DriverCall,
                 -> Unit
             }
         }

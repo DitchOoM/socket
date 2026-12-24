@@ -854,6 +854,10 @@ JNIEXPORT jlong JNICALL JNI_FN(nConnRecvGaps)(JNIEnv *env, jclass cls, jlong con
     return (jlong)quiche_conn_recv_gaps((const quiche_conn *)(uintptr_t)conn);
 }
 
+JNIEXPORT jlong JNICALL JNI_FN(nConnSkippedNumbers)(JNIEnv *env, jclass cls, jlong conn) {
+    return (jlong)quiche_conn_skipped_numbers((const quiche_conn *)(uintptr_t)conn);
+}
+
 JNIEXPORT jlong JNICALL JNI_FN(nConnTimeoutAsNanos)(JNIEnv *env, jclass cls, jlong conn) {
     return (jlong)quiche_conn_timeout_as_nanos((const quiche_conn *)(uintptr_t)conn);
 }
@@ -975,6 +979,18 @@ JNIEXPORT jboolean JNICALL JNI_FN(nConnSetQlogPath)(
 JNIEXPORT void JNICALL JNI_FN(nConfigLogKeys)(
     JNIEnv *env, jclass cls, jlong config) {
     quiche_config_log_keys((quiche_config *)(uintptr_t)config);
+}
+
+JNIEXPORT jlong JNICALL JNI_FN(nConnQlogBytes)(JNIEnv *env, jclass cls, jlong conn) {
+    return (jlong)quiche_conn_qlog_bytes((const quiche_conn *)(uintptr_t)conn);
+}
+
+JNIEXPORT void JNICALL JNI_FN(nConnQlogWriteThrough)(JNIEnv *env, jclass cls, jlong conn) {
+    quiche_conn_qlog_write_through((quiche_conn *)(uintptr_t)conn);
+}
+
+JNIEXPORT jboolean JNICALL JNI_FN(nQlogSync)(JNIEnv *env, jclass cls) {
+    return quiche_qlog_sync() ? JNI_TRUE : JNI_FALSE;
 }
 
 /* Append a connection's TLS secrets (SSLKEYLOGFILE format) to a file. Same string contract as
@@ -1305,6 +1321,19 @@ JNIEXPORT jint JNICALL JNI_FN(nRetry)(
         (const uint8_t *)(uintptr_t)new_scid_addr, (size_t)new_scid_len,
         (const uint8_t *)(uintptr_t)token_addr, (size_t)token_len,
         (uint32_t)version,
+        (uint8_t *)(uintptr_t)out_addr, (size_t)out_len);
+}
+
+JNIEXPORT jint JNICALL JNI_FN(nRefuse)(
+    JNIEnv *env, jclass cls,
+    jlong scid_addr, jint scid_len,
+    jlong dcid_addr, jint dcid_len,
+    jint version, jlong error_code,
+    jlong out_addr, jint out_len) {
+    return (jint)quiche_refuse(
+        (const uint8_t *)(uintptr_t)scid_addr, (size_t)scid_len,
+        (const uint8_t *)(uintptr_t)dcid_addr, (size_t)dcid_len,
+        (uint32_t)version, (uint64_t)error_code,
         (uint8_t *)(uintptr_t)out_addr, (size_t)out_len);
 }
 

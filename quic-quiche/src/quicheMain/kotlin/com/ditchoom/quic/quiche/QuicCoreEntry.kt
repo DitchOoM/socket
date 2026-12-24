@@ -31,6 +31,7 @@ import com.ditchoom.quic.quiche.core.edge.connectOnTheCore
 import com.ditchoom.quic.quiche.core.edge.connectOverLent
 import com.ditchoom.quic.quiche.core.edge.serveOnTheCore
 import com.ditchoom.quic.quiche.core.edge.serveOverLent
+import com.ditchoom.quic.quiche.core.loop.Loops
 import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.quic.trust.PeerCertificateSupport
@@ -189,7 +190,14 @@ private suspend fun connected(
     timeout: Duration,
 ): QuicConnect<CoreQuicConnection> =
     answered {
-        connectOnTheCore(to, options, transport, ConnectDeadline.after(timeout, transport.clocks), transport.quicBufferFactory())
+        connectOnTheCore(
+            to,
+            options,
+            transport,
+            ConnectDeadline.after(timeout, transport.clocks),
+            transport.quicBufferFactory(),
+            loops = Loops.Shared,
+        )
     }
 
 /**
@@ -206,11 +214,19 @@ internal suspend fun connectQuicOnCore(
     identity: Host,
     options: QuicOptions,
     timeout: Duration,
-    clocks: Clocks = Clocks.System,
+    clocks: Clocks,
     memory: BufferFactory = TransportConfig.Default.quicBufferFactory(),
 ): QuicConnect<QuicConnection> =
     answered {
-        connectOverLent(channel, peer, identity, options, ConnectDeadline.after(timeout, clocks), memory.stagedIfManaged())
+        connectOverLent(
+            channel,
+            peer,
+            identity,
+            options,
+            ConnectDeadline.after(timeout, clocks),
+            memory.stagedIfManaged(),
+            loops = Loops.Shared,
+        )
     }
 
 /**

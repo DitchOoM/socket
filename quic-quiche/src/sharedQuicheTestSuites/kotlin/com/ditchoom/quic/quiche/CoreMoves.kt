@@ -10,6 +10,8 @@ import com.ditchoom.quic.quiche.core.edge.EdgeEnd
 import com.ditchoom.quic.quiche.core.edge.OnSetupLane
 import com.ditchoom.quic.quiche.core.edge.coreConnect
 import com.ditchoom.quic.quiche.core.path.Need
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.read
@@ -20,6 +22,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+
+private val realClock = RealClock(RealTime.ToConvert)
 
 // A client-initiated move (RFC 9000 §9) asked of a core connection's parts on its loop, as no public call asks one: a
 // second socket opens on the address asked for, its path is probed, and the connection moves once it validates. Shared
@@ -40,10 +44,11 @@ internal suspend fun connectCoreClient(
         options = options,
         factory = leakedMemory(),
         api = OnSetupLane.run { quicheApi },
-        deadline = ConnectDeadline.after(timeout),
+        deadline = ConnectDeadline.after(timeout, realClock.clocks),
         readPolicy = resolveStreamReadPolicy(options),
         writePolicy = resolveStreamWritePolicy(options),
         flight = MOVES_FLIGHT,
+        loops = realClock.loops,
     )
 
 /** Enough flight records that the path marks of a move outlive the datagrams recorded while it is probed. */

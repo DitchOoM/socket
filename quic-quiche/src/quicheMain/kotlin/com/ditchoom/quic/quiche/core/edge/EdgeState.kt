@@ -28,10 +28,14 @@ import com.ditchoom.quic.quiche.core.conn.HeldLend
 import com.ditchoom.quic.quiche.core.conn.HeldReads
 import com.ditchoom.quic.quiche.core.conn.HeldTake
 import com.ditchoom.quic.quiche.core.conn.Owed
+import com.ditchoom.quic.quiche.core.conn.Qlog
 import com.ditchoom.quic.quiche.core.conn.free
+import com.ditchoom.quic.quiche.core.conn.isGathered
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
+import com.ditchoom.quic.quiche.trace.Freed
+import com.ditchoom.quic.quiche.trace.LiveTraces
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.quiche.trace.record
 import com.ditchoom.quic.session.QuicSessionTicket
@@ -121,7 +125,10 @@ internal class EdgeState(
     val closed = CompletableDeferred<EdgeEnd.Ended>()
 
     /** Completed once quiche freed the ended connection, which flushed and closed its qlog and key log ([released]). */
-    val freed = CompletableDeferred<Unit>()
+    val freed = Freed()
+
+    /** Whether a close waits for what the connection recorded. */
+    val isRecorded: Boolean get() = capture is TraceCapture.On
 
     /** A server's: whether it accepted the client's 0-RTT before the handshake completed. */
     val earlyData = MutableStateFlow<EarlyDataAcceptance>(EarlyDataAcceptance.None)
@@ -268,8 +275,13 @@ internal class EdgeState(
         letGoAll()
     }
 
-    override fun released() {
-        freed.complete(Unit)
+    /** The connection's close returns once what it recorded has reached its sink and its qlog, handed on beside the loop. */
+    override fun released(qlog: Qlog) {
+        if (capture is TraceCapture.Off && !qlog.isGathered()) {
+            freed.complete()
+            return
+        }
+        LiveTraces.startHandingOn(capture, qlog, freed)
     }
 
     /**

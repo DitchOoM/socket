@@ -11,6 +11,8 @@ import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.EncodedDatagramNegotiation
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.channels.Channel
@@ -23,13 +25,15 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 
+private val realClock = RealClock(RealTime.ToConvert)
+
 /**
  * A value sent as a datagram is encoded on the caller's thread into one datagram: it arrives and decodes whole, one
  * larger than a datagram carries is a refusal by value, before its encode when its size is stated and after it when it is
  * counted, and an encoder's own failure is rethrown unchanged.
  */
 class DatagramValueSendTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
     private val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
 
     @AfterTest
@@ -39,14 +43,14 @@ class DatagramValueSendTests {
     fun aValueIsSentAsOneDatagramAndDecodedWhereItArrives() =
         recordedBlocking {
             val got = Channel<String>(Channel.UNLIMITED)
-            withCoreServer(options = on, onConnection = { core ->
+            withCoreServer(realClock, options = on, onConnection = { core ->
                 core
                     .public()
                     .datagrams
                     .negotiated()
                     .receiveEach { got.trySend(Framed.decode(it.unguarded(), DecodeContext.Empty)) }
             }) { server ->
-                val client = connectCore(server.port, loops = loops, options = on)
+                val client = connectCore(realClock, server.port, loops = loops, options = on)
                 val datagrams = assertIs<EncodedDatagramNegotiation.Negotiated>(client.connection.public().encodedDatagrams).encoded
                 // A datagram may be lost: it is sent again until one arrives.
                 val value =
@@ -67,8 +71,8 @@ class DatagramValueSendTests {
     @Test
     fun aValueLargerThanADatagramIsTooLargeAndAnEncodersFailureIsRethrown() =
         recordedBlocking {
-            withCoreServer(options = on, onConnection = { delay(HOLD) }) { server ->
-                val client = connectCore(server.port, loops = loops, options = on)
+            withCoreServer(realClock, options = on, onConnection = { delay(HOLD) }) { server ->
+                val client = connectCore(realClock, server.port, loops = loops, options = on)
                 val datagrams = assertIs<EncodedDatagramNegotiation.Negotiated>(client.connection.public().encodedDatagrams).encoded
                 val max =
                     client.connection.coreDatagrams.maxPayload

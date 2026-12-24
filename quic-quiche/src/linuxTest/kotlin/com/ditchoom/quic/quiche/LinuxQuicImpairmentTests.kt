@@ -29,7 +29,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import platform.posix.AF_INET
 import platform.posix.F_OK
 import platform.posix.INADDR_LOOPBACK
@@ -49,6 +51,7 @@ import platform.posix.sockaddr_storage
 import platform.posix.socket
 import platform.posix.socklen_tVar
 import kotlin.concurrent.AtomicInt
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Kotlin/Native (linuxX64) network-impairment test — the K/N member of the shared
@@ -246,6 +249,10 @@ class LinuxQuicImpairmentTests : QuicImpairmentTestSuite() {
         }
 
         override suspend fun close() {
+            // Datagrams already delayed still leave, within a moment: a CONNECTION_CLOSE held back by the delay would otherwise be lost,
+            // and the server's connection would wait out its close limit for a peer that did say goodbye.
+            val delayed = supervisor.children.filter { it !== c2sJob && it !== s2cJob }.toList()
+            withTimeoutOrNull(500.milliseconds) { delayed.joinAll() }
             // Tear down WITHOUT the submitAndWait cancellation path: close the fds so the in-flight
             // recvFrom/receive complete via an error CQE (the kernel releases the recv buffers FIRST),
             // let the loops exit on the `running` flag, and only THEN free the channel's recv structures.

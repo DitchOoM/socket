@@ -13,6 +13,8 @@ import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.write
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -22,6 +24,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
+
+private val realClock = RealClock(RealTime.ToConvert)
 
 /**
  * A stream whose one read took every byte together with the peer's FIN, and which is then dropped with no second read and no
@@ -33,7 +37,7 @@ class StreamPerRequestSettleTests {
         recordedBlocking {
             skipOnMissingNativeLib(StreamPerRequestSettleTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
-                    val client = connectCore(port, factory = leakedMemory())
+                    val client = connectCore(realClock, port, factory = leakedMemory(), loops = realClock.loops)
                     val connection = client.connection.public()
                     val payload = BufferFactory.Default.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(1) } }
                     val inboxes = ArrayList<ReadInbox>()

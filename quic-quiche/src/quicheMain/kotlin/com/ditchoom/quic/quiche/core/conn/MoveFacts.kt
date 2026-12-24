@@ -2,13 +2,16 @@ package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.PathChange
+import com.ditchoom.quic.quiche.core.path.CarryingSocket
 import com.ditchoom.quic.quiche.core.path.MoveAnswer
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.path.Promoted
 import com.ditchoom.quic.quiche.core.path.Push
 import com.ditchoom.quic.quiche.core.path.SecondLoss
 import com.ditchoom.quic.quiche.core.path.Served
+import com.ditchoom.quic.quiche.core.path.SocketLoss
 import com.ditchoom.quic.quiche.core.path.Want
+import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 
 // What the loop and the edge tell a client's paths about its sockets: each answers inside, one fact at a time.
@@ -44,11 +47,7 @@ internal fun ConnParts.follow(
     flight.path(now, mark)
     when (answer) {
         // The migration is made already: the flight and the observer say so now, and quiche writes on the new path this pass.
-        MoveAnswer.FollowingAtOnce -> {
-            flight.path(now, PathMark.Migrated)
-            sink.pathChanged(PathChange.NetworkSwitched)
-            timer.nudge()
-        }
+        MoveAnswer.FollowingAtOnce -> migratedAtOnce(now)
         MoveAnswer.Following, MoveAnswer.Refused, MoveAnswer.NoUsablePath, MoveAnswer.Stale -> Unit
     }
     pushMark(now, client.pushed())
@@ -94,7 +93,7 @@ internal fun ConnParts.promoted(
     ticket: SocketTicket,
 ) = when (val paths = slots.paths) {
     is Paths.Client ->
-        when (paths.paths.promoted(ticket)) {
+        when (paths.paths.promoted(now, ticket)) {
             Promoted.Settled -> {
                 resendNow()
                 pushMark(now, paths.paths.pushed())
@@ -103,6 +102,57 @@ internal fun ConnParts.promoted(
         }
     is Paths.Server -> Unit
 }
+
+/**
+ * Inside: the carrying socket failed for good, as [fault] says. Another socket is asked, and the observer is told that the
+ * connection has no path ([PathMark.SocketLost]); not where none can ever carry it ([SocketLoss.Final]), which ends the connection.
+ */
+internal fun ConnParts.socketLost(
+    now: Nanos,
+    fault: SocketFault,
+): SocketLoss =
+    when (val paths = slots.paths) {
+        is Paths.Client ->
+            paths.paths.socketGone(now, fault, gate()).also {
+                when (it) {
+                    SocketLoss.Final -> Unit
+                    SocketLoss.Replacing -> flight.path(now, PathMark.SocketLost)
+                    SocketLoss.CarriedOn -> {
+                        flight.path(now, PathMark.SocketLost)
+                        migratedAtOnce(now)
+                    }
+                }
+            }
+        is Paths.Server -> SocketLoss.Final
+    }
+
+/** Inside, past the close point: as [socketLost], with no socket asked for; a second one carries what is still to be sent. */
+internal fun ConnParts.socketLostClosing(
+    now: Nanos,
+    fault: SocketFault,
+) = when (val paths = slots.paths) {
+    is Paths.Client ->
+        when (paths.paths.socketGoneClosing(now, fault)) {
+            SocketLoss.CarriedOn -> migratedAtOnce(now)
+            SocketLoss.Replacing, SocketLoss.Final -> Unit
+        }
+    is Paths.Server -> Unit
+}
+
+/** quiche migrated before the new path was validated: the flight and the observer are told now, and it writes there in this pass. */
+private fun ConnParts.migratedAtOnce(now: Nanos) {
+    slots.ack.mustWrite()
+    flight.path(now, PathMark.Migrated)
+    sink.pathChanged(PathChange.NetworkSwitched)
+    timer.nudge()
+}
+
+/** Inside: whether a client's carrying socket is open, or gone and why. */
+internal fun ConnParts.carryingSocket(): CarryingSocket =
+    when (val paths = slots.paths) {
+        is Paths.Client -> paths.paths.carryingSocket()
+        is Paths.Server -> CarryingSocket.Open
+    }
 
 /** The flight recording names what a push-out of the client's own ids came to; nothing when none was owed. */
 private fun ConnParts.pushMark(

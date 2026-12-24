@@ -9,6 +9,8 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.DatagramEchoes
 import com.ditchoom.quic.quiche.core.testing.PerfGates
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.cleanWindow
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
@@ -27,6 +29,8 @@ import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * What the core client allocates per 64-byte datagram echo against a core server, split into the loop thread and the
  * caller's thread with the JVM's per-thread allocation counter after warm-up; the server's threads are not counted.
@@ -41,8 +45,8 @@ class CoreDatagramAllocationTests {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(CoreDatagramAllocationTests::class) {
                     val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
-                    withCoreServer(options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
-                        val client = connectCore(server.port, factory = BufferPool.io, options = on)
+                    withCoreServer(realClock, options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
+                        val client = connectCore(realClock, server.port, factory = BufferPool.io, options = on, loops = realClock.loops)
                         val dispatcher = ArrayQueueDispatcher(CALLER_THREAD)
                         val done = CompletableFuture<kotlin.Result<Pair<Double, Double>>>()
                         suspend { measure(client, client.connection.datagramChannel()) }

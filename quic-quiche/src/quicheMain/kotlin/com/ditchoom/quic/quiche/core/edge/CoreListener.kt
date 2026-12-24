@@ -8,8 +8,10 @@ import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicAccept
 import com.ditchoom.quic.QuicArrival
 import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicUnfinished
+import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.life.Tier
 import com.ditchoom.quic.quiche.core.life.Tiers
@@ -40,16 +42,16 @@ internal class CoreListener(
 
     /**
      * The next connection the server offered (its handshake completed, or its client's 0-RTT was accepted), or
-     * [Listened.Closed] once the server stopped.
+     * [Listened.Closed] once the server stopped. Nothing waits between the server's queue and the answer: a cancelled call takes no connection.
      */
     private suspend fun next(): Listened {
         while (true) {
             when (val next = server.next()) {
                 is ServerNext.Stopped -> return Listened.Closed
                 is ServerNext.Offered ->
-                    when (val offered = next.connection.offered()) {
-                        is Offered.Ready -> return Listened.Ready(offered.connection)
-                        is Offered.NeverEstablished -> Unit
+                    when (val offered = next.connection.shaken()) {
+                        is Shaken.Ready -> return Listened.Ready(offered.connection)
+                        is Shaken.NeverEstablished -> next.connection.abandon(QuicError.NoError)
                     }
             }
         }
@@ -110,13 +112,13 @@ private fun connectionHandlerFailed(failure: Throwable) {
 }
 
 /** What an offered server connection came to once its handshake was decided. */
-private sealed interface Offered {
+private sealed interface Shaken {
     class Ready(
         val connection: CoreQuicConnection,
-    ) : Offered
+    ) : Shaken
 
     /** Offered at its client's 0-RTT, it ended before its handshake completed. */
-    data object NeverEstablished : Offered
+    data object NeverEstablished : Shaken
 }
 
 /** What the listener's next wait came to. */
@@ -131,14 +133,21 @@ private sealed interface Listened {
 
 /**
  * This connection in its public shape, as the server offered it: once its handshake completed or its client's 0-RTT
- * was accepted. One that ended since without completing its handshake is never handed out.
+ * was accepted. One that ended since without completing its handshake is never handed out. The edge records what the handshake
+ * settled before the server offers the connection, so nothing waits here.
  */
-private suspend fun CoreConnection.offered(): Offered =
+private fun CoreConnection.shaken(): Shaken =
     when (val end = end()) {
-        is EdgeEnd.Open -> Offered.Ready(settledPublic())
+        is EdgeEnd.Open -> asSettled()
         is EdgeEnd.Ended ->
             when (end.handshake) {
-                is HandshakeFate.Completed -> Offered.Ready(settledPublic())
-                is HandshakeFate.NotCompleted -> Offered.NeverEstablished
+                is HandshakeFate.Completed -> asSettled()
+                is HandshakeFate.NotCompleted -> Shaken.NeverEstablished
             }
+    }
+
+private fun CoreConnection.asSettled(): Shaken =
+    when (val by = edge.handshake.value) {
+        is HandshakeRecord.Settled -> Shaken.Ready(settled(by))
+        HandshakeRecord.Pending -> Shaken.NeverEstablished
     }

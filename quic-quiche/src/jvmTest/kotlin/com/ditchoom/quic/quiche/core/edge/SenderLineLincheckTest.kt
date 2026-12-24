@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.quiche.LincheckBudget
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
@@ -15,7 +16,7 @@ import kotlin.test.assertFailsWith
 abstract class SenderLineModel(
     private val takesItsTurn: Boolean,
 ) {
-    private val gate = SenderGate()
+    private val gate = SenderGate(HandClock().clocks())
     private var sending = 0
 
     @Operation

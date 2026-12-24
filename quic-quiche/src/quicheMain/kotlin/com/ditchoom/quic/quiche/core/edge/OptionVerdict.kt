@@ -85,7 +85,7 @@ private fun standbyVerdict(
     standby: StandbySource,
 ): OptionVerdict =
     when (link) {
-        is StandbyLink.OnDemand -> OptionVerdict.Honoured
+        is StandbyLink.OnDemand, is StandbyLink.OnDemandNotRoaming, is StandbyLink.DefaultLinkOnly -> OptionVerdict.Honoured
         is StandbyLink.KeepCellularReady ->
             when (migration) {
                 is MigrationPolicy.Forbidden, is MigrationPolicy.Manual, is MigrationPolicy.Pinned ->
@@ -100,6 +100,7 @@ private fun standbyVerdict(
                                 is Standing.Grantable -> OptionVerdict.Honoured
                                 is Standing.Refused -> refused(standing.refusal)
                             }
+                        is StandbySource.Claimable -> refused(QuicRefusal.Platform.StandbyLinkNotHeld)
                     }
             }
     }

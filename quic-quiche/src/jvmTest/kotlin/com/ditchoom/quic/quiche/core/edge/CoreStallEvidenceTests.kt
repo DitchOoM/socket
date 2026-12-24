@@ -3,6 +3,8 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -18,6 +20,8 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A recorded body that runs past its stall bound with a connection open writes that connection's flight ring and
@@ -62,10 +66,10 @@ class CoreStallEvidenceTests {
     fun aStalledBodyWritesEachLiveConnectionsRingAtBothEnds() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreStallEvidenceTests::class) {
-                withCoreEchoServer { server ->
-                    val loops = LoopSet(1, stack = testNetStack)
+                withCoreEchoServer(realClock) { server ->
+                    val loops = LoopSet(1, clock = realClock, stack = testNetStack)
                     try {
-                        val client = withContext(Dispatchers.IO) { connectCore(server.port, loops = loops) }
+                        val client = withContext(Dispatchers.IO) { connectCore(realClock, server.port, loops = loops) }
                         val manifest = File(directory, "manifest.jsonl")
                         // The watch's append ends with its newline, and creates the file before it writes the line.
                         withTimeout(30.seconds) { while (!manifest.readText().endsWith("\n")) delay(10.milliseconds) }

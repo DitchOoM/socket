@@ -22,6 +22,8 @@ import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.echoStream
 import com.ditchoom.quic.quiche.core.demux.withCoreStreamServer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
@@ -45,6 +47,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /** The public stream and connection API on the run-to-completion core, against today's server over a real socket. */
 class CoreEdgeTests {
@@ -127,7 +131,7 @@ class CoreEdgeTests {
     fun aHandshakeTheClientRejectsRaisesTheHandshakeFailedCircumstanceWithTheCloseReason() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreEdgeTests::class) {
-                withCoreStreamServer(options = options, onStream = {}) { server ->
+                withCoreStreamServer(realClock, options = options, onStream = {}) { server ->
                     val failure =
                         assertFailsWith<QuicCloseException> {
                             withContext(Dispatchers.IO) {
@@ -139,9 +143,10 @@ class CoreEdgeTests {
                                     options = options.withPeerVerification(PeerVerification.Required),
                                     factory = BufferFactory.Default,
                                     api = loadQuicheApi(),
-                                    deadline = ConnectDeadline.after(10.seconds),
+                                    deadline = ConnectDeadline.after(10.seconds, realClock.clocks),
                                     readPolicy = Deadline.Within(10.seconds),
                                     writePolicy = Deadline.Within(10.seconds),
+                                    loops = realClock.loops,
                                 )
                             }
                         }
@@ -183,7 +188,7 @@ class CoreEdgeTests {
                 if (serverHolds) release.await()
                 echoStream(stream)
             }
-            withCoreStreamServer(options = options, onStream = serve) { server ->
+            withCoreStreamServer(realClock, options = options, onStream = serve) { server ->
                 withContext(Dispatchers.IO) {
                     val connection =
                         coreConnect(
@@ -194,9 +199,10 @@ class CoreEdgeTests {
                             options = options,
                             factory = BufferFactory.Default,
                             api = loadQuicheApi(),
-                            deadline = ConnectDeadline.after(10.seconds),
+                            deadline = ConnectDeadline.after(10.seconds, realClock.clocks),
                             readPolicy = Deadline.Within(10.seconds),
                             writePolicy = Deadline.Within(10.seconds),
+                            loops = realClock.loops,
                         ).connection
                     try {
                         body(connection)

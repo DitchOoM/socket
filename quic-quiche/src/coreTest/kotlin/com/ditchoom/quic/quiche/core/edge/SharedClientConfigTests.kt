@@ -7,6 +7,8 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConfig
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlin.concurrent.atomics.AtomicInt
@@ -18,6 +20,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * Client connects share one quiche config per plan: connects with equal options build it once, connects that differ in
  * a config input build their own, and a connection outlives a config pushed out by newer plans.
@@ -27,8 +31,10 @@ class SharedClientConfigTests {
     fun connectsWithTheSameOptionsBuildOneConfig() =
         recordedBlocking {
             val api = ConfigCountingApi(platformQuicheApi())
-            withCoreEchoServer { server ->
-                repeat(CONNECTS) { connectCore(server.port, api = api).connection.close(QuicError.NoError) }
+            withCoreEchoServer(realClock) { server ->
+                repeat(
+                    CONNECTS,
+                ) { connectCore(realClock, server.port, api = api, loops = realClock.loops).connection.close(QuicError.NoError) }
             }
             assertEquals(1, api.made.load(), "configs built for $CONNECTS connects with the same options")
         }
@@ -37,14 +43,20 @@ class SharedClientConfigTests {
     fun connectsThatDifferInAConfigInputBuildTheirOwn() =
         recordedBlocking {
             val api = ConfigCountingApi(platformQuicheApi())
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 repeat(2) {
                     for (seconds in IDLE_SECONDS) {
                         val options =
                             coreTestOptions.withIdleTimeout(
                                 (IdleTimeout.After.of(seconds.seconds) as IdleTimeout.After.Made.Ok).timeout,
                             )
-                        connectCore(server.port, api = api, options = options).connection.close(QuicError.NoError)
+                        connectCore(
+                            realClock,
+                            server.port,
+                            api = api,
+                            options = options,
+                            loops = realClock.loops,
+                        ).connection.close(QuicError.NoError)
                     }
                 }
             }
@@ -55,15 +67,21 @@ class SharedClientConfigTests {
     fun aConnectionOutlivesTheConfigItWasMadeFrom() =
         recordedBlocking {
             val api = ConfigCountingApi(platformQuicheApi())
-            withCoreEchoServer { server ->
-                val first = connectCore(server.port, api = api)
+            withCoreEchoServer(realClock) { server ->
+                val first = connectCore(realClock, server.port, api = api, loops = realClock.loops)
                 val firstConfig = api.last.load()
                 for (i in 1..OnSetupLane.CONFIGS_KEPT) {
                     val options =
                         coreTestOptions.withIdleTimeout(
                             (IdleTimeout.After.of((FIRST_PUSHING_SECONDS + i).seconds) as IdleTimeout.After.Made.Ok).timeout,
                         )
-                    connectCore(server.port, api = api, options = options).connection.close(QuicError.NoError)
+                    connectCore(
+                        realClock,
+                        server.port,
+                        api = api,
+                        options = options,
+                        loops = realClock.loops,
+                    ).connection.close(QuicError.NoError)
                 }
                 assertTrue(firstConfig in api.freed.load(), "the first connection's config was freed by newer plans")
                 val payload = ByteArray(PAYLOAD) { it.toByte() }

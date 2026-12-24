@@ -1,19 +1,20 @@
 package com.ditchoom.quic.quiche.core.ready
 
+import com.ditchoom.io.loop.DescriptorHolders
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
 import com.ditchoom.io.loop.PollHandle
 import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
 import com.ditchoom.io.loop.WriteInterest
 import com.ditchoom.io.loop.pollHandle
+import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.NetShim
 import com.ditchoom.quic.quiche.SocketRefusal
-import com.ditchoom.quic.quiche.checkedAdd
-import com.ditchoom.quic.quiche.checkedModify
 import com.ditchoom.quic.quiche.checkedWait
 import com.ditchoom.quic.quiche.checkedWake
 
@@ -41,44 +42,55 @@ internal class NativePoller private constructor(
     raw: Long,
 ) : Poller {
     private val handle = NativeHandle(raw) { shim.pollerClose(it) }
+    private val holders = DescriptorHolders()
     private var fds = IntArray(INITIAL_SOCKETS)
     private var watched = IntArray(INITIAL_SOCKETS)
 
     override fun add(
         socket: SocketRef,
         token: Int,
-    ) {
-        when (val polled = socket.pollHandle()) {
-            is PollHandle.Descriptor -> {
-                grow(token)
-                fds[token] = polled.fd
-                watched[token] = WATCHED
-                handle.use({ shim.checkedAdd(it, polled.fd, token) }, { })
+    ): PollerAnswer {
+        val fd =
+            when (val polled = socket.pollHandle()) {
+                is PollHandle.Descriptor -> polled.fd
+                // Its readiness arrives by completion, or through the JDK stack's selector: nothing to watch here.
+                is PollHandle.NotPolled -> return PollerAnswer.Taken
             }
-            // Its readiness arrives by completion, or through the JDK stack's selector: nothing to watch here.
-            is PollHandle.NotPolled -> Unit
-        }
+        val result = handle.use({ shim.pollerAdd(it, fd, token) }, { return PollerAnswer.Taken })
+        if (result < 0) return refused(SocketRefusal.of(-result))
+        grow(token)
+        fds[token] = fd
+        watched[token] = WATCHED
+        holders.hold(fd, token)
+        return PollerAnswer.Taken
     }
 
     override fun remove(token: Int) {
         if (token >= watched.size || watched[token] != WATCHED) return
         watched[token] = UNWATCHED
-        handle.use({ shim.pollerRemove(it, fds[token]) }, { })
+        val fd = fds[token]
+        // The socket may be closed already, and its descriptor's number another socket's by now: that one stays watched.
+        if (holders.holds(fd, token)) handle.use({ shim.pollerRemove(it, fd) }, { })
+        holders.release(fd, token)
     }
 
     override fun interest(
         token: Int,
         write: WriteInterest,
-    ) {
-        if (token >= watched.size || watched[token] != WATCHED) return
+    ): PollerAnswer {
+        if (token >= watched.size || watched[token] != WATCHED) return PollerAnswer.Taken
+        if (!holders.holds(fds[token], token)) return refused(SocketRefusal.EBadF)
         val watch =
             when (write) {
                 WriteInterest.None -> WATCH_READ
                 WriteInterest.Wanted -> WATCH_BOTH
                 WriteInterest.Alone -> WATCH_WRITE
             }
-        handle.use({ shim.checkedModify(it, fds[token], token, watch) }, { })
+        val result = handle.use({ shim.pollerModify(it, fds[token], token, watch) }, { return PollerAnswer.Taken })
+        return if (result < 0) refused(SocketRefusal.of(-result)) else PollerAnswer.Taken
     }
+
+    private fun refused(why: SocketRefusal) = PollerAnswer.Refused(NativeSocketRefusal(why))
 
     override fun await(
         until: NextDue,

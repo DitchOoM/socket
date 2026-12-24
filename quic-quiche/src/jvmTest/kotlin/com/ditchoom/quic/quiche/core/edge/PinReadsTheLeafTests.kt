@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
-import com.ditchoom.io.Clocks
 import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicResumptionOutcome
@@ -14,6 +13,7 @@ import com.ditchoom.quic.quiche.MAX_CERT_CAPACITY
 import com.ditchoom.quic.quiche.core.conn.ChainGap
 import com.ditchoom.quic.quiche.core.conn.LeafPart
 import com.ditchoom.quic.quiche.core.conn.PeerChain
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.verifyServerAfterHandshake
 import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -103,7 +103,7 @@ class PinReadsTheLeafTests {
         options,
         QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered),
         BufferFactory.deterministic(),
-        HandshakeBudget(10.seconds, Until.after(10.seconds, Clocks.System)),
+        HandshakeBudget(10.seconds, Until.after(10.seconds, HandClock().clocks())),
         chain::copy,
         closeWith,
     )

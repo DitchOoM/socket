@@ -8,6 +8,8 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.quic.quiche.core.edge.TrackedFactory
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.openDescriptors
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.processThreads
@@ -28,6 +30,8 @@ import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * Client loops made and stopped on Kotlin/Native, each a [Worker] of its own blocked in a qnet poller (kqueue or epoll),
@@ -82,7 +86,7 @@ class LoopConstructionStressTests {
         leavesNothing {
             val own = TrackedFactory()
             val shared = TrackedFactory()
-            val set = LoopSet(SHARED_LOOPS, stack = testNetStack, starter = recording)
+            val set = LoopSet(SHARED_LOOPS, clock = realClock, stack = testNetStack, starter = recording)
             val placed = AtomicInt(0)
             onDrivers(DRIVERS) { driver ->
                 repeat(ROUNDS) {
@@ -107,7 +111,13 @@ class LoopConstructionStressTests {
         leavesNothing {
             val factory = TrackedFactory()
             val held = ArrayList<Pair<Loop, String>>()
-            val set = LoopSet(1, stack = testNetStack, starter = { loop, name -> LoopStart.Started.also { held += loop to name } })
+            val set =
+                LoopSet(1, clock = realClock, stack = testNetStack, starter = { loop, name ->
+                    LoopStart.Started.also {
+                        held +=
+                            loop to name
+                    }
+                })
             assertIs<Placement.Placed>(set.place(factory, api))
             val stopped = set.stop()
             val (loop, name) = held.single()
@@ -128,7 +138,7 @@ class LoopConstructionStressTests {
             var tries = 0
             while (!woken) {
                 if (++tries > PARK_TRIES) fail("in $PARK_TRIES loops no stop found its loop asleep")
-                val set = LoopSet(1, stack = testNetStack, starter = recording)
+                val set = LoopSet(1, clock = realClock, stack = testNetStack, starter = recording)
                 val running = assertIs<Placement.Placed>(set.place(factory, api)).running
                 awaitAsleep(running.loop)
                 val before = running.loop.callerCounts.loopWakes
@@ -148,7 +158,7 @@ class LoopConstructionStressTests {
             val factory = TrackedFactory()
             lateinit var set: LoopSet
             val stopping = StopOnFirstAllocation(factory) { awaitStopped(set.stop(), "the set, stopped mid-place") }
-            set = LoopSet(1, stack = testNetStack, starter = recording)
+            set = LoopSet(1, clock = realClock, stack = testNetStack, starter = recording)
             assertIs<Placement.SetClosed>(set.place(stopping, api), "the place's claim lost to the stop")
             assertTrue(stopping.fired, "the stop ran inside the place")
             listOf(factory)
@@ -161,7 +171,7 @@ class LoopConstructionStressTests {
             val factory = TrackedFactory()
             val before = openDescriptors()
             val refused = IllegalStateException("the test refused the thread")
-            val set = LoopSet(1, stack = testNetStack, starter = { _, _ -> LoopStart.Refused(Thrown(refused)) })
+            val set = LoopSet(1, clock = realClock, stack = testNetStack, starter = { _, _ -> LoopStart.Refused(Thrown(refused)) })
             val placed = assertIs<Placement.ThreadRefused>(set.place(factory, api))
             assertTrue(placed.thrown.throwable === refused)
             assertEquals(emptySet(), openDescriptors() - before, "descriptors left open by a loop whose thread was refused")
@@ -176,7 +186,7 @@ class LoopConstructionStressTests {
      */
     @Test
     fun aLoopWorkerThatEndsAfterTheListingIsToldApartWithoutAskingIt() {
-        val set = LoopSet(1, stack = testNetStack, starter = recording)
+        val set = LoopSet(1, clock = realClock, stack = testNetStack, starter = recording)
         assertIs<Placement.Placed>(set.place(TrackedFactory(), api))
         val listed = Worker.activeWorkers
         val ours = loopWorkers(listed)
@@ -187,7 +197,7 @@ class LoopConstructionStressTests {
     }
 
     private fun makeAndStop(factory: BufferFactory) {
-        val set = LoopSet(1, stack = testNetStack, starter = recording)
+        val set = LoopSet(1, clock = realClock, stack = testNetStack, starter = recording)
         val running = assertIs<Placement.Placed>(set.place(factory, api)).running
         awaitStopped(set.stop(), running.loop.name)
         val life = assertIs<LoopLife.Stopped>(running.loop.life.load())

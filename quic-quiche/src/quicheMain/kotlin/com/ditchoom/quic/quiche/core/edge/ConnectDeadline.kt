@@ -38,7 +38,7 @@ internal class ConnectDeadline private constructor(
         /** The deadline [timeout] from now. */
         fun after(
             timeout: Duration,
-            clocks: Clocks = Clocks.System,
+            clocks: Clocks,
         ): ConnectDeadline {
             // One reading for both: an end counted from a second one would be later than the timeout by what passed between.
             val now = clocks.monotonic.now()

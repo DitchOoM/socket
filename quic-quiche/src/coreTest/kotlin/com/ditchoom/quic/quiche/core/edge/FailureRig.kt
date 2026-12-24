@@ -26,6 +26,8 @@ import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.stream.Streams
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.currentThreadName
 import com.ditchoom.quic.quiche.core.testing.runOnANewThread
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -53,6 +55,8 @@ import kotlin.concurrent.atomics.fetchAndDecrement
 import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+
+private val realClock = RealClock(RealTime.ToConvert)
 
 /** A core client on a loop of its own against a core echo server, so a failure planted in its loop ends no other test's. */
 internal class FailureRig(
@@ -93,9 +97,9 @@ internal class FailureRig(
             sends: SendRule,
             factory: BufferFactory,
         ): FailureRig {
-            val loops = LoopSet(1, sends = sends, stack = testNetStack)
+            val loops = LoopSet(1, clock = realClock, sends = sends, stack = testNetStack)
             val wrapped = ArrayList<RefusingIo>(1)
-            val client = connectCore(port, loops = loops, factory = factory) { RefusingIo(it).also { io -> wrapped.add(io) } }
+            val client = connectCore(realClock, port, loops = loops, factory = factory) { RefusingIo(it).also { io -> wrapped.add(io) } }
             return FailureRig(client.connection, client.conn, client.loop, wrapped[0], loops)
         }
     }
@@ -114,7 +118,7 @@ internal fun withFailureRig(
     body: suspend CoroutineScope.(FailureRig) -> Unit,
 ) = recordedBlocking {
     for (rule in sends) {
-        withCoreEchoServer(sends = rule) { server ->
+        withCoreEchoServer(realClock, sends = rule) { server ->
             withContext(Dispatchers.IO) {
                 val rig = FailureRig.start(server.port, rule, factory)
                 try {

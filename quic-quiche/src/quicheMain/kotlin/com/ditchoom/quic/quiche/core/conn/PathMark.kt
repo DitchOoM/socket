@@ -62,7 +62,10 @@ internal enum class PathMark {
     /** A read waited on a quiet path with nothing in flight: the client sent one PING (the awaiting-peer probe). */
     Pinged,
 
-    /** A silent path asked for a fresh port, or answered first, was served, held or forbidden; or gave its move up. */
+    /**
+     * A silent path asked for a fresh port, or one whose answer was late for another network; or it answered first, was
+     * served, held or forbidden; or gave its move up.
+     */
     Rebind,
     RebindStale,
     RebindServed,
@@ -85,4 +88,10 @@ internal enum class PathMark {
      * or the idle timeout end the connection.
      */
     ReopenKept,
+
+    /**
+     * The carrying socket failed for good (the system took it, or its network went): the connection has no path now, and asks for another
+     * socket at once, on a ladder, and at each network news. [Migrated] ends that; else the idle timeout does.
+     */
+    SocketLost,
 }

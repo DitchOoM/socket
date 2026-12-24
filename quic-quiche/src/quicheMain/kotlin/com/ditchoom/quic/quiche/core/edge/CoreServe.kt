@@ -29,7 +29,6 @@ import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.sched.sendRuleOfThisRuntime
 import com.ditchoom.quic.quiche.core.time.LoopClock
-import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketReport
@@ -37,11 +36,7 @@ import com.ditchoom.quic.quiche.core.udp.listForFailures
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.tuning.UdpBatching
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.onSuccess
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -57,7 +52,7 @@ internal enum class LoopDriver {
 
 /**
  * A server on the run-to-completion core: one loop thread over one unconnected socket, serving every connection it
- * accepted. An established connection is offered through [accept] and [connections] as the same [CoreConnection] a
+ * accepted. An established connection is offered through [accept] and [next] as the same [CoreConnection] a
  * client uses, so streams, callers in place, typed exceptions and failure tiers behave alike on both sides.
  */
 @Published
@@ -67,7 +62,7 @@ internal class CoreServer(
     val loop: Loop,
     val parts: Demux,
     val counts: ServerCounts,
-    private val accepted: Channel<CoreConnection>,
+    private val accepted: AcceptLine<CoreConnection>,
     /** The socket's granted buffer sizes, and its drop count on demand. */
     val socket: SocketReport,
     private val stopped: CompletableDeferred<Unit>,
@@ -86,24 +81,18 @@ internal class CoreServer(
         listForFailures(socket, QuicRole.Server)
     }
 
+    /** The connections offered that no accept took yet. */
+    val waiting: Int get() = accepted.waiting
+
     /**
-     * The next established connection; a closed-channel exception once the server stopped. Each connection is offered from
-     * its own lane of the server's pool, so connections are accepted in an order that may differ from the one they were
-     * established in.
+     * The next connection the server offered, or [ServerNext.Stopped] once the server stopped. Each connection is offered from its own lane of
+     * the server's pool, so connections come in an order that may differ from the one they were established in. A call that is cancelled takes
+     * none: the connection is the next one's.
      */
-    suspend fun accept(): CoreConnection = accepted.receive()
-
-    /** The next connection the server offered, or [ServerNext.Stopped] once the server stopped. */
-    suspend fun next(): ServerNext {
-        var next: ServerNext = ServerNext.Stopped
-        accepted.receiveCatching().onSuccess { next = ServerNext.Offered(it) }
-        return next
-    }
-
-    fun connections(): Flow<CoreConnection> = accepted.consumeAsFlow()
+    suspend fun next(): ServerNext = accepted.next(got = { ServerNext.Offered(it) }, over = { ServerNext.Stopped })
 
     /**
-     * Takes no new connection: an Initial that would start one is dropped, and [accept] and [next] answer what was offered
+     * Takes no new connection: an Initial that would start one is dropped, and [next] answers what was offered
      * already, then the end. The connections the server has go on, and the port stays bound until [close]. Returns once the
      * loop has applied it, so an Initial that reaches the loop after this returns is dropped; one the loop took before may
      * have started a connection already.
@@ -181,10 +170,10 @@ internal suspend fun coreServe(
     api: QuicheApi,
     readPolicy: Deadline,
     writePolicy: Deadline,
-    config: ServerConfig = ServerConfig(),
+    config: ServerConfig,
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
     buffers: SocketBuffers = SocketBuffers.Default,
-    clock: LoopClock = MonotonicClock,
+    clock: LoopClock,
     driver: LoopDriver = LoopDriver.OwnThread,
     stack: NetStack,
     batching: UdpBatching = options.udpBatching,
@@ -232,11 +221,24 @@ internal suspend fun coreServeLent(
     api: QuicheApi,
     readPolicy: Deadline,
     writePolicy: Deadline,
-    config: ServerConfig = ServerConfig(),
+    config: ServerConfig,
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
+    clock: LoopClock,
     stack: NetStack,
 ): CoreServer =
-    coreServe(ServerPort.Lent(channel), tls, options.onLentChannel(), factory, api, readPolicy, writePolicy, config, wrapIo, stack = stack)
+    coreServe(
+        ServerPort.Lent(channel),
+        tls,
+        options.onLentChannel(),
+        factory,
+        api,
+        readPolicy,
+        writePolicy,
+        config,
+        wrapIo,
+        clock = clock,
+        stack = stack,
+    )
 
 private suspend fun coreServe(
     port: ServerPort,
@@ -249,7 +251,7 @@ private suspend fun coreServe(
     config: ServerConfig,
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo,
     buffers: SocketBuffers = SocketBuffers.Default,
-    clock: LoopClock = MonotonicClock,
+    clock: LoopClock,
     driver: LoopDriver = LoopDriver.OwnThread,
     stack: NetStack,
     batching: UdpBatching = options.udpBatching,

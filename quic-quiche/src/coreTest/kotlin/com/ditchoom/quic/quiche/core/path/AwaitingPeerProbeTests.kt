@@ -80,7 +80,7 @@ class AwaitingPeerProbeTests {
     fun dataHandedToQuicheAndUnansweredHoldsTheProbe() {
         silence.baseline()
         silence.answered(Nanos(T0))
-        silence.handed(Nanos(T0 + 1), 1L)
+        silence.handed(Nanos(T0 + 1), data = 1L, pings = 0L)
         assertEquals(ProbeStep.Rested, silence.probe(Nanos(T0 + 100 * FLOOR), READING, 0L))
         silence.answered(Nanos(T0 + 2))
         assertEquals(T0 + 2 + FLOOR, offered(READING), "the answer lets the probe wait again")

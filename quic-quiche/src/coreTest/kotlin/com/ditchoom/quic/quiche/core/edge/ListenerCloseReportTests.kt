@@ -2,6 +2,8 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.QuicCloseLinger
 import com.ditchoom.quic.QuicUnfinished
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
@@ -19,6 +21,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /** What a listener's close says it left: nothing, or the datagrams its socket would not take until the close's limit. */
 @OptIn(ExperimentalSansIoApi::class)
@@ -42,11 +46,11 @@ class ListenerCloseReportTests {
             var io: Filling? = null
             val arrived = CompletableDeferred<Unit>()
             val serving = { real: DatagramBatchIo -> Filling(real).also { io = it } }
-            withCoreServer(options = options, wrapIo = serving, onConnection = {
+            withCoreServer(realClock, options = options, wrapIo = serving, onConnection = {
                 arrived.complete(Unit)
                 awaitCancellation()
             }) { server ->
-                connectCore(server.port)
+                connectCore(realClock, server.port, loops = realClock.loops)
                 arrived.await()
                 io?.full = full
                 report = CoreListener(server).closeAll()

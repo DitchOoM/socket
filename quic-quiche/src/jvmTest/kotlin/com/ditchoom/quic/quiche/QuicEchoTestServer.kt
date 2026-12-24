@@ -62,6 +62,8 @@ fun main(args: Array<String>) {
             // the Apple group path, issue #109) can round-trip. Stream-only clients
             // are unaffected — this only advertises the transport parameter.
             .withDatagrams(DatagramSupport.Enabled())
+            // The process is stopped with a signal.
+            .withQlogWrittenThrough()
     val tlsConfig = QuicTlsConfig.of(certPath, keyPath)
 
     println(startLine(requestedPort))

@@ -8,8 +8,11 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.LentDrop
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -21,8 +24,11 @@ import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.Test
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * What a lent channel's send refuses, as udp's channels refuse an ICMP-unreachable or too-large datagram, drops
@@ -48,11 +54,16 @@ class CoreLentSendFaultTests {
                 }
             val (listener, handlers) = echoingListener(faulty)
             try {
-                val first = connectCore(shared.localAddress.port.number)
+                val first = connectCore(realClock, shared.localAddress.port.number, loops = realClock.loops)
                 assertSharedPortEchoes(first.connection.public(), 0)
-                val unreachable = async { runCatching { connectCore(shared.localAddress.port.number, timeout = 2.seconds) } }
+                val unreachable =
+                    async {
+                        assertFailsWith<QuicCloseException>("the unreachable peer never got an answer") {
+                            connectCore(realClock, shared.localAddress.port.number, timeout = 2.seconds, loops = realClock.loops)
+                        }
+                    }
                 assertSharedPortEchoes(first.connection.public(), 1)
-                assertTrue(unreachable.await().isFailure, "the unreachable peer never got an answer")
+                unreachable.await()
                 assertSharedPortEchoes(first.connection.public(), 2)
                 first.connection.closeNow(QuicError.NoError)
             } finally {
@@ -82,7 +93,7 @@ class CoreLentSendFaultTests {
                         SendFault.Passes
                     }
                 }
-            val loops = LoopSet(1, stack = testNetStack)
+            val loops = LoopSet(1, clock = realClock, stack = testNetStack)
             try {
                 val client = lentClient(faulty, listener.port.number, loops)
                 repeat(ROUNDS) { assertSharedPortEchoes(client.connection.public(), it) }
@@ -108,7 +119,7 @@ class CoreLentSendFaultTests {
                     ).shareQuic(this)
             val hangFrom = AtomicInt(Int.MAX_VALUE)
             val faulty = FaultyChannel(shared.quic) { n, _ -> if (n >= hangFrom.load()) SendFault.Hangs else SendFault.Passes }
-            val loops = LoopSet(1, stack = testNetStack)
+            val loops = LoopSet(1, clock = realClock, stack = testNetStack)
             try {
                 val client = lentClient(faulty, listener.port.number, loops)
                 assertSharedPortEchoes(client.connection.public(), 0)

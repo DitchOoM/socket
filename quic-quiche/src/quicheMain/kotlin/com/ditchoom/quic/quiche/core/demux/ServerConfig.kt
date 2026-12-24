@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.MiB
 import com.ditchoom.io.Clocks
 import com.ditchoom.quic.quiche.core.conn.AckRule
 import com.ditchoom.quic.quiche.core.conn.FlightSize
@@ -90,7 +92,13 @@ internal class ServerConfig(
     /** Which threads run the handlers of the server's connections. */
     val handlers: HandlerChoice = HandlerChoice.Auto,
     /** The clocks every accepted connection's ages, traces and notes read: the process's unless a simulation drives its own. */
-    val clocks: Clocks = Clocks.System,
+    val clocks: Clocks,
     /** Who the server's connections and the server itself tell their facts to: nobody unless an observer asked. */
     val observe: Watch = Watch.Off,
+    /**
+     * What the connections that wait for an accept may hold together of what they received, the open and the ended ones: from there on no new
+     * client is let in, and a connection that ends is let go when the ended ones alone hold as much. An ended connection takes 17 KB beside that
+     * (measured, JVM), so 1,024 of them take as much for themselves as they may hold.
+     */
+    val waitingRoom: ByteCount = 16.MiB,
 )

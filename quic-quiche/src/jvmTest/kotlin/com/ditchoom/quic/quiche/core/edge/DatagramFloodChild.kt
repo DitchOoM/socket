@@ -7,6 +7,8 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +22,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * The sender of the datagram flood tests' flood, in a JVM of its own, so the reader under test is not also
@@ -39,8 +43,8 @@ internal object DatagramFloodChild {
         ProcessHandle.current().parent().ifPresent { parent -> parent.onExit().thenRun { Runtime.getRuntime().halt(2) } }
         val port = args.single().toInt()
         recordedBlocking {
-            val loops = LoopSet(1, stack = testNetStack)
-            val client = connectCore(port, loops = loops, factory = leakedMemory(), options = OPTIONS)
+            val loops = LoopSet(1, clock = realClock, stack = testNetStack)
+            val client = connectCore(realClock, port, loops = loops, factory = leakedMemory(), options = OPTIONS)
             val payload =
                 BufferPool.io.allocate(FLOOD_BYTES.bytes).apply {
                     repeat(FLOOD_BYTES) { writeByte(it.toByte()) }

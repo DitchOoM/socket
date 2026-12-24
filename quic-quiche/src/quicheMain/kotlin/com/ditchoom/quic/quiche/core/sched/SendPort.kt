@@ -8,6 +8,7 @@ import com.ditchoom.quic.quiche.core.observe.FlightRing
 import com.ditchoom.quic.quiche.core.observe.GateState
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.OnSocketLoss
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SendFault
@@ -15,6 +16,7 @@ import com.ditchoom.quic.quiche.core.udp.SendRefusal
 import com.ditchoom.quic.quiche.core.udp.SocketErrors
 import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.UdpError
 
 /**
@@ -41,6 +43,8 @@ internal class SendPort(
     private val loopCounts: LoopCounts,
     private val callerCounts: CallerCounts,
     private val hurry: Hurry = Hurry.Nobody,
+    /** What the loss of this socket is to what it carries. */
+    private val onLoss: OnSocketLoss = OnSocketLoss.Ends,
 ) {
     private val errors = SocketErrors()
     private val health = HealthCell()
@@ -155,8 +159,8 @@ internal class SendPort(
     ): Flushed =
         when (val lanes = flushWaiting(flight, now)) {
             Flushed.Full -> lanes
-            Flushed.Dead -> lanes.also { batch.took(batch.pending) }
-            Flushed.Sent ->
+            // A dead socket's lanes were dropped; what [batch] holds for a second socket still leaves.
+            Flushed.Dead, Flushed.Sent ->
                 when (owed.ahead()) {
                     LanesAhead.None -> drive(batch, Who.Loop, flight, now.value)
                     LanesAhead.Waiting -> Flushed.Full
@@ -213,8 +217,9 @@ internal class SendPort(
     /** Loop thread: a receive failed with [error]. */
     fun receiveFailed(error: UdpError): SocketHealth {
         loopCounts.receiveFailed()
+        val on = health.view()
         when (val fault = errors.classify(error, probeOf(error))) {
-            is SendFault.Socket -> die(fault.fault)
+            is SendFault.Socket -> die(on, fault.fault)
             is SendFault.Full -> Unit
             is SendFault.Datagram -> heard(fault)
         }
@@ -231,14 +236,23 @@ internal class SendPort(
         }
     }
 
+    /**
+     * Whether a network refusal came from a socket that says it is closed (a Network.framework connection that ended with its
+     * network): where another one can carry it is lost now. Asked of a refused send only.
+     */
+    private fun goneFor(fault: SendFault.Datagram): Boolean =
+        onLoss == OnSocketLoss.Replaced && fault.refusal is SendRefusal.NetworkUnreachable && io.probe() == SocketProbe.Closed
+
     private fun drive(
         batch: SendBatch,
         who: Who,
         flight: FlightRing,
         now: Long,
     ): Flushed {
+        var end = Flushed.Sent
         while (batch.pending > 0) {
             val before = batch.pending
+            val on = health.view()
             when (val result = io.send(batch)) {
                 is SendBatchResult.AllTaken -> {
                     room.handedOff(batch, before, flight, now)
@@ -265,18 +279,20 @@ internal class SendPort(
                         is SendFault.Datagram -> {
                             tally.refused(who, fault.refusal)
                             heard(fault)
+                            if (goneFor(fault)) die(on, SocketFault.Closed)
                             batch.took(1)
                         }
                         is SendFault.Socket -> {
-                            die(fault.fault)
-                            batch.took(batch.pending)
-                            return Flushed.Dead
+                            // What was for the dead socket is dropped; a second socket's probes behind it still leave.
+                            die(on, fault.fault)
+                            batch.took(1)
+                            end = Flushed.Dead
                         }
                     }
                 }
             }
         }
-        return Flushed.Sent
+        return end
     }
 
     private fun laneBack() = lastOut(gate.back())
@@ -292,7 +308,16 @@ internal class SendPort(
 
     private fun probeOf(error: UdpError): SocketProbe = if (error is UdpError.Unnamed) io.probe() else SocketProbe.Open
 
-    private fun die(fault: SocketFault) {
-        if (health.died(fault) == Death.First) port.submit(died)
+    /** Loop thread: the carrying socket failed for good, as [fault] says, by another sign than a send or a receive. */
+    fun failed(fault: SocketFault) = die(health.view(), fault)
+
+    /** Loop thread: another socket carries from now on, whatever became of the one before. */
+    fun replaced(ticket: SocketTicket) = health.replaced(ticket)
+
+    private fun die(
+        on: SocketHealth,
+        fault: SocketFault,
+    ) {
+        if (health.died(on, fault) == Death.First) port.submit(died)
     }
 }

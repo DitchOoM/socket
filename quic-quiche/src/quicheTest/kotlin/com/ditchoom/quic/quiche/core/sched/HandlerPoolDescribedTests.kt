@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.quic.quiche.core.testing.StillClock
 import kotlinx.coroutines.Runnable
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
@@ -9,7 +10,7 @@ import kotlin.test.assertContains
 class HandlerPoolDescribedTests {
     @Test
     fun aPoolWhoseThreadsNeverStartedSaysSoAndWhatWaits() {
-        val pool = HandlerPool(HandlerThreads.Own(1), "held", ::testContained, starter = { })
+        val pool = HandlerPool(HandlerThreads.Own(1), "held", ::testContained, clock = StillClock, starter = { })
         pool.enter()
         val lane = pool.lane(HandlerOutbox(), LaneName("c"))
         lane.dispatch(EmptyCoroutineContext, Runnable { })

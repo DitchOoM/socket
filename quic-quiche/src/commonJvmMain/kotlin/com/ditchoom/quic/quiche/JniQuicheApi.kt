@@ -478,6 +478,8 @@ internal object JniQuicheApi : QuicheApi {
 
     override fun connRecvGaps(conn: QuicheConn): Long = nConnRecvGaps(conn.handle)
 
+    override fun connSkippedNumbers(conn: QuicheConn): Long = nConnSkippedNumbers(conn.handle)
+
     override fun connPeerError(conn: QuicheConn): QuicError? = readConnError(conn, peer = true)
 
     override fun connLocalError(conn: QuicheConn): QuicError? = readConnError(conn, peer = false)
@@ -692,6 +694,12 @@ internal object JniQuicheApi : QuicheApi {
         desc: String,
     ): Boolean = nConnSetQlogPath(conn.handle, path, title, desc)
 
+    override fun connQlogBytes(conn: QuicheConn): Long = nConnQlogBytes(conn.handle)
+
+    override fun connQlogWriteThrough(conn: QuicheConn) = nConnQlogWriteThrough(conn.handle)
+
+    override fun qlogSync(): Boolean = nQlogSync()
+
     override fun configLogKeys(config: QuicheConfig) = nConfigLogKeys(config.handle)
 
     override fun connSetKeylogPath(
@@ -888,6 +896,17 @@ internal object JniQuicheApi : QuicheApi {
         outAddr: Long,
         outLen: Int,
     ): Int = nRetry(scidAddr, scidLen, dcidAddr, dcidLen, newScidAddr, newScidLen, tokenAddr, tokenLen, version, outAddr, outLen)
+
+    override fun refuse(
+        scidAddr: Long,
+        scidLen: Int,
+        dcidAddr: Long,
+        dcidLen: Int,
+        version: Int,
+        errorCode: Long,
+        outAddr: Long,
+        outLen: Int,
+    ): Int = nRefuse(scidAddr, scidLen, dcidAddr, dcidLen, version, errorCode, outAddr, outLen)
 
     // --- Stream iteration ---
     override fun connReadable(conn: QuicheConn): QuicheStreamIter = QuicheStreamIter(nConnReadable(conn.handle))
@@ -1368,6 +1387,8 @@ internal object JniQuicheApi : QuicheApi {
 
     @JvmStatic private external fun nConnRecvGaps(conn: Long): Long
 
+    @JvmStatic private external fun nConnSkippedNumbers(conn: Long): Long
+
     @JvmStatic private external fun nConnIsHandshakeConfirmed(conn: Long): Boolean
 
     @JvmStatic private external fun nConnInitiateKeyUpdate(conn: Long): Boolean
@@ -1449,6 +1470,12 @@ internal object JniQuicheApi : QuicheApi {
     ): Boolean
 
     @JvmStatic private external fun nConfigLogKeys(config: Long)
+
+    @JvmStatic private external fun nConnQlogBytes(conn: Long): Long
+
+    @JvmStatic private external fun nConnQlogWriteThrough(conn: Long)
+
+    @JvmStatic private external fun nQlogSync(): Boolean
 
     @JvmStatic private external fun nConnSetKeylogPath(
         conn: Long,
@@ -1612,6 +1639,17 @@ internal object JniQuicheApi : QuicheApi {
         peerAddrLen: Int,
         config: Long,
     ): Long
+
+    @JvmStatic private external fun nRefuse(
+        scidAddr: Long,
+        scidLen: Int,
+        dcidAddr: Long,
+        dcidLen: Int,
+        version: Int,
+        errorCode: Long,
+        outAddr: Long,
+        outLen: Int,
+    ): Int
 
     @JvmStatic private external fun nNegotiateVersion(
         scidAddr: Long,

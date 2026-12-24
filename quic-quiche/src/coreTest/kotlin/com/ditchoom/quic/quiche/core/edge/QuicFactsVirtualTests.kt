@@ -97,7 +97,7 @@ class QuicFactsVirtualTests {
 
     @Test
     fun aFinTakenWithTheBytesIsNotReplacedByOurStopAndTheFactsSayWhy() {
-        VirtualPair.with(options, serverConfig = ServerConfig(observe = watch())) { pair ->
+        VirtualPair.with(options, serverConfig = { ServerConfig(observe = watch(), clocks = it) }) { pair ->
             val server = pair.accept().public()
             val client = pair.client.connection.public()
             val incoming = CompletableDeferred<QuicIncomingStream>()
@@ -159,7 +159,7 @@ class QuicFactsVirtualTests {
     /** A write cut short by its deadline resets its stream: the fact says a write was cut, not that the app asked for a reset. */
     @Test
     fun aWriteItsDeadlineCutIsToldAsCut() {
-        VirtualPair.with(options, serverConfig = ServerConfig(observe = watch())) { pair ->
+        VirtualPair.with(options, serverConfig = { ServerConfig(observe = watch(), clocks = it) }) { pair ->
             val server = pair.accept().public()
             val client = pair.client.connection.public()
             var answered = false
@@ -209,7 +209,7 @@ class QuicFactsVirtualTests {
         VirtualPair.with(
             options.withKeepAlive((KeepAlivePolicy.Every.of(2.seconds) as KeepAlivePolicy.Every.Made.Ok).policy),
             tls = tls,
-            serverConfig = ServerConfig(observe = watch()),
+            serverConfig = { ServerConfig(observe = watch(), clocks = it) },
             start = PairStart.Started,
         ) { pair ->
             pair.runUntil { pair.sentBy(End.Server).isNotEmpty() }

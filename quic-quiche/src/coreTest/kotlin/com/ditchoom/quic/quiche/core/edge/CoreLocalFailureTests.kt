@@ -5,6 +5,8 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheSendInfo
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -17,12 +19,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A server connection the core ends for a failure of its own tells its client, over a real loopback socket, on every
  * platform: the client's connect fails with the server's close, INTERNAL_ERROR, not with its own handshake bound.
  */
 class CoreLocalFailureTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -30,11 +34,11 @@ class CoreLocalFailureTests {
     @Test
     fun aServerWhoseFirstDatagramFailsThePacingClockJudgementTellsTheClient() =
         recordedBlocking {
-            withCoreServer(api = OtherClock(platformQuicheApi()), onConnection = { awaitCancellation() }) { server ->
+            withCoreServer(realClock, api = OtherClock(platformQuicheApi()), onConnection = { awaitCancellation() }) { server ->
                 // The server's handshake flight leaves before its close, so the connect may complete just before the end.
                 val reason =
                     try {
-                        val connection = connectCore(server.port, loops = loops).connection
+                        val connection = connectCore(realClock, server.port, loops = loops).connection
                         val closed = withTimeout(STATE_WITHIN) { connection.state.first { it is ConnectionPhase.Closed } }
                         assertIs<ConnectionPhase.Closed>(closed).end
                     } catch (failed: QuicCloseException) {

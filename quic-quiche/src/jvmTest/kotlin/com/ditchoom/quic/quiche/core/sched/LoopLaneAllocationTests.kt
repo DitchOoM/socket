@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.quic.quiche.core.testing.StillClock
 import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.Runnable
 import kotlin.coroutines.EmptyCoroutineContext
@@ -11,7 +12,7 @@ import kotlin.time.Duration.Companion.seconds
 class LoopLaneAllocationTests {
     @Test
     fun aStepDispatchedOnItsLoopsThreadAllocatesNothing() {
-        val loop = LoopHandlers(Runnable { }, "allocation", 1.seconds)
+        val loop = LoopHandlers(Runnable { }, "allocation", 1.seconds, clock = StillClock)
         val lanes = List(LANES) { loop.lane(LaneName("c$it"), ::testContained) }
         var ran = 0L
         val second = Runnable { ran++ }

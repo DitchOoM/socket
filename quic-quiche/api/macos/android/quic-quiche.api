@@ -7,6 +7,7 @@ public final class com/ditchoom/quic/quiche/QuicOverChannelKt {
 
 public final class com/ditchoom/quic/quiche/Quiche : com/ditchoom/quic/QuicEngine {
 	public static final field INSTANCE Lcom/ditchoom/quic/quiche/Quiche;
+	public final fun awaitMemoryBack (Lcom/ditchoom/quic/trace/RecordingWrites$Gathered;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun connect-zkXUZaI (Lcom/ditchoom/address/Dial;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun connectOver-myKFqkg (Lcom/ditchoom/udp/AnyPeerDatagramChannel;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/address/Host;Lcom/ditchoom/quic/QuicOptions;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getPeerCertificates ()Lcom/ditchoom/quic/trust/PeerCertificateSupport;

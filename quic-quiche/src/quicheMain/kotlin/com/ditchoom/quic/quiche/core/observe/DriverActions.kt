@@ -40,6 +40,15 @@ internal class DriverActions(
         atLimit: Int,
     ) = ring.put(FlightKind.IdIssued, newest(), atLimit, 0, 0, 0, seq, 0L)
 
+    /** [call] was made at [nanos], concerning the path numbered [path], with its numbers [a] and [b]: what each is, [DriverCall] says. */
+    fun call(
+        call: DriverCall,
+        nanos: Long,
+        path: Int,
+        a: Long,
+        b: Long,
+    ) = ring.put(FlightKind.DriverCall, nanos, call.ordinal, path, 0, 0, a, b)
+
     /** A stream's send side when the connection's account of [moment] was read: [written] bytes, [sent] in a packet, [acked] acknowledged. */
     fun owed(
         moment: OwedMoment,

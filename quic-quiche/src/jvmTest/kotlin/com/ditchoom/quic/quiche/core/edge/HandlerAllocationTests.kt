@@ -18,6 +18,8 @@ import com.ditchoom.quic.quiche.core.sched.HandlerHome
 import com.ditchoom.quic.quiche.core.sched.HandlerPool
 import com.ditchoom.quic.quiche.core.sched.HandlerThreads
 import com.ditchoom.quic.quiche.core.sched.LoopHandlers
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.allocationSamples
 import com.ditchoom.quic.quiche.core.testing.loopGateOfThisStack
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -39,6 +41,8 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * What a server allocates per stream a handler handles: on its pool threads, which make the handler's coroutine and
  * its stream, and on its loop, which only resumes the acceptor with the stream and the handler with its read.
@@ -55,9 +59,9 @@ import kotlin.time.Duration.Companion.seconds
  */
 class HandlerAllocationTests {
     /** These gates measure the workers' pool: the server's handlers run there, as a stream placed off its loop does. */
-    private val workers = ServerConfig(handlers = HandlerChoice.Workers)
+    private val workers = ServerConfig(handlers = HandlerChoice.Workers, clocks = realClock.clocks)
 
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -73,7 +77,7 @@ class HandlerAllocationTests {
     @Test
     fun theLoopsShareOfAStreamIsTheSameWithoutThePool() =
         measure("closes, no pool", Int.MAX_VALUE, loopGate = Int.MAX_VALUE, onConnection = { connection, handled ->
-            connection.streams().collect { stream ->
+            connection.eachStream { stream ->
                 launch(Dispatchers.Default) {
                     stream.close()
                     handled.incrementAndGet()
@@ -103,8 +107,8 @@ class HandlerAllocationTests {
 
     /** One window: the loop offers [CONNECTIONS] seats on its own thread, after [WARM_CONNECTIONS] warm ones; B per connection. */
     private fun offerRound(windows: AllocationWindows.Tally) {
-        val pool = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "offer-allocation", ::poolContained)
-        val loop = LoopHandlers(Runnable { }, "offer-loop", HandlerPool.DEFAULT_STALL_BOUND)
+        val pool = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "offer-allocation", ::poolContained, clock = realClock)
+        val loop = LoopHandlers(Runnable { }, "offer-loop", HandlerPool.DEFAULT_STALL_BOUND, clock = realClock)
         val outbox = loop.outbox
         val seats = HandlerSeats(HandlerHome.Workers(pool), loop)
         val ran = AtomicLong()
@@ -134,13 +138,13 @@ class HandlerAllocationTests {
     fun theLoopAllocatesNothingToResumeAHandlerPerEcho() =
         recordedBlocking {
             skipOnMissingNativeLib(HandlerAllocationTests::class) {
-                withCoreServer(config = workers, onConnection = { connection ->
+                withCoreServer(realClock, config = workers, onConnection = { connection ->
                     connection.handleStreams { stream ->
                         while (stream.read(10.seconds) { stream.writeFully(it, 10.seconds) } is ScopedReadResult.Data<*>) Unit
                         stream.close()
                     }
                 }) { server ->
-                    val client = connectCore(server.port, loops = loops, factory = BufferPool.io)
+                    val client = connectCore(realClock, server.port, loops = loops, factory = BufferPool.io)
                     val stream = client.connection.openStream()
                     val payload =
                         BufferPool.io.allocate(ECHO_BYTES.bytes).apply {
@@ -198,8 +202,8 @@ class HandlerAllocationTests {
     ) = recordedBlocking {
         skipOnMissingNativeLib(HandlerAllocationTests::class) {
             val handled = AtomicLong()
-            withCoreServer(config = workers, onConnection = { connection -> onConnection(connection, handled) }) { server ->
-                val client = connectCore(server.port, loops = loops, factory = BufferPool.io)
+            withCoreServer(realClock, config = workers, onConnection = { connection -> onConnection(connection, handled) }) { server ->
+                val client = connectCore(realClock, server.port, loops = loops, factory = BufferPool.io)
                 val payload = BufferPool.io.allocate(1.bytes).apply { writeByte(1) }
 
                 suspend fun oneStream() {

@@ -14,6 +14,8 @@ import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopPlacing
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
@@ -29,6 +31,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * The native memory an idle client connection holds from its factory, as the factory sized it: a pool's rounding counts.
  * A loop's own memory, which its connections share, is taken by one connection per loop first and not counted. On
@@ -36,7 +40,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreClientMemoryTests {
     /** Spread: each of the first connections starts a loop of its own. Darwin's dense placement fills one loop until it is busy. */
-    private val loops = LoopSet(LOOPS, stack = testNetStack, placing = LoopPlacing.Spread)
+    private val loops = LoopSet(LOOPS, clock = realClock, stack = testNetStack, placing = LoopPlacing.Spread)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -44,7 +48,7 @@ class CoreClientMemoryTests {
     @Test
     fun anIdleClientConnectionHoldsUnderItsBudgetOfNativeMemory() =
         recordedBlocking {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val factory = FreeCountingFactory(BufferPool.io, setOf(FreeCountingFactory.Site.Core))
                 val counted = ReadsCounted(factory)
                 val clients = ArrayList<CoreClient>()
@@ -84,7 +88,7 @@ class CoreClientMemoryTests {
         port: Int,
         factory: BufferFactory,
     ): CoreClient {
-        val client = connectCore(port, loops = loops, factory = factory)
+        val client = connectCore(realClock, port, loops = loops, factory = factory)
         val stream = client.connection.openStream()
         val payload =
             BufferFactory.Default.allocate(PAYLOAD.bytes).apply {

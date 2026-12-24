@@ -88,7 +88,7 @@ interface QuicConnection :
      * Opens a bidirectional stream and runs [block] on it (the stream is its receiver, with every [com.ditchoom.io.ByteIn] and
      * [com.ditchoom.io.ByteOut] verb), placed by the library; answers [block]'s value, or why no
      * stream was opened, in which case [block] did not run. When [block] returns, a sending direction still open is
-     * closed for writing and a receiving direction not read to its end is stopped; when it throws, both are reset with
+     * closed for writing and a receiving direction not read to its end is stopped; when it throws, a direction still open is reset with
      * [QuicAbortCodes.handlerFailed] and the exception reaches the caller. What a throw cuts is [onThrow]'s: the stream
      * only ([OnThrow.Cut], the default of a default owner), the stream finished as if [block] had returned
      * ([OnThrow.Finish]), or the whole connection ([StreamOnThrow.CutConnection]); [StreamOnThrow.Inherit] is the
@@ -220,13 +220,13 @@ interface QuicConnection :
 
     /**
      * Changes the connection's [StandbyLink] while it runs: never suspends or blocks, and is safe from a main thread.
-     * The connection takes the change up on its own thread; of several, the last asked wins. [StandbyLink.OnDemand]
-     * releases the standby link and gives up a move onto it that is not carrying yet; a connection the standby link
+     * The connection takes the change up on its own thread; of several, the last asked wins. Any link but
+     * [StandbyLink.KeepCellularReady] releases the standby link and gives up a move onto it that is not carrying yet; a connection the standby link
      * carries stays on it until its way back to the default link validates. Answers at once, as [StandbyLinkChange] says.
      */
     fun changeStandbyLink(link: StandbyLink): StandbyLinkChange =
         when (link) {
-            is StandbyLink.OnDemand -> StandbyLinkChange.Asked
+            is StandbyLink.OnDemand, is StandbyLink.OnDemandNotRoaming, is StandbyLink.DefaultLinkOnly -> StandbyLinkChange.Asked
             is StandbyLink.KeepCellularReady -> StandbyLinkChange.Refused(QuicRefusal.Platform.StandbyLinkNotHeld)
         }
 

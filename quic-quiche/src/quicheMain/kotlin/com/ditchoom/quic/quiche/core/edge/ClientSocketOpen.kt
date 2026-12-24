@@ -54,11 +54,11 @@ internal suspend fun openClientSocket(
                     is FirstPin.Default -> routeHost(ask, access)
                 }
             val bind = IpAddress(bindHost).pathKeyAt(0)
-            openLinkedSocket(running.io, bind, SocketPeer.Connected(ask.peerKey), buffers, batching, pin)
+            openClientLink(running.io, bind, SocketPeer.Connected(ask.peerKey), buffers, batching, pin)
         }
         // The connection follows the device's paths itself: it is opened on the wildcard of the peer's family, with no route probed.
         is ClientRide.PathFollowing ->
-            openLinkedSocket(running.io, PathKey(ask.peerKey.family, 0, 0L, 0L), SocketPeer.Connected(ask.peerKey), buffers, batching, pin)
+            openClientLink(running.io, PathKey(ask.peerKey.family, 0, 0L, 0L), SocketPeer.Connected(ask.peerKey), buffers, batching, pin)
         is ClientRide.Lent -> ride.socketTo(ask.peer, ask.peerKey, factory)
     }
 

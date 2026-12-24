@@ -42,6 +42,7 @@ import com.ditchoom.quic.quiche.core.stream.StreamIo
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.stream.Untaken
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.core.testing.testLoopMemory
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineStart
@@ -389,7 +390,7 @@ class SendBookModelTests {
         fun open(id: QuicStreamId): Stream {
             table.entry(id)
             quiche.of(id)
-            val outbox = StreamOutbox(host, id, SenderGate()).also { queues += it }
+            val outbox = StreamOutbox(host, id, SenderGate(HandClock().clocks())).also { queues += it }
             return Stream(id, outbox, table)
         }
 

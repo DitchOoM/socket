@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
@@ -23,7 +23,7 @@ class KeptWithinTests {
         recordedBlocking {
             val released = Collections.synchronizedList(ArrayList<String>())
             launch {
-                keptWithin(Until.after(10.seconds, Clocks.System), { released += it }) {
+                keptWithin(Until.after(10.seconds, HandClock().clocks()), { released += it }) {
                     // The caller is cancelled after the open finished and before what it opened reached the caller.
                     currentCoroutineContext().job.cancel()
                     OPENED

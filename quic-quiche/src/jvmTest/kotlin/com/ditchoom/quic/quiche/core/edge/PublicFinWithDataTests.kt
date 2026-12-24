@@ -13,6 +13,8 @@ import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StreamSendStep
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
@@ -26,13 +28,15 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * The public `writeAndFinish` hands quiche its FIN with its last bytes, on the real loop: the loop drains the send
  * queue the moment bytes are queued, so a FIN asked for after them would reach quiche alone, in a packet of its own.
  * Counted on the client's quiche calls over many small requests: no stream's FIN is offered without bytes.
  */
 class PublicFinWithDataTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -62,7 +66,7 @@ class PublicFinWithDataTests {
         recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(PublicFinWithDataTests::class) {
-                    withCoreServer(onConnection = { core ->
+                    withCoreServer(realClock, onConnection = { core ->
                         core.public().handleStreams {
                             val stream = this as QuicStream
                             stream.receive.seam.readEach { }
@@ -71,7 +75,12 @@ class PublicFinWithDataTests {
                     }) { server ->
                         val offers = ConcurrentLinkedQueue<Offer>()
                         val client =
-                            connectCore(server.port, loops = loops, api = Recording(platformQuicheApi(), offers)).connection.public()
+                            connectCore(
+                                realClock,
+                                server.port,
+                                loops = loops,
+                                api = Recording(platformQuicheApi(), offers),
+                            ).connection.public()
                         val request =
                             BufferFactory.Default.allocate(REQUEST.bytes).apply {
                                 repeat(REQUEST) { writeByte(it.toByte()) }

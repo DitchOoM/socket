@@ -25,6 +25,8 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.sched.sendRuleOfThisRuntime
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.allocationSamples
 import com.ditchoom.quic.quiche.core.testing.loopGateOfThisStack
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -43,6 +45,8 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 import kotlin.test.assertTrue
+
+private val realClock = RealClock(RealTime.Cost)
 
 /** A message of one 8-byte field: the least a value can force on a codec. */
 private class Tick(
@@ -127,7 +131,7 @@ class FrameReceiveAllocationTests {
     ) = recordedBlocking {
         withDescriptorsAbove127 {
             skipOnMissingNativeLib(FrameReceiveAllocationTests::class) {
-                withCoreServer(sends = sends, onConnection = { connection ->
+                withCoreServer(realClock, sends = sends, onConnection = { connection ->
                     connection.public().handleStreams {
                         val (send, receive) = this as QuicStream
                         while (true) {
@@ -137,8 +141,8 @@ class FrameReceiveAllocationTests {
                         send.closeWrite()
                     }
                 }) { server ->
-                    val loops = LoopSet(1, sends = sends, stack = testNetStack)
-                    val client = connectCore(server.port, loops = loops, factory = BufferPool.io)
+                    val loops = LoopSet(1, clock = realClock, sends = sends, stack = testNetStack)
+                    val client = connectCore(realClock, server.port, loops = loops, factory = BufferPool.io)
                     val dispatcher = EchoCallerDispatcher(CALLER_THREAD)
                     val done = CompletableFuture<kotlin.Result<Report>>()
                     suspend { run(client, batch) }.startCoroutine(Continuation(dispatcher + Job()) { done.complete(it) })

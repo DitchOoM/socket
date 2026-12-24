@@ -1,0 +1,369 @@
+package com.ditchoom.quic.quiche.replay
+
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.testkit.bufferOrNull
+import com.ditchoom.quic.AbortWhy
+import com.ditchoom.quic.KeepAlivePolicy
+import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.StreamPriority
+import com.ditchoom.quic.Tracing
+import com.ditchoom.quic.Urgency
+import com.ditchoom.quic.quiche.MigrationSimEnv
+import com.ditchoom.quic.quiche.OwnedHalfCloseable
+import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.core.conn.NetworkChange
+import com.ditchoom.quic.quiche.core.edge.CoreConnection
+import com.ditchoom.quic.quiche.core.edge.EdgeEnd
+import com.ditchoom.quic.quiche.core.edge.End
+import com.ditchoom.quic.quiche.core.edge.FakeDatagramLink
+import com.ditchoom.quic.quiche.core.edge.OwnedWrites
+import com.ditchoom.quic.quiche.core.edge.TestCertificate
+import com.ditchoom.quic.quiche.core.edge.VirtualPair
+import com.ditchoom.quic.quiche.core.edge.acceptStream
+import com.ditchoom.quic.quiche.core.edge.coreTlsConfig
+import com.ditchoom.quic.quiche.core.edge.openStream
+import com.ditchoom.quic.quiche.core.edge.writeAndFree
+import com.ditchoom.quic.quiche.core.edge.writeFullyFreeing
+import com.ditchoom.quic.quiche.core.observe.DriverCall
+import com.ditchoom.quic.quiche.core.time.RttPrior
+import com.ditchoom.quic.quiche.jvmMigrationSimEnv
+import com.ditchoom.quic.read
+import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.trace.TraceEvent
+import com.ditchoom.trace.TraceSink
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * What a driver does to quiche besides datagrams, writes and timeouts is in its recording: two core ends on the virtual
+ * network record a scenario, and a fresh quiche pair put through the two recordings follows them whole. The same recordings
+ * without the records a scenario is about leave their course, so a replay needs each of them.
+ */
+class DriverCallReplayTests {
+    private class Recorded(
+        val client: List<TraceEvent>,
+        val server: List<TraceEvent>,
+    ) {
+        fun calls(call: DriverCall) = (client + server).count { it is TraceEvent.DriverCall && it.call == call.name }
+
+        fun without(vararg calls: DriverCall): Recorded {
+            val names = calls.map { it.name }
+            val cut = { events: List<TraceEvent> -> events.filterNot { it is TraceEvent.DriverCall && it.call in names } }
+            return Recorded(cut(client), cut(server))
+        }
+
+        /** Through the text a file holds, as a walk's recording comes. */
+        suspend fun course() = replayRecording(environment(), run()).course
+
+        private fun run(): RecordedRun {
+            val text = { events: List<TraceEvent> -> TraceEvent.parseAll(events.joinToString("\n")) }
+            return assertIs<RecordingToRun.Converted.Run>(
+                RecordingToRun.convert("calls", ALPN, text(client), text(server), SETUP, SETUP),
+            ).run
+        }
+    }
+
+    /** The recordings of the last connection [scenario] made. */
+    private fun recording(
+        options: (QuicOptions) -> QuicOptions = { it },
+        network: FakeDatagramLink.() -> Unit = {},
+        scenario: suspend CoroutineScope.(VirtualPair) -> Unit,
+    ): Recorded {
+        val clients = CopyOnWriteArrayList<CopyOnWriteArrayList<TraceEvent>>()
+        val servers = CopyOnWriteArrayList<CopyOnWriteArrayList<TraceEvent>>()
+        val into = { all: MutableList<CopyOnWriteArrayList<TraceEvent>> ->
+            Tracing.Captured(
+                QuicTraceCapture.perConnection {
+                    CopyOnWriteArrayList<TraceEvent>().also { all += it }.let { held ->
+                        TraceSink {
+                            held +=
+                                it
+                        }
+                    }
+                },
+            )
+        }
+        val plain = SETUP.toOptions(ALPN)
+        clientOptions = options(plain).withTrace(into(clients))
+        VirtualPair.with(
+            clientOptions,
+            serverOptions = { plain.withTrace(into(servers)) },
+            network = network,
+            tls = coreTlsConfig(TestCertificate.Rsa2048),
+        ) { pair ->
+            scenario(pair)
+            pair.client.connection.closeNow(QuicError.NoError)
+            pair.runUntil { pair.client.connection.end() is EdgeEnd.Ended }
+            pair.runFor(1.seconds)
+        }
+        // Delivery trails recording: the last line of an ended connection is its state.
+        val whole = { events: List<TraceEvent> -> events.any { it is TraceEvent.State && it.name.endsWith(".Closed") } }
+        val limit = System.nanoTime() + 10.seconds.inWholeNanoseconds
+        while (!(whole(clients.last()) && whole(servers.last())) && System.nanoTime() < limit) Thread.onSpinWait()
+        return Recorded(clients.last().toList(), servers.last().toList())
+    }
+
+    private fun assertNeeds(
+        recorded: Recorded,
+        vararg calls: DriverCall,
+    ): Unit =
+        recordedBlocking {
+            for (call in calls) {
+                assertTrue(recorded.calls(call) > 0, "the scenario records $call")
+            }
+            assertEquals(RunCourse.FollowedRecording, recorded.course(), "the recording as it is")
+            assertIs<RunCourse.LeftRecording>(recorded.without(*calls).course(), "a recording without ${calls.toList()} is another course")
+            Unit
+        }
+
+    @Test
+    fun aKeepAlivePing() =
+        assertNeeds(
+            recording(
+                { it.withKeepAlive((KeepAlivePolicy.Every.of(2.seconds) as KeepAlivePolicy.Every.Made.Ok).policy) },
+            ) { it.runFor(7.seconds) },
+            DriverCall.Ping,
+        )
+
+    /** The first flight is lost, so the first timeout is timed by the round trip the client assumed. */
+    @Test
+    fun theFirstRoundTripAssumed() =
+        assertNeeds(recording(network = { dropNext(End.Client, 1) }) { it.runFor(1.seconds) }, DriverCall.FirstRtt)
+
+    @Test
+    fun aResumedSession() {
+        val recorded =
+            recording { pair ->
+                pair.accept()
+                pair.reconnect(clientOptions)
+                pair.runFor(1.seconds)
+            }
+        assertNeeds(recorded, DriverCall.Resumed)
+    }
+
+    /** What the running scenario's client connects with. */
+    private lateinit var clientOptions: QuicOptions
+
+    @Test
+    fun aMoveToAnotherAddress() {
+        val recorded =
+            recording { pair ->
+                val server = pair.accept()
+                launch { runCatching { while (true) echoOne(server) } }
+                transfer(pair, SMALL)
+                pair.client.parts.migrate(ANY, RttPrior.CONFIGURED, pair.freshNetwork())
+                transfer(pair, SMALL)
+                pair.runFor(3.seconds)
+                transfer(pair, SMALL)
+            }
+        assertNeeds(recorded, DriverCall.PathProbed, DriverCall.PathMigrated)
+        assertNeeds(recorded, DriverCall.ArrivedOn, DriverCall.LeavesOn)
+        assertNeeds(recorded, DriverCall.ProbeNow)
+    }
+
+    @Test
+    fun aNatThatGivesTheClientAnotherAddress() {
+        val recorded =
+            recording { pair ->
+                val server = pair.accept()
+                launch { runCatching { while (true) echoOne(server) } }
+                transfer(pair, SMALL)
+                pair.natSees = { it.copy(lo = REBOUND_HOST) }
+                transfer(pair, SMALL)
+                pair.runFor(3.seconds)
+            }
+        assertNeeds(recorded, DriverCall.ArrivedOn, DriverCall.LeavesOn)
+    }
+
+    @Test
+    fun theNetworkIsBack() {
+        val recorded =
+            recording { pair ->
+                pair.runFor(1.seconds)
+                pair.client.connection.network(NetworkChange.Gone)
+                pair.runFor(100.milliseconds)
+                pair.client.connection.network(NetworkChange.Usable)
+                pair.runFor(1.seconds)
+            }
+        assertNeeds(recorded, DriverCall.ProbeNow)
+    }
+
+    /** More than a stream's window goes each way, so each end tells the other how far it has read. */
+    @Test
+    fun howMuchTheApplicationRead() {
+        val recorded =
+            recording { pair ->
+                val server = pair.accept()
+                launch { runCatching { while (true) echoOne(server) } }
+                transfer(pair, LARGE)
+            }
+        assertNeeds(recorded, DriverCall.StreamRead)
+    }
+
+    /** The application's own word on its streams: a priority, a reset of what it sends, and a stop of what it reads. */
+    @Test
+    fun whatTheApplicationSaysAboutItsStreams() {
+        val recorded =
+            recording { pair ->
+                pair.accept()
+                val connection = pair.client.connection
+                val reset = connection.halves.openBidirectional()
+                val stopped = connection.halves.openBidirectional()
+                for (stream in listOf(reset, stopped)) OwnedWrites(stream.send).writeAndFree(filled(SMALL), 30.seconds)
+                connection.prioritizeSending(reset.id, StreamPriority.Default.withUrgency(Urgency.Highest))
+                pair.runFor(100.milliseconds)
+                reset.send.reset(QuicAppErrorCode(5), AbortWhy.AppAsked)
+                // A datagram of its own each: a replay is held to the datagrams, not to the frames in one.
+                pair.runFor(1.seconds)
+                stopped.receive.stop(QuicAppErrorCode(6))
+                pair.runFor(1.seconds)
+            }
+        assertTrue(recorded.calls(DriverCall.StreamPriority) > 0)
+        assertNeeds(recorded, DriverCall.StreamReset)
+        assertNeeds(recorded, DriverCall.StreamStopped)
+    }
+
+    /** A request the server read to its end comes again, as the server's datagrams were lost: its end is read once, and its credit given once. */
+    @Test
+    fun aRequestThatComesAgainEndsOnce() {
+        val credit = ArrayList<Long>()
+        val recorded =
+            recording { pair ->
+                val server = pair.accept()
+                launch { runCatching { while (true) echoOne(server) } }
+                transfer(pair, SMALL)
+                pair.runFor(1.seconds)
+                repeat(REPEATS) {
+                    credit += pair.clientStreamsLeft()
+                    pair.lose(End.Server, 2)
+                    transfer(pair, SMALL)
+                    pair.runFor(1.seconds)
+                }
+                credit += pair.clientStreamsLeft()
+            }
+        val ends =
+            recorded.server
+                .map { it.toString().split(' ') }
+                .filter { it[2] == "CALL" && it[3] == DriverCall.StreamRead.name && it[6].toLong() >= END_OF_STREAM }
+                .groupingBy { it[5] }
+                .eachCount()
+        assertEquals(REPEATS + 1, ends.size, "streams read to their end: $ends")
+        assertTrue(ends.values.all { it == 1 }, "ends read of each stream: $ends")
+        assertTrue(credit.all { it <= credit.first() + REPEATS }, "the streams the client may open: $credit")
+    }
+
+    /** quiche's pacer wants a datagram on the wire after it was written, and the recording has that later time: a replay writes it before what came next. */
+    @Test
+    fun aPacedDatagramIsWrittenBeforeWhatTheEndDidNext() {
+        val client =
+            TraceEvent.parseAll(
+                "v1 100 DGRAM_OUT 2 4:1:0:7f000001 4000\nv1 900 DGRAM_OUT 2 4:1:0:7f000001 4001\nv1 300 PASS 2 All",
+            )
+        val run = assertIs<RecordingToRun.Converted.Run>(RecordingToRun.convert("paced", ALPN, client, emptyList(), SETUP, SETUP)).run
+        assertEquals(
+            listOf(100L, 300L),
+            run.client.actions
+                .filterIsInstance<EndAction.Wrote>()
+                .map { it.at.inWholeNanoseconds },
+        )
+    }
+
+    /** No line a driver's call makes names an address, a host or a token: only the call, a path's number and two numbers. */
+    @Test
+    fun aCallNamesNoAddress() {
+        val recorded = recording { it.runFor(1.seconds) }
+        val lines = (recorded.client + recorded.server).filterIsInstance<TraceEvent.DriverCall>().map { it.toString() }
+        assertTrue(lines.isNotEmpty())
+        val names = DriverCall.entries.joinToString("|") { it.name }
+        for (line in lines) assertTrue(Regex("v1 \\d+ CALL ($names) \\d+ -?\\d+ -?\\d+").matches(line), line)
+    }
+
+    /** Writes [bytes] on a new stream and waits, on the pair's time, until the server's echo of them ended. */
+    private suspend fun CoroutineScope.transfer(
+        pair: VirtualPair,
+        bytes: Int,
+    ) {
+        var back = 0
+        var done = false
+        val stream = pair.client.connection.openStream()
+        launch {
+            var left = bytes
+            while (left > 0) {
+                val chunk = minOf(left, CHUNK)
+                stream.writeFullyFreeing(filled(chunk), 30.seconds)
+                left -= chunk
+            }
+            (stream as OwnedHalfCloseable).finishWriting()
+        }
+        launch {
+            while (true) {
+                when (val read = stream.read(30.seconds).bufferOrNull()) {
+                    is ReadBuffer -> {
+                        back += read.remaining()
+                        read.freeIfNeeded()
+                    }
+                    else -> break
+                }
+            }
+            done = true
+        }
+        pair.runUntil(within = 60.seconds) { done }
+        assertEquals(bytes, back)
+    }
+
+    private suspend fun CoroutineScope.echoOne(server: CoreConnection) {
+        val stream = server.acceptStream()
+        launch {
+            while (true) {
+                when (val read = stream.read(30.seconds).bufferOrNull()) {
+                    is ReadBuffer -> stream.writeFullyFreeing(read, 30.seconds)
+                    else -> break
+                }
+            }
+            (stream as OwnedHalfCloseable).finishWriting()
+        }
+    }
+
+    private fun filled(bytes: Int): PlatformBuffer =
+        BufferPool.io.allocate(bytes.bytes).apply {
+            repeat(bytes) { writeByte('x'.code.toByte()) }
+            resetForRead()
+        }
+
+    private companion object {
+        /** quiche with the certificate the virtual server has: the size of its flight is part of the course. */
+        fun environment(): MigrationSimEnv {
+            val base = jvmMigrationSimEnv()
+            val tls = coreTlsConfig(TestCertificate.Rsa2048)
+            return MigrationSimEnv(base.api, tls.certChainPath, tls.privKeyPath, base.codec, base.draws)
+        }
+
+        const val ALPN = "test"
+        val SETUP = TransportSetup(activeMigration = ActiveMigration.Allowed)
+        const val SMALL = 600
+        const val CHUNK = 16_384
+        const val REPEATS = 3
+
+        /** The bit of a recorded read that says the stream ended with it. */
+        const val END_OF_STREAM = 1L shl 32
+        const val LARGE = 3_000_000
+        val ANY = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)
+
+        /** 127.0.0.10. */
+        const val REBOUND_HOST = 0x7F00000AL
+    }
+}

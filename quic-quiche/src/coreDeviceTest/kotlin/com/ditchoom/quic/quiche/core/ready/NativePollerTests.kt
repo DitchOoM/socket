@@ -3,11 +3,14 @@ package com.ditchoom.quic.quiche.core.ready
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.loop.NextDue
+import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
 import com.ditchoom.io.loop.WriteInterest
+import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.NetBinding
+import com.ditchoom.quic.quiche.SocketRefusal
 import com.ditchoom.quic.quiche.core.edge.specOf
 import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.testing.nativeShim
@@ -27,6 +30,7 @@ import java.util.function.IntSupplier
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** The native poller against the kernel: it wakes when woken, times out no earlier than asked, and reports a socket. */
@@ -82,9 +86,9 @@ class NativePollerTests {
         val server = link(SocketPeer.Unconnected)
         val client = link(SocketPeer.Connected(server.local.toPathKey()))
         try {
-            poller.add(SocketRef(IntSupplier { descriptorOf(server) }), 3)
-            poller.add(SocketRef(IntSupplier { descriptorOf(client) }), 9)
-            poller.interest(9, WriteInterest.Wanted)
+            assertSame(PollerAnswer.Taken, poller.add(SocketRef(IntSupplier { descriptorOf(server) }), 3))
+            assertSame(PollerAnswer.Taken, poller.add(SocketRef(IntSupplier { descriptorOf(client) }), 9))
+            assertSame(PollerAnswer.Taken, poller.interest(9, WriteInterest.Wanted))
             DatagramChannel.open().use { sender ->
                 sender.send(ByteBuffer.wrap(ByteArray(100)), InetSocketAddress("127.0.0.1", server.local.port))
             }
@@ -97,7 +101,7 @@ class NativePollerTests {
                 for (i in 0 until ready.count) seen.add(ready.tokenAt(i))
             }
             assertEquals(setOf(3, 9), seen)
-            poller.interest(9, WriteInterest.None)
+            assertSame(PollerAnswer.Taken, poller.interest(9, WriteInterest.None))
             poller.remove(3)
             poller.remove(9)
         } finally {
@@ -105,6 +109,68 @@ class NativePollerTests {
             server.link.close()
             poller.close()
         }
+    }
+
+    /** A descriptor closed before the poller had it: that socket is refused, and the poller goes on. */
+    @Test
+    fun aDescriptorThatIsClosedIsRefusedAndTheOthersAreWatched() {
+        val poller = open()
+        val other = link(SocketPeer.Unconnected)
+        try {
+            val refused = assertIs<PollerAnswer.Refused>(poller.add(SocketRef(IntSupplier { NUMBER }), 3))
+            assertEquals(SocketRefusal.EBadF, assertIs<NativeSocketRefusal>(refused.failure).refusal)
+            assertSame(PollerAnswer.Taken, poller.interest(3, WriteInterest.Wanted), "a token that was refused is not watched")
+            poller.remove(3)
+            assertSame(PollerAnswer.Taken, poller.add(SocketRef(IntSupplier { descriptorOf(other) }), 3))
+            assertSame(PollerAnswer.Taken, poller.interest(3, WriteInterest.Wanted))
+            assertEquals(WakeCause.Writable, poller.await(NextDue.None, ReadyTokens(8), MonotonicClock.now()))
+        } finally {
+            other.link.close()
+            poller.close()
+        }
+    }
+
+    /**
+     * A socket closed under the poller frees its descriptor's number, which the next socket of the loop may get. What is still asked of the
+     * first one's token never reaches that socket.
+     */
+    @Test
+    fun aDescriptorNumberThatChangedHandsBelongsToTheTokenAddedLast() {
+        assumeNativeStack()
+        val taken = ArrayList<Int>()
+        val changed = ArrayList<Pair<Int, Int>>()
+        val kernel =
+            object : com.ditchoom.quic.quiche.NetShim by shim {
+                override fun pollerAdd(
+                    poller: Long,
+                    fd: Int,
+                    token: Int,
+                ): Int = 0
+
+                override fun pollerModify(
+                    poller: Long,
+                    fd: Int,
+                    token: Int,
+                    watch: Int,
+                ): Int = 0.also { changed += fd to token }
+
+                override fun pollerRemove(
+                    poller: Long,
+                    fd: Int,
+                ): Int = 0.also { taken += fd }
+            }
+        val poller = assertIs<PollerOpened.Opened>(NativePoller.open(kernel, 16)).poller
+        assertSame(PollerAnswer.Taken, poller.add(SocketRef(IntSupplier { NUMBER }), 3))
+        assertSame(PollerAnswer.Taken, poller.add(SocketRef(IntSupplier { NUMBER }), 9))
+        assertIs<PollerAnswer.Refused>(poller.interest(3, WriteInterest.Wanted))
+        assertEquals(emptyList(), changed, "the first socket's interest was set on the second")
+        poller.remove(3)
+        assertEquals(emptyList(), taken, "the second socket was taken off with the first one's token")
+        assertSame(PollerAnswer.Taken, poller.interest(9, WriteInterest.Wanted))
+        poller.remove(9)
+        assertEquals(listOf(NUMBER to 9), changed)
+        assertEquals(listOf(NUMBER), taken)
+        poller.close()
     }
 
     @Test
@@ -186,4 +252,9 @@ class NativePollerTests {
         )
 
     private fun descriptorOf(opened: Opened.Link): Int = assertIs<LinkWaits.Readiness>(opened.link.waits).fd
+
+    private companion object {
+        /** A descriptor no process has. */
+        const val NUMBER = 60_000
+    }
 }

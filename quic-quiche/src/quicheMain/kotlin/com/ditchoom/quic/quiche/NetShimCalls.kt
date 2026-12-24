@@ -1,8 +1,9 @@
 package com.ditchoom.quic.quiche
 
 /**
- * The poller calls whose refusal nobody can act on but the loop's containment: a refusal is thrown as a
- * [NativeSocketRefusal], as the JDK selector throws its `IOException`, and the loop ends its connections with it.
+ * The poller calls about the poller itself, whose refusal nobody can act on but the loop's containment: it is thrown as a
+ * [NativeSocketRefusal], as the JDK selector throws its `IOException`, and the loop ends its connections with it. One about a single
+ * socket is an answer ([com.ditchoom.io.loop.PollerAnswer]).
  */
 internal fun NetShim.checkedWait(
     poller: Long,
@@ -13,19 +14,6 @@ internal fun NetShim.checkedWait(
     if (result < 0) throw NativeSocketRefusal(SocketRefusal.of(-result))
     return result
 }
-
-internal fun NetShim.checkedAdd(
-    poller: Long,
-    fd: Int,
-    token: Int,
-) = checked(pollerAdd(poller, fd, token))
-
-internal fun NetShim.checkedModify(
-    poller: Long,
-    fd: Int,
-    token: Int,
-    watch: Int,
-) = checked(pollerModify(poller, fd, token, watch))
 
 internal fun NetShim.checkedWake(poller: Long) = checked(pollerWake(poller))
 

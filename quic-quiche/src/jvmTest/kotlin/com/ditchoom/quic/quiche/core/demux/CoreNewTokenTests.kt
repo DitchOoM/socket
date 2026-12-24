@@ -21,6 +21,8 @@ import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.session.QuicSessionKey
@@ -39,6 +41,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * NEW_TOKEN (RFC 9000 §8.1.3): a server hands each client a token, and the client's next connection proves its address.
  * Off on both ends unless asked; a client sends each token at most once, and gets back one no datagram carried.
@@ -47,7 +51,7 @@ class CoreNewTokenTests {
     @get:org.junit.Rule
     val noLeak: org.junit.rules.TestRule = NoServerLoopLeft()
 
-    private val loops = LoopSet(2, stack = testNetStack)
+    private val loops = LoopSet(2, clock = realClock, stack = testNetStack)
 
     /** This test's own token memory: the process's would carry tokens from one test into the next. */
     private val memory = AddressTokenMemory(Clocks.System)
@@ -58,8 +62,9 @@ class CoreNewTokenTests {
     @Test
     fun aReturningClientPresentsItsTokenAndSkipsTheRetryRoundTrip() =
         recordedBlocking {
-            val config = ServerConfig(addressValidation = AddressValidation.Retry(), futureTokens = FutureTokens.Issued())
-            withCoreEchoServer(config) { server ->
+            val config =
+                ServerConfig(addressValidation = AddressValidation.Retry(), futureTokens = FutureTokens.Issued(), clocks = realClock.clocks)
+            withCoreEchoServer(realClock, config) { server ->
                 connectAndEcho(server.port)
                 assertEquals(1L, server.counts.retriesSent, "the first connection is validated by a Retry")
                 assertEquals(1L, server.counts.newTokensQueued, "and is handed a token for the next")
@@ -75,7 +80,7 @@ class CoreNewTokenTests {
     @Test
     fun aTokenProvesTheAddressOnAServerThatDoesNotRetry() =
         recordedBlocking {
-            withCoreEchoServer(ServerConfig(futureTokens = FutureTokens.Issued())) { server ->
+            withCoreEchoServer(realClock, ServerConfig(futureTokens = FutureTokens.Issued(), clocks = realClock.clocks)) { server ->
                 connectAndEcho(server.port)
                 connectAndEcho(server.port)
                 assertEquals(0L, server.counts.retriesSent)
@@ -87,8 +92,12 @@ class CoreNewTokenTests {
     fun anExpiredTokenFallsBackToRetryAndTheConnectionCompletes() =
         recordedBlocking {
             val config =
-                ServerConfig(addressValidation = AddressValidation.Retry(), futureTokens = FutureTokens.Issued(lifetime = 1.nanoseconds))
-            withCoreEchoServer(config) { server ->
+                ServerConfig(
+                    addressValidation = AddressValidation.Retry(),
+                    futureTokens = FutureTokens.Issued(lifetime = 1.nanoseconds),
+                    clocks = realClock.clocks,
+                )
+            withCoreEchoServer(realClock, config) { server ->
                 connectAndEcho(server.port)
                 connectAndEcho(server.port)
                 assertEquals(2L, server.counts.retriesSent, "the expired token is treated as none: Retry, not a drop")
@@ -102,12 +111,16 @@ class CoreNewTokenTests {
     fun aTokenFromARestartedServerFallsBackToRetryAndTheConnectionCompletes() =
         recordedBlocking {
             var port = 0
-            withCoreEchoServer(ServerConfig(futureTokens = FutureTokens.Issued())) { server ->
+            withCoreEchoServer(realClock, ServerConfig(futureTokens = FutureTokens.Issued(), clocks = realClock.clocks)) { server ->
                 port = server.port
                 connectAndEcho(port)
             }
             // The same address, a new key: the token the client holds is not one this server can check (RFC 9000 §8.1.3 note).
-            withCoreEchoServer(ServerConfig(addressValidation = AddressValidation.Retry()), bind = loopbackV4(port)) { server ->
+            withCoreEchoServer(
+                realClock,
+                ServerConfig(addressValidation = AddressValidation.Retry(), clocks = realClock.clocks),
+                bind = loopbackV4(port),
+            ) { server ->
                 connectAndEcho(port)
                 assertEquals(1L, server.counts.retriesSent)
                 assertEquals(0L, server.counts.droppedToken)
@@ -118,8 +131,9 @@ class CoreNewTokenTests {
     @Test
     fun aClientKeepsAndSendsNoTokenUnlessAsked() =
         recordedBlocking {
-            val config = ServerConfig(addressValidation = AddressValidation.Retry(), futureTokens = FutureTokens.Issued())
-            withCoreEchoServer(config) { server ->
+            val config =
+                ServerConfig(addressValidation = AddressValidation.Retry(), futureTokens = FutureTokens.Issued(), clocks = realClock.clocks)
+            withCoreEchoServer(realClock, config) { server ->
                 connectAndEcho(server.port, ClientTokens.NotKept)
                 connectAndEcho(server.port, ClientTokens.NotKept)
                 assertEquals(2L, server.counts.newTokensQueued, "the server issued a token to each")
@@ -132,7 +146,10 @@ class CoreNewTokenTests {
     @Test
     fun aServerIssuesNoTokenUnlessAsked() =
         recordedBlocking {
-            withCoreEchoServer(ServerConfig(addressValidation = AddressValidation.Retry())) { server ->
+            withCoreEchoServer(
+                realClock,
+                ServerConfig(addressValidation = AddressValidation.Retry(), clocks = realClock.clocks),
+            ) { server ->
                 connectAndEcho(server.port)
                 connectAndEcho(server.port)
                 assertEquals(0L, server.counts.newTokensQueued)
@@ -145,11 +162,12 @@ class CoreNewTokenTests {
     @Test
     fun aTokenAConnectNeverSentGoesBackAndTheNextConnectProvesItsAddress() =
         recordedBlocking {
-            withCoreEchoServer(ServerConfig(futureTokens = FutureTokens.Issued())) { server ->
+            withCoreEchoServer(realClock, ServerConfig(futureTokens = FutureTokens.Issued(), clocks = realClock.clocks)) { server ->
                 connectAndEcho(server.port)
                 val failed =
                     runCatching {
                         connectCore(
+                            realClock,
                             server.port,
                             loops = loops,
                             api = NothingToSend(platformQuicheApi()),
@@ -167,12 +185,16 @@ class CoreNewTokenTests {
     fun aTokenThatWasSentIsNeverSentAgain() =
         recordedBlocking {
             var port = 0
-            withCoreEchoServer(ServerConfig(futureTokens = FutureTokens.Issued())) { server ->
+            withCoreEchoServer(realClock, ServerConfig(futureTokens = FutureTokens.Issued(), clocks = realClock.clocks)) { server ->
                 port = server.port
                 connectAndEcho(port)
             }
             // A server that issues none: the token the client sends it is not replaced.
-            withCoreEchoServer(ServerConfig(addressValidation = AddressValidation.Retry()), bind = loopbackV4(port)) { server ->
+            withCoreEchoServer(
+                realClock,
+                ServerConfig(addressValidation = AddressValidation.Retry(), clocks = realClock.clocks),
+                bind = loopbackV4(port),
+            ) { server ->
                 connectAndEcho(port)
                 assertSame(KeptToken.None, memory.take(keyOf(port)), "the sent token stays used")
                 connectAndEcho(port)
@@ -288,7 +310,7 @@ class CoreNewTokenTests {
         port: Int,
         tokens: ClientTokens = ClientTokens.Kept(memory),
     ) {
-        val client = connectCore(port, loops = loops, tokens = tokens)
+        val client = connectCore(realClock, port, loops = loops, tokens = tokens)
         try {
             val payload = Random(port).nextBytes(2_048)
             assertContentEquals(payload, echoOver(client.connection.openStream(), payload))

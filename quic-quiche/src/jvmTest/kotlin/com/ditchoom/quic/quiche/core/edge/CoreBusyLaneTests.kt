@@ -18,6 +18,8 @@ import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -47,6 +49,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A connect's deadline and its caller's cancellation bound its wait for the setup lane even while the lane's one worker
  * is blocked, not suspended: the connect ends at its deadline as [QuicConnectionEnd.Lifecycle.NeverSent], naming what of the lane
@@ -54,7 +58,7 @@ import kotlin.time.Duration.Companion.seconds
  * lane, having sent nothing. A connect that sent its Initial and then waits out its deadline is a handshake timeout.
  */
 class CoreBusyLaneTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -229,7 +233,7 @@ class CoreBusyLaneTests {
                 options = coreTestOptions,
                 factory = factory,
                 api = platformQuicheApi(),
-                deadline = ConnectDeadline.after(timeout),
+                deadline = ConnectDeadline.after(timeout, realClock.clocks),
                 readPolicy = Deadline.Within(timeout),
                 writePolicy = Deadline.Within(timeout),
                 loops = loops,

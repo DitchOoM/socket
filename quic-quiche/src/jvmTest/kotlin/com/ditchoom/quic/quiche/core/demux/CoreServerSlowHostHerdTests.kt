@@ -7,6 +7,8 @@ import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.HandClock
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +19,8 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * The 1,024-connection herd on a host as slow as API 29's emulator was in CI run 47107028123, made on a fast machine: the
@@ -31,7 +35,7 @@ class CoreServerSlowHostHerdTests {
     val noLeak: org.junit.rules.TestRule = NoServerLoopLeft()
 
     /** Client loops of this class's own, so connections it leaves ending never share a thread with another test's. */
-    private val loops = LoopSet(2, stack = testNetStack)
+    private val loops = LoopSet(2, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -50,7 +54,7 @@ class CoreServerSlowHostHerdTests {
     fun theConnectsOfAHerdTheSetupLaneNeverReachedByTheirDeadlineEndAsNeverSent() =
         recordedBlocking {
             val setup = SetupWork.Counted(HandClock(), SETUP_COST)
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val ends =
                     (0 until HERD)
                         .map {
@@ -58,6 +62,7 @@ class CoreServerSlowHostHerdTests {
                                 try {
                                     val client =
                                         connectCore(
+                                            realClock,
                                             server.port,
                                             loops = loops,
                                             timeout = BOUND,

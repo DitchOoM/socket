@@ -26,7 +26,7 @@ of `series`, by `git apply`: a hunk that does not match exactly fails the patch 
 text that must be ABSENT from the untouched quiche (upstream added what the patch adds), text that must be PRESENT exactly once
 (upstream moved or fixed the spot), and for every patch with such a check the tests to KEEP if the patch is deleted. The build and
 `tools/apply.sh` both run `tools/CheckGuards.java` (a JDK is the only need) once on the untouched tree before the series applies;
-a guard that fires names the patch and says: delete it, keep these tests. A patch that no longer applies prints the same advice.
+a guard that fires names the patch and says: delete it, keep these tests. A patch of `series` without a row fails the same check. A patch that no longer applies prints the same advice.
 The list only checks, it changes no byte of the patched tree, so it is not part of the cache key.
 
 ## Tools (plain bash and git, no other dependency)

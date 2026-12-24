@@ -18,6 +18,8 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.core.demux.SERVER_LOOP_THREAD
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -49,6 +51,8 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * Design D5.8, measured as counts: what each shape of datagram receive costs per datagram delivered. Reported, not
  * gated. Shapes: (A) the core's `receiveDatagram()`, one suspend per datagram; (B) the public `receiveStep`, which
@@ -57,7 +61,7 @@ import kotlin.time.Duration.Companion.seconds
  * caller's dispatcher dispatches (each one a continuation resumed by the loop), and the UDP packets per datagram.
  */
 class DatagramReceiveShapeCounts {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -110,10 +114,10 @@ class DatagramReceiveShapeCounts {
         recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(DatagramReceiveShapeCounts::class) {
-                    withCoreServer(options = ON, onConnection = { echo(it.coreDatagrams, losing = LOST_ECHO) }) { server ->
+                    withCoreServer(realClock, options = ON, onConnection = { echo(it.coreDatagrams, losing = LOST_ECHO) }) { server ->
                         val payload = payloadOf(ECHO_BYTES)
                         for (make in listOf<(CoreConnection) -> Shape>({ Suspending(it.coreDatagrams) }, { Stepping(it.coreDatagrams) })) {
-                            val client = connectCore(server.port, loops = loops, factory = leakedMemory(), options = ON)
+                            val client = connectCore(realClock, server.port, loops = loops, factory = leakedMemory(), options = ON)
                             val shape = make(client.connection)
                             val dispatcher = CountingDispatcher("dgram-shape-echo")
                             val before = statsOf(client.connection)
@@ -155,14 +159,14 @@ class DatagramReceiveShapeCounts {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(DatagramReceiveShapeCounts::class) {
                     val accepted = Channel<CoreConnection>(Channel.UNLIMITED)
-                    withCoreServer(options = ON, onConnection = { accepted.send(it) }) { server ->
+                    withCoreServer(realClock, options = ON, onConnection = { accepted.send(it) }) { server ->
                         val payload = payloadOf(FLOOD_BYTES)
                         for ((make, placement) in listOf<Pair<(CoreConnection) -> Shape, Placement>>(
                             { c: CoreConnection -> Suspending(c.coreDatagrams) } to Placement.OwnThread,
                             { c: CoreConnection -> Stepping(c.coreDatagrams) } to Placement.OwnThread,
                             { c: CoreConnection -> Suspending(c.coreDatagrams) } to Placement.Unconfined,
                         )) {
-                            val client = connectCore(server.port, loops = loops, factory = leakedMemory(), options = ON)
+                            val client = connectCore(realClock, server.port, loops = loops, factory = leakedMemory(), options = ON)
                             val sending = client.connection.coreDatagrams
                             // The first datagram makes the server's connection; the receiver starts once it is handed over.
                             payload.position(0)

@@ -12,6 +12,7 @@ import com.ditchoom.quic.quiche.MigrationSimEnv
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuichePairByHand
+import com.ditchoom.quic.quiche.core.edge.sizedBy
 import com.ditchoom.quic.quiche.migrationSimOptions
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -272,6 +273,8 @@ internal fun TransportSetup.toOptions(alpn: String): QuicOptions =
                 .withInitialMaxStreamDataBidiRemote(maxStreamDataBidiRemote.bytes)
                 .withInitialMaxStreamDataUni(maxStreamDataUni.bytes),
         ).withIncomingStreams(IncomingStreams.Accept(QuicStreamLimit(maxStreamsBidi.toUInt()), QuicStreamLimit(maxStreamsUni.toUInt())))
+        .withMaxUdpPayloadSize(largest)
+        .sizedBy(datagramSize)
 
 private class CaptureReplay(
     private val pair: QuichePairByHand,

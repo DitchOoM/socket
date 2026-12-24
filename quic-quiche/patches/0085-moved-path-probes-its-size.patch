@@ -1,0 +1,305 @@
+Patch:  moved-path-probes-its-size
+For:    Every path a connection makes after its first starts at 1200-byte datagrams and finds its own
+        size, as the first path does.
+Proof:  QuichePatchPathSizeTests, CoreMovedPathSizeVirtualTests, SearchEndSizeTestSuite, LateWakeUploadVirtualTests
+Kind:   fix
+Order:  Applied after 0066-pmtud-probes-to-receive-ceiling.patch, whose size discovery it hands on.
+
+Details:
+
+  Upstream gives only the connection's first path a PMTU discovery. A path made later (the client's by a probe or a
+  move, the server's when a client's datagrams come from a new address) had none and sent at the configured size, 1452
+  bytes, from its first full datagram. On a link that carries less (a mobile interface of 1440 bytes carries 1412 of
+  UDP payload over IPv4) every full datagram was lost while small ones arrived, so the path looked alive and no bulk
+  data crossed it. RFC 9000 section 14.1 promises 1200 bytes and no more for a path nobody measured.
+
+  A new path takes over the ceiling and the retry count of a path that has a discovery, and none of what it found. Only where
+  nothing but the peer's port differs from a path held does it take over what that one found: a NAT that gave the peer a new
+  port left the route as it was, which RFC 9000 section 9.4 says of congestion control too. Should the route be another one
+  after all, 0086 finds out. A connection without discovery is unchanged.
+
+  Such a search asks for 1452 bytes first, and for the ceiling (8972 on a jumbo link) only where those are carried. Halving down
+  from 8972 lost three probes for each size: up to 40, and 34 on a link of 1412. Now it is at most 25 under any ceiling (one lost
+  to something else costs one more). A path that carries more than 1452 and less than the ceiling stays at 1452.
+
+  Recovery counts in the size of the probe while one is asked for. Upstream takes it back when a lost probe changes the path's
+  size, which the last one of a search never does: the path that carries 1452 and not 8972 kept recovery at 8972. What that did:
+  BBR2 scales its window and the bounds of it with the size, so both stood at 6.2 times what they were at 1452; the model then sets the
+  window again, within the bounds that stayed too wide. CUBIC and Reno hold the window in bytes, and scale it only while it is still the
+  initial one; they went on growing it by 8972 bytes where 1452 are due, and kept 8972 times two as the least. And the pacer (BBR2
+  alone has one) counted two datagrams of 8972 as the whole initial window (0083). A search that ends, however it ends, now leaves
+  recovery at the size the path sends.
+
+  A search may also be interrupted: the connection moves off the path while a probe is asked for or out, or the path's validation
+  fails. Such a path asks for none, so recovery goes back to what it carries at that moment, and a packet sent on it since (a
+  PATH_CHALLENGE, an answer to one) no longer sets the probe's size again. The search goes on where it was once the path is active again.
+
+  Known limit: a size once found is never raised. RFC 8899 has a timer for that (PMTU_RAISE_TIMER, section 5.1.1); here only a
+  move or a size that vanished begins a new search. Two paths can now discover at once, so a probe is built for the path the
+  packet leaves on, and only for one that is active.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -4323,7 +4323,8 @@ impl<F: BufFactory> Connection<F> {
+                     .pmtud_update_max_datagram_size(pmtud.get_current_mtu());
+             }
+ 
+-            if pmtud.should_probe() {
++            // socket-moved-path-probes-its-size: only a path that carries the connection asks for one.
++            if send_path.active && pmtud.should_probe() {
+                 let size = if self.handshake_confirmed || self.handshake_completed
+                 {
+                     pmtud.get_probe_size()
+@@ -4723,6 +4724,13 @@ impl<F: BufFactory> Connection<F> {
+                                         .pmtud_update_max_datagram_size(new_pmtu);
+                                     path_events.push_back(event);
+                                 }
++
++                                // socket-moved-path-probes-its-size: no probe follows, so nothing else
++                                // takes recovery back from the size of this one to what the path carries.
++                                if !pmtud.should_probe() {
++                                    p.recovery
++                                        .pmtud_update_max_datagram_size(new_pmtu);
++                                }
+                             }
+                         }
+                     },
+@@ -5012,7 +5020,9 @@ impl<F: BufFactory> Connection<F> {
+             //
+             // Generate PMTUD probes only after handshake confirmation to avoid
+             // interference from anti-amplification limits.
+-            if let Ok(active_path) = self.paths.get_active_mut() {
++            // socket-moved-path-probes-its-size: the path this packet leaves on, not the active one:
++            // several paths discover their size now.
++            if let Ok(active_path) = self.paths.get_mut(send_pid) {
+                 let should_probe_pmtu = active_path.should_send_pmtu_probe(
+                     self.handshake_confirmed,
+                     self.handshake_completed,
+@@ -10107,6 +10117,10 @@ impl<F: BufFactory> Connection<F> {
+             None,
+         );
+ 
++        // socket-moved-path-probes-its-size
++        path.pmtud =
++            self.paths.socket_pmtud_for_new_path(info.to, info.from);
++
+         path.max_send_bytes = buf_len * self.max_amplification_factor;
+         path.active_scid_seq = Some(in_scid_seq);
+ 
+@@ -10277,6 +10291,9 @@ impl<F: BufFactory> Connection<F> {
+             None,
+         );
+         path.active_dcid_seq = Some(dcid_seq);
++        // socket-moved-path-probes-its-size
++        path.pmtud =
++            self.paths.socket_pmtud_for_new_path(local_addr, peer_addr);
+ 
+         let pid = self
+             .paths
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -167,7 +167,7 @@ pub struct Path {
+     state: PathState,
+ 
+     /// Is this path used to send non-probing packets.
+-    active: bool,
++    pub(crate) active: bool,
+ 
+     /// Loss recovery and congestion control state.
+     pub recovery: recovery::Recovery,
+@@ -481,7 +481,9 @@ impl Path {
+             return false;
+         };
+ 
+-        (hs_confirmed && hs_done) &&
++        // socket-moved-path-probes-its-size: only a path that carries the connection probes.
++        self.active &&
++            (hs_confirmed && hs_done) &&
+             self.recovery.cwnd_available() > pmtud.get_probe_size() &&
+             out_len >= pmtud.get_probe_size() &&
+             pmtud.should_probe() &&
+@@ -567,7 +569,17 @@ impl Path {
+ 
+     fn on_failed_validation(&mut self) {
+         self.state = PathState::Failed;
++        self.socket_no_longer_active();
++    }
++
++    /// socket-moved-path-probes-its-size: the path stops carrying the connection. That interrupts its size search, and
++    /// recovery goes back from the size of the probe asked for to what the path carries.
++    fn socket_no_longer_active(&mut self) {
+         self.active = false;
++        if let Some(pmtud) = self.pmtud.as_ref() {
++            self.recovery
++                .pmtud_update_max_datagram_size(pmtud.get_current_mtu());
++        }
+     }
+ 
+     #[inline]
+@@ -849,6 +861,32 @@ impl PathMap {
+         self.paths.iter()
+     }
+ 
++    /// socket-moved-path-probes-its-size: the size discovery of a path from `local` to `peer`, made after the first, or none
++    /// where the connection discovers no size. Where a path held differs in the peer's port alone (a NAT gave the peer a new
++    /// one), the route is the same, as RFC 9000 section 9.4 takes it to be for congestion control, and what that path found
++    /// holds. Any other path starts from nothing, up to the ceiling the first path had.
++    pub fn socket_pmtud_for_new_path(
++        &self, local: SocketAddr, peer: SocketAddr,
++    ) -> Option<pmtud::Pmtud> {
++        let mut same_route = None;
++        let mut any = None;
++        for (_, path) in self.iter() {
++            let Some(pmtud) = path.pmtud.as_ref() else {
++                continue;
++            };
++            any = any.or(Some(pmtud));
++            if path.local_addr == local &&
++                path.peer_addr.ip() == peer.ip() &&
++                (path.active || same_route.is_none())
++            {
++                same_route = Some(pmtud);
++            }
++        }
++        same_route
++            .map(pmtud::Pmtud::for_another_port)
++            .or_else(|| any.map(pmtud::Pmtud::for_another_path))
++    }
++
+     /// Returns a mutable iterator over all existing paths.
+     #[inline]
+     pub fn iter_mut(&mut self) -> slab::IterMut<'_, Path> {
+@@ -1108,7 +1146,7 @@ impl PathMap {
+         let is_server = self.is_server;
+ 
+         if let Ok(old_active_path) = self.get_active_mut() {
+-            old_active_path.active = false;
++            old_active_path.socket_no_longer_active();
+         }
+ 
+         let new_active_path = self.get_mut(path_id)?;
+diff --git a/quiche/src/pmtud.rs b/quiche/src/pmtud.rs
+--- a/quiche/src/pmtud.rs
++++ b/quiche/src/pmtud.rs
+@@ -61,6 +61,27 @@ pub struct Pmtud {
+ 
+     /// socket-pmtud-waits-for-bulk: whether the path has sent enough for probing to start.
+     released: bool,
++
++    /// socket-moved-path-probes-its-size: how far this search goes.
++    reach: Reach,
++}
++
++/// socket-moved-path-probes-its-size: what a link of 1500 bytes carries behind the headers of IPv6 and UDP, as most links do.
++const COMMON_PAYLOAD: usize = 1452;
++
++/// socket-moved-path-probes-its-size: how far a search goes. A path nobody measured is asked for COMMON_PAYLOAD first: halving down from the
++/// ceiling of a jumbo link or of loopback would lose three probes at each size on the way.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++enum Reach {
++    /// Up to maximum_supported_mtu.
++    #[default]
++    Whole,
++
++    /// Up to COMMON_PAYLOAD; where the path carries that, `ceiling` is asked for next.
++    Common { ceiling: usize },
++
++    /// The path carries COMMON_PAYLOAD and the ceiling is asked for; no size between the two is.
++    Ceiling,
+ }
+ 
+ impl Pmtud {
+@@ -86,6 +107,48 @@ impl Pmtud {
+         }
+     }
+ 
++    /// socket-moved-path-probes-its-size: the discovery of another path of this connection, with nothing found yet.
++    pub fn for_another_path(&self) -> Self {
++        let mut fresh = Self::new(self.ceiling(), self.max_probes);
++        fresh.begin_with_common();
++        fresh
++    }
++
++    /// socket-moved-path-probes-its-size: the discovery of a path to the same host at another port, which is the same
++    /// route: it goes on where this one is.
++    pub fn for_another_port(&self) -> Self {
++        Self {
++            pmtu: self.pmtu,
++            probe_size: self.probe_size,
++            maximum_supported_mtu: self.maximum_supported_mtu,
++            smallest_failed_probe_size: self.smallest_failed_probe_size,
++            largest_successful_probe_size: self.largest_successful_probe_size,
++            max_probes: self.max_probes,
++            reach: self.reach,
++            ..Default::default()
++        }
++    }
++
++    /// socket-moved-path-probes-its-size: the largest size this connection may ask a path for.
++    fn ceiling(&self) -> usize {
++        match self.reach {
++            Reach::Common { ceiling } => ceiling,
++            Reach::Whole | Reach::Ceiling => self.maximum_supported_mtu,
++        }
++    }
++
++    /// socket-moved-path-probes-its-size: a search from nothing asks for COMMON_PAYLOAD first where the ceiling is above it.
++    fn begin_with_common(&mut self) {
++        let ceiling = self.ceiling();
++        self.reach = if ceiling > COMMON_PAYLOAD {
++            Reach::Common { ceiling }
++        } else {
++            Reach::Whole
++        };
++        self.maximum_supported_mtu = ceiling.min(COMMON_PAYLOAD);
++        self.probe_size = self.maximum_supported_mtu;
++    }
++
+     /// Indicates whether probing should continue on the connection.
+     ///
+     /// Checks there are no probes in flight, that a PMTU has not been
+@@ -119,6 +182,12 @@ impl Pmtud {
+     /// socket-pmtud-probes-to-receive-ceiling: the peer receives no datagram larger than `cap`.
+     pub fn cap_maximum_supported_mtu(&mut self, cap: usize) {
+         let cap = std::cmp::max(cap, MIN_PLPMTU);
++        // socket-moved-path-probes-its-size
++        if let Reach::Common { ceiling } = self.reach {
++            self.reach = Reach::Common {
++                ceiling: ceiling.min(cap),
++            };
++        }
+         if cap < self.maximum_supported_mtu {
+             self.maximum_supported_mtu = cap;
+             self.probe_size = std::cmp::min(self.probe_size, cap);
+@@ -165,7 +234,10 @@ impl Pmtud {
+                 }
+ 
+                 // Found the PMTU
+-                if failed_probe_size - successful_probe_size <= 1 {
++                // socket-moved-path-probes-its-size: or all of it this search asks for.
++                if failed_probe_size - successful_probe_size <= 1 ||
++                    self.reach == Reach::Ceiling
++                {
+                     debug!("Found PMTU: {successful_probe_size}");
+                     self.set_pmtu(successful_probe_size);
+                 } else {
+@@ -182,8 +254,14 @@ impl Pmtud {
+             // As the algorithm is optimistic in that the initial probe size
+             // is the maximum supported MTU, then having only a successful probe
+             // means the maximum supported MTU is <= PMTU
+-            (None, Some(successful_probe_size)) => {
+-                self.set_pmtu(successful_probe_size);
++            (None, Some(successful_probe_size)) => match self.reach {
++                // socket-moved-path-probes-its-size
++                Reach::Common { ceiling } if ceiling > successful_probe_size => {
++                    self.reach = Reach::Ceiling;
++                    self.maximum_supported_mtu = ceiling;
++                    self.probe_size = ceiling;
++                },
++                _ => self.set_pmtu(successful_probe_size),
+             },
+ 
+             // Use the initial probe size if no record of success/failures

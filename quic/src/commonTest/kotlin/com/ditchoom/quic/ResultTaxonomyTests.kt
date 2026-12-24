@@ -5,6 +5,7 @@ import com.ditchoom.io.LocalStall
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 
 /**
@@ -50,8 +51,18 @@ class ResultTaxonomyTests {
             is QuicRefusal.Option -> "option"
             is QuicRefusal.Platform -> "platform"
             is QuicRefusal.InUse -> "in use"
+            is QuicRefusal.CaptureMemory -> "capture memory"
             is QuicRefusal.Identity -> "identity"
         }
+
+    @Test
+    fun aRefusalThatSaysWhatWasThrownIsRaisedWithItAsItsCause() {
+        val thrown = IllegalStateException("no memory")
+        val threw = QuicRefusal.CaptureMemory(1.bytes, QuicRefusal.CaptureMemory.Why.FactoryThrew(thrown))
+        assertSame(thrown, QuicRefusedException(threw).cause)
+        val notNative = QuicRefusal.CaptureMemory(1.bytes, QuicRefusal.CaptureMemory.Why.NotNative)
+        for (refusal in listOf(notNative, QuicRefusal.InUse.Channel)) assertNull(QuicRefusedException(refusal).cause)
+    }
 
     @Test
     fun oneDeclarationAnswersEveryOperationItAppliesTo() {

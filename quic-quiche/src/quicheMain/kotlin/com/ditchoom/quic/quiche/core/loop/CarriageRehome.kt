@@ -10,7 +10,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.Thrown
 
 // A rehome names the socket it is about and the network its address is on now. It is a hint: it reopens nothing and closes
-// nothing. A carrying socket held on another network than the one named is looked at (a socket that is gone ends its
+// nothing. A carrying socket held on another network than the one named is looked at (a socket that is gone is lost, [Endpoint.rehome], or ends its
 // connection, as its own failure does); the connection, told by its edge, asks for a new socket on a fresh port beside
 // the old one and moves to it once its path is validated, the old socket carrying until then.
 

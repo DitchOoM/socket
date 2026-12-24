@@ -18,6 +18,8 @@ import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.demux.withCoreStreamServer
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.freeIfData
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
@@ -29,6 +31,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.ToConvert)
 
 /**
  * A stream reset either way lets its entry go once both directions ended and nothing waits on it: the peer resetting
@@ -147,8 +151,8 @@ class TerminalStreamTests {
         body: suspend CoroutineScope.(CoreClient) -> Unit,
     ) = recordedBlocking {
         skipOnMissingNativeLib(TerminalStreamTests::class) {
-            withCoreStreamServer(onStream = { stream -> runCatching { handle(stream) } }) { server ->
-                val client = connectCore(server.port, factory = leakedMemory())
+            withCoreStreamServer(realClock, onStream = { stream -> runCatching { handle(stream) } }) { server ->
+                val client = connectCore(realClock, server.port, factory = leakedMemory(), loops = realClock.loops)
                 body(client)
                 client.connection.close(QuicError.NoError)
             }

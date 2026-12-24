@@ -29,6 +29,8 @@ import com.ditchoom.quic.quiche.core.demux.loopbackV4
 import com.ditchoom.quic.quiche.core.loop.DatagramClass
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.NetStack
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.describe
@@ -59,6 +61,8 @@ import kotlin.test.Test
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.Measurement)
 
 /**
  * MEASUREMENT, not a gate: one rig for each socket 5.0-alpha03 performance lever, so a fix gets its before and after
@@ -323,6 +327,7 @@ class LeverMeasurement {
                         }
                 }
             withCoreServer(
+                realClock,
                 bind = bind,
                 options = options,
                 stack = stack,
@@ -391,6 +396,7 @@ class LeverMeasurement {
         val clientLoops =
             LoopSet(
                 MeasureKit.int("MEASURE_CLIENT_LOOPS", 4),
+                clock = realClock,
                 stack = NetStack.Native(clientShim, real.waits),
                 // Jumbo, as the process's shared loops for a loopback or jumbo route; `MEASURE_CLIENT_DATAGRAMS=standard`
                 // is a client on a 1500-byte route, which advertises and probes no further than its options.
@@ -404,6 +410,7 @@ class LeverMeasurement {
         ): QuicConnection =
             connections.getOrPut(spec to index) {
                 connectCore(
+                    realClock,
                     ports[spec] ?: fail("no server for $spec"),
                     host = host,
                     loops = clientLoops,
@@ -563,6 +570,7 @@ class LeverMeasurement {
                 val t0 = System.nanoTime()
                 val client =
                     connectCore(
+                        realClock,
                         port,
                         host = host,
                         loops = clientLoops,

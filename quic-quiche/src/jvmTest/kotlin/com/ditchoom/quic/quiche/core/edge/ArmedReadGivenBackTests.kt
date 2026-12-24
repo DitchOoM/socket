@@ -6,6 +6,8 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.sched.SendRule
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.testkit.flight.holdingALoopOnPurpose
@@ -25,6 +27,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A read holds no buffer until its bytes are there, and none is left out by a read that never got any. Between the read's call and
  * the loop's run of it the loop is held by a scripted work (a latch, no timing), so each order below is forced: meanwhile the caller
@@ -33,7 +37,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class ArmedReadGivenBackTests {
     /** Only the loop serves: a caller that may enter the connection would run its read itself, past the held loop. */
-    private val loops = LoopSet(1, sends = SendRule.ByLoop, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, sends = SendRule.ByLoop, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -63,11 +67,11 @@ class ArmedReadGivenBackTests {
     private fun armedThen(meanwhile: Meanwhile) =
         recordedBlocking {
             val tracked = TrackedFactory()
-            withCoreServer(onConnection = { core -> core.public().let { awaitCancellation() } }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().let { awaitCancellation() } }) { server ->
                 withTimeout(60.seconds) {
                     // The loop takes its own memory from the factory of the first connection placed on it: not the counted one.
-                    connectCore(server.port, loops = loops).connection.close(QuicError.NoError)
-                    val client = connectCore(server.port, loops = loops, factory = tracked)
+                    connectCore(realClock, server.port, loops = loops).connection.close(QuicError.NoError)
+                    val client = connectCore(realClock, server.port, loops = loops, factory = tracked)
                     val stream = client.connection.openStream()
                     val hold =
                         HoldTheLoop(
@@ -125,10 +129,10 @@ class ArmedReadGivenBackTests {
         recordedBlocking {
             val tracked = TrackedFactory()
             val ended = CompletableDeferred<Unit>()
-            withCoreServer(onConnection = { core -> core.public().let { awaitCancellation() } }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().let { awaitCancellation() } }) { server ->
                 withTimeout(60.seconds) {
-                    connectCore(server.port, loops = loops).connection.close(QuicError.NoError)
-                    val client = connectCore(server.port, loops = loops, factory = tracked)
+                    connectCore(realClock, server.port, loops = loops).connection.close(QuicError.NoError)
+                    val client = connectCore(realClock, server.port, loops = loops, factory = tracked)
                     val stream = client.connection.openStream()
                     client.connection.close(QuicError.NoError)
                     ended.complete(Unit)

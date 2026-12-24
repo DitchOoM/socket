@@ -8,12 +8,16 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
 import com.ditchoom.quic.quiche.core.demux.wildcardV4
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.awaitCancellation
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * What a client with verification on matches the server certificate against. A host name is matched to the DNS names
@@ -54,7 +58,7 @@ class CoreClientIpHostCertificateTests {
         bindIpv6: Boolean = false,
     ) = recordedBlocking {
         withIdentityServer(identity, bindIpv6) { port, options ->
-            val client = connectCore(port, host = host, identity = Host(serverName), options = options)
+            val client = connectCore(realClock, port, host = host, identity = Host(serverName), options = options, loops = realClock.loops)
             assertIs<EdgeEnd.Open>(client.connection.end(), "$serverName matches the $identity certificate")
             client.connection.close(QuicError.NoError)
         }
@@ -70,10 +74,12 @@ class CoreClientIpHostCertificateTests {
             val end =
                 assertFailsWith<QuicCloseException> {
                     connectCore(
+                        realClock,
                         port,
                         host = host,
                         identity = Host(serverName),
                         options = options,
+                        loops = realClock.loops,
                     )
                 }.end
             assertEquals(
@@ -95,7 +101,9 @@ class CoreClientIpHostCertificateTests {
             coreTestOptions
                 .withPeerVerification(PeerVerification.Required)
                 .withTrustedCaCertificatesPem(listOf(chain.readText()))
-        withCoreServer(tls = tls, bind = if (bindIpv6) wildcardV4() else loopbackV4(), onConnection = { awaitCancellation() }) { server ->
+        withCoreServer(realClock, tls = tls, bind = if (bindIpv6) wildcardV4() else loopbackV4(), onConnection = {
+            awaitCancellation()
+        }) { server ->
             body(server.port, options)
         }
     }

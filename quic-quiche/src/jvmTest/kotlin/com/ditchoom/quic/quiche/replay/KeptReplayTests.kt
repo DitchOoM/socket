@@ -142,7 +142,7 @@ class KeptReplayTests {
                 // the replay's complete conversation reaches: every datagram and timer followed, the ending not, is the replay of that cut.
                 fun followedToTheEnd(report: RunReplayReport): Boolean =
                     when (val course = report.course) {
-                        RunCourse.FollowedRecording -> true
+                        RunCourse.FollowedRecording, is RunCourse.FollowedToTheCut -> true
                         is RunCourse.LeftRecording -> course.divergence is RunDivergence.EndsDifferently
                     }
                 val followed = attempts.firstOrNull { followedToTheEnd(it.second) }

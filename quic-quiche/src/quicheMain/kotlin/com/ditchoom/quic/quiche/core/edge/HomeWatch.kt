@@ -15,7 +15,9 @@ import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
+import com.ditchoom.quic.quiche.core.loop.SocketOwnership
 import com.ditchoom.quic.quiche.core.path.Silence
+import com.ditchoom.quic.quiche.core.udp.OnSocketLoss
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.hostLiteral
 
@@ -63,6 +65,20 @@ internal fun onMoveOf(policy: MigrationPolicy): OnMove =
     when (policy) {
         is MigrationPolicy.Automatic -> OnMove.Migrate
         is MigrationPolicy.Forbidden, is MigrationPolicy.Manual, is MigrationPolicy.Pinned -> OnMove.Stay
+    }
+
+/** What the loss of its socket is to a client: only one that moves on its own, on a socket of the library's, is given another. */
+internal fun onSocketLossOf(
+    socket: SocketOwnership,
+    policy: MigrationPolicy,
+): OnSocketLoss =
+    when (socket) {
+        is SocketOwnership.Lent -> OnSocketLoss.Ends
+        is SocketOwnership.Owned ->
+            when (onMoveOf(policy)) {
+                OnMove.Migrate -> OnSocketLoss.Replaced
+                OnMove.Stay -> OnSocketLoss.Ends
+            }
     }
 
 /**

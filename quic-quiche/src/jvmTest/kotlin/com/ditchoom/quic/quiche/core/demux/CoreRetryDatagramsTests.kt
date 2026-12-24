@@ -15,6 +15,8 @@ import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlin.random.Random
@@ -24,12 +26,14 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /** Retry and NEW_TOKEN address validation with datagrams on or off at either end: every connect completes. */
 class CoreRetryDatagramsTests {
     @get:org.junit.Rule
     val noLeak: org.junit.rules.TestRule = NoServerLoopLeft()
 
-    private val loops = LoopSet(2, stack = testNetStack)
+    private val loops = LoopSet(2, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -45,10 +49,17 @@ class CoreRetryDatagramsTests {
         future: FutureTokens,
     ) = recordedBlocking {
         val memory = AddressTokenMemory(Clocks.System)
-        val config = ServerConfig(addressValidation = AddressValidation.Retry(), futureTokens = future)
-        withCoreEchoServer(config, options = options(serverDatagrams)) { server ->
+        val config = ServerConfig(addressValidation = AddressValidation.Retry(), futureTokens = future, clocks = realClock.clocks)
+        withCoreEchoServer(realClock, config, options = options(serverDatagrams)) { server ->
             repeat(2) {
-                val client = connectCore(server.port, loops = loops, options = options(clientDatagrams), tokens = ClientTokens.Kept(memory))
+                val client =
+                    connectCore(
+                        realClock,
+                        server.port,
+                        loops = loops,
+                        options = options(clientDatagrams),
+                        tokens = ClientTokens.Kept(memory),
+                    )
                 try {
                     val payload = Random(it).nextBytes(2_048)
                     assertContentEquals(payload, echoOver(client.connection.openStream(), payload))

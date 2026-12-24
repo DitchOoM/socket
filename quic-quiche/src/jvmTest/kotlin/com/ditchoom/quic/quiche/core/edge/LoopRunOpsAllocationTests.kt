@@ -7,6 +7,8 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.QuicByteStream
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.allocationSamples
 import com.ditchoom.quic.quiche.core.testing.loopGateOfThisStack
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -25,6 +27,8 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * What the loop allocates per 64-byte echo when it runs every write and read itself. A caller on a main dispatcher hands
  * each call to the loop, which is also where a call lands whenever its caller finds the loop inside the connection: how
@@ -37,7 +41,7 @@ class LoopRunOpsAllocationTests {
         recordedBlocking {
             skipOnMissingNativeLib(LoopRunOpsAllocationTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
-                    val client = connectCore(port, factory = BufferPool.io)
+                    val client = connectCore(realClock, port, factory = BufferPool.io, loops = realClock.loops)
                     val main = ArrayQueueMain()
                     val payload =
                         BufferPool.io.allocate(PAYLOAD.bytes).apply {

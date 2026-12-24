@@ -24,6 +24,8 @@ import com.ditchoom.io.loop.Confined
 @Confined
 internal class FlightRing(
     val capacity: Int,
+    /** Runs before a full ring overwrites its oldest record, number [dropped] of all it ever took, while that is still there to be read. */
+    private val beforeOverwrite: () -> Unit = {},
 ) {
     private var held = minOf(capacity, HEAD_RECORDS)
     private var words = LongArray(held * WORDS)
@@ -155,6 +157,7 @@ internal class FlightRing(
         a: Long,
         b: Long,
     ) {
+        if (written >= capacity) beforeOverwrite()
         if (next == held && held < capacity) grow()
         val at = next * WORDS
         words[at] = nanos

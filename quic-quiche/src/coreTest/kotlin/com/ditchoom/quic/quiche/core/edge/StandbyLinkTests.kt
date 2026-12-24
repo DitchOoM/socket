@@ -9,6 +9,7 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.RouteSource
+import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import kotlin.concurrent.Volatile
 import kotlin.test.Test
@@ -132,7 +133,18 @@ class StandbyLinkTests {
         standbyRun { run ->
             run.pair.refusePins = true
             run.pair.defaultDark = true
+            // Asked, and refused, once an answer is late. The default route's fresh port waits for the path's silence.
             run.pair.runUntil(within = 30.seconds) { run.pinned >= 1 }
+            run.pair.runUntil(within = 30.seconds) {
+                run.unpinned >= 1 ||
+                    run.pair.client.parts.news
+                        .read() is PathNews.Silent
+            }
+            assertIs<PathNews.Silent>(
+                run.pair.client.parts.news
+                    .read(),
+                "a late answer asked for a fresh port on the same network",
+            )
             val refusedAt = run.pair.now()
             run.pair.runUntil(within = 5.seconds) { run.pair.opensAsked >= 1 }
             assertTrue(run.pair.now() - refusedAt <= ONE_RUNG, "the default route waited past the ladder's next rung")
@@ -299,7 +311,7 @@ class StandbyLinkTests {
             val afterFlap = askedAfterPark()
             assertTrue(afterFlap > first, "a flap was returned from as soon as the first ($first, then $afterFlap)")
             run.returned()
-            run.pair.runFor(70.seconds)
+            run.pair.runFor(HELD)
             val afterHeld = askedAfterPark()
             assertTrue(afterHeld < afterFlap, "a return that held did not start the schedule over ($afterHeld)")
             run.returned()
@@ -321,7 +333,7 @@ class StandbyLinkTests {
                         .end(),
                     "blip $blip ended the connection",
                 )
-                run.pair.runFor(70.seconds)
+                run.pair.runFor(HELD)
             }
             assertEquals(10, run.pinned)
         }
@@ -329,6 +341,9 @@ class StandbyLinkTests {
     private companion object {
         /** The first return probe is asked 1 s after the move; its path validates within a few round trips. */
         val RETURN_BOUND = 5.seconds
+
+        /** Past the hold-down of a return: the next move off the route does not count against it. */
+        val HELD = 11.minutes
 
         /** Well short of the default route's ladder rung that would follow. */
         const val TAKEN_AT_ONCE = 300_000_000L

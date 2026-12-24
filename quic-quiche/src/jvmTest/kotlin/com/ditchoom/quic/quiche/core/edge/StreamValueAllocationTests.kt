@@ -7,6 +7,8 @@ import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -17,13 +19,15 @@ import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.fail
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * What a value sent on a stream allocates on the sender's thread: a small value is encoded in place into the open chunk
  * of the stream's send queue, so a send that joins it allocates nothing. A round of [PER_ROUND] sends fills a third of a
  * chunk, so most rounds take no fresh one: the least of [ROUNDS] rounds is pinned at 0 B.
  */
 class StreamValueAllocationTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -37,12 +41,12 @@ class StreamValueAllocationTests {
 
     private fun joining(encoder: Encoder<String>) =
         recordedBlocking {
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 core.public().handleStreams {
                     ValueSendTests.receiveOf(this).seam.readEach { it.position(it.limit()) }
                 }
             }) { server ->
-                val client = connectCore(server.port, loops = loops).connection.public()
+                val client = connectCore(realClock, server.port, loops = loops).connection.public()
                 val (send, _) = client.open().getOrElse { fail("no stream was opened: $it") }
                 assertSame(send.seam, send.seam, "the seam is made once, not per send, whatever the JIT removes")
                 val value = "v".repeat(SMALL)

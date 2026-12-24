@@ -12,6 +12,7 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
+import com.ditchoom.network.NetworkUse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
@@ -49,29 +50,80 @@ internal class ScriptedStandby(
     var releases = 0
         private set
 
+    /** Runs at each hold taken, as the radio starts to attach. */
+    var onHold: () -> Unit = {}
+
+    /** What the user leaves of a radio before it is claimed. */
+    var ahead: RadioTerms = RadioTerms.Said(NetworkUse.Home)
+
+    /** The radio each hold was asked for, in order, and of each one released. */
+    val asked = ArrayList<NetworkKind.Radio>()
+    val released = ArrayList<NetworkKind.Radio>()
+
+    /** How long each hold still held may wait for its network, in the order they were taken. */
+    val waiting = ArrayList<ClaimWait>()
+
     val source =
-        StandbySource.Holdable {
-            holds++
-            object : StandbyHold {
-                override fun now(): StandbyNow = state.value
+        object : StandbySource.Holdable {
+            override fun standing(): Standing = Standing.Grantable
 
-                override val changes: Flow<StandbyNow> = state
+            override val pace = ClaimPace()
 
-                override fun release() {
-                    releases++
-                    onRelease()
+            override fun useAhead(radio: NetworkKind.Radio): RadioTerms = ahead
+
+            override fun <R : NetworkKind.Radio> claim(
+                beside: DefaultRoute.Bare,
+                radio: R,
+            ): StandbyHold<R> = take(radio, ClaimWait.Limited)
+
+            override fun keep(beside: DefaultRoute.Bare): StandbyHold<NetworkKind.Cellular> =
+                take(NetworkKind.Cellular, ClaimWait.WhileKept)
+
+            private fun <R : NetworkKind.Radio> take(
+                radio: R,
+                waits: ClaimWait,
+            ): StandbyHold<R> {
+                holds++
+                asked += radio
+                waiting += waits
+                onHold()
+                return object : StandbyHold<R> {
+                    override fun now(): StandbyNow = state.value
+
+                    override val changes: Flow<StandbyNow> = state
+
+                    override fun release() {
+                        releases++
+                        released += radio
+                        waiting -= waits
+                        onRelease()
+                    }
                 }
             }
         }
+
+    /** The same radios on a platform that keeps none ready, as an iPhone's are. */
+    val claimable: StandbySource.Claimable = object : StandbySource.Claimable by source {}
 
     fun detach() {
         state.value = StandbyNow.Unattached
     }
 
-    fun attach(network: NetworkId = STANDBY_CELLULAR) {
-        state.value = StandbyNow.Attached(SocketPin.Network(network, testPinHandle()))
+    fun attach(
+        network: NetworkId = STANDBY_CELLULAR,
+        use: NetworkUse = NetworkUse.Home,
+    ) = attach(network, RadioTerms.Said(use))
+
+    fun attach(
+        network: NetworkId,
+        terms: RadioTerms,
+    ) {
+        state.value = StandbyNow.Attached(SocketPin.Network(network, testPinHandle()), terms)
     }
 }
+
+/** How a hold of a [ScriptedStandby] was asked for: for as long as the caller keeps the link, or for a while. */
+internal enum class ClaimWait { WhileKept, Limited }
 
 /** A monitor whose state and link addresses a test sets. */
 internal class ScriptedMonitor(
@@ -79,6 +131,12 @@ internal class ScriptedMonitor(
 ) : NetworkMonitor {
     override val state = MutableStateFlow<NetworkState>(NetworkState.Routable(first, InternetAccess.Observed.Confirmed))
     override val linkAddresses = MutableStateFlow<LinkAddresses>(LinkAddresses.NotReported)
+    override val observationCount = MutableStateFlow(0L)
+
+    /** The platform reports its network once more, as it was. */
+    fun saysTheSame() {
+        observationCount.value++
+    }
 
     fun names(network: NetworkId) {
         state.value = NetworkState.Routable(network, InternetAccess.Observed.Confirmed)
@@ -96,6 +154,10 @@ internal class StandbyRun(
     var route: RouteSource = RouteSource.Resolved(LOCALHOST_ADDRESS)
     private var feed: Job = Job()
     private var echo: Job = Job()
+
+    /** The longest the app waited between two answers since it was last set to zero, in nanoseconds. */
+    var longestWait = 0L
+    private var answeredAt = 0L
 
     /** The client stops echoing: the connection is idle from now on. */
     fun stopEcho() = echo.cancel()
@@ -164,7 +226,11 @@ internal class StandbyRun(
         (stream as OwnedHalfCloseable).finishWriting()
         while (true) {
             when (val read = stream.read(2.seconds).bufferOrNull()) {
-                is ReadBuffer -> read.freeIfNeeded()
+                is ReadBuffer -> {
+                    read.freeIfNeeded()
+                    longestWait = maxOf(longestWait, pair.now() - answeredAt)
+                    answeredAt = pair.now()
+                }
                 else -> return
             }
         }
@@ -240,10 +306,11 @@ internal fun standbyRun(
     attached: Boolean = true,
     standby: ScriptedStandby = ScriptedStandby(),
     clientApi: (QuicheApi) -> QuicheApi = { it },
+    source: StandbySource.Claimable = standby.source,
     body: suspend CoroutineScope.(StandbyRun) -> Unit,
 ) {
     if (attached) standby.attach()
-    VirtualPair.with(options, standby = standby.source, clientApi = clientApi) { pair ->
+    VirtualPair.with(options, standby = source, clientApi = clientApi) { pair ->
         val run = StandbyRun(pair, standby)
         run.start(this)
         val echo = run.echoing(this)

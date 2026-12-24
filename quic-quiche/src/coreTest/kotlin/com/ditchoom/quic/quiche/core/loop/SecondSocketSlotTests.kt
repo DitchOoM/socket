@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.loop
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
 import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
@@ -29,8 +30,9 @@ class SecondSocketSlotTests {
         override fun add(
             socket: SocketRef,
             token: Int,
-        ) {
+        ): PollerAnswer {
             added += token
+            return PollerAnswer.Taken
         }
 
         override fun remove(token: Int) {
@@ -40,7 +42,7 @@ class SecondSocketSlotTests {
         override fun interest(
             token: Int,
             write: WriteInterest,
-        ) = Unit
+        ): PollerAnswer = PollerAnswer.Taken
 
         override fun await(
             until: NextDue,

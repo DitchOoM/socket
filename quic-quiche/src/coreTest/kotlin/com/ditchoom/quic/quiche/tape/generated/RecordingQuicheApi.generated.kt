@@ -1065,6 +1065,20 @@ internal class RecordingQuicheApi(
         }
     }
 
+    override fun connSkippedNumbers(conn: QuicheConn): Long {
+        tape.open(TapeOp.connSkippedNumbers)
+        tape.arg(conn.handle)
+        var threw = true
+        try {
+            val r = inner.connSkippedNumbers(conn)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
     override fun connTimeout(conn: QuicheConn): Duration? {
         tape.open(TapeOp.connTimeout)
         tape.arg(conn.handle)
@@ -1364,6 +1378,45 @@ internal class RecordingQuicheApi(
         var threw = true
         try {
             val r = inner.connSetQlogPath(conn, path, title, desc)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun connQlogBytes(conn: QuicheConn): Long {
+        tape.open(TapeOp.connQlogBytes)
+        tape.arg(conn.handle)
+        var threw = true
+        try {
+            val r = inner.connQlogBytes(conn)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun connQlogWriteThrough(conn: QuicheConn): Unit {
+        tape.open(TapeOp.connQlogWriteThrough)
+        tape.arg(conn.handle)
+        var threw = true
+        try {
+            inner.connQlogWriteThrough(conn)
+            threw = false
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun qlogSync(): Boolean {
+        tape.open(TapeOp.qlogSync)
+        var threw = true
+        try {
+            val r = inner.qlogSync()
             tape.answer(r)
             threw = false
             return r
@@ -1838,6 +1891,28 @@ internal class RecordingQuicheApi(
         try {
             val r = inner.retry(scidAddr, scidLen, dcidAddr, dcidLen, newScidAddr, newScidLen, tokenAddr, tokenLen, version, outAddr, outLen)
             tape.segment(SegmentKind.OUT, 9, outAddr, (if (r > 0) r else 0))
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun refuse(scidAddr: Long, scidLen: Int, dcidAddr: Long, dcidLen: Int, version: Int, errorCode: Long, outAddr: Long, outLen: Int): Int {
+        tape.open(TapeOp.refuse)
+        tape.arg(scidAddr)
+        tape.arg(scidLen.toLong())
+        tape.arg(dcidAddr)
+        tape.arg(dcidLen.toLong())
+        tape.arg(version.toLong())
+        tape.arg(errorCode)
+        tape.arg(outAddr)
+        tape.arg(outLen.toLong())
+        var threw = true
+        try {
+            val r = inner.refuse(scidAddr, scidLen, dcidAddr, dcidLen, version, errorCode, outAddr, outLen)
+            tape.segment(SegmentKind.OUT, 6, outAddr, (if (r > 0) r else 0))
             tape.answer(r)
             threw = false
             return r

@@ -36,6 +36,7 @@ import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.conn.Ledgers
+import com.ditchoom.quic.quiche.core.conn.LeftUnread
 import com.ditchoom.quic.quiche.core.conn.NetworkChange
 import com.ditchoom.quic.quiche.core.conn.NetworkWork
 import com.ditchoom.quic.quiche.core.conn.OpLog
@@ -297,6 +298,13 @@ internal class CoreConnection(
         edge.giveUp()
         conn.submit(CloseWork(error), CallerPlace.HandToLoop)
     }
+
+    /** What the connection holds for reads that did not come: nothing while it is open. */
+    fun leftUnread(): LeftUnread =
+        when (val now = end()) {
+            is EdgeEnd.Ended -> now.held.leftUnread()
+            is EdgeEnd.Open -> LeftUnread.Nothing
+        }
 
     /** Tells the connection the network monitor's news. */
     fun network(change: NetworkChange) = conn.submit(NetworkWork(change), CallerPlace.HandToLoop)

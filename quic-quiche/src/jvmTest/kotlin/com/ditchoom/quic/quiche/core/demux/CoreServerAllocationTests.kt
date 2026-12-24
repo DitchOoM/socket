@@ -8,6 +8,8 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.allocationSamples
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
@@ -19,6 +21,8 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.Cost)
 
 /**
  * What the server's loop thread allocates per 64-byte echo from one connection, measured with the JVM's per-thread
@@ -35,7 +39,7 @@ class CoreServerAllocationTests {
     val noLeak: org.junit.rules.TestRule = NoServerLoopLeft()
 
     /** Client loops of this class's own, so connections it leaves ending never share a thread with another test's. */
-    private val loops = LoopSet(2, stack = testNetStack)
+    private val loops = LoopSet(2, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -44,8 +48,8 @@ class CoreServerAllocationTests {
     fun theServerLoopAllocatesLittlePerEcho() =
         recordedBlocking {
             withDescriptorsAbove127 {
-                withCoreEchoServer(factory = BufferPool.io) { server ->
-                    val client = connectCore(server.port, loops = loops, factory = BufferPool.io)
+                withCoreEchoServer(realClock, factory = BufferPool.io) { server ->
+                    val client = connectCore(realClock, server.port, loops = loops, factory = BufferPool.io)
                     val stream = client.connection.openStream()
                     val payload =
                         BufferPool.io.allocate(PAYLOAD.bytes).apply {

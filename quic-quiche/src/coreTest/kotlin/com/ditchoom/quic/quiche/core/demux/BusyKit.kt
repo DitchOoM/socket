@@ -6,6 +6,7 @@ import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.testing.FixtureGiveBack
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.sansio.SystemEntropy
 
 /**
@@ -123,14 +124,19 @@ internal object BusyKit {
     /** The server of [bounds] that validates when busy, over a stub that reads and writes Retry. */
     fun rig(
         bounds: AdmissionBounds = AdmissionBounds(perPass = 64, inProgress = 64),
-        validation: AddressValidation = ServerConfig().addressValidation,
+        validation: AddressValidation = ServerConfig(clocks = HandClock().clocks()).addressValidation,
         future: FutureTokens = FutureTokens.NotIssued,
         stub: RetryingStub = RetryingStub(),
         kernelBuffer: Int = 1_024,
         observe: com.ditchoom.sansio.Watch = com.ditchoom.sansio.Watch.Off,
         unencodable: Set<PathKey> = emptySet(),
     ): ServerRig {
-        val tokens = Tokens.of(ServerConfig(addressValidation = validation, futureTokens = future), BufferPool.io, SystemEntropy.shared)
+        val tokens =
+            Tokens.of(
+                ServerConfig(addressValidation = validation, futureTokens = future, clocks = HandClock().clocks()),
+                BufferPool.io,
+                SystemEntropy.shared,
+            )
         // The tokens take pooled runs: given back with the test.
         FixtureGiveBack.register { (tokens as? Tokens.Of)?.tokens?.free() }
         return ServerRig(

@@ -8,6 +8,7 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.quic.QuicCandidateRace
@@ -21,7 +22,9 @@ import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.QuicheApi
+import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.Loops
+import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.resolveStreamReadPolicy
 import com.ditchoom.quic.quiche.resolveStreamWritePolicy
 import com.ditchoom.quic.quiche.toPathKey
@@ -52,7 +55,7 @@ internal suspend fun connectOnTheCore(
     deadline: ConnectDeadline,
     factory: BufferFactory,
     radios: RadioSource = radioSourceOfThisRuntime,
-    loops: Loops = Loops.Shared,
+    loops: Loops,
 ): QuicConnect<CoreQuicConnection> {
     when (val verdict = clientVerdictOn(options, radios = radios)) {
         is OptionVerdict.Refused -> return QuicConnect.Refused(verdict.refusal)
@@ -158,7 +161,7 @@ internal suspend fun connectOverLent(
     options: QuicOptions,
     deadline: ConnectDeadline,
     factory: BufferFactory,
-    loops: Loops = Loops.Shared,
+    loops: Loops,
 ): QuicConnect<CoreQuicConnection> {
     // Before the claim and the lane: a connect whose options cannot be honoured touches neither.
     when (val verdict = clientVerdictOn(options, radios = radioSourceOfThisRuntime)) {
@@ -238,6 +241,8 @@ internal suspend fun serveOverLent(
                 api,
                 resolveStreamReadPolicy(options),
                 resolveStreamWritePolicy(options),
+                config = ServerConfig(clocks = Clocks.System),
+                clock = MonotonicClock,
                 stack = stack,
             )
         return QuicServe.Serving(CoreListener(server)).also { handed = Handed.Yes }
@@ -277,6 +282,8 @@ internal suspend fun serveOnTheCore(
             api = api,
             readPolicy = resolveStreamReadPolicy(options),
             writePolicy = resolveStreamWritePolicy(options),
+            config = ServerConfig(clocks = Clocks.System),
+            clock = MonotonicClock,
             stack = stack,
         )
     return QuicServe.Serving(CoreListener(server))

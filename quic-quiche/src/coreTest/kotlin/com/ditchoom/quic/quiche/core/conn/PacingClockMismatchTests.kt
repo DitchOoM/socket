@@ -12,6 +12,7 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.CoreTestRules
 import com.ditchoom.quic.quiche.core.testing.FakeIo
+import com.ditchoom.quic.quiche.core.testing.StillClock
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.time.ClockBase
@@ -110,7 +111,7 @@ class PacingClockMismatchTests {
 
     @Test
     fun theFlightRecordingNamesAMismatchAsATypedError() {
-        val flight = ConnFlight(FlightSize(8), FlightArena(nativeBytes(64)), PathKey(4, 1, 0L, 1L), TraceCapture.Off, 0L, MonotonicClock)
+        val flight = ConnFlight(FlightSize(8), FlightArena(nativeBytes(64)), PathKey(4, 1, 0L, 1L), TraceCapture.Off, 0L, StillClock)
         flight.pacingClockMismatch(Nanos(5 * ms), offsetNanos = -123_456L)
         val seen = ArrayList<TraceEvent>()
 

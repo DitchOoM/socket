@@ -15,6 +15,8 @@ import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopIo
 import com.ditchoom.quic.quiche.core.ready.jdkStackOfThisRuntime
 import com.ditchoom.quic.quiche.core.testing.FakeIo
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.SocketView
 import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
@@ -40,6 +42,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A core client's socket binds the address the route to its peer leaves from, never the unnamed wildcard: an unnamed
@@ -74,13 +78,14 @@ class CoreRouteSourceBindTests {
                 options = coreTestOptions,
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
-                deadline = ConnectDeadline.after(WAIT),
+                deadline = ConnectDeadline.after(WAIT, realClock.clocks),
                 readPolicy = Deadline.Within(WAIT),
                 writePolicy = Deadline.Within(WAIT),
                 wrapIo = opened::wrap,
                 routeSource = { routeSource() },
                 flight = TEST_FLIGHT,
                 access = AccessGuard.Unguarded,
+                loops = realClock.loops,
             )
         }
 
@@ -89,7 +94,7 @@ class CoreRouteSourceBindTests {
     @Test
     fun theClientsSocketBindsTheRouteSourceAddressAndEchoes() =
         quiche {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val opened = Opened()
                 var asked = 0
                 val client = connect(server.port, opened) { RouteSource.Resolved(LOOPBACK).also { asked++ } }
@@ -132,7 +137,7 @@ class CoreRouteSourceBindTests {
     @Test
     fun aPlatformThatAssignsTheEndpointBindsTheWildcardAndConnects() =
         quiche {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val opened = Opened()
                 val client = connect(server.port, opened) { RouteSource.PlatformAssigned }
                 assertEquals(1, opened.count)
@@ -157,25 +162,29 @@ class CoreRouteSourceBindTests {
         neverLosesADraw(LoopIo(::nativeLinks))
     }
 
-    private fun neverLosesADraw(io: LoopIo) {
-        val bind = InetSocketAddress(LOOPBACK, 0).toPathKey()
-        val peer = SocketPeer.Connected(InetSocketAddress(LOOPBACK, UNUSED_PORT).toPathKey())
-        val held = ArrayList<StackSocket>(HELD)
-        try {
-            repeat(HELD) { held += openLinkedSocket(io, bind, peer, SocketBuffers.Default, UdpBatching.Newest, FirstPin.Default) }
-            val lost = ArrayList<String>()
-            repeat(DRAWS) {
-                try {
-                    openLinkedSocket(io, bind, peer, SocketBuffers.Default, UdpBatching.Newest, FirstPin.Default).close()
-                } catch (refused: Exception) {
-                    lost += refused.toString()
+    private fun neverLosesADraw(io: LoopIo) =
+        recordedBlocking {
+            val bind = InetSocketAddress(LOOPBACK, 0).toPathKey()
+            val peer = SocketPeer.Connected(InetSocketAddress(LOOPBACK, UNUSED_PORT).toPathKey())
+            val held = ArrayList<StackSocket>(HELD)
+            try {
+                repeat(HELD) { held += openClientLink(io, bind, peer, SocketBuffers.Default, UdpBatching.Newest, FirstPin.Default) }
+                val lost = ArrayList<String>()
+                repeat(DRAWS) {
+                    try {
+                        openClientLink(io, bind, peer, SocketBuffers.Default, UdpBatching.Newest, FirstPin.Default).close()
+                    } catch (refused: Exception) {
+                        lost += refused.toString()
+                    }
                 }
+                assertTrue(
+                    lost.isEmpty(),
+                    "${lost.size} of $DRAWS draws lost against the $HELD sockets held to the peer: ${lost.distinct()}",
+                )
+            } finally {
+                held.forEach { it.close() }
             }
-            assertTrue(lost.isEmpty(), "${lost.size} of $DRAWS draws lost against the $HELD sockets held to the peer: ${lost.distinct()}")
-        } finally {
-            held.forEach { it.close() }
         }
-    }
 
     private companion object {
         const val LOOPBACK = "127.0.0.1"

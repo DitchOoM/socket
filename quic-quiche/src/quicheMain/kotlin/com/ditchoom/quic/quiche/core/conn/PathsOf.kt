@@ -186,7 +186,7 @@ internal fun ConnParts.stepPaths(now: Nanos): PathStep =
 internal fun ConnParts.networkUsable(now: Nanos) {
     probeNow()
     when (val paths = slots.paths) {
-        is Paths.Client -> paths.paths.networkChanged(now).also { paths.paths.rebinds.renewed(now, Rebind.Same) }
+        is Paths.Client -> paths.paths.networkChanged(now).also { paths.paths.renewed(now, Rebind.Same) }
         is Paths.Server -> Unit
     }
 }

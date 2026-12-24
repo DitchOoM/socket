@@ -109,4 +109,8 @@ internal class CoreSendSeam(
         }
 
     override fun reset(code: QuicAppErrorCode) = stream.reset(code)
+
+    override fun resetUnfinished(code: QuicAppErrorCode) = stream.resetAfterAcked(code)
+
+    override fun whenNothingWent(then: () -> Unit) = stream.whenNothingWent(then)
 }

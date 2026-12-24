@@ -26,6 +26,8 @@ import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.ready.jdkStackOfThisRuntime
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.PinHandle
@@ -45,6 +47,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * [MigrationPolicy.Pinned] on the core: where the runtime pins a radio, the connect's first socket is pinned to that
  * radio's network before it binds, the connection never moves off it, and the peer is told it will not move; where the
@@ -61,7 +65,7 @@ class CorePinnedRadioTests {
 
     /** The JDK stack's loops, whose sockets a network-handle pin asks for the handle's network, as Android's engine pins it. */
     private val rig = RigLinks()
-    private val jdkLoops = LoopSet(1, stack = jdkStackOfThisRuntime(), links = rig::links)
+    private val jdkLoops = LoopSet(1, clock = realClock, stack = jdkStackOfThisRuntime(), links = rig::links)
 
     @AfterTest
     fun closeLoops() = jdkLoops.close()
@@ -77,7 +81,7 @@ class CorePinnedRadioTests {
                 println("SKIPPED-VACUOUS: this run's stack is the JDK's")
                 return@quiche
             }
-            val nativeLoops = LoopSet(1, stack = native)
+            val nativeLoops = LoopSet(1, clock = realClock, stack = native)
             try {
                 val handles =
                     FakeRadios(answer = { radio, _, radios ->
@@ -106,7 +110,7 @@ class CorePinnedRadioTests {
     fun aPinnedConnectOpensItsFirstSocketPinnedToItsRadioAndEchoes() =
         quiche {
             for (radio in listOf(NetworkKind.Wifi, NetworkKind.Cellular)) {
-                withCoreEchoServer { server ->
+                withCoreEchoServer(realClock) { server ->
                     val radios = FakeRadios()
                     val client = connect(server.port, coreTestOptions.withMigration(MigrationPolicy.Pinned(radio)), radios.source)
                     assertEquals(listOf<NetworkKind.Radio>(radio), radios.asked, "the connect asks for its radio once")
@@ -125,7 +129,7 @@ class CorePinnedRadioTests {
     fun anUnpinnedConnectAsksForNoRadio() =
         quiche {
             for (policy in listOf(MigrationPolicy.Forbidden, MigrationPolicy.Manual, MigrationPolicy.Automatic)) {
-                withCoreEchoServer { server ->
+                withCoreEchoServer(realClock) { server ->
                     val radios = FakeRadios()
                     val client = connect(server.port, coreTestOptions.withMigration(policy), radios.source)
                     assertEquals(emptyList(), radios.asked, "$policy asked for a radio")
@@ -143,7 +147,7 @@ class CorePinnedRadioTests {
     @Test
     fun aPinnedConnectionRefusesToMoveOffItsRadio() =
         quiche {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val client =
                     connect(server.port, coreTestOptions.withMigration(MigrationPolicy.Pinned(NetworkKind.Wifi)), FakeRadios().source)
                 val asked = client.parts.migrate(PathKey(4, 0, 0L, 0L), RttPrior.CONFIGURED, NetworkId.Unidentified)
@@ -167,7 +171,7 @@ class CorePinnedRadioTests {
 
             val gone = DatagramRefusal.Pin.NetworkGone
             val refused = FakeRadios()
-            val refusing = LoopSet(1, stack = jdkStackOfThisRuntime(), links = RigLinks(gone)::links)
+            val refusing = LoopSet(1, clock = realClock, stack = jdkStackOfThisRuntime(), links = RigLinks(gone)::links)
             val noPath =
                 try {
                     assertFailsWith<PinnedRadioUnavailableException> {

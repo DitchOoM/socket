@@ -16,6 +16,8 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
@@ -35,13 +37,15 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * The read that keeps what its block leaves: the kept bytes are the start of what the stream's next reader is shown,
  * a read waits for as many bytes as it needs in one piece, and the stream's end is answered once nothing is kept, on
  * every platform. The server sends what each test cues, so a test decides what has arrived when it reads.
  */
 class CoreKeepingReadTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -129,9 +133,9 @@ class CoreKeepingReadTests {
             cue.send(Send.Bytes(0, 6))
             cue.send(Send.Finish)
             assertContentEquals(count(0, 2), receive.keeping(ReadAtLeast.of(6.bytes)) { it.take(2) })
-            // Four are kept and no more will come: a read that needs five is told the end, and the four stay.
-            assertSame<Any>(
-                ScopedRead.End.PeerFinished,
+            // Four are kept and no more will come: a read that needs five is told so, which is not the end, and the four stay.
+            assertEquals<Any>(
+                ScopedRead.EndedShort(ScopedRead.End.PeerFinished),
                 receive.seam.readKeeping(atLeast = ReadAtLeast.of(5.bytes)) { fail("fewer than it needs") }.fold({ it }, { it }),
             )
             assertContentEquals(count(2, 3), receive.keeping { it.take(1) })
@@ -172,8 +176,8 @@ class CoreKeepingReadTests {
             cue.send(Send.Finish)
             assertContentEquals(count(0, 3), receive.keeping(ReadAtLeast.of(10.bytes)) { it.take(3) })
             // The read that needs more than the stream will have meets its end, so the receiver comes after the FIN was read.
-            assertSame<Any>(
-                ScopedRead.End.PeerFinished,
+            assertEquals<Any>(
+                ScopedRead.EndedShort(ScopedRead.End.PeerFinished),
                 receive.seam.readKeeping(atLeast = ReadAtLeast.of(8.bytes)) { fail("fewer than it needs") }.fold({ it }, { it }),
             )
             val rest = Collect()
@@ -205,9 +209,8 @@ class CoreKeepingReadTests {
             cue.send(Send.Close)
             withTimeout(WAIT) { client.state.first { it is ConnectionPhase.Closed } }
             // Twelve are kept: a read that needs more is told the connection ended, and they stay.
-            assertIs<ScopedRead.End.ConnectionEnded>(
-                receive.seam.readKeeping(atLeast = ReadAtLeast.of(13.bytes)) { fail("fewer than it needs") }.fold({ it }, { it }),
-            )
+            val unmet = receive.seam.readKeeping(atLeast = ReadAtLeast.of(13.bytes)) { fail("fewer than it needs") }.fold({ it }, { it })
+            assertIs<ScopedRead.End.ConnectionEnded>(assertIs<ScopedRead.EndedShort>(unmet).end)
             assertContentEquals(count(3, 5), receive.seam.readKeeping { it.take(2) }.getOrElse { fail("the kept bytes are gone: $it") })
             assertContentEquals(count(5, 15), receive.seam.readKeeping { it.takeAll() }.getOrElse { fail("the rest is gone: $it") })
             assertIs<ScopedRead.End.ConnectionEnded>(receive.seam.readKeeping { fail("bytes after the end") }.fold({ it }, { it }))
@@ -261,7 +264,7 @@ class CoreKeepingReadTests {
     private fun scripted(body: suspend (Channel<Send>, QuicReceiveStream, CoreConnection) -> Unit) =
         recordedBlocking {
             val cue = Channel<Send>(Channel.UNLIMITED)
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 val connection = core.public()
                 connection.handleStreams {
                     val stream = this as QuicStream
@@ -278,7 +281,7 @@ class CoreKeepingReadTests {
                     }
                 }
             }) { server ->
-                val core = connectCore(server.port, loops = loops).connection
+                val core = connectCore(realClock, server.port, loops = loops).connection
                 val client = core.public()
                 val (send, receive) = client.open().getOrElse { throw AssertionError("no stream was opened: $it") }
                 // The server learns of the stream by its first byte.

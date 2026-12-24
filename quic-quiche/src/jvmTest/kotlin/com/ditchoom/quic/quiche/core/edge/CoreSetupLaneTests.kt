@@ -9,6 +9,8 @@ import com.ditchoom.quic.quiche.UdpSocketChannelFactory
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -27,12 +29,14 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * Where a connect's setup runs: off the caller's thread, and one connect at a time on a shared setup lane, so a herd of
  * connects occupies one dispatcher worker and not one each.
  */
 class CoreSetupLaneTests {
-    private val loops = LoopSet(2, stack = testNetStack)
+    private val loops = LoopSet(2, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -40,7 +44,7 @@ class CoreSetupLaneTests {
     @Test
     fun concurrentConnectsRunTheirSetupOneAtATime() =
         recordedBlocking {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val inSetup = AtomicInteger()
                 val most = AtomicInteger()
                 val clients =
@@ -63,7 +67,7 @@ class CoreSetupLaneTests {
     @Test
     fun aCallerOnAMainDispatcherIsNeverBlockedByTheSetupOfItsConnects() =
         recordedBlocking {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val mainThreads = ConcurrentLinkedQueue<Thread>()
                 val main = Executors.newSingleThreadExecutor { Thread(it, "core-main").also(mainThreads::add) }
                 val onMain = ConcurrentLinkedQueue<String>()
@@ -103,7 +107,7 @@ class CoreSetupLaneTests {
             options = coreTestOptions,
             factory = leakedMemory(),
             api = platformQuicheApi(),
-            deadline = ConnectDeadline.after(10.seconds),
+            deadline = ConnectDeadline.after(10.seconds, realClock.clocks),
             readPolicy = Deadline.Within(10.seconds),
             writePolicy = Deadline.Within(10.seconds),
             loops = loops,

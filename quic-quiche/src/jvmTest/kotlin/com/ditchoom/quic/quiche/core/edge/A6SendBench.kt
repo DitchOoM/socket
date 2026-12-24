@@ -19,6 +19,8 @@ import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.tuning.FlowControl
@@ -34,6 +36,8 @@ import kotlin.test.Test
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Measurement)
+
 /**
  * Value placement in send queues, over a real loopback QUIC connection on the JVM. Skipped unless the environment
  * names it: `A6_BENCH=placement` or `A6_BENCH=all`. `A6_ROUNDS` sets the measured rounds per case (default 9),
@@ -46,7 +50,7 @@ import kotlin.time.Duration.Companion.seconds
  * a misplaced byte fails instead of looking fast.
  */
 class A6SendBench {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -90,7 +94,7 @@ class A6SendBench {
         val measured = System.getenv("A6_ROUNDS")?.toIntOrNull() ?: 9
         val got = Channel<Received>(Channel.UNLIMITED)
         val check = AtomicReference(Check.CountOnly)
-        withCoreServer(options = options, onConnection = { core ->
+        withCoreServer(realClock, options = options, onConnection = { core ->
             core.public().handleStreams {
                 val checking = check.load()
                 var bytes = 0L
@@ -105,7 +109,7 @@ class A6SendBench {
                 got.send(Received(bytes, hash))
             }
         }) { server ->
-            val client = connectCore(server.port, loops = loops, options = options).connection.public()
+            val client = connectCore(realClock, server.port, loops = loops, options = options).connection.public()
             val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
             val self = Thread.currentThread().id
             val loopThreads =

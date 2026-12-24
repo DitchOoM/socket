@@ -8,6 +8,8 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.ProbeOutcome
+import com.ditchoom.quic.quiche.QUICHE_ERR_OUT_OF_IDENTIFIERS
 import com.ditchoom.quic.quiche.QuicPathStats
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuichePathEventType
@@ -34,6 +36,7 @@ import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
+import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.testkit.walk.WalkPath
@@ -45,6 +48,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.nanoseconds
@@ -87,24 +91,27 @@ class RebindLadderTests {
 
     /**
      * While the path stays silent and every move fails, the ask is repeated with no further news, on a schedule that
-     * doubles from 250 ms to 60 s and is never given up on: a count would leave the connection on a dead path.
+     * doubles from 250 ms to 60 s, then stays 5 min, and is never given up on: a count would leave the connection on a dead path.
      */
     @Test
-    fun aSilentPathIsAskedAgainOnALadderThatDoublesTo60SecondsAndNeverStops() {
+    fun aSilentPathIsAskedAgainOnALadderThatDoublesTo60SecondsThenStaysAt5MinutesAndNeverStops() {
         val f = Fixture(Opens.Refused)
         f.goSilent()
         f.rebind()
         val first = f.now
-        f.runFor(10.minutes)
+        f.runFor(20.minutes)
         val at = f.openTimes()
         val gaps = at.zipWithNext { a, b -> (b - a).nanoseconds }
         println("[ladder] ${at.size} asks; gaps ${gaps.take(12)}")
         assertEquals(first, at.first())
         assertEquals(250.milliseconds, gaps.first(), "the first rung waits 250 ms")
-        for ((a, b) in gaps.zipWithNext()) assertTrue(b == minOf(a * 2, 60.seconds), "the rungs $a then $b do not double to 60 s: $gaps")
-        assertEquals(60.seconds, gaps.last(), "the ladder settles at its 60 s rung")
+        for ((a, b) in gaps.zipWithNext()) {
+            val next = if (a >= 60.seconds) 5.minutes else minOf(a * 2, 60.seconds)
+            assertEquals(next, b, "the rungs $a then $b do not double to 60 s and then stay 5 min apart: $gaps")
+        }
+        assertEquals(5.minutes, gaps.last(), "the ladder settles at its rare try")
         assertTrue(
-            at.last() > first + 9.minutes.inWholeNanoseconds,
+            at.last() > first + 14.minutes.inWholeNanoseconds,
             "the ladder stopped asking: last at ${(at.last() - first).nanoseconds}",
         )
     }
@@ -312,7 +319,8 @@ class RebindLadderTests {
 
     /**
      * Rungs that cannot be asked yet, an unconfirmed handshake here, do not climb the ladder: once the connection can
-     * move, the ask comes within a first wait, and the rung after it a first wait later.
+     * move, the ask comes in the pass that heard so, and the rung after it a first wait later. No wake is owed meanwhile: what
+     * confirms the handshake is a datagram, which is a pass.
      */
     @Test
     fun deferredRungsDoNotClimbTheLadder() {
@@ -323,6 +331,7 @@ class RebindLadderTests {
         assertEquals(0, f.opens(), "a socket was asked before the handshake was confirmed")
         f.api.withholdConfirmation = false
         val confirmedAt = f.now
+        f.work(TakeATurn())
         f.runFor(600.milliseconds)
         val at = f.openTimes()
         assertTrue(at.isNotEmpty() && at.first() - confirmedAt <= 300.milliseconds.inWholeNanoseconds, "the first ask waited: $at")
@@ -522,6 +531,29 @@ class RebindLadderTests {
         assertEquals(OTHER, wanted[1].bind)
     }
 
+    /**
+     * No socket carries, the one that opened gets no path for want of an id, and no idle timeout ends the connection: it is tried again ever
+     * less often, as the ladder is, not every 16 round trips for days.
+     */
+    @Test
+    fun withoutASocketAnEndpointThatGetsNoIdIsTriedEverMoreRarely() {
+        val f = Fixture()
+        // quiche's own timer rests: only the tries wake the connection.
+        f.api.connTimeout = null
+        f.socketGone()
+        assertEquals(1, f.opens(), "precondition: another socket was asked for")
+        f.api.connProbeOutcomes += List(500) { ProbeOutcome.Rejected(QUICHE_ERR_OUT_OF_IDENTIFIERS) }
+        f.api.availableDcids = 0L
+        f.moved(f.lastAsked())
+        f.runFor(20.minutes)
+        val before = f.api.probedSockAddrs.size
+        assertTrue(before > 3, "precondition: it is tried again: $before")
+        f.runFor(1.hours)
+        val tries = f.api.probedSockAddrs.size - before
+        assertTrue(tries in 1..20, "$tries tries in an hour")
+        assertEquals(emptyList(), f.rig.sink.ended)
+    }
+
     private fun standbyWant(then: NextRung = NextRung.Same): MoveWanted {
         val cellular = NetworkId.Link(NetworkKind.Cellular, 2L)
         return MoveWanted(
@@ -631,6 +663,9 @@ class RebindLadderTests {
         }
 
         fun network(change: NetworkChange) = work(NetworkWork(change))
+
+        /** The loop says the carrying socket failed for good. */
+        fun socketGone() = work(SocketLostWork(SocketFault.Closed))
 
         /** The loop lost the second socket [ticket] names. */
         fun lose(ticket: SocketTicket) = work(SecondLostWork(ticket))

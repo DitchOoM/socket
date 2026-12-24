@@ -4,6 +4,8 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.NativeFootprintMeter
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.settleAndCollect
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +21,8 @@ import kotlin.system.exitProcess
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.ForeignPeer)
 
 /**
  * The server of [IdleConnectionMemoryTests], in a JVM of its own whose heap is fixed and touched from the start, so its
@@ -48,7 +52,7 @@ internal object IdleServerChild {
         val offered = AtomicLong()
         val meter = NativeFootprintMeter.forThisProcess()
         recordedBlocking {
-            withCoreServer(options = OPTIONS, factory = factory, onConnection = { connection ->
+            withCoreServer(realClock, options = OPTIONS, factory = factory, onConnection = { connection ->
                 offered.incrementAndGet()
                 connection.handleStreams { it.close() }
             }) { server ->

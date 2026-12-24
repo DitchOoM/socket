@@ -36,6 +36,13 @@ internal class HeldDatagrams(
     /** How many are left to take. */
     fun left(): Int = (waiting.size - next.load()).coerceAtLeast(0)
 
+    /** The bytes of those left to take. */
+    fun bytesLeft(): Long {
+        var total = 0L
+        for (index in next.load() until waiting.size) total += waiting[index].remaining
+        return total
+    }
+
     /** The oldest datagram left, the caller's from here on. */
     fun takeOne(): HeldDatagram {
         while (true) {

@@ -10,6 +10,8 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicSendRefusal
 import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.SocketRefusal
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
@@ -23,6 +25,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /** A client whose every datagram the network refuses ends its handshake saying nothing could be sent, and why. */
 class CoreRefusedSendsTests {
@@ -42,11 +46,12 @@ class CoreRefusedSendsTests {
                 options = coreTestOptions.withHandshakePolicy(HandshakePolicy.Bounded(500.milliseconds)),
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
-                deadline = ConnectDeadline.after(5.seconds),
+                deadline = ConnectDeadline.after(5.seconds, realClock.clocks),
                 readPolicy = Deadline.Within(5.seconds),
                 writePolicy = Deadline.Within(5.seconds),
                 wrapIo = { RefusesEverySend(it, why) },
                 flight = TEST_FLIGHT,
+                loops = realClock.loops,
             )
             error("the connect cannot complete when nothing is sent")
         } catch (failed: QuicCloseException) {

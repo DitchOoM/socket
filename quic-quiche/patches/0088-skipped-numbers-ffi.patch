@@ -1,0 +1,61 @@
+Patch:  skipped-numbers-ffi
+For:    Count the packet numbers this endpoint skipped (RFC 9000 section 21.4), and export the count, so a
+        recording can say where a number was skipped. A skip shows in the peer's acknowledgements, and with them
+        in the length of what it sends: a replay that skips elsewhere sends other datagrams.
+Proof:  RecordedMovesReplayTests; VendoredQuicheHeaderSyncTest (names this export)
+Kind:   our need: adds a C export that quiche's C API lacks
+
+Details:
+
+  One field (`Connection::socket_skipped_numbers`), one increment where a number is skipped, one read-only export. It
+  tells what quiche drew after the fact. Nothing here seeds, pins or chooses a draw; that is `sim/0089-told-skips.patch`,
+  which only the simulation library gets.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -2555,6 +2555,12 @@ pub extern "C" fn quiche_conn_recv_gaps(conn: &Connection) -> u64 {
+     conn.socket_recv_gaps
+ }
+ 
++// socket-skipped-numbers: how many packet numbers this endpoint skipped so far. It tells what was drawn; nothing sets it.
++#[no_mangle]
++pub extern "C" fn quiche_conn_skipped_numbers(conn: &Connection) -> u64 {
++    conn.socket_skipped_numbers
++}
++
+ 
+ // socket-peer-cert-chain: the peer's certificate at `index` of its chain (0 = leaf), or out_len = 0 past the end.
+ #[no_mangle]
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -1581,6 +1581,9 @@ where
+     // socket-recv-gaps: ack-eliciting packets received after a gap of two or more packet numbers.
+     socket_recv_gaps: u64,
+ 
++    // socket-skipped-numbers: packet numbers this endpoint skipped so far (RFC 9000 section 21.4).
++    socket_skipped_numbers: u64,
++
+     // socket-close-before-confirmation: the 1-RTT copy of a pre-confirmation close is written.
+     socket_close_short_sent: bool,
+ 
+@@ -2273,6 +2276,8 @@ impl<F: BufFactory> Connection<F> {
+ 
+             socket_recv_gaps: 0,
+ 
++            socket_skipped_numbers: 0,
++
+             socket_close_short_sent: false,
+ 
+             key_phase: false,
+@@ -4809,6 +4814,8 @@ impl<F: BufFactory> Connection<F> {
+         if pkt_num_manager.should_skip_pn(self.handshake_completed) {
+             pkt_num_manager.set_skip_pn(Some(self.next_pkt_num));
+             self.next_pkt_num += 1;
++            // socket-skipped-numbers
++            self.socket_skipped_numbers += 1;
+         };
+         let pn = self.next_pkt_num;
+ 

@@ -91,7 +91,7 @@ class ServeBoundTests {
     fun aHandlerBehindOneInsideTheConnectionRunsWithinTheSameTurn() {
         val chain = Chain(nanos = StreamSteer.LONG_STEP_NANOS)
         rig.pass()
-        val pool = HandlerPool(HandlerThreads.Driven(1), "bound", ::testContained)
+        val pool = HandlerPool(HandlerThreads.Driven(1), "bound", ::testContained, clock = rig.clock)
         pool.enter()
         val lane = pool.lane(HandlerOutbox(), LaneName("lane"))
         var servedBefore = -1

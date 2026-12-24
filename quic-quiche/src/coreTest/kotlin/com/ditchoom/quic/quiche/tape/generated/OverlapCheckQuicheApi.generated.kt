@@ -729,6 +729,16 @@ internal class OverlapCheckQuicheApi(
         }
     }
 
+    override fun connSkippedNumbers(conn: QuicheConn): Long {
+        val key = conn.handle
+        val owned = guard.enter(key, "connSkippedNumbers")
+        try {
+            return inner.connSkippedNumbers(conn)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
     override fun connTimeout(conn: QuicheConn): Duration? {
         val key = conn.handle
         val owned = guard.enter(key, "connTimeout")
@@ -927,6 +937,30 @@ internal class OverlapCheckQuicheApi(
         } finally {
             guard.leave(key, owned)
         }
+    }
+
+    override fun connQlogBytes(conn: QuicheConn): Long {
+        val key = conn.handle
+        val owned = guard.enter(key, "connQlogBytes")
+        try {
+            return inner.connQlogBytes(conn)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
+    override fun connQlogWriteThrough(conn: QuicheConn): Unit {
+        val key = conn.handle
+        val owned = guard.enter(key, "connQlogWriteThrough")
+        try {
+            inner.connQlogWriteThrough(conn)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
+    override fun qlogSync(): Boolean {
+        return inner.qlogSync()
     }
 
     override fun qlogBuiltOut(): Boolean {
@@ -1173,6 +1207,10 @@ internal class OverlapCheckQuicheApi(
 
     override fun retry(scidAddr: Long, scidLen: Int, dcidAddr: Long, dcidLen: Int, newScidAddr: Long, newScidLen: Int, tokenAddr: Long, tokenLen: Int, version: Int, outAddr: Long, outLen: Int): Int {
         return inner.retry(scidAddr, scidLen, dcidAddr, dcidLen, newScidAddr, newScidLen, tokenAddr, tokenLen, version, outAddr, outLen)
+    }
+
+    override fun refuse(scidAddr: Long, scidLen: Int, dcidAddr: Long, dcidLen: Int, version: Int, errorCode: Long, outAddr: Long, outLen: Int): Int {
+        return inner.refuse(scidAddr, scidLen, dcidAddr, dcidLen, version, errorCode, outAddr, outLen)
     }
 
     override fun connReadable(conn: QuicheConn): QuicheStreamIter {

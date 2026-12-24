@@ -14,6 +14,7 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
@@ -71,7 +72,7 @@ class OutboxCopyThrowsTests {
 
     @Test
     fun aWriteWhoseCopyThrowsGivesTheChunkBack() {
-        val outbox = StreamOutbox(host, QuicStreamId(0L), SenderGate())
+        val outbox = StreamOutbox(host, QuicStreamId(0L), SenderGate(HandClock().clocks()))
         assertFails { outbox.queue(BufferFactory.deterministic().allocate(64.bytes).apply { writeBytes64() }, 0, WriteEnd.More) }
         assertEquals(0, tracked.live(), "the chunk the failed copy was made into went back to its factory")
     }

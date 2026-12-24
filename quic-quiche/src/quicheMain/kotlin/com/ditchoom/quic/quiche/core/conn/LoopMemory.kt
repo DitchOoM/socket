@@ -87,6 +87,9 @@ internal class FlightArena(
     private val bytes: NativeBytes,
 ) {
     private val written = AtomicLong(0L)
+
+    /** Bytes copied here since it was made. */
+    val writtenBytes: Long get() = written.load()
     val capacity: Int get() = bytes.capacity
 
     /** Copies at most [capacity] bytes of the datagram; answers the absolute position they start at. */
@@ -116,10 +119,13 @@ internal class FlightArena(
             val b = bytes.byteAt(((at + k) % capacity).toInt())
             out.append(HEX[b ushr 4]).append(HEX[b and 0xF])
         }
-        return if (overwritten(at)) ArenaRead.Overwritten else ArenaRead.Hex(out.toString())
+        return if (reachedWhileReading(at)) ArenaRead.Overwritten else ArenaRead.Hex(out.toString())
     }
 
     private fun overwritten(at: Long): Boolean = written.load() > at + capacity
+
+    /** An atomic add of nothing, not a load: the reads of the bytes before it may not pass it, and a writer adds before it writes. */
+    private fun reachedWhileReading(at: Long): Boolean = written.fetchAndAdd(0L) > at + capacity
 
     private companion object {
         const val HEX = "0123456789abcdef"

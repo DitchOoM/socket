@@ -6,6 +6,8 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.Shutdown
@@ -17,9 +19,11 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
+private val realClock = RealClock(RealTime.Cost)
+
 /** A loop keeps no connection whose dispatcher it ran, once that connection ended. JVM: weak references after a collection. */
 class DispatcherLeakTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -28,7 +32,8 @@ class DispatcherLeakTests {
     fun aConnectionWhoseDispatcherRanIsCollectedOnceItEnded() =
         recordedBlocking {
             withCoreServer(
-                config = ServerConfig(handlers = HandlerChoice.ConnectionLoop),
+                realClock,
+                config = ServerConfig(handlers = HandlerChoice.ConnectionLoop, clocks = realClock.clocks),
                 onConnection = { core -> core.public().handleStreams { } },
             ) { server ->
                 val seen = List(CONNECTIONS) { used(server.port) }
@@ -50,7 +55,7 @@ class DispatcherLeakTests {
     }
 
     private suspend fun used(port: Int): WeakReference<QuicConnection> {
-        val connection = connectCore(port, loops = loops).connection.public()
+        val connection = connectCore(realClock, port, loops = loops).connection.public()
         withContext(connection.dispatcher) { connection.open().getOrElse { fail("$it") } }
         connection.close(Shutdown.Immediate)
         return WeakReference(connection)

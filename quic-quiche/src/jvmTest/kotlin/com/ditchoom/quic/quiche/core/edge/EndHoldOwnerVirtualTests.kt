@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.BufferPool
@@ -11,6 +12,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.AcceptQueueLength
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
@@ -18,10 +20,14 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.core.observe.ServerCounts
 import com.ditchoom.quic.quiche.core.sched.HandlerHome
 import com.ditchoom.quic.quiche.core.sched.HandlerPool
 import com.ditchoom.quic.quiche.core.sched.HandlerThreads
 import com.ditchoom.quic.quiche.core.sched.LoopHandlers
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
+import com.ditchoom.quic.quiche.core.testing.StillClock
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.quic.takenOnto
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -37,7 +43,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -45,9 +50,13 @@ import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * What a connection received and nobody read when it ended is there for a read as long as somebody has the connection, and takes nothing from the
@@ -191,14 +200,14 @@ class EndHoldOwnerVirtualTests {
     @Test
     fun aConnectionTheStoppedEndpointRefusedToOfferIsGivenBack() =
         withHeldAtEnd { pair, server, factory ->
-            val pool = HandlerPool(HandlerThreads.Own(1), "refused-offer", ::poolContained)
-            val loop = LoopHandlers(Runnable { }, "refused-offer-loop", HandlerPool.DEFAULT_STALL_BOUND)
+            val pool = HandlerPool(HandlerThreads.Own(1), "refused-offer", ::poolContained, clock = StillClock)
+            val loop = LoopHandlers(Runnable { }, "refused-offer-loop", HandlerPool.DEFAULT_STALL_BOUND, clock = StillClock)
             try {
                 pool.stop()
                 val seat = HandlerSeats(HandlerHome.Workers(pool), loop).seat(QuicSessionId("refused"))
-                val accepted = Channel<CoreConnection>(Channel.UNLIMITED)
-                offered(seat, accepted, server)
-                assertTrue(accepted.tryReceive().isFailure, "nobody was offered the connection")
+                val accepted = AcceptLine<CoreConnection>(AcceptQueueLength.Default, 16.MiB)
+                ServerOffer(accepted, server, ServerCounts()).from(seat)
+                assertEquals(0, accepted.waiting, "nobody was offered the connection")
                 assertEquals(emptyList(), factory.unfreedAfter(5.seconds), "the connection nobody can accept gave back what its end held")
             } finally {
                 pool.stop()
@@ -208,18 +217,18 @@ class EndHoldOwnerVirtualTests {
     @Test
     fun aConnectionOfferedToAServerThatStoppedAcceptingIsGivenBack() =
         withHeldAtEnd { pair, server, factory ->
-            val accepted = Channel<CoreConnection>(Channel.UNLIMITED)
+            val accepted = AcceptLine<CoreConnection>(AcceptQueueLength.Default, 16.MiB)
             accepted.close()
-            handedOut(accepted, server)
+            ServerOffer(accepted, server, ServerCounts()).run()
             assertEquals(emptyList(), factory.unfreedAfter(5.seconds), "the connection nobody can accept gave back what its end held")
         }
 
     @Test
     fun aConnectionOfferedToAServerStillAcceptingStaysTheAcceptorsToClose() =
         withHeldAtEnd { pair, server, factory ->
-            val accepted = Channel<CoreConnection>(Channel.UNLIMITED)
-            handedOut(accepted, server)
-            assertTrue(accepted.tryReceive().isSuccess, "the offer reached the queue")
+            val accepted = AcceptLine<CoreConnection>(AcceptQueueLength.Default, 16.MiB)
+            ServerOffer(accepted, server, ServerCounts()).run()
+            assertSame(server, accepted.next({ it }, { fail("nothing was offered") }), "the offer reached the queue")
             assertEquals(BYTES.toLong(), server.unreadBytes(), "its acceptor has it, so what it received is still there")
             closeByOwner(pair, server)
             assertEquals(emptyList(), factory.unfreedAfter(5.seconds), "the acceptor's close frees it")
@@ -317,6 +326,7 @@ class EndHoldOwnerVirtualTests {
         recordedBlocking(Dispatchers.IO) {
             val factory = FreeCountingFactory(BufferPool.io, sites = setOf(FreeCountingFactory.Site.EndHold))
             withCoreServer(
+                realClock,
                 options = coreTestOptions,
                 onConnection = {
                     // The client's stream, answered: a client takes no streams of the server's unless it says so.
@@ -325,7 +335,7 @@ class EndHoldOwnerVirtualTests {
                     it.close(QuicError.NoError)
                 },
             ) { server ->
-                val client = connectCore(server.port, factory = factory).connection
+                val client = connectCore(realClock, server.port, factory = factory, loops = realClock.loops).connection
                 client.openStream().writeFully(pattern(1), 10.seconds)
                 withTimeout(30.seconds) { client.edge.closed.await() }
                 assertTrue(client.unreadBytes() > 0, "there to be read, as much as came before the close")

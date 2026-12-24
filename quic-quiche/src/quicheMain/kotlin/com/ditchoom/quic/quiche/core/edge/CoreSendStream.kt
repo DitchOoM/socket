@@ -31,6 +31,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.StreamRoom
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -314,6 +315,9 @@ internal class CoreSendStream(
         half.reset(code, why)
     }
 
+    /** The loop answers: while it may be handing the queue's head to quiche, no other thread can tell. */
+    fun whenNothingWent(then: () -> Unit) = half.connection.submit(NothingWentWork(outbox, then), CallerPlace.HandToLoop)
+
     override fun reprioritize(priority: StreamPriority) = half.reprioritize(priority)
 
     /**
@@ -340,11 +344,11 @@ internal class CoreSendStream(
             is Verdict.Failed -> "failed ${now.why}"
         }}; ${outbox.report()}"
 
-    /** Whether this direction is still open: not finished, reset or failed. */
-    fun plainState(): PlainState = if (verdict.load() !is Verdict.Failed && outbox.isOpen()) PlainState.Open else PlainState.Done
+    /** Whether this direction is still open: not finished, reset or failed. One whose reset waits for what was written is reset, not open. */
+    fun plainState(): PlainState = if (verdict.load() is Verdict.Writing && outbox.isOpen()) PlainState.Open else PlainState.Done
 
-    /** Its block ended with this direction open: it is reset with [QuicAbortCodes.writeCut]. */
-    fun cut() {
-        if (plainState() == PlainState.Open) reset(codes.writeCut)
+    /** Its block ended with this direction open: it is reset with [code]. One that is finished, or was asked to finish, keeps its FIN. */
+    fun cut(code: QuicAppErrorCode = codes.writeCut) {
+        if (plainState() == PlainState.Open) reset(code)
     }
 }

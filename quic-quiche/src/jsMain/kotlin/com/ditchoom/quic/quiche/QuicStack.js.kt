@@ -11,6 +11,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.trace.RecordingWrites
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
@@ -62,5 +63,8 @@ internal actual suspend fun coreServeOver(
     tls: QuicTlsConfig,
     options: QuicOptions,
 ): QuicServe<QuicListener> = QuicServe.Refused(QuicRefusal.Platform.NoQuic)
+
+/** Nothing records where nothing connects. */
+internal actual suspend fun coreMemoryBack(writes: RecordingWrites.Gathered) = Unit
 
 internal actual val stackPeerCertificates: PeerCertificateSupport get() = PeerCertificateSupport.Unavailable

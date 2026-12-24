@@ -16,6 +16,8 @@ import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.SendRule
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
@@ -39,6 +41,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * A caller held inside a connection while a download keeps arriving: the loop copies every datagram for it, past the
  * loop's [LoopMemory.COPY_SLOTS], and the caller runs those copies before it leaves. Running them allocates nothing on
@@ -47,7 +51,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CallerCopyAllocationTests {
     /** Loops whose sockets lend callers lanes, whatever this host's own rule. */
-    private val loops = LoopSet(1, sends = SendRule.InPlace, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, sends = SendRule.InPlace, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -58,6 +62,7 @@ class CallerCopyAllocationTests {
             skipOnMissingNativeLib(CallerCopyAllocationTests::class) {
                 val bursts = Channel<Unit>(Channel.UNLIMITED)
                 withCoreEchoServer(
+                    realClock,
                     options = senderOptions,
                     unsolicited = {
                         val stream = openStream()
@@ -67,7 +72,7 @@ class CallerCopyAllocationTests {
                         }
                     },
                 ) { server ->
-                    val client = connectCore(server.port, loops = loops, options = creditedClientOptions)
+                    val client = connectCore(realClock, server.port, loops = loops, options = creditedClientOptions)
                     bursts.send(Unit)
                     val stream = client.connection.acceptStream()
                     readExactly(stream, BURST_BYTES)

@@ -19,6 +19,8 @@ import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.edge.withEchoServer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlin.test.Test
@@ -26,6 +28,8 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A factory the caller composed from the buffer library's parts (a pool, a limit that is the size asked for, a counter)
@@ -36,7 +40,7 @@ class ComposedFactoryCoreEchoTests {
     fun aCallerComposedFactoryCarriesEchoesAndItsBuffersAreReused() =
         recordedBlocking {
             skipOnMissingNativeLib(ComposedFactoryCoreEchoTests::class) {
-                withEchoServer { port ->
+                withEchoServer(realClock) { port ->
                     val pool =
                         BufferPool(
                             ThreadingMode.MultiThreaded,
@@ -54,9 +58,10 @@ class ComposedFactoryCoreEchoTests {
                             options = coreTestOptions,
                             factory = counted,
                             api = loadQuicheApi(),
-                            deadline = ConnectDeadline.after(10.seconds),
+                            deadline = ConnectDeadline.after(10.seconds, realClock.clocks),
                             readPolicy = Deadline.Within(10.seconds),
                             writePolicy = Deadline.Within(10.seconds),
+                            loops = realClock.loops,
                         )
                     val stream = client.connection.openStream()
                     val payload = ByteArray(64) { it.toByte() }

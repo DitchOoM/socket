@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.loop.Confined
+import com.ditchoom.quic.NetworkChangeKind
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.path.Carrying
 
@@ -24,6 +25,22 @@ internal enum class NetworkChange {
 
     /** The network the connection's socket is pinned to is reported gone: the pinned socket stays, and nothing moves it. */
     PinnedLost,
+
+    /** The platform said something of its network, which is usable as before, while the path was silent: the path may carry again. */
+    News,
+    ;
+
+    /** What an observer is told of it. */
+    val kind: NetworkChangeKind
+        get() =
+            when (this) {
+                Usable -> NetworkChangeKind.Usable
+                Rehomed -> NetworkChangeKind.Rehomed
+                Gone -> NetworkChangeKind.Gone
+                Moved -> NetworkChangeKind.Moved
+                PinnedLost -> NetworkChangeKind.PinnedLost
+                News -> NetworkChangeKind.News
+            }
 }
 
 /** What a connection does about a change. None of it ends the connection. */
@@ -33,7 +50,7 @@ internal enum class NetworkStep {
 
     /**
      * Probe the socket it has, at once: a peer that answers shows the report was stale, and a socket that cannot send fails
-     * on its own, which ends the connection. Nothing moves and no other network is used.
+     * on its own, and is replaced or ends the connection ([OnSocketLoss][com.ditchoom.quic.quiche.core.udp.OnSocketLoss]). Nothing moves and no other network is used.
      */
     Probe,
 
@@ -86,6 +103,8 @@ internal class NetworkWatch {
                 watch = Watch.PinnedGone
                 NetworkStep.Probe
             }
+            // Says nothing of the network the last report did not.
+            NetworkChange.News -> NetworkStep.Probe
         }
 
     /** Whether the last report called the network down and no datagram has come since. */

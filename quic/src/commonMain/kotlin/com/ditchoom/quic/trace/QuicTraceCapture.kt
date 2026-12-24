@@ -34,7 +34,7 @@ import com.ditchoom.trace.TraceSink
  * off the server's loop while the accepted connection is already being served, so a factory that blocks or throws delays
  * no connection. The sink it returns receives that connection's events from the first: up to 1,024 are held until the
  * factory returns, and past that the oldest are dropped and declared with one overflow `TraceEvent.Drop`. A factory that
- * throws leaves its connection untraced. The qlog and traffic-secrets targets it names are not opened for an accepted
+ * throws leaves its connection untraced; at most 16 run at once in a process, and while so many are stuck the others wait. The qlog and traffic-secrets targets it names are not opened for an accepted
  * connection, since quiche opens both before the connection's first datagram; the environment's directories still apply.
  *
  * @property captureFor mints the [QuicConnectionCapture] for a captured connection. Called once per
@@ -43,26 +43,32 @@ import com.ditchoom.trace.TraceSink
  *   to a file, ship over the network, buffer in memory) so capture stays platform-free; the qlog's IO
  *   is quiche's, which is why that half is a path. Each returned sink may be called from several
  *   coroutines over its life — treat it like a log sink. It is never called on the transport's own
- *   threads: events are queued as they are recorded and delivered, one at a time and in recording order
- *   across every connection, from the application's dispatcher (`Dispatchers.IO` on JVM/Android), so a
- *   sink may block. If delivery falls more than 65,536 events behind, the oldest queued are lost, and
- *   the sink then receives one `TraceEvent.Drop` of type
- *   `com.ditchoom.quic.quiche.trace.OffLoopTraceSink.Overflow` saying how many, before its next event.
+ *   threads, unless [writes] is [RecordingWrites.Through]: events are queued as they are recorded and delivered, to each sink one at a time and in recording
+ *   order across the connections that share it, so a sink may block, but never for the close of its own connection, which waits for it. A
+ *   sink is the object returned: a new lambda for each connection is a sink of its own, which may be called at the same time as another. If delivery falls too far behind (one event for each 128 bytes of [RecordingWrites.Gathered.memory], 65,536 by
+ *   default), the oldest queued of the sinks with more than their share are lost, and each receives one `TraceEvent.Drop` of type
+ *   `com.ditchoom.quic.quiche.trace.OffLoopTraceSink.Overflow` saying how many, where they are missing.
  *   Delivery trails recording slightly; a connection's close waits up to 5 s for its events to arrive.
  * @property networkObservations whether the connection's network observations are recorded into the trace; see
- *   [NetworkObservations]. Liveness (LIVENESS) is captured separately via `QuicTraceRecorder.wrap`, wired at the transport seam
- *   that drives probes ([com.ditchoom.transport.Liveness]): that seam lives above the engine.
+ *   [NetworkObservations].
  * @property qlog whether [captureFor] names a [QlogTarget.Budgeted] target, declared up front so a connect or serve that
  *   cannot write one is refused before the factory is asked for anything; see [QlogDeclaration].
+ * @property writes when what is recorded reaches the sink and the qlog: [RecordingWrites.Gathered] in 8 MiB of memory unless
+ *   [withWrites] says otherwise, shared by every capture that says the same. A connect or a serve whose capture's memory cannot be
+ *   made is refused ([com.ditchoom.quic.QuicRefusal.CaptureMemory]). An event the sink throws at is lost, and counted in that `Drop` too.
  */
 @Value
 class QuicTraceCapture private constructor(
     val captureFor: () -> QuicConnectionCapture,
     val qlog: QlogDeclaration,
     val networkObservations: NetworkObservations,
+    val writes: RecordingWrites,
 ) {
     /** This capture with the connection's network observations [recorded] as named; see [networkObservations]. */
-    fun withNetworkObservations(recorded: NetworkObservations): QuicTraceCapture = QuicTraceCapture(captureFor, qlog, recorded)
+    fun withNetworkObservations(recorded: NetworkObservations): QuicTraceCapture = QuicTraceCapture(captureFor, qlog, recorded, writes)
+
+    /** This capture handing on what it records as [writes] says. */
+    fun withWrites(writes: RecordingWrites): QuicTraceCapture = QuicTraceCapture(captureFor, qlog, networkObservations, writes)
 
     companion object {
         /**
@@ -70,15 +76,14 @@ class QuicTraceCapture private constructor(
          * aggregate server diagnostics; for per-connection replay across concurrent connections use [perConnection] or
          * [minting]. No qlog is named, and network observations are [NetworkObservations.Omitted].
          */
-        fun sharing(sink: TraceSink): QuicTraceCapture =
-            QuicTraceCapture({ QuicConnectionCapture(sink) }, QlogDeclaration.NotBudgeted, NetworkObservations.Omitted)
+        fun sharing(sink: TraceSink): QuicTraceCapture = gathering({ QuicConnectionCapture(sink) }, QlogDeclaration.NotBudgeted)
 
         /**
          * The trace-only factory form: [sinkFor] mints a fresh sink per connection and no qlog is named
          * ([QlogTarget.Off]). Network observations are [NetworkObservations.Omitted].
          */
         fun perConnection(sinkFor: () -> TraceSink): QuicTraceCapture =
-            QuicTraceCapture({ QuicConnectionCapture(sinkFor()) }, QlogDeclaration.NotBudgeted, NetworkObservations.Omitted)
+            gathering({ QuicConnectionCapture(sinkFor()) }, QlogDeclaration.NotBudgeted)
 
         /**
          * [captureFor] mints each connection's whole [QuicConnectionCapture], the qlog target included; [qlog] declares whether
@@ -87,7 +92,12 @@ class QuicTraceCapture private constructor(
         fun minting(
             captureFor: () -> QuicConnectionCapture,
             qlog: QlogDeclaration,
-        ): QuicTraceCapture = QuicTraceCapture(captureFor, qlog, NetworkObservations.Omitted)
+        ): QuicTraceCapture = gathering(captureFor, qlog)
+
+        private fun gathering(
+            captureFor: () -> QuicConnectionCapture,
+            qlog: QlogDeclaration,
+        ) = QuicTraceCapture(captureFor, qlog, NetworkObservations.Omitted, RecordingWrites.Gathered.Default)
     }
 }
 

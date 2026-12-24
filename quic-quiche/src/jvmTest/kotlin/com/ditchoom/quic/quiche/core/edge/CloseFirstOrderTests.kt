@@ -9,6 +9,8 @@ import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.loop.Loops
 import com.ditchoom.quic.quiche.core.sched.SendRule
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
@@ -30,6 +32,8 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+private val realClock = RealClock(RealTime.ToConvert)
+
 /**
  * A connection's CONNECTION_CLOSE is handed to the socket before the connection's end is recorded and before quiche is
  * freed: the batch that carries it leaves first, the end's bookkeeping after. Order is read from counts, never clocks:
@@ -38,7 +42,7 @@ import kotlin.test.assertTrue
  */
 class CloseFirstOrderTests {
     /** Loops whose sockets lend callers lanes, so a close may be served and sent on the caller's own thread. */
-    private val lanes = LoopSet(1, sends = SendRule.InPlace, stack = testNetStack)
+    private val lanes = LoopSet(1, clock = realClock, sends = SendRule.InPlace, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = lanes.close()
@@ -52,10 +56,10 @@ class CloseFirstOrderTests {
     private fun closeGoesFirst(loops: Loops) =
         recordedBlocking {
             skipOnMissingNativeLib(CloseFirstOrderTests::class) {
-                withEchoServer { port ->
+                withEchoServer(realClock) { port ->
                     val api = WriteCountingApi(platformQuicheApi())
                     val io = AtomicReference<HandCountingIo>()
-                    val client = connectCore(port, loops = loops, api = api) { HandCountingIo(it, api).also(io::set) }
+                    val client = connectCore(realClock, port, loops = loops, api = api) { HandCountingIo(it, api).also(io::set) }
                     io.get().watch(client.conn)
                     val payload = Random(7).nextBytes(ECHO_BYTES)
                     withContext(Dispatchers.Default) {

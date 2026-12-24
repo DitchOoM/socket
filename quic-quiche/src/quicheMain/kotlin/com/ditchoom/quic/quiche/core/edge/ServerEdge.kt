@@ -9,7 +9,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicConnectionIdentity
-import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicWireConnectionId
 import com.ditchoom.quic.quiche.EnvironmentSetting
@@ -21,10 +20,14 @@ import com.ditchoom.quic.quiche.core.demux.ConnBuild
 import com.ditchoom.quic.quiche.core.demux.Encoding
 import com.ditchoom.quic.quiche.core.demux.Opened
 import com.ditchoom.quic.quiche.core.demux.ServerHooks
-import com.ditchoom.quic.quiche.core.sched.Entered
+import com.ditchoom.quic.quiche.core.observe.ServerCounts
 import com.ditchoom.quic.quiche.encodeToNative
 import com.ditchoom.quic.quiche.keyLogDirectory
 import com.ditchoom.quic.quiche.toSocketAddress
+import com.ditchoom.quic.quiche.trace.TraceCapture
+import com.ditchoom.quic.quiche.trace.TraceMemory
+import com.ditchoom.quic.quiche.trace.backIfThrows
+import com.ditchoom.quic.quiche.trace.letGo
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.sansio.Watch
 import com.ditchoom.transport.BufferSeat
@@ -35,7 +38,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.time.TimeSource
@@ -51,7 +53,8 @@ internal class ServerEdge(
     private val factory: BufferFactory,
     private val readPolicy: Deadline,
     private val writePolicy: Deadline,
-    private val accepted: SendChannel<CoreConnection>,
+    private val accepted: AcceptLine<CoreConnection>,
+    private val counts: ServerCounts,
     /** Where accepted connections run application code: the offer, and their handlers. */
     private val seats: HandlerSeats,
     /** The clocks the connections it accepts are traced, watched and read on. */
@@ -60,6 +63,8 @@ internal class ServerEdge(
     private val watch: Watch,
     /** The listener's tallies, which every connection it accepts is counted in. */
     private val ledgers: Ledgers,
+    /** The server's part in its capture's memory, of which each connection gets one. */
+    private val traces: TraceMemory,
 ) {
     private val marks: TimeSource get() = clocks.marks
 
@@ -78,7 +83,15 @@ internal class ServerEdge(
         peer: AcceptedPeer,
         build: ConnBuild,
     ): Opened {
-        val capture = acceptedTraceCapture(options, marks)
+        val capture = acceptedTraceCapture(options, marks, traces)
+        return capture.backIfThrows { open(peer, build, capture) }
+    }
+
+    private fun open(
+        peer: AcceptedPeer,
+        build: ConnBuild,
+        capture: TraceCapture,
+    ): Opened {
         val id = hex(peer.scid0) + hex(peer.scid1)
         build.nameTrafficSecretsLog(capture, keyLogDirectory, QuicSessionId(id))
         val edge = EdgeState(build.alpn, capture, TicketHome.NotKept, ChainHome.NotKept, watch = EdgeWatch(marks))
@@ -102,17 +115,25 @@ internal class ServerEdge(
                 clocks = clocks,
                 ledgers = ledgers,
             )
+        val offer = ServerOffer(accepted, connection, counts)
         // Offered once established, or once its 0-RTT is accepted; a connection that ends first, or in the serve that
         // completed its handshake, is never offered. The decision is seen on the loop, with no hop; only then does the
-        // connection get its lane, and the offer itself runs on that lane, so an acceptor that resumes where it is resumed
-        // runs on a pool thread, never on the loop.
+        // connection get its lane.
         scope.launch(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {
             when (edge.start.first { it is HandlerStart.Decided }) {
-                HandlerStart.Now -> offered(seat, accepted, connection)
+                HandlerStart.Now -> offer.from(seat)
                 HandlerStart.Never, HandlerStart.NotYet -> Unit
             }
         }
-        return Opened(conn, Runnable { scope.cancel() })
+        return Opened(
+            conn,
+            offer.arrivals,
+            Runnable {
+                scope.cancel()
+                offer.ended()
+                capture.letGo()
+            },
+        )
     }
 
     private fun hex(word: Long): String {
@@ -138,28 +159,4 @@ internal class ServerEdge(
             // Port 0 is no Port, and neither is what a sockaddr of no family this library carries has: the wildcard on the lowest one.
             SocketAddress(IpAddress.V4(0), Port(Port.MIN))
         }
-}
-
-/**
- * Offers [connection] on [accepted] from its [seat]'s lane. The connection is the offer's until an acceptor has it: when the
- * endpoint stopped before the offer could run, or stopped by the time it ran, nobody will ever accept it, so it is given back
- * here, which frees what its end held for readers.
- */
-internal fun offered(
-    seat: HandlerSeat,
-    accepted: SendChannel<CoreConnection>,
-    connection: CoreConnection,
-) {
-    when (seat.offer(Runnable { handedOut(accepted, connection) })) {
-        Entered.Entered -> Unit
-        Entered.Refused -> connection.abandon(QuicError.NoError)
-    }
-}
-
-/** On the offer's lane: [connection] goes to [accepted], or back when the server stopped accepting first. */
-internal fun handedOut(
-    accepted: SendChannel<CoreConnection>,
-    connection: CoreConnection,
-) {
-    if (accepted.trySend(connection).isFailure) connection.abandon(QuicError.NoError)
 }

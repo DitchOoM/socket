@@ -31,6 +31,9 @@ import com.ditchoom.quic.quiche.core.edge.addressOf
 import com.ditchoom.quic.quiche.core.edge.coreServe
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.coreTlsConfig
+import com.ditchoom.quic.quiche.core.edge.eachConnection
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.ArrivedOn
@@ -63,6 +66,8 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A start-up herd, run on virtual time: a thousand clients start their handshake in the same instant against a server
@@ -168,6 +173,7 @@ class CoreServerStartupHerdTests {
                 clock = LoopClock { Nanos(network.reading()) },
                 driver = LoopDriver.Caller,
                 stack = testNetStack,
+                config = ServerConfig(clocks = realClock.clocks),
             )
         val serverAddress = InetSocketAddress("127.0.0.1", server.port)
         val peer = serverAddress.toNativeSockAddr(factory)
@@ -236,7 +242,7 @@ class CoreServerStartupHerdTests {
                 null
             } else {
                 launch {
-                    server.connections().collect { connection ->
+                    server.eachConnection { connection ->
                         launch {
                             try {
                                 while (true) {

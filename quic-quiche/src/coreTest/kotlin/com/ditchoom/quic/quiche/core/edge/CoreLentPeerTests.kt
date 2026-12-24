@@ -15,6 +15,8 @@ import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.MoveAsk
 import com.ditchoom.quic.quiche.core.conn.MoveRefusal
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.LentDrop
@@ -25,6 +27,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * Who a lent client's channel admits: its one peer, in either of the forms a dual-stack socket reports it in, and no
@@ -38,7 +42,7 @@ class CoreLentPeerTests {
             val server = UdpSocket.bind(bufferFactory = leakedMemory()).shareQuic(this)
             val client = UdpSocket.bind(bufferFactory = leakedMemory()).shareQuic(this)
             val (listener, handlers) = echoingListener(server.quic)
-            val loops = LoopSet(1, stack = testNetStack)
+            val loops = LoopSet(1, clock = realClock, stack = testNetStack)
             try {
                 val lent = lentClient(client.quic, server.localAddress.port.number, loops)
                 assertSharedPortEchoes(lent.connection.public(), 0)
@@ -64,7 +68,7 @@ class CoreLentPeerTests {
                         bufferFactory = leakedMemory(),
                     ).shareQuic(this)
             val stranger = UdpSocket.bind(BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory())
-            val loops = LoopSet(1, stack = testNetStack)
+            val loops = LoopSet(1, clock = realClock, stack = testNetStack)
             try {
                 val lent = lentClient(shared.quic, listener.port.number, loops)
                 stranger.send(

@@ -10,6 +10,8 @@ import com.ditchoom.quic.quiche.core.edge.coreServe
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.ready.jdkStackOfThisRuntime
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -27,6 +29,8 @@ import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /** A refused datagram is that datagram's, however many are refused in a row: a server's socket goes on and the next client is served. */
 class RefusedAnswersTests {
@@ -61,12 +65,14 @@ class RefusedAnswersTests {
                     writePolicy = Deadline.Within(10.seconds),
                     wrapIo = { FromPortZero(it, senderPort) },
                     stack = stack,
+                    config = ServerConfig(clocks = realClock.clocks),
+                    clock = realClock,
                 )
             try {
                 val to = InetSocketAddress("127.0.0.1", server.port)
                 // Each is owed an answer, which the system refuses. They are in the socket's queue before the client's first datagram.
                 repeat(DATAGRAMS) { sender.send(datagram(), to) }
-                connectCore(server.port).connection.closeNow(QuicError.NoError)
+                connectCore(realClock, server.port, loops = realClock.loops).connection.closeNow(QuicError.NoError)
             } finally {
                 server.close()
             }
@@ -114,7 +120,7 @@ class RefusedAnswersTests {
             DatagramChannel.open().use { silent ->
                 silent.bind(InetSocketAddress("127.0.0.1", 0))
                 val port = (silent.localAddress as InetSocketAddress).port
-                val client = async(Dispatchers.Default) { runCatching { connectCore(port) } }
+                val client = async(Dispatchers.Default) { runCatching { connectCore(realClock, port, loops = realClock.loops) } }
                 val first = ByteBuffer.allocate(MAX_DATAGRAM)
                 withContext(Dispatchers.IO) { silent.receive(first) }
                 client.cancelAndJoin()

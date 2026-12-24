@@ -7,6 +7,8 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.demux.withCoreStreamServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.loop.MAX_PER_PASS
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
@@ -24,6 +26,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A sender is ACK-clocked, so how long a receiver reads before it acknowledges is the sender's round time. The loop read a
  * socket for up to 512 datagrams a pass, and a burst that arrived while it read (a 2.5 GbE sender into a loop that reads
@@ -34,7 +38,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 @OptIn(ExperimentalAtomicApi::class)
 class ReceivePassAckCadenceTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -101,11 +105,12 @@ class ReceivePassAckCadenceTests {
         recordedBlocking {
             val servers = ArrayList<Spacing>()
             withCoreStreamServer(
+                realClock,
                 wrapIo = { io -> Spacing(io).also { servers.add(it) } },
                 onStream = { awaitCancellation() },
             ) { server ->
                 servers.forEach { spacing -> spacing.passes.store { server.loop.counts.passes } }
-                val client = connectCore(server.port, loops = loops)
+                val client = connectCore(realClock, server.port, loops = loops)
                 try {
                     val chunk = ByteArray(STREAM_BYTES) { (it % 251).toByte() }
                     repeat(STREAMS) {

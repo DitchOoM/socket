@@ -113,7 +113,7 @@ internal enum class SenderClaim { Taken, Busy }
 @Published
 internal class SenderGate(
     /** The clocks a call's wait for its turn is counted on: the connection's. */
-    private val clocks: Clocks = Clocks.System,
+    private val clocks: Clocks,
 ) {
     private val state = AtomicReference<OutboxSender>(OutboxSender.Free)
 

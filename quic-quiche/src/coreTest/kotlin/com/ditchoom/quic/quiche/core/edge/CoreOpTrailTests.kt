@@ -18,6 +18,8 @@ import com.ditchoom.quic.quiche.core.observe.OpStage
 import com.ditchoom.quic.quiche.core.observe.pendingTrails
 import com.ditchoom.quic.quiche.core.observe.records
 import com.ditchoom.quic.quiche.core.observe.said
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineStart
@@ -32,9 +34,11 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.ToConvert)
+
 /** A connection's operation trail names the stage an operation never reached, and a completed one leaves every stage in order. */
 class CoreOpTrailTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -42,8 +46,8 @@ class CoreOpTrailTests {
     @Test
     fun aReadWhoseWakeNeverComesIsNamedParkedAndNeverWoken() =
         recordedBlocking {
-            withCoreEchoServer { server ->
-                val client = connectCore(server.port, loops = loops)
+            withCoreEchoServer(realClock) { server ->
+                val client = connectCore(realClock, server.port, loops = loops)
                 val stream = client.connection.openStream()
                 // Nothing is written, so nothing is echoed: the read parks and its wake is withheld.
                 val read = async(start = CoroutineStart.UNDISPATCHED) { stream.read(READ_BOUND) }
@@ -67,8 +71,8 @@ class CoreOpTrailTests {
     @Test
     fun anEchoedReadLeavesEveryStageInOrder() =
         recordedBlocking {
-            withCoreEchoServer { server ->
-                val client = connectCore(server.port, loops = loops)
+            withCoreEchoServer(realClock) { server ->
+                val client = connectCore(realClock, server.port, loops = loops)
                 val stream = client.connection.openStream()
                 val read = async(start = CoroutineStart.UNDISPATCHED) { stream.read(READ_BOUND) }
                 val parked = awaitStage<OpStage.Parked>(client, OpKind.ScopedRead)

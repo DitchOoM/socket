@@ -22,7 +22,6 @@ import com.ditchoom.quic.quiche.core.observe.Landed
 import com.ditchoom.quic.quiche.core.observe.OpPlace
 import com.ditchoom.quic.quiche.core.observe.delivered
 import com.ditchoom.quic.quiche.core.stream.Awaits
-import com.ditchoom.quic.quiche.core.stream.InHand
 import com.ditchoom.quic.quiche.core.stream.NoStop
 import com.ditchoom.quic.quiche.core.stream.Retry
 import com.ditchoom.quic.quiche.core.stream.StreamTable
@@ -120,7 +119,7 @@ internal class ReadInbox(
     /** Inside: the stream's end as the reads met it, for the receiver that took the stream. */
     fun endMet(): ReadEnd = end
 
-    override fun inHand(): InHand = buffer.inHand()
+    override fun left() = buffer.readerLeft()
 
     override fun waitsForBytes(): Boolean = buffer.now() is ReadHold.Waiting
 

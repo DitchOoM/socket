@@ -14,6 +14,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -65,7 +66,7 @@ class StreamOutboxFreshHoldTests {
     @Test
     fun aCopyThatThrowsIntoAFreshChunkGivesTheChunkBack() {
         val memory = RefusingMemory()
-        val outbox = StreamOutbox(TestOutboxHost(bufferFactory = memory), QuicStreamId(0), SenderGate())
+        val outbox = StreamOutbox(TestOutboxHost(bufferFactory = memory), QuicStreamId(0), SenderGate(HandClock().clocks()))
         try {
             val source = BufferFactory.managed().wrap(ByteArray(100) { it.toByte() })
             assertFailsWith<CopyRefused> { outbox.place(source, Bytes, WriteEnd.More) }

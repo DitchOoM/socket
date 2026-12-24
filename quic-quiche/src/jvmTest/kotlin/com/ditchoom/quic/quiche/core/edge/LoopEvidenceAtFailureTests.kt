@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.EvidenceWritten
 import com.ditchoom.testkit.flight.RecordedFailure
@@ -15,6 +17,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A test that owns its client loops closes them after its failure was written. The bundle still holds the client
  * loop's counts and recording, read from the loop's own thread while it ran, the server loop's, and each socket's
@@ -24,7 +28,7 @@ class LoopEvidenceAtFailureTests {
     private val directory = Files.createTempDirectory("loop-evidence").toFile()
     private val settings = listOf("core.flight.dir", "core.flight.root")
     private val before = settings.associateWith { System.getProperty(it) }
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @BeforeTest
     fun into() {
@@ -44,17 +48,17 @@ class LoopEvidenceAtFailureTests {
         val failure =
             assertFailsWith<RecordedFailure> {
                 recordedBlocking {
-                    withCoreServer(onConnection = { }) { server ->
+                    withCoreServer(realClock, onConnection = { }) { server ->
                         // A client loop of another test that ends while the evidence is kept is written too (run 49480254069, macOS: a
                         // previous test's loop, 24935 passes, ended in this one's window). It is planted here, started before this
                         // test's own two, so the test names its own by id and never counts a neighbour's.
-                        val neighbour = LoopSet(1, stack = testNetStack)
-                        connectCore(server.port, loops = neighbour)
+                        val neighbour = LoopSet(1, clock = realClock, stack = testNetStack)
+                        connectCore(realClock, server.port, loops = neighbour)
                         neighbour.close()
-                        val ended = LoopSet(1, stack = testNetStack)
-                        connectCore(server.port, loops = ended)
+                        val ended = LoopSet(1, clock = realClock, stack = testNetStack)
+                        connectCore(realClock, server.port, loops = ended)
                         ended.close()
-                        connectCore(server.port, loops = loops)
+                        connectCore(realClock, server.port, loops = loops)
                         throw IllegalStateException("planted while the client's loop runs")
                     }
                 }

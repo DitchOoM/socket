@@ -60,6 +60,21 @@ internal class ResetSendWork(
     override fun gone(end: ConnEnd) = Unit
 }
 
+/** Runs [then] when the direction whose queue is [outbox] is over and quiche never had a byte of it. The feed runs inside too, never beside this. */
+internal class NothingWentWork(
+    private val outbox: SendOutbox,
+    private val then: () -> Unit,
+) : ConnWork() {
+    override fun run(inside: Inside) {
+        when (outbox.stateNow()) {
+            is OutboxState.ResetHere, is OutboxState.Over -> if (outbox.headAt() == 0L) then()
+            is OutboxState.Going, is OutboxState.Closing, is OutboxState.FinTaken -> Unit
+        }
+    }
+
+    override fun gone(end: ConnEnd) = Unit
+}
+
 /** Sets how our sends on a stream are scheduled against the connection's other streams, inside the connection. */
 internal class PrioritizeWork(
     private val stream: QuicStreamId,

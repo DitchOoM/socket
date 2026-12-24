@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.io.loop.SingleOwner
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.PathKey
@@ -181,6 +182,12 @@ internal sealed interface MoveEvent : ClientEvent {
         Asked
 }
 
+/** What the poller said as a second socket took over: of the one that [carries] now, and of the one it [leaves], if that is read on. */
+internal class TakenOver(
+    val carries: PollerAnswer,
+    val leaves: PollerAnswer,
+)
+
 /** What happens to a second socket: never the connection's end. */
 internal sealed interface BesideEvent : ClientEvent {
     /** A pass's look at a socket being made. */
@@ -234,9 +241,10 @@ internal sealed interface MoveFact {
         val why: MoveRefusal,
     ) : MoveFact
 
-    /** Second socket [ticket] carries from now on. */
+    /** Second socket [ticket] carries from now on, both sockets polled as [polled] says. */
     class Promoted(
         val ticket: SocketTicket,
+        val polled: TakenOver,
     ) : MoveFact
 
     /** Second socket [ticket] was lost; the move it served ends. */

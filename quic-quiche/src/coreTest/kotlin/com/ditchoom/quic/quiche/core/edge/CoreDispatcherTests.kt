@@ -16,6 +16,8 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.currentThreadName
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.currentThreadId
@@ -51,10 +53,12 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /** What `withContext(connection.dispatcher)` guarantees, between a client and a server whose handlers run on its loop's thread. */
 class CoreDispatcherTests {
-    private val loops = LoopSet(2, stack = testNetStack)
-    private val oneLoop = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(2, clock = realClock, stack = testNetStack)
+    private val oneLoop = LoopSet(1, clock = realClock, stack = testNetStack)
     private val handledOn = AtomicLong(0L)
 
     @AfterTest
@@ -68,7 +72,8 @@ class CoreDispatcherTests {
         body: suspend CoroutineScope.(Int) -> Unit,
     ) = recordedBlocking {
         withCoreServer(
-            config = ServerConfig(handlers = HandlerChoice.ConnectionLoop),
+            realClock,
+            config = ServerConfig(handlers = HandlerChoice.ConnectionLoop, clocks = realClock.clocks),
             onConnection = { core -> core.public().handleStreams { handler(this as QuicStream) } },
         ) { server -> withTimeout(60.seconds) { body(server.port) } }
     }
@@ -98,7 +103,7 @@ class CoreDispatcherTests {
     private suspend fun connect(
         port: Int,
         on: LoopSet = loops,
-    ): QuicConnection = connectCore(port, loops = on, factory = leakedMemory()).connection.public()
+    ): QuicConnection = connectCore(realClock, port, loops = on, factory = leakedMemory()).connection.public()
 
     private suspend fun QuicConnection.openOrFail(): QuicStream = open().getOrElse { fail("$it") }
 
@@ -373,7 +378,7 @@ class CoreDispatcherTests {
     fun noStepIsLostOrOverlappedOrReorderedWhileTheConnectionAndItsLoopEnd() =
         run { port ->
             repeat(5) {
-                val set = LoopSet(1, stack = testNetStack)
+                val set = LoopSet(1, clock = realClock, stack = testNetStack)
                 val c = connect(port, set)
                 val inside = AtomicInt(0)
                 val lasts = IntArray(LAUNCHERS) { -1 }

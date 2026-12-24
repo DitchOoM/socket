@@ -60,6 +60,13 @@ internal class HandshakeRule(
             is PtoRule.Adaptive -> pto.priorNanos
         }
 
+    /** The first PTO ceiling, 0 for none. */
+    fun ceilingNanos(): Long =
+        when (pto) {
+            is PtoRule.Rfc9002 -> 0L
+            is PtoRule.Adaptive -> pto.firstCeilingNanos
+        }
+
     /** Gives [config] the rule's initial RTT; RFC 9002 keeps quiche's own. */
     fun applyTo(
         api: QuicheApi,

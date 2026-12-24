@@ -16,6 +16,8 @@ import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.PlatformChainTrust
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.HandClock
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.platformChainTrust
 import com.ditchoom.quic.session.QuicResumption
@@ -42,6 +44,8 @@ import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A server that closes the moment its handshake completes, over a real loopback socket on every platform: the connect
  * returns the connection whether the close arrived before or after it, its first operation reports the peer's close,
@@ -50,7 +54,7 @@ import kotlin.time.TimeSource
  * and an early-data block runs only after the check passed.
  */
 class CorePeerClosesAtOnceTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -59,9 +63,9 @@ class CorePeerClosesAtOnceTests {
     fun theConnectReturnsAndTheFirstOperationReportsThePeersClose() =
         recordedBlocking {
             mint().use { served ->
-                withMintedCoreServer(served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
+                withMintedCoreServer(realClock, served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
                     val pinned = coreTestOptions.withServerCertificateHashes(listOf(served.hash))
-                    val connection = connectCore(port, loops = loops, options = pinned).connection
+                    val connection = connectCore(realClock, port, loops = loops, options = pinned).connection
                     withTimeout(10.seconds) { connection.state.first { it is ConnectionPhase.Closed } }
                     val opened = assertFailsWith<QuicCloseException> { connection.openStream() }
                     assertEquals<QuicConnectionEnd>(QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(APP_CODE)), opened.end)
@@ -78,10 +82,10 @@ class CorePeerClosesAtOnceTests {
         recordedBlocking {
             mint().use { served ->
                 val refusing = ServerCertVerifier { ServerCertVerdict.Rejected("not ours") }
-                withMintedCoreServer(served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
+                withMintedCoreServer(realClock, served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
                     assertIs<TrustFailure.Chain>(
                         refusedBy {
-                            connectCore(port, loops = loops, options = coreTestOptions.withServerCertVerifiers(listOf(refusing)))
+                            connectCore(realClock, port, loops = loops, options = coreTestOptions.withServerCertVerifiers(listOf(refusing)))
                         },
                     )
                 }
@@ -93,10 +97,11 @@ class CorePeerClosesAtOnceTests {
         recordedBlocking {
             mint().use { pinned ->
                 mint().use { served ->
-                    withMintedCoreServer(served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
+                    withMintedCoreServer(realClock, served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
                         assertIs<TrustFailure.Pin>(
                             refusedBy {
                                 connectCore(
+                                    realClock,
                                     port,
                                     loops = loops,
                                     options = coreTestOptions.withServerCertificateHashes(listOf(pinned.hash)),
@@ -121,10 +126,10 @@ class CorePeerClosesAtOnceTests {
                             verdict
                         }
                     val options = coreTestOptions.withServerCertVerifiers(listOf(waiting)).withTrace(seen.tracing)
-                    withMintedCoreServer(served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
+                    withMintedCoreServer(realClock, served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
                         when (verdict) {
                             is ServerCertVerdict.Trusted -> {
-                                val connection = connectCore(port, loops = loops, options = options).connection
+                                val connection = connectCore(realClock, port, loops = loops, options = options).connection
                                 assertIs<EdgeEnd.Ended>(connection.end(), "the close landed while the server was being checked")
                                 val opened = assertFailsWith<QuicCloseException> { connection.openStream() }
                                 assertEquals<QuicConnectionEnd>(
@@ -133,7 +138,7 @@ class CorePeerClosesAtOnceTests {
                                 )
                             }
                             is ServerCertVerdict.Rejected ->
-                                assertIs<TrustFailure.Chain>(refusedBy { connectCore(port, loops = loops, options = options) })
+                                assertIs<TrustFailure.Chain>(refusedBy { connectCore(realClock, port, loops = loops, options = options) })
                         }
                     }
                 }
@@ -165,11 +170,11 @@ class CorePeerClosesAtOnceTests {
                                     .write(BufferPool.io.allocate(4.bytes).also { it.resetForRead() })
                             },
                         )
-                withMintedCoreServer(served, onConnection = {
+                withMintedCoreServer(realClock, served, onConnection = {
                     it.acceptStream()
                     streams.incrementAndFetch()
                 }) { port ->
-                    assertIs<TrustFailure.Chain>(refusedBy { connectCore(port, loops = loops, options = options) })
+                    assertIs<TrustFailure.Chain>(refusedBy { connectCore(realClock, port, loops = loops, options = options) })
                     // The moment the block would have run is a turn of the client's loop: every turn the loop had has run once it has
                     // stopped (its connections freed), so no wait on a clock is needed.
                     loops.stop().done.forEach { it.await() }
@@ -193,11 +198,11 @@ class CorePeerClosesAtOnceTests {
             // the store's verdict is what ends it; a check that outlasts its connect is ServerCheckOverdueVirtualTests'.
             val still = HandClock().clocks()
             mint().use { served ->
-                withMintedCoreServer(served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
+                withMintedCoreServer(realClock, served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
                     val refused =
                         try {
                             assertIs<TrustFailure.Chain>(
-                                refusedBy { connectCore(port, loops = loops, options = storeChecks, clocks = still) },
+                                refusedBy { connectCore(realClock, port, loops = loops, options = storeChecks, clocks = still) },
                             )
                         } catch (failed: AssertionError) {
                             throw AssertionError("${failed.message}; ${storeAlone(store, served)}", failed)

@@ -8,6 +8,8 @@ import com.ditchoom.buffer.withSizeLimit
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.async
@@ -18,13 +20,15 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertTrue
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * On every platform, over a real loopback socket: a factory composed from the buffer library's parts (a counter, a size
  * limit, over the pooled network factory) carries a core connection's echoes and closes it, the connection allocating from
  * the factory it was given; and concurrent streams of one connection each echo their own bytes.
  */
 class CoreComposedFactoryTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -48,8 +52,8 @@ class CoreComposedFactoryTests {
     @Test
     fun eightConcurrentStreamsEachEchoTheirOwnBytes() =
         recordedBlocking {
-            withCoreEchoServer { server ->
-                val client = connectCore(server.port, loops = loops)
+            withCoreEchoServer(realClock) { server ->
+                val client = connectCore(realClock, server.port, loops = loops)
                 val payloads = List(8) { Random(it).nextBytes(64 * 1024) }
                 val echoed = payloads.map { payload -> async { echoOver(client.connection.openStream(), payload) } }.awaitAll()
                 payloads.zip(echoed).forEachIndexed { i, (sent, back) -> assertContentEquals(sent, back, "stream $i") }
@@ -61,8 +65,8 @@ class CoreComposedFactoryTests {
         assertTrue(counted.allocationCount >= ROUNDS, "the connection allocates from its factory: ${counted.allocationCount}")
 
     private suspend fun echoRounds(factory: CountingBufferFactory) {
-        withCoreEchoServer { server ->
-            val client = connectCore(server.port, loops = loops, factory = factory)
+        withCoreEchoServer(realClock) { server ->
+            val client = connectCore(realClock, server.port, loops = loops, factory = factory)
             val stream = client.connection.openStream()
             repeat(ROUNDS) { round ->
                 val payload = ByteArray(ECHO_BYTES) { (it + round).toByte() }

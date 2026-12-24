@@ -7,6 +7,7 @@ import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.path.Made
 import com.ditchoom.quic.quiche.core.path.SinglePath
+import com.ditchoom.quic.quiche.trace.LiveTraces
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -91,7 +92,7 @@ internal class Release(
         try {
             freeQuiche()
         } finally {
-            sink.released()
+            sink.released(qlog)
         }
     }
 
@@ -108,7 +109,7 @@ internal class Release(
                     freeQuiche()
                     freeRest(paths, was.then)
                 } finally {
-                    sink.released()
+                    sink.released(qlog)
                     ledger.released()
                 }
             }
@@ -125,8 +126,11 @@ internal class Release(
     }
 
     private fun freeQuiche() {
-        q.api.connFree(q.handle)
-        qlog.closed()
+        try {
+            qlog.closed()
+        } finally {
+            q.api.connFree(q.handle)
+        }
     }
 
     private fun freeRest(
@@ -175,6 +179,7 @@ internal inline fun QuicheConnRef.composedAround(
                 api.recvInfoFree(first.recvInfo)
                 api.sendInfoFree(first.sendInfo)
                 qlog.closed()
+                if (qlog.isGathered()) LiveTraces.qlogEnded()
             }
             Composed.Whole -> Unit
         }

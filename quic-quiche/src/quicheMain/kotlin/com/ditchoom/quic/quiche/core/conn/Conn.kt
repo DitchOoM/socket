@@ -203,8 +203,12 @@ internal class Conn(
         if (turn.life() is Life.Lingering) scheduleServe()
     }
 
-    /** Inside, as the loop, with nothing left to send: runs what is queued and leaves. */
+    /** Inside, as the loop, with nothing left to send: runs what is queued and leaves, or frees a connection let go of and never leaves. */
     private fun finishAsLoop() {
+        if (turn.releaseAsked() == ReleaseAsk.Yes) {
+            hold = LoopHold.Out
+            return free()
+        }
         do {
             turn.drain()
         } while (owner.tryLeave(loopEntrant) == Leave.WorkArrived)
@@ -231,6 +235,7 @@ internal class Conn(
     /** Loop thread: an ended connection's deadline fell due: whoever is inside serves its linger again, else the loop. */
     internal fun timerFiredAfterEnd() = timerQueued.store(IDLE).also { if (owner.leaveWork() == WorkLeft.NobodyInside) scheduleServe() }
 
+    /** The loop enters, if nobody is inside. One let go of has no pass ahead to leave in: entered before its last caller frees it, it is freed here. */
     private fun touch(): LoopHold {
         if (hold != LoopHold.Out) return hold
         hold =
@@ -238,6 +243,7 @@ internal class Conn(
                 Entry.Entered -> LoopHold.In.also { counts.facts.loopEntered() }
                 Entry.Busy -> LoopHold.Out
             }
+        if (hold == LoopHold.In && turn.releaseAsked() == ReleaseAsk.Yes) finishAsLoop()
         return hold
     }
 
@@ -317,7 +323,19 @@ internal class Conn(
         }
         clock.unpinHere()
         markThread(role)
-        freeWhenNobodyInside()
+        try {
+            freeWhenNobodyInside()
+        } finally {
+            left(lane, leaving)
+        }
+    }
+
+    /** The caller is out: its lane goes back, and the loop is told what is left to it. */
+    private fun left(
+        lane: LaneTake,
+        how: CallerLeaves,
+    ) {
+        var leaving = how
         when (val last = lane) {
             is CallerSend -> {
                 // A failure can leave datagrams collected for a connection that has ended: they are not sent.
@@ -381,13 +399,17 @@ internal class Conn(
         if (turn.releaseAsked() == ReleaseAsk.No) return
         when (owner.tryEnter(loopEntrant)) {
             Entry.Busy -> Unit
-            Entry.Entered -> {
-                // What a caller left at its bound, an end among it, comes before the free.
-                turn.drain()
-                turn.free(clock.live()).also { live.freed() }
-            }
+            Entry.Entered -> free()
         }
     }
+
+    /** Inside for good. */
+    private fun free() =
+        try {
+            turn.free(clock.live())
+        } finally {
+            live.freed()
+        }
 
     private fun scheduleServe() =
         run {

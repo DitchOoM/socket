@@ -3,6 +3,8 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
@@ -19,6 +21,8 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+
+private val realClock = RealClock(RealTime.ToConvert)
 
 /**
  * A move whose new socket never finishes opening, as a Network.framework connection that stays `waiting` does (its io
@@ -60,10 +64,15 @@ class CoreMoveOpenPendingTests {
     @Test
     fun theSocketTheConnectionHasCarriesWhileAMovesOpenIsPendingAndTheNextMoveLands() =
         quiche {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val mover = RouteMover()
                 lateinit var io: OpenNeverSettles
-                val client = connectMoving(mover, server.port, wrapIo = { OpenNeverSettles(it).also { wrapped -> io = wrapped } })
+                val client =
+                    connectMoving(realClock, mover, server.port, wrapIo = {
+                        OpenNeverSettles(it).also { wrapped ->
+                            io = wrapped
+                        }
+                    })
                 assertContentEquals(WARM, echoOver(client.connection.openStream(), WARM))
 
                 mover.move()
@@ -85,10 +94,15 @@ class CoreMoveOpenPendingTests {
     @Test
     fun aCloseWhileAMovesOpenIsPendingEndsTheConnectionAndLetsTheOpenGo() =
         quiche {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val mover = RouteMover()
                 lateinit var io: OpenNeverSettles
-                val client = connectMoving(mover, server.port, wrapIo = { OpenNeverSettles(it).also { wrapped -> io = wrapped } })
+                val client =
+                    connectMoving(realClock, mover, server.port, wrapIo = {
+                        OpenNeverSettles(it).also { wrapped ->
+                            io = wrapped
+                        }
+                    })
                 assertContentEquals(WARM, echoOver(client.connection.openStream(), WARM))
                 mover.move()
                 awaitPending(io)

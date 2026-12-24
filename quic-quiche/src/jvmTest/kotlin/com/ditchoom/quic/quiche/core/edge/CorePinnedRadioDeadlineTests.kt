@@ -10,6 +10,8 @@ import com.ditchoom.quic.PinnedRadioUnavailableException
 import com.ditchoom.quic.quiche.core.conn.AccessGuard
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -26,12 +28,14 @@ import kotlin.test.assertIs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A pinned connect whose radio never answers ends at the connect's one deadline as its radio not attached, every time:
  * the radio's wait keeps no timer of its own that could race it.
  */
 class CorePinnedRadioDeadlineTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -70,7 +74,7 @@ class CorePinnedRadioDeadlineTests {
                 options = coreTestOptions.withMigration(MigrationPolicy.Pinned(NetworkKind.Cellular)),
                 factory = leakedMemory(),
                 api = platformQuicheApi(),
-                deadline = ConnectDeadline.after(TIMEOUT),
+                deadline = ConnectDeadline.after(TIMEOUT, realClock.clocks),
                 readPolicy = Deadline.Within(TIMEOUT),
                 writePolicy = Deadline.Within(TIMEOUT),
                 loops = loops,

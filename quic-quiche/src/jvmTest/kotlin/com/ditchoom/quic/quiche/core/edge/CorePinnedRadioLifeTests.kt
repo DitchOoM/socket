@@ -40,6 +40,8 @@ import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.jdkStackOfThisRuntime
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
@@ -70,6 +72,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A pinned connection's radio request and network over its whole life: let go exactly once however the connect or the
  * connection ends (cancelled while it waits, a candidate that lost its race, a close, an idle end); a lost radio ends the
@@ -77,7 +81,7 @@ import kotlin.time.Duration.Companion.seconds
  * default route's.
  */
 class CorePinnedRadioLifeTests {
-    private val jdkLoops = LoopSet(1, stack = jdkStackOfThisRuntime(), links = RigLinks()::links)
+    private val jdkLoops = LoopSet(1, clock = realClock, stack = jdkStackOfThisRuntime(), links = RigLinks()::links)
 
     @AfterTest
     fun closeLoops() = jdkLoops.close()
@@ -107,7 +111,7 @@ class CorePinnedRadioLifeTests {
     @Test
     fun aCandidateThatLostItsRaceWhileWaitingForItsRadioLetsTheRequestGo() =
         quiche {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val asks = AtomicInteger()
                 val radios =
                     FakeRadios(answer = { _, pin, radios ->
@@ -128,7 +132,7 @@ class CorePinnedRadioLifeTests {
                         peer,
                         pinnedWifi,
                         TransportConfig.Default.leaked(),
-                        ConnectDeadline.after(RIG_WAIT),
+                        ConnectDeadline.after(RIG_WAIT, realClock.clocks),
                         BufferPool.io,
                         radios.source,
                         jdkLoops,
@@ -145,7 +149,7 @@ class CorePinnedRadioLifeTests {
     @Test
     fun theRequestIsLetGoOnceWhenAPinnedConnectionClosesAndOnceWhenItGoesIdle() =
         quiche {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val radios = FakeRadios()
                 val client = pinnedConnect(server.port, pinnedWifi, radios.source, jdkLoops)
                 val public = client.connection.public()
@@ -153,7 +157,7 @@ class CorePinnedRadioLifeTests {
                 radios.awaitRelease()
                 assertEquals(1, radios.releases, "a closed connection lets its request go once")
             }
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val radios = FakeRadios()
                 var silent: Silent? = null
                 val client =
@@ -181,7 +185,7 @@ class CorePinnedRadioLifeTests {
     @Test
     fun aLostRadioReportEndsNothingAndThePinnedConnectionStillDelivers() =
         quiche {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val radios = FakeRadios()
                 val client = pinnedConnect(server.port, pinnedWifi, radios.source, jdkLoops)
                 val public = client.connection.public()
@@ -205,7 +209,7 @@ class CorePinnedRadioLifeTests {
     @Test
     fun aPinnedConnectionReportsItsRadiosNetworkNotTheDefaultRoutes() =
         quiche {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val defaultRoute = SimNetworkMonitor.on(NetworkId.Link(NetworkKind.Cellular, 99L))
                 val options = pinnedWifi.withNetworkMonitor(NetworkMonitorSource.Supplied(defaultRoute))
                 val client = pinnedConnect(server.port, options, FakeRadios().source, jdkLoops)
@@ -223,7 +227,7 @@ class CorePinnedRadioLifeTests {
     @Test
     fun theConnectWatchesItsMonitorForTheEnd() =
         quiche {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val monitor = RendezvousMonitor(NetworkState.Routable(NetworkId.Link(NetworkKind.Wifi, 1L), InternetAccess.Unobserved))
                 val options = coreTestOptions.withNetworkMonitor(NetworkMonitorSource.Supplied(monitor))
                 val client = pinnedConnect(server.port, options, FakeRadios().source, jdkLoops)
@@ -261,11 +265,12 @@ class CorePinnedRadioLifeTests {
                             api =
                                 com.ditchoom.quic.quiche
                                     .loadQuicheApi(),
-                            deadline = ConnectDeadline.after(RIG_WAIT),
+                            deadline = ConnectDeadline.after(RIG_WAIT, realClock.clocks),
                             readPolicy = Deadline.Within(RIG_WAIT),
                             writePolicy = Deadline.Within(RIG_WAIT),
                             ride = ClientRide.Lent(lentChannelOf(shared.quic)),
                             radios = radios.source,
+                            loops = realClock.loops,
                         )
                     }
                 assertEquals<QuicRefusal>(

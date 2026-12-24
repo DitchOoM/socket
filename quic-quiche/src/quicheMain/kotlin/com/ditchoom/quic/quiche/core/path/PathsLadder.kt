@@ -18,10 +18,24 @@ internal sealed interface Ladder {
         val gap: Span,
     ) : Ladder
 
-    /** The path is silent: a fresh port where [wanted] says is owed at [due], and the rung after it [gap] later. */
+    /**
+     * The path is silent: a fresh port where [wanted] says is owed at [due], and the rung after it [gap] later. An open that is answered
+     * later than its ask moves [due] to [wait] after the answer: a slow open is not followed by another at once.
+     */
     class Owed(
         val wanted: MoveWanted,
         val due: Nanos,
+        val gap: Span,
+        val wait: Span,
+    ) : Ladder
+
+    /**
+     * A rung fell due at [since] and cannot be asked: no spare id is held, or the handshake is unconfirmed. Only a datagram from the peer
+     * changes either, and each is a serve that looks again, so no wake is owed.
+     */
+    class Blocked(
+        val wanted: MoveWanted,
+        val since: Nanos,
         val gap: Span,
     ) : Ladder
 }
@@ -31,12 +45,17 @@ internal fun rest(ladder: Ladder): Ladder =
     when (ladder) {
         is Ladder.Fresh, is Ladder.Rested -> ladder
         is Ladder.Owed -> Ladder.Rested(ladder.due, ladder.gap)
+        is Ladder.Blocked -> Ladder.Rested(ladder.since, ladder.gap)
     }
+
+/** The wait after one of [gap]: twice as long up to [Rebinds.LONGEST_WAIT], and from there [Rebinds.RARE_WAIT]. */
+internal fun longer(gap: Span): Span =
+    if (gap.nanos >= Rebinds.LONGEST_WAIT.nanos) Rebinds.RARE_WAIT else Span(minOf(gap.nanos * 2, Rebinds.LONGEST_WAIT.nanos))
 
 /** The ladder once a rebind proved needless: rested, and the gap before the next doubled once more. */
 internal fun wasted(ladder: Ladder): Ladder =
     when (ladder) {
-        is Ladder.Fresh, is Ladder.Rested -> ladder
+        is Ladder.Fresh, is Ladder.Rested, is Ladder.Blocked -> rest(ladder)
         is Ladder.Owed -> Ladder.Rested(ladder.due, Span(minOf(ladder.gap.nanos * 2, Rebinds.LONGEST_WAIT.nanos)))
     }
 

@@ -32,6 +32,8 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.connectQuicOnCore
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.link.QuicClaim
 import com.ditchoom.quic.quiche.serveQuicOnCore
@@ -56,6 +58,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import com.ditchoom.outcome.getOrElse as outcomeGetOrElse
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * QUIC on a port the caller shares with ICE and STUN (RFC 9443), the shape of direct peer-to-peer QUIC over ICE: the
@@ -222,7 +226,7 @@ class CoreSharedPortTests {
         server: SharedPorts,
     ): QuicConnection {
         val at = SocketAddress(IpAddress(LOOPBACK), Port(server.socket.localAddress.port.number))
-        return connectQuicOnCore(client.socket.quic, at, Host("localhost"), options, WAIT, memory = leakedMemory())
+        return connectQuicOnCore(client.socket.quic, at, Host("localhost"), options, WAIT, realClock.clocks, memory = leakedMemory())
             .getOrElse { throw AssertionError("the client on the shared port did not connect: $it") }
     }
 

@@ -7,6 +7,7 @@ import com.ditchoom.quic.AckInClose
 import com.ditchoom.quic.OwedMoment
 import com.ditchoom.quic.PacketNumbers
 import com.ditchoom.quic.quiche.core.observe.CloseSpace
+import com.ditchoom.quic.quiche.core.observe.DriverCall
 import com.ditchoom.quic.quiche.core.observe.FlightKind
 import com.ditchoom.quic.quiche.core.observe.FlightRing
 import com.ditchoom.quic.quiche.core.observe.sendAt
@@ -64,6 +65,12 @@ internal fun FlightRing.idIssuedAt(
     at: Duration,
 ) = TraceEvent.IdIssued(at, aAt(i), AtLimit.entries[subAt(i)].name)
 
+/** Record [i], a call of [DriverCall], at [at]. */
+internal fun FlightRing.driverCallAt(
+    i: Int,
+    at: Duration,
+) = TraceEvent.DriverCall(at, DriverCall.entries[subAt(i)].name, localAt(i), aAt(i), bAt(i))
+
 /**
  * Emits record [i], a stream's account ([com.ditchoom.quic.quiche.core.observe.DriverActions.owed]), with the record after it,
  * which completes it, as one line at [at]; a ring that no longer holds the second half emits none.
@@ -98,6 +105,9 @@ internal fun FlightRing.emitAcks(
         )
     }
 }
+
+/** Whether record [i] is the first of two that make one line. */
+internal fun FlightRing.isFirstHalf(i: Int): Boolean = kindAt(i) == FlightKind.CloseOwed || kindAt(i) == FlightKind.CloseAcks
 
 /** A connection's end as its trace says it: not yet, or the line naming it. */
 internal sealed interface EndLine {
@@ -134,6 +144,7 @@ internal inline fun FlightRing.emitLine(
         FlightKind.CloseAsked -> emit.emit(closeAskedAt(i, at))
         FlightKind.PassEnded -> emit.emit(passAt(i, at))
         FlightKind.IdIssued -> emit.emit(idIssuedAt(i, at))
+        FlightKind.DriverCall -> emit.emit(driverCallAt(i, at))
         FlightKind.CloseOwed -> emitOwed(i, at, emit)
         FlightKind.CloseAcks -> emitAcks(i, at, emit)
         FlightKind.CloseOwedSplit, FlightKind.CloseAcksCounts -> Unit

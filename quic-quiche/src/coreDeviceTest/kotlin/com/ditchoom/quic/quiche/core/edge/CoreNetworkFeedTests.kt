@@ -19,6 +19,8 @@ import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.testing.FakeIo
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.SocketView
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
@@ -53,6 +55,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * The network monitor's news reaches a real core connection as connection work: no usable network keeps it (the idle
@@ -213,11 +217,12 @@ class CoreNetworkFeedTests {
                 options = coreTestOptions.withNetworkMonitor(NetworkMonitorSource.Supplied(monitor)).withMigration(migration),
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
-                deadline = ConnectDeadline.after(10.seconds),
+                deadline = ConnectDeadline.after(10.seconds, realClock.clocks),
                 readPolicy = Deadline.Within(10.seconds),
                 writePolicy = Deadline.Within(10.seconds),
                 wrapIo = wrapIo,
                 routeSource = routeSource,
+                loops = realClock.loops,
             )
         }
 
@@ -225,7 +230,7 @@ class CoreNetworkFeedTests {
     fun theSameAddressOnANewNetworkOpensASocketOnAFreshPortAndTheConnectionEchoesFromIt() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreNetworkFeedTests::class) {
-                withEchoServer { port ->
+                withEchoServer(realClock) { port ->
                     val monitor = FakeMonitor()
                     monitor.state.value = WIFI_BEFORE
                     var io = DeadAfterOutage(FakeIo())
@@ -276,7 +281,7 @@ class CoreNetworkFeedTests {
     fun theCarryingSocketIsTheOldOneUntilTheLoopPromotesTheNewOne() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreNetworkFeedTests::class) {
-                withEchoServer { port ->
+                withEchoServer(realClock) { port ->
                     val monitor = FakeMonitor()
                     monitor.state.value = WIFI_BEFORE
                     var io = DeadAfterOutage(FakeIo())
@@ -320,7 +325,7 @@ class CoreNetworkFeedTests {
     fun aRouteFromAnotherAddressMovesTheSocketAndTheConnectionEchoesFromIt() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreNetworkFeedTests::class) {
-                withEchoServer { port ->
+                withEchoServer(realClock) { port ->
                     val monitor = FakeMonitor()
                     monitor.state.value = WIFI_BEFORE
                     var source: RouteSource = RouteSource.Resolved("127.0.0.1")
@@ -366,7 +371,7 @@ class CoreNetworkFeedTests {
     fun aMoveWhosePathNeverAnswersClosesItsSocketAndKeepsEchoingOnTheOldOne() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreNetworkFeedTests::class) {
-                withEchoServer { port ->
+                withEchoServer(realClock) { port ->
                     val monitor = FakeMonitor()
                     monitor.state.value = WIFI_BEFORE
                     var source: RouteSource = RouteSource.Resolved("127.0.0.1")
@@ -416,7 +421,7 @@ class CoreNetworkFeedTests {
     fun aRouteToAnAddressThatCannotBeBoundStaysOnTheOldSocket() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreNetworkFeedTests::class) {
-                withEchoServer { port ->
+                withEchoServer(realClock) { port ->
                     val monitor = FakeMonitor()
                     monitor.state.value = WIFI_BEFORE
                     var source: RouteSource = RouteSource.Resolved("127.0.0.1")
@@ -450,7 +455,7 @@ class CoreNetworkFeedTests {
     fun aClientThatDoesNotMoveOnItsOwnKeepsItsSocketAndItsConnectionWhenANewAddressTakesTheRoute() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreNetworkFeedTests::class) {
-                withEchoServer { port ->
+                withEchoServer(realClock) { port ->
                     val monitor = FakeMonitor()
                     monitor.state.value = WIFI_BEFORE
                     var source: RouteSource = RouteSource.Resolved("127.0.0.1")
@@ -485,7 +490,7 @@ class CoreNetworkFeedTests {
     fun aMoveReportedBeforeTheFeedSubscribesIsFollowed() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreNetworkFeedTests::class) {
-                withEchoServer { port ->
+                withEchoServer(realClock) { port ->
                     val monitor = LateSubscription()
                     var source: RouteSource = RouteSource.Resolved("127.0.0.1")
                     val client = connectWatched(port, monitor, routeSource = { source })
@@ -507,7 +512,7 @@ class CoreNetworkFeedTests {
     fun anOutageOfSeveralSecondsKeepsTheConnectionAndItEchoesOnceTheNetworkReturns() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreNetworkFeedTests::class) {
-                withEchoServer { port ->
+                withEchoServer(realClock) { port ->
                     val monitor = FakeMonitor()
                     val client = connectWatched(port, monitor)
                     monitor.state.value = NetworkState.Offline

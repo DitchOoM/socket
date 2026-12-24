@@ -3,6 +3,8 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -21,13 +23,15 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertTrue
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * Client connections on one loop collect their output into the loop's one batch, a serve at a time. A socket that
  * refuses a send keeps its datagrams out of that batch, so the next connection served never sends them on its own
  * socket nor overwrites them: every socket sends only its own connection's datagrams, and every byte arrives.
  */
 class SharedLoopBatchTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -66,11 +70,11 @@ class SharedLoopBatchTests {
     @Test
     fun aSocketThatRefusesKeepsItsDatagramsOutOfTheBatchItsLoopSharesWithTheNextConnection() =
         recordedBlocking {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val refusing = ArrayList<Refusing>()
                 val clients =
                     List(CONNECTIONS) { i ->
-                        connectCore(server.port, loops = loops, wrapIo = { io ->
+                        connectCore(realClock, server.port, loops = loops, wrapIo = { io ->
                             Refusing(io, refuses = i % 2 == 0).also { refusing.add(it) }
                         })
                     }

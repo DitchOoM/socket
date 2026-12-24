@@ -13,9 +13,9 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
 import com.ditchoom.quic.quiche.core.testing.FixtureGiveBack
+import com.ditchoom.quic.quiche.core.testing.StillClock
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.testing.stubClientPaths
-import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.trace.TraceCapture
@@ -76,7 +76,7 @@ class EgressDatagramFeedTests {
     }
 
     private val flight =
-        ConnFlight(FlightSize(16), FlightArena(nativeBytes(8192)), PathKey(4, 1, 0L, 1L), TraceCapture.Off, 0L, MonotonicClock)
+        ConnFlight(FlightSize(16), FlightArena(nativeBytes(8192)), PathKey(4, 1, 0L, 1L), TraceCapture.Off, 0L, StillClock)
 
     @Test
     fun aQuicheTheWindowHoldsBackIsNotFedAgainOnceItRanDry() {

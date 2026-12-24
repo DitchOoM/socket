@@ -16,6 +16,8 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -36,6 +38,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * The ownership contract of QUIC's writes, against a pooled payload the caller took from the I/O pool. Bytes written to a stream
  * ([com.ditchoom.io.write]) or sent as a datagram ([com.ditchoom.quic.QuicDatagramSender.send]) are BORROWED for the call and copied
@@ -48,7 +52,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class WriteOwnershipTests {
     private val payloads = CallerPayloads()
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -56,8 +60,8 @@ class WriteOwnershipTests {
     private fun withStream(body: suspend CoroutineScope.(QuicConnection, QuicSendStream) -> Unit) =
         recordedBlocking {
             skipOnMissingNativeLib(WriteOwnershipTests::class) {
-                withCoreServer(onConnection = { }) { server ->
-                    val connection = connectCore(server.port, loops = loops).connection.public()
+                withCoreServer(realClock, onConnection = { }) { server ->
+                    val connection = connectCore(realClock, server.port, loops = loops).connection.public()
                     val send = connection.open().getOrElse { throw AssertionError("no stream was opened: $it") }.send
                     try {
                         body(connection, send)
@@ -79,8 +83,8 @@ class WriteOwnershipTests {
                 } else {
                     coreTestOptions
                 }
-            withCoreServer(options = options, onConnection = { }) { server ->
-                val connection = connectCore(server.port, loops = loops, options = options).connection.public()
+            withCoreServer(realClock, options = options, onConnection = { }) { server ->
+                val connection = connectCore(realClock, server.port, loops = loops, options = options).connection.public()
                 try {
                     body(connection)
                 } finally {

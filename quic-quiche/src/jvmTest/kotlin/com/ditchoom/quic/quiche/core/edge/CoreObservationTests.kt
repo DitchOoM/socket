@@ -19,6 +19,8 @@ import com.ditchoom.quic.quiche.core.conn.QuicheWait
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.observe.CountsSeen
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -35,6 +37,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /** Statistics and stall reports read from a core connection, on request only. */
 class CoreObservationTests {
     @Test
@@ -42,7 +46,7 @@ class CoreObservationTests {
         recordedBlocking {
             skipOnMissingNativeLib(CoreObservationTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
-                    val client = connectCore(port, factory = leakedMemory())
+                    val client = connectCore(realClock, port, factory = leakedMemory(), loops = realClock.loops)
                     val stream = client.connection.openStream()
                     val payload = BufferFactory.Default.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(1) } }
                     payload.resetForRead()
@@ -70,7 +74,7 @@ class CoreObservationTests {
         recordedBlocking {
             skipOnMissingNativeLib(CoreObservationTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
-                    val client = connectCore(port, factory = leakedMemory())
+                    val client = connectCore(realClock, port, factory = leakedMemory(), loops = realClock.loops)
                     val stream = client.connection.openStream()
                     val parked = async { runCatching { stream.read(30.seconds) } }
 

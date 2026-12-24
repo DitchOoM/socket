@@ -2,11 +2,8 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.quic.trace.QlogFile
 
-// The file operations a budgeted qlog needs beside quiche's own writes: measure a segment, delete what
+// The file operations a budgeted qlog needs beside quiche's own writes: delete what
 // the budget dropped, append a line to the directory's notes, and list what an earlier process left.
-
-/** Bytes on disk at [path]; a file that is not there occupies none. */
-internal expect fun qlogFileBytes(path: String): Long
 
 /** Removes [path]; a file already gone counts as deleted, because the disk no longer holds it. */
 internal expect fun deleteQlogFile(path: String): QlogDeletion
@@ -19,5 +16,8 @@ internal expect fun appendQlogNote(
 
 /** Every regular file directly in [dir] with its size, least recently modified first; none when [dir] cannot be read. */
 internal expect fun listQlogFiles(dir: String): List<QlogFile>
+
+/** Waits until every record this process logged before the call is in its file, for 2 s at most ([QuicheApi.qlogSync] of the loaded library). */
+internal expect fun syncQlogFiles(): Boolean
 
 internal enum class QlogDeletion { Deleted, Failed }

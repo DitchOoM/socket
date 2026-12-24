@@ -8,6 +8,8 @@ import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.loop.MAX_DATAGRAM
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
 import org.junit.Rule
@@ -20,6 +22,8 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A datagram larger than any the server receives whole reaches its socket: the server loop counts it as truncated and
  * nothing of it reaches the demux or quiche, whose decryption would fail on the cut bytes and read as loss.
@@ -28,7 +32,7 @@ class CoreTruncatedDatagramTests {
     @get:Rule
     val noLeak: org.junit.rules.TestRule = NoServerLoopLeft()
 
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -40,7 +44,7 @@ class CoreTruncatedDatagramTests {
         var unknownBeforeTeardown = -1L
         recordedBlocking {
             // ::1, on lo everywhere: WSL2 routes 127.0.0.1 through a 1,500-byte device that loses these datagrams' fragments.
-            withCoreEchoServer(bind = PathKey(6, 0, 0L, 1L)) { server ->
+            withCoreEchoServer(realClock, bind = PathKey(6, 0, 0L, 1L)) { server ->
                 served = server
                 loopThreads = Thread.getAllStackTraces().keys.filter { it.name == SERVER_LOOP_THREAD }
                 DatagramChannel.open().use { raw ->
@@ -50,7 +54,7 @@ class CoreTruncatedDatagramTests {
                     }
                 }
                 // The socket is read in order: once a client is served, the loop has read both.
-                val client = connectCore(server.port, host = "::1", loops = loops)
+                val client = connectCore(realClock, server.port, host = "::1", loops = loops)
                 try {
                     val payload = Random(1).nextBytes(1_024)
                     assertContentEquals(payload, echoOver(client.connection.openStream(), payload))

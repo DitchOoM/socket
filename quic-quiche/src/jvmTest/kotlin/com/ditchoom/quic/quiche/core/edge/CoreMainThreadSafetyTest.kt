@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
@@ -22,6 +24,8 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A caller on a main dispatcher connects, writes 64 KiB and reads it back without one blocking call on its thread,
  * and without one send or receive on the socket from it: the loop does every system call for it. Runs under
@@ -33,9 +37,9 @@ class CoreMainThreadSafetyTest {
         recordedBlocking {
             skipOnMissingNativeLib(CoreMainThreadSafetyTest::class) {
                 if (!blockHoundInstalled) return@skipOnMissingNativeLib
-                withEchoServer { port ->
+                withEchoServer(realClock) { port ->
                     val recorder = arrayOfNulls<RecordingIo>(1)
-                    val client = connectCore(port) { RecordingIo(it).also { io -> recorder[0] = io } }
+                    val client = connectCore(realClock, port, loops = realClock.loops) { RecordingIo(it).also { io -> recorder[0] = io } }
                     val io = recorder[0]!!
                     val payload = Random(64).nextBytes(64 * 1024)
                     // The same calls once off the main thread first: class loading and the first native use are
@@ -53,7 +57,7 @@ class CoreMainThreadSafetyTest {
                                 val back = echoOver(stream, payload)
                                 client.connection.close(QuicError.NoError)
                                 // A connect from the main thread: its setup runs off it, its handshake wait parks.
-                                val second = connectCore(port)
+                                val second = connectCore(realClock, port, loops = realClock.loops)
                                 val secondBack = echoOver(second.connection.openStream(), payload)
                                 assertContentEquals(payload, secondBack, "the echo of the main thread's own connect")
                                 second.connection.close(QuicError.NoError)

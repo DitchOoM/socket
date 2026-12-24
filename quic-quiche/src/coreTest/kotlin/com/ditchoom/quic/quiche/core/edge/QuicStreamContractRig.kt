@@ -35,8 +35,11 @@ import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.quiche.HandshakeHoldApi
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
+import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -65,6 +68,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * The real quiche engine behind the io stream contracts (O2): a loopback server and client, built per fixture and closed by
  * [close]. A contract asks for a fixture and runs its own checks on it, so everything here is set up before the first verb.
@@ -77,7 +82,7 @@ internal class QuicStreamContractRig(
     private val memory: () -> BufferFactory = ::leakedMemory,
     private val dialling: () -> TransportConfig = { TransportConfig.Default.leaked() },
 ) {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val closing = ArrayList<suspend () -> Unit>()
 
@@ -143,6 +148,8 @@ internal class QuicStreamContractRig(
                     readPolicy = resolveStreamReadPolicy(serverOptions),
                     writePolicy = resolveStreamWritePolicy(serverOptions),
                     stack = testNetStack,
+                    config = ServerConfig(clocks = realClock.clocks),
+                    clock = realClock,
                 ),
             )
         closing += { listener.closeAll() }

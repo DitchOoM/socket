@@ -1,9 +1,21 @@
 package com.ditchoom.quic.quiche.replay
 
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.quiche.PacketNumber
+import com.ditchoom.quic.quiche.PairOpening
+import com.ditchoom.quic.quiche.PairSession
 import com.ditchoom.quic.quiche.QuicRole
+import com.ditchoom.quic.quiche.QuichePairByHand
+import com.ditchoom.quic.quiche.ResetToken
+import com.ditchoom.quic.quiche.core.conn.FLIGHT_RING_TYPE
+import com.ditchoom.quic.quiche.core.conn.PtoRule
+import com.ditchoom.quic.quiche.core.observe.CLAIM_ENDED
+import com.ditchoom.quic.quiche.core.observe.DriverCall
+import com.ditchoom.quic.quiche.trace.Losses
 import com.ditchoom.trace.TraceEvent
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.nanoseconds
 
 /**
  * One connection as both of its ends recorded it, each end as what its driver did to its quiche connection in the order
@@ -15,6 +27,7 @@ internal class RecordedRun(
     val alpn: String,
     val client: RecordedEnd,
     val server: RecordedEnd,
+    val opening: PairOpening = PairOpening.Plain,
 )
 
 /** One end of a [RecordedRun]. */
@@ -25,7 +38,17 @@ internal class RecordedEnd(
     val actions: List<EndAction>,
     /** How the end's connection stood when its recording stopped. */
     val end: RecordedEnding,
+    /** Whether the application's reads are among [actions], or an end reads what arrived as soon as it did. */
+    val reads: AppReads = AppReads.OnArrival,
+    /** Where the passes that found quiche dry come from. */
+    val dryPasses: DryPasses,
 )
+
+/** Whether a recording holds the passes that found quiche dry. Placed by rule they can be in the wrong place on a busy connection. */
+internal enum class DryPasses { Recorded, PlacedByRule }
+
+/** What a recording says of what its application read: each read, or nothing, as those made before reads were recorded. */
+internal enum class AppReads { Recorded, OnArrival }
 
 /** How a recorded end's connection stood when its recording stopped. */
 internal sealed interface RecordedEnding {
@@ -50,16 +73,23 @@ internal sealed interface Origin {
 
     /** A datagram the other end's quiche never wrote in its recording, such as one sent after its end: not replayed. */
     data object Unwritten : Origin
+
+    /**
+     * A datagram past the end of the other end's file, which stops with its connection open: its process was ended, and the
+     * lines it had not written yet are lost. Nothing after it can be replayed.
+     */
+    data object PastTheFile : Origin
 }
 
 /** One thing an end's driver did to its quiche connection, at [at] on its own clock. */
 internal sealed interface EndAction {
     val at: Duration
 
-    /** quiche read the datagram [from]. */
+    /** quiche read the datagram [from], which arrived on this end's path [on]. */
     data class Read(
         override val at: Duration,
         val from: Origin,
+        val on: Int = 0,
     ) : EndAction
 
     /** quiche wrote this end's datagram number [ordinal], [length] bytes coalescing [shape]. */
@@ -68,10 +98,29 @@ internal sealed interface EndAction {
         val ordinal: Int,
         val shape: List<PacketKind>,
         val length: Int,
+        /** This end's path it left on. */
+        val on: Int = 0,
+        /** The most bytes it was allowed. */
+        val room: Int = QuichePairByHand.MAX_DATAGRAM,
+        /** Whether quiche skipped a packet number for it. */
+        val number: PacketNumber = PacketNumber.AsDrawn,
+        /** What the recording says of its pacer's hold. */
+        val hold: PacerHold = PacerHold.Unrecorded,
+    ) : EndAction
+
+    /** quiche wrote a datagram for a path no socket held any more: it went nowhere. */
+    data class WroteNowhere(
+        override val at: Duration,
     ) : EndAction
 
     /** A write-out pass ended with quiche having nothing more to send. */
     data class Drained(
+        override val at: Duration,
+        val number: PacketNumber = PacketNumber.AsDrawn,
+    ) : EndAction
+
+    /** A write-out pass ended with quiche having more to send: held to its pace, or its batch full. */
+    data class Held(
         override val at: Duration,
     ) : EndAction
 
@@ -94,6 +143,20 @@ internal sealed interface EndAction {
         val error: QuicError,
     ) : EndAction
 
+    /** The driver asked for a ping: its keep-alive, or a path that had gone silent. */
+    data class Pinged(
+        override val at: Duration,
+    ) : EndAction
+
+    /** [call] was made, concerning path [path], with its two numbers as [DriverCall] says. */
+    data class Called(
+        override val at: Duration,
+        val call: DriverCall,
+        val path: Int,
+        val a: Long,
+        val b: Long,
+    ) : EndAction
+
     /** quiche took one more connection id of this end's for the peer, told to do as [atLimit] at the peer's limit. */
     data class IdIssued(
         override val at: Duration,
@@ -104,6 +167,15 @@ internal sealed interface EndAction {
     data class SparesIssued(
         override val at: Duration,
     ) : EndAction
+}
+
+/** How long after its write a datagram was to leave. A recording from before edition 3 may hold that moment as the write's own time. */
+internal sealed interface PacerHold {
+    data object Unrecorded : PacerHold
+
+    data class Of(
+        val span: Duration,
+    ) : PacerHold
 }
 
 /** What quiche was told to do with an id past the peer's limit: refuse it, or retire the oldest (RFC 9000 §5.1.2). */
@@ -152,6 +224,24 @@ internal object RecordingToRun {
             val role: QuicRole,
             val record: TraceEvent.DgramOverwritten,
         ) : Converted
+
+        /** The [role] recording lost events before they were written, as its [record] says: what else it holds is not the whole connection. */
+        class EventsLost(
+            val role: QuicRole,
+            val record: TraceEvent.Drop,
+        ) : Converted
+
+        /** The [role] recording says with its [record] that from there on it is not the whole connection. */
+        class ClaimEnded(
+            val role: QuicRole,
+            val record: TraceEvent.DriverCall,
+        ) : Converted
+
+        /** The [role] recording is a newer recorder's: this reader does not know what its [record] did to the connection. */
+        class NotUnderstood(
+            val role: QuicRole,
+            val record: TraceEvent,
+        ) : Converted
     }
 
     fun convert(
@@ -163,8 +253,18 @@ internal object RecordingToRun {
         serverTransport: TransportSetup = TransportSetup(),
         clientApp: UnrecordedApp = UnrecordedApp.Nothing,
         serverApp: UnrecordedApp = UnrecordedApp.Nothing,
+        opening: PairOpening = PairOpening.Plain,
     ): Converted {
         for ((role, recording) in listOf(QuicRole.Client to client, QuicRole.Server to server)) {
+            recording
+                .filterIsInstance<TraceEvent.Drop>()
+                .firstOrNull { it.type == Losses.OVERFLOW_TYPE || it.type == FLIGHT_RING_TYPE }
+                ?.let { return Converted.EventsLost(role, it) }
+            recording.firstOrNull(::isNotUnderstood)?.let { return Converted.NotUnderstood(role, it) }
+            recording
+                .filterIsInstance<TraceEvent.DriverCall>()
+                .firstOrNull { it.call == DriverCall.Edition.name && it.a == CLAIM_ENDED }
+                ?.let { return Converted.ClaimEnded(role, it) }
             recording.filterIsInstance<TraceEvent.DgramOverwritten>().firstOrNull()?.let { return Converted.PayloadOverwritten(role, it) }
         }
         val clientLife = lifeOf(client)
@@ -175,9 +275,39 @@ internal object RecordingToRun {
             RecordedRun(
                 name = name,
                 alpn = alpn,
-                client = endOf(QuicRole.Client, clientTransport, client, clientLife, serverOut, clientApp),
-                server = endOf(QuicRole.Server, serverTransport, server, serverLife, clientOut, serverApp),
+                client = endOf(QuicRole.Client, clientTransport, client, clientLife, readsOf(serverOut, serverLife === server), clientApp),
+                server = endOf(QuicRole.Server, serverTransport, server, serverLife, readsOf(clientOut, clientLife === client), serverApp),
+                opening = openingOf(client, server, opening),
             ),
+        )
+    }
+
+    private fun isNotUnderstood(event: TraceEvent): Boolean =
+        event is TraceEvent.Unrecognized || (event is TraceEvent.DriverCall && DriverCall.entries.none { it.name == event.call })
+
+    /** What the pair of [client] and [server] starts from, or [unrecorded] when they do not say. */
+    fun openingOf(
+        client: List<TraceEvent>,
+        server: List<TraceEvent>,
+        unrecorded: PairOpening = PairOpening.Plain,
+    ): PairOpening {
+        val calls = { events: List<TraceEvent>, call: DriverCall ->
+            events.filterIsInstance<TraceEvent.DriverCall>().filter { it.call == call.name }
+        }
+        val rule = { events: List<TraceEvent>, otherwise: PtoRule ->
+            calls(events, DriverCall.FirstRtt).firstOrNull()?.let { if (it.b == 0L) PtoRule.Rfc9002 else PtoRule.Adaptive(it.a, it.b) }
+                ?: otherwise
+        }
+        val session =
+            (calls(client, DriverCall.Resumed) + calls(server, DriverCall.Resumed)).firstOrNull()?.let {
+                if (it.a == 1L) PairSession.Resumed else PairSession.Fresh
+            }
+        return PairOpening(
+            rule(client, unrecorded.pto),
+            rule(server, unrecorded.serverPto),
+            session ?: unrecorded.session,
+            unrecorded.serverName,
+            if (calls(server, DriverCall.FirstRtt).isEmpty()) unrecorded.resetToken else ResetToken.Offered,
         )
     }
 
@@ -212,30 +342,69 @@ internal object RecordingToRun {
         transport: TransportSetup,
         recording: List<TraceEvent>,
         life: List<TraceEvent>,
-        otherOut: List<String>,
+        reads: Reads,
         unrecorded: UnrecordedApp,
     ): RecordedEnd {
-        val reads = readsOf(otherOut)
         var ordinal = 0
         val actions = ArrayList<EndAction>()
         val passStarts = ArrayList<Int>()
         var last: TraceEvent? = null
+        var leavesOn = 0
+        var arrivesOn = 0
+        var room = QuichePairByHand.MAX_DATAGRAM
+        val recordsCalls = life.any { it is TraceEvent.DriverCall }
+        val edition = life.firstNotNullOfOrNull { (it as? TraceEvent.DriverCall)?.takeIf { it.call == DriverCall.Edition.name }?.a } ?: 0L
+        val kept = if (edition >= HOLDS_SKIPS) PacketNumber.Kept else PacketNumber.AsDrawn
+        val unheld = if (edition >= HOLDS_WRITE_TIMES) PacerHold.Of(Duration.ZERO) else PacerHold.Unrecorded
+        var hold = unheld
+        var number = kept
+        var closing = false
         for (event in life) {
             if (event is TraceEvent.Op) continue
             if (event is TraceEvent.DgramOut && last !is TraceEvent.DgramOut) passStarts += actions.size
             last = event
             when (event) {
-                is TraceEvent.DgramIn -> actions += EndAction.Read(event.at, reads.from(event.payloadHex))
+                is TraceEvent.DgramIn -> actions += EndAction.Read(event.at, reads.from(event.payloadHex), arrivesOn)
                 is TraceEvent.DgramOut ->
                     actions +=
-                        EndAction.Wrote(event.at, ordinal++, shapeOf(event.payloadHex), event.len.toIntOrThrow())
+                        EndAction
+                            .Wrote(event.at, ordinal++, shapeOf(event.payloadHex), event.len.toIntOrThrow(), leavesOn, room, number, hold)
+                            .also {
+                                number = kept
+                                hold = unheld
+                            }
                 is TraceEvent.TimerFired -> actions += EndAction.TimerRan(event.at)
                 is TraceEvent.StreamWrite ->
                     actions +=
                         EndAction.StreamWritten(event.at, event.streamId, event.offered, event.taken, streamEndOf(event.end))
-                is TraceEvent.CloseAsked -> actions += EndAction.CloseAsked(event.at, errorOf(event))
+                is TraceEvent.CloseAsked -> {
+                    closing = true
+                    actions += EndAction.CloseAsked(event.at, errorOf(event))
+                }
+                // A close's datagram that had no socket is recorded again as sent, from the socket there is.
+                is TraceEvent.Drop -> if (event.type.endsWith(NO_SOCKET) && !closing) actions += EndAction.WroteNowhere(event.at)
+                is TraceEvent.DriverCall ->
+                    when (val call = DriverCall.valueOf(event.call)) {
+                        DriverCall.Edition, DriverCall.FirstRtt, DriverCall.Resumed -> Unit
+                        DriverCall.NumberSkipped -> number = PacketNumber.Skipped
+                        DriverCall.Departs -> hold = PacerHold.Of(event.a.nanoseconds)
+                        DriverCall.LeavesOn -> leavesOn = event.path
+                        DriverCall.WriteRoom -> room = event.a.toInt()
+                        DriverCall.ArrivedOn -> {
+                            arrivesOn = event.path
+                            actions[actions.lastIndex] = (actions.last() as EndAction.Read).copy(on = event.path)
+                        }
+                        else -> actions += EndAction.Called(event.at, call, event.path, event.a, event.b)
+                    }
                 is TraceEvent.IdIssued -> actions += EndAction.IdIssued(event.at, IdLimit.valueOf(event.atLimit))
-                is TraceEvent.Pass -> if (event.ended == DRAINED) actions += EndAction.Drained(event.at)
+                is TraceEvent.PathState -> if (event.phase == PINGED && !recordsCalls) actions += EndAction.Pinged(event.at)
+                is TraceEvent.Pass ->
+                    if (event.ended == DRAINED) {
+                        actions += EndAction.Drained(event.at, number)
+                        number = kept
+                    } else {
+                        actions += EndAction.Held(event.at)
+                    }
                 else -> Unit
             }
         }
@@ -244,9 +413,76 @@ internal object RecordingToRun {
         return RecordedEnd(
             role,
             transport,
-            if (recordsItsDriver) actions else placed(role, actions, passStarts, ending, unrecorded),
+            when {
+                edition >= HOLDS_DRY_PASSES -> writtenBeforeTheNext(knownToTheEnd(actions))
+                recordsItsDriver -> dryPassesToo(writtenBeforeTheNext(knownToTheEnd(actions)))
+                else -> placed(role, actions, passStarts, ending, unrecorded)
+            },
             ending,
+            if (recordsCalls) AppReads.Recorded else AppReads.OnArrival,
+            if (edition >= HOLDS_DRY_PASSES) DryPasses.Recorded else DryPasses.PlacedByRule,
         )
+    }
+
+    /**
+     * [actions] of a recording from before the passes that found quiche dry were recorded, with them placed by rule: each turn of
+     * the driver makes one, and quiche does in it what an acknowledgement or a timeout left to do. A turn that read or ran a
+     * timeout and wrote nothing had its pass after its last action, unless the pass before it left datagrams the pacer holds:
+     * until they are written the driver asks quiche for nothing. Which reads were one turn is judged by their times, so a
+     * recording of a busy connection can still be placed wrongly.
+     */
+    private fun dryPassesToo(actions: List<EndAction>): List<EndAction> {
+        val whole = ArrayList<EndAction>(actions.size)
+        var owed = Owed.Nothing
+        var turnAt = Duration.ZERO
+        for (action in actions) {
+            val begins =
+                when (action) {
+                    is EndAction.Read, is EndAction.TimerRan -> action.at > turnAt + ONE_TURNS_READS
+                    is EndAction.Wrote -> whole.lastOrNull() is EndAction.Read && action.at > turnAt + LONGEST_TURN
+                    else -> false
+                }
+            if (begins && owed == Owed.Pass) whole += EndAction.Drained(whole.last().at)
+            whole += action
+            when (action) {
+                is EndAction.Read, is EndAction.TimerRan -> {
+                    if (owed != Owed.PacedDatagrams) owed = Owed.Pass
+                    turnAt = action.at
+                }
+                is EndAction.Held -> owed = Owed.PacedDatagrams
+                is EndAction.Drained -> owed = Owed.Nothing
+                is EndAction.Wrote, is EndAction.WroteNowhere, is EndAction.CloseAsked ->
+                    if (owed == Owed.Pass) owed = Owed.Nothing
+                else -> Unit
+            }
+        }
+        return whole
+    }
+
+    /** What a driver's turn still has to do with quiche's output. */
+    private enum class Owed { Nothing, Pass, PacedDatagrams }
+
+    /** [actions] where a datagram no file holds is past the other end's file only after the last one that file does hold. */
+    private fun knownToTheEnd(actions: List<EndAction>): List<EndAction> {
+        val last = actions.indexOfLast { it is EndAction.Read && it.from is Origin.Wrote }
+        return actions.mapIndexed { i, action ->
+            if (i < last && action is EndAction.Read && action.from == Origin.PastTheFile) action.copy(from = Origin.Unwritten) else action
+        }
+    }
+
+    /**
+     * [actions] with no datagram written later than what the end did next. A datagram quiche's pacer wants on the wire later is
+     * recorded at that time, up to milliseconds ahead of the write; quiche's own clock was read at the write, before the next action.
+     */
+    private fun writtenBeforeTheNext(actions: List<EndAction>): List<EndAction> {
+        var next = Duration.INFINITE
+        return actions
+            .asReversed()
+            .map { action ->
+                val kept = if (action is EndAction.Wrote && action.at > next) action.copy(at = next) else action
+                next = minOf(next, kept.at)
+                kept
+            }.asReversed()
     }
 
     /** [actions] of a recording made before the driver's actions were recorded, with them placed by rule. */
@@ -300,23 +536,46 @@ internal object RecordingToRun {
             else -> QuicError.fromTransportCode(close.code)
         }
 
-    /** Finds each datagram an end read among those the other end wrote, oldest first; a second arrival is a copy. */
+    /**
+     * Finds each datagram an end read among those the other end wrote, oldest first; a second arrival is a copy. One that is
+     * not among them is [missing].
+     */
     private class Reads(
         private val byBytes: Map<String, ArrayDeque<Int>>,
+        private val missing: Origin,
     ) {
         private val last = HashMap<String, Int>()
 
         fun from(hex: String): Origin {
-            val next = byBytes[hex]?.removeFirstOrNull() ?: return last[hex]?.let { Origin.Wrote(it) } ?: Origin.Unwritten
+            val next = byBytes[hex]?.removeFirstOrNull() ?: return last[hex]?.let { Origin.Wrote(it) } ?: missing
             last[hex] = next
             return Origin.Wrote(next)
         }
     }
 
-    private fun readsOf(written: List<String>) =
-        Reads(written.withIndex().groupBy({ it.value }, { it.index }).mapValues { (_, ordinals) -> ArrayDeque(ordinals) })
+    /** [stillOpen]: the other end's recording stops without its connection's close, so what is not in it was written after it. */
+    private fun readsOf(
+        written: List<String>,
+        stillOpen: Boolean,
+    ) = Reads(
+        written.withIndex().groupBy({ it.value }, { it.index }).mapValues { (_, ordinals) -> ArrayDeque(ordinals) },
+        if (stillOpen) Origin.PastTheFile else Origin.Unwritten,
+    )
 
     private fun shapeOf(hex: String): List<PacketKind> = packetSpans(bytesOf(hex)).map { it.kind }
+
+    /** Reads and a timeout closer than this may be one turn, whose one pass comes after the last of them. */
+    private val ONE_TURNS_READS = 1.milliseconds
+
+    /** A datagram written so long after the last read was written in a later turn: a phone's turns take 3 ms at most. */
+    private val LONGEST_TURN = 20.milliseconds
+
+    /** The first [DriverCall.Edition] with the passes that found quiche dry, and the first with the skipped numbers. */
+    private const val HOLDS_DRY_PASSES = 1L
+    private const val HOLDS_SKIPS = 2L
+
+    /** The first whose datagrams are at the times quiche wrote them. */
+    private const val HOLDS_WRITE_TIMES = 3L
 
     private const val CLOSED = ".Closed"
     private const val LOCAL = "local"
@@ -324,6 +583,10 @@ internal object RecordingToRun {
 
     /** How a pass that took everything quiche had to send ended: the core's `Wrote.All`. */
     private const val DRAINED = "All"
+    private const val PINGED = "Pinged"
+
+    /** The last part of the type a datagram for a path without a socket is dropped with. */
+    private const val NO_SOCKET = "NoSocketForPath"
 
     private const val APPLICATION = "Application"
     private const val FINISH = "Finish"

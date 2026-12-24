@@ -8,6 +8,8 @@ import com.ditchoom.network.androidLocalNetworkAccess
 import com.ditchoom.quic.QuicAccessDenial
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.NetworkAccess
 import org.junit.Assume.assumeTrue
@@ -23,6 +25,8 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTimedValue
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * On Android 17+ an app without `ACCESS_LOCAL_NETWORK` connecting to the local network through the core fails at once,
@@ -43,7 +47,9 @@ class CoreLocalNetworkDeniedTests {
 
         val (failure, took) =
             measureTimedValue {
-                assertFailsWith<QuicCloseException> { recordedBlocking { connectCore(PORT, host = neighbours.first()) } }
+                assertFailsWith<QuicCloseException> {
+                    recordedBlocking { connectCore(realClock, PORT, host = neighbours.first(), loops = realClock.loops) }
+                }
             }
 
         val end = assertIs<QuicConnectionEnd.Refused.AccessDenied>(failure.end)

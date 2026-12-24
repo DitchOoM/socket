@@ -31,6 +31,8 @@ import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.decodePathKey
@@ -60,6 +62,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /** [DialCheck] on a QUIC connect, over real quiche and real UDP sockets, and that a connection never goes to a peer it was not asked about. */
 @OptIn(ExperimentalDatagramApi::class, InternalIoApi::class)
@@ -172,10 +176,10 @@ class CoreDialCheckTests {
     @Test
     fun aMigrationStaysWithThePeerTheConnectWasAllowedToDial() =
         recordedBlocking {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val mover = RouteMover()
                 val quiche = PeersAsked(platformQuicheApi())
-                val client = connectMoving(mover, server.port, api = quiche)
+                val client = connectMoving(realClock, mover, server.port, api = quiche)
                 mover.move()
                 client.awaitMigrations(1)
                 val peers = quiche.peers.value

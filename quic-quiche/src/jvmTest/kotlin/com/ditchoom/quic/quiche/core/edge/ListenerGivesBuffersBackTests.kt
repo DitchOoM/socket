@@ -35,6 +35,8 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.loop.Placement
 import com.ditchoom.quic.quiche.core.sched.LoopWork
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.holdingALoopOnPurpose
@@ -73,6 +75,8 @@ import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.Cost)
 
 /**
  * A listener, and a client socket the caller owns, give the process's I/O pool every run back once they are closed, however
@@ -359,7 +363,7 @@ class ListenerGivesBuffersBackTests {
     @Test
     fun aConnectCancelledWhileItsSocketClosesAndItsLoopIsBusyGivesBack() {
         // The loops outlive the check: closing them would end the connection and hide a pump nobody closed.
-        val loops = LoopSet(1, stack = testNetStack)
+        val loops = LoopSet(1, clock = realClock, stack = testNetStack)
         try {
             // Started before the count begins: a loop's own memory is not what a connection leaves.
             recordedBlocking {
@@ -391,7 +395,7 @@ class ListenerGivesBuffersBackTests {
                             SocketAddress(IpAddress("127.0.0.1"), Port(silent.localAddress.port.number)),
                             Host("localhost"),
                             options(),
-                            ConnectDeadline.after(30.seconds),
+                            ConnectDeadline.after(30.seconds, realClock.clocks),
                             BufferPool.io,
                             loops,
                         )

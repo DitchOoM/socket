@@ -33,6 +33,8 @@ import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.sched.StreamSteer
 import com.ditchoom.quic.quiche.core.testing.HeldClock
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -56,6 +58,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.ToConvert)
 
 /**
  * A client that a stateless reset ended gives everything it took back without its caller closing it, also when the reset
@@ -91,12 +95,12 @@ class StatelessResetEndedInPlaceTests {
         recordedBlocking {
             val key = ResetKey.Shared.drawn()
             val muted = AtomicReference(Muting.Speaking)
-            val first = serve(ServerConfig(statelessReset = key), loopbackV4()) { MutedIo(it, muted) }
+            val first = serve(ServerConfig(statelessReset = key, clocks = realClock.clocks), loopbackV4()) { MutedIo(it, muted) }
             val gate = ResetHeldBack()
-            val client = connectCore(first.port, factory = leakedMemory(), loops = loops, wrapIo = { HeldBackIo(it, gate) })
+            val client = connectCore(realClock, first.port, factory = leakedMemory(), loops = loops, wrapIo = { HeldBackIo(it, gate) })
             muted.store(Muting.Muted)
             first.close()
-            val second = serve(ServerConfig(statelessReset = key), loopbackV4(first.port)) { it }
+            val second = serve(ServerConfig(statelessReset = key, clocks = realClock.clocks), loopbackV4(first.port)) { it }
             try {
                 val stream = client.connection.openStream()
                 val payload =
@@ -246,6 +250,7 @@ class StatelessResetEndedInPlaceTests {
             config = config,
             wrapIo = wrapIo,
             stack = testNetStack,
+            clock = realClock,
         )
 
     private companion object {

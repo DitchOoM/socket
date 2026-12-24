@@ -7,6 +7,8 @@ import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.demux.withCoreStreamServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.HeldTime
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.rescuing
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
@@ -27,6 +29,8 @@ import kotlin.test.assertFalse
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * Why `CoreWorkCountAllocationTests` can wait 120 s on a loaded host: its held-clock client moves the clock by 100 µs an echo and
  * nothing else, and a datagram the network loses (a full socket buffer on a loaded box) is sent again only after a probe timeout
@@ -37,12 +41,12 @@ class HeldClockLossTests {
     @Test
     fun anEchoWhoseRequestWasLostFinishesOnlyOnceTheHeldClockMoves() =
         recordedBlocking {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val held = HeldTime(loadQuicheApi())
                 val loops = LoopSet(1, clock = held, stack = testNetStack)
                 val loss = LoseNextSend()
                 try {
-                    val client = connectCore(server.port, loops = loops, api = held.api, wrapIo = { LosingIo(it, loss) })
+                    val client = connectCore(realClock, server.port, loops = loops, api = held.api, wrapIo = { LosingIo(it, loss) })
                     val stream = client.connection.openStream()
                     val payload = Random(3).nextBytes(REQUEST_BYTES)
                     assertContentEquals(payload, echoOver(stream, payload))
@@ -67,12 +71,12 @@ class HeldClockLossTests {
     @Test
     fun aLostDatagramCostsOneJumpToTheTimerAndNotAWaitForTheLimit() =
         recordedBlocking {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val held = HeldTime(loadQuicheApi())
                 val loops = LoopSet(1, clock = held, stack = testNetStack)
                 val loss = LoseNextSend()
                 try {
-                    val client = connectCore(server.port, loops = loops, api = held.api, wrapIo = { LosingIo(it, loss) })
+                    val client = connectCore(realClock, server.port, loops = loops, api = held.api, wrapIo = { LosingIo(it, loss) })
                     val stream = client.connection.openStream()
                     val payload = Random(5).nextBytes(REQUEST_BYTES)
                     assertContentEquals(payload, echoOver(stream, payload))
@@ -107,6 +111,7 @@ class HeldClockLossTests {
             val noticed = CompletableDeferred<Unit>()
             val held = HeldTime(loadQuicheApi())
             withCoreStreamServer(
+                realClock,
                 onStream = { stream ->
                     if (held.isHeld) noticed.await()
                     echoStream(stream, 30.seconds)
@@ -114,7 +119,7 @@ class HeldClockLossTests {
             ) { server ->
                 val loops = LoopSet(1, clock = held, stack = testNetStack)
                 try {
-                    val client = connectCore(server.port, loops = loops, api = held.api)
+                    val client = connectCore(realClock, server.port, loops = loops, api = held.api)
                     val payload = Random(7).nextBytes(REQUEST_BYTES)
                     assertContentEquals(payload, echoOver(client.connection.openStream(), payload))
                     held.hold()

@@ -3,6 +3,8 @@ package com.ditchoom.quic.quiche.core.demux
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -19,6 +21,8 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A server's loop draws the ids it hands its connections (each accepted connection's own id in the receive phase, its
  * spare ids after) from a source no other thread draws from. A process-wide source is a lock every client thread
@@ -29,7 +33,7 @@ class ServerIdDrawTests {
     @get:org.junit.Rule
     val noLeak: org.junit.rules.TestRule = NoServerLoopLeft()
 
-    private val loops = LoopSet(2, stack = testNetStack)
+    private val loops = LoopSet(2, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -37,7 +41,7 @@ class ServerIdDrawTests {
     @Test
     fun theServerLoopNeverWaitsOnAnotherThreadsIdDraw() =
         recordedBlocking {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 // Other threads draw ids as fast as they can, as a herd of connecting clients does.
                 val drawing = AtomicInteger(DRAWERS)
                 val drawers = List(DRAWERS) { thread(name = "id-drawer-$it") { while (drawing.get() > 0) SystemEntropy.shared.nextLong() } }
@@ -48,7 +52,7 @@ class ServerIdDrawTests {
                     (0 until CLIENTS)
                         .map {
                             async(Dispatchers.IO) {
-                                val client = connectCore(server.port, loops = loops)
+                                val client = connectCore(realClock, server.port, loops = loops)
                                 client.connection.close(QuicError.NoError)
                             }
                         }.awaitAll()

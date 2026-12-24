@@ -15,6 +15,8 @@ import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.connectQuicOnCore
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.testkit.fault.FaultSchedule
@@ -31,6 +33,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.ToConvert)
 
 /**
  * Real quiche, client and server in one test, no real sockets: their datagrams cross a [FakeNetwork]'s path on the test's
@@ -84,6 +88,7 @@ class FakeNetworkQuicTests {
                 Host("localhost"),
                 options,
                 30.seconds,
+                realClock.clocks,
                 memory = leakedMemory(),
             ).getOrElse { throw AssertionError("not connected across the fake network: $it") }
         assertSharedPortEchoes(connection, 0)

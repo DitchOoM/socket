@@ -17,10 +17,13 @@ import com.ditchoom.quic.quiche.core.edge.ClientFeed
 import com.ditchoom.quic.quiche.core.edge.ConnectionPhase
 import com.ditchoom.quic.quiche.core.edge.CoreServer
 import com.ditchoom.quic.quiche.core.edge.EdgeEnd
+import com.ditchoom.quic.quiche.core.edge.PairTimer
 import com.ditchoom.quic.quiche.core.edge.PassAllowance
 import com.ditchoom.quic.quiche.core.edge.SimTurns
 import com.ditchoom.quic.quiche.core.edge.TurnOrder
+import com.ditchoom.quic.quiche.core.edge.accept
 import com.ditchoom.quic.quiche.core.edge.acceptStream
+import com.ditchoom.quic.quiche.core.edge.clocks
 import com.ditchoom.quic.quiche.core.edge.feedNetwork
 import com.ditchoom.quic.quiche.core.edge.linkClassOf
 import com.ditchoom.quic.quiche.core.edge.onMoveOf
@@ -78,7 +81,7 @@ internal class ConditionReplay(
     /** Each datagram's fate, by its order within its direction, in place of the conditions' random loss ([FateScript]). */
     private val fates: FateScript? = null,
     /** The server's configuration: a Retry server, for the handshakes that go through one. */
-    private val serverConfig: ServerConfig = ServerConfig(),
+    private val serverConfig: (Clocks) -> ServerConfig = { ServerConfig(clocks = it) },
     /** Where every buffer of the replay's two ends and its workload comes from. */
     private val factory: BufferFactory = BufferFactory.Default,
     /** What runs next where more than one thing could, both ends and their applications being on one thread. */
@@ -87,6 +90,10 @@ internal class ConditionReplay(
     private val clock = VirtualClock(Nanos(ORIGIN))
     private val echoes = ArrayList<Echo>()
     private val sleep = Sleeper()
+
+    /** What both ends wait on besides their loops, woken as the script's time reaches it. */
+    private val timer = PairTimer { clock.at }
+    private val clocks = timer.clocks()
     private val marks = LinkedHashSet<PathMarkAt>()
     private var steps = 0L
 
@@ -132,7 +139,7 @@ internal class ConditionReplay(
         // A store of this replay's own: the process's would hand it a ticket of an earlier replay whose server had the same port.
         val options = replayOptions(conditions).withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)))
         val link = ConditionLink(conditions, seed, clock, loseToMoved, fates).also { it.strandOnPromote = strandOnPromote }
-        val server = replayServer(api, options, factory, seat.io(link.serverIo), clock, config = serverConfig)
+        val server = replayServer(api, options, factory, seat.io(link.serverIo), clock, config = serverConfig(clocks))
         link.server = InetSocketAddress(LOCALHOST, server.port).toPathKey()
         val monitor = ScriptMonitor(conditions.start)
         val client =
@@ -142,6 +149,7 @@ internal class ConditionReplay(
                 factory,
                 seat.io(link.clientIo),
                 clock,
+                clocks,
                 server.port,
                 seed,
                 linkClassOf(monitor.state.value.networkId),
@@ -155,6 +163,7 @@ internal class ConditionReplay(
             { monitor.routeSource() },
             onMoveOf(options.migration),
             coroutineContext.minusKey(Job),
+            timer = timer,
             // The route's address, a literal, read without leaving the replay's thread; the link picks the port.
             bindKey = { host -> InetSocketAddress(host, 0).toPathKey() },
         )
@@ -194,6 +203,7 @@ internal class ConditionReplay(
                 nextStrand++
             }
             sleep.wake(now)
+            timer.wake(clock.at)
             clientApp =
                 clientApp.next(now, client.connection.state.value, accepted) {
                     when (val w = workload) {
@@ -226,7 +236,18 @@ internal class ConditionReplay(
             val rebindDue = if (nextRebind < rebinds.size) ORIGIN + rebinds[nextRebind].inWholeNanoseconds else Long.MAX_VALUE
             val strands = conditions.strands
             val strandDue = if (nextStrand < strands.size) ORIGIN + strands[nextStrand].inWholeNanoseconds else Long.MAX_VALUE
-            val due = minOf(loopsDue, link.nextArrival(), eventDue, sleep.due(), clientApp.due(), dumpDue, minOf(rebindDue, strandDue), end)
+            val due =
+                minOf(
+                    loopsDue,
+                    link.nextArrival(),
+                    eventDue,
+                    sleep.due(),
+                    timer.due(),
+                    clientApp.due(),
+                    dumpDue,
+                    minOf(rebindDue, strandDue),
+                    end,
+                )
             now = maxOf(now + MIN_STEP, due)
         }
         clientApp.cancel()

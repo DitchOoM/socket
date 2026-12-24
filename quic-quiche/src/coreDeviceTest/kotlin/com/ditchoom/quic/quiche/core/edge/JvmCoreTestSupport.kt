@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.testing.RigClock
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
@@ -36,11 +37,12 @@ internal class RecordingIo(
 
 /** Echoes every stream the core server accepts, for the length of [body], which gets the server's port. */
 internal suspend fun withEchoServer(
+    clock: RigClock,
     unsolicited: suspend CoreConnection.() -> Unit = {},
     onAccepted: (CoreConnection) -> Unit = {},
     body: suspend CoroutineScope.(port: Int) -> Unit,
 ) {
-    withCoreEchoServer(unsolicited = unsolicited, onAccepted = onAccepted) { server -> body(server.port) }
+    withCoreEchoServer(clock, unsolicited = unsolicited, onAccepted = onAccepted) { server -> body(server.port) }
 }
 
 /**

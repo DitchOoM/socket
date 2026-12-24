@@ -58,7 +58,7 @@ internal fun CoreConnection.afterEnd(
 internal fun CoreConnection.unmetAfterEnd(): ReadNext = ReadNext.Unmet(ScopedRead.End.ConnectionEnded(publicEndNow()))
 
 /** Whether a read's caller still has to take bytes it was handed. */
-internal fun ReadLend.inHand(): InHand =
+internal fun ReadHoldCell.inHand(): InHand =
     when (now()) {
         is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.LeavingLent, is ReadHold.SpentLent -> InHand.Yes
         is ReadHold.Idle, is ReadHold.Waiting, is ReadHold.EndedKept, is ReadHold.BeingRested, is ReadHold.Passing,

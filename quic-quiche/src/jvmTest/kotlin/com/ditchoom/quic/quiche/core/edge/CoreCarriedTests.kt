@@ -230,6 +230,7 @@ class CoreCarriedTests {
                     { route },
                     OnMove.Migrate,
                     scope.coroutineContext.minusKey(Job),
+                    pair.feedTimer,
                 ) { host -> InetSocketAddress(host, 0).toPathKey() }
         }
 

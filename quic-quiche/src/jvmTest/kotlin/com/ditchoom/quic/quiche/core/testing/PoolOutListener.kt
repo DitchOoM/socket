@@ -38,6 +38,8 @@ import java.lang.management.ManagementFactory
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * Guards the direct memory the test JVM holds. A run of the process's I/O pool ([PoolRuns]) taken and not given back pins its
  * whole slab until the process exits, and on JDK 21 the test JVM's direct memory is capped, so a class that leaves a great many
@@ -166,9 +168,12 @@ class PoolOutListener : TestExecutionListener {
             // The core's own client loops, which the connections of the core's tests share. Held open together, one more than
             // a dense placement puts on one loop, so every loop of the set starts, whichever placement the host uses.
             recordedBlocking(ledgers) {
-                withCoreServer(options = coreTestOptions, onConnection = { }) { server ->
+                withCoreServer(realClock, options = coreTestOptions, onConnection = { }) { server ->
                     coroutineScope {
-                        val connections = List(SHARED_LOOP_FILL) { async { connectCore(server.port).connection } }.awaitAll()
+                        val connections =
+                            List(
+                                SHARED_LOOP_FILL,
+                            ) { async { connectCore(realClock, server.port, loops = realClock.loops).connection } }.awaitAll()
                         connections.forEach { it.close(QuicError.NoError) }
                         val notStarted = OnSetupLane.run { sharedSets() }.count { it.countsOfStarted().size < it.size }
                         if (notStarted > 0) report("WARM-UP left $notStarted shared loop sets with a loop not started")

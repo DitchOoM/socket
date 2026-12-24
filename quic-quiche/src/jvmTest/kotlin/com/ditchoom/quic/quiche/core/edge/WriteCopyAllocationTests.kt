@@ -11,6 +11,8 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -32,6 +34,8 @@ import kotlin.test.Test
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * What a write's copy costs, counted: 16 MiB one way in 1 KiB and 64 KiB writes through (a) the public write, which
  * copies into the stream's send queue before quiche copies it again; (b) the zero-copy write the public path had before
@@ -41,7 +45,7 @@ import kotlin.time.Duration.Companion.seconds
  * spent. Reported, not gated: the core's allocation gates pin the value send.
  */
 class WriteCopyAllocationTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -59,7 +63,7 @@ class WriteCopyAllocationTests {
         recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(WriteCopyAllocationTests::class) {
-                    withCoreServer(onConnection = { drain(it) }) { server ->
+                    withCoreServer(realClock, onConnection = { drain(it) }) { server ->
                         for (size in listOf(1_024, 65_536)) {
                             for (shape in Shape.values()) row(server.port, shape, size)
                         }
@@ -98,7 +102,7 @@ class WriteCopyAllocationTests {
         shape: Shape,
         size: Int,
     ): Counted {
-        val client = connectCore(port, loops = loops, factory = BufferPool.io)
+        val client = connectCore(realClock, port, loops = loops, factory = BufferPool.io)
         val dispatcher = Counting(CALLER)
         val done = CompletableFuture<kotlin.Result<Pair<String, Counted>>>()
         suspend {

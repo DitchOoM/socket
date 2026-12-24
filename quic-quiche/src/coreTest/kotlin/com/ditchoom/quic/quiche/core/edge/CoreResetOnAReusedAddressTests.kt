@@ -18,6 +18,8 @@ import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.session.QuicSessionMemory
 import com.ditchoom.quic.session.QuicSessionStore
@@ -39,6 +41,8 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertIs
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A connection on the client address and port of one that just closed handshakes, though the server answers the closed
  * one's late packet with a stateless reset (RFC 9000 §10.3) that reaches the new one first. The reset carries the token
@@ -57,7 +61,7 @@ class CoreResetOnAReusedAddressTests {
         recordedBlocking {
             val store = QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System))
             val ended = CompletableDeferred<CoreConnection>()
-            withCoreEchoServer(onAccepted = { ended.complete(it) }) { server ->
+            withCoreEchoServer(realClock, onAccepted = { ended.complete(it) }) { server ->
                 val shared =
                     UdpSocket
                         .bind(
@@ -107,10 +111,11 @@ class CoreResetOnAReusedAddressTests {
             options = coreTestOptions.withSessionStore(store),
             factory = leakedMemory(),
             api = platformQuicheApi(),
-            deadline = ConnectDeadline.after(LENT_WAIT),
+            deadline = ConnectDeadline.after(LENT_WAIT, realClock.clocks),
             readPolicy = Deadline.Within(LENT_WAIT),
             writePolicy = Deadline.Within(LENT_WAIT),
             ride = ClientRide.Lent(lentChannelOf(channel)),
+            loops = realClock.loops,
         )
 
     /** [inner], keeping a copy of the last short-header datagram sent and where to, to send it again. */

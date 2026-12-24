@@ -8,6 +8,8 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.read
 import com.ditchoom.quic.write
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -23,6 +25,8 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * What one read of a stream costs the caller's thread, exactly, by the thread's own allocation counter: the read's suspend
  * frame, the dispatcher's wrapper of the caller's continuation, the parked read, and the job's watch (a node and its handler).
@@ -37,8 +41,8 @@ class ReadFrameAllocationTests {
     fun aReadOfHeldBytesAndAReadThatWaitsAllocateTheirGates() =
         recordedBlocking {
             skipOnMissingNativeLib(ReadFrameAllocationTests::class) {
-                withEchoServer { port ->
-                    val client = connectCore(port, factory = BufferPool.io)
+                withEchoServer(realClock) { port ->
+                    val client = connectCore(realClock, port, factory = BufferPool.io, loops = realClock.loops)
                     val (send, receive) =
                         client.connection
                             .public()

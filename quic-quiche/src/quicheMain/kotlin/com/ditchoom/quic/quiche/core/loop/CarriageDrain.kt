@@ -19,12 +19,12 @@ internal fun Carriage.Two.landed(
     seats: Loop,
     endpoint: Endpoint,
 ): Step.Kept<Carriage> {
-    io.promote(poller, endpoint.token, token)
+    val polled = io.promote(poller, endpoint.token, token, left)
     return when (left) {
-        is LeftRead.Kept -> Step.Moves(Carriage.Draining(beside, carrying, token), MoveFact.Promoted(beside.ticket))
+        is LeftRead.Kept -> Step.Moves(Carriage.Draining(beside, carrying, token), MoveFact.Promoted(beside.ticket, polled))
         is LeftRead.None -> {
             io.dropBeside(poller, seats, token)
-            Step.Moves(Carriage.One(beside), MoveFact.Promoted(beside.ticket))
+            Step.Moves(Carriage.One(beside), MoveFact.Promoted(beside.ticket, polled))
         }
     }
 }

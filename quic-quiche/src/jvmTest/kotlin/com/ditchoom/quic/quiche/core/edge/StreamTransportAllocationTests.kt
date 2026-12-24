@@ -23,6 +23,8 @@ import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StreamRecvStep
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
@@ -48,6 +50,7 @@ import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.withContext
+import java.lang.management.ManagementFactory
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.CoroutineContext
@@ -57,13 +60,15 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * What one read of a sans-io machine on a QUIC stream costs ([streamTransport]): how often the pump's own dispatcher ran
  * for it, whether the machine sees the very memory quiche wrote to (a read that is copied again shows it another), and
  * the bytes allocated on every thread that took part.
  */
 class StreamTransportAllocationTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
     private val callers = CountingDispatcher()
 
     @AfterTest
@@ -77,7 +82,7 @@ class StreamTransportAllocationTests {
         measured { port ->
             val rows = rounds(port) { Echoes(ECHO_WARM_UP, ECHOES) }
             rows.report("echo 64 B")
-            rows.getValue(Way.InsideTheConnection).forEach { it.gate(ECHO_BYTES_GATE) }
+            rows.getValue(Way.InsideTheConnection).gate(ECHO_BYTES_GATE)
         }
 
     @Test
@@ -85,7 +90,7 @@ class StreamTransportAllocationTests {
         measured { port ->
             val rows = rounds(port) { Download(CHUNK.toLong() * CHUNKS) }
             rows.report("64 MiB one way")
-            rows.getValue(Way.InsideTheConnection).forEach { it.gate(DOWNLOAD_BYTES_GATE) }
+            rows.getValue(Way.InsideTheConnection).gate(DOWNLOAD_BYTES_GATE)
         }
 
     /** How the transport's stream reaches quiche. */
@@ -113,7 +118,7 @@ class StreamTransportAllocationTests {
         val wrote = WrittenTo(platformQuicheApi())
         machine.wrote = wrote
         machine.callers = callers
-        val client = connectCore(port, loops = loops, factory = BufferPool.io, api = wrote)
+        val client = connectCore(realClock, port, loops = loops, factory = BufferPool.io, api = wrote)
         val session =
             Session(
                 object : MachineFactory {
@@ -157,6 +162,8 @@ class StreamTransportAllocationTests {
         val allocated: Double,
         val nanos: Double,
         val bytesPerOp: Double,
+        /** What else moved inside the window (compilations, class loading, collections, bytes by thread): shown when a gate fails. */
+        val window: String,
     )
 
     private fun Map<Way, List<Row>>.report(what: String) =
@@ -175,10 +182,30 @@ class StreamTransportAllocationTests {
             )
         }
 
-    private fun Row.gate(mostBytes: Double) {
-        assertTrue(hops < 0.01, "the pump left its connection: $hops dispatches an operation")
-        assertEquals(0.0, copied, "every read is where quiche wrote it")
-        assertTrue(allocated <= mostBytes, "$allocated B allocated an operation, at most $mostBytes")
+    /**
+     * The rounds of one way: the pump and the copies are gated in every round, the bytes by the smallest. A cost on every
+     * operation shows in every round; a one-time charge (a lump of memory taken once) shows in one. A round above the smallest
+     * by more than [LUMP_BYTES] in all is printed with its window and does not fail.
+     */
+    private fun List<Row>.gate(mostBytes: Double) {
+        forEach {
+            assertTrue(it.hops < 0.01, "the pump left its connection: ${it.hops} dispatches an operation")
+            assertEquals(0.0, it.copied, "every read is where quiche wrote it")
+        }
+        val smallest = minBy { it.allocated }
+        forEach {
+            val lump = (it.allocated - smallest.allocated) * it.ops
+            if (lump > LUMP_BYTES) {
+                println(
+                    "[stream transport] LUMP: a round took ${lump.toLong()} B more than the smallest round " +
+                        "(${it.allocated} against ${smallest.allocated} B an operation); its window: ${it.window}",
+                )
+            }
+        }
+        assertTrue(
+            smallest.allocated <= mostBytes,
+            "the smallest of $size rounds: ${smallest.allocated} B allocated an operation, at most $mostBytes\nthe window: ${smallest.window}",
+        )
     }
 
     /** A machine that measures itself once it is warm. */
@@ -193,6 +220,9 @@ class StreamTransportAllocationTests {
         private var threads = emptyList<Long>()
         private var mark = AllocationWindows.totalMarkOn()
         private var allocated = 0L
+        private var names = emptyList<String>()
+        private var inside = Inside.now()
+        private var window = ""
 
         /** The operations counted in [Row.ops]. */
         protected abstract fun ops(): Long
@@ -202,13 +232,20 @@ class StreamTransportAllocationTests {
             copied = 0
             bytes = 0
             threads = threads()
+            val byId = Thread.getAllStackTraces().keys.associate { it.id to it.name }
+            names = threads.map { byId[it] ?: "?" }
             mark = AllocationWindows.totalMarkOn(*threads.toLongArray())
+            inside = Inside.now()
             from = now()
         }
 
         protected fun end() {
             until = now()
-            allocated = threads.indices.sumOf { mark.bytesSince(it) }
+            val byThread = threads.indices.map { mark.bytesSince(it) }
+            allocated = byThread.sum()
+            window =
+                Inside.now().since(inside) +
+                "; bytes by thread: " + names.zip(byThread).joinToString { (name, bytes) -> "$name $bytes" }
             check(
                 threads().toSet() == threads.toSet(),
             ) { "a thread of the client came or went inside the run: its bytes are not in the total" }
@@ -241,6 +278,7 @@ class StreamTransportAllocationTests {
                 allocated / n,
                 (until.at - from.at) / n,
                 bytes / n,
+                window,
             )
         }
 
@@ -248,6 +286,29 @@ class StreamTransportAllocationTests {
             end: Failure,
             now: Nanos,
         ) = Unit
+    }
+
+    /**
+     * What the JVM did during a window: milliseconds spent compiling (one that ends inside it is the late-compiled code that a
+     * one-time charge of a few hundred KB points at), classes loaded, collections.
+     */
+    private class Inside(
+        val compileMillis: Long,
+        val classes: Long,
+        val collections: Long,
+    ) {
+        fun since(start: Inside) =
+            "compiling ${compileMillis - start.compileMillis} ms, ${classes - start.classes} classes loaded, " +
+                "${collections - start.collections} collections"
+
+        companion object {
+            fun now() =
+                Inside(
+                    ManagementFactory.getCompilationMXBean()?.totalCompilationTime ?: -1,
+                    ManagementFactory.getClassLoadingMXBean().totalLoadedClassCount,
+                    ManagementFactory.getGarbageCollectorMXBeans().sumOf { it.collectionCount.coerceAtLeast(0) },
+                )
+        }
     }
 
     private class Marks(
@@ -398,7 +459,7 @@ class StreamTransportAllocationTests {
         recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(StreamTransportAllocationTests::class) {
-                    withCoreServer(onConnection = { serve(it) }) { server -> body(server.port) }
+                    withCoreServer(realClock, onConnection = { serve(it) }) { server -> body(server.port) }
                 }
             }
         }
@@ -433,6 +494,7 @@ class StreamTransportAllocationTests {
         const val CHUNK = 16 * 1024
         const val CHUNKS = 4 * 1024
         const val ROUNDS = 3
+        const val LUMP_BYTES = 256 * 1024
         const val ECHO_BYTES_GATE = 760.0
         const val DOWNLOAD_BYTES_GATE = 390.0
 

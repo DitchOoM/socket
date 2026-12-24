@@ -8,6 +8,8 @@ import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.SendRule
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.AllocationWindows
@@ -20,13 +22,15 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * What the caller's thread allocates to enter an idle connection, serve it and leave: one preallocated work item is
  * submitted over and over, so anything counted is the in-place path's own.
  */
 class CallerInPlaceAllocationTests {
     /** Loops whose sockets lend callers lanes, whatever this host's own rule. */
-    private val loops = LoopSet(1, sends = SendRule.InPlace, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, sends = SendRule.InPlace, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -35,8 +39,8 @@ class CallerInPlaceAllocationTests {
     fun enteringServingAndLeavingAConnectionAllocatesNothingOnTheCallersThread() =
         recordedBlocking {
             skipOnMissingNativeLib(CallerInPlaceAllocationTests::class) {
-                withEchoServer { port ->
-                    val client = connectCore(port, loops = loops)
+                withEchoServer(realClock) { port ->
+                    val client = connectCore(realClock, port, loops = loops)
                     val measured = CompletableFuture<Double>()
                     val caller =
                         Thread {

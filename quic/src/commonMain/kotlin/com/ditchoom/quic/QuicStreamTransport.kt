@@ -20,6 +20,7 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
@@ -192,10 +193,27 @@ internal fun StreamOpen.NotOpened.asFailure(agreed: ApplicationProtocol): Failur
         is StreamOpen.NotOpened.Intercepted -> failure
     }
 
-/** The connection a run is on ended in its handshake, as [end] says: no connection was made, and a later dial may make one. */
+/**
+ * The connection a run is on ended in its handshake, as [end] says: no connection was made, and a later dial may make one. One whose server
+ * was not trusted stays so: a run on this same connection is worth the slower pace only.
+ */
 internal class QuicConnectionNeverMade(
-    val end: End,
-) : Unavailable {
+    val end: End.Lost,
+) : Unavailable,
+    FailureFacts {
+    override val state: FailureFacts.State get() = FailureFacts.State.NeverOpened
+    override val cause: FailureFacts.Cause
+        get() =
+            when (end.why) {
+                QuicLoss.ServerCertificateRefused -> FailureFacts.Cause.Trust
+                QuicLoss.AccessDenied -> FailureFacts.Cause.Local
+                QuicLoss.EarlyDataRefused -> FailureFacts.Cause.Peer
+                LossKind.HandshakeUnanswered -> FailureFacts.Cause.Time
+                else -> FailureFacts.Cause.Network
+            }
+    override val retry: FailureFacts.Retry
+        get() = if (end.why == QuicLoss.ServerCertificateRefused) FailureFacts.Retry.NotAsIs else FailureFacts.Retry.Transient
+
     override fun toString(): String = "Failure/Unavailable/Quic/ConnectionNeverMade($end)"
 }
 

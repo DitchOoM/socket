@@ -4,6 +4,8 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.NssKeyLog
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.filesByName
 import com.ditchoom.quic.quiche.core.testing.qlogInThisBuild
 import com.ditchoom.quic.quiche.core.testing.scratchDirectory
@@ -25,6 +27,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A core connection whose capture names a [TrafficSecretsLog.File] leaves the TLS secrets that decrypt it there, in the NSS
@@ -55,8 +59,8 @@ class CoreKeyLogTests {
             coreTestOptions.withTrace(Tracing.Captured(QuicTraceCapture.minting({ capture }, QlogDeclaration.NotBudgeted)))
         val accepted = CompletableDeferred<CoreConnection>()
         var reply = ""
-        withCoreEchoServer(onAccepted = { accepted.complete(it) }) { server ->
-            val client = connectCore(server.port, options = options)
+        withCoreEchoServer(realClock, onAccepted = { accepted.complete(it) }) { server ->
+            val client = connectCore(realClock, server.port, options = options, loops = realClock.loops)
             reply = echoOver(client.connection.openStream(), PAYLOAD.encodeToByteArray()).decodeToString()
             client.connection.close(QuicError.NoError)
             freed(client.connection)
@@ -102,8 +106,8 @@ class CoreKeyLogTests {
                         ),
                     ),
                 )
-            withCoreEchoServer { server ->
-                val client = connectCore(server.port, options = options)
+            withCoreEchoServer(realClock) { server ->
+                val client = connectCore(realClock, server.port, options = options, loops = realClock.loops)
                 assertEquals(PAYLOAD, echoOver(client.connection.openStream(), PAYLOAD.encodeToByteArray()).decodeToString())
                 val keyLog = filesByName(dir)["conn-0001.keys"] ?: fail("no key log; the directory holds ${filesByName(dir).keys}")
                 val labels = NssKeyLog.parse(keyLog).map { it.label }

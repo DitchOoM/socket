@@ -15,6 +15,8 @@ import com.ditchoom.quic.PinnedRadioRefusal
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.quiche.connectQuicOnCore
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.UdpSocket
@@ -24,6 +26,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A connect over a lent channel whose options cannot be honoured is refused before anything of the runtime loads: it
@@ -42,7 +46,7 @@ class CoreLentRefusalTests {
                     val connect =
                         withTimeout(
                             HANG_GUARD,
-                        ) { connectQuicOnCore(channel, at, Host("localhost"), pinned, TIMEOUT, memory = leakedMemory()) }
+                        ) { connectQuicOnCore(channel, at, Host("localhost"), pinned, TIMEOUT, realClock.clocks, memory = leakedMemory()) }
                     assertEquals<QuicRefusal>(
                         QuicRefusal.Platform.RadioNotPinnable(NetworkKind.Wifi, PinnedRadioRefusal.EngineCannotPin),
                         assertIs<QuicConnect.Refused>(connect).refusal,

@@ -17,10 +17,12 @@ import com.ditchoom.quic.quiche.core.testing.RecordingWork
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
 import com.ditchoom.quic.quiche.core.testing.batchWith
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
+import com.ditchoom.quic.quiche.core.udp.OnSocketLoss
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.quiche.core.udp.UdpError
 import kotlin.test.Test
@@ -61,7 +63,7 @@ class SendPortTests {
         assertEquals(Flushed.Sent, socket.flush(batch, flight, clock.at))
         assertEquals(0, batch.pending)
         assertEquals(3L, loopCounts.datagramsOut)
-        assertSame(SocketHealth.Live, socket.health())
+        assertIs<SocketHealth.Live>(socket.health())
     }
 
     @Test
@@ -71,7 +73,7 @@ class SendPortTests {
         assertEquals(Flushed.Full, socket.flush(batch, flight, clock.at))
         assertEquals(3, batch.pending)
         assertEquals(1L, loopCounts.datagramsOut)
-        assertSame(SocketHealth.Live, socket.health())
+        assertIs<SocketHealth.Live>(socket.health())
     }
 
     @Test
@@ -89,7 +91,7 @@ class SendPortTests {
         }
         assertEquals(Flushed.Sent, socket.flush(batch, flight, clock.at))
         assertEquals(0, batch.pending)
-        assertSame(SocketHealth.Live, socket.health())
+        assertIs<SocketHealth.Live>(socket.health())
     }
 
     /**
@@ -117,7 +119,7 @@ class SendPortTests {
         assertEquals(0, batch.pending)
         assertEquals(3, calls)
         assertEquals(3L, loopCounts.datagramsOut, "the refused datagrams were not handed to the kernel, the others were")
-        assertSame(SocketHealth.Live, socket.health())
+        assertIs<SocketHealth.Live>(socket.health())
     }
 
     /** The Android case: an unnamed platform error while the channel reports closed. */
@@ -194,11 +196,48 @@ class SendPortTests {
         assertSame(SocketFault.Closed, deadFault())
     }
 
+    /** A second socket's probe behind the dead one's datagrams is what finds the connection a new path. */
+    @Test
+    fun aDeadSocketLosesItsOwnDatagramsAndTheOnesBehindThemStillLeave() {
+        var calls = 0
+        io.onSend = { if (calls++ < 2) SendBatchResult.Partial(0, UdpError.SocketClosed) else SendBatchResult.AllTaken }
+        val batch = batchWith(3)
+        assertEquals(Flushed.Dead, socket.flush(batch, flight, clock.at))
+        assertEquals(0, batch.pending)
+        assertEquals(1L, loopCounts.datagramsOut)
+    }
+
+    /** A send that was under way on the old socket finds it dead after another one carries: that one is not blamed. */
+    @Test
+    fun aFailureSeenOnASocketThatNoLongerCarriesIsNotTheNewOnes() {
+        io.onSend = {
+            socket.replaced(SocketTicket.FIRST.next())
+            SendBatchResult.Partial(0, UdpError.SocketClosed)
+        }
+        socket.flush(batchWith(1), flight, clock.at)
+        assertIs<SocketHealth.Live>(socket.health())
+        assertEquals(0, died.runs)
+    }
+
+    /** A connection to one peer that ended with its network refuses each send as "no network": only its probe says it is gone. */
+    @Test
+    fun aSocketThatRefusesForWantOfANetworkIsLostOnlyWhereAnotherCanReplaceItAndItSaysItIsClosed() {
+        val replaced = SendPort(io, port, lanes, died, loopCounts, callerCounts, onLoss = OnSocketLoss.Replaced)
+        io.onSend = { SendBatchResult.Partial(0, UdpError.NetworkUnreachable) }
+        replaced.flush(batchWith(1), flight, clock.at)
+        assertIs<SocketHealth.Live>(replaced.health(), "an open socket: the network may come back to it")
+        io.probeAnswer = SocketProbe.Closed
+        replaced.flush(batchWith(1), flight, clock.at)
+        assertIs<SocketHealth.Dead>(replaced.health())
+        socket.flush(batchWith(1), flight, clock.at)
+        assertIs<SocketHealth.Live>(socket.health(), "nothing can replace it: the idle timeout judges")
+    }
+
     @Test
     fun aSocketThatRefusesEveryDatagramWithAnUnnamedErrorIsOfferedTheNextOne() {
         io.onSend = { SendBatchResult.Partial(0, unnamed) }
         repeat(100) { assertEquals(Flushed.Sent, socket.flush(batchWith(1), flight, clock.at)) }
-        assertSame(SocketHealth.Live, socket.health())
+        assertIs<SocketHealth.Live>(socket.health())
     }
 
     @Test

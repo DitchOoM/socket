@@ -8,6 +8,8 @@ import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
@@ -27,13 +29,15 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.milliseconds
 
+private val realClock = RealClock(RealTime.ToConvert)
+
 /** What the server does when more handshakes start than a pass admits, and what a connection's `recv_info` costs. */
 class CoreServerAdmissionTests {
     @get:org.junit.Rule
     val noLeak: org.junit.rules.TestRule = NoServerLoopLeft()
 
     /** Client loops of this class's own, so connections it leaves ending never share a thread with another test's. */
-    private val loops = LoopSet(2, stack = testNetStack)
+    private val loops = LoopSet(2, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -44,13 +48,14 @@ class CoreServerAdmissionTests {
             val gate = GatedIo()
             val bound = 4
             withCoreEchoServer(
-                ServerConfig(admission = AdmissionBounds(perPass = bound, inProgress = 1_024)),
+                realClock,
+                ServerConfig(admission = AdmissionBounds(perPass = bound, inProgress = 1_024), clocks = realClock.clocks),
                 wrapIo = gate::around,
             ) { server ->
                 val connects =
                     (0 until 4 * bound).map { n ->
                         async(Dispatchers.IO) {
-                            val client = connectCore(server.port, loops = loops)
+                            val client = connectCore(realClock, server.port, loops = loops)
                             try {
                                 val payload = Random(n).nextBytes(512)
                                 payload to echoOver(client.connection.openStream(), payload)
@@ -79,12 +84,16 @@ class CoreServerAdmissionTests {
             // any bound that does not depend on the machine.
             val waves = 2
             val wave = 16
-            withCoreEchoServer(ServerConfig(admission = AdmissionBounds(perPass = 256, inProgress = 1_024)), api = api) { server ->
+            withCoreEchoServer(
+                realClock,
+                ServerConfig(admission = AdmissionBounds(perPass = 256, inProgress = 1_024), clocks = realClock.clocks),
+                api = api,
+            ) { server ->
                 repeat(waves) { w ->
                     (0 until wave)
                         .map { n ->
                             async(Dispatchers.IO) {
-                                val client = connectCore(server.port, loops = loops)
+                                val client = connectCore(realClock, server.port, loops = loops)
                                 try {
                                     // Each peer sends again and again after it is established.
                                     val stream = client.connection.openStream()

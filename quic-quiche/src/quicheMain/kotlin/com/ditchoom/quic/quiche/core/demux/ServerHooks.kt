@@ -13,6 +13,7 @@ import com.ditchoom.quic.quiche.core.conn.ConnectReport
 import com.ditchoom.quic.quiche.core.conn.EarlyReport
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.conn.HeldReads
+import com.ditchoom.quic.quiche.core.conn.Qlog
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
@@ -37,9 +38,10 @@ internal class AcceptedPeer(
     val scid1: Long,
 )
 
-/** What the edge made of an accepted connection: the connection, and what frees the edge's own part of it. */
+/** What the edge made of an accepted connection: the connection, what counts its bytes while it waits for an accept, and what frees the edge's own part of it. */
 internal class Opened(
     val conn: Conn,
+    val arrivals: WaitingBytes,
     val freed: Runnable,
 )
 
@@ -109,7 +111,7 @@ internal class HandshakeSink(
         inner.ended(end, held, outcome, handshake)
     }
 
-    override fun released() = inner.released()
+    override fun released(qlog: Qlog) = inner.released(qlog)
 
     private fun finish() {
         if (phase == HandshakePhase.Done) return

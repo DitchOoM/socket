@@ -8,6 +8,8 @@ import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.quiche.core.ready.NetStack
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.link.NativeLinks
@@ -25,6 +27,8 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * Bulk over the live send path, byte for byte, with the client's datagrams handed to the kernel batched: over a link
@@ -61,11 +65,12 @@ class BatchedSendBulkTests {
         val loops =
             LoopSet(
                 1,
+                clock = realClock,
                 stack = real,
                 links = impairedLinks(link),
             ).also { opened.add(it) }
-        withCoreEchoServer { server ->
-            val client = connectCore(server.port, loops = loops)
+        withCoreEchoServer(realClock) { server ->
+            val client = connectCore(realClock, server.port, loops = loops)
             try {
                 val payload = Random(BULK_SEED).nextBytes(BULK)
                 assertContentEquals(payload, echoOver(client.connection.openStream(), payload), "$impaired, $calls: the echo")

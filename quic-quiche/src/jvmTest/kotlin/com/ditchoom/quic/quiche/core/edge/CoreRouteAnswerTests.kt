@@ -3,6 +3,8 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -16,6 +18,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A storm of connects to one peer probes the route to it once, not once each: each probe opens and binds a socket on the
@@ -32,7 +36,7 @@ class CoreRouteAnswerTests {
     @Test
     fun aStormOfConnectsToOnePeerProbesItsRouteOnceAndAllConnect() =
         recordedBlocking {
-            withCoreServer(onConnection = { awaitCancellation() }) { server ->
+            withCoreServer(realClock, onConnection = { awaitCancellation() }) { server ->
                 val laneHeld = CompletableDeferred<Unit>()
                 val letLaneGo = CountDownLatch(1)
                 // A probe of its own, so the storm cannot take its answer. It blocks the lane's thread, as a slow bind does.
@@ -46,14 +50,17 @@ class CoreRouteAnswerTests {
                     probes.incrementAndGet()
                     route.routeSourceAddress()
                 }
-                val holder = async(Dispatchers.Default) { connectCore(server.port, timeout = HANG_GUARD, routeSource = holding) }
+                val holder =
+                    async(
+                        Dispatchers.Default,
+                    ) { connectCore(realClock, server.port, timeout = HANG_GUARD, routeSource = holding, loops = realClock.loops) }
                 val storm =
                     try {
                         laneHeld.await()
                         // Undispatched: each has asked, and waits for the lane, when its async returns.
                         List(STORM) {
                             async(Dispatchers.Default, CoroutineStart.UNDISPATCHED) {
-                                connectCore(server.port, timeout = HANG_GUARD, routeSource = probe)
+                                connectCore(realClock, server.port, timeout = HANG_GUARD, routeSource = probe, loops = realClock.loops)
                             }
                         }
                     } finally {
@@ -67,14 +74,14 @@ class CoreRouteAnswerTests {
     @Test
     fun aConnectAfterAnotherConnectedProbesTheRouteAgain() =
         recordedBlocking {
-            withCoreServer(onConnection = { awaitCancellation() }) { server ->
+            withCoreServer(realClock, onConnection = { awaitCancellation() }) { server ->
                 val probes = AtomicInteger()
                 val probe: suspend (UdpSocketChannelFactory) -> RouteSource = { route ->
                     probes.incrementAndGet()
                     route.routeSourceAddress()
                 }
-                val first = withTimeout(HANG_GUARD) { connectCore(server.port, routeSource = probe) }
-                val second = withTimeout(HANG_GUARD) { connectCore(server.port, routeSource = probe) }
+                val first = withTimeout(HANG_GUARD) { connectCore(realClock, server.port, routeSource = probe, loops = realClock.loops) }
+                val second = withTimeout(HANG_GUARD) { connectCore(realClock, server.port, routeSource = probe, loops = realClock.loops) }
                 first.connection.closeNow(QuicError.NoError)
                 second.connection.closeNow(QuicError.NoError)
                 assertEquals(2, probes.get(), "a connect that asked after the last probe began was answered by it")

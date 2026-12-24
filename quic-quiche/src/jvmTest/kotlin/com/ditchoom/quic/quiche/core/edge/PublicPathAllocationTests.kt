@@ -26,6 +26,8 @@ import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.JDK_BOXED_HANDLES_PER_OP
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.allocationSamples
 import com.ditchoom.quic.quiche.core.testing.loopGateOfThisStack
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -56,6 +58,8 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * What the public 5.0 path costs, by the client's loop and caller threads' exact allocation counters, over a core
  * server. A 64-byte echo through [QuicConnection.openStream], `StreamOpen`, [com.ditchoom.quic.QuicSendStream.write]
@@ -65,7 +69,7 @@ import kotlin.time.Duration.Companion.seconds
  * `writeAndFinish`, and a 16 MiB download read by suspend reads.
  */
 class PublicPathAllocationTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     /** The loop of the connection [connect] made last. */
     private lateinit var gated: GatedLoop
@@ -268,9 +272,9 @@ class PublicPathAllocationTests {
     @Test
     fun whatAnotherClientLoopAllocatesIsNotThisConnections() =
         measured { port ->
-            val others = LoopSet(1, stack = testNetStack)
+            val others = LoopSet(1, clock = realClock, stack = testNetStack)
             try {
-                connectCore(port, loops = others, factory = BufferPool.io)
+                connectCore(realClock, port, loops = others, factory = BufferPool.io)
                 val (send, receive) = connect(port).open().getOrElse { fail("not opened: $it") }
                 val payload = payloadOf(ECHO)
                 val take = Take()
@@ -284,7 +288,7 @@ class PublicPathAllocationTests {
                 val row =
                     rowOf(Thread.currentThread().id, FOREIGN_ROUNDS) {
                         repeat(FOREIGN_ECHOES) { one() }
-                        connectCore(port, loops = others, factory = BufferPool.io)
+                        connectCore(realClock, port, loops = others, factory = BufferPool.io)
                         FOREIGN_ECHOES.toLong()
                     }
                 println(
@@ -318,7 +322,7 @@ class PublicPathAllocationTests {
         val out = StringBuilder()
         recordedBlocking {
             CoreQuicAllocationTests().withClosingEchoServer { port ->
-                val client = connectCore(port, factory = BufferPool.io)
+                val client = connectCore(realClock, port, factory = BufferPool.io, loops = realClock.loops)
                 val dispatcher = CountingDispatcher(CALLER_THREAD)
                 val payload =
                     BufferPool.io.allocate(PAYLOAD.bytes).apply {
@@ -462,7 +466,7 @@ class PublicPathAllocationTests {
         withDescriptorsAbove127 {
             skipOnMissingNativeLib(PublicPathAllocationTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
-                    val client = connectCore(port, factory = BufferPool.io)
+                    val client = connectCore(realClock, port, factory = BufferPool.io, loops = realClock.loops)
                     val dispatcher = CountingDispatcher(CALLER_THREAD)
                     val payload =
                         BufferPool.io.allocate(PAYLOAD.bytes).apply {
@@ -569,7 +573,7 @@ class PublicPathAllocationTests {
     ) = recordedBlocking {
         withDescriptorsAbove127 {
             skipOnMissingNativeLib(PublicPathAllocationTests::class) {
-                withCoreServer(onConnection = {
+                withCoreServer(realClock, onConnection = {
                     observed.on(it.public())
                     serveRawStreams(it)
                 }) { server -> body(server.port) }
@@ -581,7 +585,7 @@ class PublicPathAllocationTests {
         port: Int,
         observed: Observed = Observed.No,
     ): QuicConnection {
-        val client = connectCore(port, loops = loops, factory = BufferPool.io)
+        val client = connectCore(realClock, port, loops = loops, factory = BufferPool.io)
         gated = GatedLoop(client.loop)
         return client.connection.public().also { observed.on(it) }
     }

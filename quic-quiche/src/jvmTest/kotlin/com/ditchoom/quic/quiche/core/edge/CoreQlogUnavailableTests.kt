@@ -8,6 +8,8 @@ import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.qlogInThisBuild
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QlogTarget
@@ -28,6 +30,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * The shipped QUIC engine is built without qlog, and a connection that asked for one is told so, typed: its trace carries
@@ -51,8 +55,14 @@ class CoreQlogUnavailableTests {
                             qlog = QlogTarget.File(qlog.absolutePath),
                         )
                     }, QlogDeclaration.NotBudgeted)
-                withCoreEchoServer { server ->
-                    val client = connectCore(server.port, options = coreTestOptions.withTrace(Tracing.Captured(capture)))
+                withCoreEchoServer(realClock) { server ->
+                    val client =
+                        connectCore(
+                            realClock,
+                            server.port,
+                            options = coreTestOptions.withTrace(Tracing.Captured(capture)),
+                            loops = realClock.loops,
+                        )
                     val stream = client.connection.openStream()
                     val payload = BufferFactory.Default.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(7) } }
                     payload.resetForRead()

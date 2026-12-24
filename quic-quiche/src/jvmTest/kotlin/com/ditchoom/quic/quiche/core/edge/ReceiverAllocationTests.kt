@@ -15,6 +15,8 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.JDK_BOXED_HANDLES_PER_OP
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.loopGateOfThisStack
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
@@ -35,6 +37,8 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * What the tier-2 shape costs: a [QuicStreamReceiver] registered once per stream, called on the connection's handler
  * lane with the stream's lent buffer, replying with the non-suspending [com.ditchoom.quic.QuicSendStream.trySend].
@@ -42,7 +46,7 @@ import kotlin.time.Duration.Companion.seconds
  * over their measurement; and a receiver that blocks holding back only its own stream's peer.
  */
 class ReceiverAllocationTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     /** The loop of the connection [connect] made last. */
     private lateinit var gated: GatedLoop
@@ -215,13 +219,13 @@ class ReceiverAllocationTests {
         recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(ReceiverAllocationTests::class) {
-                    withCoreServer(onConnection = { serveRawStreams(it) }) { server -> body(server.port) }
+                    withCoreServer(realClock, onConnection = { serveRawStreams(it) }) { server -> body(server.port) }
                 }
             }
         }
 
     private suspend fun connect(port: Int): QuicConnection {
-        val client = connectCore(port, loops = loops, factory = BufferPool.io)
+        val client = connectCore(realClock, port, loops = loops, factory = BufferPool.io)
         gated = GatedLoop(client.loop)
         return client.connection.public()
     }

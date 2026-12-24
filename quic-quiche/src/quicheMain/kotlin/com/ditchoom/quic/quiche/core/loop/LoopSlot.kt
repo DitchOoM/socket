@@ -14,6 +14,7 @@ import com.ditchoom.quic.quiche.core.conn.NetworkWork
 import com.ditchoom.quic.quiche.core.conn.PromotedWork
 import com.ditchoom.quic.quiche.core.conn.SecondLostWork
 import com.ditchoom.quic.quiche.core.conn.SendsRefusedWork
+import com.ditchoom.quic.quiche.core.conn.SocketLostWork
 import com.ditchoom.quic.quiche.core.demux.ServerPhase
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
@@ -22,8 +23,10 @@ import com.ditchoom.quic.quiche.core.observe.traced
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.sched.RefusalNews
 import com.ditchoom.quic.quiche.core.sched.ServeStay
+import com.ditchoom.quic.quiche.core.udp.OnSocketLoss
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatch
+import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 
@@ -56,6 +59,8 @@ internal sealed interface Route {
         val out: Outbox,
         val carried: CarriedCell,
         val rest: ReceiveRest,
+        /** What becomes of the connection when its carrying socket fails for good. */
+        val onLoss: OnSocketLoss = OnSocketLoss.Ends,
     ) : Route
 
     /**
@@ -68,6 +73,13 @@ internal sealed interface Route {
         val rest: ReceiveRest,
     ) : Route
 }
+
+/** The carrying socket failed for good, as [fault] says: a client's connection is told, and asks for another. */
+internal fun Route.lost(fault: SocketFault) =
+    when (this) {
+        is Route.Fixed -> conn.submitFromLoop(SocketLostWork(fault))
+        is Route.Demux -> Unit
+    }
 
 /** How long the carrying socket is left alone when reading it fails. */
 internal fun Route.receiveRest(): ReceiveRest =

@@ -322,6 +322,12 @@ ssize_t quiche_retry(const uint8_t *scid, size_t scid_len,
                      const uint8_t *token, size_t token_len,
                      uint32_t version, uint8_t *out, size_t out_len);
 
+// socket-refuse-ffi: writes the CONNECTION_CLOSE that refuses the version 1 Initial whose ids are given, keeping nothing.
+ssize_t quiche_refuse(const uint8_t *scid, size_t scid_len,
+                      const uint8_t *dcid, size_t dcid_len,
+                      uint32_t version, uint64_t error_code,
+                      uint8_t *out, size_t out_len);
+
 // Returns true if the given protocol version is supported.
 bool quiche_version_is_supported(uint32_t version);
 
@@ -1330,6 +1336,18 @@ uint64_t quiche_conn_stream_send_count(const quiche_conn *conn, uint64_t stream_
 // a reorder), a monotonic count over all packet-number spaces. Added by the marker-guarded source patch in
 // quic-quiche/patches/0029-recv-gap-counter.patch.
 uint64_t quiche_conn_recv_gaps(const quiche_conn *conn);
+
+// socket-skipped-numbers: how many packet numbers this endpoint skipped so far. Reads what was drawn; nothing sets it.
+uint64_t quiche_conn_skipped_numbers(const quiche_conn *conn);
+
+// socket: bytes the connection logged to its present qlog, written to the file yet or not; 0 without one.
+uint64_t quiche_conn_qlog_bytes(const quiche_conn *conn);
+
+// socket: the qlogs the connection is given from here on are written through: each record is in its file before the connection goes on.
+void quiche_conn_qlog_write_through(quiche_conn *conn);
+
+// socket: waits until every record this process logged before the call is in its file, 2 s at most; whether it is.
+bool quiche_qlog_sync(void);
 
 // socket-peer-cert-chain: the peer's certificate at `index` of its chain, DER, leaf first (index 0 is
 // what quiche_conn_peer_cert returns). *out_len is 0 past the end of the chain. The bytes are conn-owned.

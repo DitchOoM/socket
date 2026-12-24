@@ -13,12 +13,14 @@ import com.ditchoom.quic.quiche.core.life.ConnLife
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.life.PeerKnown
 import com.ditchoom.quic.quiche.core.life.SpareId
+import com.ditchoom.quic.quiche.core.path.CarryingSocket
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.path.Need
 import com.ditchoom.quic.quiche.core.path.Rebind
 import com.ditchoom.quic.quiche.core.path.SecondHeld
 import com.ditchoom.quic.quiche.core.path.SecondLoss
 import com.ditchoom.quic.quiche.core.path.Served
+import com.ditchoom.quic.quiche.core.path.SocketLoss
 import com.ditchoom.quic.quiche.core.path.Want
 import com.ditchoom.quic.quiche.core.path.WantCause
 import com.ditchoom.quic.quiche.core.path.seenAs
@@ -26,6 +28,7 @@ import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
+import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.tlsAlert
 import com.ditchoom.sansio.CloseAsker
@@ -108,7 +111,7 @@ internal class Inside(
         }
         when (wanted.need) {
             Need.Required -> c.renewRebinds(clock.now(), Rebind.To(wanted))
-            Need.Optional -> Unit
+            Need.Optional, Need.Prompt -> Unit
         }
         when (c.want(clock.now(), wanted)) {
             Want.Moving, Want.Waiting, Want.Unconfirmed, Want.Skipped -> Unit
@@ -147,7 +150,7 @@ internal class Inside(
 
     /** The client let its standby link go: a move toward it not yet carrying is given up. */
     fun unpinned() {
-        c.unpinned()
+        c.unpinned(clock.now())
         c.flight.path(clock.now(), PathMark.Unpinned)
     }
 
@@ -163,6 +166,38 @@ internal class Inside(
         }
 
     /**
+     * The client's carrying socket failed for good, as [fault] says. The connection lives on without a path: another socket is asked at
+     * once, on the rebind ladder and at each network news, and only the idle timeout bounds the wait. It ends as [fault] only
+     * where no other socket can ever carry it. Past its close point it asks for none, and what it still has to send goes out on the
+     * second socket, if there is one ([com.ditchoom.quic.quiche.core.loop.Endpoint] ends it where there is none).
+     */
+    fun socketLost(fault: SocketFault) {
+        when (life.view()) {
+            is Life.Running -> Unit
+            is Life.Closing -> return c.socketLostClosing(clock.now(), fault)
+            is Life.Over -> return
+        }
+        when (c.socketLost(clock.now(), fault)) {
+            SocketLoss.Replacing, SocketLoss.CarriedOn -> Unit
+            SocketLoss.Final -> end(ConnEnd.SocketFailed(fault))
+        }
+    }
+
+    /**
+     * A refusal of a new socket ends nothing, with one exception: the carrying socket is gone and its io opens no other,
+     * now or ever. An open that failed, whatever the system said, is asked again.
+     */
+    private fun endIfNoneCanCarry(why: MoveRefusal) =
+        when (why) {
+            is MoveRefusal.Unopened, is MoveRefusal.Unpinnable, is MoveRefusal.Pinned -> Unit
+            is MoveRefusal.SocketLent, is MoveRefusal.NoSecond ->
+                when (val socket = c.carryingSocket()) {
+                    is CarryingSocket.Open -> Unit
+                    is CarryingSocket.Gone -> end(ConnEnd.SocketFailed(socket.fault))
+                }
+        }
+
+    /**
      * The client's loop refused the socket [ticket] it was asked for, as [why] says: the connection stays on its socket.
      * A refusal of an ask it no longer awaits changes nothing.
      */
@@ -170,7 +205,7 @@ internal class Inside(
         ticket: SocketTicket,
         why: MoveRefusal,
     ) {
-        val held = c.openRefused(ticket)
+        val held = c.openRefused(clock.now(), ticket)
         if (held == SecondHeld.Stale) return
         when (held) {
             // The report that asked for the socket was a hint: the old socket carries on and is probed at once.
@@ -190,6 +225,7 @@ internal class Inside(
                 is MoveRefusal.Pinned -> PathMark.PinnedRefused
             },
         )
+        endIfNoneCanCarry(why)
     }
 
     /**
@@ -214,7 +250,7 @@ internal class Inside(
     /** The client's loop opened a second socket, which leaves from [to]. */
     fun moved(to: MoveTo) {
         turn.moved(clock.now(), to)
-        c.openAnswered()
+        c.openAnswered(clock.now())
     }
 
     /** A client's first flight, held for its 0-RTT, may leave. */

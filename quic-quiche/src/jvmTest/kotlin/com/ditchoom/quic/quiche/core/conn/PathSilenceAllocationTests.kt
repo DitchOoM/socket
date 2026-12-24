@@ -55,7 +55,7 @@ class PathSilenceAllocationTests {
             if (cell.read() is PathNews.Silent) declared++
             now += STEP
             silence.answered(Nanos(now))
-            silence.handed(Nanos(now), now)
+            silence.handed(Nanos(now), data = now, pings = 0L)
             silence.probe(Nanos(now), 1, 0L)
             silence.unrecorded()
             // quiche's counter starts again from zero on a path at a new index: a baseline, not a delta.

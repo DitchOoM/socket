@@ -20,6 +20,7 @@ package com.ditchoom.quic.quiche.core.observe
  * | [CloseAsked] | 0 | 0 | its [CloseSpace] | the error code | 0 |
  * | [PassEnded] | 0 | datagrams quiche wrote in the pass | its `Wrote` | 0 | 0 |
  * | [IdIssued] | 0 | 0 | its `AtLimit` | the id's sequence number | 0 |
+ * | [DriverCall] | the path's number, 0 | 0 | its [DriverCall] | its first number | its second |
  * | [CloseOwed] | 0 | 0 | its `OwedMoment` | the stream id | bytes written |
  * | [CloseOwedSplit] | 0 | 0 | its `OwedMoment` | bytes put in a packet | bytes acknowledged |
  * | [CloseAcks] | 0 | 0 | its `AckInClose` | packets sent | packets received |
@@ -99,6 +100,9 @@ internal enum class FlightKind {
 
     /** A stream's handler moved between its connection's loop and its endpoint's workers. */
     HandlerMoved,
+
+    /** A call that changes quiche's connection and has no record of its own; only a connection whose trace is on writes them. */
+    DriverCall,
 }
 
 /** Which close quiche was asked for: a transport close, or the application's (RFC 9000 §19.19). */

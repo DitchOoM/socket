@@ -4,6 +4,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
+import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.edge.CoreLoopThreadRefused
@@ -12,6 +13,8 @@ import com.ditchoom.quic.quiche.core.edge.coreServe
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -27,6 +30,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A loop whose thread the platform cannot create is refused as a typed failure, with nothing left open, and the next
@@ -54,16 +59,18 @@ class LoopThreadStartTests {
     fun aConnectWhoseLoopThreadCannotStartFailsTypedAndTheNextConnectStartsALoop() =
         recordedBlocking {
             skipOnMissingNativeLib(LoopThreadStartTests::class) {
-                withCoreEchoServer { server ->
+                withCoreEchoServer(realClock) { server ->
                     val starts = RefusesOnce()
-                    val loops = LoopSet(1, starter = starts::start, stack = testNetStack)
+                    val loops = LoopSet(1, clock = realClock, starter = starts::start, stack = testNetStack)
                     try {
                         val refused =
-                            withTimeout(WITHIN) { assertFailsWith<CoreLoopThreadRefused> { connectCore(server.port, loops = loops) } }
+                            withTimeout(
+                                WITHIN,
+                            ) { assertFailsWith<CoreLoopThreadRefused> { connectCore(realClock, server.port, loops = loops) } }
                         assertIs<OutOfMemoryError>(refused.rootCause(), "the refusal carries what the thread start threw")
                         assertEquals(emptyList(), loops.countsOfStarted(), "the loop that never ran is not left in the set")
 
-                        val client = withTimeout(WITHIN) { connectCore(server.port, loops = loops) }
+                        val client = withTimeout(WITHIN) { connectCore(realClock, server.port, loops = loops) }
                         val payload = ByteArray(PAYLOAD) { it.toByte() }
                         assertContentEquals(payload, echoOver(client.connection.openStream(), payload))
                         client.connection.close(QuicError.NoError)
@@ -94,6 +101,8 @@ class LoopThreadStartTests {
                                 writePolicy = Deadline.Within(10.seconds),
                                 starter = starts::start,
                                 stack = testNetStack,
+                                config = ServerConfig(clocks = realClock.clocks),
+                                clock = realClock,
                             )
                         }
                     }
@@ -111,6 +120,8 @@ class LoopThreadStartTests {
                         writePolicy = Deadline.Within(10.seconds),
                         starter = starts::start,
                         stack = testNetStack,
+                        config = ServerConfig(clocks = realClock.clocks),
+                        clock = realClock,
                     )
                 assertTrue(served.port > 0, "the second serve bound a port")
                 withTimeout(WITHIN) { served.close() }

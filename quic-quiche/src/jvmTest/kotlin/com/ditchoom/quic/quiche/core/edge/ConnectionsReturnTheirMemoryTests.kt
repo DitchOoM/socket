@@ -14,6 +14,8 @@ import com.ditchoom.quic.quiche.core.loop.DatagramClass
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.loop.RunningLoop
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.TapWindow
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
@@ -27,6 +29,8 @@ import kotlin.test.assertEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.Cost)
 
 /**
  * A connection gives back every run it took from the process's I/O pool, however it ends. A run taken and not given back
@@ -118,15 +122,16 @@ class ConnectionsReturnTheirMemoryTests {
         connections: Int,
         echoes: Int,
     ) {
-        val loops = LoopSet(2, stack = testNetStack)
+        val loops = LoopSet(2, clock = realClock, stack = testNetStack)
         try {
             withCoreServer(
-                config = ServerConfig(handlers = HandlerChoice.ConnectionLoop),
+                realClock,
+                config = ServerConfig(handlers = HandlerChoice.ConnectionLoop, clocks = realClock.clocks),
                 onConnection = { core -> core.public().handleStreams { echoBack(this as QuicStream) } },
             ) { server ->
                 withTimeout(120.seconds) {
                     repeat(connections) {
-                        val c: QuicConnection = connectCore(server.port, loops = loops).connection.public()
+                        val c: QuicConnection = connectCore(realClock, server.port, loops = loops).connection.public()
                         if (echo) {
                             val s = c.open().getOrElse { error("$it") }
                             repeat(echoes) {

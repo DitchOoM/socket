@@ -19,6 +19,8 @@ import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.NetStack
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.tuning.FlowControl
@@ -34,6 +36,8 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.Measurement)
 
 /**
  * MEASUREMENT, not a gate: bulk over loopback with the sender's datagrams batched into one kernel call per pass
@@ -107,7 +111,10 @@ class BatchedSendMeasurement {
             val uploaded = Channel<Long>(Channel.UNLIMITED)
             val clientShims = modes.associateWith { CountingShim(real.shim) }
             val serverShims = modes.associateWith { CountingShim(real.shim) }
-            val sets = modes.associateWith { LoopSet(1, stack = NetStack.Native(clientShims.getValue(it), real.waits)).also(loops::add) }
+            val sets =
+                modes.associateWith {
+                    LoopSet(1, clock = realClock, stack = NetStack.Native(clientShims.getValue(it), real.waits)).also(loops::add)
+                }
             // `MEASURE_V6=1` measures over ::1: on WSL2 127.0.0.1 is a virtual NIC, not the kernel's loopback.
             val v6 = System.getenv("MEASURE_V6") == "1"
             val bind = if (v6) PathKey(6, 0, 0L, 1L) else loopbackV4()
@@ -125,12 +132,14 @@ class BatchedSendMeasurement {
                 send.closeWrite()
             }
             withCoreServer(
+                realClock,
                 bind = bind,
                 options = options,
                 stack = NetStack.Native(serverShims.getValue(UdpBatching.Newest), real.waits),
                 onConnection = { core -> core.public().handleStreams { serve(this) } },
             ) { batchedServer ->
                 withCoreServer(
+                    realClock,
                     bind = bind,
                     options = options.withUdpBatching(UdpBatching.OneDatagramPerCall),
                     stack = NetStack.Native(serverShims.getValue(UdpBatching.OneDatagramPerCall), real.waits),
@@ -146,6 +155,7 @@ class BatchedSendMeasurement {
                     ): QuicConnection =
                         clients.getOrPut(clientMode to serverMode) {
                             connectCore(
+                                realClock,
                                 ports.getValue(serverMode),
                                 host = host,
                                 loops = sets.getValue(clientMode),

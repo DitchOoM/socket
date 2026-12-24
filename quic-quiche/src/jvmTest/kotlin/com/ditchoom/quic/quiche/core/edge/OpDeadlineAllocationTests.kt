@@ -8,6 +8,8 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.AllocationWindows
@@ -25,6 +27,8 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * A read that parks with a finite bound allocates what one with no bound does, on the caller's thread and the loop's
  * together: its deadline is a slot the connection lends and takes back, made once, not a node per parking.
@@ -34,8 +38,8 @@ class OpDeadlineAllocationTests {
     fun aParkedReadWithABoundAllocatesWhatOneWithoutABoundDoes() =
         recordedBlocking {
             skipOnMissingNativeLib(OpDeadlineAllocationTests::class) {
-                withEchoServer { port ->
-                    val client = connectCore(port, factory = BufferPool.io)
+                withEchoServer(realClock) { port ->
+                    val client = connectCore(realClock, port, factory = BufferPool.io, loops = realClock.loops)
                     val dispatcher = ArrayQueueDispatcher(CALLER_THREAD)
                     val done = CompletableFuture<kotlin.Result<AllocationWindows.Phases>>()
                     suspend {

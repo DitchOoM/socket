@@ -1,0 +1,97 @@
+Patch:  told-skips
+For:    Tells quiche, in the simulation library, before which packet it skips a packet number, so a replay skips
+        where the recorded connection did. Applied to a [QuicheFlavour.Sim] tree only; compiled only under
+        `--cfg socket_sim`.
+Proof:  RecordedMovesReplayTests
+Kind:   our need: simulation library only (never published)
+Used by: the simulation library (libquiche_sim) only
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -2817,6 +2817,18 @@ pub extern "C" fn quiche_sim_force_key_update(conn: &mut Connection) -> bool {
+     conn.socket_start_key_update(crate::now()).is_ok()
+ }
+ 
++// socket-sim-told-skips: 0 leaves this thread's packet-number skips to the draws, 1 skips none, 2 skips one number
++// before the next packet and none after it.
++#[cfg(socket_sim)]
++#[no_mangle]
++pub extern "C" fn quiche_sim_tell_skip(told: u32) {
++    crate::rand::tell_skip(match told {
++        0 => crate::rand::SkipTold::Drawn,
++        1 => crate::rand::SkipTold::Kept,
++        _ => crate::rand::SkipTold::Skipped,
++    });
++}
++
+ // socket-path-state: what is held of the path at local/peer.
+ #[no_mangle]
+ pub extern "C" fn quiche_conn_path_state(
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -4811,7 +4811,17 @@ impl<F: BufFactory> Connection<F> {
+             b.cap()
+         };
+ 
+-        if pkt_num_manager.should_skip_pn(self.handshake_completed) {
++        let skips = pkt_num_manager.should_skip_pn(self.handshake_completed);
++
++        // socket-sim-told-skips
++        #[cfg(socket_sim)]
++        let skips = match rand::take_told_skip() {
++            rand::SkipTold::Drawn => skips,
++            rand::SkipTold::Kept => false,
++            rand::SkipTold::Skipped => true,
++        };
++
++        if skips {
+             pkt_num_manager.set_skip_pn(Some(self.next_pkt_num));
+             self.next_pkt_num += 1;
+             // socket-skipped-numbers
+diff --git a/quiche/src/rand.rs b/quiche/src/rand.rs
+--- a/quiche/src/rand.rs
++++ b/quiche/src/rand.rs
+@@ -76,6 +76,40 @@ pub fn rand_bytes(buf: &mut [u8]) {
+     }
+ }
+ 
++// socket-sim-told-skips: whether quiche skips a packet number before its next packet: as it draws, or as this
++// thread was told.
++#[cfg(socket_sim)]
++#[derive(Clone, Copy, PartialEq, Eq)]
++pub(crate) enum SkipTold {
++    Drawn,
++    Kept,
++    Skipped,
++}
++
++#[cfg(socket_sim)]
++thread_local! {
++    static SOCKET_SKIP_TOLD: std::cell::Cell<SkipTold> = std::cell::Cell::new(SkipTold::Drawn);
++}
++
++#[cfg(socket_sim)]
++pub(crate) fn tell_skip(told: SkipTold) {
++    SOCKET_SKIP_TOLD.with(|c| c.set(told));
++}
++
++/// What the thread was told. A told skip is one number: the packets after it keep theirs.
++#[cfg(socket_sim)]
++pub(crate) fn take_told_skip() -> SkipTold {
++    SOCKET_SKIP_TOLD.with(|c| {
++        let told = c.get();
++
++        if told == SkipTold::Skipped {
++            c.set(SkipTold::Kept);
++        }
++
++        told
++    })
++}
++
+ pub fn rand_u8() -> u8 {
+     let mut buf = [0; 1];
+ 

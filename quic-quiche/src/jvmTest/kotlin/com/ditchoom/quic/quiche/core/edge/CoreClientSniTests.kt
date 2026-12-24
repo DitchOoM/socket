@@ -6,6 +6,8 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.NetStack
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -30,6 +32,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * What a client puts on the wire as the server name. RFC 6066 section 3 allows a DNS host name only, so an IP literal,
@@ -61,7 +65,7 @@ class CoreClientSniTests {
         expected: String?,
     ) = recordedBlocking {
         assumeNativeStack()
-        val loops = LoopSet(1, stack = testNetStack as NetStack.Native)
+        val loops = LoopSet(1, clock = realClock, stack = testNetStack as NetStack.Native)
         val first = CompletableDeferred<ByteArray>()
         try {
             DatagramSocket(0, InetAddress.getByName(peer)).use { silent ->
@@ -95,7 +99,7 @@ class CoreClientSniTests {
                                     options = coreTestOptions,
                                     factory = leakedMemory(),
                                     api = platformQuicheApi(),
-                                    deadline = ConnectDeadline.after(2.seconds),
+                                    deadline = ConnectDeadline.after(2.seconds, realClock.clocks),
                                     readPolicy = Deadline.Within(1.seconds),
                                     writePolicy = Deadline.Within(1.seconds),
                                     wrapIo = { it },

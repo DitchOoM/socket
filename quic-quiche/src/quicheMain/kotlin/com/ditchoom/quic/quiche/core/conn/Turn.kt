@@ -151,7 +151,7 @@ internal class Turn(
         now: Nanos,
         change: NetworkChange,
     ) {
-        c.flight.network(now, change.ordinal)
+        c.flight.network(now, change)
         when (c.network.changed(change)) {
             NetworkStep.Nudge -> c.networkUsable(now)
             NetworkStep.Wait -> Unit
@@ -209,12 +209,18 @@ internal class Turn(
         }
     }
 
-    /** Inside for good, nobody else can enter: a linger still running is cut, and quiche's memory is freed whatever that threw. */
+    /**
+     * Inside for good, nobody else can enter: what a caller left at its bound, an end among it, runs first, a linger still running is
+     * cut, and quiche's memory is freed whatever those threw.
+     */
     fun free(now: Nanos) =
         try {
-            c.endOwed { finish(now, it) }
-            finish(now, ConnEnd.Released)
-            c.life.settle()
+            try {
+                drain()
+            } finally {
+                finish(now, ConnEnd.Released)
+                c.life.settle()
+            }
         } finally {
             c.release.free(paths)
         }

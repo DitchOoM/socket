@@ -109,26 +109,34 @@ internal fun buildConn(
     /** The endpoint's tally of connections not yet released: this connection's release counts itself in it. */
     ledger: ConnLedger,
 ): Conn =
-    q.composedAround(SinglePath(q, address.peer, address.local, address.target), qlog) { first ->
-        composed(
-            rules,
-            q,
-            side,
-            address,
-            memory,
-            // Its ring records what the parts below hand quiche, so the recorder is made first and handed to each.
-            ConnFlight(flight, memory.shared.arena, address.peerKey, capture, flightOrigin(capture, clock.now()), clock, counts.facts),
-            qlog,
-            port,
-            socket,
-            clock,
-            TurnClock(TurnTime.of(time, clock), clock),
-            sink,
-            loopEntrant,
-            counts,
-            ledger,
-            first,
-        )
+    q.recordedAround(
+        capture,
+        ConnFlight(flight, memory.shared.arena, address.peerKey, capture, flightOrigin(capture, clock.now()), clock, counts.facts),
+        side.role(),
+        address,
+        rules.handshake,
+        clock,
+    ) { seen, recorder ->
+        seen.composedAround(SinglePath(seen, address.peer, address.local, address.target), qlog) { first ->
+            composed(
+                rules,
+                seen,
+                side,
+                address,
+                memory,
+                recorder,
+                qlog,
+                port,
+                socket,
+                clock,
+                TurnClock(TurnTime.of(time, clock), clock),
+                sink,
+                loopEntrant,
+                counts,
+                ledger,
+                first,
+            )
+        }
     }
 
 private fun composed(

@@ -6,6 +6,9 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
+import com.ditchoom.quic.quiche.core.testing.qlogsWritten
 import com.ditchoom.quic.trace.QlogBudget
 import com.ditchoom.quic.trace.QlogClosed
 import com.ditchoom.quic.trace.QlogDeclaration
@@ -32,6 +35,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.Cost)
 
 /**
  * A reconnect storm against a silent peer keeps the directory's connection limit and the connection that carried traffic,
@@ -61,8 +66,9 @@ class CoreQlogBudgetDoorTests {
         capture: QuicTraceCapture,
         echoes: Int,
     ) {
-        withCoreEchoServer { server ->
-            val client = connectCore(server.port, options = coreTestOptions.withTrace(Tracing.Captured(capture)))
+        withCoreEchoServer(realClock) { server ->
+            val client =
+                connectCore(realClock, server.port, options = coreTestOptions.withTrace(Tracing.Captured(capture)), loops = realClock.loops)
             val stream = client.connection.openStream()
             repeat(echoes) { n -> echoOver(stream, "echo-$n".encodeToByteArray()) }
             client.connection.close(QuicError.NoError)
@@ -97,9 +103,11 @@ class CoreQlogBudgetDoorTests {
                     for (name in attempts) {
                         try {
                             connectCore(
+                                realClock,
                                 port,
                                 options = coreTestOptions.withTrace(Tracing.Captured(captureInto(directory, name))),
                                 timeout = 1.seconds,
+                                loops = realClock.loops,
                             )
                         } catch (timedOut: QuicCloseException) {
                             // The attempt never established, ended at its timeout: the storm this test is about.
@@ -149,8 +157,8 @@ class CoreQlogBudgetDoorTests {
                 System.setProperty(QLOG_DIR_PROPERTY, dir.absolutePath)
                 try {
                     repeat(2) {
-                        withCoreEchoServer { server ->
-                            val client = connectCore(server.port)
+                        withCoreEchoServer(realClock) { server ->
+                            val client = connectCore(realClock, server.port, loops = realClock.loops)
                             client.connection.close(QuicError.NoError)
                             withTimeout(10.seconds) {
                                 client.connection.coroutineContext.job
@@ -169,6 +177,7 @@ class CoreQlogBudgetDoorTests {
                     "the directory must say which budget it keeps, in the directory a pull collects:\n$notes",
                 )
                 assertTrue("QLOG-INHERITED connections=1 files=1 bytes=1000" in notes, "the earlier record is counted:\n$notes")
+                qlogsWritten()
                 val clientQlogs = dir.listFiles { f -> f.name.endsWith(".sqlog") }.orEmpty().filter { CLIENT_VANTAGE in it.readText() }
                 assertEquals(2, clientQlogs.size, "one client qlog per connection: ${clientQlogs.map { it.name }}")
             }

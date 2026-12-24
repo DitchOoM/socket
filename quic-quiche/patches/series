@@ -8,7 +8,6 @@
 sim/0005-for-sim-entropy.patch  sim
 diag/0006-diag-soname.patch  diag
 0007-qlog-stub.patch
-0008-qlog-whole-records.patch
 0009-host-name-for-ip-literal.patch
 0010-pacing-time-on-apple.patch
 0011-pacing-time-on-windows.patch
@@ -84,3 +83,13 @@ sim/0079-key-update-sim-hooks.patch  sim
 0080-path-choice.patch
 0081-path-state-ffi.patch  production,diag
 sim/0081-path-state-ffi.patch  sim
+0082-send-time-on-the-caller-clock.patch
+0083-pacer-makes-up-lost-time.patch
+0084-qlog-off-the-loop.patch
+0085-moved-path-probes-its-size.patch
+0086-size-that-vanished.patch
+0087-size-search-for-datagrams.patch
+0088-skipped-numbers-ffi.patch
+sim/0089-told-skips.patch  sim
+0090-refuse-ffi.patch
+0091-client-releases-left-paths.patch

@@ -2,12 +2,16 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeout
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A route-driven move on each platform's own sockets and its own quiche: the route to the peer leaves from another
@@ -19,9 +23,9 @@ class CoreRouteMoveTests {
     @Test
     fun aStreamEchoedAcrossARouteDrivenMoveComesBackWhole() =
         recordedBlocking {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val mover = RouteMover()
-                val client = connectMoving(mover, server.port)
+                val client = connectMoving(realClock, mover, server.port)
                 val warm = Random(1).nextBytes(WARM_BYTES)
                 assertContentEquals(warm, echoOver(client.connection.openStream(), warm))
 

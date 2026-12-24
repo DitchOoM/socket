@@ -21,6 +21,8 @@ import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.loop.SlabSource
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
@@ -39,6 +41,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A lent channel carries one QUIC role at a time, and an io that never reached its loop neither reads the channel nor
  * keeps it.
@@ -56,7 +60,16 @@ class CoreLentClaimTests {
             try {
                 val (listener, handlers) = echoingListener(shared.quic)
                 val at = SocketAddress(IpAddress(LENT_LOOPBACK), Port(1))
-                val connect = connectQuicOnCore(shared.quic, at, Host("localhost"), coreTestOptions, LENT_WAIT, memory = leakedMemory())
+                val connect =
+                    connectQuicOnCore(
+                        shared.quic,
+                        at,
+                        Host("localhost"),
+                        coreTestOptions,
+                        LENT_WAIT,
+                        realClock.clocks,
+                        memory = leakedMemory(),
+                    )
                 assertEquals<QuicRefusal>(QuicRefusal.InUse.Channel, assertIs<QuicConnect.Refused>(connect).refusal)
                 val serve = serveQuicOnCore(shared.quic, platformTlsConfig(), coreTestOptions, memory = leakedMemory())
                 assertEquals<QuicRefusal>(QuicRefusal.InUse.Channel, assertIs<QuicServe.Refused>(serve).refusal)
@@ -65,7 +78,7 @@ class CoreLentClaimTests {
                 // Free again once the listener's io has let go of the channel.
                 assertTrue(eventually { claimable(shared.quic) }, "the closed listener gave the channel back")
                 val (again, serving) = echoingListener(shared.quic)
-                val client = connectCore(shared.localAddress.port.number)
+                val client = connectCore(realClock, shared.localAddress.port.number, loops = realClock.loops)
                 assertSharedPortEchoes(client.connection.public(), 0)
                 client.connection.closeNow(QuicError.NoError)
                 serving.cancel()
@@ -85,7 +98,7 @@ class CoreLentClaimTests {
                         bufferFactory = leakedMemory(),
                     ).shareQuic(this)
             val sender = UdpSocket.bind(BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory())
-            val loops = LoopSet(1, stack = testNetStack)
+            val loops = LoopSet(1, clock = realClock, stack = testNetStack)
             try {
                 val lent = lentChannelOf(shared.quic)
                 val peers = onePeerOn(lent, sender.localAddress, sender.localAddress.toPathKey())

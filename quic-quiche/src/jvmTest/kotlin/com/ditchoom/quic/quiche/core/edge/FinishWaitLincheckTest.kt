@@ -8,6 +8,7 @@ import com.ditchoom.quic.quiche.LincheckBudget
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.stream.SendBook
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import kotlinx.coroutines.DisposableHandle
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.IntGen
@@ -105,7 +106,7 @@ abstract class FinishWaitModel(
     }
 
     private val host = Host()
-    private val gate = SenderGate()
+    private val gate = SenderGate(HandClock().clocks())
     private val outbox = StreamOutbox(host, QuicStreamId(0), gate)
     private val feed = OutboxFeed(outbox, host)
     private val parked = ArrayList<Parked>()

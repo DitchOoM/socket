@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.quic.quiche.core.testing.StillClock
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -18,7 +19,7 @@ class HandlerPoolStartTests {
     fun handlersRunWhileTheApplicationBlocksAllOfDispatchersIo() =
         recordedBlocking {
             val release = CountDownLatch(1)
-            val pool = HandlerPool(HandlerThreads.Own(HandlerPool.CLIENT_THREADS), "io-full", ::testContained)
+            val pool = HandlerPool(HandlerThreads.Own(HandlerPool.CLIENT_THREADS), "io-full", ::testContained, clock = StillClock)
             try {
                 // Dispatchers.IO starts its tasks in order: what is given to it after these waits behind them.
                 repeat(IO_TASKS) { launch(Dispatchers.IO) { release.await() } }

@@ -7,6 +7,8 @@ import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.LoopWork
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
@@ -28,6 +30,8 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A connection's close returns once its connection was released, however the connection stopped existing: its loop's
  * pass threw, its loop set closed, its server closed or its server's loop failed, its caller left the close, or two
@@ -38,10 +42,11 @@ class CoreCloseReleaseTests {
     fun aCloseReturnsAfterItsLoopsPassThrewAndItsSocketsCloseThrew() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreCloseReleaseTests::class) {
-                withCoreEchoServer { server ->
-                    val loops = LoopSet(1, stack = testNetStack)
+                withCoreEchoServer(realClock) { server ->
+                    val loops = LoopSet(1, clock = realClock, stack = testNetStack)
                     try {
-                        val client = withContext(Dispatchers.IO) { connectCore(server.port, loops = loops, wrapIo = ::CloseThrows) }
+                        val client =
+                            withContext(Dispatchers.IO) { connectCore(realClock, server.port, loops = loops, wrapIo = ::CloseThrows) }
                         val public = client.connection.public()
                         client.loop.port.submit(ThrowingWork(IllegalStateException("planted in a pass")))
                         ended(client.connection)
@@ -57,9 +62,9 @@ class CoreCloseReleaseTests {
     fun aCloseReturnsAfterItsLoopSetClosedWithItOpenAndItsSocketsCloseThrew() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreCloseReleaseTests::class) {
-                withCoreEchoServer { server ->
-                    val loops = LoopSet(1, stack = testNetStack)
-                    val client = withContext(Dispatchers.IO) { connectCore(server.port, loops = loops, wrapIo = ::CloseThrows) }
+                withCoreEchoServer(realClock) { server ->
+                    val loops = LoopSet(1, clock = realClock, stack = testNetStack)
+                    val client = withContext(Dispatchers.IO) { connectCore(realClock, server.port, loops = loops, wrapIo = ::CloseThrows) }
                     val public = client.connection.public()
                     loops.close()
                     ended(client.connection)
@@ -73,8 +78,8 @@ class CoreCloseReleaseTests {
         recordedBlocking {
             skipOnMissingNativeLib(CoreCloseReleaseTests::class) {
                 val accepted = CompletableDeferred<CoreConnection>()
-                withCoreEchoServer(onAccepted = { accepted.complete(it) }) { server ->
-                    val client = withContext(Dispatchers.IO) { connectCore(server.port) }
+                withCoreEchoServer(realClock, onAccepted = { accepted.complete(it) }) { server ->
+                    val client = withContext(Dispatchers.IO) { connectCore(realClock, server.port, loops = realClock.loops) }
                     try {
                         val served = withTimeout(BOUND) { accepted.await() }.public()
                         server.close()
@@ -91,8 +96,8 @@ class CoreCloseReleaseTests {
         recordedBlocking {
             skipOnMissingNativeLib(CoreCloseReleaseTests::class) {
                 val accepted = CompletableDeferred<CoreConnection>()
-                withCoreEchoServer(onAccepted = { accepted.complete(it) }) { server ->
-                    val client = withContext(Dispatchers.IO) { connectCore(server.port) }
+                withCoreEchoServer(realClock, onAccepted = { accepted.complete(it) }) { server ->
+                    val client = withContext(Dispatchers.IO) { connectCore(realClock, server.port, loops = realClock.loops) }
                     try {
                         val connection = withTimeout(BOUND) { accepted.await() }
                         val served = connection.public()
@@ -110,9 +115,12 @@ class CoreCloseReleaseTests {
     fun aCallerThatLeavesACloseWaitingOnTheReleaseReturnsAndTheNextCloseReturnsOnceReleased() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreCloseReleaseTests::class) {
-                withCoreEchoServer { server ->
+                withCoreEchoServer(realClock) { server ->
                     val held = HeldFree()
-                    val client = withContext(Dispatchers.IO) { connectCore(server.port, api = held.wrap(platformQuicheApi())) }
+                    val client =
+                        withContext(
+                            Dispatchers.IO,
+                        ) { connectCore(realClock, server.port, api = held.wrap(platformQuicheApi()), loops = realClock.loops) }
                     val public = client.connection.public()
                     try {
                         val left = async(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { public.close() }
@@ -135,9 +143,12 @@ class CoreCloseReleaseTests {
     fun twoCallersClosingAtOnceBothReturnOnceReleased() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreCloseReleaseTests::class) {
-                withCoreEchoServer { server ->
+                withCoreEchoServer(realClock) { server ->
                     val held = HeldFree()
-                    val client = withContext(Dispatchers.IO) { connectCore(server.port, api = held.wrap(platformQuicheApi())) }
+                    val client =
+                        withContext(
+                            Dispatchers.IO,
+                        ) { connectCore(realClock, server.port, api = held.wrap(platformQuicheApi()), loops = realClock.loops) }
                     val public = client.connection.public()
                     try {
                         val first = async(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { public.close() }

@@ -22,7 +22,7 @@ internal fun ConnParts.watchSilence(
     now: Nanos,
     silence: PathSilence,
 ) {
-    silence.handed(now, streams.io.output + slots.datagrams.sent() + slots.keepAlive.pinged())
+    silence.handed(now, data = streams.io.output + slots.datagrams.sent(), pings = slots.keepAlive.pinged())
     silence.verdict(now)
     when (silence.probe(now, streams.reads.waiting, streams.handedUp)) {
         ProbeStep.Rested -> Unit

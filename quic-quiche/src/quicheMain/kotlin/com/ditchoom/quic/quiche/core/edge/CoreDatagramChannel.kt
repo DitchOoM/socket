@@ -90,7 +90,7 @@ internal class CoreDatagramChannel(
     fun offer(payload: ReadBuffer): DatagramAnswer =
         opened { out, max ->
             val length = payload.remaining()
-            if (length > max) return@opened DatagramAnswer.TooLarge(length.bytes, max.bytes)
+            if (length > max) return@opened tooLarge(out, length, max)
             if (payload.nativeMemoryAccess == null) factory.copiedAcross(length)
             answer(out, out.queue.offer(payload, length, queuing), max)
         }
@@ -101,9 +101,19 @@ internal class CoreDatagramChannel(
         encoder: Encoder<T>,
     ): DatagramAnswer =
         opened { out, max ->
-            encoder.stated(value).fold({ bytes -> if (bytes > max) return@opened DatagramAnswer.TooLarge(bytes.bytes, max.bytes) }, {})
+            encoder.stated(value).fold({ bytes -> if (bytes > max) return@opened tooLarge(out, bytes, max) }, {})
             answer(out, out.queue.offer(value, encoder, max, queuing), max)
         }
+
+    /** The answer to a datagram of [needed] bytes where [max] fit; the connection hears that a larger path is wanted. */
+    private fun tooLarge(
+        out: DatagramSender,
+        needed: Int,
+        max: Int,
+    ): DatagramAnswer {
+        if (out.refused() == Feed.Hand) conn.submit(out.queue.feedWork, CallerPlace.HandToLoop)
+        return DatagramAnswer.TooLarge(needed.bytes, max.bytes)
+    }
 
     private fun dropOrSent(answer: DatagramAnswer): DatagramSend =
         when (answer) {
@@ -145,7 +155,7 @@ internal class CoreDatagramChannel(
     ): DatagramAnswer =
         when (offered) {
             is Offered.Queued -> DatagramAnswer.Queued
-            is Offered.TooLarge -> DatagramAnswer.TooLarge(offered.needed.bytes, max.bytes)
+            is Offered.TooLarge -> tooLarge(out, offered.needed, max)
             is Offered.Full -> {
                 conn.counts.datagramRefusedQueueFull()
                 full

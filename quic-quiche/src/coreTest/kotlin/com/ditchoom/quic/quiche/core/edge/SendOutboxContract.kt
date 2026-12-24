@@ -8,6 +8,7 @@ import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
@@ -19,6 +20,9 @@ import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.testing.ByteSink
+import com.ditchoom.quic.quiche.core.testing.HandClock
+import com.ditchoom.sansio.testkit.conformance.HeldMemory
+import com.ditchoom.sansio.testkit.conformance.assertBoundIsHeld
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -65,7 +69,7 @@ abstract class SendOutboxContract {
     ): SendOutbox
 
     private val host = TestOutboxHost()
-    private val gate = SenderGate()
+    private val gate = SenderGate(HandClock().clocks())
     private val outbox by lazy { make(host, gate) }
 
     @AfterTest
@@ -173,7 +177,7 @@ abstract class SendOutboxContract {
     @Test
     fun aResetToldTwiceWhileASenderWritesGivesEachChunkBackOnce() {
         val memory = EachOnce()
-        val held = make(TestOutboxHost(memory), SenderGate())
+        val held = make(TestOutboxHost(memory), SenderGate(HandClock().clocks()))
         assertSame(Queued.All, held.queue(native(bytes(0, 100)), 0, WriteEnd.More))
         var whileInside = 0
         held.place(
@@ -296,6 +300,19 @@ class StreamOutboxContractTests : SendOutboxContract() {
         host: OutboxHost,
         gate: SenderGate,
     ): SendOutbox = StreamOutbox(host, QuicStreamId(0), gate)
+
+    /** Values of 5,500 bytes, which no chunk holds whole numbers of, until the queue takes no more: a value goes on in the next chunk. */
+    @Test
+    fun itsBoundCountsTheMemoryItsValuesHold() {
+        val held = HeldMemory(BufferPool.io)
+        val outbox = StreamOutbox(TestOutboxHost(held), QuicStreamId(0), SenderGate(HandClock().clocks()))
+        // The value that passes the bound, and the rest of the chunk it ends in.
+        assertBoundIsHeld("a stream's unsent values", held, bound = OUTBOX_CAPACITY.bytes, beside = (2 * OUTBOX_COPY_CHUNK).bytes) {
+            repeat(1_000) { outbox.place(Unit, Counting(0, 5_500), WriteEnd.More) }
+        }
+        outbox.letGo()
+        assertEquals(0.bytes, held.now)
+    }
 }
 
 class OneBufferOutboxContractTests : SendOutboxContract() {

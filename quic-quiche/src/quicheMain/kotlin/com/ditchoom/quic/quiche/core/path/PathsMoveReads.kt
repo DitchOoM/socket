@@ -112,12 +112,12 @@ private fun Need.idleEnd(
 ): ConnEnd =
     when (this) {
         Need.Required -> ConnEnd.NoUsablePath
-        Need.Optional -> held.idleEnd(idle)
+        Need.Optional, Need.Prompt -> held.idleEnd(idle)
     }
 
 private fun HeldMove.idleEnd(idle: ConnEnd.IdleTimeout): ConnEnd =
     when (this) {
-        is HeldMove.None, is HeldMove.Unconfirmed -> idle
+        is HeldMove.None, is HeldMove.Unconfirmed, is HeldMove.Kept -> idle
         is HeldMove.Waiting -> ConnEnd.NoUsablePath
     }
 
@@ -136,7 +136,7 @@ internal fun Move.moving(held: HeldMove): Moving =
         is Move.Settled ->
             when (held) {
                 is HeldMove.None -> Moving.Settled
-                is HeldMove.Unconfirmed, is HeldMove.Waiting -> Moving.Open
+                is HeldMove.Unconfirmed, is HeldMove.Waiting, is HeldMove.Kept -> Moving.Open
             }
     }
 
@@ -203,6 +203,7 @@ internal fun Move.serves(
         when (held) {
             is HeldMove.Unconfirmed -> held.wanted
             is HeldMove.Waiting -> held.wanted
+            is HeldMove.Kept -> held.wanted
             is HeldMove.None ->
                 when (this) {
                     is Move.Settled ->
@@ -229,7 +230,7 @@ internal fun Move.reopens(
         is Move.Settled ->
             when (held) {
                 is HeldMove.None -> Served.Not
-                is HeldMove.Unconfirmed, is HeldMove.Waiting -> serves(held, wanted)
+                is HeldMove.Unconfirmed, is HeldMove.Waiting, is HeldMove.Kept -> serves(held, wanted)
             }
         is Move.Asked, is Move.Probing, is Move.Stranded, is Move.Landing -> serves(held, wanted)
     }

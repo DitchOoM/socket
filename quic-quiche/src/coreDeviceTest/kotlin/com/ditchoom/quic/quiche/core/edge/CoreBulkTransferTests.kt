@@ -8,6 +8,8 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.coroutineScope
@@ -17,14 +19,16 @@ import kotlin.test.assertEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /** A stream that moves bulk data over the core: every byte arrives, and its reads grow from the small first buffer to the largest. */
 class CoreBulkTransferTests {
     @Test
     fun sixteenMebibytesEchoThroughTheCore() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreBulkTransferTests::class) {
-                withEchoServer { port ->
-                    val client = connectCore(port, factory = BufferFactory.deterministic())
+                withEchoServer(realClock) { port ->
+                    val client = connectCore(realClock, port, factory = BufferFactory.deterministic(), loops = realClock.loops)
                     val stream = client.connection.openStream()
                     var received = 0L
                     coroutineScope {

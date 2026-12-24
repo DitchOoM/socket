@@ -8,6 +8,7 @@ import com.ditchoom.io.Resettable
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance
@@ -29,8 +30,6 @@ import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.read
 import com.ditchoom.transport.tls.ApplicationProtocol
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlin.time.Duration
 import com.ditchoom.io.Arrival as IoArrival
 
@@ -62,8 +61,20 @@ internal suspend fun CoreConnection.openUniStream(): QuicByteStream = byteStream
 /** Accepts the next stream the peer opened, of either kind. */
 internal suspend fun CoreConnection.acceptStream(): QuicByteStream = byteStream(halves.accept())
 
-/** Every stream the peer opens, as a [QuicByteStream] each. */
-internal fun CoreConnection.streams(): Flow<QuicByteStream> = edge.incoming.all().map { byteStream(halves.incomingOf(it)) }
+/** [each] with every stream the peer opens, until the connection's end is thrown. No flow: a collector cancelled as it emits would lose a stream. */
+internal suspend inline fun CoreConnection.eachStream(each: (QuicByteStream) -> Unit): Nothing {
+    while (true) each(acceptStream())
+}
+
+/** [each] with every connection the server offers, until it stopped. */
+internal suspend inline fun CoreServer.eachConnection(each: (CoreConnection) -> Unit) {
+    while (true) {
+        when (val next = next()) {
+            is ServerNext.Offered -> each(next.connection)
+            ServerNext.Stopped -> return
+        }
+    }
+}
 
 /** The ALPN the handshake settled on, which an established connection has. */
 internal val CoreConnection.applicationProtocol: ApplicationProtocol
@@ -85,11 +96,26 @@ internal suspend fun QuicConnection.acceptReplaySafe(each: suspend (QuicStream, 
         }
     }
 
-/** [handleStreams] handing each stream to [handler] as a [QuicByteStream]. */
-internal suspend fun CoreConnection.handleStreams(
-    resetCode: HandlerResetCode = HandlerResetCode.Default,
-    handler: suspend (QuicByteStream) -> Unit,
-): StreamsHandled = handleStreams(resetCode, Handled.Both, ::byteStream, handler)
+/** [handleStreams] handing each stream to [handler] as a [QuicByteStream]; a failed handler's halves are abandoned with code 0x2. */
+internal suspend fun CoreConnection.handleStreams(handler: suspend (QuicByteStream) -> Unit): StreamsHandled =
+    handleStreams(
+        Handled.Both,
+        shape = { it to byteStream(it) },
+        fail = { (incoming, _) -> failed(incoming, QuicAppErrorCode(0x2L)) },
+    ) { (_, stream) -> handler(stream) }
+
+private fun failed(
+    stream: IncomingStream,
+    code: QuicAppErrorCode,
+) {
+    when (stream) {
+        is IncomingStream.Bidirectional -> {
+            stream.stream.receive.stop(code)
+            stream.stream.send.reset(code, AbortWhy.AppAsked)
+        }
+        is IncomingStream.ReceiveOnly -> stream.receive.stop(code)
+    }
+}
 
 internal fun CoreConnection.byteStream(stream: BidiStream): QuicByteStream =
     QuicByteStream(stream.id, CoreStream(stream), ByteStreamOrigin.Confirmed)
@@ -132,7 +158,7 @@ internal class OwnedReads(
                         is ScopedRead.End.PeerReset -> Outcome.failed(End.PeerReset(why.code))
                         is ScopedRead.End.ConnectionEnded -> half.connection.raiseEnd()
                         is ScopedRead.DeadlinePassed -> raiseFailure(OpFailure.DeadlinePassed(deadline), QuicCloseCircumstance.Ended)
-                        is ScopedRead.Broken -> error("no frame was read: $why")
+                        is ScopedRead.Broken, is ScopedRead.EndedShort -> error("the read asked for any bytes and no frame: $why")
                     }
                 },
             )

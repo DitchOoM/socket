@@ -19,9 +19,12 @@ import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.conn.HandshakeWent
 import com.ditchoom.quic.quiche.core.conn.HeldReads
 import com.ditchoom.quic.quiche.core.conn.Negotiation
+import com.ditchoom.quic.quiche.core.conn.Qlog
+import com.ditchoom.quic.quiche.core.conn.QlogWay
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.RttSample
+import com.ditchoom.quic.quiche.trace.LiveTraces
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -31,6 +34,7 @@ import kotlinx.coroutines.async
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -96,6 +100,28 @@ class EdgeEndOrderTests {
         val end = ConnEnd.ByPeerApplication(QuicAppErrorCode(7L))
         edge.ended(end, HeldReads(emptyMap(), emptyMap()), CloseOutcome.NotAsked, HandshakeFate.NotCompleted)
         assertEquals<HandlerStart>(HandlerStart.Never, edge.start.value)
+    }
+
+    /** quiche's writer belongs to the process: another connection's qlog is nothing this close waits for. */
+    @Test
+    fun aConnectionWithoutAGatheredQlogWaitsForNoneThoughAnotherWritesOne() {
+        LiveTraces.qlogStarted()
+        try {
+            for (qlog in listOf(Qlog.None, Qlog.File(QlogWay.Through))) {
+                val edge =
+                    EdgeState(
+                        BufferFactory.deterministic().allocate(ALPN.bytes),
+                        TraceCapture.Off,
+                        TicketHome.NotKept,
+                        ChainHome.NotKept,
+                        watch = EdgeWatch(Clocks.System.marks),
+                    )
+                edge.released(qlog)
+                assertTrue(edge.freed.isCompleted, "$qlog")
+            }
+        } finally {
+            LiveTraces.qlogEnded()
+        }
     }
 
     private sealed interface Seen {

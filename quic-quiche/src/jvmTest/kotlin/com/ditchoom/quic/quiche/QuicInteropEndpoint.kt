@@ -28,6 +28,7 @@ import com.ditchoom.quic.readEach
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.quic.trace.RecordingWrites
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.TraceSink
 import kotlinx.coroutines.CoroutineScope
@@ -570,7 +571,7 @@ private sealed interface TraceDirectory {
     data object Unset : TraceDirectory {
         override fun clientCapture(): InteropConnectionCapture = InteropConnectionCapture.None
 
-        override fun serverOptions(base: QuicOptions): QuicOptions = base
+        override fun serverOptions(base: QuicOptions): QuicOptions = base.withQlogWrittenThrough()
 
         override fun flushServerTraces() = Unit
     }
@@ -586,11 +587,13 @@ private sealed interface TraceDirectory {
         override fun serverOptions(base: QuicOptions): QuicOptions =
             base.withTrace(
                 Tracing.Captured(
-                    QuicTraceCapture.minting({
-                        val writer = BudgetedTraceWriter(file("server").bufferedWriter(), SERVER_TRACE_BUDGET)
-                        serverWriters.add(writer)
-                        QuicConnectionCapture(writer.sink)
-                    }, QlogDeclaration.NotBudgeted),
+                    QuicTraceCapture
+                        .minting({
+                            val writer = BudgetedTraceWriter(file("server").bufferedWriter(), SERVER_TRACE_BUDGET)
+                            serverWriters.add(writer)
+                            QuicConnectionCapture(writer.sink)
+                        }, QlogDeclaration.NotBudgeted)
+                        .withWrites(RecordingWrites.Through),
                 ),
             )
 
@@ -617,9 +620,11 @@ private class FileConnectionCapture(
     override fun options(base: QuicOptions): QuicOptions =
         base.withTrace(
             Tracing.Captured(
-                QuicTraceCapture.minting({
-                    QuicConnectionCapture(writer.sink)
-                }, QlogDeclaration.NotBudgeted),
+                QuicTraceCapture
+                    .minting({
+                        QuicConnectionCapture(writer.sink)
+                    }, QlogDeclaration.NotBudgeted)
+                    .withWrites(RecordingWrites.Through),
             ),
         )
 
@@ -648,6 +653,8 @@ private class BudgetedTraceWriter(
                 written += line.length
                 out.write(if (written <= budget) line else "TRUNCATED after $budget characters")
                 out.newLine()
+                // The runner kills this process when a test is over: what is in the file is what there is.
+                out.flush()
             }
         }
 

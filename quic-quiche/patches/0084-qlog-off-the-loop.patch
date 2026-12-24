@@ -1,0 +1,1062 @@
+Patch:  qlog-off-the-loop
+For:    A connection's qlog costs the thread that serves it a copy of each record into memory: it never writes and never waits.
+Proof:  socket_qlog's own tests (scripts/qlog-writer-test.sh, --miri); CoreQlogTests and CoreQlogBudgetTests (jvmDiagTest)
+Kind:   our need: a log that can stay on
+Order:  after 0007-qlog-stub.patch (the function beside it)
+
+Details:
+
+  Upstream writes each record through the caller's writer on the thread that runs the connection: written through to the
+  file, as a log must be that survives the end of its process, that is about three `write` calls for each datagram. This
+  replaces patch 0008 (a LineWriter), and keeps its promise in this form: only whole records are in the file, written at once when
+  the writer slept and some 10 ms after they were logged at the latest while the disk keeps up.
+
+  `Handed`, the connection's end, copies a record into its log's ring of 512 KiB. One thread for the process, at low priority,
+  writes what gathered; a ring half full calls it at once. The process has 128 such rings (64 MiB): `quiche_conn_set_qlog_path`
+  answers false for a log past them, and makes no file.
+
+  **What is missing is said in the file**, as a `loglevel:warning` with the number of records: before the next record where the
+  ring was full, at the end where no record followed, and as the file's last line where the disk refused a write. A record the disk
+  took half of is cut away, and that line takes the place of the last records, for whose bytes the disk has given room already.
+
+  `quiche_qlog_sync` waits until all that was logged is in the files: for a connection's end, an application that goes to the background or
+  dies of an exception. The normal end of a process does it by itself, except on Windows. `quiche_conn_qlog_write_through` gives a
+  connection's log no ring: each record is in the file before the connection goes on, for a run that is killed on purpose.
+  `quiche_conn_qlog_bytes` answers how many bytes the connection logged to its present file, written yet or not, which the directory
+  budgets count by; after a refused write, the file's length.
+
+  Only builds with the qlog feature have this; in the shipped library, which has no qlog, the three answer 0, true and nothing.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -792,16 +792,18 @@ pub extern "C" fn quiche_conn_set_qlog_path(
+ ) -> bool {
+     let filename = unsafe { ffi::CStr::from_ptr(path).to_str().unwrap() };
+ 
+-    let file = std::fs::OpenOptions::new()
+-        .write(true)
+-        .create_new(true)
+-        .open(filename);
+-
+-    let writer = match file {
+-        Ok(f) => std::io::BufWriter::new(f),
++    // socket-qlog-off-the-loop: this thread copies whole records into memory; another one writes them.
++    // The empty path is a question, asked with no connection behind `conn`: see the stub of the build without qlog.
++    if filename.is_empty() {
++        return false;
++    }
++    let writer =
++        match crate::socket_qlog::Handed::create(filename, conn.qlog.socket_way) {
++            Some(handed) => handed,
+ 
+-        Err(_) => return false,
+-    };
++            None => return false,
++        };
++    let logged = writer.logged();
+ 
+     let title = unsafe { ffi::CStr::from_ptr(log_title).to_str().unwrap() };
+     let description = unsafe { ffi::CStr::from_ptr(log_desc).to_str().unwrap() };
+@@ -812,6 +814,45 @@ pub extern "C" fn quiche_conn_set_qlog_path(
+         format!("{} id={}", description, conn.trace_id),
+     );
+ 
++    conn.qlog.socket_logged = Some(logged);
++
++    true
++}
++
++/// Bytes [conn] logged to its present qlog, written yet or not; 0 without one.
++#[no_mangle]
++#[cfg(feature = "qlog")]
++pub extern "C" fn quiche_conn_qlog_bytes(conn: &Connection) -> u64 {
++    conn.qlog.socket_logged.as_ref().map_or(0, |l| l.bytes())
++}
++
++#[no_mangle]
++#[cfg(not(feature = "qlog"))]
++pub extern "C" fn quiche_conn_qlog_bytes(_conn: &Connection) -> u64 {
++    0
++}
++
++/// The qlogs [conn] is given from here on are written through: each record is in its file before the connection goes on.
++#[no_mangle]
++#[cfg(feature = "qlog")]
++pub extern "C" fn quiche_conn_qlog_write_through(conn: &mut Connection) {
++    conn.qlog.socket_way = crate::socket_qlog::Way::Through;
++}
++
++#[no_mangle]
++#[cfg(not(feature = "qlog"))]
++pub extern "C" fn quiche_conn_qlog_write_through(_conn: &mut Connection) {}
++
++/// Waits until every record the process logged before this call is in its file, 2 s at most; whether it is.
++#[no_mangle]
++#[cfg(feature = "qlog")]
++pub extern "C" fn quiche_qlog_sync() -> bool {
++    crate::socket_qlog::sync()
++}
++
++#[no_mangle]
++#[cfg(not(feature = "qlog"))]
++pub extern "C" fn quiche_qlog_sync() -> bool {
+     true
+ }
+ 
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -2036,6 +2036,8 @@ struct QlogInfo {
+     streamer: Option<qlog::streamer::QlogStreamer>,
+     logged_peer_params: bool,
+     level: EventImportance,
++    socket_logged: Option<socket_qlog::Logged>, // socket-qlog-off-the-loop
++    socket_way: socket_qlog::Way,
+ }
+ 
+ #[cfg(feature = "qlog")]
+@@ -2045,6 +2047,8 @@ impl Default for QlogInfo {
+             streamer: None,
+             logged_peer_params: false,
+             level: EventImportance::Base,
++            socket_logged: None,
++            socket_way: socket_qlog::Way::OffTheLoop,
+         }
+     }
+ }
+@@ -10616,6 +10620,8 @@ mod rand;
+ mod range_buf;
+ mod ranges;
+ mod recovery;
++#[cfg(feature = "qlog")]
++mod socket_qlog; // socket-qlog-off-the-loop
+ mod stream;
+ mod tls;
+ mod transport_params;
+diff --git a/quiche/src/socket_qlog.rs b/quiche/src/socket_qlog.rs
+new file mode 100644
+--- /dev/null
++++ b/quiche/src/socket_qlog.rs
+@@ -0,0 +1,920 @@
++// socket-qlog-off-the-loop: a connection's qlog reaches its file on a thread of its own.
++//
++// The thread that serves the connection has a `Handed`: it copies each whole record into the log's ring and never writes,
++// locks or waits. One thread for the process, at low priority, writes what the rings hold: at once when it was asleep, and many
++// records to a write while they keep coming. What is not in the file is said in the file: how many records did not fit in the
++// ring, and how many the disk refused. A log opened to be written through has no ring: each record is in its file before the
++// connection goes on.
++//
++// Only the standard library is used here, so the tests below run from this one file (`rustc --test`, Miri).
++
++use std::collections::VecDeque;
++use std::fs::File;
++use std::io::ErrorKind;
++use std::io::Seek;
++use std::io::SeekFrom;
++use std::io::Write;
++use std::sync::atomic::AtomicBool;
++use std::sync::atomic::AtomicU64;
++use std::sync::atomic::Ordering::SeqCst;
++use std::sync::mpsc;
++use std::sync::Arc;
++use std::sync::OnceLock;
++use std::time::Duration;
++
++/// A log's ring: a third of a second of a 4 MB/s transfer's records.
++const RING: usize = if cfg!(miri) { 4 * 1024 } else { 512 * 1024 };
++
++/// The rings the process has at once, 64 MiB: a log that would need another is refused, so ten thousand recorded connections
++/// cannot take 5 GB.
++const RINGS: u64 = 128;
++
++/// How long records gather between two writes while they keep coming. The writer sleeps for good once no log has any, so an idle
++/// process has no timer.
++const GATHER: Duration = Duration::from_millis(10);
++
++/// What a `sync`, and the end of the process, wait at most.
++const LAST_WAIT: Duration = Duration::from_secs(2);
++
++/// The bytes of the line that stands for lost records, padded: a later count takes the place of an earlier one.
++const NOTE: usize = 192;
++
++static RINGS_HELD: AtomicU64 = AtomicU64::new(0);
++
++/// How a log reaches its file.
++#[derive(Clone, Copy, PartialEq)]
++pub(crate) enum Way {
++    /// Through memory, on the writer's thread.
++    OffTheLoop,
++    /// Written on the thread that logs, before it goes on: whatever ends the process, the file has every record logged.
++    Through,
++}
++
++/// Bytes from one thread to one other: `put` moves only on the connection's side, `taken` only on the writer's.
++struct Ring {
++    /// `RING` zeroed bytes, whose pages exist once records reach them.
++    bytes: *mut u8,
++    put: AtomicU64,
++    taken: AtomicU64,
++    ended: AtomicBool,
++    /// Records that did not fit since the last one that did, and the time of the last of them.
++    lost: AtomicU64,
++    lost_at: AtomicU64,
++    /// The file's length for good, once the disk refused a write; `GROWING` before.
++    stopped: AtomicU64,
++    /// Whether the writer was told that this ring is half full and has not come since.
++    told_half: AtomicBool,
++}
++
++const GROWING: u64 = u64::MAX;
++
++// The bytes between `taken` and `put` are the writer's to read, all others the connection's to write.
++unsafe impl Sync for Ring {}
++unsafe impl Send for Ring {}
++
++impl Drop for Ring {
++    fn drop(&mut self) {
++        unsafe {
++            drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(
++                self.bytes, RING,
++            )))
++        };
++        RINGS_HELD.fetch_sub(1, SeqCst);
++    }
++}
++
++impl Ring {
++    /// None where the process has `RINGS` already.
++    fn new() -> Option<Ring> {
++        RINGS_HELD
++            .try_update(SeqCst, SeqCst, |held| (held < RINGS).then_some(held + 1))
++            .ok()?;
++        let bytes = Box::into_raw(vec![0u8; RING].into_boxed_slice());
++        Some(Ring {
++            bytes: bytes as *mut u8,
++            put: AtomicU64::new(0),
++            taken: AtomicU64::new(0),
++            ended: AtomicBool::new(false),
++            lost: AtomicU64::new(0),
++            lost_at: AtomicU64::new(0),
++            stopped: AtomicU64::new(GROWING),
++            told_half: AtomicBool::new(false),
++        })
++    }
++
++    /// The connection's side: all of `record`, or nothing.
++    fn offer(&self, record: &[u8]) -> bool {
++        let put = self.put.load(SeqCst);
++        let free = RING - (put - self.taken.load(SeqCst)) as usize;
++        if record.len() > free {
++            return false;
++        }
++        let at = (put % RING as u64) as usize;
++        let first = record.len().min(RING - at);
++        unsafe {
++            let base = self.bytes;
++            std::ptr::copy_nonoverlapping(record.as_ptr(), base.add(at), first);
++            std::ptr::copy_nonoverlapping(
++                record.as_ptr().add(first),
++                base,
++                record.len() - first,
++            );
++        }
++        self.put.store(put + record.len() as u64, SeqCst);
++        true
++    }
++
++    /// The connection's side: whether the writer should come now and not when more has gathered. Said once until it came.
++    fn half_full(&self) -> bool {
++        let waits = self.put.load(SeqCst) - self.taken.load(SeqCst);
++        waits as usize >= RING / 2 && !self.told_half.swap(true, SeqCst)
++    }
++
++    /// The line for the records that did not fit and that no later record has told of yet; empty where there are none.
++    fn owed(&self) -> Vec<u8> {
++        match self.lost.load(SeqCst) {
++            0 => Vec::new(),
++            lost => note(f64::from_bits(self.lost_at.load(SeqCst)), lost, BEHIND),
++        }
++    }
++
++    /// The writer's side: writes what waits to `sheet`; whether anything did.
++    fn write_to<D: Disk>(&self, sheet: &mut Sheet<D>) -> bool {
++        self.told_half.store(false, SeqCst);
++        let put = self.put.load(SeqCst);
++        let mut taken = self.taken.load(SeqCst);
++        if put == taken {
++            return false;
++        }
++        while taken < put {
++            let at = (taken % RING as u64) as usize;
++            let run = ((put - taken) as usize).min(RING - at);
++            sheet.take(unsafe {
++                std::slice::from_raw_parts(self.bytes.add(at), run)
++            });
++            taken += run as u64;
++            self.taken.store(taken, SeqCst);
++        }
++        sheet.settle();
++        self.stopped.store(sheet.stopped_at(), SeqCst);
++        true
++    }
++
++    /// The writer's side, after the connection let go and all it logged was written: the loss nothing told of yet.
++    fn finish<D: Disk>(&self, sheet: &mut Sheet<D>) {
++        let owed = self.owed();
++        if !owed.is_empty() {
++            sheet.take(&owed);
++            sheet.settle();
++            self.stopped.store(sheet.stopped_at(), SeqCst);
++        }
++    }
++}
++
++const BEHIND: &str = "the log's writer fell behind";
++
++/// The line that stands for `lost` records at `time`, `NOTE` bytes long.
++fn note(time: f64, lost: u64, why: &str) -> Vec<u8> {
++    let mut line = format!("\u{1e}{{\"time\":{time:?},\"name\":\"loglevel:warning\",\"data\":{{\"message\":\"{lost} records lost: {why}\"}}}}")
++        .into_bytes();
++    line.resize(line.len().max(NOTE - 1), b' ');
++    line.push(b'\n');
++    line
++}
++
++/// The time of the first record in `text` that has one.
++fn time_in(text: &[u8]) -> Option<f64> {
++    let key = b"\"time\":";
++    let from = text.windows(key.len()).position(|w| w == key)? + key.len();
++    let rest = &text[from..];
++    let to = rest.iter().position(|b| matches!(b, b',' | b'}'))?;
++    std::str::from_utf8(&rest[..to]).ok()?.parse().ok()
++}
++
++/// What a log's file is written through; the tests have one that fails.
++trait Disk {
++    /// Appends some of `bytes`, and answers how many.
++    fn append(&mut self, bytes: &[u8]) -> std::io::Result<usize>;
++    /// `bytes` at `at`, where the file then ends.
++    fn end_with(&mut self, at: u64, bytes: &[u8]) -> std::io::Result<()>;
++}
++
++impl Disk for File {
++    fn append(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
++        self.write(bytes)
++    }
++
++    fn end_with(&mut self, at: u64, bytes: &[u8]) -> std::io::Result<()> {
++        self.seek(SeekFrom::Start(at))?;
++        self.write_all(bytes)?;
++        self.set_len(at + bytes.len() as u64)
++    }
++}
++
++/// A log's file as its writer has it: whole records, and once the disk refused one, a last line that says how many are missing.
++struct Sheet<D> {
++    disk: D,
++    length: u64,
++    /// Where the last records end, oldest first: from the first on, at least `NOTE` bytes are the file's own already.
++    ends: VecDeque<u64>,
++    taking: Taking,
++}
++
++enum Taking {
++    Records,
++    /// The disk refused a write. The file ends at `at` with the line for `lost` records, `told` of them written there.
++    Stopped {
++        at: u64,
++        time: f64,
++        lost: u64,
++        told: u64,
++        why: ErrorKind,
++    },
++}
++
++impl<D: Disk> Sheet<D> {
++    fn new(disk: D) -> Sheet<D> {
++        Sheet {
++            disk,
++            length: 0,
++            ends: VecDeque::new(),
++            taking: Taking::Records,
++        }
++    }
++
++    fn take(&mut self, bytes: &[u8]) {
++        let mut rest = bytes;
++        while !rest.is_empty() {
++            if let Taking::Stopped { lost, .. } = &mut self.taking {
++                *lost += rest.iter().filter(|b| **b == b'\n').count() as u64;
++                return;
++            }
++            match self.disk.append(rest) {
++                Ok(n) if n > 0 => {
++                    self.wrote(&rest[..n]);
++                    rest = &rest[n..];
++                },
++                Ok(_) => self.stop(ErrorKind::WriteZero, rest),
++                Err(e) if e.kind() == ErrorKind::Interrupted => {},
++                Err(e) => self.stop(e.kind(), rest),
++            }
++        }
++    }
++
++    fn wrote(&mut self, bytes: &[u8]) {
++        let from = self.length;
++        self.length += bytes.len() as u64;
++        for (i, _) in bytes.iter().enumerate().filter(|(_, b)| **b == b'\n') {
++            self.ends.push_back(from + i as u64 + 1);
++            while self.ends.len() > 1 &&
++                self.length - self.ends[1] >= NOTE as u64
++            {
++                self.ends.pop_front();
++            }
++        }
++    }
++
++    /// The line goes where the disk has already given room, over the last records if it must: a full disk has none for more.
++    fn stop(&mut self, why: ErrorKind, refused: &[u8]) {
++        let roomy = self
++            .ends
++            .iter()
++            .rposition(|end| self.length - end >= NOTE as u64);
++        let kept = roomy.or(self.ends.len().checked_sub(1));
++        self.taking = Taking::Stopped {
++            at: kept.map_or(0, |i| self.ends[i]),
++            time: time_in(refused).unwrap_or(0.0),
++            lost: kept.map_or(0, |i| (self.ends.len() - 1 - i) as u64),
++            told: 0,
++            why,
++        };
++    }
++
++    /// The file says how many records are missing, if the number changed.
++    fn settle(&mut self) {
++        if let Taking::Stopped {
++            at,
++            time,
++            lost,
++            told,
++            why,
++        } = &mut self.taking
++        {
++            if lost != told {
++                let line =
++                    note(*time, *lost, &format!("the file took no more ({why:?})"));
++                if self.disk.end_with(*at, &line).is_ok() {
++                    *told = *lost;
++                    self.length = *at + line.len() as u64;
++                }
++            }
++        }
++    }
++
++    /// The file's length for good, or `GROWING`.
++    fn stopped_at(&self) -> u64 {
++        match self.taking {
++            Taking::Records => GROWING,
++            Taking::Stopped { .. } => self.length,
++        }
++    }
++}
++
++/// The connection's end of its log.
++pub(crate) struct Handed {
++    /// The record the streamer is writing, up to its line end.
++    record: Vec<u8>,
++    to: To,
++}
++
++enum To {
++    Ring(Arc<Ring>, &'static Writer),
++    File(Sheet<File>, Arc<AtomicU64>),
++}
++
++/// The connection's own count of what it logged to its present file.
++pub(crate) enum Logged {
++    Ring(Arc<Ring>),
++    File(Arc<AtomicU64>),
++}
++
++impl Logged {
++    /// The file's length once the writer has written all of it, were the connection to let go of it now.
++    pub(crate) fn bytes(&self) -> u64 {
++        match self {
++            Logged::Ring(ring) => match ring.stopped.load(SeqCst) {
++                GROWING =>
++                    ring.put.load(SeqCst) + ring.owed().len() as u64,
++                stopped => stopped,
++            },
++            Logged::File(length) => length.load(SeqCst),
++        }
++    }
++}
++
++impl Handed {
++    /// A log to `path`, which must not exist; None where it cannot be created, or where the process has no ring left for it.
++    pub(crate) fn create(path: &str, way: Way) -> Option<Handed> {
++        // Before the file: a log that is refused leaves none.
++        let ring = match way {
++            Way::OffTheLoop => Some((Arc::new(Ring::new()?), Writer::get()?)),
++            Way::Through => None,
++        };
++        let file = std::fs::OpenOptions::new()
++            .write(true)
++            .create_new(true)
++            .open(path)
++            .ok()?;
++        let to = match ring {
++            Some((ring, writer)) => {
++                writer.logs.send((ring.clone(), file)).ok()?;
++                To::Ring(ring, writer)
++            },
++            None => To::File(Sheet::new(file), Arc::new(AtomicU64::new(0))),
++        };
++        Some(Handed {
++            record: Vec::with_capacity(4096),
++            to,
++        })
++    }
++
++    pub(crate) fn logged(&self) -> Logged {
++        match &self.to {
++            To::Ring(ring, _) => Logged::Ring(ring.clone()),
++            To::File(_, length) => Logged::File(length.clone()),
++        }
++    }
++
++    fn hand_over(&mut self) {
++        match &mut self.to {
++            To::Ring(ring, writer) => {
++                hand_to(ring, &self.record);
++                writer.wake(ring.half_full());
++            },
++            To::File(sheet, length) => {
++                sheet.take(&self.record);
++                sheet.settle();
++                length.store(sheet.length, SeqCst);
++            },
++        }
++        self.record.clear();
++    }
++}
++
++/// `record` into `ring`, after the line for those lost before it; or it is lost too.
++fn hand_to(ring: &Ring, record: &[u8]) {
++    let owed = ring.owed();
++    if !owed.is_empty() && ring.offer(&owed) {
++        ring.lost.store(0, SeqCst);
++    }
++    if ring.lost.load(SeqCst) > 0 || !ring.offer(record) {
++        ring.lost_at
++            .store(time_in(record).unwrap_or(0.0).to_bits(), SeqCst);
++        ring.lost.fetch_add(1, SeqCst);
++    }
++}
++
++impl Write for Handed {
++    fn write(&mut self, text: &[u8]) -> std::io::Result<usize> {
++        self.record.extend_from_slice(text);
++        if text.last() == Some(&b'\n') {
++            self.hand_over();
++        }
++        Ok(text.len())
++    }
++
++    fn flush(&mut self) -> std::io::Result<()> {
++        Ok(())
++    }
++}
++
++impl Drop for Handed {
++    fn drop(&mut self) {
++        if let To::Ring(ring, writer) = &self.to {
++            ring.ended.store(true, SeqCst);
++            writer.wake(true);
++        }
++    }
++}
++
++type Heard = mpsc::SyncSender<()>;
++
++struct Writer<D = File> {
++    logs: mpsc::Sender<(Arc<Ring>, D)>,
++    thread: std::thread::Thread,
++    asleep: Arc<AtomicBool>,
++    syncs: mpsc::Sender<Heard>,
++}
++
++static WRITER: OnceLock<Option<Writer>> = OnceLock::new();
++
++impl Writer {
++    /// The process's writer, started with its first log.
++    fn get() -> Option<&'static Writer> {
++        WRITER
++            .get_or_init(|| {
++                let (logs, new_logs) = mpsc::channel();
++                let (syncs, new_syncs) = mpsc::channel();
++                let asleep = Arc::new(AtomicBool::new(false));
++                let sleeping = asleep.clone();
++                let thread = std::thread::Builder::new()
++                    .name("quiche-qlog".to_string())
++                    .spawn(move || {
++                        step_back();
++                        run(new_logs, new_syncs, sleeping)
++                    })
++                    .ok()?;
++                at_process_end();
++                Some(Writer {
++                    logs,
++                    thread: thread.thread().clone(),
++                    asleep,
++                    syncs,
++                })
++            })
++            .as_ref()
++    }
++
++}
++
++impl<D> Writer<D> {
++    /// The writer comes: at once if it sleeps, and also while it lets records gather if it is wanted `now`. Two loads and nothing
++    /// else for almost every record.
++    fn wake(&self, now: bool) {
++        if (self.asleep.load(SeqCst) && self.asleep.swap(false, SeqCst)) || now {
++            self.thread.unpark();
++        }
++    }
++}
++
++/// The writer's thread. It ends once nobody can open a log any more, which in the process's own writer is never.
++fn run<D: Disk>(
++    new_logs: mpsc::Receiver<(Arc<Ring>, D)>, new_syncs: mpsc::Receiver<Heard>,
++    asleep: Arc<AtomicBool>,
++) {
++    let mut logs: Vec<(Arc<Ring>, Sheet<D>)> = Vec::new();
++    loop {
++        // Asked for before the pass, so that the pass holds all that was logged before it.
++        let heard: Vec<Heard> = new_syncs.try_iter().collect();
++        let over = loop {
++            match new_logs.try_recv() {
++                Ok((ring, disk)) => logs.push((ring, Sheet::new(disk))),
++                Err(none) => break none == mpsc::TryRecvError::Disconnected,
++            }
++        };
++        let wrote = pass(&mut logs);
++        for heard in heard {
++            let _ = heard.try_send(());
++        }
++        if over && logs.is_empty() {
++            return;
++        }
++        if wrote {
++            std::thread::park_timeout(GATHER);
++        } else if asleep.swap(true, SeqCst) {
++            // Said so before the pass above found nothing: whoever logs from here on wakes this thread.
++            std::thread::park();
++        }
++    }
++}
++
++/// Writes what every log holds, and lets go of those whose connection did; whether there was anything.
++fn pass<D: Disk>(logs: &mut Vec<(Arc<Ring>, Sheet<D>)>) -> bool {
++    let mut wrote = false;
++    logs.retain_mut(|(ring, sheet)| {
++        let ended = ring.ended.load(SeqCst);
++        wrote |= ring.write_to(sheet);
++        if ended {
++            ring.finish(sheet);
++        }
++        !ended
++    });
++    wrote
++}
++
++/// Whether everything logged before this call is in its file: waits for the writer, `LAST_WAIT` at most.
++pub(crate) fn sync() -> bool {
++    let Some(writer) = WRITER.get() else {
++        return true;
++    };
++    let Some(writer) = writer else {
++        return false;
++    };
++    let (told, heard) = mpsc::sync_channel(1);
++    if writer.syncs.send(told).is_err() {
++        return false;
++    }
++    writer.asleep.store(false, SeqCst);
++    writer.thread.unpark();
++    heard.recv_timeout(LAST_WAIT).is_ok()
++}
++
++/// The process ends normally: what waits is written first. Not on Windows, where a library's end finds its threads gone already:
++/// there the application's own end calls `sync`.
++#[cfg(all(unix, not(miri)))]
++fn at_process_end() {
++    extern "C" fn last_sync() {
++        sync();
++    }
++    extern "C" {
++        fn atexit(call: extern "C" fn()) -> i32;
++    }
++    unsafe { atexit(last_sync) };
++}
++
++#[cfg(any(not(unix), miri))]
++fn at_process_end() {}
++
++/// The writer gives way to every thread that serves connections.
++fn step_back() {
++    #[cfg(all(any(target_os = "linux", target_os = "android"), not(miri)))]
++    unsafe {
++        extern "C" {
++            fn setpriority(which: i32, who: u32, nice: i32) -> i32;
++        }
++        const PRIO_PROCESS: i32 = 0;
++        setpriority(PRIO_PROCESS, 0, 10);
++    }
++    #[cfg(all(any(target_os = "macos", target_os = "ios"), not(miri)))]
++    unsafe {
++        extern "C" {
++            fn pthread_set_qos_class_self_np(class: u32, priority: i32) -> i32;
++        }
++        const QOS_CLASS_UTILITY: u32 = 0x11;
++        pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn record(n: usize) -> Vec<u8> {
++        format!("\u{1e}{{\"time\":{n}.5,\"name\":\"x\"}}\n").into_bytes()
++    }
++
++    fn records(range: std::ops::Range<usize>) -> Vec<u8> {
++        range.flat_map(record).collect()
++    }
++
++    /// A file in memory with `room` bytes, which takes `at_once` of them in one write.
++    struct Full {
++        text: Vec<u8>,
++        room: usize,
++        at_once: usize,
++    }
++
++    impl Disk for Full {
++        fn append(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
++            let n = bytes.len().min(self.at_once).min(self.room - self.text.len());
++            if n == 0 {
++                return Err(ErrorKind::StorageFull.into());
++            }
++            self.text.extend_from_slice(&bytes[..n]);
++            Ok(n)
++        }
++
++        fn end_with(&mut self, at: u64, bytes: &[u8]) -> std::io::Result<()> {
++            if at as usize + bytes.len() > self.room {
++                return Err(ErrorKind::StorageFull.into());
++            }
++            self.text.truncate(at as usize);
++            self.text.extend_from_slice(bytes);
++            Ok(())
++        }
++    }
++
++    /// A file with room for everything, whose text outlives the log.
++    #[derive(Clone, Default)]
++    struct Kept(std::rc::Rc<std::cell::RefCell<Vec<u8>>>);
++
++    impl Disk for Kept {
++        fn append(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
++            self.0.borrow_mut().extend_from_slice(bytes);
++            Ok(bytes.len())
++        }
++
++        fn end_with(&mut self, _: u64, _: &[u8]) -> std::io::Result<()> {
++            unreachable!("this disk refuses nothing")
++        }
++    }
++
++    fn roomy(room: usize) -> Sheet<Full> {
++        Sheet::new(Full {
++            text: Vec::new(),
++            room,
++            at_once: usize::MAX,
++        })
++    }
++
++    /// The whole records of `text`, and the number its lines say are lost; panics on a torn line.
++    fn read(text: &[u8]) -> (usize, u64) {
++        let text = std::str::from_utf8(text).unwrap();
++        assert!(text.is_empty() || text.ends_with('\n'), "a torn end: {text:?}");
++        let (mut whole, mut lost) = (0, 0);
++        for line in text.lines() {
++            assert!(line.starts_with("\u{1e}{") && line.trim_end().ends_with('}'), "torn: {line:?}");
++            assert_eq!(line.matches('\u{1e}').count(), 1, "torn: {line:?}");
++            match line.split_once(" records lost") {
++                Some((before, _)) =>
++                    lost += before.rsplit('"').next().unwrap().parse::<u64>().unwrap(),
++                None => whole += 1,
++            }
++        }
++        (whole, lost)
++    }
++
++    #[test]
++    fn a_full_ring_refuses_and_never_waits() {
++        let ring = Ring::new().unwrap();
++        let record = [7u8; 1000];
++        let fit = RING / record.len();
++        assert_eq!((0..fit + 50).filter(|_| ring.offer(&record)).count(), fit);
++        assert_eq!(ring.put.load(SeqCst), (fit * record.len()) as u64);
++    }
++
++    /// The writer did not come once, the ring is full, and the connection ends.
++    #[test]
++    fn a_loss_is_in_the_file_though_the_ring_was_full_at_the_end() {
++        let ring = Arc::new(Ring::new().unwrap());
++        let mut n = 0;
++        while ring.lost.load(SeqCst) < 7 {
++            hand_to(&ring, &record(n));
++            n += 1;
++        }
++        let counted = Logged::Ring(ring.clone()).bytes();
++        ring.ended.store(true, SeqCst);
++        let kept = Kept::default();
++        let mut logs = vec![(ring, Sheet::new(kept.clone()))];
++        pass(&mut logs);
++        assert!(logs.is_empty(), "a log its connection let go of is over with the pass that wrote it");
++        let text = kept.0.take();
++        assert_eq!(read(&text), (n - 7, 7));
++        assert_eq!(text.len() as u64, counted, "the budget counts what the file holds");
++        let last = String::from_utf8(text).unwrap();
++        let told = last.lines().last().unwrap();
++        assert!(told.starts_with(&format!("\u{1e}{{\"time\":{}.5,", n - 1)), "{told}");
++    }
++
++    /// The line stands before the first record after the gap, and the gap is told once.
++    #[test]
++    fn a_loss_is_told_where_it_happened() {
++        let ring = Ring::new().unwrap();
++        let mut sheet = roomy(usize::MAX);
++        let mut n = 0;
++        while ring.lost.load(SeqCst) < 3 {
++            hand_to(&ring, &record(n));
++            n += 1;
++        }
++        ring.write_to(&mut sheet);
++        hand_to(&ring, &record(n));
++        ring.write_to(&mut sheet);
++        ring.finish(&mut sheet);
++        let text = String::from_utf8(sheet.disk.text).unwrap();
++        let lines: Vec<&str> = text.lines().collect();
++        assert_eq!(lines.len(), n - 3 + 2);
++        assert!(lines[n - 3].contains("3 records lost"), "{}", lines[n - 3]);
++        assert!(lines[n - 2].starts_with(&format!("\u{1e}{{\"time\":{n}.5,")));
++    }
++
++    /// Wherever the disk fills, however it cuts the writes: whole records, then one line with the number of all others.
++    #[test]
++    fn a_full_disk_leaves_whole_records_and_how_many_are_missing() {
++        let all = records(0..40);
++        let rooms = if cfg!(miri) { (NOTE + 40..all.len()).step_by(97) } else { (NOTE + 40..all.len()).step_by(1) };
++        for room in rooms {
++            for at_once in [usize::MAX, 17] {
++                let mut sheet = roomy(room);
++                sheet.disk.at_once = at_once;
++                // As a ring hands them over: cut anywhere.
++                for piece in all.chunks(101) {
++                    sheet.take(piece);
++                    sheet.settle();
++                }
++                let (whole, lost) = read(&sheet.disk.text);
++                assert_eq!((whole + lost as usize), 40, "room {room}");
++                assert!(lost > 0 && whole > 0, "room {room}");
++                assert_eq!(sheet.stopped_at(), sheet.disk.text.len() as u64);
++            }
++        }
++    }
++
++    /// Two threads, a ring that wraps many times: every record arrives whole and in order, or is counted.
++    #[test]
++    fn what_one_thread_hands_over_another_writes_whole() {
++        let total = if cfg!(miri) { 400 } else { 200_000 };
++        let ring = Arc::new(Ring::new().unwrap());
++        let theirs = ring.clone();
++        let connection = std::thread::spawn(move || {
++            for n in 0..total {
++                hand_to(&theirs, &record(n));
++            }
++            theirs.ended.store(true, SeqCst);
++        });
++        let kept = Kept::default();
++        let mut logs = vec![(ring, Sheet::new(kept.clone()))];
++        while !logs.is_empty() {
++            pass(&mut logs);
++            std::thread::yield_now();
++        }
++        connection.join().unwrap();
++        let (whole, lost) = read(&kept.0.take());
++        assert_eq!(whole + lost as usize, total);
++    }
++
++    /// A file that says each write it gets.
++    struct Told(mpsc::Sender<usize>);
++
++    impl Disk for Told {
++        fn append(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
++            self.0.send(read(bytes).0).unwrap();
++            Ok(bytes.len())
++        }
++
++        fn end_with(&mut self, _: u64, _: &[u8]) -> std::io::Result<()> {
++            unreachable!("this disk refuses nothing")
++        }
++    }
++
++    /// Each record is waited for with nothing logged after it and nobody asking: a wake-up the writer missed is a test that
++    /// never ends, which Miri says at once and for many orders of the two threads.
++    #[test]
++    fn a_record_is_written_though_nothing_follows_it() {
++        let (logs, new_logs) = mpsc::channel();
++        let (syncs, new_syncs) = mpsc::channel();
++        let asleep = Arc::new(AtomicBool::new(false));
++        let sleeping = asleep.clone();
++        let thread = std::thread::spawn(move || run(new_logs, new_syncs, sleeping));
++        let writer = Writer {
++            logs,
++            thread: thread.thread().clone(),
++            asleep,
++            syncs,
++        };
++        let ring = Arc::new(Ring::new().unwrap());
++        let (told, tells) = mpsc::channel();
++        writer.logs.send((ring.clone(), Told(told))).ok().unwrap();
++        for n in 0..if cfg!(miri) { 5 } else { 300 } {
++            hand_to(&ring, &record(n));
++            writer.wake(ring.half_full());
++            assert_eq!(tells.recv().unwrap(), 1);
++        }
++        ring.ended.store(true, SeqCst);
++        writer.wake(true);
++        drop(writer);
++        thread.thread().unpark();
++        thread.join().unwrap();
++    }
++
++    /// The writer is told once when a ring is half full, and again after it came.
++    #[test]
++    fn a_half_full_ring_calls_the_writer_once() {
++        let ring = Ring::new().unwrap();
++        let quarter = [b'\n'; RING / 4];
++        assert!(ring.offer(&quarter) && !ring.half_full());
++        assert!(ring.offer(&quarter) && ring.half_full());
++        assert!(ring.offer(&quarter) && !ring.half_full());
++        ring.write_to(&mut roomy(usize::MAX));
++        assert!(ring.offer(&quarter) && !ring.half_full());
++        assert!(ring.offer(&quarter) && ring.half_full());
++    }
++}
++
++/// These hold the process's writer, its rings or a real file, which the memory checker has no use for.
++#[cfg(all(test, not(miri)))]
++mod process_tests {
++    use super::*;
++    use std::sync::Mutex;
++
++    /// One at a time: they count the process's rings.
++    static ALONE: Mutex<()> = Mutex::new(());
++
++    fn fresh(name: &str) -> String {
++        let path = std::env::temp_dir()
++            .join(format!("socket-qlog-{}-{name}", std::process::id()));
++        let _ = std::fs::remove_file(&path);
++        path.to_str().unwrap().to_string()
++    }
++
++    fn log(handed: &mut Handed, n: usize) {
++        write!(handed, "{n}").unwrap();
++        handed.write_all(b"\n").unwrap();
++    }
++
++    fn numbers(range: std::ops::Range<usize>) -> String {
++        range.map(|n| format!("{n}\n")).collect()
++    }
++
++    /// While the connection is open, and after it let go; the budget's count is the file's length.
++    #[test]
++    fn a_sync_puts_all_that_was_logged_in_the_file() {
++        let _alone = ALONE.lock();
++        let path = fresh("sync");
++        let mut handed = Handed::create(&path, Way::OffTheLoop).unwrap();
++        for round in 0..50 {
++            for n in 0..20 {
++                log(&mut handed, round * 20 + n);
++            }
++            assert!(sync());
++            assert_eq!(
++                std::fs::read_to_string(&path).unwrap(),
++                numbers(0..(round + 1) * 20)
++            );
++        }
++        log(&mut handed, 1000);
++        let counted = handed.logged().bytes();
++        drop(handed);
++        assert!(sync());
++        assert_eq!(std::fs::read_to_string(&path).unwrap(), numbers(0..1001));
++        assert_eq!(std::fs::metadata(&path).unwrap().len(), counted);
++        let _ = std::fs::remove_file(&path);
++    }
++
++    #[test]
++    fn a_log_written_through_has_each_record_before_the_next() {
++        let path = fresh("through");
++        let mut handed = Handed::create(&path, Way::Through).unwrap();
++        for n in 0..100 {
++            log(&mut handed, n);
++            assert_eq!(std::fs::read_to_string(&path).unwrap(), numbers(0..n + 1));
++        }
++        assert_eq!(std::fs::metadata(&path).unwrap().len(), handed.logged().bytes());
++        let _ = std::fs::remove_file(&path);
++    }
++
++    /// The process has no ring for another log: it is refused, leaves no file, and is admitted once one ended.
++    #[test]
++    fn a_log_past_the_process_cap_is_refused_and_leaves_no_file() {
++        let _alone = ALONE.lock();
++        let paths: Vec<String> = (0..=RINGS).map(|n| fresh(&format!("cap-{n}"))).collect();
++        let mut held = Vec::new();
++        for path in &paths {
++            match Handed::create(path, Way::OffTheLoop) {
++                Some(handed) => held.push(handed),
++                None => assert!(!std::path::Path::new(path).exists()),
++            }
++        }
++        // The other tests of this file hold a few rings of their own.
++        assert!(held.len() as u64 <= RINGS && held.len() > 100, "{}", held.len());
++        let through = fresh("cap-through");
++        assert!(Handed::create(&through, Way::Through).is_some(), "a log without a ring needs none");
++        held.clear();
++        assert!(sync());
++        let again = fresh("cap-again");
++        assert!(Handed::create(&again, Way::OffTheLoop).is_some());
++        for path in paths.iter().chain([&through, &again]) {
++            let _ = std::fs::remove_file(path);
++        }
++    }
++
++    /// The file on disk, not a stand-in: the line takes the place of the last records and the file ends there.
++    #[test]
++    fn the_last_line_takes_the_place_of_the_last_records() {
++        let path = fresh("end");
++        let mut file = File::create(&path).unwrap();
++        file.append(b"0123456789").unwrap();
++        file.end_with(4, b"abc").unwrap();
++        assert_eq!(std::fs::read(&path).unwrap(), b"0123abc");
++        let _ = std::fs::remove_file(&path);
++    }
++}

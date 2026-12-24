@@ -10,8 +10,11 @@ import kotlin.jvm.JvmInline
  * When the active path has stopped answering: [expiries] consecutive PTO expiries unanswered over at least [floor]
  * from the first of them, or a run unanswered for [patience] whatever its count. The count decides on slow paths, the
  * floor on fast ones (RFC 9002's PTO cannot fall below quiche's 25 ms max_ack_delay, so fifteen PTOs can be 0.4 s), and
- * the patience on a path whose PTO is still the unsampled 1 s of RFC 9002 §6.2.2. [of] builds one; production holds
- * [SHIPPED].
+ * the patience on a path whose PTO is still the unsampled 1 s of RFC 9002 §6.2.2. The count says nothing of a client that
+ * keeps sending: each ack-eliciting packet restarts the PTO timer (RFC 9002 §6.2.1), so it hardly expires. There the
+ * oldest unanswered send decides, once it is [overdue] and [expiries] tries after it went unanswered too, a try being an
+ * expiry or a new send [tryApart] from the last one. A client that waits makes no new try, and a path that is back
+ * is not called silent before quiche asked it again. [of] builds one; production holds [SHIPPED].
  */
 internal class SilenceThreshold private constructor(
     val expiries: Long,
@@ -28,11 +31,53 @@ internal class SilenceThreshold private constructor(
         return unanswered >= expiries && silentFor >= floor
     }
 
-    /** Whether ack-eliciting data unanswered for [unansweredFor] means the path stopped answering: the patience alone. */
-    fun isMetByUnansweredSends(unansweredFor: Span): Boolean = unansweredFor >= patience
+    /**
+     * How long ack-eliciting data goes unanswered on a path of [roundTrip] before the path stopped answering:
+     * [OVERDUE_ROUND_TRIPS] of them, never under the [floor] nor over the [patience].
+     */
+    fun overdue(roundTrip: Span): Span =
+        when {
+            roundTrip.nanos >= patience.nanos / OVERDUE_ROUND_TRIPS -> patience
+            roundTrip.nanos <= floor.nanos / OVERDUE_ROUND_TRIPS -> floor
+            else -> Span(roundTrip.nanos * OVERDUE_ROUND_TRIPS)
+        }
+
+    /** New sends closer than this to the last counted one are one try: a burst says no more than one packet. */
+    val tryApart: Span = Span(floor.nanos / (2 * expiries))
+
+    /**
+     * Whether ack-eliciting data unanswered for [age], with [tries] unanswered after it, means the path of [roundTrip]
+     * stopped answering: overdue with enough tries, or past the patience whatever their count.
+     */
+    fun isMetByUnansweredSends(
+        age: Span,
+        tries: Long,
+        roundTrip: Span,
+    ): Boolean = age >= patience || (tries >= expiries && age >= overdue(roundTrip))
+
+    /**
+     * How long the application's data goes unanswered on a path of [roundTrip], by a peer that may hold an acknowledgement
+     * for [ackDelay], before another network is worth asking: three PTOs (two expiries, with the variance RFC 9002 §6.2.2
+     * assumes before it is known: half a round trip), at least [LATE_FLOOR]. On a slow path that is past [overdue], so nothing is asked early there.
+     */
+    fun late(
+        roundTrip: Span,
+        ackDelay: Span,
+    ): Span = Span(maxOf(LATE_FLOOR.nanos, roundTrip.nanos * LATE_ROUND_TRIPS + ackDelay.nanos * LATE_PTOS))
 
     companion object {
-        /** Four expiries (Chromium's path-degrading count) over 2 s, or 4 s unanswered. */
+        /** An answer is never late before 500 ms: Wi-Fi and mobile answer that late some times an hour. */
+        val LATE_FLOOR = Span(500_000_000L)
+
+        /** Three PTOs of a round trip and four variances of half of one each. */
+        const val LATE_ROUND_TRIPS = 9L
+
+        const val LATE_PTOS = 3L
+
+        /** An answer ten round trips late is not late but lost: at the floor up to 200 ms, at the patience from 400 ms. */
+        const val OVERDUE_ROUND_TRIPS = 10L
+
+        /** Four expiries (Chromium's path-degrading count) over 2 s, or 4 s unanswered; a send unanswered for ten round trips, 2 s to 4 s. */
         val SHIPPED = SilenceThreshold(4L, Span(2_000_000_000L), Span(4_000_000_000L))
 
         fun of(

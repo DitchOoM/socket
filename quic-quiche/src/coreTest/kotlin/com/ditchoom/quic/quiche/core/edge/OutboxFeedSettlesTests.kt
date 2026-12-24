@@ -19,6 +19,7 @@ import com.ditchoom.quic.quiche.core.stream.Side
 import com.ditchoom.quic.quiche.core.stream.StreamIo
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.core.testing.testLoopMemory
 import com.ditchoom.quic.quiche.tape.TapeBook
 import kotlin.test.Test
@@ -41,7 +42,7 @@ class OutboxFeedSettlesTests {
         StreamTable(q, StreamIo(q, testDriverActions()), QuicRole.Client, testLoopMemory().drains, EarlyCopy.Off, SendBook())
     private val stream = QuicStreamId(0L)
     private val host = Host()
-    private val outbox = StreamOutbox(host, stream, SenderGate())
+    private val outbox = StreamOutbox(host, stream, SenderGate(HandClock().clocks()))
 
     private class Host : OutboxHost {
         override val bufferFactory: BufferFactory = leakedMemory()

@@ -10,6 +10,8 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicUnreadAtClose
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
@@ -25,13 +27,15 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A core connection's `unreadAtClose` tracks the connection: open while it is,
  * and settled once it ends, so `runUntilEnded` cancels a block on a connection the peer closed promptly instead of
  * waiting out its linger.
  */
 class CoreUnreadAtCloseTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -39,8 +43,8 @@ class CoreUnreadAtCloseTests {
     @Test
     fun aPeerCloseEndsTheBlockWellUnderTheLinger() =
         recordedBlocking {
-            withCoreServer(onConnection = { connection -> connection.close(QuicError.NoError) }) { server ->
-                val client = connectCore(server.port, loops = loops)
+            withCoreServer(realClock, onConnection = { connection -> connection.close(QuicError.NoError) }) { server ->
+                val client = connectCore(realClock, server.port, loops = loops)
                 val connection = client.connection
                 // The close may land before the connect returns: then the connection is handed over ended, all read.
                 val unread = connection.unreadAtClose.value
@@ -65,7 +69,7 @@ class CoreUnreadAtCloseTests {
     @Test
     fun aReplyInTheFlightOfThePeersCloseIsReadAndTheBlockStillEndsPromptly() =
         recordedBlocking {
-            withCoreServer(onConnection = { connection ->
+            withCoreServer(realClock, onConnection = { connection ->
                 val stream = connection.openStream()
                 stream.writeFully(
                     BufferFactory
@@ -77,7 +81,7 @@ class CoreUnreadAtCloseTests {
                 )
                 connection.close(QuicError.NoError)
             }) { server ->
-                val client = connectCore(server.port, loops = loops, options = acceptingClientOptions)
+                val client = connectCore(realClock, server.port, loops = loops, options = acceptingClientOptions)
                 val connection = client.connection
                 var replied = -1
                 assertFailsWith<QuicCloseException> {

@@ -5,6 +5,8 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
@@ -27,13 +29,15 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * A connect's memory has one owner at a time: the connect until its connection starts, then the connection, whose
  * release on its loop frees it. A connect that fails or is cancelled after the start only ends the connection, so no
  * buffer is freed twice, nor while the loop still sends from it.
  */
 class CoreConnectMemoryOwnerTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -56,7 +60,7 @@ class CoreConnectMemoryOwnerTests {
                             options = coreTestOptions,
                             factory = factory,
                             api = platformQuicheApi(),
-                            deadline = ConnectDeadline.after(60.seconds),
+                            deadline = ConnectDeadline.after(60.seconds, realClock.clocks),
                             readPolicy = Deadline.Within(10.seconds),
                             writePolicy = Deadline.Within(10.seconds),
                             wrapIo = { io -> FirstSendHeld(io, loopThread, cancelled) },

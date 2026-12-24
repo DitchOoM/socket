@@ -6,6 +6,8 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.udp.UdpSocket
@@ -24,13 +26,15 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A connect cancelled at any instant unwinds promptly, whatever the socket and the loop were doing when the cancel landed:
  * toward a peer that never answers, where cancellation is the only end, and toward a server that answers, where the
  * handshake may complete first. Where datagrams ride Network.framework the cancel can land in its connect.
  */
 class CoreCancelledHandshakeUnwindTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -44,7 +48,7 @@ class CoreCancelledHandshakeUnwindTests {
         val scope = CoroutineScope(Dispatchers.Default + Job())
         val work =
             scope.async {
-                val client = connectCore(port, loops = loops)
+                val client = connectCore(realClock, port, loops = loops)
                 client.connection.close(QuicError.NoError)
             }
         repeat(yields) { yield() }
@@ -72,14 +76,14 @@ class CoreCancelledHandshakeUnwindTests {
     @Test
     fun aConnectToAServerCancelledAtAnyInstantUnwindsAndTheServerServesTheNext() =
         recordedBlocking {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val random = Random(11)
                 val hung =
                     (0 until ITERATIONS).count {
                         !cancelledAfter(server.port, random.nextInt(0, 300), random.nextLong(0, 15_000))
                     }
                 assertEquals(0, hung, "cancelled connects that did not unwind within $UNWIND, of $ITERATIONS")
-                val client = connectCore(server.port, loops = loops)
+                val client = connectCore(realClock, server.port, loops = loops)
                 try {
                     val payload = Random(1).nextBytes(512)
                     assertContentEquals(payload, echoOver(client.connection.openStream(), payload))

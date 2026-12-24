@@ -163,15 +163,12 @@ class OptionVerdictTests {
      */
     @Test
     fun everyStandbyLinkIsDecidedWhateverTheMigrationPolicy() {
-        val holdable = StandbySource.Holdable { throw AssertionError("a verdict takes no hold") }
-        val refusedHere =
-            StandbySource.Holdable(
-                { Standing.Refused(QuicRefusal.Platform.StandbyLinkNotHeld) },
-            ) { throw AssertionError("no hold") }
+        val holdable = UntakenStandby()
+        val refusedHere = UntakenStandby(Standing.Refused(QuicRefusal.Platform.StandbyLinkNotHeld))
         for (migration in listOf(MigrationPolicy.Automatic, MigrationPolicy.Manual, MigrationPolicy.Forbidden)) {
             for (link in listOf(StandbyLink.OnDemand, StandbyLink.KeepCellularReady)) {
                 val options = base.withStandbyLink(link).withMigration(migration)
-                for (source in listOf(StandbySource.None, holdable, refusedHere)) {
+                for (source in listOf(StandbySource.None, holdable, refusedHere, holdable.claimable)) {
                     val verdict = verdictOn(options, source)
                     val honoured = link == StandbyLink.OnDemand || (migration == MigrationPolicy.Automatic && source === holdable)
                     if (honoured) {

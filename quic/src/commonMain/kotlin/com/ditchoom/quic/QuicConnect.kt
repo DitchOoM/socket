@@ -24,6 +24,7 @@ import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.DescriptorBudget
 import com.ditchoom.transport.DialOpen
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.NotBound
@@ -31,9 +32,11 @@ import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind
 import com.ditchoom.transport.OpenTarget
+import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.SlowStep
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
@@ -301,7 +304,12 @@ suspend fun ConnectionScope.bindQuic(
             withContext(config.serveContext()) {
                 engine.serve(at, tls, options.offering(alpn)).also { if (it is QuicServe.Serving) hold(it.value) }
             }.answer(at)
-        bound.fold({ listener -> listenedOn(listener.observedBy(config), onThrow) }, { Outcome.failed(it) })
+        bound.fold({ listener ->
+            listener
+                .observedOrClosed(at) {
+                    it.observedBy(config)
+                }.fold({ listenedOn(it, onThrow) }, { Outcome.failed(it) })
+        }, { Outcome.failed(it) })
     }
 }
 
@@ -345,6 +353,33 @@ private fun TransportConfig.serveContext(): CoroutineContext =
     when (val on = watch) {
         Watch.Off -> EmptyCoroutineContext
         is Watch.On -> ServeWatch(on)
+    }
+
+/**
+ * [observe] of the bound [this] (the process's descriptor report, which tells the observer): a first report that throws closes the
+ * listener and answers [NotBound], as the TCP bind does. The old code already closed the listener on a throw (the held-listener guard of
+ * [bindQuic]) and rethrew; this only makes the answer typed. Cancellation is raised as it is, and the held listener is closed by that guard.
+ */
+internal suspend fun QuicListener.observedOrClosed(
+    at: BindTo,
+    observe: suspend (QuicListener) -> QuicListener,
+): Outcome<QuicListener> =
+    try {
+        Outcome.ok(observe(this))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        withContext(NonCancellable) { closeAll() }
+        Outcome.failed(
+            NotBound(
+                at,
+                IoFault.Unmapped(
+                    SocketOperation.Listen,
+                    PlatformCode.Jdk(e::class.simpleName ?: "Throwable"),
+                    PlatformDetail.Text(e.toString()),
+                ),
+            ),
+        )
     }
 
 /** This listener, telling [config]'s observer, when it has one, of each connection it accepts and how each ended. */

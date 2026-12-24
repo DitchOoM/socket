@@ -7,20 +7,18 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
-import com.ditchoom.quic.quiche.core.conn.HandshakeFate
-import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.transport.tls.ApplicationProtocol
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Which server connections the server offers, on a real core client and server on virtual time: one whose handshake
- * completed is offered however soon it ended after, even when it ended before anyone accepted it or in the serve that
- * completed it; one whose client's close arrives before its handshake completed is never offered.
+ * Which connections an accept never gets, on a real core client and server on virtual time: one that ended with nothing to read while it
+ * waited or in the serve that completed its handshake, and one that ended before its handshake completed. [CoreOfferedWhenEndedVirtualTests]
+ * has those it gets.
  */
 class ServerOfferAtEndVirtualTests {
     private val options =
@@ -31,7 +29,7 @@ class ServerOfferAtEndVirtualTests {
             .withPmtuDiscovery(PmtuDiscovery.Off)
 
     @Test
-    fun aConnectionWhoseClientClosedInTheServeThatCompletedItsHandshakeIsOfferedEnded() {
+    fun aConnectionWhoseClientClosedInTheServeThatCompletedItsHandshakeIsNeverAccepted() {
         val seen = FirstCompletion()
         VirtualPair.with(options, start = PairStart.Started, serverApi = { seen.over(it) }) { pair ->
             pair.hold(End.Server)
@@ -45,23 +43,16 @@ class ServerOfferAtEndVirtualTests {
             pair.release(End.Client)
             pair.runFor(pair.oneWay * 6)
             assertEquals(Completion.WhileClosing, seen.completion, "the client's close arrived with its last handshake flight")
-            val server = pair.accept()
-            val ended = assertIs<EdgeEnd.Ended>(server.end(), "the client's close had landed before the accept")
-            assertIs<ConnEnd.ByPeerApplication>(ended.end)
-            assertIs<HandshakeFate.Completed>(ended.handshake, "the handshake completed in the serve that ended the connection")
+            pair.assertNothingToAccept(this)
         }
     }
 
     @Test
-    fun aConnectionWhoseHandshakeCompletedIsOfferedEndedWhenItsClientClosedBeforeTheAccept() {
+    fun aConnectionWhoseHandshakeCompletedIsNotAcceptedOnceItsClientClosed() {
         VirtualPair.with(options) { pair ->
             pair.client.connection.closeNow(QuicError.ApplicationError(APP_CODE))
             pair.runFor(pair.oneWay * 6)
-            val server = pair.accept()
-            val ended = assertIs<EdgeEnd.Ended>(server.end(), "the client's close had landed before the accept")
-            assertIs<ConnEnd.ByPeerApplication>(ended.end)
-            assertIs<HandshakeFate.Completed>(ended.handshake)
-            assertEquals(ApplicationProtocol("test"), server.applicationProtocol)
+            pair.assertNothingToAccept(this)
         }
     }
 
@@ -75,11 +66,17 @@ class ServerOfferAtEndVirtualTests {
             pair.runUntil { pair.client.connection.end() is EdgeEnd.Ended }
             pair.runFor(pair.oneWay * 6)
             assertEquals(Completion.Never, seen.completion, "the server's handshake never completed")
-            val offer = async { pair.server.accept() }
-            pair.runFor(pair.oneWay * 6)
-            assertFalse(offer.isCompleted, "a connection whose handshake never completed was offered")
-            offer.cancel()
+            pair.assertNothingToAccept(this)
         }
+    }
+
+    private suspend fun VirtualPair.assertNothingToAccept(scope: CoroutineScope) {
+        // Past the bound of a handshake whose client is gone.
+        runUntil(within = 30.seconds) { server.parts.connections == 0 }
+        val accept = scope.async { server.accept() }
+        runFor(oneWay * 6)
+        assertFalse(accept.isCompleted, "a connection that had ended was accepted")
+        accept.cancel()
     }
 
     /** Whether the server's quiche reported its handshake complete, and whether it had already closed by then. */

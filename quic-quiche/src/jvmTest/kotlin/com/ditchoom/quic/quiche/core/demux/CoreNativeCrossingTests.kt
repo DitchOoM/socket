@@ -28,6 +28,8 @@ import com.ditchoom.quic.quiche.core.edge.withCoreServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.CrossingCount
 import com.ditchoom.quic.quiche.core.testing.HandClock
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
@@ -56,6 +58,8 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * The calls into quiche while 1 KiB echoes run on one long-lived stream per connection, client and server counted
  * together: every call is a crossing into native code. Timing decides how many loop turns, datagrams and stream
@@ -69,7 +73,7 @@ class CoreNativeCrossingTests {
     @get:Rule
     val noLeak: org.junit.rules.TestRule = NoServerLoopLeft()
 
-    private val loops = LoopSet(2, stack = testNetStack)
+    private val loops = LoopSet(2, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -88,9 +92,10 @@ class CoreNativeCrossingTests {
     fun aClientsTimerFiringReadsItsActivePathOnce() =
         recordedBlocking {
             val count = CrossingCount(platformQuicheApi())
-            withCoreEchoServer(factory = BufferPool.io) { server ->
+            withCoreEchoServer(realClock, factory = BufferPool.io) { server ->
                 val client =
                     connectCore(
+                        realClock,
                         server.port,
                         loops = loops,
                         api = count.api,
@@ -134,7 +139,7 @@ class CoreNativeCrossingTests {
                 val options = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
                 val delivered = AtomicLong()
                 val served = CompletableDeferred<CoreConnection>()
-                withCoreServer(api = count.api, options = options, onConnection = { connection ->
+                withCoreServer(realClock, api = count.api, options = options, onConnection = { connection ->
                     served.complete(connection)
                     connection
                         .public()
@@ -142,7 +147,7 @@ class CoreNativeCrossingTests {
                         .negotiated()
                         .receiveEach { delivered.incrementAndGet() }
                 }) { server ->
-                    val client = connectCore(server.port, loops = loops, api = count.api, options = options)
+                    val client = connectCore(realClock, server.port, loops = loops, api = count.api, options = options)
                     val channel = client.connection.coreDatagrams
                     val payload = payload()
                     val both = listOf(client.connection, withTimeout(10.seconds) { served.await() })
@@ -216,13 +221,14 @@ class CoreNativeCrossingTests {
     ) = recordedBlocking {
         withDescriptorsAbove127 {
             val count = CrossingCount(platformQuicheApi())
-            withCoreEchoServer(api = count.api, factory = BufferPool.io) { server ->
+            withCoreEchoServer(realClock, api = count.api, factory = BufferPool.io) { server ->
                 val still = HandClock().clocks()
                 val clients =
                     List(connections) {
                         // The claim is crossings per echo, not idle: the early clients sit idle while the later ones set up their
                         // sockets, which takes as long as the machine takes, so neither the idle timeout nor the connect deadline counts it.
                         connectCore(
+                            realClock,
                             server.port,
                             loops = loops,
                             api = count.api,

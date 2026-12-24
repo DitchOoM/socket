@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.quic.quiche.sim.QuicheEntropy
 import com.ditchoom.quic.quiche.sim.QuicheRandomPin
 import com.ditchoom.quic.quiche.sim.QuicheSimLibrary
+import com.ditchoom.quic.quiche.sim.QuicheSkip
 import com.ditchoom.quic.quiche.tape.TapeBook
 import com.ditchoom.quic.quiche.tape.TapeMode
 import com.ditchoom.udp.SocketAddressCodec
@@ -13,17 +14,34 @@ import com.ditchoom.udp.hostOsSockAddrLayout
  * `-PquicheJvmBackend`), the certificate fixtures off the test classpath, the running host OS's
  * `sockaddr` layout, and quiche's draws seeded through [SeededQuicheApi]. Its tests run in `jvmSimTest`.
  *
+ * [skips] are quiche's own unless a test says otherwise: only the simulation library can be told them ([jvmSimSkips]), and a
+ * replay without them follows the same course with acknowledgements of other lengths.
+ *
  * Shared by every JVM sim test so the classpath probe lives in one place — the Kotlin/Native members
  * find their fixtures by filesystem instead, which is the whole reason this is not in the sim itself.
  */
-internal fun jvmMigrationSimEnv(): MigrationSimEnv =
+internal fun jvmMigrationSimEnv(skips: SkipTeller = SkipTeller {}): MigrationSimEnv =
     MigrationSimEnv(
         api = loadQuicheApi(),
         certChainPath = jvmSimCertPath("cert.crt"),
         privKeyPath = jvmSimCertPath("cert.key"),
         codec = SocketAddressCodec(hostOsSockAddrLayout()),
         draws = jvmSimDraws(),
+        skips = skips,
     )
+
+/** Skips packet numbers where a recording says, through the simulation library's pin: for the tests of `jvmSimTest`. */
+internal fun jvmSimSkips(): SkipTeller {
+    loadQuicheApi()
+    val pin = QuicheSimLibrary.skipPin()
+    return SkipTeller { next ->
+        when (next) {
+            PacketNumber.AsDrawn -> pin.tellSkip(QuicheSkip.Drawn)
+            PacketNumber.Kept -> pin.tellSkip(QuicheSkip.Kept)
+            PacketNumber.Skipped -> pin.tellSkip(QuicheSkip.Skipped)
+        }
+    }
+}
 
 /**
  * quiche's own draws from the sim's seed, through the simulation library's pin. The binding is loaded first:

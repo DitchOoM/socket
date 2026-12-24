@@ -19,6 +19,8 @@ import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.receiveFrames
@@ -39,6 +41,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /** One 8-byte field. The view is one object a codec reuses: a borrowed view, valid for the callback. */
 private class PingView {
@@ -99,7 +103,7 @@ private class PingViewCodec :
  * the reply leaves in that pass; only for a codec that yields views; and what it allocates is counted and reported.
  */
 class LoopCallbackTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @Volatile private var finished = false
 
@@ -116,8 +120,8 @@ class LoopCallbackTests {
             val receivedPass = LongArray(MEASURED)
             val lastSend = LongArray(MEASURED)
             val onLoop = BooleanArray(MEASURED)
-            withCoreServer(onConnection = { core -> core.public().handleStreams { echoBytes(this as QuicStream) } }) { server ->
-                val client = connectCore(server.port, loops = loops)
+            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { echoBytes(this as QuicStream) } }) { server ->
+                val client = connectCore(realClock, server.port, loops = loops)
                 val loopName = client.loop.name
                 val counts = client.loop.counts
                 val stream =
@@ -184,8 +188,8 @@ class LoopCallbackTests {
     @Test
     fun receivingAndDecodingAViewFrameOnTheLoopAllocatesNothing() =
         recordedBlocking {
-            withCoreServer(onConnection = { core -> core.public().handleStreams { echoBytes(this as QuicStream) } }) { server ->
-                val client = connectCore(server.port, loops = loops)
+            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { echoBytes(this as QuicStream) } }) { server ->
+                val client = connectCore(realClock, server.port, loops = loops)
                 val stream =
                     client.connection
                         .public()
@@ -219,8 +223,8 @@ class LoopCallbackTests {
         recordedBlocking {
             val thread = CompletableDeferred<String>()
             var loopName = ""
-            withCoreServer(onConnection = { core -> core.public().handleStreams { echoBytes(this as QuicStream) } }) { server ->
-                val client = connectCore(server.port, loops = loops)
+            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { echoBytes(this as QuicStream) } }) { server ->
+                val client = connectCore(realClock, server.port, loops = loops)
                 val stream =
                     client.connection
                         .public()
@@ -242,8 +246,8 @@ class LoopCallbackTests {
             val done = CompletableDeferred<Unit>()
             val kept = ArrayList<ByteArray>()
             var calls = 0
-            withCoreServer(onConnection = { core -> core.public().handleStreams { echoBytes(this as QuicStream) } }) { server ->
-                val client = connectCore(server.port, loops = loops)
+            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { echoBytes(this as QuicStream) } }) { server ->
+                val client = connectCore(realClock, server.port, loops = loops)
                 val stream =
                     client.connection
                         .public()

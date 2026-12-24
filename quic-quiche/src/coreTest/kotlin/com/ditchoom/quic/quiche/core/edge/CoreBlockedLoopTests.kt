@@ -8,6 +8,8 @@ import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.LoopBlockedError
 import com.ditchoom.testkit.flight.failOnBlocking
@@ -31,9 +33,11 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
+private val realClock = RealClock(RealTime.ToConvert)
+
 /** A step that blocks its loop's thread is named: its connection, its code, and for how long; as it returns, or while it never does. */
 class CoreBlockedLoopTests {
-    private val loops = LoopSet(1, stack = testNetStack, handlerStallBound = BOUND)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack, handlerStallBound = BOUND)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -47,8 +51,8 @@ class CoreBlockedLoopTests {
     @Test
     fun aBlockOnTheDispatcherThatHeldItsLoopFailsTheTestThatAskedForNone() =
         recordedBlocking {
-            withCoreEchoServer { server ->
-                val c = connectCore(server.port, loops = loops).connection.public()
+            withCoreEchoServer(realClock) { server ->
+                val c = connectCore(realClock, server.port, loops = loops).connection.public()
                 val raised = assertFailsWith<LoopBlockedError> { failOnBlocking { withContext(c.dispatcher) { block(BOUND * 2) } } }
                 val blocked = raised.blocked.single()
                 assertEquals(c.identity.session.hex, blocked.connection)
@@ -60,8 +64,8 @@ class CoreBlockedLoopTests {
     @Test
     fun stepsThatPauseFailNothing() =
         recordedBlocking {
-            withCoreEchoServer { server ->
-                val c = connectCore(server.port, loops = loops).connection.public()
+            withCoreEchoServer(realClock) { server ->
+                val c = connectCore(realClock, server.port, loops = loops).connection.public()
                 failOnBlocking { withContext(c.dispatcher) { delay(BOUND * 3) } }
             }
         }
@@ -72,7 +76,8 @@ class CoreBlockedLoopTests {
             val blocked = AtomicInt(1)
             val stream = CompletableDeferred<Long>()
             withCoreServer(
-                config = ServerConfig(handlers = HandlerChoice.ConnectionLoop, handlerStallBound = BOUND),
+                realClock,
+                config = ServerConfig(handlers = HandlerChoice.ConnectionLoop, handlerStallBound = BOUND, clocks = realClock.clocks),
                 onConnection = { core ->
                     core.public().handleStreams {
                         stream.complete(this.id.id)
@@ -81,7 +86,7 @@ class CoreBlockedLoopTests {
                 },
             ) { server ->
                 try {
-                    val c = connectCore(server.port, loops = loops).connection.public()
+                    val c = connectCore(realClock, server.port, loops = loops).connection.public()
                     val s = c.open().getOrElse { fail("$it") }
                     launch { s.send.closeWrite() }
                     val id = stream.await()

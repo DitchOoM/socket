@@ -23,13 +23,14 @@ import com.ditchoom.quic.quiche.core.udp.SocketTicket
 /**
  * A server's routing: each datagram, whichever socket it arrived on, goes to the connection its destination id names;
  * an unsupported version is answered with Version Negotiation, an Initial without a token that proves its address
- * with Retry when address validation is on, and otherwise an Initial starts a connection through [admission]. Serves
+ * with Retry when address validation is on, and otherwise an Initial starts a connection through [admission], unless as many as the server keeps wait in [line]: it is refused. Serves
  * every connection it routes to and removes each one that ended. Every connection owns its peer's address and
  * `recv_info`, built once when it is accepted; no table is keyed by address. Loop thread only.
  */
 @LoopOnly
 internal class Demux(
     private val admission: Admission,
+    private val line: AcceptRoom,
     private val stateless: Stateless,
     private val scratch: DemuxScratch,
     private val port: LoopPort<LoopWork, ConnEnd>,
@@ -97,28 +98,19 @@ internal class Demux(
         return admission.afterChunk()
     }
 
-    /** The reading the last [turn] that served every connection made. */
+    /** The last reading the last [turn] made. */
     private var turnedAt = Nanos(0L)
+
+    /** Where the next [turn] begins: after the connection whose output filled the last one's batch, so each one has its share of a pass. */
+    private var first = 0
 
     fun turnedAt(): Nanos = turnedAt
 
     /** Serves every connection the loop is inside, removes the ended ones, and steps the shutdown; the loop leaves the rest at [sent]. */
     fun turn(out: SendBatch): Collected {
-        var i = 0
-        while (i < peers.size) {
-            val peer = peers[i]
-            when (peer.conn.turn(out)) {
-                Collected.MoreWaiting -> if (out.room() == Room.Full) return Collected.MoreWaiting else continue
-                Collected.Everything, Collected.Abandoned, Collected.CloseOut -> Unit
-            }
-            if (peer.conn.life() is Life.Ended) {
-                unroute(peer)
-            } else {
-                spares.retire(peer)
-                spares.issue(peer)
-                i++
-            }
-        }
+        val from = first
+        if (serve(from, peers.size, out) == Collected.MoreWaiting) return Collected.MoreWaiting
+        if (serve(0, minOf(from, peers.size), out) == Collected.MoreWaiting) return Collected.MoreWaiting
         turnedAt = clock.now()
         when (life.step(turnedAt, unsettled())) {
             ServerStep.Serving -> Unit
@@ -126,6 +118,40 @@ internal class Demux(
             ServerStep.FinishAtBound -> endAtBound()
         }
         if (admission.owesPass()) tick.owe(port)
+        return Collected.Everything
+    }
+
+    /** Serves the connections at [from] until [until]; those at [until] and after, if any, are served already. [Collected.MoreWaiting] with [out] full. */
+    private fun serve(
+        from: Int,
+        until: Int,
+        out: SendBatch,
+    ): Collected {
+        var i = from
+        var end = until
+        while (i < end) {
+            val peer = peers[i]
+            val before = out.pending
+            when (peer.conn.turn(out)) {
+                Collected.MoreWaiting -> {
+                    if (out.room() == Room.Open) continue
+                    turnedAt = peer.conn.turnedAt()
+                    // One that found no room at all is the next turn's first.
+                    first = if (out.pending > before) i + 1 else i
+                    return Collected.MoreWaiting
+                }
+                Collected.Everything, Collected.Abandoned, Collected.CloseOut -> Unit
+            }
+            if (peer.conn.life() is Life.Ended) {
+                unroute(peer)
+                // The last of the list took its place: one still to serve, or one served already.
+                if (peers.size < end) end = peers.size else i++
+            } else {
+                spares.retire(peer)
+                spares.issue(peer)
+                i++
+            }
+        }
         return Collected.Everything
     }
 
@@ -229,6 +255,7 @@ internal class Demux(
         at: Nanos,
     ) {
         counts.routedOne()
+        peer.arrivals.arrived(length)
         // Whatever socket it arrived on, it goes to the connection its id names: a socket is a route, not an identity.
         peer.conn.received(datagram, length, from, at, arrival)
     }
@@ -245,6 +272,10 @@ internal class Demux(
     ) {
         if (life.view() != ServerPhase.Running) return counts.unknownDropped(DropReason.ServerNotAccepting)
         if (length < MIN_INITIAL) return counts.runtDropped()
+        when (line.now()) {
+            LineRoom.Free -> Unit
+            LineRoom.Full -> return stateless.refuse(header, datagram, from, to, arrival, out, at)
+        }
         // One that belongs to a held Initial is that client's, already answered: it is matched before anything is asked of it.
         when (mode) {
             DemuxMode.Receiving ->

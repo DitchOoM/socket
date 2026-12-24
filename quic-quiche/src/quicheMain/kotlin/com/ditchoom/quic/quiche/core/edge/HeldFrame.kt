@@ -12,6 +12,7 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.buffer.stream.UnscopedPeekApi
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.quic.FrameSlot
 import com.ditchoom.quic.QuicFrameFailure
@@ -113,6 +114,7 @@ internal fun frameless(
 ): ScopedRead.NoData =
     when (why) {
         is ScopedRead.End.PeerFinished -> if (held > 0) ScopedRead.Broken(QuicFrameFailure.Truncated(held.toLong().bytes)) else why
+        is ScopedRead.EndedShort -> if (why.end is ScopedRead.End.PeerFinished) frameless(why.end, held) else why
         is ScopedRead.End.PeerReset, is ScopedRead.End.ConnectionEnded, is ScopedRead.DeadlinePassed, is ScopedRead.Broken -> why
     }
 
@@ -133,7 +135,19 @@ internal class HeldBytes(
 
     override fun peekLong(offset: Int): Long = bytes.getLong(bytes.position() + offset)
 
+    override fun <T> peekBufferScoped(
+        offset: Int,
+        maxBytes: Int,
+        block: ReadBuffer.() -> T,
+    ): T = seen(offset, maxBytes).block()
+
+    @UnscopedPeekApi
     override fun peekBuffer(
+        offset: Int,
+        maxBytes: Int,
+    ): ReadBuffer = seen(offset, maxBytes)
+
+    private fun seen(
         offset: Int,
         maxBytes: Int,
     ): ReadBuffer {

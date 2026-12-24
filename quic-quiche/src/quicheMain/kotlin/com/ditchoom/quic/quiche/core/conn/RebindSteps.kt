@@ -36,31 +36,34 @@ internal fun ConnParts.renewRebinds(
     now: Nanos,
     bind: Rebind,
 ) = when (val paths = slots.paths) {
-    is Paths.Client -> paths.paths.rebinds.renewed(now, bind)
+    is Paths.Client -> paths.paths.renewed(now, bind)
     is Paths.Server -> Unit
 }
 
-/** Inside: the client let its standby link go: nothing unfinished or owed toward it stays. */
-internal fun ConnParts.unpinned() =
+/** Inside: the client let its standby link go at [now]: nothing unfinished or owed toward it stays. */
+internal fun ConnParts.unpinned(now: Nanos) =
     when (val paths = slots.paths) {
-        is Paths.Client -> paths.paths.unpinned()
+        is Paths.Client -> paths.paths.unpinned(now)
         is Paths.Server -> Unit
     }
 
 /**
- * Inside: the loop refused the socket [ticket] names. The move that asked for it ends, which the edge is told, and a
+ * Inside: the loop refused at [now] the socket [ticket] names. The move that asked for it ends, which the edge is told, and a
  * rebind may ask again on its ladder; a refusal of an ask the connection no longer awaits is [SecondHeld.Stale].
  */
-internal fun ConnParts.openRefused(ticket: SocketTicket): SecondHeld =
+internal fun ConnParts.openRefused(
+    now: Nanos,
+    ticket: SocketTicket,
+): SecondHeld =
     when (val paths = slots.paths) {
-        is Paths.Client -> paths.paths.refused(ticket).also { if (it != SecondHeld.Stale) paths.paths.rebinds.answered() }
+        is Paths.Client -> paths.paths.refused(ticket).also { if (it != SecondHeld.Stale) paths.paths.rebinds.answered(now) }
         is Paths.Server -> SecondHeld.Stale
     }
 
 /** Inside: the loop's second socket was followed or declined; one declined ended its move, which the edge is told. */
-internal fun ConnParts.openAnswered() =
+internal fun ConnParts.openAnswered(now: Nanos) =
     when (val paths = slots.paths) {
-        is Paths.Client -> paths.paths.rebinds.answered()
+        is Paths.Client -> paths.paths.rebinds.answered(now)
         is Paths.Server -> Unit
     }
 

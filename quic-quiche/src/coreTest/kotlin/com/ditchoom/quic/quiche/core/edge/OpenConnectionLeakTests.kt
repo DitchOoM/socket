@@ -96,22 +96,27 @@ class OpenConnectionLeakTests {
     /**
      * The gate tells a send chunk from a read by where the buffer came from, not by its size: a read handed to its caller at the
      * first read size is as large as a stream's first send chunk, and must not hide one. One chunk the send queues made and
-     * nobody freed, in a run that also holds handed reads of that size, turns the gate red; freed, it is green again.
+     * nobody freed turns the gate red while a read of that size is in its caller's hand and after it returned; freed, it is green again.
      */
     @Test
     fun oneLeakedSendChunkIsSeenAmongHandedReadsOfItsSize() =
         recordedBlocking {
-            openPair(OpenEndings.oneRead()) { run, idle ->
-                run.drive(0, WARM_UP)
-                val warm = run.settle("a warm-up of $WARM_UP streams", idle)
-                // The control: handed reads exist, and nothing is leaked.
-                val listed = (warm.client?.listed ?: 0) + (warm.server?.listed ?: 0)
-                assertTrue(listed > 0, "the run lists no handed read to hide a chunk behind")
+            val letGo = CompletableDeferred<Unit>()
+            val inHand = CompletableDeferred<Unit>()
+            openPair(OpenEndings.oneHeldAndManyRead(inHand, letGo)) { run, idle ->
+                val held = launch { run.drive(0, 1) }
+                inHand.await()
+                run.drive(1, WARM_UP)
                 val planted = run.clientCore.chunkFactory.allocate(OUTBOX_FIRST_COPY_CHUNK.bytes)
                 try {
-                    val failure =
-                        assertFailsWith<AssertionError> { run.settle("a planted send chunk", idle, window = HELD_OFF) }
-                    assertTrue("sendChunks=1" in failure.message.orEmpty(), "the failure names the chunk: ${failure.message}")
+                    val beside =
+                        assertFailsWith<AssertionError> { run.settle("a planted send chunk beside a read", idle, window = HELD_OFF) }
+                    assertTrue("handed=1" in beside.message.orEmpty(), "a read is in its caller's hand: ${beside.message}")
+                    assertTrue("sendChunks=1" in beside.message.orEmpty(), "the failure names the chunk: ${beside.message}")
+                    letGo.complete(Unit)
+                    held.join()
+                    val alone = assertFailsWith<AssertionError> { run.settle("the read returned", idle, window = HELD_OFF) }
+                    assertTrue("sendChunks=1" in alone.message.orEmpty(), "the failure names the chunk: ${alone.message}")
                 } finally {
                     planted.freeNativeMemory()
                 }
@@ -141,7 +146,28 @@ class OpenConnectionLeakTests {
             }
         }
 
+    /** A read that stays long in its block does not make the connection remember the streams that come and go meanwhile. */
+    @Test
+    fun streamsThatComeAndGoWhileOneReadIsInItsBlockLeaveNoTrace() =
+        recordedBlocking {
+            val letGo = CompletableDeferred<Unit>()
+            val inHand = listOf(CompletableDeferred<Unit>())
+            openPair(OpenEndings.oneHeldAndManyRead(inHand.single(), letGo)) { run, idle ->
+                val held = launch { run.drive(0, 1) }
+                inHand.single().await()
+                run.drive(1, MANY)
+                val now = checkNotNull(run.held().client) { "the client's connection ended" }
+                assertEquals(1, now.handed, "reads in their caller's hand: $now")
+                assertTrue(now.listed <= CONCURRENCY + 1, "listed after $MANY streams, at most $CONCURRENCY at once: $now")
+                letGo.complete(Unit)
+                held.join()
+                run.settle("the held read returned", idle)
+            }
+        }
+
     private companion object {
+        const val MANY = 10_000
+
         /** More reads at once than the list keeps of reads that never overlap. */
         const val OVERLAPPED = 8
 

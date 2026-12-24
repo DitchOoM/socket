@@ -19,6 +19,8 @@ import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.stream.Nobody
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -46,6 +48,8 @@ import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A read's cancellation against its delivery: whatever buffer a read takes from the caller's factory is either seen by
@@ -260,9 +264,9 @@ class ReadCancellationTests {
     private fun withTrackedClient(body: suspend (CoreClient, TrackingFactory) -> Unit) =
         recordedBlocking {
             skipOnMissingNativeLib(ReadCancellationTests::class) {
-                withEchoServer { port ->
+                withEchoServer(realClock) { port ->
                     val factory = TrackingFactory(BufferFactory.deterministic())
-                    body(connectCore(port, factory = factory), factory)
+                    body(connectCore(realClock, port, factory = factory, loops = realClock.loops), factory)
                 }
             }
         }

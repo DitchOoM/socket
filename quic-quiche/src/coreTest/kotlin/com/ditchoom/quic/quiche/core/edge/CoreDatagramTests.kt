@@ -18,7 +18,10 @@ import com.ditchoom.quic.quiche.QuicDatagramRefused
 import com.ditchoom.quic.quiche.QuicDatagramTooLarge
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.SendRule
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
@@ -41,13 +44,15 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * RFC 9221 datagrams on the core over a real loopback socket, on every platform: echoed in both directions, a send
  * refused with a typed reason, and a receive queue that is bounded and counts what it drops.
  */
 class CoreDatagramTests {
-    private val loops = LoopSet(1, stack = testNetStack)
-    private val inPlace = LoopSet(1, sends = SendRule.InPlace, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
+    private val inPlace = LoopSet(1, clock = realClock, sends = SendRule.InPlace, stack = testNetStack)
     private val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
 
     @AfterTest
@@ -59,8 +64,8 @@ class CoreDatagramTests {
     @Test
     fun aConnectionWithDatagramsOnClosesCleanlyWithNoneSent() =
         recordedBlocking {
-            withCoreServer(options = on, onConnection = { delay(HOLD) }) { server ->
-                val client = connectCore(server.port, loops = loops, options = on)
+            withCoreServer(realClock, options = on, onConnection = { delay(HOLD) }) { server ->
+                val client = connectCore(realClock, server.port, loops = loops, options = on)
                 assertTrue(client.connection.datagramChannel().maxPayload > 0.bytes)
                 client.connection.close(QuicError.NoError)
             }
@@ -69,12 +74,12 @@ class CoreDatagramTests {
     @Test
     fun datagramsEchoInBothDirectionsByteExact() =
         recordedBlocking {
-            withCoreServer(options = on, onConnection = { connection ->
+            withCoreServer(realClock, options = on, onConnection = { connection ->
                 val channel = connection.datagramChannel()
                 send(channel, payloadOf(SERVER_FIRST, 0))
                 echo(channel)
             }) { server ->
-                val client = connectCore(server.port, loops = loops, options = on)
+                val client = connectCore(realClock, server.port, loops = loops, options = on)
                 try {
                     val channel = client.connection.datagramChannel()
                     assertTrue(channel.maxPayload > 0.bytes, "datagrams are negotiated")
@@ -95,8 +100,8 @@ class CoreDatagramTests {
     @Test
     fun aDatagramLargerThanThePathCarriesIsRefusedWithWhatFits() =
         recordedBlocking {
-            withCoreServer(options = on, onConnection = { echo(it.datagramChannel()) }) { server ->
-                val client = connectCore(server.port, loops = loops, options = on)
+            withCoreServer(realClock, options = on, onConnection = { echo(it.datagramChannel()) }) { server ->
+                val client = connectCore(realClock, server.port, loops = loops, options = on)
                 try {
                     val channel = client.connection.datagramChannel()
                     val max = channel.maxPayload.toIntOrThrow()
@@ -117,8 +122,8 @@ class CoreDatagramTests {
     @Test
     fun aPeerThatDoesNotAdvertiseDatagramsIsATypedNotNegotiated() =
         recordedBlocking {
-            withCoreServer(onConnection = { delay(HOLD) }) { server ->
-                val client = connectCore(server.port, loops = loops, options = on)
+            withCoreServer(realClock, onConnection = { delay(HOLD) }) { server ->
+                val client = connectCore(realClock, server.port, loops = loops, options = on)
                 try {
                     val channel = client.connection.datagramChannel()
                     assertEquals(0.bytes, channel.maxPayload, "no datagram can be sent to this peer")
@@ -134,8 +139,8 @@ class CoreDatagramTests {
     @Test
     fun aConnectionWithDatagramsOffRefusesBothDirectionsAsNotNegotiated() =
         recordedBlocking {
-            withCoreServer(options = on, onConnection = { delay(HOLD) }) { server ->
-                val client = connectCore(server.port, loops = loops)
+            withCoreServer(realClock, options = on, onConnection = { delay(HOLD) }) { server ->
+                val client = connectCore(realClock, server.port, loops = loops)
                 try {
                     val channel = client.connection.datagramChannel()
                     assertEquals(0.bytes, channel.maxPayload)
@@ -160,7 +165,7 @@ class CoreDatagramTests {
                             ).withSendQueueLen((DatagramQueueLength.of(SENT) as DatagramQueueLength.Made.Ok).length),
                     ),
                 )
-            withCoreServer(options = small, onConnection = { connection ->
+            withCoreServer(realClock, options = small, onConnection = { connection ->
                 val channel = connection.datagramChannel()
                 send(channel, payloadOf(SERVER_FIRST, 0))
                 // The client reads that one, then goes quiet; the server sends the flood once it is told to.
@@ -171,7 +176,7 @@ class CoreDatagramTests {
                 }
                 delay(HOLD)
             }) { server ->
-                val client = connectCore(server.port, loops = loops, options = small)
+                val client = connectCore(realClock, server.port, loops = loops, options = small)
                 try {
                     val channel = client.connection.datagramChannel()
                     receive(channel)
@@ -208,7 +213,8 @@ class CoreDatagramTests {
             val go = CompletableDeferred<Unit>()
             val refused = CompletableDeferred<List<Int>>()
             // Callers serve in place on both ends, as on Linux and Android: the client's receive enters its connection.
-            withCoreServer(options = small, wrapIo = { StallingIo(it, stall) }, sends = SendRule.InPlace, onConnection = { connection ->
+            val stalling = { io: DatagramBatchIo -> StallingIo(io, stall) }
+            withCoreServer(realClock, options = small, wrapIo = stalling, sends = SendRule.InPlace, onConnection = { connection ->
                 val channel = connection.datagramChannel()
                 go.await()
                 val notSent = ArrayList<Int>()
@@ -230,7 +236,7 @@ class CoreDatagramTests {
                 refused.complete(notSent)
                 delay(HOLD)
             }) { server ->
-                val client = connectCore(server.port, loops = inPlace, options = small)
+                val client = connectCore(realClock, server.port, loops = inPlace, options = small)
                 try {
                     val channel = client.connection.datagramChannel()
                     go.complete(Unit)
@@ -248,8 +254,8 @@ class CoreDatagramTests {
     @Test
     fun aReceiveParkedWhenTheConnectionClosesEndsWithClosedAndNoLeak() =
         recordedBlocking {
-            withCoreServer(options = on, onConnection = { delay(HOLD) }) { server ->
-                val client = connectCore(server.port, loops = loops, options = on)
+            withCoreServer(realClock, options = on, onConnection = { delay(HOLD) }) { server ->
+                val client = connectCore(realClock, server.port, loops = loops, options = on)
                 val channel = client.connection.datagramChannel()
                 val parked = async { channel.receiveCopied() }
                 delay(SETTLE)

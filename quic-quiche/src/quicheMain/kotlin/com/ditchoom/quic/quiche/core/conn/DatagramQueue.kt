@@ -5,6 +5,7 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
@@ -204,6 +205,30 @@ internal class DatagramQueue(
         when (val now = parts.load()) {
             is QueueParts.Unmade -> Unit
             is QueueParts.Made -> now.slots.trim(keep)
+        }
+    }
+
+    /** Any thread: the time of this queue's clock. */
+    fun now(): Nanos = clock.now()
+
+    /**
+     * The connection: [use] with the address of [room] bytes of a free slot, which it may not write past; nothing where no slot is free or no memory
+     * is to be had.
+     */
+    inline fun lend(
+        room: Int,
+        use: (Long) -> Unit,
+    ) {
+        val slots = made().slots
+        when (val slot = slots.take()) {
+            is SlotTake.None -> Unit
+            is DatagramSlot -> {
+                when (val memory = slot.ready(factory, room)) {
+                    is SlotMemory.Made -> use(memory.bytes.address)
+                    is Readied.Failed -> Unit
+                }
+                slots.give(slot)
+            }
         }
     }
 

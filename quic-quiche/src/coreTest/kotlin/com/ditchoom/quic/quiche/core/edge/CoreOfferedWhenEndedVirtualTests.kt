@@ -23,7 +23,9 @@ import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.InternalDatagramLoopApi
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -39,7 +41,8 @@ import kotlin.time.Duration.Companion.seconds
  * A server connection whose handshake completed is offered to the application exactly once, whether it ended in the pass
  * that completed it or later, and the application reads what arrived before the end and learns the typed end. The client's
  * packets are held on the link and handed to the server either all in one receive batch (one pass) or one per pass; the
- * application sees the same either way.
+ * application sees the same either way, and whether its accept waited or came once the connection was over. One with nothing
+ * to read goes only to an accept that waited.
  */
 class CoreOfferedWhenEndedVirtualTests {
     private val options =
@@ -52,6 +55,9 @@ class CoreOfferedWhenEndedVirtualTests {
 
     /** How the held packets of the client reach the server. */
     private enum class Delivery { OnePass, OnePerPass, ServerStopsInThePass }
+
+    /** When the application accepts: before the client's packets reach the server, or once the server's part of the connection is freed. */
+    private enum class Accepts { Waiting, AfterTheEnd }
 
     /** What the application sees of an offered connection. */
     data class Seen(
@@ -73,20 +79,20 @@ class CoreOfferedWhenEndedVirtualTests {
 
     @Test
     fun aClientThatClosesAtOnceIsOfferedEndedWithItsCode() {
-        val seen = sameBoth("closes at once", closeAtOnce)
+        val seen = seenWaiting("closes at once", closeAtOnce)
         assertEquals("ByPeerApplication", seen.end)
     }
 
     @Test
     fun aClientThatSendsADatagramThenClosesIsOfferedEndedAndItsDatagramIsRead() {
-        val seen = sameBoth("datagram then close", sendDatagram, closeAtOnce)
+        val seen = seenAlways("datagram then close", sendDatagram, closeAtOnce)
         assertEquals("ByPeerApplication", seen.end)
         assertEquals(listOf(DATAGRAM), seen.datagrams, "the datagram delivered before the close is read after it")
     }
 
     @Test
     fun aClientThatFinishesAStreamThenClosesAtOnceIsOfferedEndedAndItsStreamIsRead() {
-        val seen = sameBoth("stream with FIN then close at once", streamWithFin, closeAtOnce)
+        val seen = seenAlways("stream with FIN then close at once", streamWithFin, closeAtOnce)
         assertEquals("ByPeerApplication", seen.end)
         assertEquals(STREAM, seen.streamBytes)
         assertEquals("Finished", seen.streamEnd)
@@ -97,29 +103,48 @@ class CoreOfferedWhenEndedVirtualTests {
         val graceful: suspend (CoreConnection) -> Unit = {
             it.close(CloseChoice.Graceful(CloseChoice.DEFAULT_LIMIT_NANOS, DrainUntil.Acknowledged))
         }
-        val seen = sameBoth("stream with FIN then graceful close", streamWithFin, graceful)
+        val seen = seenAlways("stream with FIN then graceful close", streamWithFin, graceful)
         assertEquals(STREAM, seen.streamBytes)
         assertEquals("Finished", seen.streamEnd)
     }
 
     @Test
     fun aClientThatEndsWithATransportErrorIsOfferedEndedWithIt() {
-        val seen = sameBoth("transport error", { it.close(immediate(QuicError.ProtocolViolation)) })
+        val seen = seenWaiting("transport error", { it.close(immediate(QuicError.ProtocolViolation)) })
         assertEquals("ByPeerTransport", seen.end)
     }
 
     @Test
     fun aClientThatSendsADatagramAndAStreamThenClosesHasBothRead() {
-        val seen = sameBoth("datagram and stream then close", sendDatagram, streamWithFin, closeAtOnce)
+        val seen = seenAlways("datagram and stream then close", sendDatagram, streamWithFin, closeAtOnce)
         assertEquals(listOf(DATAGRAM), seen.datagrams)
         assertEquals(STREAM, seen.streamBytes)
     }
 
     @Test
-    fun aServerThatStopsInThePassThatCompletedAHandshakeStillOffersItEnded() {
-        val seen = seen(Delivery.ServerStopsInThePass, listOf(sendDatagram))
+    fun aServerThatStopsInThePassThatCompletedAHandshakeStillOffersWhatItsClientSent() {
+        val seen = seen(Delivery.ServerStopsInThePass, Accepts.AfterTheEnd, listOf(sendDatagram))
         assertEquals(listOf(DATAGRAM), seen.datagrams)
         assertEquals("ServerClosed", seen.end)
+    }
+
+    /** The server's stop ended it before its offer ran and it held nothing: nobody gets it, and the accept hears of the stop. */
+    @Test
+    fun aServerThatStopsInThePassThatCompletedAHandshakeOffersNothing() {
+        VirtualPair.with(options, start = PairStart.Started) { pair ->
+            val next = async { pair.server.next() }
+            pair.hold(End.Client)
+            pair.runUntil { pair.heldFrom(End.Client) > 0 }
+            pair.release(End.Client)
+            pair.hold(End.Client)
+            pair.runUntil { pair.client.connection.state.value is ConnectionPhase.Established }
+            // The packets are at the server's socket and its stop is asked before its next pass reads them.
+            pair.deliverHeldNow(End.Client)
+            pair.server.parts.beginShutdown()
+            pair.runUntil { pair.server.parts.connections == 0 }
+            pair.stopServer()
+            assertIs<ServerNext.Stopped>(withTimeout(OFFER_WAIT) { next.await() })
+        }
     }
 
     @Test
@@ -140,18 +165,37 @@ class CoreOfferedWhenEndedVirtualTests {
         }
     }
 
-    private fun sameBoth(
+    /** What an accept that waited saw. */
+    private fun seenWaiting(
+        what: String,
+        vararg steps: suspend (CoreConnection) -> Unit,
+    ): Seen = same(what, Accepts.Waiting, steps.toList())
+
+    /** What any accept sees: one that waited, and one that came after the end. */
+    private fun seenAlways(
         what: String,
         vararg steps: suspend (CoreConnection) -> Unit,
     ): Seen {
-        val onePass = seen(Delivery.OnePass, steps.toList())
-        val perPass = seen(Delivery.OnePerPass, steps.toList())
+        val waiting = same(what, Accepts.Waiting, steps.toList())
+        val after = same(what, Accepts.AfterTheEnd, steps.toList())
+        assertEquals(waiting, after, "$what: an accept after the end sees what one that waited sees")
+        return after
+    }
+
+    private fun same(
+        what: String,
+        accepts: Accepts,
+        steps: List<suspend (CoreConnection) -> Unit>,
+    ): Seen {
+        val onePass = seen(Delivery.OnePass, accepts, steps)
+        val perPass = seen(Delivery.OnePerPass, accepts, steps)
         assertEquals(perPass, onePass, "$what: the application sees the same whether the packets come in one pass or one per pass")
         return onePass
     }
 
     private fun seen(
         delivery: Delivery,
+        accepts: Accepts,
         steps: List<suspend (CoreConnection) -> Unit>,
     ): Seen {
         var seen: Seen? = null
@@ -169,6 +213,8 @@ class CoreOfferedWhenEndedVirtualTests {
                 launch { step(client) }
                 pair.runFor(SETTLE)
             }
+            // An accept after the end is asked for only then.
+            val offered = async(start = if (accepts == Accepts.Waiting) CoroutineStart.DEFAULT else CoroutineStart.LAZY) { pair.accept() }
             val held = pair.heldFrom(End.Client)
             assertTrue(held >= 2, "the handshake's last flight and what the client did are held: $held")
             when (delivery) {
@@ -188,9 +234,10 @@ class CoreOfferedWhenEndedVirtualTests {
             }
             pair.runUntil { client.end() is EdgeEnd.Ended }
             pair.runFor(PASS)
+            if (accepts == Accepts.AfterTheEnd) pair.runUntil { pair.server.parts.connections == 0 }
             val server =
                 try {
-                    withTimeout(OFFER_WAIT) { pair.accept() }
+                    withTimeout(OFFER_WAIT) { offered.await() }
                 } catch (never: TimeoutCancellationException) {
                     throw AssertionError("$delivery: the server connection was never offered, the handshake completed", never)
                 }

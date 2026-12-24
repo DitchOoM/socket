@@ -128,7 +128,7 @@ class ReadAfterEndVirtualTests {
     ) {
         val spin = Spin()
         val factory = FreeCountingFactory(BufferPool.io, sites = setOf(FreeCountingFactory.Site.EndHold))
-        VirtualPair.with(options, serverConfig = ServerConfig(observe = watch(spin)), serverFactory = factory) { pair ->
+        VirtualPair.with(options, serverConfig = { ServerConfig(observe = watch(spin), clocks = it) }, serverFactory = factory) { pair ->
             val server = pair.accept()
             launch {
                 val stream = pair.client.connection.openStream()
@@ -183,7 +183,7 @@ class ReadAfterEndVirtualTests {
     fun aFrameOneByteLongerThanTheBuffersRoomIsGatheredFromTheHeldPiecesAndDecoded() {
         val spin = Spin()
         val factory = FreeCountingFactory(BufferPool.io, sites = setOf(FreeCountingFactory.Site.EndHold))
-        VirtualPair.with(options, serverConfig = ServerConfig(observe = watch(spin)), serverFactory = factory) { pair ->
+        VirtualPair.with(options, serverConfig = { ServerConfig(observe = watch(spin), clocks = it) }, serverFactory = factory) { pair ->
             val server = pair.accept()
             val text = "x".repeat(ROOM - 1)
             launch {

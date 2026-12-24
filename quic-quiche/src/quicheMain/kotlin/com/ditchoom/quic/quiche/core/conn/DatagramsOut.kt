@@ -20,6 +20,8 @@ import com.ditchoom.quic.quiche.core.stream.Backlog
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_DONE
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.jvm.JvmInline
 
@@ -55,6 +57,9 @@ private sealed interface HandOff {
  * nothing since ([Full]).
  */
 private enum class QuicheQueue { Counted, Wrote, Full }
+
+/** Whether an application was refused a datagram as too large and quiche was not told yet. */
+private enum class Asked { No, Yes }
 
 /** Whether a connection's datagrams are negotiated: this end enabled them and the peer sent a `max_datagram_frame_size` (RFC 9221 section 3). */
 internal enum class Negotiation { Negotiated, None }
@@ -93,6 +98,8 @@ internal class DatagramSender(
 ) {
     private val room = AtomicInt(NO_DATAGRAM_ROOM)
     private val waiting = ArrayDeque<RoomWait>()
+    private val asksAgainAt = AtomicLong(queue.now().value)
+    private val asked = AtomicReference(Asked.No)
     private var door: Head = Head.Empty
     private var quiche = QuicheQueue.Counted
 
@@ -101,6 +108,15 @@ internal class DatagramSender(
     private var peak = 0
     private var lastPeak = 0
     private var window = Nanos(0L)
+
+    /** The longest datagram handed to quiche since the room last fell below one. */
+    private var longest = 0
+
+    /** Datagrams that were in quiche's queue when the room fell, and that it may drop as it reaches them. 0 once it got past them. */
+    private var doubtful = 0
+
+    /** Datagrams quiche took and dropped as too large, counted so far. */
+    private var outgrown = 0L
 
     /** Monotonic: datagrams quiche took to send. */
     var output = 0L
@@ -111,7 +127,33 @@ internal class DatagramSender(
     fun room(): DatagramRoom = DatagramRoom(room.load())
 
     /** Reads the room a datagram has now. */
-    fun readRoom() = room.store(q.api.connDgramMaxWritableBytes(q.handle))
+    fun readRoom() {
+        val now = q.api.connDgramMaxWritableBytes(q.handle)
+        room.store(now)
+        if (now < longest) fell(now)
+    }
+
+    /**
+     * The path takes [now] bytes, less than a datagram quiche was handed: quiche drops each such one from its queue as it reaches it and
+     * tells nobody. Those it dropped are counted now and, since its queue is in order, once more when it has got past all it holds now: two
+     * reads of the statistics at most for each time the room falls, whether or not it rose again since.
+     */
+    private fun fell(now: Int) {
+        settle()
+        longest = now
+        countOutgrown()
+        doubtful = q.api.connDgramSendQueueLen(q.handle)
+    }
+
+    /** Of the datagrams quiche took, the ones neither sent nor held were too large for the path, and each is counted once. */
+    private fun countOutgrown() {
+        val held = q.api.connDgramSendQueueLen(q.handle)
+        val sent = q.api.connStats(q.handle)?.dgramSent ?: return
+        val dropped = output - sent - held - outgrown
+        if (dropped <= 0L) return
+        outgrown += dropped
+        counts.datagramsDroppedUnsendable(dropped)
+    }
 
     /** Whether datagrams wait to be sent, in the queue or at the door. */
     fun backlog(): Backlog =
@@ -125,11 +167,40 @@ internal class DatagramSender(
         quiche = QuicheQueue.Wrote
     }
 
+    /** A write is over: a room that fell in it is read before what arrives next can raise it again. */
+    fun wroteOut() {
+        if (quiche == QuicheQueue.Wrote && inQuiche > 0) readRoom()
+    }
+
+    /**
+     * Any thread: a datagram was refused as too large for the room. An application that sends no other size gives quiche nothing to search the
+     * path's size with, so quiche is told, at most once in [ASK_EVERY]. [Feed.Hand] when the connection must be handed the queue's feed.
+     */
+    fun refused(): Feed {
+        val now = queue.now().value
+        val due = asksAgainAt.load()
+        if (now < due || !asksAgainAt.compareAndSet(due, now + ASK_EVERY.nanos)) return Feed.Handed
+        asked.store(Asked.Yes)
+        return queue.wantsFeed()
+    }
+
+    /** Hands quiche one byte more than it takes: it refuses that, and searches for a larger size. Nothing is sent. */
+    private fun askForRoom() {
+        if (asked.load() == Asked.No) return
+        asked.store(Asked.No)
+        readRoom()
+        val over = room().maxBytes() + 1
+        if (room().negotiation() == Negotiation.Negotiated) {
+            queue.lend(over) { address -> q.api.connDgramSend(q.handle, address, over) }
+        }
+    }
+
     /**
      * Moves datagrams from the queue's head into quiche until quiche's queue is full or this one is empty, at [now]. A
      * quiche that was full and has written nothing since is not asked again.
      */
     fun feed(now: Nanos): Refill {
+        askForRoom()
         settle()
         wakeIfLow()
         if (queue.life() is QueueLife.Closed || quiche == QuicheQueue.Full) return Refill.Nothing
@@ -206,6 +277,8 @@ internal class DatagramSender(
         }
         when (queue.close(end)) {
             Closing.Now -> {
+                readRoom()
+                if (doubtful > 0) countOutgrown()
                 counts.datagramsDroppedAtClose(q.api.connDgramPurgeOutgoing(q.handle))
                 queue.left(inQuiche)
                 inQuiche = 0
@@ -238,8 +311,14 @@ internal class DatagramSender(
         quiche = QuicheQueue.Counted
         if (inQuiche == 0) return
         val holds = q.api.connDgramSendQueueLen(q.handle).coerceIn(0, inQuiche)
-        queue.left(inQuiche - holds)
+        val gone = inQuiche - holds
+        queue.left(gone)
         inQuiche = holds
+        if (doubtful == 0) return
+        doubtful -= gone
+        if (doubtful > 0) return
+        doubtful = 0
+        countOutgrown()
     }
 
     private fun wakeIfLow() {
@@ -265,6 +344,7 @@ internal class DatagramSender(
             sent >= 0 -> {
                 output++
                 inQuiche++
+                longest = maxOf(longest, slot.length)
                 HandOff.Took
             }
             sent == QUICHE_ERR_DONE || sent == QUICHE_ERR_INVALID_STATE -> HandOff.Wait
@@ -279,6 +359,9 @@ internal class DatagramSender(
 
     private companion object {
         val TRIM_WINDOW = Span(1_000_000_000L)
+
+        /** quiche lets one probe go a second, for two seconds after it was asked. */
+        val ASK_EVERY = Span(1_000_000_000L)
         const val MIN_KEPT = 4
     }
 }

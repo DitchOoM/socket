@@ -13,6 +13,8 @@ import com.ditchoom.quic.quiche.NettyQuicEchoServer
 import com.ditchoom.quic.quiche.PathDelayRelay
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.ScopedReadResult
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
@@ -46,6 +48,8 @@ import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.ForeignPeer)
 
 /**
  * A core client moving by its route against a QUIC server this library did not write (Netty's QUIC codec, stock quiche
@@ -386,7 +390,7 @@ class CoreNettyServerMoveTests {
         port: Int,
         wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
     ): CoreClient =
-        connectMoving(mover, port, CLIENT_OPTIONS, api = loadQuicheApi(), factory = BufferFactory.Default, wrapIo = wrapIo)
+        connectMoving(realClock, mover, port, CLIENT_OPTIONS, api = loadQuicheApi(), factory = BufferFactory.Default, wrapIo = wrapIo)
             .also { moves?.client = it }
 
     /** What Netty says of its paths and its socket now, for the message of a wait that ran out; asked once, when the wait is over. */

@@ -3,6 +3,8 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -20,6 +22,8 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.ToConvert)
 
 /**
  * A server's trace factory is application code: it runs off the server's loop, so one that blocks or throws for one
@@ -46,11 +50,14 @@ class CoreServerTraceFactoryOffLoopTests {
                             else -> TraceSink { }
                         }
                     })
-                withCoreEchoServer(options = coreTestOptions.withTrace(Tracing.Captured(trace))) { server ->
-                    val first = async(Dispatchers.IO) { runCatching { connectCore(server.port, timeout = 3.seconds) } }
+                withCoreEchoServer(realClock, options = coreTestOptions.withTrace(Tracing.Captured(trace))) { server ->
+                    val first =
+                        async(
+                            Dispatchers.IO,
+                        ) { runCatching { connectCore(realClock, server.port, timeout = 3.seconds, loops = realClock.loops) } }
                     try {
                         assertTrue(entered.await(10, TimeUnit.SECONDS), "the blocking factory was asked")
-                        val other = runCatching { connectCore(server.port, timeout = 3.seconds) }
+                        val other = runCatching { connectCore(realClock, server.port, timeout = 3.seconds, loops = realClock.loops) }
                         assertTrue(other.isSuccess, "a connection waited on another's blocked factory: ${other.exceptionOrNull()}")
                         other.getOrThrow().connection.close(QuicError.NoError)
                         val own = first.await()
@@ -72,9 +79,9 @@ class CoreServerTraceFactoryOffLoopTests {
         recordedBlocking {
             skipOnMissingNativeLib(CoreServerTraceFactoryOffLoopTests::class) {
                 val trace = Tracing.Captured(QuicTraceCapture.perConnection({ throw IllegalStateException("no sink today") }))
-                withCoreEchoServer(options = coreTestOptions.withTrace(trace)) { server ->
+                withCoreEchoServer(realClock, options = coreTestOptions.withTrace(trace)) { server ->
                     repeat(2) {
-                        val client = runCatching { connectCore(server.port, timeout = 3.seconds) }
+                        val client = runCatching { connectCore(realClock, server.port, timeout = 3.seconds, loops = realClock.loops) }
                         assertTrue(client.isSuccess, "a throwing factory refused its connection: ${client.exceptionOrNull()}")
                         client.getOrThrow().connection.close(QuicError.NoError)
                     }

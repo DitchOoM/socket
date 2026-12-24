@@ -1,12 +1,18 @@
 package com.ditchoom.quic.quiche.replay
 
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.quic.quiche.MigrateOutcome
 import com.ditchoom.quic.quiche.MigrationSimEnv
+import com.ditchoom.quic.quiche.ProbeOutcome
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuichePairByHand
+import com.ditchoom.quic.quiche.ReceiveCeiling
+import com.ditchoom.quic.quiche.StreamRecvResult
+import com.ditchoom.quic.quiche.core.observe.DriverCall
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.nanoseconds
 
 /** Where a fresh quiche pair stopped doing what a [RecordedRun]'s ends did. */
 internal sealed interface RunDivergence {
@@ -35,6 +41,7 @@ internal sealed interface RunDivergence {
         override val role: QuicRole,
         override val at: Duration,
         val replayed: List<PacketKind>,
+        val length: Int,
     ) : RunDivergence
 
     /** quiche's timer was not due where the end's ran it, falling due only [dueAt]. */
@@ -60,6 +67,32 @@ internal sealed interface RunDivergence {
         val ordinal: Int,
     ) : RunDivergence
 
+    /** quiche wrote the end's datagram number [ordinal] for its path [replayed], the end's for its path [recorded]. */
+    data class PathDiffers(
+        override val role: QuicRole,
+        override val at: Duration,
+        val ordinal: Int,
+        val recorded: Int,
+        val replayed: Int,
+    ) : RunDivergence
+
+    /** The end's application read [replayed] bytes of [stream] in all, the end's in its recording [recorded]. */
+    data class ReadDiffers(
+        override val role: QuicRole,
+        override val at: Duration,
+        val stream: Long,
+        val recorded: Long,
+        val replayed: Long,
+    ) : RunDivergence
+
+    /** quiche answered the end's [call] with [replayed] where the end's answered [recorded]. */
+    data class CallAnsweredOtherwise(
+        override val role: QuicRole,
+        override val at: Duration,
+        val call: EndAction.Called,
+        val replayed: String,
+    ) : RunDivergence
+
     /** The end's connection stood otherwise than its recording's when the recording stopped. */
     data class EndsDifferently(
         override val role: QuicRole,
@@ -73,6 +106,12 @@ internal sealed interface RunCourse {
     /** Both ends did what their recordings hold, and ended as they did. */
     data object FollowedRecording : RunCourse
 
+    /** Both ends did what their recordings hold until [role] read, [at] on its clock, a datagram the other end's file no longer holds. */
+    data class FollowedToTheCut(
+        val role: QuicRole,
+        val at: Duration,
+    ) : RunCourse
+
     data class LeftRecording(
         val divergence: RunDivergence,
     ) : RunCourse
@@ -85,6 +124,11 @@ internal class ReplayedWrite(
     val shape: List<PacketKind>,
     val length: Int,
     val recordedLength: Int,
+    /** How long after the write quiche's pacer wants it on the wire, and what the recording says of that. */
+    val hold: Duration,
+    val recordedHold: PacerHold,
+    /** Its place among the datagrams of both ends, in the order the replay wrote them. */
+    val place: Int,
 )
 
 /**
@@ -126,9 +170,16 @@ internal class RunReplayReport(
             appendLine("replay of \"${run.name}\":")
             when (course) {
                 RunCourse.FollowedRecording -> appendLine("  both ends followed their recordings to the end")
+                is RunCourse.FollowedToTheCut ->
+                    appendLine(
+                        "  both ends followed until the other file of ${course.role} ends, at ${course.at}",
+                    )
                 is RunCourse.LeftRecording -> appendLine("  LEFT THE RECORDING: ${course.divergence}")
             }
             for ((end, recorded) in listOf(client to run.client, server to run.server)) {
+                if (recorded.dryPasses == DryPasses.PlacedByRule) {
+                    appendLine("  ${end.role}: its dry passes are placed by rule: a step it leaves at may be the rule's error")
+                }
                 appendLine(
                     "  ${end.role}: ended ${end.ending}, recorded ${recorded.end}; ${end.timers} timeouts run; " +
                         "${end.unwrittenReads} reads of unwritten datagrams",
@@ -161,12 +212,27 @@ internal suspend fun replayRecording(
             env,
             options = run.client.transport.toOptions(run.alpn),
             serverOptions = run.server.transport.toOptions(run.alpn),
+            ceilings = listOf(QuicRole.Client, QuicRole.Server).associateWith { run.ceiling() },
+            opening = run.opening,
         )
     try {
         return RecordedReplay(pair, run).run()
     } finally {
         pair.close()
     }
+}
+
+/**
+ * What both ends probed up to: the largest datagram either sent, when that is more than its options' size, as on a loopback
+ * interface. Where neither sent one so large, no probe of the recording says there was such a path.
+ */
+private fun RecordedRun.ceiling(): ReceiveCeiling {
+    val largest = (client.actions + server.actions).filterIsInstance<EndAction.Wrote>().maxOfOrNull { it.length } ?: 0
+    val options =
+        client.transport
+            .toOptions(alpn)
+            .maxUdpPayloadSize.inWholeBytes
+    return if (largest > options) ReceiveCeiling.OfPath(largest) else ReceiveCeiling.OfOptions
 }
 
 private class RecordedReplay(
@@ -183,11 +249,26 @@ private class RecordedReplay(
         var next = 0
         var clock = Duration.ZERO
         val written = HashMap<Int, ByteArray>()
+
+        /** Whether the recording is past its first datagram larger than an unprobed path carries: its path MTU probe, or its first of a known path. */
+        var probed = false
         val wrote = ArrayList<ReplayedWrite>()
         var timers = 0
         val slips = ArrayList<TimerSlip>()
         val read = LinkedHashMap<Long, Receipt>()
+
+        /** How many bytes of each stream quiche took in the recording and has not taken in the replay; negative when it is ahead. */
+        val behind = HashMap<Long, Int>()
+
+        /** The bytes of each stream its application had read, by the reads recorded so far. */
+        val asked = LinkedHashMap<Long, Long>()
         var unwrittenReads = 0
+
+        /**
+         * The most bytes quiche may write now. It probes its path's MTU once the path carried so many bytes, and a replay's datagrams
+         * are a byte or two longer or shorter than the recorded ones: without room for the probe it cannot come before the recorded one.
+         */
+        fun room(recorded: Int = QuichePairByHand.MAX_DATAGRAM): Int = if (probed) recorded else minOf(recorded, UNPROBED)
 
         fun report() =
             EndReport(
@@ -203,6 +284,7 @@ private class RecordedReplay(
 
     private val client = End(run.client, pair.client)
     private val server = End(run.server, pair.server)
+    private var places = 0
     private var course: RunCourse = RunCourse.FollowedRecording
 
     /** Every stream either end's application wrote, which both applications read. */
@@ -256,31 +338,33 @@ private class RecordedReplay(
             is EndAction.Read ->
                 when (val from = action.from) {
                     Origin.Unwritten -> end.unwrittenReads++
+                    Origin.PastTheFile -> course = RunCourse.FollowedToTheCut(end.recorded.role, action.at)
                     is Origin.Wrote -> {
-                        pair.deliver(listOf(QuichePairByHand.Datagram(other.written.getValue(from.ordinal), PRIMARY_ENDPOINT)), end.conn)
-                        readStreams(end)
+                        pair.deliver(listOf(QuichePairByHand.Datagram(other.written.getValue(from.ordinal), action.on)), end.conn)
+                        if (end.recorded.reads == AppReads.OnArrival) readStreams(end)
                     }
                 }
             is EndAction.Wrote -> write(end, action)
+            is EndAction.WroteNowhere -> pair.sendOne(end.conn, end.room())
+            is EndAction.Called -> call(end, action)
+            is EndAction.Held -> Unit
             is EndAction.Drained ->
-                when (val more = pair.sendOne(end.conn)) {
+                when (val more = pair.sendOne(end.conn, end.room(), action.number)) {
                     QuichePairByHand.Written.Nothing -> Unit
                     is QuichePairByHand.Written.One ->
-                        leave(RunDivergence.DatagramUnrecorded(end.recorded.role, end.clock, shapeOf(more.datagram.bytes)))
+                        leave(
+                            RunDivergence.DatagramUnrecorded(
+                                end.recorded.role,
+                                end.clock,
+                                shapeOf(more.datagram.bytes),
+                                more.datagram.bytes.size,
+                            ),
+                        )
                 }
             is EndAction.TimerRan -> fire(end, action)
             is EndAction.StreamWritten -> {
                 streams += action.stream
-                val taken =
-                    pair.streamSend(
-                        end.conn,
-                        QuicStreamId(action.stream),
-                        FILLER.repeat(action.offered),
-                        action.end == StreamEnd.Finished,
-                    )
-                if (taken != action.taken) {
-                    leave(RunDivergence.WriteTakenDiffers(end.recorded.role, end.clock, action.stream, action.taken, taken))
-                }
+                writeRecorded(end, action)
             }
             is EndAction.CloseAsked -> pair.closeWith(end.conn, action.error)
             is EndAction.IdIssued ->
@@ -292,7 +376,110 @@ private class RecordedReplay(
                             IdLimit.PushOut -> true
                         },
                 )
+            is EndAction.Pinged -> pair.ping(end.conn)
             is EndAction.SparesIssued -> pair.issueSpareCids(end.conn)
+        }
+    }
+
+    /** Makes the recorded [action] on [end]'s quiche, and holds what it answers to what the recording says where it says it. */
+    private fun call(
+        end: End,
+        action: EndAction.Called,
+    ) {
+        fun held(
+            recorded: Long,
+            replayed: Long,
+        ) {
+            if (recorded != replayed) leave(RunDivergence.CallAnsweredOtherwise(end.recorded.role, end.clock, action, "$replayed"))
+        }
+
+        fun stream() = QuicStreamId(action.a)
+        when (action.call) {
+            DriverCall.Edition, DriverCall.FirstRtt, DriverCall.Resumed, DriverCall.ArrivedOn,
+            DriverCall.LeavesOn, DriverCall.WriteRoom, DriverCall.Window, DriverCall.NumberSkipped, DriverCall.Departs,
+            -> Unit
+            DriverCall.Ping -> pair.ping(end.conn)
+            DriverCall.ProbeNow -> held(action.a, pair.probeNow(end.conn).toLong())
+            DriverCall.PathProbed -> held(action.b, if (pair.probeWith(action.path, action.a) is ProbeOutcome.Probed) 1L else 0L)
+            DriverCall.PathMigrated -> held(action.a, if (pair.migrate(action.path) is MigrateOutcome.Migrated) 1L else 0L)
+            DriverCall.PathRequeued -> held(action.a, pair.requeue(action.path).toLong())
+            DriverCall.PathRetired -> held(action.a, pair.retirePath(action.path).toLong())
+            DriverCall.StreamRead -> readRecorded(end, action)
+            DriverCall.StreamStopped -> pair.streamShutdown(end.conn, stream(), 0, action.b)
+            DriverCall.StreamReset -> pair.streamShutdown(end.conn, stream(), 1, action.b)
+            DriverCall.StreamPriority -> pair.streamPriority(end.conn, stream(), action.b.toInt(), action.b and FLAG != 0L)
+            DriverCall.StreamLetGo -> held(action.b, pair.capacity(end.conn, stream()))
+            DriverCall.DatagramOffered -> held(action.b, pair.datagramSend(end.conn, action.a.toInt()).toLong())
+            DriverCall.DatagramTaken -> held(action.a, pair.datagramReceived(end.conn).toLong())
+            DriverCall.DatagramsPurged -> held(action.a, pair.purgeDatagrams(end.conn).toLong())
+            DriverCall.EarlyStreamsReset -> error("0-RTT is not replayed")
+        }
+    }
+
+    /**
+     * One recorded write. What quiche takes ends at its congestion window or the peer's, and a replay's packets are a few bytes
+     * longer or shorter than the recorded ones (their numbers and acknowledgements differ), so its windows are too: the write
+     * offers what the recording's still had to give, less or plus what the replay is ahead or behind, and the two may part by
+     * [WINDOW_SLIP] at most.
+     */
+    private fun writeRecorded(
+        end: End,
+        action: EndAction.StreamWritten,
+    ) {
+        val behind = end.behind[action.stream] ?: 0
+        val offered = maxOf(action.offered + behind, 0)
+        val taken = pair.streamSend(end.conn, QuicStreamId(action.stream), FILLER.repeat(offered), action.end == StreamEnd.Finished)
+        val now = behind + maxOf(action.taken, 0) - maxOf(taken, 0)
+        end.behind[action.stream] = now
+        val answersAlike = (action.taken < 0) == (taken < 0) || now != 0
+        if (!answersAlike || kotlin.math.abs(now) > WINDOW_SLIP) {
+            leave(RunDivergence.WriteTakenDiffers(end.recorded.role, end.clock, action.stream, action.taken, taken))
+        }
+    }
+
+    /**
+     * One recorded read: the application took so many bytes, which is what opens the peer's window again. A replay's packets
+     * number and acknowledge a little differently, so a byte or two of one packet can come in the next: what a read could not
+     * take yet, a later one of the stream takes with its own, and [ended] holds the sums to each other.
+     */
+    private fun readRecorded(
+        end: End,
+        action: EndAction.Called,
+    ) {
+        val stream = QuicStreamId(action.a)
+        if (action.b < 0L) {
+            val answer = pair.readOnce(end.conn, stream, 1)
+            if (answer !is StreamRecvResult.Reset || -1L - answer.applicationErrorCode.value != action.b) {
+                leave(RunDivergence.CallAnsweredOtherwise(end.recorded.role, end.clock, action, "$answer"))
+            }
+            return
+        }
+        val target = (end.asked[action.a] ?: 0L) + action.b.toInt()
+        end.asked[action.a] = target
+        takeUpTo(end, action.a, target, if (action.b and FLAG != 0L) StreamEnd.Finished else StreamEnd.Open)
+    }
+
+    /** Reads what [stream] holds until [end]'s application took [target] bytes of it in all, and its end when that is where it read [until]. */
+    private fun takeUpTo(
+        end: End,
+        stream: Long,
+        target: Long,
+        until: StreamEnd,
+    ) {
+        if (end.read[stream]?.finished == StreamEnd.Finished) {
+            // The peer sent the end again and the application read it again: a quiche that gives it twice keeps the stream until then.
+            if (until == StreamEnd.Finished) pair.readOnce(end.conn, QuicStreamId(stream), 1)
+            return
+        }
+        while (true) {
+            val before = end.read[stream] ?: Receipt(stream, 0, StreamEnd.Open)
+            if (before.finished == StreamEnd.Finished) return
+            val missing = target - before.bytes
+            if (missing <= 0L && until == StreamEnd.Open) return
+            val answer = pair.readOnce(end.conn, QuicStreamId(stream), maxOf(missing, 0L).toInt())
+            if (answer !is StreamRecvResult.Data) return
+            if (answer.bytesRead == 0 && !answer.fin) return
+            end.read[stream] = Receipt(stream, before.bytes + answer.bytesRead, if (answer.fin) StreamEnd.Finished else StreamEnd.Open)
         }
     }
 
@@ -300,21 +487,41 @@ private class RecordedReplay(
         end: End,
         action: EndAction.Wrote,
     ) {
-        when (val written = pair.sendOne(end.conn)) {
+        if (action.length > UNPROBED) end.probed = true
+        when (val written = pair.sendOne(end.conn, end.room(action.room), action.number)) {
             QuichePairByHand.Written.Nothing ->
                 leave(RunDivergence.DatagramMissing(end.recorded.role, end.clock, action.ordinal, action.shape))
             is QuichePairByHand.Written.One -> {
                 val bytes = written.datagram.bytes
                 val shape = shapeOf(bytes)
-                end.wrote += ReplayedWrite(action.ordinal, end.clock, shape, bytes.size, action.length)
+                end.wrote +=
+                    ReplayedWrite(
+                        action.ordinal,
+                        end.clock,
+                        shape,
+                        bytes.size,
+                        action.length,
+                        holdOf(end, written),
+                        action.hold,
+                        places++,
+                    )
                 if (shape != action.shape) {
                     leave(RunDivergence.DatagramDiffers(end.recorded.role, end.clock, action.ordinal, action.shape, shape))
+                } else if (written.datagram.clientEndpoint != action.on) {
+                    leave(
+                        RunDivergence.PathDiffers(end.recorded.role, end.clock, action.ordinal, action.on, written.datagram.clientEndpoint),
+                    )
                 } else {
                     end.written[action.ordinal] = bytes
                 }
             }
         }
     }
+
+    private fun holdOf(
+        end: End,
+        written: QuichePairByHand.Written.One,
+    ): Duration = maxOf(written.dueNanos.nanoseconds - end.clock, Duration.ZERO)
 
     /**
      * quiche's timeout runs once, as the core's does. The core records a firing only once quiche's timer has fallen due, so
@@ -373,6 +580,10 @@ private class RecordedReplay(
                 is RecordedEnding.Otherwise -> true
             }
         if (!agrees) leave(RunDivergence.EndsDifferently(end.recorded.role, end.clock, end.recorded.end, replayed))
+        for ((stream, bytes) in end.asked) {
+            val got = end.read[stream]?.bytes ?: 0
+            if (got.toLong() != bytes) leave(RunDivergence.ReadDiffers(end.recorded.role, end.clock, stream, bytes, got.toLong()))
+        }
     }
 
     private fun leave(divergence: RunDivergence) {
@@ -382,7 +593,14 @@ private class RecordedReplay(
     private fun shapeOf(bytes: ByteArray): List<PacketKind> = packetSpans(bytes).map { it.kind }
 
     private companion object {
-        const val PRIMARY_ENDPOINT = 0
+        /** The largest datagram of a path no probe was acknowledged on. */
+        const val UNPROBED = 1200
+
+        /** How far quiche's windows in a replay and its recording may part, in bytes: one datagram of the least size a path carries. */
+        const val WINDOW_SLIP = 1200
+
+        /** The bit a yes sets above a 32-bit number in a [DriverCall]. */
+        const val FLAG = 1L shl 32
         const val FILLER = "x"
 
         /**

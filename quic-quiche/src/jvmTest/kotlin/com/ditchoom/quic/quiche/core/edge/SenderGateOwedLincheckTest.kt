@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.quiche.LincheckBudget
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
@@ -17,7 +18,7 @@ import kotlin.test.assertFailsWith
 abstract class SenderGateOwedModel(
     private val owing: Boolean,
 ) {
-    private val gate = SenderGate()
+    private val gate = SenderGate(HandClock().clocks())
     private val inside = AtomicInteger(0)
     private val overlapped = AtomicInteger(0)
     private val asked = AtomicInteger(0)

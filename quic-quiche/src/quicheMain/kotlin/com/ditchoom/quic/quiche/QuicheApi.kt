@@ -518,6 +518,12 @@ internal interface QuicheApi {
     fun connRecvGaps(conn: QuicheConn): Long
 
     /**
+     * How many packet numbers this endpoint skipped so far (`quiche_conn_skipped_numbers`, a patched-in export; RFC 9000 §21.4):
+     * what quiche drew, read after the fact by a connection that records itself. Nothing sets it.
+     */
+    fun connSkippedNumbers(conn: QuicheConn): Long
+
+    /**
      * Returns the timeout duration until the next quiche timer fires, or `null` if no timeout is set.
      * Implementations normalize platform-specific "no timeout" sentinels (UINT64_MAX on native,
      * negative Long on JVM) into `null`.
@@ -753,6 +759,24 @@ internal interface QuicheApi {
         title: String,
         desc: String,
     ): Boolean = false
+
+    /**
+     * Bytes [conn] logged to the qlog it writes now (`quiche_conn_qlog_bytes`, a patched-in export): the file's length once the
+     * library's writer, a thread of its own, has written all of it. 0 without a qlog. Same threading contract as [connSetQlogPath].
+     */
+    fun connQlogBytes(conn: QuicheConn): Long = 0L
+
+    /**
+     * The qlogs [conn] is given from here on are written through (`quiche_conn_qlog_write_through`, a patched-in export): each record is in its
+     * file before the connection goes on. Same threading contract as [connSetQlogPath].
+     */
+    fun connQlogWriteThrough(conn: QuicheConn) = Unit
+
+    /**
+     * Waits until every qlog record this process logged before the call is in its file (`quiche_qlog_sync`, a patched-in export), for 2 s at
+     * most; false where the writer took longer. Blocks: never on a loop, nor on a caller's thread. True at once where no qlog is written.
+     */
+    fun qlogSync(): Boolean = true
 
     /**
      * Whether this library was built WITHOUT qlog, asked of the library itself: the shipped `libquiche` is, and its
@@ -1085,6 +1109,21 @@ internal interface QuicheApi {
         tokenAddr: Long,
         tokenLen: Int,
         version: Int,
+        outAddr: Long,
+        outLen: Int,
+    ): Int
+
+    /**
+     * `quiche_refuse`, a patched-in export: writes the Initial that refuses the one whose source id is at [scidAddr] and
+     * destination id at [dcidAddr] with a CONNECTION_CLOSE carrying [errorCode]. Returns the packet's length, or a negative error.
+     */
+    fun refuse(
+        scidAddr: Long,
+        scidLen: Int,
+        dcidAddr: Long,
+        dcidLen: Int,
+        version: Int,
+        errorCode: Long,
         outAddr: Long,
         outLen: Int,
     ): Int

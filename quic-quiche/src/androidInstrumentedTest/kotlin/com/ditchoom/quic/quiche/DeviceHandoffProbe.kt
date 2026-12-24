@@ -1187,7 +1187,7 @@ private class QuicEchoStream(
                         is ScopedRead.End.PeerReset -> StreamReply.PeerReset
                         is ScopedRead.End.ConnectionEnded -> throw ConnectionEndedUnderStream(noData.end)
                         ScopedRead.DeadlinePassed -> StreamReply.StillOwed
-                        is ScopedRead.Broken -> throw ExchangeFailed("the stream broke: $noData")
+                        is ScopedRead.Broken, is ScopedRead.EndedShort -> throw ExchangeFailed("the stream broke: $noData")
                     }
                 },
             )

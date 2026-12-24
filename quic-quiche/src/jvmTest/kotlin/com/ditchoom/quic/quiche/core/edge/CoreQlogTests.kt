@@ -9,6 +9,9 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
+import com.ditchoom.quic.quiche.core.testing.qlogsWritten
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
@@ -34,6 +37,8 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A core connection writes quiche's qlog where its capture names one, and a server's connections where the
  * `QUIC_QLOG_DIR` door names one; each file is JSON-SEQ (RFC 7464) whose every record parses as JSON, a header first.
@@ -52,8 +57,14 @@ class CoreQlogTests {
                     }, QlogDeclaration.NotBudgeted)
                 val accepted = CompletableDeferred<CoreConnection>()
                 withQlogDir(serverDir) {
-                    withCoreEchoServer(onAccepted = { accepted.complete(it) }) { server ->
-                        val client = connectCore(server.port, options = coreTestOptions.withTrace(Tracing.Captured(capture)))
+                    withCoreEchoServer(realClock, onAccepted = { accepted.complete(it) }) { server ->
+                        val client =
+                            connectCore(
+                                realClock,
+                                server.port,
+                                options = coreTestOptions.withTrace(Tracing.Captured(capture)),
+                                loops = realClock.loops,
+                            )
                         val stream = client.connection.openStream()
                         val payload = BufferPool.io.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(7) } }
                         payload.resetForRead()
@@ -78,9 +89,9 @@ class CoreQlogTests {
 
     /**
      * The interop server is stopped by the runner while connections are live, and the process may end before a connection
-     * is freed (a stop that came too soon, a kill). quiche writes the qlog through a buffer it empties when it is full or
-     * when the connection is freed, so a connection still open left its file cut off mid-record: the gate then knows
-     * nothing of what we did ("our qlog is truncated"). Every record a live connection logged is on disk when it is logged.
+     * is freed (a stop that came too soon, a kill). A qlog written through a buffer that empties when it is full or when the
+     * connection is freed is cut off mid-record then, and the gate knows nothing of what we did ("our qlog is truncated").
+     * What a live connection logged reaches its file while it is live, in whole records.
      */
     @Test
     fun aLiveConnectionsQlogIsWholeOnDiskBeforeItIsFreed() =
@@ -89,8 +100,8 @@ class CoreQlogTests {
                 val dir = Files.createTempDirectory("core-qlog-live").toFile()
                 val serverDir = File(dir, "server").apply { mkdirs() }
                 withQlogDir(serverDir) {
-                    withCoreEchoServer { server ->
-                        val client = connectCore(server.port, options = coreTestOptions)
+                    withCoreEchoServer(realClock) { server ->
+                        val client = connectCore(realClock, server.port, options = coreTestOptions, loops = realClock.loops)
                         val stream = client.connection.openStream()
                         val payload = BufferPool.io.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(7) } }
                         payload.resetForRead()
@@ -104,9 +115,6 @@ class CoreQlogTests {
                                 .listFiles { f -> f.name.startsWith("quiche-server-") && f.name.endsWith(".sqlog") }
                                 .orEmpty()
                         assertEquals(1, serverQlogs.size, "one qlog for the server's one connection: ${serverQlogs.map { it.name }}")
-                        val text = serverQlogs[0].readText()
-                        assertTrue(text.isNotEmpty(), "${serverQlogs[0]} is empty while its connection is open")
-                        assertTrue(text.endsWith("\n"), "${serverQlogs[0]} ends mid-record while its connection is open")
                         assertQlog(serverQlogs[0], "server")
                         client.connection.close(QuicError.NoError)
                         freed(client.connection)
@@ -118,7 +126,7 @@ class CoreQlogTests {
     /**
      * The interop client's shape: a connection's block returns and the caller goes on (the client then exits the
      * process). The client's socket close is held until the caller has read the qlog, so a close that returned before
-     * the connection was freed on its loop reads a qlog quiche has not flushed yet.
+     * the connection was freed on its loop reads a qlog that never gets the close.
      */
     @Test
     fun aBlockThatReturnedHasItsQlogWholeWithTheCloseWeSent() =
@@ -131,19 +139,18 @@ class CoreQlogTests {
                         QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(clientQlog.absolutePath))
                     }, QlogDeclaration.NotBudgeted)
                 val read = CountDownLatch(1)
-                withCoreEchoServer { server ->
+                withCoreEchoServer(realClock) { server ->
                     val client =
                         connectCore(
+                            realClock,
                             server.port,
                             options = coreTestOptions.withTrace(Tracing.Captured(capture)),
                             wrapIo = { CloseAfter(it, read) },
+                            loops = realClock.loops,
                         )
                     try {
                         client.connection.public().asBlock { }
-                        assertQlog(clientQlog, "client")
-                        assertTrue(clientQlog.readText().endsWith("\n"), "$clientQlog ends mid-record")
-                        val closeSent = clientQlog.readLines().any { it.contains(PACKET_SENT) && it.contains(CONNECTION_CLOSE) }
-                        assertTrue(closeSent, "$clientQlog holds the CONNECTION_CLOSE we sent")
+                        assertQlog(clientQlog, "client") { PACKET_SENT in it && CONNECTION_CLOSE in it }
                     } finally {
                         read.countDown()
                     }
@@ -154,8 +161,8 @@ class CoreQlogTests {
     /**
      * The interop client's other shape: a connect whose handshake the server ended raises, the connection lingers in
      * its draining period, and the client exits the process. Stopping the client's loops before the exit frees it; the
-     * socket's close is held as above, so a stop that returned before the connection was freed leaves a qlog quiche has
-     * not flushed, without the server's CONNECTION_CLOSE.
+     * socket's close is held as above, so a stop that returned before the connection was freed leaves a qlog without the
+     * server's CONNECTION_CLOSE.
      */
     @Test
     fun aConnectThePeerEndedHasItsQlogWholeOnceItsLoopsStopped() =
@@ -168,12 +175,13 @@ class CoreQlogTests {
                         QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(clientQlog.absolutePath))
                     }, QlogDeclaration.NotBudgeted)
                 val read = CountDownLatch(1)
-                val loops = LoopSet(1, stack = testNetStack)
-                withCoreEchoServer { server ->
+                val loops = LoopSet(1, clock = realClock, stack = testNetStack)
+                withCoreEchoServer(realClock) { server ->
                     try {
                         val failed =
                             runCatching {
                                 connectCore(
+                                    realClock,
                                     server.port,
                                     loops = loops,
                                     options =
@@ -185,10 +193,7 @@ class CoreQlogTests {
                             }.exceptionOrNull()
                         assertTrue(failed is QuicCloseException, "the server refuses an unserved ALPN: $failed")
                         loops.closeAndJoin()
-                        assertQlog(clientQlog, "client")
-                        assertTrue(clientQlog.readText().endsWith("\n"), "$clientQlog ends mid-record")
-                        val closeHeard = clientQlog.readLines().any { it.contains(PACKET_RECEIVED) && it.contains(CONNECTION_CLOSE) }
-                        assertTrue(closeHeard, "$clientQlog holds the server's CONNECTION_CLOSE")
+                        assertQlog(clientQlog, "client") { PACKET_RECEIVED in it && CONNECTION_CLOSE in it }
                     } finally {
                         read.countDown()
                         loops.close()
@@ -210,13 +215,16 @@ class CoreQlogTests {
         }
     }
 
-    /** quiche flushes a qlog when it frees the connection, which the connection's scope ends after. */
+    /** The connection's scope ends once quiche freed it and logs no more. */
     private suspend fun freed(connection: CoreConnection) = withTimeout(10.seconds) { connection.coroutineContext.job.join() }
 
+    /** [file] as it is once all that was logged before this call is in it: read once. */
     private fun assertQlog(
         file: File,
         vantage: String,
+        holds: (String) -> Boolean = { true },
     ) {
+        qlogsWritten()
         assertTrue(file.length() > 0, "$file was not written")
         val records =
             file
@@ -235,6 +243,8 @@ class CoreQlogTests {
         val events = records.drop(1)
         assertTrue(events.any { "\"name\":\"quic:packet_sent\"" in it }, "$file has sent packets")
         assertTrue(events.any { "\"name\":\"quic:packet_received\"" in it }, "$file has received packets")
+        assertTrue(file.readText().endsWith("\n"), "$file ends mid-record")
+        assertTrue(events.any(holds), "$file holds the record looked for")
     }
 
     /** The JVM's `QUIC_QLOG_DIR` seam: a process cannot set its own environment, the property is read first. */

@@ -4,13 +4,13 @@ import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.io.loop.WriteInterest
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.core.conn.Collected
 import com.ditchoom.quic.quiche.core.conn.LeftEnd
 import com.ditchoom.quic.quiche.core.demux.LastSends
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.quic.quiche.core.observe.FlightRing
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
 import com.ditchoom.quic.quiche.core.observe.TraceSection
 import com.ditchoom.quic.quiche.core.observe.traced
@@ -22,9 +22,11 @@ import com.ditchoom.quic.quiche.core.sched.SocketHealth
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.OnSocketLoss
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketFault
+import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import kotlinx.coroutines.Runnable
@@ -47,6 +49,9 @@ internal class Endpoint(
     var token = 0
         private set
     private var interest = WriteInterest.None
+
+    /** The health the connection was last told of as lost: each socket's loss is told once. */
+    private var lossTold: SocketHealth = socket.health()
     private val sockets = CarriageIo(io, refs, readiness)
     private val seat = if (route is Route.Fixed) Seat.OfClient(route) else Seat.OfServer()
     private val closing = SocketClose(io, socket)
@@ -61,6 +66,16 @@ internal class Endpoint(
         this.token = token
         step(SocketEvent.Placed(ownership, route.firstNetwork(), route.firstPin()), poller, seats)
         io.placed()
+    }
+
+    /** What the poller made of the carrying socket: one it refuses would never be heard or have room, so it has failed. */
+    fun watched(
+        answer: PollerAnswer,
+        poller: Poller,
+        seats: Loop,
+    ) = when (answer) {
+        PollerAnswer.Taken -> Unit
+        is PollerAnswer.Refused -> ioThrew(Thrown(answer.failure), Via.Carrying, poller, seats)
     }
 
     fun readable(via: Via) = sockets.readable(via)
@@ -88,7 +103,7 @@ internal class Endpoint(
         seats: Loop,
     ) {
         when (via) {
-            Via.Carrying -> receiveCarrying(batch, counts, clock, budget, poller, seats.flight.ring)
+            Via.Carrying -> receiveCarrying(batch, counts, clock, budget, poller, seats)
             Via.Probing ->
                 when (val now = seat.carriage()) {
                     is Carriage.Two -> readBeside(now.beside.ticket, batch, counts, clock, poller, seats)
@@ -104,10 +119,12 @@ internal class Endpoint(
         clock: LoopClock,
         budget: ReceiveBudget,
         poller: Poller,
-        ring: FlightRing,
+        seats: Loop,
     ) {
-        if (rest.reading == Reading.Due) resume(poller)
-        sockets.receiveCarrying(seat.carriage(), route, socket, batch, counts, clock, budget, rest.reading, ring)
+        if (rest.reading == Reading.Due) resume(poller, seats)
+        // A dead socket has nothing more to give, and one that throws at each read would be read for ever.
+        if (socket.health() is SocketHealth.Dead) return
+        sockets.receiveCarrying(seat.carriage(), route, socket, batch, counts, clock, budget, rest.reading, seats.flight.ring)
         when (sockets.lastRead) {
             CarryingRead.Nothing -> Unit
             CarryingRead.Took -> rest.took()
@@ -128,11 +145,14 @@ internal class Endpoint(
         rest.failed(clock.now())
     }
 
-    private fun resume(poller: Poller) {
+    private fun resume(
+        poller: Poller,
+        seats: Loop,
+    ) {
         rest.resumed()
-        if (carries() !== Carries.Live) return
-        poller.add(refs.carrying, token)
-        if (interest !== WriteInterest.None) poller.interest(token, interest)
+        if (carries() !== Carries.Live || socket.health() is SocketHealth.Dead) return
+        watched(poller.add(refs.carrying, token), poller, seats)
+        if (interest !== WriteInterest.None) watched(poller.interest(token, interest), poller, seats)
         sockets.readable(Via.Carrying)
     }
 
@@ -200,7 +220,7 @@ internal class Endpoint(
                 return Stay.Left
             }
         }
-        refreshInterest(poller, seats.receive.limits)
+        refreshInterest(poller, seats)
         lookAgain(now)
         return Stay.Stays
     }
@@ -226,7 +246,7 @@ internal class Endpoint(
     /**
      * The address of the socket [ticket] names is on [network] now. The socket stays: a socket on no named network takes
      * the name, one already on it tells its connection it can send, and one on another network is only looked at, a
-     * socket that is gone ending its connection. The connection moves to a new socket on a fresh port when its edge
+     * socket that is gone being replaced, or ending its connection where [OnSocketLoss] says so. The connection moves to a new socket on a fresh port when its edge
      * asks ([com.ditchoom.quic.quiche.core.conn.ReopenWork]). Nothing happens to a lent socket, nor once the connection
      * is past its close point: quiche holds its close on the socket it has.
      */
@@ -236,7 +256,18 @@ internal class Endpoint(
         ticket: SocketTicket,
         network: NetworkId,
     ) {
-        if (route.runs()) step(SocketEvent.Rehome(ticket, network), poller, seats)
+        if (!route.runs()) return
+        when (onLoss()) {
+            OnSocketLoss.Ends -> step(SocketEvent.Rehome(ticket, network), poller, seats)
+            OnSocketLoss.Replaced -> {
+                if (sockets.probe() == SocketProbe.Closed) {
+                    socket.failed(SocketFault.Closed)
+                    noticeSocket(poller, seats)
+                } else {
+                    step(SocketEvent.Rehome(ticket, network), poller, seats)
+                }
+            }
+        }
     }
 
     /**
@@ -289,16 +320,26 @@ internal class Endpoint(
         poller: Poller,
         seats: Loop,
         ticket: SocketTicket,
-    ) = step(MoveEvent.Promote(ticket, if (route.runs()) LeftRead.Kept else LeftRead.None), poller, seats)
+    ) = step(MoveEvent.Promote(ticket, leftRead()), poller, seats)
 
-    /** The io threw on the socket [via] names: a carrying socket's connection ends with it, a second's move. */
+    /** Whether the socket a landing leaves is read on: a dead one has nothing more to give, and the poller would report it for ever. */
+    private fun leftRead(): LeftRead =
+        when (socket.health()) {
+            is SocketHealth.Live -> if (route.runs()) LeftRead.Kept else LeftRead.None
+            is SocketHealth.Dead -> LeftRead.None
+        }
+
+    /** The io threw on the socket [via] names: a carrying socket is lost with it ([noticeSocket]), a second one's move ends. */
     fun ioThrew(
         thrown: Thrown,
         via: Via,
         poller: Poller,
         seats: Loop,
     ) = when (via) {
-        Via.Carrying -> step(SocketEvent.CarryingDied(ConnEnd.SocketFailed(SocketFault.Unnamed(thrown))), poller, seats)
+        Via.Carrying -> {
+            socket.failed(SocketFault.Unnamed(thrown))
+            noticeSocket(poller, seats)
+        }
         Via.Probing ->
             when (val now = seat.carriage()) {
                 is Carriage.Opening -> step(BesideEvent.BesideLost(now.beside.ticket), poller, seats)
@@ -338,6 +379,29 @@ internal class Endpoint(
         }
     }
 
+    /**
+     * What becomes of the connection when its carrying socket fails for good now. Past the close point no other socket is asked for, but
+     * one that is open beside it, or being made, still carries what the close has to flush.
+     */
+    private fun onLoss(): OnSocketLoss =
+        when (route) {
+            is Route.Demux -> OnSocketLoss.Ends
+            is Route.Fixed ->
+                if (route.runs()) {
+                    route.onLoss
+                } else {
+                    when (seat.carriage()) {
+                        is Carriage.Two, is Carriage.Opening -> route.onLoss
+                        is Carriage.Single, is Carriage.Draining -> OnSocketLoss.Ends
+                    }
+                }
+        }
+
+    /**
+     * A carrying socket that failed for good ends its connection only where nothing can replace it ([onLoss]). A client that
+     * moves on its own lives on without a path: the socket is off the poller, what is sent on it is dropped, and the
+     * connection is told once and asks for another socket, until its own idle timeout ends it.
+     */
     private fun noticeSocket(
         poller: Poller,
         seats: Loop,
@@ -345,7 +409,21 @@ internal class Endpoint(
         when (val health = socket.health()) {
             is SocketHealth.Live -> route.refused(socket.ledger.takeNews())
             is SocketHealth.Dead ->
-                if (carries() === Carries.Live) step(SocketEvent.CarryingDied(ConnEnd.SocketFailed(health.fault)), poller, seats)
+                if (carries() === Carries.Live) {
+                    when (onLoss()) {
+                        OnSocketLoss.Ends -> step(SocketEvent.CarryingDied(ConnEnd.SocketFailed(health.fault)), poller, seats)
+                        OnSocketLoss.Replaced ->
+                            if (lossTold !== health) {
+                                lossTold = health
+                                poller.remove(token)
+                                // Off the poller its write interest is gone with it: a closed socket's is never changed.
+                                interest = WriteInterest.None
+                                rest.left()
+                                sockets.carryingLost()
+                                route.lost(health.fault)
+                            }
+                    }
+                }
         }
     }
 
@@ -369,17 +447,22 @@ internal class Endpoint(
             }
         when (val step = taken) {
             is Step.Same -> Unit
-            is Step.Moves -> told(step.fact)
+            is Step.Moves -> told(step.fact, poller, seats)
             is Step.Ends -> endConn(step.end)
         }
     }
 
-    private fun told(fact: MoveFact) {
+    private fun told(
+        fact: MoveFact,
+        poller: Poller,
+        seats: Loop,
+    ) {
         when (fact) {
             // The carrying token was off the poller, and its write interest with it; the rest its last socket took is over too.
             is MoveFact.Promoted -> {
                 interest = WriteInterest.None
                 rest.left()
+                socket.replaced(fact.ticket)
             }
             is MoveFact.None, is MoveFact.Moved, is MoveFact.Refused, is MoveFact.SecondLost,
             is MoveFact.LeftClosed,
@@ -387,6 +470,33 @@ internal class Endpoint(
             -> Unit
         }
         route.told(fact)
+        when (fact) {
+            is MoveFact.Promoted -> tookOver(fact.polled, poller, seats)
+            is MoveFact.None, is MoveFact.Moved, is MoveFact.Refused, is MoveFact.SecondLost,
+            is MoveFact.LeftClosed,
+            is MoveFact.OnNetwork,
+            -> Unit
+        }
+    }
+
+    /** The poller refused a socket of a promotion, if [polled] says so: the left one is read empty and closed, the carrying one has failed. */
+    private fun tookOver(
+        polled: TakenOver,
+        poller: Poller,
+        seats: Loop,
+    ) {
+        when (polled.leaves) {
+            PollerAnswer.Taken -> Unit
+            is PollerAnswer.Refused ->
+                when (val now = seat.carriage()) {
+                    is Carriage.Draining -> {
+                        seats.readLeft(this, poller)
+                        step(BesideEvent.BesideLost(now.left.ticket), poller, seats)
+                    }
+                    is Carriage.Single, is Carriage.Opening, is Carriage.Two -> Unit
+                }
+        }
+        watched(polled.carries, poller, seats)
     }
 
     private fun endConn(end: ConnEnd) = route.endWith(end)
@@ -400,17 +510,18 @@ internal class Endpoint(
 
     private fun refreshInterest(
         poller: Poller,
-        read: BatchLimits,
+        seats: Loop,
     ) {
         val wanted =
             when {
-                carries() !== Carries.Live || !(out.holds() || socket.hasWaiting()) -> WriteInterest.None
-                readsOn(read) -> WriteInterest.Wanted
+                carries() !== Carries.Live || socket.health() is SocketHealth.Dead -> WriteInterest.None
+                !(out.holds() || socket.hasWaiting()) -> WriteInterest.None
+                readsOn(seats.receive.limits) -> WriteInterest.Wanted
                 else -> WriteInterest.Alone
             }
         if (wanted === interest) return
         interest = wanted
-        poller.interest(token, wanted)
+        watched(poller.interest(token, wanted), poller, seats)
     }
 
     /** Whether a pass reads the carrying socket while it is full: not a server whose answers might not fit ([CarriageIo.receiveCarrying]). */

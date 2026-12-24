@@ -113,6 +113,32 @@ class CoreMoveBackVirtualTests {
         }
     }
 
+    /** The same peer, move after move: the id a left path was given to answer its challenge comes back, so no move costs one. */
+    @Test
+    fun aPeerThatChallengesEachPathTheClientLeftCostsItNoId() {
+        val late = ChallengesLeftPath()
+        VirtualPair.with(options, serverApi = late::over) { pair ->
+            val serverSide = pair.accept()
+            launch { runCatching { while (true) echoOne(serverSide) } }
+            val serverAt = InetSocketAddress(LOCALHOST, pair.server.port).toPathKey()
+            pair.runFor(1.seconds)
+            val spare = pair.clientSpareIds()
+            for (n in 1..MOVES_CHALLENGED) {
+                val left = pair.clientPort()
+                move(pair)
+                pair.runUntil(within = 5.seconds) { pair.clientPort() != left }
+                late.challenge(serverAt, InetSocketAddress(LOCALHOST, left).toPathKey())
+                repeat(2) {
+                    var echoed = 0
+                    launch { echoed = echo(pair) }
+                    pair.runUntil(within = 5.seconds) { echoed > 0 }
+                    pair.runFor(1.seconds)
+                }
+                assertEquals(spare, pair.clientSpareIds(), "spare ids after move $n")
+            }
+        }
+    }
+
     /** The server's quiche, which can be told to challenge a path of its own. */
     private class ChallengesLeftPath {
         private var api: QuicheApi? = null
@@ -198,6 +224,9 @@ class CoreMoveBackVirtualTests {
 
     private companion object {
         const val PAYLOAD = 600
+
+        /** More moves than ids to spare. */
+        const val MOVES_CHALLENGED = 9
 
         /** What the pair's socket is asked to bind to; it picks the port itself. */
         val ANY = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)

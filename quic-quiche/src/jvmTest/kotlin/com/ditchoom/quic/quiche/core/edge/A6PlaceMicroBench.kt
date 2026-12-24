@@ -12,6 +12,7 @@ import com.ditchoom.buffer.writeBytes
 import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import java.io.File
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
@@ -45,7 +46,7 @@ class A6PlaceMicroBench {
     }
 
     private fun round(case: Case): DoubleArray {
-        val outbox = StreamOutbox(TestOutboxHost(), QuicStreamId(0), SenderGate())
+        val outbox = StreamOutbox(TestOutboxHost(), QuicStreamId(0), SenderGate(HandClock().clocks()))
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val self = Thread.currentThread().id
         var placed = 0

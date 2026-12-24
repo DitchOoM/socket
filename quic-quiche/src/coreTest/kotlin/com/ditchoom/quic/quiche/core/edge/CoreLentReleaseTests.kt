@@ -18,6 +18,8 @@ import com.ditchoom.quic.QuicSocketDrops
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.connectQuicOnCore
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -30,6 +32,8 @@ import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.Test
 import kotlin.test.assertIs
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A connection's or a listener's close returns with its lent channel free again: a connect or serve right after it,
@@ -77,7 +81,7 @@ class CoreLentReleaseTests {
                     val served = serveQuicOnCore(faulty, platformTlsConfig(), coreTestOptions, memory = leakedMemory())
                     val listener = assertIs<QuicServe.Serving<QuicListener>>(served, "round $round").value
                     val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
-                    val client = connectCore(shared.localAddress.port.number)
+                    val client = connectCore(realClock, shared.localAddress.port.number, loops = realClock.loops)
                     assertSharedPortEchoes(client.connection.public(), round)
                     hanging.store(1)
                     handlers.cancel()
@@ -96,7 +100,7 @@ class CoreLentReleaseTests {
     ): QuicConnection {
         val at = SocketAddress(IpAddress(LENT_LOOPBACK), Port(port))
         return assertIs<QuicConnect.Connected<QuicConnection>>(
-            connectQuicOnCore(channel, at, Host("localhost"), coreTestOptions, LENT_WAIT, memory = leakedMemory()),
+            connectQuicOnCore(channel, at, Host("localhost"), coreTestOptions, LENT_WAIT, realClock.clocks, memory = leakedMemory()),
         ).value
     }
 

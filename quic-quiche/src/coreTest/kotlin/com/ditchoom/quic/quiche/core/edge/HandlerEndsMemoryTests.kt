@@ -17,6 +17,8 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.SendRule
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -37,9 +39,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /** A stream that is over gives its send queue's memory back, once, however the handler that wrote to it ended, under both send rules. */
 class HandlerEndsMemoryTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -89,7 +93,7 @@ class HandlerEndsMemoryTests {
             for (rule in listOf(SendRule.ByLoop, SendRule.InPlace)) {
                 val memory = EachOnce()
                 val threw = CompletableDeferred<Unit>()
-                withCoreServer(sends = rule, factory = memory, onConnection = { core ->
+                withCoreServer(realClock, sends = rule, factory = memory, onConnection = { core ->
                     core.public().handleStreams {
                         val stream = assertIs<CoreReceiveStream>(this)
                         stream.seam.read { it.readByte() }.getOrElse { throw AssertionError("nothing to read: $it") }
@@ -97,7 +101,7 @@ class HandlerEndsMemoryTests {
                         throw OfTheHandler()
                     }
                 }) { server ->
-                    val connection = connectCore(server.port, loops = loops).connection.public()
+                    val connection = connectCore(realClock, server.port, loops = loops).connection.public()
                     val stream = connection.openUni().getOrElse { throw AssertionError("no stream: $it") }
                     assertIs<StreamWrite.Written>(stream.seam.writeAndFree(payload()))
                     withTimeout(10.seconds) { threw.await() }
@@ -120,7 +124,7 @@ class HandlerEndsMemoryTests {
         for (rule in listOf(SendRule.ByLoop, SendRule.InPlace)) {
             val memory = EachOnce()
             val read = CompletableDeferred<Unit>()
-            withCoreServer(sends = rule, factory = memory, onConnection = { core ->
+            withCoreServer(realClock, sends = rule, factory = memory, onConnection = { core ->
                 core.public().handleStreams {
                     val stream = assertIs<CoreBidiStream>(this)
                     assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(payload()))
@@ -128,7 +132,7 @@ class HandlerEndsMemoryTests {
                     ends(stream)
                 }
             }) { server ->
-                val connection = connectCore(server.port, loops = loops).connection.public()
+                val connection = connectCore(realClock, server.port, loops = loops).connection.public()
                 val stream = connection.open().getOrElse { throw AssertionError("no stream: $it") }
                 assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(payload()))
                 stream.receive.seam

@@ -9,6 +9,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -31,7 +32,7 @@ class StreamOutboxChunkLimitTests {
 
     @Test
     fun smallWritesFillAChunkPastTheLimitItsFactoryGaveIt() {
-        val outbox = StreamOutbox(TestOutboxHost(limited), QuicStreamId(0L), SenderGate())
+        val outbox = StreamOutbox(TestOutboxHost(limited), QuicStreamId(0L), SenderGate(HandClock().clocks()))
         val payload =
             BufferFactory.deterministic().allocate(WRITE.bytes).apply {
                 repeat(WRITE) { writeByte(it.toByte()) }

@@ -17,6 +17,8 @@ import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.ALLOCATION_SAMPLE
 import com.ditchoom.quic.quiche.core.testing.DatagramEchoes
 import com.ditchoom.quic.quiche.core.testing.PerfGates
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.allocationSamples
 import com.ditchoom.quic.quiche.core.testing.cleanWindow
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
@@ -45,6 +47,8 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * What a core client on a lent channel allocates per 64-byte datagram echo against a core server, on its loop thread,
  * with the JVM's per-thread allocation counter after warm-up: held to the gate of the same echo on a socket the core
@@ -61,7 +65,7 @@ class CoreLentChannelAllocationTests {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(CoreLentChannelAllocationTests::class) {
                     val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled()).withSessionStore(QuicSessionStore.NotKept)
-                    withCoreServer(options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
+                    withCoreServer(realClock, options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
                         coroutineScope {
                             // The demultiplexer reads on the default dispatcher: this test's own thread blocks while it measures.
                             val demux = CoroutineScope(coroutineContext + Dispatchers.Default)
@@ -71,7 +75,7 @@ class CoreLentChannelAllocationTests {
                                         BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                                         bufferFactory = BufferPool.io,
                                     ).shareQuic(demux)
-                            val loops = LoopSet(1, stack = testNetStack)
+                            val loops = LoopSet(1, clock = realClock, stack = testNetStack)
                             try {
                                 val client =
                                     coreConnect(
@@ -82,7 +86,7 @@ class CoreLentChannelAllocationTests {
                                         options = on,
                                         factory = BufferPool.io,
                                         api = platformQuicheApi(),
-                                        deadline = ConnectDeadline.after(10.seconds),
+                                        deadline = ConnectDeadline.after(10.seconds, realClock.clocks),
                                         readPolicy = Deadline.Within(10.seconds),
                                         writePolicy = Deadline.Within(10.seconds),
                                         loops = loops,

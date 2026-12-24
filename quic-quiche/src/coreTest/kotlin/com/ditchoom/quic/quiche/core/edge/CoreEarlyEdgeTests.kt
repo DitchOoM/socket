@@ -34,8 +34,11 @@ import com.ditchoom.quic.quiche.QuicheConfig
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheSendInfo
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
+import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -70,6 +73,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * What a server's handler is given before its client's handshake completes. Each test resumes with 0-RTT while
  * [HandshakeHoldApi] drops the client's Handshake packets at the server, so the server's handshake stays incomplete for
@@ -77,7 +82,7 @@ import kotlin.time.Duration.Companion.seconds
  * with the leaf its client presented, and an early stream of a handshake that never completed is never handed out.
  */
 class CoreEarlyEdgeTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -307,6 +312,8 @@ class CoreEarlyEdgeTests {
                 readPolicy = Deadline.Within(STEP),
                 writePolicy = Deadline.Within(STEP),
                 stack = testNetStack,
+                config = ServerConfig(clocks = realClock.clocks),
+                clock = realClock,
             )
         try {
             coroutineScope { block(server, api) }
@@ -322,7 +329,7 @@ class CoreEarlyEdgeTests {
     ): Job =
         launch {
             val serving = this
-            server.connections().collect { connection ->
+            server.eachConnection { connection ->
                 serving.launch {
                     try {
                         connection.handler()
@@ -347,7 +354,7 @@ class CoreEarlyEdgeTests {
         api: QuicheApi,
         whileOpen: suspend () -> T,
     ): Pair<QuicSessionTicket, T> {
-        val client = connectCore(port, loops = loops, api = api, options = clientOptions)
+        val client = connectCore(realClock, port, loops = loops, api = api, options = clientOptions)
         try {
             val issued = withTimeout(STEP) { client.connection.sessionTicket.first { it is QuicSessionTicketState.Issued } }
             return assertIs<QuicSessionTicketState.Issued>(issued).ticket to whileOpen()
@@ -364,6 +371,7 @@ class CoreEarlyEdgeTests {
         early: suspend com.ditchoom.quic.session.QuicEarlyDataScope.() -> Unit,
     ): CoreClient =
         connectCore(
+            realClock,
             port,
             loops = loops,
             api = api,

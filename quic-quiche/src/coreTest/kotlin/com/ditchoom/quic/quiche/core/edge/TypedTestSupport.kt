@@ -36,11 +36,10 @@ import com.ditchoom.quic.quiche.core.demux.loopbackV4
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.sched.sendRuleOfThisRuntime
+import com.ditchoom.quic.quiche.core.testing.RigClock
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.time.LoopClock
-import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -224,7 +223,8 @@ private class CountedBuffer(
 /** Serves on a loopback port; [onConnection] runs for each connection the server accepts. */
 @OptIn(ExperimentalAtomicApi::class)
 internal suspend fun withCoreServer(
-    config: ServerConfig = ServerConfig(),
+    clock: RigClock,
+    config: ServerConfig = ServerConfig(clocks = clock.clocks),
     bind: PathKey = loopbackV4(),
     api: QuicheApi = platformQuicheApi(),
     options: QuicOptions = coreTestOptions,
@@ -233,7 +233,6 @@ internal suspend fun withCoreServer(
     sends: SendRule = sendRuleOfThisRuntime,
     factory: BufferFactory = leakedMemory(),
     stack: NetStack = testNetStack,
-    clock: LoopClock = MonotonicClock,
     onConnection: suspend CoroutineScope.(CoreConnection) -> Unit,
     body: suspend CoroutineScope.(CoreServer) -> Unit,
 ) {
@@ -259,7 +258,7 @@ internal suspend fun withCoreServer(
             val serving =
                 launch(Dispatchers.IO) {
                     try {
-                        server.connections().collect { connection ->
+                        server.eachConnection { connection ->
                             accepted.update { it + connection }
                             launch {
                                 try {

@@ -1,9 +1,13 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlin.test.Test
+
+private val realClock = RealClock(RealTime.Cost)
 
 /**
  * What a server holds for each idle connection: established, offered, and handled by a [handleStreams] that waits for
@@ -50,9 +54,9 @@ class IdleConnectionMemoryTests {
             val port = server.port()
             val clients = ArrayList<CoreClient>()
             try {
-                repeat(WARM) { clients += connectCore(port, options = IdleServerChild.OPTIONS) }
+                repeat(WARM) { clients += connectCore(realClock, port, options = IdleServerChild.OPTIONS, loops = realClock.loops) }
                 val before = server.measure(WARM)
-                repeat(CONNECTIONS) { clients += connectCore(port, options = IdleServerChild.OPTIONS) }
+                repeat(CONNECTIONS) { clients += connectCore(realClock, port, options = IdleServerChild.OPTIONS, loops = realClock.loops) }
                 val after = server.measure(WARM + CONNECTIONS)
                 PerConnection(
                     heap = (after.heap - before.heap).toDouble() / CONNECTIONS,

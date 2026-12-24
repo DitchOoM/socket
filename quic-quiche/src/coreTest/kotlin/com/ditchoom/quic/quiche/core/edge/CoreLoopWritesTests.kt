@@ -18,6 +18,8 @@ import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
 import com.ditchoom.quic.quiche.core.sched.SendRule
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -44,10 +46,12 @@ import kotlin.test.assertIs
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /** What the loop's own steps write leaves once, at the end of the pass that ran them, whatever the host's rule for other callers. */
 class CoreLoopWritesTests {
-    private val loops = LoopSet(1, sends = SendRule.InPlace, stack = testNetStack)
-    private val pair = LoopSet(2, sends = SendRule.InPlace, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, sends = SendRule.InPlace, stack = testNetStack)
+    private val pair = LoopSet(2, clock = realClock, sends = SendRule.InPlace, stack = testNetStack)
 
     /**
      * Neither end ends the connection for being idle. These tests are about what a write does to the loop, not about a quiet
@@ -80,8 +84,9 @@ class CoreLoopWritesTests {
     private fun run(body: suspend CoroutineScope.(Int) -> Unit) =
         recordedBlocking {
             withCoreServer(
+                realClock,
                 options = options,
-                config = ServerConfig(handlers = HandlerChoice.ConnectionLoop),
+                config = ServerConfig(handlers = HandlerChoice.ConnectionLoop, clocks = realClock.clocks),
                 sends = SendRule.InPlace,
                 onConnection = { core -> core.public().handleStreams { echoOrCount(this as QuicStream) } },
             ) { server -> withTimeout(60.seconds) { body(server.port) } }
@@ -146,7 +151,7 @@ class CoreLoopWritesTests {
     fun aStepThatWritesSendsNothingItself() =
         run { port ->
             val logs = ArrayList<SendLog>()
-            val client = connectCore(port, loops = loops, options = options) { real -> SendLog(real).also { logs += it } }
+            val client = connectCore(realClock, port, loops = loops, options = options) { real -> SendLog(real).also { logs += it } }
             val c = client.connection.public()
             val log = logs.single()
             withContext(c.dispatcher) {
@@ -218,8 +223,8 @@ class CoreLoopWritesTests {
     fun aWriteOnAnotherConnectionFromALoopsThreadIsThatConnectionsLoopsToSend() =
         run { port ->
             for (set in listOf(loops, pair)) {
-                val a = connectCore(port, loops = set, options = options).connection.public()
-                val other = connectCore(port, loops = set, options = options)
+                val a = connectCore(realClock, port, loops = set, options = options).connection.public()
+                val other = connectCore(realClock, port, loops = set, options = options)
                 val b = other.connection.public()
                 val s = b.openOrFail()
                 s.send.seam.writeAndFree(bytes(MESSAGE), policy = WRITE)
@@ -238,7 +243,7 @@ class CoreLoopWritesTests {
     @Test
     fun aWriteLargerThanTheRoomWaitsWithoutHoldingTheLoop() =
         run { port ->
-            val c = connectCore(port, loops = loops, options = options).connection.public()
+            val c = connectCore(realClock, port, loops = loops, options = options).connection.public()
             // Filled here, on the test's own thread: filled in the step it would be the loop's thread that spends seconds on it.
             val large = bytes(LARGE)
             try {
@@ -257,7 +262,7 @@ class CoreLoopWritesTests {
     @Test
     fun aGracefulCloseRightAfterAWriteDeliversIt() =
         run { port ->
-            val c = connectCore(port, loops = loops, options = options).connection.public()
+            val c = connectCore(realClock, port, loops = loops, options = options).connection.public()
             withContext(c.dispatcher) {
                 val s = c.openOrFail()
                 assertIs<StreamWrite.Written>(s.send.seam.writeAndFree(bytes(20_000, COUNT), policy = WRITE))
@@ -270,7 +275,7 @@ class CoreLoopWritesTests {
     @Test
     fun aWriterCancelledAfterItsWriteReturnedLosesNoByte() =
         run { port ->
-            val c = connectCore(port, loops = loops, options = options).connection.public()
+            val c = connectCore(realClock, port, loops = loops, options = options).connection.public()
             withContext(c.dispatcher) {
                 val s = c.openOrFail()
                 launch(start = CoroutineStart.UNDISPATCHED) {
@@ -285,7 +290,7 @@ class CoreLoopWritesTests {
     @Test
     fun aResetRightAfterAWriteEndsTheStreamAndNothingElse() =
         run { port ->
-            val c = connectCore(port, loops = loops, options = options).connection.public()
+            val c = connectCore(realClock, port, loops = loops, options = options).connection.public()
             withContext(c.dispatcher) {
                 val reset = c.openOrFail()
                 reset.send.seam.writeAndFree(bytes(64), policy = WRITE)

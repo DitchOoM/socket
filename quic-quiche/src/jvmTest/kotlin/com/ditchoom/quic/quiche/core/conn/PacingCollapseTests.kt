@@ -111,7 +111,7 @@ class PacingCollapseTests {
         var dueAt = 0L
         try {
             val initial = pair.sendOne(pair.client) as QuichePairByHand.Written.One
-            val stamps = Stamps.of(initial.dueNanos, pair.nowNanos(pair.client))
+            assertEquals(pair.nowNanos(pair.client), initial.dueNanos, "quiche stamps send times on the clock the pair drives")
             pair.elapse(ONE_WAY)
             pair.deliver(listOf(initial.datagram), pair.server)
             pair.handshakeUpToTheClientsFinished(ONE_WAY)
@@ -134,8 +134,8 @@ class PacingCollapseTests {
                     while (true) {
                         val w = pair.sendOne(pair.client) as? QuichePairByHand.Written.One ?: break
                         val size = w.datagram.bytes.size
-                        val dueNanos = now + stamps.ahead(w.dueNanos, now)
-                        val due = pacer.sent(dueNanos, loopNow)
+                        val dueNanos = w.dueNanos
+                        val due = pacer.sent(DepartsAt(dueNanos), loopNow)
                         if (dueNanos - now > furthest) {
                             furthest = dueNanos - now
                             writtenAt = loopNow.value
@@ -169,48 +169,6 @@ class PacingCollapseTests {
             return Paced(furthest, writtenAt, dueAt, trace.joinToString("\n"))
         } finally {
             pair.close()
-        }
-    }
-
-    /**
-     * Where libquiche's send times count from. Off Apple and Windows an instant is a timespec: the pair's virtual time
-     * from a fixed anchor, read off the client's first Initial, which is due the instant it is written. On Apple the
-     * patched `std_time_to_c` writes the host's uptime clock plus how far the time is past quiche's own now, and on Windows
-     * the performance counter likewise, so it is read against `System.nanoTime`, which reads that clock.
-     */
-    private sealed interface Stamps {
-        fun ahead(
-            dueNanos: Long,
-            nowNanos: Long,
-        ): Long
-
-        class Anchored(
-            private val anchor: Long,
-        ) : Stamps {
-            override fun ahead(
-                dueNanos: Long,
-                nowNanos: Long,
-            ) = dueNanos - anchor - nowNanos
-        }
-
-        data object HostUptime : Stamps {
-            override fun ahead(
-                dueNanos: Long,
-                nowNanos: Long,
-            ) = dueNanos - System.nanoTime()
-        }
-
-        companion object {
-            fun of(
-                initialDue: Long,
-                nowNanos: Long,
-            ): Stamps {
-                val os = System.getProperty("os.name")
-                return when {
-                    os.startsWith("Mac") || os.startsWith("Windows") -> HostUptime
-                    else -> Anchored(initialDue - nowNanos)
-                }
-            }
         }
     }
 

@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.quiche.LincheckBudget
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
@@ -20,7 +21,7 @@ import kotlin.test.assertFailsWith
 abstract class SenderGateModel(
     private val gated: Boolean,
 ) {
-    private val sender = SenderGate()
+    private val sender = SenderGate(HandClock().clocks())
     private val wire = AtomicIntegerArray(SENDERS * ACTORS * SEND)
     private val tail = AtomicLong(0L)
     private val accepted = AtomicIntegerArray(SENDERS + 1)

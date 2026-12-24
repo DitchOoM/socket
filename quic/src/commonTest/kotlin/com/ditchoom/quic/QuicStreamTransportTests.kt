@@ -20,6 +20,8 @@ import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.drive
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
@@ -42,7 +44,9 @@ import com.ditchoom.sansio.Want
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.testTimeScale
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.ScopedReads
+import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -133,6 +137,20 @@ class QuicStreamTransportTests {
                 "an idle timeout is a lost link",
             )
         }
+
+    /** A stream on a connection whose server was not trusted never opens: a session on it goes to the slower pace, any other lost handshake does not. */
+    @Test
+    fun aConnectionWhoseServerWasNotTrustedIsNotTriedAgainSoon() {
+        val refused = QuicConnectionEnd.Refused.ServerCertificate(TrustFailure.Chain(PeerCertificateRejection.NoPeerCertificate))
+        val never = assertIs<QuicConnectionNeverMade>(connectionEnd(AGREED, refused.asEnd()))
+        assertEquals<FailureFacts.Retry>(FailureFacts.Retry.NotAsIs, never.retry)
+        assertEquals<FailureFacts.Cause>(FailureFacts.Cause.Trust, never.cause)
+        val unanswered = End.Lost(LossKind.HandshakeUnanswered)
+        assertEquals<FailureFacts.Retry>(
+            FailureFacts.Retry.Transient,
+            assertIs<QuicConnectionNeverMade>(connectionEnd(AGREED, unanswered)).retry,
+        )
+    }
 
     @Test
     fun aConnectionOurOwnCodeThrewOnEndsWithThatThrowableNeverALoss() =

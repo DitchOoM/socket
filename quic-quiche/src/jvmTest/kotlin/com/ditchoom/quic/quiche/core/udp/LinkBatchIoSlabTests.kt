@@ -296,6 +296,37 @@ class LinkBatchIoSlabTests {
         assertIs<ReceiveBatchResult.Nothing>(moved.receiveSecond(batch()))
     }
 
+    /** A second socket that says it is closed is told once it is read empty, so its slot is free for the next one. */
+    @Test
+    fun aSecondSocketThatEndedIsReadEmptyAndThenToldAsClosed() {
+        val capability = LinkCapability(SendBatching.Multi(SLOTS), ReceiveBatching.Multi(SLOTS))
+        val new = ScriptedLink(capability)
+        var probe = SocketProbe.Open
+        val local = PeerKey.v4(50000, 0x7F000001L)
+        val moving =
+            LinkBatchIo(
+                Opened.Link(ScriptedLink(capability), NoPaths, LinkGroups.None, local, GrantedSocketBuffers.NotReported),
+                {
+                    _,
+                    _,
+                    _,
+                    ->
+                    BesideLink.Made(Opened.Link(new, NoPaths, LinkGroups.None, local, GrantedSocketBuffers.NotReported), peerPath)
+                },
+                { link -> if (link === new) probe else SocketProbe.Open },
+                slab,
+                ledger = LinkLedger(),
+            )
+        moving.openBeside(peerPath, SocketTicket(1), SocketPin.Default)
+        assertIs<ReceiveBatchResult.Nothing>(moving.receiveSecond(batch()))
+        new.reads += Read(lengths = intArrayOf(7), firstByte = 70)
+        probe = SocketProbe.Closed
+        val last = batch()
+        assertIs<ReceiveBatchResult.GotLast>(moving.receiveSecond(last))
+        last.release()
+        assertSame(UdpError.SocketClosed, assertIs<ReceiveBatchResult.Failed>(moving.receiveSecond(batch())).error)
+    }
+
     /** A batch of one datagram for each of [tickets], in order, to the connection's peer. */
     private fun ticketed(tickets: List<SocketTicket>): SendBatch {
         val limits = BatchLimits(SLOTS, DATAGRAM)
@@ -511,6 +542,7 @@ class LinkBatchIoSlabTests {
         val named = assertIs<UdpError.Unnamed>(udpErrorOf(DatagramRefusal.LinkRefusal.Broken.Invalid))
         val breach = assertIs<LinkRefused>(named.thrown.throwable)
         assertEquals(DatagramRefusal.LinkRefusal.Broken.Invalid, breach.refusal)
+        assertEquals("Invalid", breach.message?.substringAfterLast('.'), "a log of the end names the refusal")
     }
 
     @Test

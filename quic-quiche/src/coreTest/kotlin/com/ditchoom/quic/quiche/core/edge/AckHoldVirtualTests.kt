@@ -4,6 +4,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.testkit.buffer
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.IdleTimeout
@@ -42,7 +43,7 @@ class AckHoldVirtualTests {
             .withPeerVerification(PeerVerification.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
-    private val acrossTurns = ServerConfig(ack = AckRule.acrossTurns(WaitResolution(1_000_000L)))
+    private val acrossTurns = { clocks: Clocks -> ServerConfig(ack = AckRule.acrossTurns(WaitResolution(1_000_000L)), clocks = clocks) }
 
     @Test
     fun whatOneTurnReceivedIsAcknowledgedByOneDatagram() =

@@ -22,6 +22,8 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.quiche.core.edge.withCoreServer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.connectionScope
@@ -33,6 +35,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /** A client that closes at once in the middle of a bulk write ends the server's connection with it, not at the idle timeout. */
 class CoreImmediateCloseMidWriteTests {
@@ -49,6 +53,7 @@ class CoreImmediateCloseMidWriteTests {
             java.util.concurrent.atomic
                 .AtomicInteger()
         withCoreServer(
+            realClock,
             options = options,
             onConnection = { core ->
                 val mine = ended[arrived.getAndIncrement()]

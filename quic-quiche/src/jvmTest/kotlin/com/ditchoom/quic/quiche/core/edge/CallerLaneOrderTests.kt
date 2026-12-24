@@ -10,6 +10,8 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.SendRule
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
@@ -37,6 +39,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.ToConvert)
+
 /**
  * A connection's datagrams reach the network in the order it wrote them, so in packet-number order: what the loop
  * writes after a caller's lane was refused never leaves ahead of that lane, even when the socket regains room between
@@ -44,7 +48,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CallerLaneOrderTests {
     /** Loops whose sockets lend callers lanes, whatever this host's own rule. */
-    private val loops = LoopSet(1, sends = SendRule.InPlace, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, sends = SendRule.InPlace, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -60,9 +64,9 @@ class CallerLaneOrderTests {
     fun theLoopNeverSendsAheadOfALanesDatagramsWhenTheSocketRegainsRoomMidServe() =
         recordedBlocking {
             skipOnMissingNativeLib(CallerLaneOrderTests::class) {
-                withEchoServer { port ->
+                withEchoServer(realClock) { port ->
                     val held = arrayOfNulls<LaneRefusingIo>(1)
-                    val client = connectCore(port, loops = loops) { LaneRefusingIo(it).also { io -> held[0] = io } }
+                    val client = connectCore(realClock, port, loops = loops) { LaneRefusingIo(it).also { io -> held[0] = io } }
                     val io = held[0]!!
                     val counts = client.conn.counts
                     val payload = Random(13).nextBytes(ECHO_BYTES)

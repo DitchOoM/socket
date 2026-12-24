@@ -20,11 +20,11 @@ class SilenceConditionTests {
      * decides, within one write interval of it.
      */
     @Test
-    fun aPathThatGoesDarkUnderAWritingApplicationIsDeclaredSilentWithinThePatience() {
+    fun aPathThatGoesDarkUnderAWritingApplicationIsDeclaredSilentAtTheFloor() {
         for (every in listOf(WALK_ECHO_INTERVAL, FAST_WRITE_INTERVAL)) {
             val replayed = ConditionReplay(downlinkDarkAt(DARK_AT), workload = Workload.Writes(every)).run()
             val silent = replayed.silentAt().firstOrNull() ?: throw AssertionError("writing every $every, never declared: ${replayed.news}")
-            val bound = DARK_AT + every + PATIENCE + SLACK
+            val bound = DARK_AT + every + FLOOR + SLACK
             println("[silence] writing every $every: declared ${silent - DARK_AT} after the downlink went dark")
             assertTrue(silent > DARK_AT, "writing every $every, declared at $silent, before the dark at $DARK_AT")
             assertTrue(silent <= bound, "writing every $every, declared at $silent, past $bound: ${replayed.news}")
@@ -140,7 +140,6 @@ class SilenceConditionTests {
         val DARK_AT = 3.seconds
         val WALK_ECHO_INTERVAL = 250.milliseconds
         val FAST_WRITE_INTERVAL = 30.milliseconds
-        val PATIENCE = 4.seconds
         val FLOOR = 2.seconds
 
         /** A write the dark path will not answer leaving, and the wake that declares landing on the loop. */

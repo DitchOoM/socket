@@ -18,7 +18,10 @@ import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.quic.quiche.HandshakeHoldApi
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
+import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -46,6 +49,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * What a client's 0-RTT block writes travels in its first flight as 0-RTT, all of it the congestion window lets go: the
  * first flight is not paced past the handshake's completion, which would turn the early data into 1-RTT data.
@@ -71,6 +76,8 @@ class CoreEarlyFlightTests {
                         readPolicy = resolveStreamReadPolicy(serverOptions),
                         writePolicy = resolveStreamWritePolicy(serverOptions),
                         stack = testNetStack,
+                        config = ServerConfig(clocks = realClock.clocks),
+                        clock = realClock,
                     ),
                 )
             val origins = Channel<ByteStreamOrigin>(Channel.UNLIMITED)

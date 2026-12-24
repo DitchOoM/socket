@@ -3,18 +3,25 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
 import com.ditchoom.quic.quiche.core.conn.CarriedCell
 import com.ditchoom.quic.quiche.core.conn.NetworkChange
+import com.ditchoom.quic.quiche.core.path.Leave
 import com.ditchoom.quic.quiche.core.path.Need
 import com.ditchoom.quic.quiche.core.path.NextRung
+import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.path.PathNewsCell
+import com.ditchoom.quic.quiche.core.testing.StillClock
 import com.ditchoom.quic.quiche.core.testing.testPinHandle
-import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testkit.flight.recordedTest
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -23,18 +30,19 @@ import kotlin.test.assertEquals
  * pinned to it is left, carrying or landing: what the feed reads before the loop took the let-go says nothing of a
  * move quiche migrated that the loop has yet to promote. Released once, however the feed ends.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class StandbyReleaseTests {
     @Test
     fun aLetGoIsNotReleasedBeforeTheLoopTookItNorWhileAPinnedSocketLands() =
         recordedBlocking {
             val standby = ScriptedStandby().apply { attach() }
             val target = Target(StandbyDoor.Open(StandbyAsks(news.wake, StandbyLink.KeepCellularReady), standby.source))
-            val watch = StandbyWatch(target.standby, FeedTimer.OnClock(MonotonicClock))
-            watch.take(this, target) {}
+            val watch = StandbyWatch(target.standby, FeedTimer.OnClock(StillClock))
+            watch.take(DefaultRoute.Link, this, target) {}
             assertEquals(1, standby.holds, "precondition: the hold was taken")
             (target.standby as StandbyDoor.Open).asks.ask(StandbyLink.OnDemand)
             // quiche migrated onto the standby link's socket, and the loop has not yet promoted it: the default route carries.
-            watch.take(this, target) {}
+            watch.take(DefaultRoute.Link, this, target) {}
             watch.settle(target.carried.read())
             assertEquals(1, target.unpins, "precondition: the let-go was handed to the loop")
             assertEquals(0, standby.releases, "released before the loop took the let-go, a pinned socket landing")
@@ -56,10 +64,10 @@ class StandbyReleaseTests {
         recordedBlocking {
             val standby = ScriptedStandby().apply { attach() }
             val target = Target(StandbyDoor.Open(StandbyAsks(news.wake, StandbyLink.KeepCellularReady), standby.source))
-            val watch = StandbyWatch(target.standby, FeedTimer.OnClock(MonotonicClock))
-            watch.take(this, target) {}
+            val watch = StandbyWatch(target.standby, FeedTimer.OnClock(StillClock))
+            watch.take(DefaultRoute.Link, this, target) {}
             (target.standby as StandbyDoor.Open).asks.ask(StandbyLink.OnDemand)
-            watch.take(this, target) {}
+            watch.take(DefaultRoute.Link, this, target) {}
             watch.settle(target.carried.read())
             assertEquals(0, standby.releases, "released before the loop took the let-go")
             target.loopTookTheLetGo(landing = false)
@@ -69,11 +77,64 @@ class StandbyReleaseTests {
             assertEquals(1, standby.releases, "the hold was released twice")
         }
 
+    /**
+     * A move onto the claimed radio that lands between the feed's two reads: the path answers because the radio carries it.
+     * Read in the wrong order that is a path that answers on the default route, and the radio would be let go under it.
+     */
+    @Test
+    fun aMoveThatLandsBetweenTheFeedsReadsKeepsItsRadio() =
+        recordedTest {
+            val standby = ScriptedStandby()
+            lateinit var target: Target
+            // Lands at the first look at the news after one at the socket, once armed.
+            var lands = Lands.NotYet
+            target =
+                Target(StandbyDoor.Open(StandbyAsks(news.wake, StandbyLink.OnDemand), standby.source)) { read ->
+                    when {
+                        lands == Lands.Armed && read == Read.Socket -> lands = Lands.AtTheNextNews
+                        lands == Lands.AtTheNextNews && read == Read.News -> {
+                            lands = Lands.Landed
+                            target.landingPromoted()
+                            target.cell.tell(PathNews.Answering, Leave.Impossible)
+                        }
+                    }
+                }
+            val monitor = ScriptedMonitor(STANDBY_WIFI)
+            val feed =
+                feedNetwork(monitor, target, {
+                    RouteSource.PlatformAssigned
+                }, OnMove.Migrate, coroutineContext.minusKey(Job), FeedTimer.OnClock(StillClock)) { KEY }
+            target.cell.tell(PathNews.Silent, Leave.Possible)
+            runCurrent()
+            assertEquals(1, standby.holds, "precondition: the radio was claimed")
+            lands = Lands.Armed
+            target.cell.wake.poke()
+            runCurrent()
+            assertEquals(Lands.Landed, lands, "precondition: the move landed between two reads")
+            assertEquals(0, standby.releases, "the radio that carries was let go")
+            feed.cancel()
+        }
+
+    private enum class Lands { NotYet, Armed, AtTheNextNews, Landed }
+
+    private enum class Read { News, Socket }
+
     private class Target(
         override val standby: StandbyDoor,
+        private val before: (Read) -> Unit = {},
     ) : FeedTarget {
-        override val news = PathNewsCell()
-        override val carried = CarriedCell(news.wake, Carried(SocketTicket.FIRST, KEY, STANDBY_WIFI))
+        val cell = PathNewsCell()
+        override val news: PathNewsCell
+            get() {
+                before(Read.News)
+                return cell
+            }
+        private val socket = CarriedCell(cell.wake, Carried(SocketTicket.FIRST, KEY, STANDBY_WIFI))
+        override val carried: CarriedCell
+            get() {
+                before(Read.Socket)
+                return socket
+            }
         var unpins = 0
 
         override fun unpinned() {
@@ -82,13 +143,13 @@ class StandbyReleaseTests {
 
         /** The loop ran the let-go: a socket pinned to the standby link stays beside the carrying one while it [landing]s. */
         fun loopTookTheLetGo(landing: Boolean) {
-            carried.unpinned()
-            if (landing) carried.carries(SocketTicket.FIRST, KEY, STANDBY_WIFI, SocketPin.Default, PINNED)
+            socket.unpinned()
+            if (landing) socket.carries(SocketTicket.FIRST, KEY, STANDBY_WIFI, SocketPin.Default, PINNED)
         }
 
-        fun landingPromoted() = carried.carries(SocketTicket(2), KEY, STANDBY_CELLULAR, PINNED, SocketPin.Default)
+        fun landingPromoted() = socket.carries(SocketTicket(2), KEY, STANDBY_CELLULAR, PINNED, SocketPin.Default)
 
-        fun backOnTheDefaultRoute() = carried.carries(SocketTicket(3), KEY, STANDBY_WIFI, SocketPin.Default, SocketPin.Default)
+        fun backOnTheDefaultRoute() = socket.carries(SocketTicket(3), KEY, STANDBY_WIFI, SocketPin.Default, SocketPin.Default)
 
         override fun network(change: NetworkChange) = Unit
 

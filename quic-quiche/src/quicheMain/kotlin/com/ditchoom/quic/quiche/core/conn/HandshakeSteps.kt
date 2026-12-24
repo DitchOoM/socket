@@ -305,4 +305,4 @@ private fun ConnParts.outcome(): QuicResumptionOutcome =
     when (val r = slots.resumption) {
         is Resumption.Client -> r.session.outcome()
         is Resumption.Server -> r.session.outcome()
-    }
+    }.also { flight.resumption(it) }

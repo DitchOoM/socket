@@ -4,7 +4,6 @@ package com.ditchoom.quic.quiche.core.sched
 
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.quiche.core.time.LoopClock
-import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicReference
@@ -44,7 +43,7 @@ internal class PoolSlot(
     private val name: String,
     private val stallBound: Duration,
     /** The clock its pools time their steps on: the loop's own, as its load windows are. */
-    private val clock: LoopClock = MonotonicClock,
+    private val clock: LoopClock,
 ) {
     private val slot = AtomicReference<Slot>(Slot.Unmade)
 

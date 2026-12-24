@@ -16,10 +16,6 @@ import com.ditchoom.quic.quiche.core.conn.HeldStream
 import com.ditchoom.quic.quiche.core.conn.Rested
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.quic.quiche.core.stream.InHand
-import com.ditchoom.quic.quiche.core.stream.Retry
-import com.ditchoom.quic.quiche.core.stream.StreamTable
-import com.ditchoom.quic.quiche.core.stream.Waiter
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -39,11 +35,13 @@ class EdgeUnreadAtEndTests {
                 ChainHome.NotKept,
                 watch = EdgeWatch(Clocks.System.marks),
             )
-        val read = Read(InHand.Yes)
-        edge.handed.add(STREAM, read)
+        val hold = HoldModel()
+        hold.holds(1)
+        hold.lendsToBlock()
+        edge.handed.add(HandedRead(STREAM, hold))
         edge.ended(BY_PEER, NOTHING_HELD, NOT_ASKED, HandshakeFate.NotCompleted)
         assertEquals<QuicUnreadAtClose>(QuicUnreadAtClose.Unread(setOf(STREAM)), edge.unread.value)
-        read.taken = InHand.No
+        hold.blockReturns(1)
         edge.returned(STREAM)
         assertEquals<QuicUnreadAtClose>(QuicUnreadAtClose.AllRead, edge.unread.value)
     }
@@ -58,10 +56,12 @@ class EdgeUnreadAtEndTests {
                 ChainHome.NotKept,
                 watch = EdgeWatch(Clocks.System.marks),
             )
-        val read = Read(InHand.Yes)
-        edge.handed.add(STREAM, read)
+        val hold = HoldModel()
+        hold.holds(1)
+        hold.lendsToBlock()
+        edge.handed.add(HandedRead(STREAM, hold))
         // The caller took its bytes and returned before the end was published, finding nothing to leave yet.
-        read.taken = InHand.No
+        hold.blockReturns(1)
         edge.returned(STREAM)
         edge.ended(BY_PEER, NOTHING_HELD, NOT_ASKED, HandshakeFate.NotCompleted)
         assertEquals<QuicUnreadAtClose>(QuicUnreadAtClose.AllRead, edge.unread.value)
@@ -100,16 +100,6 @@ class EdgeUnreadAtEndTests {
         assertEquals(CHUNK.toLong(), held.unread().bytes, "the caller has not given the connection up")
         edge.giveUp()
         assertEquals(0L, held.unread().bytes, "the give-up found the end and let go of what it holds")
-    }
-
-    private class Read(
-        var taken: InHand,
-    ) : Waiter {
-        override fun retry(table: StreamTable): Retry = Retry.Settled
-
-        override fun connectionEnded(end: ConnEnd) = Unit
-
-        override fun inHand(): InHand = taken
     }
 
     private companion object {

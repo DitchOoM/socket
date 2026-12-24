@@ -8,6 +8,7 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.quiche.HandshakeBudget
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.describe
 import com.ditchoom.quic.quiche.replay.conditions.ReplayClient
 import com.ditchoom.quic.trust.PeerCertificateChain
@@ -37,12 +38,15 @@ internal class Connect {
 internal fun ReplayClient.check(): ServerCheck = ServerCheck(connection, parts.conn, parts.chain)
 
 /** The pair's time as the clocks a connect is given: its bounds pass when the test moves the pair on, and at no other time. */
-internal fun VirtualPair.clocks(): Clocks =
+internal fun VirtualPair.clocks(): Clocks = feedTimer.clocks()
+
+/** This timer's time as clocks; the calendar is the machine's. */
+internal fun PairTimer.clocks(): Clocks =
     Clocks(
         object : Clock {
-            override fun now(): Nanos = Nanos(clock.at.value)
+            override fun now(): Nanos = Nanos(this@clocks.now().value)
 
-            override suspend fun sleepUntil(time: Nanos) = feedTimer.until(LoopNanos(time.raw))
+            override suspend fun sleepUntil(time: Nanos) = this@clocks.until(LoopNanos(time.raw))
         },
         Clocks.System.wall,
     )
@@ -56,7 +60,7 @@ internal fun CoroutineScope.connectOf(
     launch {
         connect.outcome =
             try {
-                val budget = HandshakeBudget(10.seconds, Until.after(10.seconds, Clocks.System))
+                val budget = HandshakeBudget(10.seconds, Until.after(10.seconds, HandClock().clocks()))
                 client.check().connected(options.resumption, client.offer, "localhost", options, budget)
                 RETURNED
             } catch (failed: QuicCloseException) {

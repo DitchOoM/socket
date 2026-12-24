@@ -17,6 +17,8 @@ import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -33,6 +35,8 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * One connection that moves fifty times keeps what it holds bounded: the server routes the ids of the paths it
@@ -74,7 +78,7 @@ class CoreManyMovesTests {
     fun fiftyMovesOnOneConnectionKeepTheServersRoutesAndTheClientsReceiveInfosBounded() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreManyMovesTests::class) {
-                withCoreEchoServer { server ->
+                withCoreEchoServer(realClock) { server ->
                     val monitor = FakeMonitor()
                     var source: RouteSource = RouteSource.Resolved("127.0.0.1")
                     val api = CountingApi(loadQuicheApi())
@@ -91,10 +95,11 @@ class CoreManyMovesTests {
                                         .withMigration(MigrationPolicy.Automatic),
                                 factory = BufferFactory.Default,
                                 api = api,
-                                deadline = ConnectDeadline.after(10.seconds),
+                                deadline = ConnectDeadline.after(10.seconds, realClock.clocks),
                                 readPolicy = Deadline.Within(30.seconds),
                                 writePolicy = Deadline.Within(30.seconds),
                                 routeSource = { source },
+                                loops = realClock.loops,
                             )
                         }
                     val warm = Random(0).nextBytes(500)

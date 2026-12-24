@@ -1,0 +1,117 @@
+Patch:  refuse-ffi
+For:    Export `quiche_refuse`: the Initial that refuses a client's Initial with a CONNECTION_CLOSE, written from the packet's
+        ids alone, so a server whose line of connections waiting to be accepted is full answers at the first packet
+        and keeps nothing (RFC 9000 section 5.2.2).
+Proof:  RefusedAtFirstPacketTests; VendoredQuicheHeaderSyncTest (names this export)
+Kind:   our need: adds a C export that quiche's C API lacks
+
+Details:
+
+  `packet::refuse` beside `packet::retry`: a long header from the client's ids swapped, the server's Initial keys derived from the
+  id the client chose (RFC 9001 section 5.2), one CONNECTION_CLOSE frame. The packet is about 50 bytes against the 1200 of the
+  Initial it answers, asks for no acknowledgement and carries no reason text.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -640,6 +640,23 @@ pub extern "C" fn quiche_retry(
+     }
+ }
+ 
++// socket-refuse-ffi: writes the CONNECTION_CLOSE that refuses the version 1 Initial whose ids are given, keeping nothing.
++#[no_mangle]
++pub extern "C" fn quiche_refuse(
++    scid: *const u8, scid_len: size_t, dcid: *const u8, dcid_len: size_t,
++    version: u32, error_code: u64, out: *mut u8, out_len: size_t,
++) -> ssize_t {
++    let scid = unsafe { slice::from_raw_parts(scid, scid_len) };
++    let dcid = unsafe { slice::from_raw_parts(dcid, dcid_len) };
++    let out = unsafe { slice::from_raw_parts_mut(out, out_len) };
++
++    match packet::refuse(scid, dcid, version, error_code, out) {
++        Ok(v) => v as ssize_t,
++
++        Err(e) => e.to_c(),
++    }
++}
++
+ #[no_mangle]
+ #[cfg(feature = "custom-client-dcid")]
+ pub extern "C" fn quiche_conn_new_with_tls_and_client_dcid(
+diff --git a/quiche/src/packet.rs b/quiche/src/packet.rs
+--- a/quiche/src/packet.rs
++++ b/quiche/src/packet.rs
+@@ -37,6 +37,7 @@ use crate::Result;
+ use crate::DEFAULT_INITIAL_CONGESTION_WINDOW_PACKETS;
+ 
+ use crate::crypto;
++use crate::frame;
+ use crate::rand;
+ use crate::ranges;
+ use crate::recovery;
+@@ -784,6 +785,64 @@ pub fn retry(
+     Ok(b.off())
+ }
+ 
++// socket-refuse-ffi: an Initial that carries nothing but CONNECTION_CLOSE with `error_code`, for a client whose Initial named
++// `scid` and `dcid` and that gets no connection. RFC 9000 section 5.2.2 (a server that refuses), RFC 9001 section 5.2 (its keys
++// come from the id the client chose). Nothing in it asks for an acknowledgement, so it needs no padding.
++pub fn refuse(
++    scid: &[u8], dcid: &[u8], version: u32, error_code: u64, out: &mut [u8],
++) -> Result<usize> {
++    const PKT_NUM: u64 = 0;
++    const PKT_NUM_LEN: usize = 1;
++    const LENGTH_LEN: usize = 2;
++
++    if !crate::version_is_supported(version) {
++        return Err(Error::UnknownVersion);
++    }
++
++    let mut b = octets::OctetsMut::with_slice(out);
++
++    let hdr = Header {
++        ty: Type::Initial,
++        version,
++        dcid: ConnectionId::from_ref(scid),
++        scid: ConnectionId::from_ref(dcid),
++        pkt_num: PKT_NUM,
++        pkt_num_len: PKT_NUM_LEN,
++        token: None,
++        versions: None,
++        key_phase: false,
++    };
++
++    let close = frame::Frame::ConnectionClose {
++        error_code,
++        frame_type: 0,
++        reason: Vec::new(),
++    };
++
++    let (_, mut aead) =
++        crypto::derive_initial_key_material(dcid, version, true, false)?;
++
++    hdr.to_bytes(&mut b)?;
++
++    let len = PKT_NUM_LEN + close.wire_len() + aead.alg().tag_len();
++    b.put_varint_with_len(len as u64, LENGTH_LEN)?;
++
++    encode_pkt_num(PKT_NUM, PKT_NUM_LEN, &mut b)?;
++
++    let payload_offset = b.off();
++    let payload_len = close.to_bytes(&mut b)?;
++
++    encrypt_pkt(
++        &mut b,
++        PKT_NUM,
++        PKT_NUM_LEN,
++        payload_len,
++        payload_offset,
++        None,
++        &mut aead,
++    )
++}
++
+ pub fn verify_retry_integrity(
+     b: &octets::OctetsMut, odcid: &[u8], version: u32,
+ ) -> Result<()> {

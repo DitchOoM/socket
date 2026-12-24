@@ -5,6 +5,7 @@ import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
 import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
@@ -117,14 +118,14 @@ private class WritableAfter(
     override fun add(
         socket: SocketRef,
         token: Int,
-    ) = Unit
+    ): PollerAnswer = PollerAnswer.Taken
 
     override fun remove(token: Int) = Unit
 
     override fun interest(
         token: Int,
         write: WriteInterest,
-    ) = Unit
+    ): PollerAnswer = PollerAnswer.Taken
 
     override fun await(
         until: NextDue,

@@ -32,6 +32,8 @@ import com.ditchoom.quic.quiche.core.stream.Awaits
 import com.ditchoom.quic.quiche.core.stream.Retry
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.stream.Waiter
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
@@ -62,6 +64,8 @@ import kotlin.test.assertEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * The tier-2 read shapes compared by counts, per operation: the bytes each thread allocates, coroutine resumes,
  * hand-offs to another thread, hand-backs to the loop, and packets on the wire. Rows: (a) the public suspend read;
@@ -78,7 +82,7 @@ import kotlin.time.Duration.Companion.seconds
  * the handler's context; its bytes from the first, without one.
  */
 class HandlerShapeAllocationTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
     private val rows = ArrayList<String>()
 
     @AfterTest
@@ -100,7 +104,7 @@ class HandlerShapeAllocationTests {
         recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(HandlerShapeAllocationTests::class) {
-                    withCoreServer(onConnection = { serveRawStreams(it) }) { server ->
+                    withCoreServer(realClock, onConnection = { serveRawStreams(it) }) { server ->
                         clientRows("(a) suspend read", server.port, Shape.Suspend)
                         clientRows("(c) handler on the lane, per read", server.port, Shape.Registered(Delivery.PerRead))
                         clientRows("(d) handler on the lane, batched, owned buffers", server.port, Shape.Registered(Delivery.BatchOwned))
@@ -164,7 +168,7 @@ class HandlerShapeAllocationTests {
         port: Int,
         shape: Shape,
     ) {
-        val client = connectCore(port, loops = loops, factory = BufferPool.io)
+        val client = connectCore(realClock, port, loops = loops, factory = BufferPool.io)
         val connection = client.connection.public()
         val dispatcher = CountingDispatcher(CALLER)
         val lane =
@@ -547,7 +551,7 @@ class HandlerShapeAllocationTests {
     ) {
         val resumes = AtomicLong()
         val reads = AtomicLong()
-        withCoreServer(onConnection = { core ->
+        withCoreServer(realClock, onConnection = { core ->
             core.public().handleStreams {
                 val incoming = this
 
@@ -572,7 +576,7 @@ class HandlerShapeAllocationTests {
                 }
             }
         }) { server ->
-            val client = connectCore(server.port, loops = loops, factory = BufferPool.io)
+            val client = connectCore(realClock, server.port, loops = loops, factory = BufferPool.io)
             val connection = client.connection.public()
             val payload = payloadOf(ECHO)
             val chunk = payloadOf(CHUNK)

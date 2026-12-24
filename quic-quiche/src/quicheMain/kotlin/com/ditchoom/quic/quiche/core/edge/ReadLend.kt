@@ -35,6 +35,9 @@ internal class ReadLend(
     private val stream: QuicStreamId,
     private val inbox: ReadInbox,
 ) : ReadHoldCell() {
+    /** Inside only: this buffer among those that handed a read bytes. */
+    private val listed = HandedRead(stream, this)
+
     /** The bytes the reads are lent; a receiver that took the stream has them from then on ([passed]). */
     val bytes = LentBytes(connection.edge.reads, connection.bufferFactory)
 
@@ -165,7 +168,7 @@ internal class ReadLend(
             LoopAnswer.None -> bytes.shows(from, until)
             LoopAnswer.Decoded, LoopAnswer.Broke -> bytes.holds(from, until)
         }
-        return wake(waiting, how, bytes.answer, decoded) { connection.edge.handed.add(stream, inbox) }
+        return wake(waiting, how, bytes.answer, decoded) { connection.edge.handed.add(listed) }
     }
 
     /** The receiver that took the stream has what is kept, with its memory; it finds none when the stream was let go meanwhile. */
@@ -189,6 +192,9 @@ internal class ReadLend(
     override fun keptAtEnd() = connection.edge.keeps(stream, this)
 
     override fun readReturned() = connection.edge.returned(stream)
+
+    /** Inside: the stream has no reader any more. */
+    fun readerLeft() = connection.edge.handed.left(listed)
 
     override fun toLoop() = inbox.schedule(CallerPlace.HandToLoop)
 

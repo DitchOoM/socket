@@ -16,6 +16,8 @@ import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
@@ -31,6 +33,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Measurement)
+
 /**
  * ART's native heap stays flat across thousands of stream reads on a real core client and echo server: the device-side
  * member of the JVM soak, which measures the resident set. A device's resident set is not usable for this, so the number
@@ -40,7 +44,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 @RunWith(AndroidJUnit4::class)
 class AndroidCoreStreamReadMemorySoakTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     private val options =
         QuicOptions.Default
@@ -55,8 +59,8 @@ class AndroidCoreStreamReadMemorySoakTests {
     fun theNativeHeapIsFlatAcrossThousandsOfScopedStreamReads() =
         recordedBlocking {
             withTimeout(SOAK_BUDGET) {
-                withCoreEchoServer(options = options) { server ->
-                    val client = connectCore(server.port, loops = loops, options = options)
+                withCoreEchoServer(realClock, options = options) { server ->
+                    val client = connectCore(realClock, server.port, loops = loops, options = options)
                     val stream = client.connection.openStream()
                     val out = BufferPool.io.allocate(PAYLOAD.length.bytes)
                     try {

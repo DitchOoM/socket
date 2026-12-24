@@ -23,11 +23,9 @@ import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
 import com.ditchoom.quic.quiche.core.sched.Hurry
 import com.ditchoom.quic.quiche.core.time.LoopClock
-import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.trace.TraceCapture
-import com.ditchoom.quic.quiche.traceRecorderFor
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.sansio.Watch
@@ -54,7 +52,7 @@ internal class ClientWiring(
     /** What a handshake whose sends were all refused says about the app's access, settled on the setup lane. */
     val access: SendsAccess,
     /** What the connection reads the time from: the loop's own clock. */
-    val clock: LoopClock = MonotonicClock,
+    val clock: LoopClock,
     /**
      * When the loop reads the socket: polled on a loop thread; every pass for a socket that reports by completion, or on a
      * loop a test drives on virtual time.
@@ -73,9 +71,9 @@ internal class ClientWiring(
     /** What the connection does with a send time on a clock the loop does not read. */
     val mismatch: MismatchResponse = MismatchResponse.Unpaced,
     /** The clocks the connection's ages, waits and trace read: its connect's. */
-    val clocks: Clocks = Clocks.System,
-    /** The connection's trace: the connect makes it once, to judge its options before any socket opens. */
-    val capture: TraceCapture = traceRecorderFor(options, clocks.marks),
+    val clocks: Clocks,
+    /** The connection's trace: the connect makes it once, to judge its options before any socket opens; [memory] lets go of it. */
+    val capture: TraceCapture = TraceCapture.Off,
     /** Whether the connection judges its path's silence ([silenceOf]). */
     val silence: Silence,
     /** The network the monitor named as the connect opened its socket; none named on a monitor that names none. */

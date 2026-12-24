@@ -38,7 +38,10 @@ internal sealed interface ReadNext {
     /** The stream gives no more, and keeps fewer bytes than the read needs in one piece: they stay kept. */
     class Unmet(
         val end: ScopedRead.End,
-    ) : ReadNext
+    ) : ReadNext {
+        /** What the read's caller is told, made with it. */
+        val told = ScopedRead.EndedShort(end)
+    }
 
     data object DeadlinePassed : ReadNext
 

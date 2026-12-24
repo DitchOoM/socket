@@ -24,7 +24,9 @@ import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
+import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
+import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.quic.session.QuicEarlyDataChange
@@ -43,6 +45,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -170,6 +173,26 @@ class EarlyDataReplayVirtualTests {
         also()
         repeat(count) {
             openUni().orFail().sendAndFinish(text(REQUEST), 1.hours)
+        }
+    }
+
+    /** The socket goes while the 0-RTT flight is out: the handshake is unconfirmed, so no other socket may carry it, and it ends at once. */
+    @Test
+    fun aSocketLostWithZeroRttInFlightEndsTheConnection() {
+        val ticket = ticketFrom(options())
+        VirtualPair.with(options(), tls = tls) { pair ->
+            val resumption =
+                QuicResumption.ResumeWithEarlyData(ticket) {
+                    val stream = open().orFail()
+                    stream.send.sendAndFinish(text(REQUEST), 1.hours)
+                }
+            val client = pair.reconnect(options().withResumption(resumption))
+            launch { runCatching { client.connection.runEarlyData(resumption, client.offer) { client.connection.established() } } }
+            pair.runFor(1.milliseconds)
+            pair.carryingDies(UdpError.SocketClosed)
+            pair.runUntil(within = 1.seconds) { client.connection.end() is EdgeEnd.Ended }
+            assertIs<ConnEnd.SocketFailed>(assertIs<EdgeEnd.Ended>(client.connection.end()).end)
+            assertEquals(0, pair.opensAsked)
         }
     }
 

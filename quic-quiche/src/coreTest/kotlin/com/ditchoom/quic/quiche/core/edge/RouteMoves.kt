@@ -16,6 +16,7 @@ import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.FlightSize
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
+import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.session.QuicSessionStore
@@ -73,6 +74,7 @@ internal class RouteMover {
 
 /** A core client to [host]:[port] on the platform's own ride (a socket, or Network.framework on Apple), its route moved by [mover]. */
 internal suspend fun connectMoving(
+    clock: RealClock,
     mover: RouteMover,
     port: Int,
     options: QuicOptions = coreTestOptions,
@@ -90,12 +92,13 @@ internal suspend fun connectMoving(
         options = mover.options(options),
         factory = factory,
         api = api,
-        deadline = ConnectDeadline.after(MOVE_WAIT),
+        deadline = ConnectDeadline.after(MOVE_WAIT, clock.clocks),
         readPolicy = Deadline.Within(MOVE_WAIT),
         writePolicy = Deadline.Within(MOVE_WAIT),
         wrapIo = wrapIo,
         routeSource = { mover.routeSource() },
         flight = flight,
+        loops = clock.loops,
     )
 
 /**

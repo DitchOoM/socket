@@ -1,5 +1,9 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.io.Clocks
+import com.ditchoom.quic.quiche.core.testing.nativeBytes
+import com.ditchoom.quic.quiche.trace.LateTraceSink
+import com.ditchoom.quic.quiche.trace.Losses
 import com.ditchoom.quic.quiche.trace.OffLoopTraceSink
 import com.ditchoom.quic.quiche.trace.TraceDeliveryQueue
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -39,13 +43,12 @@ class OffLoopTraceSinkTests {
                         threads.add(Thread.currentThread())
                         seen.add((e as TraceEvent.Error).message)
                     },
-                    TraceDeliveryQueue(Dispatchers.IO),
+                    TraceDeliveryQueue(Dispatchers.IO, Clocks.System, nativeBytes(MEMORY)),
                 )
             repeat(5_000) { sink.emit(event(it)) }
             assertTrue(sink.flush(10.seconds), "flush must see every queued event delivered")
             assertEquals(List(5_000) { "event-$it" }, seen)
             assertTrue(Thread.currentThread() !in threads, "the sink ran on the recording thread")
-            assertEquals(0, sink.dropped)
         }
 
     @Test
@@ -61,7 +64,7 @@ class OffLoopTraceSinkTests {
                         release.await()
                         seen.add(e)
                     },
-                    TraceDeliveryQueue(Dispatchers.IO, capacity = CAPACITY),
+                    TraceDeliveryQueue(Dispatchers.IO, Clocks.System, nativeBytes(MEMORY), CAPACITY),
                 )
             sink.emit(event(0))
             assertTrue(entered.await(5, TimeUnit.SECONDS), "the first event never reached the sink")
@@ -76,15 +79,26 @@ class OffLoopTraceSinkTests {
             }
             assertTrue(sink.flush(10.seconds))
 
-            // Event 0, then one overflow report, then the newest CAPACITY events, oldest first.
-            val messages = seen.map { (it as? TraceEvent.Error)?.message }
-            assertEquals("event-0", messages.first())
-            val report = assertIs<TraceEvent.Drop>(seen[1])
-            assertEquals(OffLoopTraceSink.OVERFLOW_TYPE, report.type)
-            val expectedDropped = TOTAL - CAPACITY
-            assertEquals(expectedDropped.toLong(), sink.dropped)
-            assertTrue(report.message.startsWith("$expectedDropped "), "the report must say how many: ${report.message}")
-            assertEquals(((TOTAL - CAPACITY + 1)..TOTAL).map { "event-$it" }, messages.drop(2))
+            // Every event is there or counted, where it is missing, and the newest are all there.
+            var next = 0
+            var missing = 0L
+            for (e in seen) {
+                when (e) {
+                    is TraceEvent.Drop -> {
+                        assertEquals(Losses.OVERFLOW_TYPE, e.type)
+                        missing += e.message.substringBefore(' ').toLong()
+                    }
+                    else -> {
+                        val n = e.at.inWholeNanoseconds.toInt()
+                        assertEquals(missing, (n - next).toLong(), "what the reports before event $n count")
+                        missing = 0
+                        next = n + 1
+                    }
+                }
+            }
+            assertEquals(TOTAL + 1, next, "the newest event is there")
+            assertEquals(0L, missing)
+            assertTrue(seen.any { it is TraceEvent.Drop }, "far more than $CAPACITY waited")
         }
 
     @Test
@@ -92,7 +106,7 @@ class OffLoopTraceSinkTests {
         recordedBlocking {
             val seen = Collections.synchronizedList(mutableListOf<String>())
             val shared = TraceSink { e -> seen.add((e as TraceEvent.Error).message) }
-            val queue = TraceDeliveryQueue(Dispatchers.IO)
+            val queue = TraceDeliveryQueue(Dispatchers.IO, Clocks.System, nativeBytes(MEMORY))
             // A server's own capture and one of its connections' captures, both onto the same sink.
             val serverLevel = OffLoopTraceSink(shared, queue)
             val connection = OffLoopTraceSink(shared, queue)
@@ -101,47 +115,67 @@ class OffLoopTraceSinkTests {
             assertEquals(List(1_000) { "event-$it" }, seen)
         }
 
+    /** Whatever a sink throws, a cancellation too, is its own: it loses that event, and is told so before the next one or at the end. */
     @Test
-    fun aSinkThatThrowsACancellationLosesOnlyThatEvent() =
+    fun anEventTheSinkThrewBackIsLostAloneAndToldOf() =
         recordedBlocking {
-            val seen = Collections.synchronizedList(mutableListOf<String>())
-            val sink =
-                OffLoopTraceSink(
-                    TraceSink { e ->
-                        val m = (e as TraceEvent.Error).message
-                        if (m == "event-1") throw CancellationException("the sink's own")
-                        seen.add(m)
-                    },
-                    TraceDeliveryQueue(Dispatchers.IO),
-                )
-            repeat(3) { sink.emit(event(it)) }
-            assertTrue(sink.flush(5.seconds), "nobody delivers any more")
-            assertEquals(listOf("event-0", "event-2"), seen)
+            for (thrown in listOf(IllegalStateException("a broken sink"), CancellationException("the sink's own"))) {
+                val seen = Collections.synchronizedList(mutableListOf<TraceEvent>())
+                val sink =
+                    OffLoopTraceSink(
+                        TraceSink { e ->
+                            if (e == event(1) || e == event(3)) throw thrown
+                            seen.add(e)
+                        },
+                        TraceDeliveryQueue(Dispatchers.IO, Clocks.System, nativeBytes(MEMORY)),
+                    )
+                repeat(4) { sink.emit(event(it)) }
+                assertTrue(sink.flush(HANG_GUARD), "nobody delivers any more")
+                assertEquals(listOf(0, 1, 2, 3).map { it.nanoseconds }, seen.map { it.at }, "$seen")
+                for (lost in listOf(seen[1], seen[3])) assertTrue(assertIs<TraceEvent.Drop>(lost).message.startsWith("1 "), "$seen")
+            }
         }
 
+    /** A sink called in place, and a server's whose factory was late: nothing need follow the event that was thrown back. */
     @Test
-    fun aSinkThatThrowsLosesOnlyThatEvent() =
+    fun aSinkCalledInPlaceIsToldOfItsLastEventThoughNoneFollows() {
+        val seen = mutableListOf<TraceEvent>()
+        val sink =
+            LateTraceSink.to { e ->
+                if (e == event(1)) error("a broken sink")
+                seen.add(e)
+            }
+        repeat(2) { sink.emit(event(it)) }
+        assertEquals(event(0), seen[0])
+        assertTrue(assertIs<TraceEvent.Drop>(seen[1]).message.startsWith("1 "))
+    }
+
+    /** The word itself is thrown back too: its count goes with the next one, and nobody waits for a sink that takes nothing. */
+    @Test
+    fun aSinkThatTakesNothingForAWhileHearsOfAllItMissedOnceItDoes() =
         recordedBlocking {
-            val seen = Collections.synchronizedList(mutableListOf<String>())
+            val seen = Collections.synchronizedList(mutableListOf<TraceEvent>())
             val sink =
                 OffLoopTraceSink(
                     TraceSink { e ->
-                        val m = (e as TraceEvent.Error).message
-                        if (m == "event-1") error("a broken sink")
-                        seen.add(m)
+                        if (e.at < 3.nanoseconds) error("a broken sink")
+                        seen.add(e)
                     },
-                    TraceDeliveryQueue(Dispatchers.IO),
+                    TraceDeliveryQueue(Dispatchers.IO, Clocks.System, nativeBytes(MEMORY)),
                 )
             repeat(3) { sink.emit(event(it)) }
-            assertTrue(sink.flush(5.seconds))
-            assertEquals(listOf("event-0", "event-2"), seen)
+            assertTrue(sink.flush(HANG_GUARD))
+            repeat(2) { sink.emit(event(3 + it)) }
+            assertTrue(sink.flush(HANG_GUARD))
+            assertEquals(listOf<TraceEvent>(event(3), event(4)), seen.filterIsInstance<TraceEvent.Error>())
         }
 
     @Test
     fun flushGivesUpOnAStuckSinkWithinItsBound() =
         recordedBlocking {
             val release = CountDownLatch(1)
-            val sink = OffLoopTraceSink(TraceSink { release.await() }, TraceDeliveryQueue(Dispatchers.IO))
+            val sink =
+                OffLoopTraceSink(TraceSink { release.await() }, TraceDeliveryQueue(Dispatchers.IO, Clocks.System, nativeBytes(MEMORY)))
             sink.emit(event(0))
             sink.emit(event(1))
             // The sink is let go only after the flush returned, so a flush that waited for it past its bound never returns.
@@ -165,6 +199,7 @@ class OffLoopTraceSinkTests {
 
     private companion object {
         val HANG_GUARD = 60.seconds
+        const val MEMORY = 1024 * 1024
         const val CAPACITY = 64
         const val TOTAL = 20_000
     }

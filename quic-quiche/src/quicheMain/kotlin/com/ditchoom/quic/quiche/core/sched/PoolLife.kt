@@ -105,8 +105,8 @@ internal sealed interface Removed {
 /**
  * A pool's life. Its threads start with the first use and end once it has stopped. Nothing here cancels a handler:
  * its endpoint's close returns while handlers still run ([Stopping]), and they run to their own return; a step that
- * still comes once the pool is [Stopped] runs on the default dispatcher, after that close returned. A pool a loop runs is
- * [Stopped] with that loop, whatever handlers still run: no other thread runs its lanes.
+ * still comes once the pool is [Stopped] runs on the default dispatcher, after that close returned. A pool a loop, or its
+ * caller, runs is [Stopped] with that loop, whatever handlers still run: no other thread runs its lanes.
  */
 internal sealed interface PoolLife {
     /** No use yet, so no thread. */

@@ -19,6 +19,7 @@ import com.ditchoom.quic.quiche.QuichePairByHand
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.QuicheSendInfo
 import com.ditchoom.quic.quiche.ScopedReadResult
+import com.ditchoom.quic.quiche.core.conn.FLIGHT_RING_TYPE
 import com.ditchoom.quic.quiche.core.conn.FlightSize
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.conn.TurnTime
@@ -27,6 +28,7 @@ import com.ditchoom.quic.quiche.core.edge.CORE_TEST_IDLE
 import com.ditchoom.quic.quiche.core.edge.ConnectDeadline
 import com.ditchoom.quic.quiche.core.edge.DatagramSize
 import com.ditchoom.quic.quiche.core.edge.TestCertificate
+import com.ditchoom.quic.quiche.core.edge.accept
 import com.ditchoom.quic.quiche.core.edge.acceptStream
 import com.ditchoom.quic.quiche.core.edge.coreConnect
 import com.ditchoom.quic.quiche.core.edge.coreServe
@@ -34,6 +36,12 @@ import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.coreTlsConfig
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream
+import com.ditchoom.quic.quiche.core.observe.CLAIM_ENDED
+import com.ditchoom.quic.quiche.core.observe.DriverCall
+import com.ditchoom.quic.quiche.core.observe.MORE_PATHS
+import com.ditchoom.quic.quiche.core.observe.RECORDING_EDITION
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
@@ -48,6 +56,7 @@ import com.ditchoom.quic.quiche.core.udp.toPathKey
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.quic.quiche.read
+import com.ditchoom.quic.quiche.trace.Losses
 import com.ditchoom.quic.read
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.TestFlights
@@ -76,7 +85,10 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A core client and a core server, each recording through its trace capture, echo over a link that loses the client's
@@ -336,10 +348,11 @@ class CoreRecordingReplayTests {
                 api = loadQuicheApi(),
                 readPolicy = Deadline.Within(10.seconds),
                 writePolicy = Deadline.Within(10.seconds),
-                config = ServerConfig(flight = BIG, flightArenaBytes = 1 shl 20),
+                config = ServerConfig(flight = BIG, flightArenaBytes = 1 shl 20, clocks = realClock.clocks),
                 // The replay's modelled ends do not probe: a recording made with probes leaves the capture.
                 datagramSize = DatagramSize.Configured,
                 stack = testNetStack,
+                clock = realClock,
             )
         val echo =
             CoroutineScope(Dispatchers.IO).launch {
@@ -354,6 +367,7 @@ class CoreRecordingReplayTests {
             }
         val link = arrayOfNulls<LossyLink>(1)
         val clientTurn = arrayOfNulls<TurnTime>(1)
+        val linger = LingerTold()
         try {
             val client =
                 coreConnect(
@@ -375,13 +389,14 @@ class CoreRecordingReplayTests {
                             ClientHost.StalledAroundConfirmation,
                             ClientHost.StalledPastItsNextProbe,
                             -> loadQuicheApi()
-                        },
-                    deadline = ConnectDeadline.after(10.seconds),
+                        }.let { TellsItsLinger(it, linger) },
+                    deadline = ConnectDeadline.after(10.seconds, realClock.clocks),
                     readPolicy = Deadline.Within(10.seconds),
                     writePolicy = Deadline.Within(10.seconds),
                     wrapIo = { real -> LossyLink(real, host).also { link[0] = it } },
                     flight = BIG,
                     datagramSize = DatagramSize.Configured,
+                    loops = realClock.loops,
                 )
             clientTurn[0] = TurnTime.of(client.loop.time, client.loop.clock)
             val payload = Random(3).nextBytes(PAYLOAD)
@@ -391,8 +406,9 @@ class CoreRecordingReplayTests {
             client.connection.close(QuicError.NoError)
             // close() returns once the CONNECTION_CLOSE is sent, but the client lingers (RFC 9000 §10.2.1) and repeats
             // its close unprompted until the linger is over and its socket closes: only then has it sent its last
-            // datagram. Each record reaches the sink off the loop after that.
-            withTimeoutOrNull(5.seconds) {
+            // datagram. Each record reaches the sink off the loop after that. The linger is three of quiche's probe
+            // timeouts, which a host slow over the first round trip makes seconds long.
+            withTimeoutOrNull(linger.length + 5.seconds) {
                 while (link[0]!!.socket == Socket.Open) delay(10.milliseconds)
                 while (clientRecording.count { it is TraceEvent.DgramOut } < link[0]!!.sent) delay(10.milliseconds)
             }
@@ -496,6 +512,56 @@ class CoreRecordingReplayTests {
             )
         assertEquals(QuicRole.Server, overwritten.role)
         assertEquals(gone, overwritten.record)
+    }
+
+    /** A recording whose sink fell behind says so in itself, and is no run: its datagrams would replay as a peer that never sent them. */
+    @Test
+    fun aRecordingThatLostEventsConvertsToThatConditionNotARun() {
+        val sent = TraceEvent.DgramOut(1.milliseconds, 2.bytes, null, "aabb")
+        val arrived = TraceEvent.DgramIn(2.milliseconds, 2.bytes, null, "aabb")
+        val gap = TraceEvent.Drop(3.milliseconds, Losses.OVERFLOW_TYPE, "7 trace event(s) dropped")
+        val lost = assertIs<RecordingToRun.Converted.EventsLost>(RecordingToRun.convert("lost", "h3", listOf(sent, gap), listOf(arrived)))
+        assertEquals(QuicRole.Client, lost.role)
+        assertEquals(gap, lost.record)
+        val overwritten = TraceEvent.Drop(3.milliseconds, FLIGHT_RING_TYPE, "the flight ring holds the last 8 of 9 records")
+        assertIs<RecordingToRun.Converted.EventsLost>(RecordingToRun.convert("lost", "h3", listOf(sent, overwritten), listOf(arrived)))
+        val refused = TraceEvent.Drop(3.milliseconds, "a packet the path dropped", "one datagram")
+        assertIs<RecordingToRun.Converted.Run>(
+            RecordingToRun.convert("dropped", "h3", listOf(sent, refused), listOf(arrived)),
+            "a datagram the network dropped is part of a whole recording",
+        )
+    }
+
+    /** The oldest events go first, so an overflow can lose the edition: the recording then begins with the gap, and no rule places its passes. */
+    @Test
+    fun aRecordingWhoseEditionWasLostIsLostEventsNotOnePlayedByRule() {
+        val gap = TraceEvent.Drop(1.milliseconds, Losses.OVERFLOW_TYPE, "2 trace event(s) dropped")
+        val sent = TraceEvent.DgramOut(2.milliseconds, 2.bytes, null, "aabb")
+        val pass = TraceEvent.Pass(2.milliseconds, 1, "All")
+        val arrived = TraceEvent.DgramIn(3.milliseconds, 2.bytes, null, "aabb")
+        val newer = TraceEvent.parse("v1 4 TIDE_TURNED 7")
+        val lost =
+            assertIs<RecordingToRun.Converted.EventsLost>(
+                RecordingToRun.convert("evicted", "h3", listOf(gap, sent, pass, newer), listOf(arrived)),
+                "the gap is told before anything else the recording holds",
+            )
+        assertEquals(gap, lost.record)
+    }
+
+    /** A recording that says it is not whole, or that a newer recorder wrote, is no run either, and the condition names the line. */
+    @Test
+    fun aRecordingWithoutItsClaimOrWithLinesOfANewerRecorderIsNoRun() {
+        val sent = TraceEvent.DgramOut(1.milliseconds, 2.bytes, null, "aabb")
+        val arrived = TraceEvent.DgramIn(2.milliseconds, 2.bytes, null, "aabb")
+        val edition = TraceEvent.DriverCall(0.milliseconds, DriverCall.Edition.name, 0, RECORDING_EDITION, 0L)
+        val ended = TraceEvent.DriverCall(3.milliseconds, DriverCall.Edition.name, 0, CLAIM_ENDED, MORE_PATHS)
+        val convert = { last: TraceEvent -> RecordingToRun.convert("newer", "h3", listOf(sent), listOf(edition, arrived, last)) }
+        assertEquals(ended, assertIs<RecordingToRun.Converted.ClaimEnded>(convert(ended)).record)
+        for (newer in listOf(TraceEvent.parse("v1 3 TIDE_TURNED 7"), TraceEvent.DriverCall(3.milliseconds, "TideTurned", 0, 7L, 0L))) {
+            val notUnderstood = assertIs<RecordingToRun.Converted.NotUnderstood>(convert(newer))
+            assertEquals(newer, notUnderstood.record)
+            assertEquals(QuicRole.Server, notUnderstood.role)
+        }
     }
 
     /** Replays [run] twice and holds the replay to the recording: both ends followed whole, ended as recorded, identical. */
@@ -914,6 +980,22 @@ class CoreRecordingReplayTests {
             ) { Thread.sleep(SETUP.inWholeMilliseconds) }
             return real.connect(serverNameAddr, serverNameLen, scidAddr, scidLen, localAddr, localAddrLen, peerAddr, peerAddrLen, config)
         }
+    }
+
+    /** How long quiche said the client lingers after its close; zero until it has. */
+    private class LingerTold {
+        @Volatile var length = Duration.ZERO
+    }
+
+    /** quiche that tells [told] the wait it answers while it drains: the client lingers for as long. */
+    private class TellsItsLinger(
+        private val real: QuicheApi,
+        private val told: LingerTold,
+    ) : QuicheApi by real {
+        override fun connTimeoutNanos(conn: QuicheConn): Long =
+            real.connTimeoutNanos(conn).also {
+                if (told.length == Duration.ZERO && it != NO_TIMEOUT_NANOS && real.connIsDraining(conn)) told.length = it.nanoseconds
+            }
     }
 
     /** quiche that, after each datagram it reads, holds its thread for [SLOW]: the host's work before quiche answers. */

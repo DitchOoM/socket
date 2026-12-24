@@ -19,6 +19,8 @@ import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.edge.writeFullyFreeing
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
@@ -39,13 +41,15 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A core client against a core server over a real socket, on every platform: a 1 MiB stream written as fast as flow
  * control allows and finished, the same bytes echoed back to the end, and the connection closed by the client and seen
  * closed by it; a stream opened after the close fails instead of waiting.
  */
 class CoreClientServerTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -53,8 +57,8 @@ class CoreClientServerTests {
     @Test
     fun aCoreClientEchoesOneMebibyteThroughACoreServerAndClosesItsConnection() =
         recordedBlocking {
-            withCoreEchoServer { server ->
-                val client = connectCore(server.port, loops = loops)
+            withCoreEchoServer(realClock) { server ->
+                val client = connectCore(realClock, server.port, loops = loops)
                 val payload = Random(7).nextBytes(PAYLOAD)
                 val stream = client.connection.openStream()
                 val received = ReceivedBytes(PAYLOAD)
@@ -81,13 +85,13 @@ class CoreClientServerTests {
     @Test
     fun aSecondConnectToTheSameServerResumesWithNoTicketFromTheCaller() =
         recordedBlocking {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val options = coreTestOptions.withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)))
-                val first = connectCore(server.port, loops = loops, options = options)
+                val first = connectCore(realClock, server.port, loops = loops, options = options)
                 assertEquals(QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered), first.connection.resumption)
                 withTimeout(10.seconds) { first.connection.sessionTicket.first { it is QuicSessionTicketState.Issued } }
                 first.connection.close(QuicError.NoError)
-                val second = connectCore(server.port, loops = loops, options = options)
+                val second = connectCore(realClock, server.port, loops = loops, options = options)
                 assertIs<QuicResumptionOutcome.Resumed>(second.connection.resumption, "the reconnect resumed the first session")
                 second.connection.close(QuicError.NoError)
             }

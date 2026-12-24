@@ -35,6 +35,7 @@ import com.ditchoom.quic.quiche.core.conn.FlightSize
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.Loops
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
+import com.ditchoom.quic.quiche.core.testing.RigClock
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.read
@@ -99,16 +100,17 @@ internal class EndSeen {
 internal const val LOOP_THREAD = "quic-core-client"
 
 internal suspend fun connectCore(
+    clock: RigClock,
     port: Int,
     host: String = "127.0.0.1",
     identity: Host = Host("localhost"),
-    loops: Loops = Loops.Shared,
+    loops: Loops,
     factory: BufferFactory = leakedMemory(),
     api: com.ditchoom.quic.quiche.QuicheApi = platformQuicheApi(),
     options: QuicOptions = coreTestOptions,
     tokens: ClientTokens = ClientTokens.NotKept,
     timeout: Duration = 10.seconds,
-    clocks: Clocks = Clocks.System,
+    clocks: Clocks = clock.clocks,
     routeSource: suspend (UdpSocketChannelFactory) -> RouteSource = { it.routeSourceAddress() },
     handlers: HandlerChoice = HandlerChoice.Auto,
     maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,

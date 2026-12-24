@@ -129,11 +129,15 @@ internal class DatagramChannelImpairingProxy(
     }
 
     override suspend fun close() {
-        scheduler.shutdownNow()
+        // Datagrams already delayed still leave, within a moment: a CONNECTION_CLOSE held back by the delay would otherwise be lost,
+        // and the server's connection would wait out its close limit for a peer that did say goodbye.
+        scheduler.shutdown()
+        if (!scheduler.awaitTermination(DELAYED_FLUSH_MS, TimeUnit.MILLISECONDS)) scheduler.shutdownNow()
         relay.close()
     }
 
     companion object {
         private const val MAX_DATAGRAM = 2048
+        private const val DELAYED_FLUSH_MS = 500L
     }
 }

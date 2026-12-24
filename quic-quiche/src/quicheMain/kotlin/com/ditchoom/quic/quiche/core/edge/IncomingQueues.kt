@@ -1,63 +1,71 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.News
+import com.ditchoom.io.Unclaimed
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.stream.StreamKind
 import com.ditchoom.quic.quiche.core.stream.kindOf
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.consumeAsFlow
-import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * The streams the peer opened that nobody accepted yet, oldest first, in a queue per kind: an acceptor of one kind
- * never takes, or waits behind, a stream of the other.
+ * never takes, or waits behind, a stream of the other. An acceptor that is cancelled leaves its stream here.
  */
 @Published
 internal class IncomingQueues {
-    val bidirectional = Channel<PeerStream>(Channel.UNLIMITED)
-    val unidirectional = Channel<PeerStream>(Channel.UNLIMITED)
+    val bidirectional = Unclaimed<PeerStream>()
+    val unidirectional = Unclaimed<PeerStream>()
 
-    /** Raised after each offer, so an acceptor of either kind parks on one channel, not a select over two. */
-    internal val arrived = Channel<Unit>(Channel.CONFLATED)
+    /** Told after each offer, so an acceptor of either kind waits for one word, not a select over two. */
+    internal val arrived = News()
 
-    /** Inside: the peer opened the stream [peer] names. */
+    /** Inside: the peer opened the stream [peer] names. One that comes after the end has nobody to accept it, and ends with its connection. */
     fun offer(peer: PeerStream) {
         when (kindOf(QuicStreamId(peer.id))) {
-            StreamKind.Bidirectional -> bidirectional.trySend(peer)
-            StreamKind.Unidirectional -> unidirectional.trySend(peer)
+            StreamKind.Bidirectional -> bidirectional.offer(peer)
+            StreamKind.Unidirectional -> unidirectional.offer(peer)
         }
-        arrived.trySend(Unit)
+        arrived.tell()
     }
 
     /**
      * The next stream of either kind, whichever is there first. Inline, so the acceptor parks in its own suspend frame:
-     * the channel then reuses the parked continuation it made for the acceptor's last wait.
+     * the wait then reuses the parked continuation it made for the acceptor's last one.
      */
     suspend inline fun receiveAny(): PeerStream {
+        currentCoroutineContext().ensureActive()
         while (true) {
-            bidirectional.tryReceive().getOrNull()?.let { return it }
-            unidirectional.tryReceive().getOrNull()?.let { return it }
-            // A stream offered after the two tries left the signal raised, so this does not miss it.
-            arrived.receive()
+            bidirectional.poll({ return passedOn(it) }, { })
+            unidirectional.poll({ return passedOn(it) }, { })
+            if (bidirectional.isOver && unidirectional.isOver) {
+                arrived.tell()
+                return bidirectional.take()
+            }
+            // A stream offered after the two looks was told of after them, so this does not miss it.
+            arrived.await()
         }
+    }
+
+    /** [taken], and word for an acceptor of either kind that waits beside this one, if there is more to have or the end to hear. */
+    internal fun passedOn(taken: PeerStream): PeerStream {
+        if (bidirectional.isReady || unidirectional.isReady) arrived.tell()
+        return taken
     }
 
     /** The next stream of the kinds [handled] names: of one kind, that kind's queue; of both, whichever is there first. Inline, as [receiveAny] is. */
     suspend inline fun receive(handled: Handled): PeerStream =
         when (handled) {
-            Handled.Bidirectional -> bidirectional.receive()
-            Handled.Unidirectional -> unidirectional.receive()
+            Handled.Bidirectional -> bidirectional.take()
+            Handled.Unidirectional -> unidirectional.take()
             Handled.Both -> receiveAny()
         }
 
-    /** Every stream of either kind, as each arrives; it ends when the connection ends. */
-    fun all(): Flow<PeerStream> = merge(bidirectional.consumeAsFlow(), unidirectional.consumeAsFlow())
-
-    /** The connection ended: a parked accept and every later one fail with [cause]. */
+    /** The connection ended: a parked accept and every later one fail with [cause], once what arrived before was accepted. */
     fun close(cause: Throwable) {
         bidirectional.close(cause)
         unidirectional.close(cause)
-        arrived.close(cause)
+        arrived.tell()
     }
 }

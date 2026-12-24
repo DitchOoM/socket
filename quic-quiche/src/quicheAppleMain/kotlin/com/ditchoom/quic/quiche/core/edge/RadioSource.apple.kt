@@ -21,7 +21,8 @@ internal actual val radioSourceOfThisRuntime: RadioSource =
         )
     }
 
-private fun interfaceOf(radio: NetworkKind.Radio): PinHandle =
+/** The pin that requires [radio]'s interface type. */
+internal fun interfaceOf(radio: NetworkKind.Radio): PinHandle =
     when (radio) {
         NetworkKind.Wifi -> PinHandle.WifiInterface
         NetworkKind.Cellular -> PinHandle.CellularInterface

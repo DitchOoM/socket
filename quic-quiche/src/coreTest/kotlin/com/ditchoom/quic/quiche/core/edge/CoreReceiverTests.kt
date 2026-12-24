@@ -25,6 +25,8 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
@@ -49,12 +51,14 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A stream's receiver, called without suspension on the connection's handler lane, and the non-suspending send it
  * replies with, over a real loopback socket on every platform.
  */
 class CoreReceiverTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -63,7 +67,7 @@ class CoreReceiverTests {
     fun aReceiverGetsEveryByteInOrderThenTheEnd() =
         recordedBlocking {
             val echoed = CountingEcho()
-            withCoreServer(onConnection = { core -> core.public().handleStreams(echoed::echo) }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams(echoed::echo) }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.open().orFail()
                 val collected = Collected()
@@ -79,7 +83,7 @@ class CoreReceiverTests {
     fun aReceiverRepliesWithTrySendWithoutSuspending() =
         recordedBlocking {
             val refused = CompletableDeferred<StreamSend>()
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 core.public().handleStreams {
                     val stream = this as QuicStream
                     val ended = CompletableDeferred<End>()
@@ -120,7 +124,7 @@ class CoreReceiverTests {
     fun aReplyTheFullSendQueueRefusesIsOfferedAgainWholeAndArrivesWhole() =
         recordedBlocking {
             val left = CompletableDeferred<Unit>()
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 core.public().handleStreams {
                     val stream = this as QuicStream
                     val ended = CompletableDeferred<End>()
@@ -197,7 +201,7 @@ class CoreReceiverTests {
             val queued = AtomicLong(0L)
             val got = AtomicLong(0L)
             val heldTooLong = CompletableDeferred<Long>()
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 core.public().handleStreams {
                     val stream = this as QuicStream
                     val ended = CompletableDeferred<End>()
@@ -273,7 +277,7 @@ class CoreReceiverTests {
     @Test
     fun aStreamHasOneReaderAReceiverOrReads() =
         recordedBlocking {
-            withCoreServer(onConnection = { core -> core.public().handleStreams(::echo) }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams(::echo) }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.open().orFail()
                 val collected = Collected()
@@ -289,7 +293,7 @@ class CoreReceiverTests {
     @Test
     fun aReceiverHearsTheConnectionsEnd() =
         recordedBlocking {
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 val connection = core.public()
                 connection.handleStreams { connection.abort(QuicError.ApplicationError(CLOSE_CODE)) }
             }) { server ->
@@ -307,7 +311,7 @@ class CoreReceiverTests {
     @Test
     fun aSendThePeerStoppedEndsAsAValue() =
         recordedBlocking {
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 core.public().handleStreams {
                     val stream = this as QuicStream
                     stream.receive.stop(QuicAppErrorCode(STOP_CODE))
@@ -341,7 +345,7 @@ class CoreReceiverTests {
             }
         }
 
-    private suspend fun connect(port: Int): QuicConnection = connectCore(port, loops = loops).connection.public()
+    private suspend fun connect(port: Int): QuicConnection = connectCore(realClock, port, loops = loops).connection.public()
 
     private fun <S> com.ditchoom.io.StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
 

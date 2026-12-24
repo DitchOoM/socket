@@ -267,8 +267,27 @@ data class ServerReceivePaused
         }
     }
 
+/**
+ * A connection of the server [at] ended before an accept took it and was let go with [unread] that it had received and nobody read: the ended ones
+ * that wait held as much as they may ([QuicOptions.acceptQueue]).
+ */
+@ConsistentCopyVisibility
+data class EndedConnectionLetGo
+    @InternalQuicApi
+    constructor(
+        override val at: Where.Server,
+        val unread: ByteCount,
+    ) : Fact(),
+        QuicObserved {
+        override val level: Level get() = Level.Warning
+
+        override fun write(out: FactWriter) {
+            out.put("unread", Shown(unread.toString()))
+        }
+    }
+
 /** What a server answered without a connection. */
-enum class StatelessAnswer { Retry, VersionNegotiation, StatelessReset }
+enum class StatelessAnswer { Retry, VersionNegotiation, StatelessReset, ConnectionRefused }
 
 /** The server [at] answered a datagram from [from] statelessly: [answer]. Nothing was kept for the peer. */
 @ConsistentCopyVisibility

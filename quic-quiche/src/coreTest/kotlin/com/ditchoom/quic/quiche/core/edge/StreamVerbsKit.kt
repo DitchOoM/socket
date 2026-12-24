@@ -13,6 +13,8 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.bytesOf
 import kotlinx.coroutines.CompletableDeferred
@@ -22,6 +24,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /** Both ends of a loopback connection. */
 internal class BothEnds(
@@ -78,7 +82,7 @@ internal fun bothEnds(
     val arrivals = Arrivals()
     val over = CompletableDeferred<Unit>()
     val served = CompletableDeferred<QuicConnection>()
-    withCoreServer(options = MANY_STREAMS, onConnection = { core ->
+    withCoreServer(realClock, options = MANY_STREAMS, onConnection = { core ->
         val connection = core.public()
         served.complete(connection)
         connection.handleStreams {
@@ -86,7 +90,7 @@ internal fun bothEnds(
             over.await()
         }
     }) { server ->
-        val client = connectCore(server.port, maxFrameBytes = maxFrameBytes).connection.public()
+        val client = connectCore(realClock, server.port, maxFrameBytes = maxFrameBytes, loops = realClock.loops).connection.public()
         try {
             withTimeout(limit) { body(BothEnds(client, served.await(), arrivals)) }
         } finally {

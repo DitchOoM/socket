@@ -214,6 +214,8 @@ internal class SeededQuicheApi(
 
     override fun connRecvGaps(conn: QuicheConn): Long = seeded { delegate.connRecvGaps(conn) }
 
+    override fun connSkippedNumbers(conn: QuicheConn): Long = seeded { delegate.connSkippedNumbers(conn) }
+
     override fun connPathStats(
         conn: QuicheConn,
         pathIdx: Long,

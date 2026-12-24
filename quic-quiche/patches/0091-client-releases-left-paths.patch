@@ -1,0 +1,124 @@
+Patch:  client-releases-left-paths
+For:    Let a client give back the connection id quiche links to a path it left, so moves cannot use up every id and leave
+        the client on a dead path.
+Proof:  AbandonedMoveIdsVirtualTests, MovesGiveIdsBackVirtualTests,
+        CoreMoveBackVirtualTests.aPeerThatChallengesEachPathTheClientLeftCostsItNoId
+Kind:   fix of quiche (completes retire-dcid-no-relink on the client)
+Order:  Applied after 0016-server-releases-abandoned-paths.patch, 0055-probe-path-with-ffi.patch and
+        0056-probe-replaces-left-path.patch, whose functions it edits.
+
+Details:
+
+  A client that leaves a path, or gives up a probe, retires the id it sent with there (RFC 9000 section 5.1.2), through
+  `retire-path-dcid-ffi`. While the peer's PATH_CHALLENGE on that path is unanswered the path still has to probe
+  (`probing_required`), so the next packet received links another of the peer's ids to it. The client is the one using that
+  id, so only the client can say it is done with it, and nothing did: the id stayed with the dead path for the rest of the
+  connection. Printed at the link: `state Validated active false challenges to answer 1 wants its own false`.
+
+  Two ways there, each one id a time, seven in all with the limit of 8 this client gives and takes:
+  - A move given up in the pass its path answered in: a server challenges every new address (section 8.2).
+  - Any move, landed or not, at a peer that challenges the path the client left (section 9.3.3), as ngtcp2 does each time.
+  With none left no path can be probed any more, however dead the one that carries. The peer cannot help: it issues a
+  replacement only for an id that is retired. Retiring later from outside does not cure it: a challenge may come at any
+  time while the left socket is still read.
+
+  - `Path::socket_let_go` says the client retired the path's id; a new probe of the path, or its becoming active, ends it.
+  - `socket_release_abandoned_paths`, which ran for servers alone, retires on a client the id of each such path that has no
+    challenge left to answer. The peer issues a replacement.
+  - The refill in `recv` skips these paths: one that only wants to send a challenge of its own is not validated any more.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -4022,6 +4022,7 @@ impl<F: BufFactory> Connection<F> {
+                 p.active_dcid_seq.is_none() &&
+                     // socket-server-releases-abandoned-paths
+                     !(self.is_server && p.socket_abandoned_by_peer()) &&
++                    !p.socket_left_by_client() && // socket-client-releases-left-paths
+                     (p.socket_designated_active() || p.probing_required())
+             });
+ 
+@@ -7330,7 +7331,9 @@ impl<F: BufFactory> Connection<F> {
+             .path_id_from_addrs(&(local, peer))
+             .ok_or(Error::InvalidState)?;
+         let seq = self.paths.get(pid)?.active_dcid_seq.ok_or(Error::Done)?;
+-        self.retire_dcid(seq)
++        self.retire_dcid(seq)?;
++        self.paths.get_mut(pid)?.socket_let_go = true; // socket-client-releases-left-paths
++        Ok(())
+     }
+ 
+     /// socket-probe-path-with: `probe_path`; the path's RTT estimate, while it has no sample, starts from
+@@ -7355,6 +7358,7 @@ impl<F: BufFactory> Connection<F> {
+             .path_id_from_addrs(&(local, peer))
+             .ok_or(Error::InvalidState)?;
+         let path = self.paths.get_mut(pid)?;
++        path.socket_let_go = false; // socket-client-releases-left-paths
+         if !initial_rtt.is_zero() {
+             path.recovery.socket_reseed_rtt(initial_rtt);
+         }
+@@ -8263,7 +8267,19 @@ impl<F: BufFactory> Connection<F> {
+     // abandoned, which returns the ID to the peer and leaves the path
+     // evictable. Best-effort per path: a refusal leaves that one pinned.
+     fn socket_release_abandoned_paths(&mut self) {
++        // socket-client-releases-left-paths: a client retired a path's ID as it left it; one linked since, to answer
++        // the peer's challenge there, goes back too once that is answered.
+         if !self.is_server {
++            let left: Vec<u64> = self
++                .paths
++                .iter()
++                .filter(|(_, p)| p.socket_left_by_client())
++                .filter_map(|(_, p)| p.active_dcid_seq)
++                .collect();
++
++            for seq in left {
++                let _ = self.retire_dcid(seq);
++            }
+             return;
+         }
+ 
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -252,6 +252,9 @@ pub struct Path {
+     /// socket-size-search-for-datagrams: the size of the path the peer seemed to leave for this one.
+     socket_left_size: Option<usize>,
+ 
++    /// socket-client-releases-left-paths: the client left this path, its destination ID retired.
++    pub socket_let_go: bool,
++
+     /// Whether the connection tries to migrate to this path, but it still needs
+     /// to be validated.
+     migrating: bool,
+@@ -327,6 +330,7 @@ impl Path {
+             failure_notified: false,
+             socket_last_recv: None,
+             socket_left_size: None, // socket-size-search-for-datagrams
++            socket_let_go: false,   // socket-client-releases-left-paths
+             migrating: false,
+             needs_ack_eliciting: false,
+         }
+@@ -384,6 +388,14 @@ impl Path {
+             (self.active_scid_seq.is_none() || self.validation_failed())
+     }
+ 
++    // socket-client-releases-left-paths: a path the client left, with no challenge of the peer's to answer: it needs no
++    // destination ID, though one may have been linked to it to answer with.
++    pub fn socket_left_by_client(&self) -> bool {
++        self.socket_let_go &&
++            !self.active &&
++            self.received_challenges.is_empty()
++    }
++
+     // socket-server-releases-left-paths: a validated path the peer has left — not the designated-active
+     // path, no challenge left to answer, and the peer either retired the ID
+     // it reached us with here or now reaches the active path with it.
+@@ -1176,6 +1188,7 @@ impl PathMap {
+ 
+         let new_active_path = self.get_mut(path_id)?;
+         new_active_path.active = true;
++        new_active_path.socket_let_go = false; // socket-client-releases-left-paths
+         new_active_path.socket_left_size = left_size.filter(|_| is_server);
+ 
+         if is_server {

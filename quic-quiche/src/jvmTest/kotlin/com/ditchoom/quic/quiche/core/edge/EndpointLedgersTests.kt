@@ -9,6 +9,8 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.conn.Ledgers
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
@@ -21,6 +23,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * An endpoint's ledgers count what that endpoint made, and only that: a connect run under its own [Ledgers] has its socket and
  * its connection in them while it is up, nothing of another endpoint is, and both are back at zero once it closed. This is
@@ -32,7 +36,7 @@ class EndpointLedgersTests {
     fun aConnectCountsItsOwnSocketAndConnectionAndGivesBothBack() =
         recordedBlocking {
             mint().use { certificate ->
-                withMintedCoreServer(certificate, onConnection = { awaitCancellation() }) { port ->
+                withMintedCoreServer(realClock, certificate, onConnection = { awaitCancellation() }) { port ->
                     val mine = Ledgers()
                     val another = Ledgers()
                     val peer = candidatesDial(listOf(SocketAddress(IpAddress("127.0.0.1"), Port(port))), identity = "localhost")

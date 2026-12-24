@@ -27,6 +27,8 @@ import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.serveQuicOnCore
@@ -66,6 +68,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * Racing QUIC handshakes across a peer's candidate endpoints on the core, against real quiche and real UDP sockets:
  * a name is resolved through the transport's resolver, an address that never answers costs one attempt delay and not the
@@ -77,7 +81,7 @@ import kotlin.time.Duration.Companion.seconds
  * `CoreEntryTests.aDeadFirstCandidateCostsOneAttemptAndTheLiveOneWins`.
  */
 class CoreCandidateRaceTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -249,7 +253,7 @@ class CoreCandidateRaceTests {
         port: Int,
         options: QuicOptions,
     ): QuicSessionTicket {
-        val client = connectCore(port, loops = loops, options = options)
+        val client = connectCore(realClock, port, loops = loops, options = options)
         try {
             val issued = withTimeout(10.seconds) { client.connection.sessionTicket.first { it is QuicSessionTicketState.Issued } }
             return assertIs<QuicSessionTicketState.Issued>(issued).ticket

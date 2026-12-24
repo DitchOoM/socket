@@ -627,6 +627,14 @@ internal class PlayingQuicheApi(
         return r
     }
 
+    override fun connSkippedNumbers(conn: QuicheConn): Long {
+        val call = player.next(TapeOp.connSkippedNumbers)
+        call.arg(conn.handle)
+        val r = call.answers.long()
+        call.done()
+        return r
+    }
+
     override fun connTimeout(conn: QuicheConn): Duration? {
         val call = player.next(TapeOp.connTimeout)
         call.arg(conn.handle)
@@ -809,6 +817,27 @@ internal class PlayingQuicheApi(
         call.arg(path.length.toLong())
         call.arg(title.length.toLong())
         call.arg(desc.length.toLong())
+        val r = call.answers.bool()
+        call.done()
+        return r
+    }
+
+    override fun connQlogBytes(conn: QuicheConn): Long {
+        val call = player.next(TapeOp.connQlogBytes)
+        call.arg(conn.handle)
+        val r = call.answers.long()
+        call.done()
+        return r
+    }
+
+    override fun connQlogWriteThrough(conn: QuicheConn): Unit {
+        val call = player.next(TapeOp.connQlogWriteThrough)
+        call.arg(conn.handle)
+        call.done()
+    }
+
+    override fun qlogSync(): Boolean {
+        val call = player.next(TapeOp.qlogSync)
         val r = call.answers.bool()
         call.done()
         return r
@@ -1112,6 +1141,22 @@ internal class PlayingQuicheApi(
         call.segment(SegmentKind.DRAW, 6, tokenAddr, tokenLen, limit = 512)
         val r = call.answers.int()
         call.out(longArrayOf(scidAddr, 0L, dcidAddr, 0L, newScidAddr, 0L, tokenAddr, 0L, 0L, outAddr, 0L))
+        call.done()
+        return r
+    }
+
+    override fun refuse(scidAddr: Long, scidLen: Int, dcidAddr: Long, dcidLen: Int, version: Int, errorCode: Long, outAddr: Long, outLen: Int): Int {
+        val call = player.next(TapeOp.refuse)
+        call.arg(scidAddr)
+        call.arg(scidLen.toLong())
+        call.arg(dcidAddr)
+        call.arg(dcidLen.toLong())
+        call.arg(version.toLong())
+        call.arg(errorCode)
+        call.arg(outAddr)
+        call.arg(outLen.toLong())
+        val r = call.answers.int()
+        call.out(longArrayOf(scidAddr, 0L, dcidAddr, 0L, 0L, errorCode, outAddr, 0L))
         call.done()
         return r
     }

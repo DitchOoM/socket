@@ -11,6 +11,8 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -32,6 +34,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /** The Apple and Linux PEM hand-off: regular files, mode 0600, present while the bind reads them and gone after it. */
 class CorePosixPemBindTests {
@@ -85,7 +89,7 @@ class CorePosixPemBindTests {
             val served = serveOnTheCore(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), identity(), coreTestOptions, BufferPool.io)
             val serving = assertIs<QuicServe.Serving<CoreListener>>(served)
             try {
-                val client = connectCore(serving.value.port.number)
+                val client = connectCore(realClock, serving.value.port.number, loops = realClock.loops)
                 client.connection.close(QuicError.NoError)
             } finally {
                 serving.value.closeAll()

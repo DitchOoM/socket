@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.loop
 
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.demux.Admitted
 import com.ditchoom.quic.quiche.core.observe.FlightRing
@@ -57,6 +58,11 @@ internal class CarriageIo(
             Via.Carrying -> if (carryingInput != ReceiveInput.Backlog) carryingInput = ReceiveInput.Maybe
             Via.Probing -> if (besideInput != ReceiveInput.Backlog) besideInput = ReceiveInput.Maybe
         }
+    }
+
+    /** The carrying socket failed for good and is read no more: nothing it held back is waited for. */
+    fun carryingLost() {
+        carryingInput = ReceiveInput.Drained
     }
 
     /** Whether the io holds datagrams the poller will never signal on a socket [carriage] reads. */
@@ -203,13 +209,13 @@ internal class CarriageIo(
      */
     fun closeBeside() = closedQuietly { io.closeSecond() }
 
-    /** A second socket just opened is polled as [token]. */
+    /** A second socket just opened is polled as [token], unless the poller refuses it. */
     fun seatBeside(
         poller: Poller,
         token: Int,
-    ) {
-        poller.add(refs.second, token)
+    ): PollerAnswer {
         besideInput = ReceiveInput.Maybe
+        return poller.add(refs.second, token)
     }
 
     /** The second socket polled as [token] is closed and its slot given back. */
@@ -234,21 +240,28 @@ internal class CarriageIo(
 
     /**
      * The second socket, polled as [beside], carries from now on, polled as [carrying]; the one it leaves is the io's
-     * second now, read only, and polled as [beside].
+     * second now, read only, and polled as [beside] where [left] says it is read on. One that is not is never polled again: it may be
+     * closed.
      */
     fun promote(
         poller: Poller,
         carrying: Int,
         beside: Int,
-    ) {
+        left: LeftRead,
+    ): TakenOver {
         poller.remove(carrying)
         poller.remove(beside)
         io.promote()
-        poller.add(refs.carrying, carrying)
-        poller.add(refs.second, beside)
-        val left = carryingInput
+        val carries = poller.add(refs.carrying, carrying)
+        val leaves =
+            when (left) {
+                is LeftRead.Kept -> poller.add(refs.second, beside)
+                is LeftRead.None -> PollerAnswer.Taken
+            }
+        val leftInput = carryingInput
         carryingInput = if (besideInput == ReceiveInput.Backlog) ReceiveInput.Backlog else ReceiveInput.Maybe
-        besideInput = if (left == ReceiveInput.Backlog) ReceiveInput.Backlog else ReceiveInput.Maybe
+        besideInput = if (leftInput == ReceiveInput.Backlog) ReceiveInput.Backlog else ReceiveInput.Maybe
+        return TakenOver(carries, leaves)
     }
 
     /**

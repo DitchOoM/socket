@@ -16,6 +16,8 @@ import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.AddressValidation
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.ready.NetStack
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
@@ -31,6 +33,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A serve that fails partway leaves nothing behind and frees nothing twice: whatever it opened (its memory, the poller,
@@ -149,10 +153,11 @@ class CoreServeFailureTests {
                     writePolicy = Deadline.Within(10.seconds),
                     wrapIo = wrapIo,
                     // Address validation gives the server its token keys, which its memory hold frees with the rest.
-                    config = ServerConfig(addressValidation = AddressValidation.Retry()),
+                    config = ServerConfig(addressValidation = AddressValidation.Retry(), clocks = realClock.clocks),
                     driver = LoopDriver.Caller,
                     links = links.links,
                     stack = NetStack.Native(countingShim, (testNetStack as NetStack.Native).waits),
+                    clock = realClock,
                 )
             }
 

@@ -7,7 +7,9 @@ import com.ditchoom.io.datagram.DatagramRefusal
  * reads the fields, not a message. They are programming errors (the loop's single-reader discipline, the slab's sizing), never a
  * network outcome; a network outcome is a typed result ([ReceiveBatchResult], [SendBatchResult], [SlabMade]).
  */
-internal sealed class LinkBreach : IllegalStateException()
+internal sealed class LinkBreach(
+    message: String = "",
+) : IllegalStateException(message)
 
 /** A read was begun into a batch still holding [held] datagrams of the read before; the next read would overwrite them. */
 internal class BatchNotEmpty(
@@ -24,7 +26,7 @@ internal class SlabDoesNotFit(
 /** The link refused with a [refusal] that has no named [com.ditchoom.quic.quiche.core.udp.UdpError] of its own. */
 internal class LinkRefused(
     val refusal: DatagramRefusal,
-) : LinkBreach()
+) : LinkBreach(refusal.toString())
 
 /** The loop that owned the receive slab stopped before a socket asked for it. */
 internal class SlabSourceStopped : LinkBreach()

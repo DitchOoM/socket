@@ -11,12 +11,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import platform.posix.close
 import platform.posix.sockaddr_in
 import kotlin.concurrent.AtomicInt
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Shared client ↔ proxy ↔ server UDP forwarder for the Apple K/Native members of
@@ -156,6 +159,10 @@ internal abstract class ApplePosixUdpForwarder(
 
     /** Stop the pump loops and release every socket, thread and pinned allocation. */
     protected open suspend fun shutdown() {
+        // Datagrams already delayed still leave, within a moment: a CONNECTION_CLOSE held back by the delay would otherwise be lost,
+        // and the server's connection would wait out its close limit for a peer that did say goodbye.
+        val delayed = supervisor.children.filter { it !== c2sJob && it !== s2cJob }.toList()
+        withTimeoutOrNull(500.milliseconds) { delayed.joinAll() }
         running.value = 0
         close(clientFd) // unblock a parked c2s receive
         close(upstreamFd.value) // unblock a parked s2c receive

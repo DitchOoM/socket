@@ -1,0 +1,93 @@
+Patch:  send-time-on-the-caller-clock
+For:    A datagram's send time (`SendInfo.at`) is on the clock the caller drives (`quiche_set_virtual_time_nanos`), exactly.
+        Simulation-only; where nothing drives the clock the time is converted as before.
+Proof:  LateWakeUploadVirtualTests
+Kind:   our need: caller-driven clock for simulation
+Order:  after 0004-for-caller-clock.patch, 0010-pacing-time-on-apple.patch and 0011-pacing-time-on-windows.patch (it calls
+        what they define)
+
+Details:
+
+  0004 lets a simulation drive every clock read inside quiche, but the one time quiche hands out, the send time its pacer
+  gives a datagram, left on the platform's clock: Linux counted from the process's anchor, Apple and Windows from the
+  machine's uptime at the call. A simulated connection could not compare it with its own clock, so it was never paced, and
+  no simulated transfer could show what our pacing does to throughput.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -918,7 +918,7 @@ pub extern "C" fn quiche_conn_send(
+             out_info.from_len = std_addr_to_c(&info.from, &mut out_info.from);
+             out_info.to_len = std_addr_to_c(&info.to, &mut out_info.to);
+ 
+-            std_time_to_c(&info.at, &mut out_info.at);
++            socket_send_time_to_c(&info.at, &mut out_info.at);
+ 
+             v as ssize_t
+         },
+@@ -946,7 +946,7 @@ pub extern "C" fn quiche_conn_send_on_path(
+             out_info.from_len = std_addr_to_c(&info.from, &mut out_info.from);
+             out_info.to_len = std_addr_to_c(&info.to, &mut out_info.to);
+ 
+-            std_time_to_c(&info.at, &mut out_info.at);
++            socket_send_time_to_c(&info.at, &mut out_info.at);
+ 
+             v as ssize_t
+         },
+@@ -2216,6 +2216,17 @@ fn std_addr_to_c(addr: &SocketAddr, out: &mut sockaddr_storage) -> socklen_t {
+     }
+ }
+ 
++// socket-send-time-on-the-caller-clock: a datagram's send time on the clock the caller drives, where it drives one.
++fn socket_send_time_to_c(time: &Instant, out: &mut timespec) {
++    match crate::socket_caller_nanos(time) {
++        Some(nanos) => {
++            out.tv_sec = (nanos / 1_000_000_000) as libc::time_t;
++            out.tv_nsec = (nanos % 1_000_000_000) as libc::c_long;
++        },
++        None => std_time_to_c(time, out),
++    }
++}
++
+ #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
+ fn std_time_to_c(time: &Instant, out: &mut timespec) {
+     const INSTANT_ZERO: Instant =
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -10652,11 +10652,26 @@ pub(crate) fn now() -> std::time::Instant {
+ pub(crate) fn set_virtual_time_nanos(nanos: u64) {
+     let t = socket_clock_anchor() + std::time::Duration::from_nanos(nanos);
+     SOCKET_VIRTUAL_NOW.with(|c| c.set(Some(t)));
++    SOCKET_CALLER_CLOCK.with(|c| c.set(true));
++}
++
++// socket-send-time-on-the-caller-clock: whether this thread's clock counts from the anchor, as set_virtual_time_nanos
++// sets it; a monotonic pin counts on the platform's clock.
++thread_local! {
++    static SOCKET_CALLER_CLOCK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++}
++
++/// `time` in the nanoseconds the caller drives this thread's clock with, or None where it does not.
++pub(crate) fn socket_caller_nanos(time: &std::time::Instant) -> Option<u64> {
++    SOCKET_CALLER_CLOCK
++        .with(|c| c.get())
++        .then(|| time.saturating_duration_since(socket_clock_anchor()).as_nanos() as u64)
+ }
+ 
+ /// Release the calling thread's pin, restoring the real clock.
+ pub(crate) fn clear_virtual_time() {
+     SOCKET_VIRTUAL_NOW.with(|c| c.set(None));
++    SOCKET_CALLER_CLOCK.with(|c| c.set(false));
+ }
+ 
+ /// Pin the calling thread's clock to `nanos` of CLOCK_MONOTONIC: an Instant here IS that timespec, as
+@@ -10666,6 +10681,7 @@ pub(crate) fn pin_monotonic_time_nanos(nanos: u64) -> i32 {
+     const MONOTONIC_ZERO: std::time::Instant = unsafe { std::mem::transmute(std::time::UNIX_EPOCH) };
+     let t = MONOTONIC_ZERO + std::time::Duration::from_nanos(nanos);
+     SOCKET_VIRTUAL_NOW.with(|c| c.set(Some(t)));
++    SOCKET_CALLER_CLOCK.with(|c| c.set(false));
+     1
+ }
+ 

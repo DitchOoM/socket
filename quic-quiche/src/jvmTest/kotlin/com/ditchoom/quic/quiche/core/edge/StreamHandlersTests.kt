@@ -21,6 +21,8 @@ import com.ditchoom.quic.quiche.core.sched.HandlerObservation
 import com.ditchoom.quic.quiche.core.sched.HandlerSite
 import com.ditchoom.quic.quiche.core.sched.PoolLife
 import com.ditchoom.quic.quiche.core.sched.SendRule
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -45,9 +47,11 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /** Stream handlers on a server's pool, end to end over loopback, under both send rules. */
 class StreamHandlersTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -61,15 +65,24 @@ class StreamHandlersTests {
                 for (rule in rules) {
                     val threads = ConcurrentHashMap.newKeySet<String>()
                     val handled = CompletableDeferred<StreamsHandled>()
-                    withCoreServer(sends = rule, config = ServerConfig(handlers = HandlerChoice.Workers), onConnection = { connection ->
-                        handled.complete(
-                            connection.handleStreams { stream ->
-                                threads.add(Thread.currentThread().name)
-                                echo(stream)
-                            },
-                        )
-                    }) { server ->
-                        val client = connectCore(server.port, loops = loops)
+                    withCoreServer(
+                        realClock,
+                        sends = rule,
+                        config =
+                            ServerConfig(
+                                handlers = HandlerChoice.Workers,
+                                clocks = realClock.clocks,
+                            ),
+                        onConnection = { connection ->
+                            handled.complete(
+                                connection.handleStreams { stream ->
+                                    threads.add(Thread.currentThread().name)
+                                    echo(stream)
+                                },
+                            )
+                        },
+                    ) { server ->
+                        val client = connectCore(realClock, server.port, loops = loops)
                         repeat(STREAMS) {
                             val stream = client.connection.openStream()
                             assertContentEquals(PAYLOAD, echoOver(stream, PAYLOAD), "$rule")
@@ -88,11 +101,11 @@ class StreamHandlersTests {
         recordedBlocking {
             skipOnMissingNativeLib(StreamHandlersTests::class) {
                 val second = CompletableDeferred<StreamsHandled>()
-                withCoreServer(onConnection = { connection ->
+                withCoreServer(realClock, onConnection = { connection ->
                     launch(start = CoroutineStart.UNDISPATCHED) { connection.handleStreams { echo(it) } }
                     second.complete(connection.handleStreams { echo(it) })
                 }) { server ->
-                    val client = connectCore(server.port, loops = loops)
+                    val client = connectCore(realClock, server.port, loops = loops)
                     assertEquals(StreamsHandled.AlreadyHandling, withTimeout(10.seconds) { second.await() })
                     client.connection.close(QuicError.NoError)
                 }
@@ -105,7 +118,7 @@ class StreamHandlersTests {
             skipOnMissingNativeLib(StreamHandlersTests::class) {
                 for (rule in rules) {
                     val seen = CopyOnWriteArrayList<HandlerObservation>()
-                    withCoreServer(sends = rule, onConnection = { connection ->
+                    withCoreServer(realClock, sends = rule, onConnection = { connection ->
                         connection.handleStreams { stream ->
                             var first = true
                             while (stream.read(10.seconds) { chunk ->
@@ -120,7 +133,7 @@ class StreamHandlersTests {
                         }
                     }) { server ->
                         server.handlers.observe { seen.add(it) }
-                        val client = connectCore(server.port, loops = loops)
+                        val client = connectCore(realClock, server.port, loops = loops)
                         val failing = client.connection.openStream()
                         failing.writeAvailableAndFree(bufferOf(byteArrayOf(BOOM, 1, 2)), 10.seconds)
                         val answer = failing.read(10.seconds)
@@ -151,6 +164,8 @@ class StreamHandlersTests {
                         readPolicy = Deadline.Within(10.seconds),
                         writePolicy = Deadline.Within(10.seconds),
                         stack = testNetStack,
+                        config = ServerConfig(clocks = realClock.clocks),
+                        clock = realClock,
                     )
                 try {
                     val acceptedOn = CompletableDeferred<String>()
@@ -158,7 +173,7 @@ class StreamHandlersTests {
                         server.accept()
                         acceptedOn.complete(Thread.currentThread().name)
                     }
-                    val client = connectCore(server.port, loops = loops)
+                    val client = connectCore(realClock, server.port, loops = loops)
                     val thread = withTimeout(10.seconds) { acceptedOn.await() }
                     assertNotEquals(SERVER_THREAD, thread)
                     assertTrue(thread.startsWith(SERVER_HANDLER_THREAD), thread)
@@ -181,7 +196,7 @@ class StreamHandlersTests {
                         connection.handleStreams { echo(it) }
                         after.complete(Thread.currentThread().name)
                     }
-                    val client = connectCore(server.port, loops = loops)
+                    val client = connectCore(realClock, server.port, loops = loops)
                     val stream = client.connection.openStream()
                     assertContentEquals(PAYLOAD, echoOver(stream, PAYLOAD))
                     client.connection.close(QuicError.NoError)
@@ -203,7 +218,7 @@ class StreamHandlersTests {
                 val before = Thread.getDefaultUncaughtExceptionHandler()
                 Thread.setDefaultUncaughtExceptionHandler { _, failure -> uncaught.add(failure) }
                 try {
-                    withCoreServer(onConnection = { connection ->
+                    withCoreServer(realClock, onConnection = { connection ->
                         connection.handleStreams { stream ->
                             when (stream.read(10.seconds) { it.get(it.position()) }) {
                                 ScopedReadResult.Data(BOOM) -> throw AssertionError()
@@ -213,7 +228,7 @@ class StreamHandlersTests {
                         }
                     }) { server ->
                         server.handlers.observe { seen.add(it) }
-                        val client = connectCore(server.port, loops = loops)
+                        val client = connectCore(realClock, server.port, loops = loops)
                         val failing = client.connection.openStream()
                         failing.writeAvailableAndFree(bufferOf(byteArrayOf(BOOM)), 10.seconds)
                         assertTrue(failing.read(10.seconds).isPeerReset(), "the stream of a handler that threw an Error is reset")
@@ -239,6 +254,7 @@ class StreamHandlersTests {
                     val refused =
                         runCatching {
                             connectCore(
+                                realClock,
                                 server.port,
                                 loops = loops,
                                 options = coreTestOptions.withApplicationProtocols(listOf(ApplicationProtocol("other"))),
@@ -247,7 +263,7 @@ class StreamHandlersTests {
                     assertTrue(refused.isFailure, "a client offering no protocol the server speaks does not connect")
                     assertIs<PoolLife.Unstarted>(server.handlers.life(), "nothing was offered, so the pool did not start")
                     assertEquals(0, server.handlers.liveThreads())
-                    val client = connectCore(server.port, loops = loops)
+                    val client = connectCore(realClock, server.port, loops = loops)
                     server.accept()
                     assertIs<PoolLife.Running>(server.handlers.life(), "the first offer starts the pool")
                     client.connection.close(QuicError.NoError)
@@ -268,6 +284,8 @@ class StreamHandlersTests {
             readPolicy = Deadline.Within(10.seconds),
             writePolicy = Deadline.Within(10.seconds),
             stack = testNetStack,
+            config = ServerConfig(clocks = realClock.clocks),
+            clock = realClock,
         )
 
     private suspend fun echo(stream: QuicByteStream) {

@@ -50,7 +50,7 @@ class QuicTimerLateVirtualTests {
     @Test
     fun aDeadlineThatRunsOnTimeTellsNothing() {
         val seen = ArrayList<Observed>()
-        VirtualPair.with(options, serverConfig = ServerConfig(observe = watched(seen))) { pair ->
+        VirtualPair.with(options, serverConfig = { ServerConfig(observe = watched(seen), clocks = it) }) { pair ->
             pair.accept()
             pair.runFor(1500.milliseconds)
             assertTrue(seen.isNotEmpty(), "the watch is on the server: it told its own facts")
@@ -61,7 +61,7 @@ class QuicTimerLateVirtualTests {
     @Test
     fun aDeadlineThatRunsSecondsAfterItsTimeIsToldOnceWithHowLate() {
         val seen = ArrayList<Observed>()
-        VirtualPair.with(options, serverConfig = ServerConfig(observe = watched(seen))) { pair ->
+        VirtualPair.with(options, serverConfig = { ServerConfig(observe = watched(seen), clocks = it) }) { pair ->
             pair.accept()
             val stall = 5.seconds
             pair.stall(stall)

@@ -149,6 +149,11 @@ internal object HotCalls {
         FfmLibrary.downcall("quiche_conn_recv_gaps", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG))
 
     @JvmField
+    val hSkippedNumbers: MethodHandle =
+        // uint64_t quiche_conn_skipped_numbers(const quiche_conn *conn) — patched-in export
+        FfmLibrary.downcall("quiche_conn_skipped_numbers", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG))
+
+    @JvmField
     val hTimeoutNanos: MethodHandle = FfmLibrary.downcall("quiche_conn_timeout_as_nanos", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG))
 
     @JvmField
@@ -293,6 +298,21 @@ internal object ConnCalls {
             "quiche_conn_set_qlog_path",
             FunctionDescriptor.of(JAVA_BOOLEAN, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG),
         )
+
+    @JvmField
+    val hConnQlogBytes: MethodHandle =
+        // uint64_t quiche_conn_qlog_bytes(const quiche_conn *conn) — patched-in export
+        FfmLibrary.downcall("quiche_conn_qlog_bytes", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG))
+
+    @JvmField
+    val hConnQlogWriteThrough: MethodHandle =
+        // void quiche_conn_qlog_write_through(quiche_conn *conn) — patched-in export
+        FfmLibrary.downcall("quiche_conn_qlog_write_through", FunctionDescriptor.ofVoid(JAVA_LONG))
+
+    @JvmField
+    val hQlogSync: MethodHandle =
+        // bool quiche_qlog_sync(void) — patched-in export
+        FfmLibrary.downcall("quiche_qlog_sync", FunctionDescriptor.of(JAVA_BOOLEAN))
 
     @JvmField
     val hConnSetKeylogPath: MethodHandle =
@@ -608,6 +628,14 @@ internal object ServerCalls {
         FfmLibrary.downcall(
             "quiche_negotiate_version",
             FunctionDescriptor.of(JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG),
+        )
+
+    @JvmField
+    val hRefuse: MethodHandle =
+        // ssize_t quiche_refuse(scid, scid_len, dcid, dcid_len, version, error_code, out, out_len) — patched-in export
+        FfmLibrary.downcall(
+            "quiche_refuse",
+            FunctionDescriptor.of(JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG),
         )
 
     @JvmField

@@ -21,6 +21,7 @@ import kotlin.time.Duration.Companion.ZERO
  * the vocabulary does not hold, being state of the link and not a fault, stays here:
  * - **propagation**: [oneWay] each way, which a test may change mid-flow;
  * - **MTU**: the largest datagram it carries ([mtu]); a larger one is lost, as DF makes it, and a test may change it mid-flow;
+ * - **rate**: how many bytes a second it carries toward an end, behind an endless queue ([bytesPerSecond]);
  * - **now**: [dropNext] loses the next datagrams an end sends, [loseInFlight] everything in flight;
  * - **rebinding**: a NAT that gives an end's datagrams another source from now on ([rebind]);
  * - **holding**: what an end sends is kept at the link until [release] (arrives together) or [takeHeld].
@@ -95,6 +96,31 @@ internal class FakeDatagramLink(
             propagation[End.Server] = value
             propagation[End.Client] = value
         }
+
+    private val rates = mutableMapOf(End.Client to Long.MAX_VALUE, End.Server to Long.MAX_VALUE)
+
+    /** When the link has carried everything sent toward each end so far. */
+    private val lineFree = mutableMapOf(End.Client to Long.MIN_VALUE, End.Server to Long.MIN_VALUE)
+
+    /** From now on the link carries [bytes] a second toward [toward], one datagram after the other, and loses none of what waits. */
+    fun bytesPerSecond(
+        toward: End,
+        bytes: Long,
+    ) {
+        rates[toward] = bytes
+    }
+
+    /** When a datagram of [size] bytes sent now toward [to] has left the sender's end of the line. */
+    private fun offTheLine(
+        to: End,
+        size: Int,
+    ): Long {
+        val rate = rates.getValue(to)
+        if (rate == Long.MAX_VALUE) return now()
+        val free = maxOf(now(), lineFree.getValue(to)) + size * NANOS_PER_SECOND / rate
+        lineFree[to] = free
+        return free
+    }
 
     /** The largest datagram the link carries, its MTU less the headers; a larger one is sent and lost, as DF makes it. */
     var mtu: Int = Int.MAX_VALUE
@@ -193,7 +219,7 @@ internal class FakeDatagramLink(
 
     /**
      * Puts a datagram [from] sent, which [admit] carried, on the link toward the other end, as the schedule decided:
-     * delayed after the propagation, perhaps twice, perhaps with a byte changed (each copy its own). A held end keeps it
+     * delayed after the propagation and [extra], perhaps twice, perhaps with a byte changed (each copy its own). A held end keeps it
      * until [release].
      */
     fun carry(
@@ -201,6 +227,7 @@ internal class FakeDatagramLink(
         bytes: ByteArray,
         port: Int,
         source: PathKey,
+        extra: Duration = ZERO,
     ) {
         val to = other(from)
         val delivered = decided.getValue(to) as UnitDecision.Delivered
@@ -208,7 +235,8 @@ internal class FakeDatagramLink(
         val seen = rebinds[from] ?: source
         if (delivered.copies.size > 1) counts.duplicated++
         for (copy in delivered.copies) {
-            val arrives = now() + propagation.getValue(to).inWholeNanoseconds + copy.afterDelay.inWholeNanoseconds
+            val arrives =
+                offTheLine(to, bytes.size) + propagation.getValue(to).inWholeNanoseconds + (copy.afterDelay + extra).inWholeNanoseconds
             if (arrives < latest.getValue(to)) counts.reordered++ else latest[to] = arrives
             val carried =
                 if (copy.edits.none { it.offset < bytes.size }) {
@@ -304,4 +332,8 @@ internal class FakeDatagramLink(
     fun inFlightToward(to: End): Int = inFlight.count { it.to == to }
 
     private fun other(end: End): End = if (end == End.Client) End.Server else End.Client
+
+    private companion object {
+        const val NANOS_PER_SECOND = 1_000_000_000L
+    }
 }

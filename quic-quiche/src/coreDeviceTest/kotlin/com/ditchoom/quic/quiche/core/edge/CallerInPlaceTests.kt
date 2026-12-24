@@ -17,6 +17,8 @@ import com.ditchoom.quic.quiche.core.observe.OpPlace
 import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.sched.StreamSteer
 import com.ditchoom.quic.quiche.core.testing.HeldClock
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -46,6 +48,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.ToConvert)
+
 /** Callers that are not on a main dispatcher enter the connection and send in place; one that finds another inside leaves its work for them. */
 class CallerInPlaceTests {
     private val clock = HeldClock()
@@ -60,9 +64,9 @@ class CallerInPlaceTests {
     fun callersOnDefaultSendInPlace() =
         recordedBlocking {
             skipOnMissingNativeLib(CallerInPlaceTests::class) {
-                withEchoServer { port ->
+                withEchoServer(realClock) { port ->
                     val recorder = arrayOfNulls<RecordingIo>(1)
-                    val client = connectCore(port, loops = loops) { RecordingIo(it).also { io -> recorder[0] = io } }
+                    val client = connectCore(realClock, port, loops = loops) { RecordingIo(it).also { io -> recorder[0] = io } }
                     val io = recorder[0]!!
                     val connection = client.connection
                     val before = client.loop.callerCounts.loopWakes
@@ -105,9 +109,9 @@ class CallerInPlaceTests {
     fun aCallerNeverSendsAheadOfDatagramsTheLoopWroteAndHasNotSent() =
         recordedBlocking {
             skipOnMissingNativeLib(CallerInPlaceTests::class) {
-                withEchoServer { port ->
+                withEchoServer(realClock) { port ->
                     val held = arrayOfNulls<HeldLoopSend>(1)
-                    val client = connectCore(port, loops = loops) { HeldLoopSend(it).also { io -> held[0] = io } }
+                    val client = connectCore(realClock, port, loops = loops) { HeldLoopSend(it).also { io -> held[0] = io } }
                     val io = held[0]!!
                     val counts = client.conn.counts
                     val payload = Random(3).nextBytes(ECHO_BYTES)
@@ -158,8 +162,8 @@ class CallerInPlaceTests {
         ran: (HoldWork, NoteWork) -> Unit,
     ) = recordedBlocking {
         skipOnMissingNativeLib(CallerInPlaceTests::class) {
-            withEchoServer { port ->
-                val client = connectCore(port, loops = loops)
+            withEchoServer(realClock) { port ->
+                val client = connectCore(realClock, port, loops = loops)
                 val holder = HoldWork()
                 val left = NoteWork()
                 clock.hold()
@@ -194,12 +198,13 @@ class CallerInPlaceTests {
                 val serverMayWrite = kotlinx.coroutines.CompletableDeferred<Unit>()
                 val payload = Random(5).nextBytes(8_000)
                 withEchoServer(
+                    realClock,
                     unsolicited = {
                         serverMayWrite.await()
                         openStream().writeFully(bytes(payload), 10.seconds)
                     },
                 ) { port ->
-                    val client = connectCore(port, loops = loops, options = acceptingClientOptions)
+                    val client = connectCore(realClock, port, loops = loops, options = acceptingClientOptions)
                     val holder = HoldWork()
                     clock.hold()
                     val held = holdAsCaller(client.conn, holder)

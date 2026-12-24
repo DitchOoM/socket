@@ -19,10 +19,13 @@ internal fun ConnParts.writeOut(
     paths: Paths,
 ): Wrote {
     val datagrams = datagramsToWrite()
-    return when (val pacing = slots.pacing) {
-        is Pacing.Unpaced -> egress.write(out, paths, flight, datagrams)
-        is Pacing.ByQuiche -> egress.writePaced(out, paths, pacing.pacer, flight, datagrams)
-    }
+    val wrote =
+        when (val pacing = slots.pacing) {
+            is Pacing.Unpaced -> egress.write(out, paths, flight, datagrams)
+            is Pacing.ByQuiche -> egress.writePaced(out, paths, pacing.pacer, flight, datagrams)
+        }
+    datagrams.wroteOut()
+    return wrote
 }
 
 /** Offers every component's next wake to the connection's timer, then arms it for the earliest. */

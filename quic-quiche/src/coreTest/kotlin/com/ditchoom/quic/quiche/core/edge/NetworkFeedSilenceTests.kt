@@ -10,10 +10,12 @@ import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
 import com.ditchoom.quic.quiche.core.conn.CarriedCell
 import com.ditchoom.quic.quiche.core.conn.NetworkChange
+import com.ditchoom.quic.quiche.core.path.Leave
 import com.ditchoom.quic.quiche.core.path.Need
 import com.ditchoom.quic.quiche.core.path.NextRung
 import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.path.PathNewsCell
+import com.ditchoom.quic.quiche.core.testing.StillClock
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -39,19 +41,19 @@ class NetworkFeedSilenceTests {
     @Test
     fun eachDeclaredSilenceIsOneRebindEvenWhileTheFeedIsBusy() =
         feeding { target ->
-            target.news.tell(PathNews.Answering)
+            target.news.tell(PathNews.Answering, Leave.Possible)
             settle()
             assertEquals(0, target.rebinds.size, "an answering path asked for a rebind")
             repeat(3) {
-                target.news.tell(PathNews.Silent)
+                target.news.tell(PathNews.Silent, Leave.Possible)
                 settle()
-                target.news.tell(PathNews.Answering)
+                target.news.tell(PathNews.Answering, Leave.Possible)
                 settle()
             }
             assertEquals(3, target.rebinds.size, "three silences with the feed free")
-            target.news.tell(PathNews.Silent)
-            target.news.tell(PathNews.Answering)
-            target.news.tell(PathNews.Silent)
+            target.news.tell(PathNews.Silent, Leave.Possible)
+            target.news.tell(PathNews.Answering, Leave.Possible)
+            target.news.tell(PathNews.Silent, Leave.Possible)
             settle()
             assertEquals(4, target.rebinds.size, "a silence declared while the feed was busy was lost")
             target.news.wake.poke()
@@ -67,10 +69,10 @@ class NetworkFeedSilenceTests {
     @Test
     fun aReadingAfterARebindTheConnectionDidNotTakeMigratesAndNeverReopens() =
         feeding(route = RouteSource.Resolved(CELLULAR_ADDRESS)) { target ->
-            target.news.tell(PathNews.Silent)
+            target.news.tell(PathNews.Silent, Leave.Possible)
             settle()
             assertEquals(listOf(CELLULAR_KEY), target.rebinds)
-            target.news.tell(PathNews.Answering)
+            target.news.tell(PathNews.Answering, Leave.Possible)
             monitor.state.value = NetworkState.Routable(CELLULAR, InternetAccess.Unobserved)
             settle()
             assertEquals(listOf(CELLULAR_KEY), target.migrates, "the handoff was swallowed")
@@ -87,7 +89,7 @@ class NetworkFeedSilenceTests {
         feeding { target ->
             monitor.state.value = NetworkState.Offline
             settle()
-            target.news.tell(PathNews.Silent)
+            target.news.tell(PathNews.Silent, Leave.Possible)
             settle()
             assertEquals(0, target.rebinds.size, "a rebind asked with no network")
             monitor.state.value = NetworkState.Routable(WIFI, InternetAccess.Unobserved)
@@ -106,14 +108,14 @@ class NetworkFeedSilenceTests {
         feeding { target ->
             monitor.state.value = NetworkState.Offline
             settle()
-            target.news.tell(PathNews.Silent)
+            target.news.tell(PathNews.Silent, Leave.Possible)
             settle()
             monitor.state.value = NetworkState.Routable(WIFI_AFTER, InternetAccess.Unobserved)
             settle()
             assertEquals(1, target.rehomes, "the socket was not reopened on the new network")
             assertEquals(0, target.rebinds.size, "a fresh port was asked beside the reopen")
-            target.news.tell(PathNews.Answering)
-            target.news.tell(PathNews.Silent)
+            target.news.tell(PathNews.Answering, Leave.Possible)
+            target.news.tell(PathNews.Silent, Leave.Possible)
             settle()
             assertEquals(listOf(WIFI_KEY), target.rebinds, "the reopened socket's own silence was dropped")
         }
@@ -128,7 +130,7 @@ class NetworkFeedSilenceTests {
             target.carried.carries(SocketTicket.FIRST, WIFI_KEY, NetworkId.Unidentified, SocketPin.Default, SocketPin.Default)
             monitor.state.value = NetworkState.Offline
             settle()
-            target.news.tell(PathNews.Silent)
+            target.news.tell(PathNews.Silent, Leave.Possible)
             settle()
             monitor.state.value = NetworkState.Routable(WIFI, InternetAccess.Unobserved)
             settle()
@@ -204,7 +206,14 @@ class NetworkFeedSilenceTests {
         val monitor = Monitor()
         val target = Target()
         val scope = CoroutineScope(coroutineContext.minusKey(Job))
-        scope.feedNetwork(monitor, target, { route }, OnMove.Migrate, coroutineContext.minusKey(Job)) { host ->
+        scope.feedNetwork(
+            monitor,
+            target,
+            { route },
+            OnMove.Migrate,
+            coroutineContext.minusKey(Job),
+            FeedTimer.OnClock(StillClock),
+        ) { host ->
             if (host == CELLULAR_ADDRESS) CELLULAR_KEY else WIFI_KEY
         }
         try {

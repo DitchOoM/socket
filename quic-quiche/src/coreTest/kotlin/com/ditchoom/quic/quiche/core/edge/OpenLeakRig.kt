@@ -12,6 +12,8 @@ import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.conn.LoopMemory
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CompletableDeferred
@@ -24,6 +26,8 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.Cost)
 
 /**
  * What the server does with a stream it is handed: a public stream (both directions, or the receiving one alone), or the
@@ -347,9 +351,9 @@ internal suspend fun openPair(
     val runs = CompletableDeferred<OpenRun>()
     val loops =
         com.ditchoom.quic.quiche.core.loop
-            .LoopSet(1, stack = com.ditchoom.quic.quiche.core.testing.testNetStack)
+            .LoopSet(1, clock = realClock, stack = com.ditchoom.quic.quiche.core.testing.testNetStack)
     try {
-        withCoreServer(options = options, factory = serverBuffers, onConnection = { core ->
+        withCoreServer(realClock, options = options, factory = serverBuffers, onConnection = { core ->
             serverCore.complete(core)
             val run = runs.await()
             when (val acceptor = ending.acceptor) {
@@ -359,7 +363,7 @@ internal suspend fun openPair(
                     public.handleStreams { acceptor.handle(run, this) }
                 }
                 is OpenServing.Legacy ->
-                    core.streams().collect { stream ->
+                    core.eachStream { stream ->
                         launch {
                             try {
                                 acceptor.handle(run, stream)
@@ -370,7 +374,7 @@ internal suspend fun openPair(
                     }
             }
         }) { server ->
-            val client = connectCore(server.port, loops = loops, factory = clientBuffers, options = options)
+            val client = connectCore(realClock, server.port, loops = loops, factory = clientBuffers, options = options)
             val run = OpenRun(client.connection, client.connection.public(), serverCore, clientBuffers, serverBuffers, ending)
             runs.complete(run)
             val handling =

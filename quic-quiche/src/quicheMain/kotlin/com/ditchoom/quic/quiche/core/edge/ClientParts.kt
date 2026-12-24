@@ -92,7 +92,9 @@ internal class ClientParts(
         )
     private val io = w.wrapIo(socketIo.io)
     private val loop = w.running.loop
-    private val socket = SendPort(io, loop.port, lanes, SocketDiedNotice(), loop.counts, loop.callerCounts, hurry = w.hurry)
+    private val onLoss = onSocketLossOf(ownership, w.options.migration)
+    private val socket =
+        SendPort(io, loop.port, lanes, SocketDiedNotice(), loop.counts, loop.callerCounts, hurry = w.hurry, onLoss = onLoss)
     private val alpn = w.memory.native(MAX_ALPN)
     val capture: TraceCapture = w.capture
 
@@ -225,7 +227,7 @@ internal class ClientParts(
             w.ledgers,
         )
 
-    private val route = Route.Fixed(conn, SharedBatch(w.running.out), carried, ReceiveRest(loop.port) { _, _ -> })
+    private val route = Route.Fixed(conn, SharedBatch(w.running.out), carried, ReceiveRest(loop.port) { _, _ -> }, onLoss)
     private val endpoint = Endpoint(socketIo.refs, io, socket, route, released, w.readiness, ownership)
 
     /** Tests: the endpoint on the loop that carries this connection's sockets. */

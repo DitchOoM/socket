@@ -14,6 +14,8 @@ import com.ditchoom.quic.quiche.core.sched.laneCount
 import com.ditchoom.quic.quiche.core.sched.sendRuleOf
 import com.ditchoom.quic.quiche.core.sched.sendRuleOfThisRuntime
 import com.ditchoom.quic.quiche.core.sched.size
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
@@ -30,6 +32,8 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * Which threads send: under [SendRule.ByLoop] no caller enters a connection or sends, however its work reaches the
@@ -117,12 +121,12 @@ class SendRuleTests {
         }
 
     private suspend fun sentWithTheLoopHeld(rule: SendRule): SentWithTheLoopHeld {
-        val loops = LoopSet(1, sends = rule, stack = testNetStack)
+        val loops = LoopSet(1, clock = realClock, sends = rule, stack = testNetStack)
         try {
             var sent: SentWithTheLoopHeld? = null
-            withCoreEchoServer(sends = rule) { server ->
+            withCoreEchoServer(realClock, sends = rule) { server ->
                 val io = arrayOfNulls<RecordingIo>(1)
-                val client = connectCore(server.port, loops = loops) { RecordingIo(it).also { made -> io[0] = made } }
+                val client = connectCore(realClock, server.port, loops = loops) { RecordingIo(it).also { made -> io[0] = made } }
                 sent = sendWithTheLoopHeld(client, checkNotNull(io[0]), Random(1).nextBytes(SENT_BYTES))
                 client.connection.close(QuicError.NoError)
             }
@@ -156,13 +160,13 @@ class SendRuleTests {
         streams: Int,
         bytes: Int,
     ): Run {
-        val loops = LoopSet(1, sends = rule, stack = testNetStack)
+        val loops = LoopSet(1, clock = realClock, sends = rule, stack = testNetStack)
         val serverIo = arrayOfNulls<RecordingIo>(1)
         try {
             var run: Run? = null
-            withCoreEchoServer(sends = rule, wrapIo = { RecordingIo(it).also { io -> serverIo[0] = io } }) { server ->
+            withCoreEchoServer(realClock, sends = rule, wrapIo = { RecordingIo(it).also { io -> serverIo[0] = io } }) { server ->
                 val clientIo = arrayOfNulls<RecordingIo>(1)
-                val client = connectCore(server.port, loops = loops) { RecordingIo(it).also { io -> clientIo[0] = io } }
+                val client = connectCore(realClock, server.port, loops = loops) { RecordingIo(it).also { io -> clientIo[0] = io } }
                 val started = System.nanoTime()
                 val finished =
                     withContext(Dispatchers.Default) {

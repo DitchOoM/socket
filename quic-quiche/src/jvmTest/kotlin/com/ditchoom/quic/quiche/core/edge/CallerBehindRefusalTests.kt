@@ -8,6 +8,8 @@ import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.SendRule
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -32,10 +34,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.ToConvert)
+
 /** A caller never sends a connection's datagrams ahead of ones the loop wrote for it and the socket refused. */
 class CallerBehindRefusalTests {
     /** Loops whose sockets lend callers lanes, whatever this host's own rule. */
-    private val loops = LoopSet(1, sends = SendRule.InPlace, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, sends = SendRule.InPlace, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -49,9 +53,9 @@ class CallerBehindRefusalTests {
     fun aCallerNeverSendsAheadOfDatagramsTheSocketRefusedTheLoop() =
         recordedBlocking {
             skipOnMissingNativeLib(CallerBehindRefusalTests::class) {
-                withEchoServer { port ->
+                withEchoServer(realClock) { port ->
                     val held = arrayOfNulls<RefusingLoopSend>(1)
-                    val client = connectCore(port, loops = loops) { RefusingLoopSend(it).also { io -> held[0] = io } }
+                    val client = connectCore(realClock, port, loops = loops) { RefusingLoopSend(it).also { io -> held[0] = io } }
                     val io = held[0]!!
                     val counts = client.conn.counts
                     val payload = Random(7).nextBytes(ECHO_BYTES)

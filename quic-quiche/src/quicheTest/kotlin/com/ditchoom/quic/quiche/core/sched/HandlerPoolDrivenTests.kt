@@ -30,7 +30,7 @@ class HandlerPoolDrivenTests {
     private var now = 0L
     private val clock = LoopClock { Nanos(now) }
     private val pool = HandlerPool(HandlerThreads.Driven(2), "driven", ::testContained, BOUND.nanoseconds, clock)
-    private val loop = LoopHandlers(Runnable { }, "driven-loop", BOUND.nanoseconds)
+    private val loop = LoopHandlers(Runnable { }, "driven-loop", BOUND.nanoseconds, clock = clock)
     private val outbox = loop.outbox
     private val worker = pool.worker(0)
     private val ran = ArrayList<String>()
@@ -261,6 +261,24 @@ class HandlerPoolDrivenTests {
         val lateRan = AtomicInt(0)
         lane.dispatch(EmptyCoroutineContext, Runnable { lateRan.store(1) })
         assertEquals(Turned.NoWork, worker.turn())
+        awaitLate(lateRan)
+    }
+
+    /** Whoever drove the loop is gone with it: a step that comes late has no other thread, though a connection still runs handlers here. */
+    @Test
+    fun aPoolItsLoopsCallerRunsIsOverWithTheLoopAndRunsALateStepOffThePool() {
+        val driven = HandlerPool(HandlerThreads.ByLoopCaller, "by-caller", ::testContained, BOUND.nanoseconds, clock)
+        driven.enter()
+        val lane = driven.lane(outbox, LaneName("c"))
+        driven.stop()
+        assertIs<PoolLife.Stopped>(driven.life())
+        val lateRan = AtomicInt(0)
+        lane.dispatch(EmptyCoroutineContext, Runnable { lateRan.store(1) })
+        awaitLate(lateRan)
+    }
+
+    /** A late step runs on a thread of the real world, off the pool: its run is waited for in real time, once for every test. */
+    private fun awaitLate(lateRan: AtomicInt) {
         val until = TimeSource.Monotonic.markNow() + 10.seconds
         while (lateRan.load() == 0) assertTrue(until.hasNotPassedNow(), "the late step never ran")
     }

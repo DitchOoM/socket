@@ -8,6 +8,7 @@ import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicNativeMemoryRequiredException
+import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRefusedException
 import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.QuicStreamId
@@ -62,9 +63,12 @@ internal fun raiseFailure(
 internal fun OptionVerdict.orRefuse() {
     when (this) {
         is OptionVerdict.Honoured -> Unit
-        is OptionVerdict.Refused -> throw QuicRefusedException(refusal)
+        is OptionVerdict.Refused -> refuse(refusal)
     }
 }
+
+/** Raises [refusal] on the caller's thread, before any socket is opened. */
+internal fun refuse(refusal: QuicRefusal): Nothing = throw QuicRefusedException(refusal)
 
 /** A caller's own failure a release ran for leaves as it came. */
 internal fun rethrownUnchanged(failure: Throwable): Nothing = throw failure
@@ -230,7 +234,7 @@ internal class SendPastChunkEnd(
 /** The platform's engine refused the socket a client's link was asked for, for [refusal]. */
 internal class LinkSocketRefused(
     val refusal: DatagramRefusal,
-) : IllegalStateException()
+) : IllegalStateException(refusal.toString())
 
 /** A call on the [side] of a unidirectional stream that it does not have; distinct from a side the caller closed. */
 internal class QuicStreamDirectionAbsent(

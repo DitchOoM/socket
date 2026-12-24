@@ -180,7 +180,7 @@ class StreamFinWithDataVirtualTests {
             val serverSide = pair.accept()
             launch {
                 try {
-                    serverSide.streams().collect { stream -> launch { echoStream(stream) } }
+                    serverSide.eachStream { stream -> launch { echoStream(stream) } }
                 } catch (closed: com.ditchoom.quic.QuicCloseException) {
                     Unit
                 }

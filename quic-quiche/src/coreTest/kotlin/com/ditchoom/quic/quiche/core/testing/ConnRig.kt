@@ -98,7 +98,7 @@ internal class RecordingSink : ConnSink {
     var releases = 0
         private set
 
-    override fun released() {
+    override fun released(qlog: Qlog) {
         releases++
     }
 
@@ -185,7 +185,7 @@ internal fun testConn(
 ): Conn =
     buildConn(
         rules = rules,
-        qlog = Qlog.Unbudgeted,
+        qlog = Qlog.None,
         q = QuicheConnRef(api, QuicheConn(1L)),
         side =
             ConnSide.Client(

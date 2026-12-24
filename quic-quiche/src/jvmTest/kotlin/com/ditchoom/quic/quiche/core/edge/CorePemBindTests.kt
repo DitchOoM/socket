@@ -16,8 +16,11 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.quiche.assertOwnerOnly
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
+import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
 import com.ditchoom.quic.quiche.core.testing.KeyFiles
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -30,6 +33,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A server whose certificate chain and key are PEM held in memory binds through files only it can read: they exist while
@@ -72,13 +77,15 @@ class CorePemBindTests {
                         readPolicy = Deadline.Within(10.seconds),
                         writePolicy = Deadline.Within(10.seconds),
                         stack = testNetStack,
+                        config = ServerConfig(clocks = realClock.clocks),
+                        clock = realClock,
                     )
                 }
             try {
                 assertEquals(2, seen.size, "the bind was handed the chain and the key")
                 for (file in seen) assertFalse(file.exists(), "${file.path} survived the bind")
                 assertEquals(before, KeyFiles.now(), "the hand-off left nothing in the temp directory")
-                val client = connectCore(server.port)
+                val client = connectCore(realClock, server.port, loops = realClock.loops)
                 client.connection.close(QuicError.NoError)
             } finally {
                 server.close()
@@ -93,7 +100,7 @@ class CorePemBindTests {
             val serving = assertIs<QuicServe.Serving<CoreListener>>(served)
             try {
                 assertEquals(before, KeyFiles.now(), "the bind deleted its files")
-                val client = connectCore(serving.value.port.number)
+                val client = connectCore(realClock, serving.value.port.number, loops = realClock.loops)
                 client.connection.close(QuicError.NoError)
             } finally {
                 serving.value.closeAll()

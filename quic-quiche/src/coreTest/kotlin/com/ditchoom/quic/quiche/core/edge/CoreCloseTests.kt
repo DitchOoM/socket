@@ -10,6 +10,8 @@ import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
@@ -18,13 +20,17 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.ToConvert)
 
 /**
  * Closing a core connection over a real loopback socket, on every platform: every call still waiting fails with the
@@ -32,7 +38,7 @@ import kotlin.time.Duration.Companion.seconds
  * once the connection's linger is over every buffer it took from the caller's factory is back.
  */
 class CoreCloseTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -40,11 +46,11 @@ class CoreCloseTests {
     @Test
     fun everyWaitingCallFailsWithTheTypedCloseAndSeesTheEndAlreadyPublished() =
         recordedBlocking {
-            withCoreServer(onConnection = { connection ->
+            withCoreServer(realClock, onConnection = { connection ->
                 connection.acceptStream().read(10.seconds) { it.position(it.limit()) }
                 awaitCancellation()
             }) { server ->
-                val client = connectCore(server.port, loops = loops)
+                val client = connectCore(realClock, server.port, loops = loops)
                 val connection = client.connection
                 val stream = connection.openStream()
                 stream.writeFully(
@@ -77,13 +83,16 @@ class CoreCloseTests {
     fun aWriteParkedOnThePeersFlowWindowIsRefusedAtTheClosePointAndTheCloseReturns() =
         recordedBlocking {
             val serverRead = CompletableDeferred<Unit>()
-            withCoreServer(onConnection = { connection ->
+            val refused = CompletableDeferred<Unit>()
+            withCoreServer(realClock, onConnection = { connection ->
                 // Reads once, then never again: the stream's flow window fills.
                 connection.acceptStream().read(10.seconds) { it.position(it.limit()) }
                 serverRead.complete(Unit)
-                awaitCancellation()
+                // The close waits for this peer to be done. It is, once the write was refused.
+                refused.await()
+                connection.close(QuicError.NoError)
             }) { server ->
-                val client = connectCore(server.port, loops = loops)
+                val client = connectCore(realClock, server.port, loops = loops)
                 val stream = client.connection.openStream()
                 val write =
                     async {
@@ -93,8 +102,11 @@ class CoreCloseTests {
                     }
                 serverRead.await()
                 delay(PARK)
-                client.connection.close(QuicError.NoError)
+                val close = launch { client.connection.close(QuicError.NoError) }
                 val failure = write.await()
+                assertFalse(failure.endPublished, "the write waited for the connection's end")
+                refused.complete(Unit)
+                close.join()
                 assertEquals<QuicConnectionEnd>(QuicConnectionEnd.ByASide.ByLocal(QuicError.NoError), failure.reason)
                 assertEquals<QuicCloseCircumstance>(QuicCloseCircumstance.Ended, failure.circumstance, "refused at the close point")
             }
@@ -115,7 +127,7 @@ class CoreCloseTests {
     /** The server writes and closes; the client's connection holds what arrived; [read] or not, every buffer comes back. */
     private suspend fun heldAtThePeersClose(read: Boolean) {
         val tracked = TrackedFactory()
-        withCoreServer(onConnection = { connection ->
+        withCoreServer(realClock, onConnection = { connection ->
             connection.openStream().writeFully(
                 BufferFactory
                     .deterministic()
@@ -127,8 +139,8 @@ class CoreCloseTests {
             connection.close(QuicError.NoError)
         }) { server ->
             // The loop takes its own memory from the factory of the first connection placed on it: not the tracked one.
-            connectCore(server.port, loops = loops, options = acceptingClientOptions).connection.close(QuicError.NoError)
-            val client = connectCore(server.port, loops = loops, options = acceptingClientOptions, factory = tracked)
+            connectCore(realClock, server.port, loops = loops, options = acceptingClientOptions).connection.close(QuicError.NoError)
+            val client = connectCore(realClock, server.port, loops = loops, options = acceptingClientOptions, factory = tracked)
             assertTrue(eventually(within = 10.seconds) { client.connection.end() is EdgeEnd.Ended }, "the server's close arrived")
             val stream = client.connection.acceptStream()
             if (read) {
@@ -153,15 +165,15 @@ class CoreCloseTests {
     fun onceItsLingerIsOverAClosedConnectionHasGivenBackEveryBufferItTook() =
         recordedBlocking {
             val tracked = TrackedFactory()
-            withCoreServer(onConnection = { connection ->
+            withCoreServer(realClock, onConnection = { connection ->
                 val stream = connection.acceptStream()
                 while (true) stream.read(10.seconds) { stream.writeFully(it, 10.seconds) }
             }) { server ->
                 // The loop takes its own memory from the factory of the first connection placed on it: not the tracked one.
-                connectCore(server.port, loops = loops).connection.close(QuicError.NoError)
+                connectCore(realClock, server.port, loops = loops).connection.close(QuicError.NoError)
                 val clients = ArrayList<CoreClient>()
                 repeat(ROUNDS) { round ->
-                    val client = connectCore(server.port, loops = loops, factory = tracked)
+                    val client = connectCore(realClock, server.port, loops = loops, factory = tracked)
                     clients += client
                     val payload = ByteArray(ECHO) { (it + round).toByte() }
                     val stream = client.connection.openStream()
@@ -181,11 +193,11 @@ class CoreCloseTests {
     @Test
     fun aServerConnectionTheApplicationClosesLeavesTheServersRoutesOnceItsLingerIsOver() =
         recordedBlocking {
-            withCoreServer(onConnection = { connection ->
+            withCoreServer(realClock, onConnection = { connection ->
                 connection.acceptStream().read(10.seconds) { it.position(it.limit()) }
                 connection.close(QuicError.NoError)
             }) { server ->
-                val client = connectCore(server.port, loops = loops)
+                val client = connectCore(realClock, server.port, loops = loops)
                 val stream = client.connection.openStream()
                 stream.writeFully(
                     BufferFactory

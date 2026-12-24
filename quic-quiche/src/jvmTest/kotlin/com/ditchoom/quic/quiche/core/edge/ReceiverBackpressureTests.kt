@@ -12,6 +12,8 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
@@ -28,6 +30,8 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.ToConvert)
+
 /**
  * A receiver that blocks in [QuicStreamReceiver.onBytes] holds back its own stream's peer, through the stream's shut
  * flow-control window, with bounded memory, and slows only its own connection's handler lane: a neighbour connection's
@@ -35,7 +39,7 @@ import kotlin.time.Duration.Companion.seconds
  * against what its receiver was given.
  */
 class ReceiverBackpressureTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -77,7 +81,7 @@ class ReceiverBackpressureTests {
                 val fastDelivered = AtomicLong()
                 val fastCalls = AtomicLong()
                 val outOfOrder = AtomicLong()
-                withCoreServer(onConnection = { core ->
+                withCoreServer(realClock, onConnection = { core ->
                     core.public().handleStreams {
                         val stream = this as QuicStream
                         // The first byte names the stream's receiver: S blocks in every call, anything else does not.
@@ -96,8 +100,8 @@ class ReceiverBackpressureTests {
                         upload.end.await()
                     }
                 }) { server ->
-                    val slow = connectCore(server.port, loops = loops, factory = leakedMemory()).connection.public()
-                    val fast = connectCore(server.port, loops = loops, factory = leakedMemory()).connection.public()
+                    val slow = connectCore(realClock, server.port, loops = loops, factory = leakedMemory()).connection.public()
+                    val fast = connectCore(realClock, server.port, loops = loops, factory = leakedMemory()).connection.public()
                     val slowStream = slow.open().getOrElse { fail("not opened: $it") }
                     val fastStream = fast.open().getOrElse { fail("not opened: $it") }
                     val slowQueued = AtomicLong()

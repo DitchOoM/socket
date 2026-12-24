@@ -14,6 +14,8 @@ import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.HandClock
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.allocationSamples
 import com.ditchoom.quic.quiche.core.testing.loopGateOfThisStack
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -32,6 +34,8 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * What the loops allocate per 64-byte echo when [CONNECTIONS] client connections echo at once against a core server in
  * the same process: the client loops and the server's loop, counted together with the JVM's per-thread allocation
@@ -49,7 +53,7 @@ class CoreManyConnectionsAllocationTests {
     @get:Rule
     val noLeak: org.junit.rules.TestRule = NoServerLoopLeft()
 
-    private val loops = LoopSet(2, stack = testNetStack)
+    private val loops = LoopSet(2, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -58,7 +62,7 @@ class CoreManyConnectionsAllocationTests {
     fun echoesOnManyConnectionsAllocateLittleOnTheLoops() =
         recordedBlocking {
             withDescriptorsAbove127 {
-                withCoreEchoServer(factory = BufferPool.io) { server ->
+                withCoreEchoServer(realClock, factory = BufferPool.io) { server ->
                     // Started before the first connect, so the recorder's one-time start-up (class initialisation, its repository), which
                     // takes seconds on a busy machine, never falls between the warm-up and the measured echoes, where every connection
                     // sits idle against its 10 s idle timeout. The samples counted are the ones taken after the warm-up.
@@ -71,7 +75,7 @@ class CoreManyConnectionsAllocationTests {
                     val patient = coreTestOptions.withIdleTimeout((IdleTimeout.After.of(SETUP_IDLE) as IdleTimeout.After.Made.Ok).timeout)
                     val clients =
                         List(CONNECTIONS) {
-                            connectCore(server.port, loops = loops, factory = BufferPool.io, options = patient, clocks = still)
+                            connectCore(realClock, server.port, loops = loops, factory = BufferPool.io, options = patient, clocks = still)
                         }
                     val streams = clients.map { it.connection.openStream() }
                     val payloads = List(CONNECTIONS) { payload() }

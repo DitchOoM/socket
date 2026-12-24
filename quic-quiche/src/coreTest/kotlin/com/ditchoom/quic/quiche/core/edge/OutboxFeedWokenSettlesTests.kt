@@ -17,6 +17,7 @@ import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.stream.StreamIo
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.core.testing.testLoopMemory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -35,7 +36,7 @@ class OutboxFeedWokenSettlesTests {
     private val stream = QuicStreamId(0L)
     private val tracked = TrackedFactory()
     private val host = Host()
-    private val outbox = StreamOutbox(host, stream, SenderGate())
+    private val outbox = StreamOutbox(host, stream, SenderGate(HandClock().clocks()))
 
     private inner class Host : OutboxHost {
         override val bufferFactory: BufferFactory get() = tracked

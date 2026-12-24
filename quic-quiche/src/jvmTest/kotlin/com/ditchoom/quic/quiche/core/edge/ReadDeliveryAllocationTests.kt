@@ -8,6 +8,8 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.AllocationWindows
@@ -23,6 +25,8 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * Where a read's answer is paid for: on the caller's thread, whether the read found its bytes in place or waited parked
  * until the loop received them. A read the loop answers allocates nothing there, so how often reads park, which is how
@@ -37,8 +41,8 @@ class ReadDeliveryAllocationTests {
     fun aReadTheLoopAnswersAllocatesWhatAReadAnsweredInPlaceDoesOnTheLoop() =
         recordedBlocking {
             skipOnMissingNativeLib(ReadDeliveryAllocationTests::class) {
-                withEchoServer { port ->
-                    val client = connectCore(port, factory = BufferPool.io)
+                withEchoServer(realClock) { port ->
+                    val client = connectCore(realClock, port, factory = BufferPool.io, loops = realClock.loops)
                     val dispatcher = ArrayQueueDispatcher(CALLER_THREAD)
                     val done = CompletableFuture<kotlin.Result<Pair<List<Double>, List<Double>>>>()
                     suspend {

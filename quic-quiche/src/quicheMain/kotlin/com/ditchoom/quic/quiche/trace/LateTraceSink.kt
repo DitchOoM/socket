@@ -7,31 +7,26 @@ import com.ditchoom.trace.TraceSink
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlin.concurrent.atomics.AtomicBoolean
-import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import kotlin.time.Duration.Companion.nanoseconds
 
 /**
  * A connection's trace sink whose application sink is [bind]ed after the connection has started recording. Events
  * emitted before then are held in order and reach the sink first, once it is bound. At most [capacity] events are held;
- * past that the oldest are evicted, and the sink receives one [TraceEvent.Drop] of type [OffLoopTraceSink.OVERFLOW_TYPE]
- * saying how many before its next event. Once [refuse]d, what is held is let go and later events are not kept.
+ * past that the oldest are evicted, and the sink is told of its [Losses]. Once [refuse]d, what is held is let go and later events are not kept.
  *
  * One drainer at a time calls the sink, either the emitting thread or the thread that binds it, so the sink sees events in
  * the order they were emitted. An emitter that finds another drainer at work returns at once, never waiting on the sink.
  */
 internal class LateTraceSink(
     capacity: Int = DEFAULT_HELD,
-) : TraceSink {
+) : LateRecorderSink {
     private val binding = AtomicReference<Binding>(Binding.Pending)
     private val draining = AtomicBoolean(false)
-    private val evicted = AtomicLong(0)
-    private val lastEvictedAt = AtomicLong(0)
+    private val losses = Losses()
     private val held =
         Channel<TraceEvent>(capacity, BufferOverflow.DROP_OLDEST) { gone ->
-            evicted.addAndFetch(1)
-            lastEvictedAt.store(gone.at.inWholeNanoseconds)
+            losses.add(gone.at.inWholeNanoseconds)
         }
 
     override fun emit(event: TraceEvent) {
@@ -39,69 +34,31 @@ internal class LateTraceSink(
         drain()
     }
 
-    /** Hands every held event, then every later one, to [sink]. */
-    fun bind(sink: TraceSink) {
+    override fun bind(sink: TraceSink) {
         binding.store(Binding.Bound(sink))
         drain()
     }
 
-    /** Lets go of what is held: no sink will come. */
-    fun refuse() {
-        binding.store(Binding.Refused)
+    override fun refuse() {
+        binding.compareAndSet(Binding.Pending, Binding.Refused)
         drain()
     }
 
     private fun drain() {
         while (true) {
             val now = binding.load()
-            when (now) {
-                Binding.Pending -> return
-                is Binding.Bound, Binding.Refused -> Unit
-            }
+            if (now is Binding.Pending) return
             if (!draining.compareAndSet(expectedValue = false, newValue = true)) return
             while (true) {
                 val next = held.tryReceive().getOrNull() ?: break
-                deliver(now, next)
+                if (now is Binding.Bound) losses.handOn(now.sink, next)
             }
+            // An event the sink threw back may have been the last.
+            if (now is Binding.Bound) losses.tell(now.sink)
             draining.store(false)
             // An emit that queued its event after the last receive, while this drainer still held the claim, drained
             // nothing: look once more.
             if (held.isEmpty) return
-        }
-    }
-
-    private fun deliver(
-        now: Binding,
-        event: TraceEvent,
-    ) {
-        when (now) {
-            Binding.Pending, Binding.Refused -> Unit
-            is Binding.Bound -> {
-                val lost = evicted.exchange(0)
-                if (lost > 0) {
-                    call(
-                        now.sink,
-                        TraceEvent.Drop(
-                            at = lastEvictedAt.load().nanoseconds,
-                            type = OffLoopTraceSink.OVERFLOW_TYPE,
-                            message = "$lost trace event(s) dropped: more were recorded than are held before the sink arrived",
-                        ),
-                    )
-                }
-                call(now.sink, event)
-            }
-        }
-    }
-
-    /** A sink that fails loses that event, not the events after it. */
-    private fun call(
-        sink: TraceSink,
-        event: TraceEvent,
-    ) {
-        try {
-            sink.emit(event)
-        } catch (_: Throwable) {
-            Unit
         }
     }
 
@@ -119,5 +76,8 @@ internal class LateTraceSink(
     companion object {
         /** Events a connection holds while its sink has yet to arrive. */
         const val DEFAULT_HELD = 1024
+
+        /** One whose sink is there already. */
+        fun to(sink: TraceSink): LateTraceSink = LateTraceSink().also { it.bind(sink) }
     }
 }

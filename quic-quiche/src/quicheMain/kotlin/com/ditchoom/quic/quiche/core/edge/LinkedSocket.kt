@@ -6,6 +6,8 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.GrantedSocketBuffers
+import com.ditchoom.io.datagram.InternalLinkLoopApi
+import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.PathKey
@@ -32,11 +34,14 @@ import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.LinkBind
+import com.ditchoom.udp.LinkInTheMaking
 import com.ditchoom.udp.LinkSpec
 import com.ditchoom.udp.Opened
+import com.ditchoom.udp.Opening
 import com.ditchoom.udp.Peering
 import com.ditchoom.udp.SocketBufferSizes
 import com.ditchoom.udp.WildcardStack
+import kotlinx.coroutines.channels.Channel
 
 /** A client's, or a server's, socket on the native stack that is a link of the platform's engine, which the loop's poller watches by its descriptor. */
 @OptIn(InternalDatagramLoopApi::class)
@@ -53,21 +58,83 @@ internal class LinkedSocket(
 )
 
 /**
- * Opens the first socket of a client, or a server's one socket, as a link of the loop's stack engine, pinned to [pin]'s network when
- * it is a radio's. An engine that refuses, or cannot pin, fails the connect or the serve typed; nothing falls back to another kind of socket.
+ * Opens the first socket of a client, connected to [peer], as a link of the loop's stack engine, pinned to [pin]'s network when it is a
+ * radio's. An engine that refuses, or cannot pin, fails the connect typed; nothing falls back to another kind of socket. While the platform
+ * takes its time making the socket (seconds, on Apple) this suspends: the setup lane it runs on is every connect's and every connection's
+ * network news, and is held by no wait.
  */
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
-internal fun openLinkedSocket(
+internal suspend fun openClientLink(
     io: LoopIo,
     bind: PathKey,
-    peer: SocketPeer,
+    peer: SocketPeer.Connected,
     buffers: SocketBuffers,
     batching: UdpBatching,
     pin: FirstPin,
 ): StackSocket.Linked {
     val links = io.links()
     val spec = specOf(bind, peer, buffers, links.clients, pin.binding(), batching)
-    return when (val opened = links.engine.open(spec)) {
+    val opened =
+        when (val opening = links.engine.openWithoutWaiting(spec)) {
+            is Opening.Settled -> opening.opened
+            is Opening.Arriving -> opening.making.made()
+        }
+    return linkedSocketOf(opened, links, bind, peer, buffers, batching, pin)
+}
+
+/** Opens a server's one socket, which hears any peer, at [bind], as [openClientLink] does a client's: no platform takes its time over one. */
+@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
+internal fun openServerLink(
+    io: LoopIo,
+    bind: PathKey,
+    buffers: SocketBuffers,
+    batching: UdpBatching,
+): StackSocket.Linked {
+    val links = io.links()
+    val peer = SocketPeer.Unconnected
+    val opened = links.engine.open(specOf(bind, peer, buffers, links.clients, batching = batching))
+    return linkedSocketOf(opened, links, bind, peer, buffers, batching, FirstPin.Default)
+}
+
+/** What became of a socket the platform takes its time making; one its caller gave up meanwhile is let go. */
+@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class, InternalLinkLoopApi::class)
+private suspend fun LinkInTheMaking.made(): Opened {
+    val news = Channel<Unit>(Channel.CONFLATED)
+    when (val by = waits) {
+        is LinkWaits.Callbacks -> by.wake.install { news.trySend(Unit) }
+        // Only a platform that calls back takes its time.
+        is LinkWaits.Readiness, is LinkWaits.Channel, is LinkWaits.Completions -> Unit
+    }
+    var standing: Opening = Opening.Arriving(this)
+    try {
+        while (true) {
+            // Asked once before the first wait: news that came before the wake was installed woke nobody.
+            standing = settle()
+            when (val now = standing) {
+                is Opening.Settled -> return now.opened
+                is Opening.Arriving -> news.receive()
+            }
+        }
+    } finally {
+        when (standing) {
+            is Opening.Settled -> Unit
+            is Opening.Arriving -> abandon()
+        }
+    }
+}
+
+/** The socket [opened] is, or the failure its refusal is under [pin]. */
+@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
+private fun linkedSocketOf(
+    opened: Opened,
+    links: NativeLinks,
+    bind: PathKey,
+    peer: SocketPeer,
+    buffers: SocketBuffers,
+    batching: UdpBatching,
+    pin: FirstPin,
+): StackSocket.Linked =
+    when (opened) {
         is Opened.Refused -> raise(pin.openRefusedAs(opened.refusal), QuicCloseCircumstance.HandshakeFailed)
         is Opened.Link -> {
             val granted = opened.granted
@@ -78,11 +145,10 @@ internal fun openLinkedSocket(
                 }
             StackSocket.Linked(
                 LinkedSocket(opened, links, peer, buffers, batching, links.clients),
-                SocketBound(sourceOf(links, opened, bind, peer, buffers, batching, spec.binding), GrantedBuffers(buffers, receive, send)),
+                SocketBound(sourceOf(links, opened, bind, peer, buffers, batching, pin.binding()), GrantedBuffers(buffers, receive, send)),
             )
         }
     }
-}
 
 /**
  * The address the connection's packets leave from, as the core and quiche name this path. A connected socket's kernel has picked it. An
@@ -103,10 +169,16 @@ private fun sourceOf(
     // A server's socket is bound where it was asked to be: no route picks its address.
     if (peer !is SocketPeer.Connected) return local
     if (links.clients != ClientSockets.UnconnectedNamingPeer || local.hi != 0L || local.lo != 0L) return local
-    val routed =
-        links.engine.open(
+    val asked =
+        links.engine.openWithoutWaiting(
             specOf(PathKey(bind.family, 0, bind.hi, bind.lo), peer, buffers, ClientSockets.ConnectedToPeer, binding, batching),
         )
+    val routed =
+        when (asked) {
+            is Opening.Settled -> asked.opened
+            // This runs on a loop too. An engine that takes its time names the address itself, on the socket it opened.
+            is Opening.Arriving -> return local.also { asked.making.abandon() }
+        }
     if (routed !is Opened.Link) return local
     val source = routed.local.toPathKey()
     routed.link.close()
@@ -190,8 +262,45 @@ private fun LinkedSocket.besideOn(
 ): BesideLink =
     when (peer) {
         is SocketPeer.Unconnected -> BesideLink.Unsupported
+        // The loop asks: a link that takes time to be ready must not hold up every connection on it.
         is SocketPeer.Connected ->
-            when (val made = links.engine.open(specOf(bind, peer, buffers, clients, binding, batching))) {
+            besideOf(
+                links.engine.openWithoutWaiting(specOf(bind, peer, buffers, clients, binding, batching)),
+                bind,
+                peer,
+                binding,
+            )
+    }
+
+/** A second link the platform is still making; once it settled, what [settled] makes of it. */
+@OptIn(InternalDatagramLoopApi::class)
+private class BesideInTheMaking(
+    private val making: LinkInTheMaking,
+    private val settled: (Opening) -> BesideLink,
+) : BesideLink.Arriving {
+    override val waits: LinkWaits get() = making.waits
+
+    override fun settle(): BesideLink =
+        when (val now = making.settle()) {
+            is Opening.Arriving -> this
+            is Opening.Settled -> settled(now)
+        }
+
+    override fun abandon() = making.abandon()
+}
+
+/** The second link as [opening] says it stands. */
+@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
+private fun LinkedSocket.besideOf(
+    opening: Opening,
+    bind: PathKey,
+    peer: SocketPeer.Connected,
+    binding: NetworkBinding,
+): BesideLink =
+    when (opening) {
+        is Opening.Arriving -> BesideInTheMaking(opening.making) { besideOf(it, bind, peer, binding) }
+        is Opening.Settled ->
+            when (val made = opening.opened) {
                 is Opened.Link -> BesideLink.Made(made, sourceOf(links, made, bind, peer, buffers, batching, binding))
                 is Opened.Refused ->
                     if (made.refusal is DatagramRefusal.Pin.Unpinnable) {

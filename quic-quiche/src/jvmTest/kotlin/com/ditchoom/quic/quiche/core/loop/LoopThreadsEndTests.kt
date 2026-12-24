@@ -5,6 +5,8 @@ import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -16,6 +18,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertTrue
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A process that closed every core connection, its server and its set of client loops is left with none of their threads:
@@ -32,10 +36,11 @@ class LoopThreadsEndTests {
             skipOnMissingNativeLib(LoopThreadsEndTests::class) {
                 repeat(2) { round ->
                     val before = coreThreads()
-                    val loops = LoopSet(LOOPS, stack = testNetStack)
+                    val loops = LoopSet(LOOPS, clock = realClock, stack = testNetStack)
                     try {
-                        withCoreEchoServer { server ->
-                            val clients = withContext(Dispatchers.IO) { List(CONNECTIONS) { connectCore(server.port, loops = loops) } }
+                        withCoreEchoServer(realClock) { server ->
+                            val clients =
+                                withContext(Dispatchers.IO) { List(CONNECTIONS) { connectCore(realClock, server.port, loops = loops) } }
                             clients
                                 .map { client -> async { echoOver(client.connection.openStream(), ByteArray(PAYLOAD) { it.toByte() }) } }
                                 .awaitAll()

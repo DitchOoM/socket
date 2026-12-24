@@ -31,6 +31,8 @@ import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
@@ -56,6 +58,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * The application protocols a 0-RTT client offers, and the first flight it holds while the early-data block runs: a
@@ -148,13 +152,14 @@ class EarlyDataAlpnAndLimitVirtualTests {
                             options(alpn = listOf(OTHER_PROTOCOL)).withResumption(QuicResumption.ResumeWithEarlyData(ticket) { }),
                         factory = leakedMemory(),
                         api = platformQuicheApi(),
-                        deadline = ConnectDeadline.after(2.seconds),
+                        deadline = ConnectDeadline.after(2.seconds, realClock.clocks),
                         readPolicy = Deadline.Within(2.seconds),
                         writePolicy = Deadline.Within(2.seconds),
                         routeSource = {
                             routesAsked.incrementAndGet()
                             it.routeSourceAddress()
                         },
+                        loops = realClock.loops,
                     )
                 }
             }

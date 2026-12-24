@@ -12,6 +12,9 @@ import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.openStream
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
+import com.ditchoom.quic.quiche.core.testing.qlogsWritten
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
@@ -27,8 +30,11 @@ import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.Measurement)
 
 /**
  * What one handshake drew that must never repeat: read off the wire a core client and a core server put on
@@ -86,14 +92,17 @@ internal object EntropyProbe {
             val fromClient = ConcurrentLinkedQueue<ByteArray>()
             val fromServer = ConcurrentLinkedQueue<ByteArray>()
             withCoreEchoServer(
-                config = ServerConfig(addressValidation = AddressValidation.Retry()),
+                realClock,
+                config = ServerConfig(addressValidation = AddressValidation.Retry(), clocks = realClock.clocks),
                 wrapIo = { SendTap(it, fromServer) },
             ) { server ->
                 val client =
                     connectCore(
+                        realClock,
                         server.port,
                         options = coreTestOptions.withTrace(Tracing.Captured(capture)),
                         wrapIo = { SendTap(it, fromClient) },
+                        loops = realClock.loops,
                     )
                 val stream = client.connection.openStream()
                 val payload = BufferPool.io.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(7) } }
@@ -103,12 +112,13 @@ internal object EntropyProbe {
                 val backBytes = back.bufferOrNull() ?: fail("no echo: $back")
                 backBytes.freeIfNeeded()
                 client.connection.close(QuicError.NoError)
-                // quiche flushes a qlog when it frees the connection, which the connection's scope ends after.
+                // The connection logs no more once it is freed, which its scope ends after.
                 withTimeout(10.seconds) {
                     client.connection.coroutineContext.job
                         .join()
                 }
             }
+            qlogsWritten()
             wire(fromClient.toList(), fromServer.toList()) + keyLog(keys) + newConnectionIds(qlog)
         }
 
@@ -139,6 +149,7 @@ internal object EntropyProbe {
     /** The ids and stateless-reset tokens of every NEW_CONNECTION_ID frame the client sent or received. */
     private fun newConnectionIds(qlog: File): List<String> {
         val text = qlog.readText()
+        assertTrue("\"frame_type\":\"connection_close\"" in text, "$qlog holds the close, its last record")
         val ids = Regex("\"frame_type\":\"new_connection_id\"[^}]*?\"connection_id\":\"([0-9a-f]+)\"").findAll(text)
         val tokens = Regex("\"frame_type\":\"new_connection_id\"[^}]*?\"stateless_reset_token\":\"([0-9a-f]+)\"").findAll(text)
         return ids.map { "spare-id ${it.groupValues[1]}" }.toList() + tokens.map { "reset-token ${it.groupValues[1]}" }.toList()

@@ -8,6 +8,7 @@ import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.testing.FixtureGiveBack
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.testkit.flight.recordedTest
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -56,7 +57,7 @@ class FinishOwedTests {
 
     private class Rig {
         val host = Host()
-        val gate = SenderGate()
+        val gate = SenderGate(HandClock().clocks())
         val outbox = StreamOutbox(host, QuicStreamId(0), gate).also { host.gate = gate }
 
         init {

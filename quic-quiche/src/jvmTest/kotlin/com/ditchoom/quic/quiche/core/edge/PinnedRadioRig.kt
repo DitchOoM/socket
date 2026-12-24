@@ -13,6 +13,8 @@ import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.quiche.core.ready.NetStack
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.quic.quiche.core.udp.SocketPin
@@ -22,12 +24,15 @@ import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.DatagramEngine
 import com.ditchoom.udp.LinkSpec
 import com.ditchoom.udp.Opened
+import com.ditchoom.udp.Opening
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A radio source standing in for Android's: it records what it was asked, hands out a network-handle pin (as the platform's
@@ -86,7 +91,7 @@ internal suspend fun pinnedConnect(
             options = options,
             factory = BufferFactory.Default,
             api = loadQuicheApi(),
-            deadline = ConnectDeadline.after(RIG_WAIT),
+            deadline = ConnectDeadline.after(RIG_WAIT, realClock.clocks),
             readPolicy = Deadline.Within(RIG_WAIT),
             writePolicy = Deadline.Within(RIG_WAIT),
             flight = TEST_FLIGHT,
@@ -110,6 +115,8 @@ internal class RigLinks(
         val real = stack.platformLinks()
         return NativeLinks(
             object : DatagramEngine {
+                override fun openWithoutWaiting(spec: LinkSpec): Opening = Opening.Settled(open(spec))
+
                 override fun open(spec: LinkSpec): Opened {
                     bindings += spec.binding
                     if (spec.binding !is NetworkBinding.Handle) return real.engine.open(spec)

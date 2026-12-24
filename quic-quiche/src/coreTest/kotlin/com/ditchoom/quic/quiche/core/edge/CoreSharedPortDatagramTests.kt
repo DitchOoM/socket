@@ -15,6 +15,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -29,13 +31,15 @@ import kotlin.test.assertContentEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /** RFC 9221 datagrams on a lent channel: a client on a demultiplexed port echoes them byte-exact with a core server. */
 class CoreSharedPortDatagramTests {
     @Test
     fun datagramsEchoOverALentChannel() =
         recordedBlocking {
             val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled()).withSessionStore(QuicSessionStore.NotKept)
-            withCoreServer(options = on, onConnection = { echoAll(it.datagramChannel()) }) { server ->
+            withCoreServer(realClock, options = on, onConnection = { echoAll(it.datagramChannel()) }) { server ->
                 val shared =
                     UdpSocket
                         .bind(
@@ -51,11 +55,12 @@ class CoreSharedPortDatagramTests {
                             options = on,
                             factory = leakedMemory(),
                             api = platformQuicheApi(),
-                            deadline = ConnectDeadline.after(WAIT),
+                            deadline = ConnectDeadline.after(WAIT, realClock.clocks),
                             readPolicy = Deadline.Within(WAIT),
                             writePolicy = Deadline.Within(WAIT),
                             flight = TEST_FLIGHT,
                             ride = ClientRide.Lent(lentChannelOf(shared.quic)),
+                            loops = realClock.loops,
                         )
                     val channel = client.connection.datagramChannel()
                     for (n in 0 until ECHOES) {

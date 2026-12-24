@@ -233,6 +233,33 @@ internal object OpenEndings {
         },
     )
 
+    /** Every stream is answered and read; the first one's read stays in its block, told in [inHand], until [letGo]. */
+    fun oneHeldAndManyRead(
+        inHand: CompletableDeferred<Unit>,
+        letGo: CompletableDeferred<Unit>,
+    ) = OpenEnding(
+        name = "one read held while others come and go",
+        acceptor =
+            OpenServing.Public { incoming ->
+                val s = incoming.both()
+                toEnd(s.receive)
+                put(s.send, SendEnd.Finish)
+            },
+        opener = { i ->
+            val s = open()
+            put(s.send, SendEnd.Finish)
+            if (i == 0) {
+                s.receive
+                    .read {
+                        skip()
+                        inHand.complete(Unit)
+                        letGo.await()
+                    }.fold({ }, { note("held read ended", it) })
+            }
+            toEnd(s.receive)
+        },
+    )
+
     /** Both ends send and reset their own sending direction, then read what the peer left. */
     val ourReset =
         symmetric("our reset", { s ->

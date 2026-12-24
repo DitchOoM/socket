@@ -201,6 +201,17 @@ internal class ServerFacts private constructor(
         }
     }
 
+    /** Tells a fact another thread may make: it carries no pass. */
+    inline fun tellElsewhere(
+        level: Level,
+        make: Disclosure.(Where.Server) -> Fact,
+    ) {
+        when (val on = watch) {
+            Watch.Off -> Unit
+            is Watch.On -> on.tell(Quic, level) { make(at) }
+        }
+    }
+
     companion object {
         val Off = ServerFacts(Watch.Off, Where.Server(0), PassCounter())
 
@@ -233,6 +244,10 @@ internal inline fun ServerFacts.info(make: Disclosure.(Where.Server) -> Fact) {
 
 internal inline fun ServerFacts.warning(make: Disclosure.(Where.Server) -> Fact) {
     if (warning) tell(Level.Warning, make)
+}
+
+internal inline fun ServerFacts.warningElsewhere(make: Disclosure.(Where.Server) -> Fact) {
+    if (warning) tellElsewhere(Level.Warning, make)
 }
 
 internal inline fun ServerFacts.told(make: Disclosure.(Where.Server) -> Fact) {

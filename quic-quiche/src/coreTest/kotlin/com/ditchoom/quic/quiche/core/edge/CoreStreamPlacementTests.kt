@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.leakkit.leakedMemory
@@ -24,10 +25,11 @@ import com.ditchoom.quic.quiche.core.sched.ConnSteer
 import com.ditchoom.quic.quiche.core.sched.CrowdWord
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
 import com.ditchoom.quic.quiche.core.sched.StreamSteer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
+import com.ditchoom.quic.quiche.core.testing.RigClock
 import com.ditchoom.quic.quiche.core.testing.currentThreadName
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.time.LoopClock
-import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -56,13 +58,15 @@ import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * Where the library places a server's stream handlers by default: each starts on its connection's loop and moves to the
  * workers when a step runs long, one stream at a time; its steps keep their order and never overlap across a move; a
  * handler that runs in a dispatcher of its own is pinned there.
  */
 class CoreStreamPlacementTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     /** Each served message's place, in the order served and of each stream apart: 'L' on the server's loop, 'W' off it. */
     private val served = AtomicReference(Served("", emptyMap()))
@@ -75,13 +79,13 @@ class CoreStreamPlacementTests {
 
     private fun run(
         handler: suspend (QuicConnection, QuicStream) -> Unit = { _, s -> serve(s) },
-        config: ServerConfig = ServerConfig(handlers = HandlerChoice.Auto),
-        clock: LoopClock = MonotonicClock,
+        config: ServerConfig = ServerConfig(handlers = HandlerChoice.Auto, clocks = realClock.clocks),
+        clock: RigClock = realClock,
         body: suspend CoroutineScope.(QuicConnection) -> Unit,
     ) = recordedBlocking {
         withCoreServer(
+            clock,
             config = config,
-            clock = clock,
             onConnection = { core ->
                 serverSide.complete(core)
                 val connection = core.public()
@@ -89,7 +93,7 @@ class CoreStreamPlacementTests {
             },
         ) { server ->
             withTimeout(60.seconds) {
-                val connection = connectCore(server.port, loops = loops, factory = leakedMemory()).connection.public()
+                val connection = connectCore(realClock, server.port, loops = loops, factory = leakedMemory()).connection.public()
                 warmUp(connection)
                 body(connection)
             }
@@ -147,7 +151,12 @@ class CoreStreamPlacementTests {
     /** Runs [body] with a server whose loop's clock is the test's: a step is as long, and a window as far on, as the test says. */
     private fun runDriven(
         // A step this long is recorded held, which is what the claims count of the spins.
-        config: ServerConfig = ServerConfig(handlers = HandlerChoice.Auto, handlerStallBound = StreamSteer.LONG_STEP_NANOS.nanoseconds),
+        config: ServerConfig =
+            ServerConfig(
+                handlers = HandlerChoice.Auto,
+                handlerStallBound = StreamSteer.LONG_STEP_NANOS.nanoseconds,
+                clocks = realClock.clocks,
+            ),
         handler: suspend (QuicConnection, QuicStream) -> Unit = { _, s -> serve(s) },
         body: suspend CoroutineScope.(QuicConnection, DrivenClock) -> Unit,
     ) {
@@ -334,7 +343,14 @@ class CoreStreamPlacementTests {
      */
     @Test
     fun aStreamOnTheWorkersComesBackToTheLoopAfterItsCalmWindowsAndKeepsItsOrder() =
-        run(config = ServerConfig(handlers = HandlerChoice.Auto, handlerStallBound = StreamSteer.LONG_STEP_NANOS.nanoseconds)) { c ->
+        run(
+            config =
+                ServerConfig(
+                    handlers = HandlerChoice.Auto,
+                    handlerStallBound = StreamSteer.LONG_STEP_NANOS.nanoseconds,
+                    clocks = realClock.clocks,
+                ),
+        ) { c ->
             onACalmLoop(c) {
                 val s = c.openOrFail()
                 repeat(20) {
@@ -476,7 +492,9 @@ class CoreStreamPlacementTests {
 
     @Test
     fun theConnectionsTrailRecordsAHeldStepAndAMove() =
-        runDriven(config = ServerConfig(handlers = HandlerChoice.Auto, handlerStallBound = 1.milliseconds)) { c, _ ->
+        runDriven(
+            config = ServerConfig(handlers = HandlerChoice.Auto, handlerStallBound = 1.milliseconds, clocks = realClock.clocks),
+        ) { c, _ ->
             val s = c.openOrFail()
             s.trip(0)
             s.trip(1, SPIN)
@@ -537,7 +555,9 @@ private class Served(
 }
 
 /** A loop's clock the test drives: it moves only when the test or a spin moves it, and a step on it takes what it is told. */
-private class DrivenClock : LoopClock {
+private class DrivenClock : RigClock {
+    override val clocks: Clocks get() = realClock.clocks
+
     private val at = AtomicLong(ORIGIN)
 
     override fun now(): Nanos = Nanos(at.load())

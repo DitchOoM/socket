@@ -15,6 +15,8 @@ import com.ditchoom.quic.quiche.OpenHandleMeter
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.conn.Ledgers
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ConnectPacing
@@ -30,6 +32,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.Cost)
 
 /**
  * A candidate that loses a connect race returns everything it took.
@@ -88,11 +92,11 @@ class CoreRaceLoserFdLeakTests {
 
     private suspend fun twoServersOneCertificate(body: suspend (PeerCertificate, List<Int>) -> Unit) {
         mint().use { certificate ->
-            withMintedCoreServer(certificate, onConnection = { connection ->
+            withMintedCoreServer(realClock, certificate, onConnection = { connection ->
                 accepted += connection
                 awaitCancellation()
             }) { first ->
-                withMintedCoreServer(certificate, onConnection = { connection ->
+                withMintedCoreServer(realClock, certificate, onConnection = { connection ->
                     accepted += connection
                     awaitCancellation()
                 }) { second ->

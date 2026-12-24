@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.quic.quiche.core.testing.StillClock
 import com.ditchoom.quic.quiche.currentThreadId
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
@@ -31,7 +32,7 @@ class HandlerPoolNativeTests {
     @Test
     fun aConnectionsHandlersRunOnPoolWorkersOneStepAtATimeAndThePoolStops() =
         recordedBlocking {
-            val pool = HandlerPool(HandlerThreads.Own(HandlerPool.CLIENT_THREADS), "native-pool", ::testContained)
+            val pool = HandlerPool(HandlerThreads.Own(HandlerPool.CLIENT_THREADS), "native-pool", ::testContained, clock = StillClock)
             val outbox = HandlerOutbox()
             val caller = currentThreadId()
             val lanes =

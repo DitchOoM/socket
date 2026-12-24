@@ -11,6 +11,8 @@ import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheSendInfo
 import com.ditchoom.quic.quiche.core.testing.LoopScheduling
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -23,6 +25,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * The time quiche's pacer gives each datagram is on the clock the loop reads: a datagram is due a pacing interval from now,
@@ -49,8 +53,8 @@ class CorePacingClockTests {
                 val api = RecordingApi(loadQuicheApi())
                 val scheduled = LoopScheduling.snapshot()
                 // The client's own pacer times: the core server is step 4, and every sent datagram is timed alike.
-                withEchoServer { port ->
-                    val client = connectCore(port, api = api)
+                withEchoServer(realClock) { port ->
+                    val client = connectCore(realClock, port, api = api, loops = realClock.loops)
                     val stream = client.connection.openStream()
                     var received = 0L
                     coroutineScope {

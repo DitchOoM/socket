@@ -822,6 +822,8 @@ internal class FfmQuicheApi private constructor(
 
     override fun connRecvGaps(conn: QuicheConn): Long = HotCalls.hRecvGaps.invokeExact(conn.handle) as Long
 
+    override fun connSkippedNumbers(conn: QuicheConn): Long = HotCalls.hSkippedNumbers.invokeExact(conn.handle) as Long
+
     override fun connTimeout(conn: QuicheConn): Duration? {
         val nanos = HotCalls.hTimeoutNanos.invokeExact(conn.handle) as Long
         return if (nanos < 0) null else nanos.nanoseconds
@@ -1154,6 +1156,14 @@ internal class FfmQuicheApi private constructor(
             ) as Boolean
         }
 
+    override fun connQlogBytes(conn: QuicheConn): Long = ConnCalls.hConnQlogBytes.invokeExact(conn.handle) as Long
+
+    override fun connQlogWriteThrough(conn: QuicheConn) {
+        ConnCalls.hConnQlogWriteThrough.invokeExact(conn.handle)
+    }
+
+    override fun qlogSync(): Boolean = ConnCalls.hQlogSync.invokeExact() as Boolean
+
     override fun configLogKeys(config: QuicheConfig) {
         ConfigCalls.hConfigLogKeys.invokeExact(config.handle)
     }
@@ -1282,6 +1292,29 @@ internal class FfmQuicheApi private constructor(
                 tokenAddr,
                 tokenLen.toLong(),
                 version,
+                outAddr,
+                outLen.toLong(),
+            ) as Long
+        ).toInt()
+
+    override fun refuse(
+        scidAddr: Long,
+        scidLen: Int,
+        dcidAddr: Long,
+        dcidLen: Int,
+        version: Int,
+        errorCode: Long,
+        outAddr: Long,
+        outLen: Int,
+    ): Int =
+        (
+            ServerCalls.hRefuse.invokeExact(
+                scidAddr,
+                scidLen.toLong(),
+                dcidAddr,
+                dcidLen.toLong(),
+                version,
+                errorCode,
                 outAddr,
                 outLen.toLong(),
             ) as Long

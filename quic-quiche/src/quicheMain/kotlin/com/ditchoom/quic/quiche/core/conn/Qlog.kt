@@ -11,7 +11,7 @@ import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.deleteQlogFile
 import com.ditchoom.quic.quiche.environmentSetting
-import com.ditchoom.quic.quiche.qlogFileBytes
+import com.ditchoom.quic.quiche.trace.LiveTraces
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.quiche.trace.record
 import com.ditchoom.quic.session.QuicSessionId
@@ -21,19 +21,40 @@ import com.ditchoom.quic.trace.QlogRecord
 import com.ditchoom.quic.trace.QlogSegment
 import com.ditchoom.quic.trace.QlogStep
 import com.ditchoom.quic.trace.QlogTarget
+import com.ditchoom.quic.trace.RecordingWrites
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** What a connection does about its qlog after quiche was told where to write it. */
 internal sealed interface Qlog {
-    /** quiche writes one file, or none: there is nothing to measure. */
-    data object Unbudgeted : Qlog
+    /** What quiche answered to a path: nothing to measure, whichever it is. */
+    sealed interface Whole : Qlog
 
-    /** quiche writes the segments of a directory that holds them to its budget; [watch] measures and cuts them. */
+    /** quiche writes no file. */
+    data object None : Whole
+
+    /** quiche writes one file, [how]. */
+    class File(
+        val how: QlogWay,
+    ) : Whole
+
+    /** quiche writes the segments of a directory that holds them to its budget, [how]; [watch] measures and cuts them. */
     class Segmented(
         val watch: SegmentWatch,
+        val how: QlogWay,
     ) : Qlog
 }
+
+/** Whether a record is in its file before the connection goes on, or is written by the qlog's own thread some milliseconds later. */
+internal enum class QlogWay { Through, Gathered }
+
+/** Whether the connection's end has records of it to wait for. */
+internal fun Qlog.isGathered(): Boolean =
+    when (this) {
+        is Qlog.None -> false
+        is Qlog.File -> how == QlogWay.Gathered
+        is Qlog.Segmented -> how == QlogWay.Gathered
+    }
 
 /**
  * The segments quiche writes for [record], which holds them to its directory's budget. Every [CHECK_SERVES]-th serve measures
@@ -47,24 +68,20 @@ internal class SegmentWatch(
     private val record: QlogRecord,
     private val role: QuicRole,
     private val session: QuicSessionId,
-    head: QlogSegment,
 ) {
-    private var current: QlogSegment = head
     private var serves = 0
 
     /** Inside: the connection was served once more. */
     fun measure() {
         if (++serves < CHECK_SERVES) return
         serves = 0
-        when (val step = record.observe((qlogFileBytes(current.path)).bytes)) {
+        when (val step = record.observe(logged().bytes)) {
             is QlogStep.Keep -> deleteDropped(record, step.evicted)
             is QlogStep.RotateDue -> {
                 deleteDropped(record, step.evicted)
+                val finished = logged()
                 if (api.connSetQlogPath(conn, step.next.path, titleOf(role), segmentDescriptionOf(session, step.next))) {
-                    val finished = current
-                    current = step.next
-                    // quiche flushed and closed the segment it let go of as it did, so this is its final size.
-                    deleteDropped(record, record.rotated(step.next, (qlogFileBytes(finished.path)).bytes))
+                    deleteDropped(record, record.rotated(step.next, finished.bytes))
                 } else {
                     record.rotationRefused(step.next)
                 }
@@ -75,12 +92,15 @@ internal class SegmentWatch(
     /** Inside: the handshake completed, so the record is a connection that carried traffic and not a failed attempt. */
     fun reachedEstablished() = record.established()
 
-    /** The connection's memory was freed, which flushed the last segment: settles the record's accounts. */
-    fun settle() = deleteDropped(record, record.close((qlogFileBytes(current.path)).bytes))
+    /** The connection is about to be freed and logs no more: settles the record's accounts. */
+    fun settle() = deleteDropped(record, record.close(logged().bytes))
+
+    /** What the connection logged to the present segment, counted by quiche: the file holds it a few milliseconds later. */
+    private fun logged(): Long = api.connQlogBytes(conn)
 
     private companion object {
         /**
-         * Serves between measurements of the current segment: one `stat` per this many. A serve writes at most one flush's
+         * Serves between two looks at the current segment's bytes. A serve writes at most one flush's
          * worth of qlog, so a segment overshoots its size by at most this many flushes.
          */
         const val CHECK_SERVES = 64
@@ -90,21 +110,21 @@ internal class SegmentWatch(
 /** Inside: a serve of the connection ended. */
 internal fun Qlog.served() =
     when (this) {
-        is Qlog.Unbudgeted -> Unit
+        is Qlog.Whole -> Unit
         is Qlog.Segmented -> watch.measure()
     }
 
 /** Inside: the connection's handshake completed. */
 internal fun Qlog.established() =
     when (this) {
-        is Qlog.Unbudgeted -> Unit
+        is Qlog.Whole -> Unit
         is Qlog.Segmented -> watch.reachedEstablished()
     }
 
-/** After the connection's memory was freed. */
+/** Before the connection's memory is freed, once it logs no more. */
 internal fun Qlog.closed() =
     when (this) {
-        is Qlog.Unbudgeted -> Unit
+        is Qlog.Whole -> Unit
         is Qlog.Segmented -> watch.settle()
     }
 
@@ -112,7 +132,8 @@ internal fun Qlog.closed() =
  * Names a core connection's qlog before its first packet in either direction, on the thread that made it: the capture's
  * own [QlogTarget.File], else the target it names for a directory with a budget ([QlogTarget.Budgeted]), else one file per
  * connection in the `QUIC_QLOG_DIR` directory (JVM/Android: the `quic.qlog.dir` property first), `quiche-<role>-<session>.sqlog`
- * and its segments, else none. A path quiche cannot open, and a budgeted record the directory refuses, are recorded in the
+ * and its segments, else none. A path quiche cannot open, one log more than the process has memory for (128 at once, where they are
+ * gathered), and a budgeted record the directory refuses, are recorded in the
  * trace as refused, never fatal.
  */
 internal fun QuicheApi.nameQlog(
@@ -134,32 +155,52 @@ internal fun QuicheApi.nameQlog(
             is QlogTarget.File, is QlogTarget.Budgeted -> named
         }
     return when (target) {
-        is QlogTarget.Off -> Qlog.Unbudgeted
-        is QlogTarget.File -> {
-            if (!connSetQlogPath(conn, target.path, titleOf(role), descriptionOf(session))) {
-                refusedOrUnavailable(capture, target.path, role, session)
+        is QlogTarget.Off -> Qlog.None
+        is QlogTarget.File ->
+            startQlog(conn, capture, target.path, titleOf(role), descriptionOf(session)).also { started ->
+                if (started is Qlog.None) refusedOrUnavailable(capture, target.path, role, session)
             }
-            Qlog.Unbudgeted
-        }
         is QlogTarget.Budgeted ->
             when (val opening = target.directory.open(target.name)) {
                 is QlogOpening.Refused -> {
                     refused(capture, target.directory.segmentPath(target.name, 1), role, session)
-                    Qlog.Unbudgeted
+                    Qlog.None
                 }
                 is QlogOpening.Admitted -> {
                     deleteDropped(opening.record, opening.evicted)
-                    if (connSetQlogPath(conn, opening.head.path, titleOf(role), segmentDescriptionOf(session, opening.head))) {
-                        println("[qlog] tracing ${role.label} connection $session to ${opening.head.path}, segmented")
-                        Qlog.Segmented(SegmentWatch(this, conn, opening.record, role, session, opening.head))
-                    } else {
-                        opening.record.refusedByQuiche()
-                        refusedOrUnavailable(capture, opening.head.path, role, session)
-                        Qlog.Unbudgeted
+                    when (
+                        val start =
+                            startQlog(conn, capture, opening.head.path, titleOf(role), segmentDescriptionOf(session, opening.head))
+                    ) {
+                        is Qlog.File -> {
+                            println("[qlog] tracing ${role.label} connection $session to ${opening.head.path}, segmented")
+                            Qlog.Segmented(SegmentWatch(this, conn, opening.record, role, session), start.how)
+                        }
+                        is Qlog.None -> {
+                            opening.record.refusedByQuiche()
+                            refusedOrUnavailable(capture, opening.head.path, role, session)
+                            start
+                        }
                     }
                 }
             }
     }
+}
+
+/** quiche logs [conn] to [path] from here on, the way its capture says; its later segments go the same way. */
+private fun QuicheApi.startQlog(
+    conn: QuicheConn,
+    capture: TraceCapture,
+    path: String,
+    title: String,
+    description: String,
+): Qlog.Whole {
+    val how =
+        if (capture is TraceCapture.On && capture.writes is RecordingWrites.Through) QlogWay.Through else QlogWay.Gathered
+    if (how == QlogWay.Through) connQlogWriteThrough(conn)
+    if (!connSetQlogPath(conn, path, title, description)) return Qlog.None
+    if (how == QlogWay.Gathered) LiveTraces.qlogStarted()
+    return Qlog.File(how)
 }
 
 /** The environment's directory, held to its budget; named by the session, which quiche opens with `create_new`. */

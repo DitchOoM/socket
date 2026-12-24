@@ -33,6 +33,7 @@ class ScopedReadTests {
                 ScopedRead.End.PeerReset(QuicAppErrorCode(0x10cL)),
                 ScopedRead.End.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported)),
                 ScopedRead.DeadlinePassed,
+                ScopedRead.EndedShort(ScopedRead.End.PeerFinished),
                 ScopedRead.Broken(QuicFrameFailure.Unframed),
             )
         for (reason in reasons) {
@@ -42,7 +43,7 @@ class ScopedReadTests {
             when (reason) {
                 is ScopedRead.End.PeerFinished, is ScopedRead.End.PeerReset, is ScopedRead.End.ConnectionEnded ->
                     assertIs<ScopedRead.End>(reason)
-                is ScopedRead.DeadlinePassed, is ScopedRead.Broken -> Unit
+                is ScopedRead.DeadlinePassed, is ScopedRead.EndedShort, is ScopedRead.Broken -> Unit
             }
         }
     }

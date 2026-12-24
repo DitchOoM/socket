@@ -67,16 +67,16 @@ class StandbyChangeTests {
         }
     }
 
-    /** OnDemand while a move onto the standby link is still being probed gives that move up: its socket is closed. */
+    /** DefaultLinkOnly while a move onto the standby link is still being probed gives that move up: its socket is closed. */
     @Test
-    fun keepToOnDemandGivesUpAMoveOntoTheStandbyNotYetCarrying() =
+    fun keepToDefaultLinkOnlyGivesUpAMoveOntoTheStandbyNotYetCarrying() =
         standbyRun { run ->
             // The standby socket opens on the next port, whose path never answers: the move stays open, probing.
             run.pair.deadClientPorts += run.pair.clientPort() + 1
             run.pair.defaultDark = true
             run.pair.runUntil(within = 30.seconds) { run.pinned == 1 && run.pair.clientSockets == 2 }
             run.pair.client.connection
-                .changeStandbyLink(StandbyLink.OnDemand)
+                .changeStandbyLink(StandbyLink.DefaultLinkOnly)
             run.pair.runFor(500.milliseconds())
             assertEquals(1, run.pair.secondsClosed, "the move onto the let-go standby link was kept")
             assertIs<SocketPin.Default>(run.carried.pin)
@@ -136,10 +136,10 @@ class StandbyChangeTests {
         standbyRun { run ->
             val target = CountingTarget(ClientFeed(run.pair.client.connection, run.pair.client.parts))
             val watch = StandbyWatch(target.standby, run.pair.feedTimer)
-            watch.take(this, target) { }
+            watch.take(DefaultRoute.Link, this, target) { }
             run.pair.client.connection
                 .changeStandbyLink(StandbyLink.OnDemand)
-            repeat(3) { watch.take(this, target) { } }
+            repeat(3) { watch.take(DefaultRoute.Link, this, target) { } }
             assertEquals(1, target.unpins, "the same ask was taken again")
             watch.release()
         }
@@ -156,7 +156,7 @@ class StandbyChangeTests {
     @Test
     fun keepingAStandbyLinkThePlatformRefusedIsRefusedTyped() {
         val refused = QuicRefusal.Platform.StandbyLinkNotHeld
-        val source = StandbySource.Holdable({ Standing.Refused(refused) }) { throw AssertionError("a refused link was held") }
+        val source = UntakenStandby(Standing.Refused(refused))
         val door = StandbyDoor.Open(StandbyAsks(FeedWake(), StandbyLink.OnDemand), source)
         assertEquals<QuicRefusal>(refused, assertIs<StandbyLinkChange.Refused>(door.change(StandbyLink.KeepCellularReady)).refusal)
         assertEquals(1L, door.asks.read().ticket, "a refused change was asked of the feed")

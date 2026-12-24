@@ -9,6 +9,8 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.PerfGates
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.allocationSamples
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
@@ -34,6 +36,8 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.Cost)
 
 /**
  * What the core client allocates per 64-byte echo against the 4.x server, split into the loop thread and the caller's
@@ -98,7 +102,7 @@ class CoreQuicAllocationTests {
         withDescriptorsAbove127 {
             skipOnMissingNativeLib(CoreQuicAllocationTests::class) {
                 withClosingEchoServer { port ->
-                    val client = connectCore(port, factory = BufferPool.io)
+                    val client = connectCore(realClock, port, factory = BufferPool.io, loops = realClock.loops)
                     val dispatcher = ArrayQueueDispatcher(CALLER_THREAD)
                     val payload =
                         BufferPool.io.allocate(PAYLOAD.bytes).apply {
@@ -180,7 +184,7 @@ class CoreQuicAllocationTests {
 
     /** An echo server that finishes its side of a stream once the client finishes its own, so streams are released. */
     internal suspend fun withClosingEchoServer(body: suspend CoroutineScope.(port: Int) -> Unit) {
-        withCoreEchoServer { server -> body(server.port) }
+        withCoreEchoServer(realClock) { server -> body(server.port) }
     }
 
     private class Report(

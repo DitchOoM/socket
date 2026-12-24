@@ -23,6 +23,8 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.trySend
@@ -46,6 +48,8 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A stream has one sender at a time, enforced: a sending call made while another holds the sender answers
  * [NotNow.SenderBusy] or [NotNow.SenderBusy] at once, sends nothing and leaves the other
@@ -54,7 +58,7 @@ import kotlin.time.Duration.Companion.seconds
  * holding call cannot return before then. The sender is given back on every way out: a return, a cancellation, a throw.
  */
 class CoreSenderGateTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -64,7 +68,7 @@ class CoreSenderGateTests {
         recordedBlocking {
             val read = CompletableDeferred<Unit>()
             val received = Channel<ByteArray>(Channel.UNLIMITED)
-            withCoreServer(onConnection = { core -> core.public().handleStreams { collect(this, read, received) } }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { collect(this, read, received) } }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.open().orFail()
                 val payload = payload()
@@ -96,7 +100,7 @@ class CoreSenderGateTests {
         recordedBlocking {
             val read = CompletableDeferred<Unit>()
             val received = Channel<ByteArray>(Channel.UNLIMITED)
-            withCoreServer(onConnection = { core -> core.public().handleStreams { collect(this, read, received) } }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { collect(this, read, received) } }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.open().orFail()
                 val payload = payload()
@@ -123,7 +127,7 @@ class CoreSenderGateTests {
         recordedBlocking {
             val read = CompletableDeferred<Unit>()
             val unread = Channel<ByteArray>(Channel.UNLIMITED)
-            withCoreServer(onConnection = { core -> core.public().handleStreams { collect(this, read, unread) } }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { collect(this, read, unread) } }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.open().orFail()
                 val writer =
@@ -152,7 +156,7 @@ class CoreSenderGateTests {
         recordedBlocking {
             val read = CompletableDeferred<Unit>()
             val received = Channel<ByteArray>(Channel.UNLIMITED)
-            withCoreServer(onConnection = { core -> core.public().handleStreams { collect(this, read, received) } }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { collect(this, read, received) } }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.open().orFail()
                 val payload = payload()
@@ -180,7 +184,7 @@ class CoreSenderGateTests {
         recordedBlocking {
             val read = CompletableDeferred<Unit>()
             val received = Channel<ByteArray>(Channel.UNLIMITED)
-            withCoreServer(onConnection = { core -> core.public().handleStreams { collect(this, read, received) } }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { collect(this, read, received) } }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.open().orFail()
                 val payload = payload()
@@ -202,7 +206,7 @@ class CoreSenderGateTests {
         recordedBlocking {
             val read = CompletableDeferred<Unit>().also { it.complete(Unit) }
             val received = Channel<ByteArray>(Channel.UNLIMITED)
-            withCoreServer(onConnection = { core -> core.public().handleStreams { collect(this, read, received) } }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { collect(this, read, received) } }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.open().orFail()
                 assertFailsWith<CallerBufferFailed> { send.seam.write(Throwing(bytes(OTHER))) }
@@ -258,7 +262,7 @@ class CoreSenderGateTests {
         if (end === ScopedRead.End.PeerFinished) received.send(out.toByteArray())
     }
 
-    private suspend fun connect(port: Int): QuicConnection = connectCore(port, loops = loops).connection.public()
+    private suspend fun connect(port: Int): QuicConnection = connectCore(realClock, port, loops = loops).connection.public()
 
     private fun <S> StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
 

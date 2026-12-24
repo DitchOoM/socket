@@ -16,6 +16,8 @@ import com.ditchoom.quic.quiche.core.demux.ResetTokens
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.inject.QuicPacketOpener
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.hexToBytes
 import com.ditchoom.quic.session.QuicResumption
@@ -47,6 +49,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A resumed connection is not reset with the token of the connection its ticket came from. RFC 9000 §7.4.1: a client
@@ -98,9 +102,13 @@ class CoreResumedResetTokenTests {
                 var port = 0
                 var ticket: QuicSessionTicket? = null
                 val served = coreTestOptions.withEarlyData(if (zeroRtt) ServerEarlyData.Accepted else ServerEarlyData.Refused)
-                withCoreEchoServer(config = ServerConfig(statelessReset = key), options = served) { server ->
+                withCoreEchoServer(
+                    realClock,
+                    config = ServerConfig(statelessReset = key, clocks = realClock.clocks),
+                    options = served,
+                ) { server ->
                     port = server.port
-                    val client = connectCore(server.port, options = first)
+                    val client = connectCore(realClock, server.port, options = first, loops = realClock.loops)
                     client.connection.echoOnce()
                     ticket =
                         withTimeout(WAIT) {
@@ -145,7 +153,10 @@ class CoreResumedResetTokenTests {
                         } else {
                             coreTestOptions.withSessionStore(store)
                         }
-                    val failure = runCatching { connectCore(port, options = second, timeout = HANDSHAKE_BOUND) }.exceptionOrNull()
+                    val failure =
+                        runCatching {
+                            connectCore(realClock, port, options = second, timeout = HANDSHAKE_BOUND, loops = realClock.loops)
+                        }.exceptionOrNull()
                     answering.join(WAIT.inWholeMilliseconds)
                     assertEquals(true, offeredTicket.get(), "the second connection resumed with the first one's ticket")
                     val end = assertIs<QuicCloseException>(failure, "nothing answered the handshake").end

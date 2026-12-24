@@ -14,6 +14,8 @@ import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.Loops
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.udp.IoDrops
@@ -30,6 +32,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 internal const val LENT_LOOPBACK = "127.0.0.1"
 internal val LENT_WAIT = 10.seconds
@@ -48,7 +52,7 @@ internal suspend fun lentClient(
         options = coreTestOptions.withSessionStore(QuicSessionStore.NotKept),
         factory = leakedMemory(),
         api = platformQuicheApi(),
-        deadline = ConnectDeadline.after(LENT_WAIT),
+        deadline = ConnectDeadline.after(LENT_WAIT, realClock.clocks),
         readPolicy = Deadline.Within(LENT_WAIT),
         writePolicy = Deadline.Within(LENT_WAIT),
         loops = loops,

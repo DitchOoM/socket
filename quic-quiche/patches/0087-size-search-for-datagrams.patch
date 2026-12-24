@@ -1,0 +1,370 @@
+Patch:  size-search-for-datagrams
+For:    A DATAGRAM frame quiche accepts fits a packet while the path's size is searched for, and the search goes on with time
+        where only DATAGRAM frames would let it.
+Proof:  QuichePatchPathSizeTests, CoreMovedPathSizeVirtualTests
+Kind:   fix
+Order:  Applied after 0086-size-that-vanished.patch.
+
+Details:
+
+  While a probe is out, recovery's datagram size is the probe's, and `dgram_max_writable_len` promised that room. Packets
+  are cut to the size found so far, so a frame between the two was accepted, stood at the head of the queue and held back
+  every frame behind it until the search ended, then was dropped. The room is now the active path's found size, for the
+  check at `dgram_send` and for the purge of a frame queued before the size fell.
+
+  A server whose peer seems to have moved to another address keeps the room of the path left until the peer answered on the new
+  one: a copy of one of its packets, sent by anybody, looks the same, and the peer's next packet takes the connection back. A
+  frame that only fits the old path waits for that, for one round trip where the peer did move, and is not purged.
+
+  A DATAGRAM frame that does not fit is refused, not cut. After a move or a fallback an application whose frames are all
+  larger than 1200 bytes allows sends nothing, so it never sends the bytes that release the next probe (0065) and its path
+  stayed at 1200 bytes. Within two seconds of a DATAGRAM frame sent, received or refused, time releases probes as well: one each
+  second, the shortest PROBE_TIMER of RFC 8899 section 5.1.1, a second after the path was taken or fell back, and only on a
+  validated path. A search is at most 25 probes (0085). A connection that stopped using DATAGRAM frames is not woken for it, and one
+  without them is unchanged: a stream sends at any size, and a quiet path stays quiet.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -1437,6 +1437,9 @@ where
+     /// Total number of received DATAGRAM frames.
+     dgram_recv_count: usize,
+ 
++    /// socket-size-search-for-datagrams
++    socket_datagram_use: pmtud::DatagramUse,
++
+     /// Total number of bytes received from the peer.
+     rx_data: u64,
+ 
+@@ -2190,6 +2193,7 @@ impl<F: BufFactory> Connection<F> {
+             retrans_count: 0,
+             dgram_sent_count: 0,
+             dgram_recv_count: 0,
++            socket_datagram_use: Default::default(), // socket-size-search-for-datagrams
+             sent_bytes: 0,
+             recv_bytes: 0,
+             acked_bytes: 0,
+@@ -4318,13 +4322,19 @@ impl<F: BufFactory> Connection<F> {
+             left = cmp::min(left, self.max_send_udp_payload_size());
+         }
+ 
++        let datagram_use = self.socket_datagram_use; // socket-size-search-for-datagrams
+         let send_path = self.paths.get_mut(send_pid)?;
++        let search_in_time = send_path.active() && send_path.validated();
+ 
+         // Increase the maximum datagram size for a PMTUD probe.
+         if let Some(pmtud) = send_path.pmtud.as_mut() {
+             // socket-pmtud-waits-for-bulk: probing starts once the path has sent bulk; until
+             // then recovery counts the datagrams the path sends.
+             pmtud.release_after(send_path.sent_bytes);
++            // socket-size-search-for-datagrams
++            if search_in_time {
++                pmtud.release_in_time(datagram_use, now);
++            }
+             if !pmtud.is_released() &&
+                 send_path.recovery.max_datagram_size() !=
+                     pmtud.get_current_mtu()
+@@ -5091,7 +5101,7 @@ impl<F: BufFactory> Connection<F> {
+ 
+                         // Reset probe flag after sending to prevent duplicate
+                         // probes in a single flight.
+-                        pmtud.set_in_flight(true);
++                        pmtud.probe_sent(now); // socket-size-search-for-datagrams
+                         is_pmtud_probe = true;
+                     }
+                 }
+@@ -5643,6 +5653,7 @@ impl<F: BufFactory> Connection<F> {
+                                     dgram_emitted = true;
+                                     self.dgram_sent_count =
+                                         self.dgram_sent_count.saturating_add(1);
++                                    self.socket_datagram_use.used(now); // socket-size-search-for-datagrams
+                                     path.dgram_sent_count =
+                                         path.dgram_sent_count.saturating_add(1);
+                                 }
+@@ -7594,6 +7605,8 @@ impl<F: BufFactory> Connection<F> {
+         };
+ 
+         if buf.as_ref().len() > max_payload_len {
++            // socket-size-search-for-datagrams: a larger path is wanted.
++            self.socket_datagram_use.used(crate::now());
+             return Err(Error::BufferTooShort);
+         }
+ 
+@@ -7661,6 +7674,15 @@ impl<F: BufFactory> Connection<F> {
+                 let dcid = self.destination_id();
+                 // Start from the maximum packet size...
+                 let mut max_len = self.max_send_udp_payload_size();
++                // socket-size-search-for-datagrams: a probe that is out promises no room: a packet is of the size the path
++                // was found to carry.
++                if let (Ok(path), true) =
++                    (self.paths.get_active(), self.is_established())
++                {
++                    if let Some(size) = path.socket_datagram_size() {
++                        max_len = cmp::min(16383, size);
++                    }
++                }
+                 // ...subtract the Short packet header overhead...
+                 // (1 byte of pkt_len + len of dcid)
+                 max_len = max_len.saturating_sub(1 + dcid.len());
+@@ -7726,8 +7748,21 @@ impl<F: BufFactory> Connection<F> {
+                 .as_ref()
+                 .map(|key_update| key_update.timer);
+ 
+-            let timers =
+-                [self.idle_timer, path_timer, left_path_timer, key_update_timer];
++            // socket-size-search-for-datagrams
++            let size_search_timer = self
++                .paths
++                .get_active()
++                .ok()
++                .and_then(|p| p.pmtud.as_ref())
++                .and_then(|pmtud| pmtud.timer(self.socket_datagram_use));
++
++            let timers = [
++                self.idle_timer,
++                path_timer,
++                left_path_timer,
++                key_update_timer,
++                size_search_timer,
++            ];
+ 
+             timers.iter().filter_map(|&x| x).min()
+         }
+@@ -7812,6 +7847,18 @@ impl<F: BufFactory> Connection<F> {
+             }
+         }
+ 
++        // socket-size-search-for-datagrams
++        let datagram_use = self.socket_datagram_use;
++        if let Some(pmtud) = self
++            .paths
++            .get_active_mut()
++            .ok()
++            .filter(|p| p.validated())
++            .and_then(|p| p.pmtud.as_mut())
++        {
++            pmtud.release_in_time(datagram_use, now);
++        }
++
+         let handshake_status = self.handshake_status();
+ 
+         for (_, p) in self.paths.iter_mut() {
+@@ -9861,6 +9908,7 @@ impl<F: BufFactory> Connection<F> {
+                 self.dgram_recv_queue.push(data.into())?;
+ 
+                 self.dgram_recv_count = self.dgram_recv_count.saturating_add(1);
++                self.socket_datagram_use.used(now); // socket-size-search-for-datagrams
+ 
+                 let path = self.paths.get_mut(recv_path_id)?;
+                 path.dgram_recv_count = path.dgram_recv_count.saturating_add(1);
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -249,6 +249,9 @@ pub struct Path {
+     // socket-path-choice
+     pub socket_last_recv: Option<Instant>,
+ 
++    /// socket-size-search-for-datagrams: the size of the path the peer seemed to leave for this one.
++    socket_left_size: Option<usize>,
++
+     /// Whether the connection tries to migrate to this path, but it still needs
+     /// to be validated.
+     migrating: bool,
+@@ -323,6 +326,7 @@ impl Path {
+             challenge_requested: false,
+             failure_notified: false,
+             socket_last_recv: None,
++            socket_left_size: None, // socket-size-search-for-datagrams
+             migrating: false,
+             needs_ack_eliciting: false,
+         }
+@@ -490,6 +494,18 @@ impl Path {
+         pmtu_event(self.local_addr, self.peer_addr, old, new)
+     }
+ 
++    /// socket-size-search-for-datagrams: the size of the packets that carry DATAGRAM frames while this path is active, or none where no
++    /// size is discovered. Until the peer answered here, it is no less than on the path it seemed to leave: anybody can send a copy of the
++    /// peer's packet from an address of their own, and the peer's next packet takes the connection back. So a frame that only fits
++    /// there is neither refused nor purged; it waits for the answer, or for the peer's return.
++    pub fn socket_datagram_size(&self) -> Option<usize> {
++        let own = self.pmtud.as_ref()?.get_current_mtu();
++        match self.socket_left_size {
++            Some(left) if !self.validated() => Some(own.max(left)),
++            _ => Some(own),
++        }
++    }
++
+     pub fn should_send_pmtu_probe(
+         &mut self, hs_confirmed: bool, hs_done: bool, out_len: usize,
+         is_closing: bool, frames_empty: bool,
+@@ -1162,12 +1178,15 @@ impl PathMap {
+     pub fn set_active_path(&mut self, path_id: usize) -> Result<()> {
+         let is_server = self.is_server;
+ 
++        let mut left_size = None; // socket-size-search-for-datagrams
+         if let Ok(old_active_path) = self.get_active_mut() {
+             old_active_path.socket_no_longer_active();
++            left_size = old_active_path.socket_datagram_size();
+         }
+ 
+         let new_active_path = self.get_mut(path_id)?;
+         new_active_path.active = true;
++        new_active_path.socket_left_size = left_size.filter(|_| is_server);
+ 
+         if is_server {
+             if new_active_path.validated() {
+diff --git a/quiche/src/pmtud.rs b/quiche/src/pmtud.rs
+--- a/quiche/src/pmtud.rs
++++ b/quiche/src/pmtud.rs
+@@ -17,6 +17,9 @@
+ //!
+ //! [RFC 8899]: https://datatracker.ietf.org/doc/html/rfc8899
+ 
++use std::time::Duration;
++use std::time::Instant;
++
+ /// Maximum number of probe attempts before treating a size as failed.
+ /// https://datatracker.ietf.org/doc/html/rfc8899#section-5.1.2
+ pub(crate) const MAX_PROBES_DEFAULT: u8 = 3;
+@@ -30,6 +33,31 @@ const MIN_PLPMTU: usize = crate::MIN_CLIENT_INITIAL_LEN;
+ /// probe size, so a probe is at most a twentieth of what the path sent.
+ const PROBE_AFTER_PROBES: u64 = 20;
+ 
++/// socket-size-search-for-datagrams: between two probes that time lets go, and before the first: the shortest PROBE_TIMER
++/// RFC 8899 section 5.1.1 allows. Up to 1452 bytes a search is at most 25 probes, 12 kbit/s while it lasts.
++const PROBE_TIMER: Duration = Duration::from_secs(1);
++
++/// socket-size-search-for-datagrams: how long after a DATAGRAM frame that was sent, received or refused time lets probes go: over one
++/// PROBE_TIMER, so an application that goes on asking gets one each time, and an idle connection two at most.
++const DATAGRAM_RECENT: Duration = Duration::from_secs(2);
++
++/// socket-size-search-for-datagrams: when an application used DATAGRAM frames last.
++#[derive(Clone, Copy, Debug, Default)]
++pub struct DatagramUse {
++    last: Option<Instant>,
++}
++
++impl DatagramUse {
++    pub fn used(&mut self, now: Instant) {
++        self.last = Some(now);
++    }
++
++    /// Whether `at` is soon enough after the last use for a probe.
++    fn covers(&self, at: Instant) -> bool {
++        self.last.is_some_and(|last| at < last + DATAGRAM_RECENT)
++    }
++}
++
+ #[derive(Default)]
+ pub struct Pmtud {
+     /// The PMTU after the completion of PMTUD.
+@@ -59,8 +87,8 @@ pub struct Pmtud {
+     /// failed.
+     max_probes: u8,
+ 
+-    /// socket-pmtud-waits-for-bulk: whether the path has sent enough for probing to start.
+-    released: bool,
++    /// socket-pmtud-waits-for-bulk: whether probing may start.
++    release: Release,
+ 
+     /// socket-moved-path-probes-its-size: how far this search goes.
+     reach: Reach,
+@@ -90,6 +118,23 @@ enum Reach {
+     Ceiling,
+ }
+ 
++/// socket-size-search-for-datagrams: what lets the next probe go.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++enum Release {
++    /// Nothing yet: the path sent too little, and nobody waits for a larger size.
++    #[default]
++    Waiting,
++
++    /// Time does, at this moment.
++    At(Instant),
++
++    /// Time did: one probe may go.
++    One,
++
++    /// What the path sent did: every probe of this search may go.
++    All,
++}
++
+ /// socket-black-hole: a probe sent, and the search it asks for: its fate says nothing about a later one.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub struct Probe {
+@@ -167,8 +212,13 @@ impl Pmtud {
+     /// Checks there are no probes in flight, that a PMTU has not been
+     /// found, and that the minimum supported MTU has not been reached.
+     pub fn should_probe(&self) -> bool {
+-        self.released &&
+-            !self.in_flight &&
++        matches!(self.release, Release::One | Release::All) &&
++            self.searching()
++    }
++
++    /// socket-size-search-for-datagrams: whether a size is still to be asked for and no probe is out.
++    fn searching(&self) -> bool {
++        !self.in_flight &&
+             self.pmtu.is_none() &&
+             self.smallest_failed_probe_size != Some(MIN_PLPMTU)
+     }
+@@ -178,7 +228,38 @@ impl Pmtud {
+         if sent_bytes.saturating_sub(self.began_at) >=
+             PROBE_AFTER_PROBES * self.maximum_supported_mtu as u64
+         {
+-            self.released = true;
++            self.release = Release::All;
++        }
++    }
++
++    /// socket-size-search-for-datagrams: at `now`, on a path that is active: while DATAGRAM frames are in `datagrams` use, one probe may
++    /// go each PROBE_TIMER, however little the path sent.
++    pub fn release_in_time(&mut self, datagrams: DatagramUse, now: Instant) {
++        if !datagrams.covers(now) {
++            return;
++        }
++        match self.release {
++            Release::Waiting => self.release = Release::At(now + PROBE_TIMER),
++            Release::At(due) if due <= now => self.release = Release::One,
++            Release::At(_) | Release::One | Release::All => (),
++        }
++    }
++
++    /// socket-size-search-for-datagrams: when `release_in_time` has a probe to let go, if it still will then: nothing else wakes a quiet
++    /// connection for a size nobody asks for.
++    pub fn timer(&self, datagrams: DatagramUse) -> Option<Instant> {
++        match self.release {
++            Release::At(due) if self.searching() && datagrams.covers(due) =>
++                Some(due),
++            _ => None,
++        }
++    }
++
++    /// socket-size-search-for-datagrams: a probe left at `now`.
++    pub fn probe_sent(&mut self, now: Instant) {
++        self.in_flight = true;
++        if self.release == Release::One {
++            self.release = Release::At(now + PROBE_TIMER);
+         }
+     }
+ 
+@@ -188,7 +269,7 @@ impl Pmtud {
+         self.restart_pmtud();
+         self.begin_with_common();
+         self.in_flight = false;
+-        self.released = false;
++        self.release = Release::Waiting;
+         self.began_at = sent_bytes;
+         self.search = self.search.wrapping_add(1);
+     }
+@@ -208,7 +289,7 @@ impl Pmtud {
+ 
+     /// socket-pmtud-waits-for-bulk: whether probing has started.
+     pub fn is_released(&self) -> bool {
+-        self.released
++        matches!(self.release, Release::One | Release::All)
+     }
+ 
+     /// Sets the PMTUD probe size.

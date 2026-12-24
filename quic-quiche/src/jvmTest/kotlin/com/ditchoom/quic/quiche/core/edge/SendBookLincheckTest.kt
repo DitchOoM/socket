@@ -32,6 +32,7 @@ import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.stream.StreamIo
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.core.testing.testLoopMemory
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
@@ -92,7 +93,7 @@ abstract class SendBookModel(
     }
 
     private val host = Host()
-    private val outbox = StreamOutbox(host, STREAM, SenderGate())
+    private val outbox = StreamOutbox(host, STREAM, SenderGate(HandClock().clocks()))
 
     init {
         table.entry(STREAM)

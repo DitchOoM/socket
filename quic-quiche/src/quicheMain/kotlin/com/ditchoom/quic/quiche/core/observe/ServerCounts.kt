@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.observe
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.Counter
 import com.ditchoom.quic.AcceptRefusal
 import com.ditchoom.quic.AcceptRefused
@@ -8,6 +9,7 @@ import com.ditchoom.quic.AddressProven
 import com.ditchoom.quic.BusyChange
 import com.ditchoom.quic.DropReason
 import com.ditchoom.quic.Dropped
+import com.ditchoom.quic.EndedConnectionLetGo
 import com.ditchoom.quic.ServerBusy
 import com.ditchoom.quic.ServerReceivePaused
 import com.ditchoom.quic.StatelessAnswer
@@ -34,6 +36,9 @@ internal class ServerCounts(
     private val retries = Counter()
     private val negotiations = Counter()
     private val resets = Counter()
+    private val refusals = Counter()
+    private val lateRefusals = Counter()
+    private val unkept = Counter()
     private val recvInfos = Counter()
     private val unsettled = Counter()
     private val unsent = Counter()
@@ -92,6 +97,15 @@ internal class ServerCounts(
 
     /** Stateless resets sent, each for a short-header datagram whose id no connection held. */
     val resetsSent: Long get() = resets.value()
+
+    /** Initials answered with CONNECTION_REFUSED because the line of connections waiting for an accept was full. */
+    val refusalsSent: Long get() = refusals.value()
+
+    /** Connections closed with CONNECTION_REFUSED because the line filled while they shook hands. */
+    val refusedAtLine: Long get() = lateRefusals.value()
+
+    /** Connections that ended before an accept took them and were let go with what they had received, as such ones held as much as they may. */
+    val endedNotKept: Long get() = unkept.value()
 
     /** `recv_info` structures built: one per accepted connection, never per datagram. */
     val recvInfosBuilt: Long get() = recvInfos.value()
@@ -217,6 +231,19 @@ internal class ServerCounts(
     fun resetSent(from: PathKey) {
         resets.increment()
         facts.info { at -> StatelessReplied(at, StatelessAnswer.StatelessReset, from.label()) }
+    }
+
+    fun refusalSent(from: PathKey) {
+        refusals.increment()
+        facts.info { at -> StatelessReplied(at, StatelessAnswer.ConnectionRefused, from.label()) }
+    }
+
+    fun lineRefused() = lateRefusals.increment()
+
+    /** Any thread: an ended connection was let go with [bytes] nobody read. */
+    fun endedUnkept(bytes: Long) {
+        unkept.increment()
+        facts.warningElsewhere { at -> EndedConnectionLetGo(at, bytes.bytes) }
     }
 
     fun recvInfoBuilt() = recvInfos.increment()

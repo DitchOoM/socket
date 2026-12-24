@@ -11,6 +11,7 @@ import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.trace.RecordingWrites
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
@@ -61,6 +62,14 @@ object Quiche : QuicEngine {
         tls: QuicTlsConfig,
         options: QuicOptions,
     ): QuicServe<QuicListener> = coreServeOver(channel, tls, options)
+
+    /**
+     * Suspends until the memory of the recordings that gather by [writes] is back with its factory
+     * ([RecordingWrites.Gathered.bufferFactory]), which may be closed then. That is once every connection and listener that records by [writes]
+     * has ended and every sink returned from what it was called with; a sink that never returns keeps the memory. Returns at once where
+     * nothing records by [writes], so end the connections first. Equal writes share one memory: it is waited for whoever's recordings hold it.
+     */
+    suspend fun awaitMemoryBack(writes: RecordingWrites.Gathered) = coreMemoryBack(writes)
 
     override fun toString(): String = "Quiche"
 }

@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.loop
 
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WriteInterest
@@ -12,6 +13,7 @@ import com.ditchoom.quic.quiche.core.demux.ServerRig
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -50,9 +52,9 @@ class ServerUnreadWhileFullTests {
                     override fun add(
                         socket: SocketRef,
                         token: Int,
-                    ) {
-                        counted.add(socket, token)
-                        spin.add(source.ref, token)
+                    ): PollerAnswer {
+                        assertSame(PollerAnswer.Taken, counted.add(socket, token))
+                        return spin.add(source.ref, token)
                     }
 
                     override fun remove(token: Int) {
@@ -63,9 +65,9 @@ class ServerUnreadWhileFullTests {
                     override fun interest(
                         token: Int,
                         write: WriteInterest,
-                    ) {
-                        counted.interest(token, write)
-                        spin.interest(token, write)
+                    ): PollerAnswer {
+                        assertSame(PollerAnswer.Taken, counted.interest(token, write))
+                        return spin.interest(token, write)
                     }
                 }
             },

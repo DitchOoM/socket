@@ -39,6 +39,12 @@ sealed interface MigrationPolicy {
      * The connection watches [QuicOptions.networkMonitor]'s identity-keyed path changes. Genuine no-op
      * (and free) wherever the monitor cannot identify the link.
      *
+     * A socket that fails for good (its network went, or the system took it from a suspended app) does not end the connection: it lives on
+     * without a path, asks for another socket at once, again at growing intervals and at each network change, and ends only when its
+     * idle timeout passes ([IdleTimeout.Never]: when it is closed). Meanwhile streams stay open, writes fill their windows and then wait, reads wait, and the observer was told
+     * [PathMoveStep.SocketLost]. A peer that forbids migration, or a handshake not yet confirmed, leaves no such way: the
+     * connection ends with its socket, as it does under every other policy.
+     *
      * **Client-only.** A server-accepted connection has no local client path to move, so this behaves as
      * [Manual] there — the same role-scoping [QuicOptions.closeLinger] already documents in reverse.
      *

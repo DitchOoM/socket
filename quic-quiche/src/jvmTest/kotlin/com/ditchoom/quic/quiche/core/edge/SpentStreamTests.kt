@@ -18,6 +18,8 @@ import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -28,6 +30,8 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A stream whose two sides both finished is spent: the connection lets its entry go, so its stream table holds the live
@@ -40,7 +44,7 @@ class SpentStreamTests {
         recordedBlocking {
             skipOnMissingNativeLib(SpentStreamTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
-                    val client = connectCore(port, factory = leakedMemory())
+                    val client = connectCore(realClock, port, factory = leakedMemory(), loops = realClock.loops)
                     val payload = BufferFactory.Default.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(1) } }
                     repeat(STREAMS) {
                         val stream = client.connection.openStream()
@@ -71,7 +75,7 @@ class SpentStreamTests {
         recordedBlocking {
             skipOnMissingNativeLib(SpentStreamTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
-                    val client = connectCore(port, factory = leakedMemory())
+                    val client = connectCore(realClock, port, factory = leakedMemory(), loops = realClock.loops)
                     val connection = client.connection.public()
                     val payload = BufferFactory.Default.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(1) } }
                     repeat(STREAMS) {

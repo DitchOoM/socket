@@ -89,9 +89,10 @@ internal interface ConnSink {
 
     /**
      * quiche freed the connection, its qlog and key log flushed with it: once, after [ended], on the thread that freed,
-     * whatever the free threw. It comes as soon as the close is out; the linger and the edge's own frees may follow.
+     * whatever the free threw; what [qlog] still has to write is the sink's to wait for. It comes as soon as the close is
+     * out; the linger and the edge's own frees may follow.
      */
-    fun released()
+    fun released(qlog: Qlog)
 
     /** Whether an observer wants the connection's byte totals at its end: [totals] then comes just before [ended]. */
     fun wantsTotals(): Boolean = false

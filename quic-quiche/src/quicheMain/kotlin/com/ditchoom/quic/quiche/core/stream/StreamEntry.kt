@@ -179,8 +179,10 @@ internal class StreamEntry(
     }
 
     private fun noReader() {
+        val was = reader
         reader = Nobody
         awaited = Awaits.Nothing
+        was.left()
     }
 
     fun parkWriter(waiter: Waiter) {

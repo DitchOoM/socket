@@ -185,7 +185,7 @@ internal class CoreReadSeam(
             is ReadNext.Held -> next.bytes
             is ReadNext.Ended -> stream.ended(next.end)
             // Bytes are kept for a read that needs no more than there are: the end is not every later read's answer yet.
-            is ReadNext.Unmet -> next.end
+            is ReadNext.Unmet -> next.told
             is ReadNext.DeadlinePassed -> ScopedRead.DeadlinePassed
             is ReadNext.Closed -> raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
             is ReadNext.Cancelled -> raiseCancelled(next.caller)

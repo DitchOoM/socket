@@ -13,6 +13,7 @@ import com.ditchoom.quic.quiche.QuicPathStats
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.edge.FeedTarget
+import com.ditchoom.quic.quiche.core.edge.FeedTimer
 import com.ditchoom.quic.quiche.core.edge.OnMove
 import com.ditchoom.quic.quiche.core.edge.feedNetwork
 import com.ditchoom.quic.quiche.core.life.Life
@@ -58,7 +59,9 @@ class RebindFeedTests {
         recordedBlocking<Unit> {
             val rig = Rig()
             val scope = CoroutineScope(coroutineContext.minusKey(Job))
-            scope.feedNetwork(rig.monitor, rig.target, { rig.route }, OnMove.Migrate, coroutineContext.minusKey(Job)) {
+            scope.feedNetwork(rig.monitor, rig.target, {
+                rig.route
+            }, OnMove.Migrate, coroutineContext.minusKey(Job), FeedTimer.OnClock(rig.rig.clock)) {
                 if (it == CELLULAR_ADDRESS) CELLULAR_KEY else WIFI_KEY
             }
             try {

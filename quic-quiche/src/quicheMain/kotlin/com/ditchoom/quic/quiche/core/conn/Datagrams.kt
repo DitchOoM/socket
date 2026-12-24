@@ -117,6 +117,13 @@ internal fun Datagrams.quicheWrote() =
         is Datagrams.On -> out.quicheWrote()
     }
 
+/** Inside: a write is over. */
+internal fun Datagrams.wroteOut() =
+    when (this) {
+        is Datagrams.Off -> Unit
+        is Datagrams.On -> out.wroteOut()
+    }
+
 /** Whether datagrams wait to be sent. */
 internal fun Datagrams.backlog(): Backlog =
     when (this) {

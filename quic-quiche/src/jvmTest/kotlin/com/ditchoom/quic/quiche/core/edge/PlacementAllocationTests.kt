@@ -13,6 +13,8 @@ import com.ditchoom.quic.quiche.core.demux.SERVER_LOOP_THREAD
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
 import com.ditchoom.quic.quiche.read
@@ -27,13 +29,15 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * What placing each stream's handler apart costs, against the same handler on its connection's loop: a stream the library
  * places makes its seat, its steer and its trail's report once, and nothing for each step after. Both run the handler on
  * the server's loop thread, so that thread's exact allocation counter reads the handler's own costs and the placement's.
  */
 class PlacementAllocationTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -72,13 +76,14 @@ class PlacementAllocationTests {
                 // selector boxes none and nothing is taken off a reading: taking 16 B a wake off boxes that were not there made the result
                 // follow the number of wakes (run 51177129035: 778.91 against 777.74 B).
                 withDescriptorsAbove127 {
-                    withCoreServer(config = ServerConfig(handlers = choice), onConnection = { connection ->
+                    val config = ServerConfig(handlers = choice, clocks = realClock.clocks)
+                    withCoreServer(realClock, config, onConnection = { connection ->
                         connection.handleStreams { stream ->
                             while (stream.read(10.seconds) { stream.writeFully(it, 10.seconds) } is ScopedReadResult.Data<*>) Unit
                             stream.close()
                         }
                     }) { server ->
-                        val client = connectCore(server.port, loops = loops, factory = BufferPool.io)
+                        val client = connectCore(realClock, server.port, loops = loops, factory = BufferPool.io)
                         val stream = client.connection.openStream()
                         val payload =
                             BufferPool.io.allocate(ECHO_BYTES.bytes).apply {
@@ -120,7 +125,8 @@ class PlacementAllocationTests {
             skipOnMissingNativeLib(PlacementAllocationTests::class) {
                 val handled = AtomicLong()
                 withDescriptorsAbove127 {
-                    withCoreServer(config = ServerConfig(handlers = choice), onConnection = { connection ->
+                    val config = ServerConfig(handlers = choice, clocks = realClock.clocks)
+                    withCoreServer(realClock, config, onConnection = { connection ->
                         connection.handleStreams { stream ->
                             when (val read = stream.read(10.seconds).bufferOrNull()) {
                                 is ReadBuffer -> read.freeIfNeeded()
@@ -130,7 +136,7 @@ class PlacementAllocationTests {
                             handled.incrementAndGet()
                         }
                     }) { server ->
-                        val client = connectCore(server.port, loops = loops, factory = BufferPool.io)
+                        val client = connectCore(realClock, server.port, loops = loops, factory = BufferPool.io)
                         val payload = BufferPool.io.allocate(1.bytes).apply { writeByte(1) }
 
                         suspend fun oneStream() {

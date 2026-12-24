@@ -67,11 +67,11 @@ internal class CoreBidiStream(
         }
     }
 
-    /** The block that owned this stream threw: both directions are abandoned with [code]. */
+    /** The block that owned this stream threw: our direction, unless it is finished or was asked to finish, is reset with [code], theirs stopped. */
     fun abandon(code: QuicAppErrorCode) {
         ofLink({ return it.cut(code, code) { abandon(code) } }) {
             receive.stop(code)
-            send.reset(code)
+            send.cut(code)
         }
     }
 
@@ -85,9 +85,16 @@ internal class CoreBidiStream(
     }
 }
 
-/** Its handler failed: every direction it has is abandoned with [code], what waits in them with it. */
+/** Its handler failed: what it left open is abandoned with [code], and what waits in it with it. */
 internal fun CoreIncoming.handlerFailed(code: QuicAppErrorCode) =
     when (this) {
         is CoreBidiStream -> abandon(code)
+        is CoreReceiveStream -> stop(code)
+    }
+
+/** Its handler was cancelled: our direction is reset with [code] once what was written is acknowledged, theirs stopped now. */
+internal fun CoreIncoming.handlerCancelled(code: QuicAppErrorCode) =
+    when (this) {
+        is CoreBidiStream -> abandonAfterAcked(code)
         is CoreReceiveStream -> stop(code)
     }

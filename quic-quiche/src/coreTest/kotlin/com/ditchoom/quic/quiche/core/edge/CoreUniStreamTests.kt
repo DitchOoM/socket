@@ -9,6 +9,8 @@ import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.awaitCancellation
@@ -19,12 +21,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * Unidirectional streams over a real loopback socket, on every platform: the client's send-only stream reaches the
  * server as receive-only with its bytes and FIN, and the server answers on a send-only stream of its own.
  */
 class CoreUniStreamTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -32,14 +36,14 @@ class CoreUniStreamTests {
     @Test
     fun eachSideSendsOnASendOnlyStreamThatThePeerReceivesAsReceiveOnly() =
         recordedBlocking {
-            withCoreServer(onConnection = { connection ->
+            withCoreServer(realClock, onConnection = { connection ->
                 val request = assertIs<IncomingStream.ReceiveOnly>(connection.halves.accept()).receive
                 val got = readToEnd(request)
                 val reply = connection.halves.openSendOnly()
                 sendAll(reply, got)
                 awaitCancellation()
             }) { server ->
-                val client = connectCore(server.port, loops = loops, options = acceptingClientOptions)
+                val client = connectCore(realClock, server.port, loops = loops, options = acceptingClientOptions)
                 val request = client.connection.halves.openSendOnly()
                 assertEquals(2L, request.id.id, "the client's first unidirectional stream")
                 sendAll(request, payload())

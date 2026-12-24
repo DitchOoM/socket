@@ -19,6 +19,8 @@ import com.ditchoom.quic.quiche.QuicheSendInfo
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.NetStack
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -51,6 +53,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A connect that fails before its connection starts releases everything its setup made, each once: the sockaddrs it
@@ -123,7 +127,7 @@ class CoreConnectSetupFailureTests {
 
         init {
             assumeNativeStack()
-            loops = LoopSet(LOOPS, stack = testNetStack as NetStack.Native, links = links.links)
+            loops = LoopSet(LOOPS, clock = realClock, stack = testNetStack as NetStack.Native, links = links.links)
             rigs.add(this)
         }
 
@@ -157,7 +161,7 @@ class CoreConnectSetupFailureTests {
                                         .withNetworkMonitor(NetworkMonitorSource.Supplied(monitor)),
                                 factory = factory,
                                 api = api,
-                                deadline = ConnectDeadline.after(10.seconds),
+                                deadline = ConnectDeadline.after(10.seconds, realClock.clocks),
                                 readPolicy = Deadline.Within(10.seconds),
                                 writePolicy = Deadline.Within(10.seconds),
                                 wrapIo = wrapIo,

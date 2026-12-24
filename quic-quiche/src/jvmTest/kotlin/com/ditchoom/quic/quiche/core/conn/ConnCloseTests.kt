@@ -15,10 +15,10 @@ import com.ditchoom.quic.quiche.core.stream.Waiter
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.quic.quiche.trace.LateTraceSink
 import com.ditchoom.quic.quiche.trace.QuicTraceRecorder
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.trace.TraceEvent
-import com.ditchoom.trace.TraceSink
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -113,7 +113,7 @@ class ConnCloseTests {
                     connTimeout = DRAIN.nanoseconds
                 },
                 io = BoundedIo(Int.MAX_VALUE),
-                capture = TraceCapture.On(QuicTraceRecorder(TraceSink { recorded += it }, Clocks.System.marks.markNow())),
+                capture = TraceCapture.On(QuicTraceRecorder(LateTraceSink.to { recorded += it }, Clocks.System.marks.markNow())),
             )
         val sent = traced.io as BoundedIo
         traced.pass(0)
@@ -143,7 +143,7 @@ class ConnCloseTests {
                 capture =
                     TraceCapture.On(
                         QuicTraceRecorder(
-                            TraceSink {
+                            LateTraceSink.to {
                                 recorded += it
                             },
                             Clocks.System.marks.markNow(),

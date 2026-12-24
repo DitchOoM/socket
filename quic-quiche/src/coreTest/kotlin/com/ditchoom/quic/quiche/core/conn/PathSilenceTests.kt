@@ -151,11 +151,17 @@ class PathSilenceTests {
         assertIs<ThresholdOf.Valid>(SilenceThreshold.of(4, Span(SECOND * 2), Span(SECOND * 4)))
     }
 
-    /** Unanswered sends meet the threshold with no expiry, and only at the patience. */
+    /** An answer is overdue after ten round trips, never before the floor nor after the patience. */
     @Test
-    fun unansweredSendsMeetTheCeilingOnlyAtThePatience() {
-        assertTrue(!threshold.isMetByUnansweredSends(Span(threshold.patience.nanos - 1_000_000L)))
-        assertTrue(threshold.isMetByUnansweredSends(threshold.patience))
+    fun anAnswerIsOverdueAfterTenRoundTripsWithinTheFloorAndThePatience() {
+        fun overdue(roundTrip: Duration) = threshold.overdue(Span(roundTrip.inWholeNanoseconds)).nanos.nanoseconds
+        assertEquals(2.seconds, overdue(Duration.ZERO))
+        assertEquals(2.seconds, overdue(50.milliseconds))
+        assertEquals(2.seconds, overdue(200.milliseconds))
+        assertEquals(3.seconds, overdue(300.milliseconds))
+        assertEquals(4.seconds, overdue(400.milliseconds))
+        assertEquals(4.seconds, overdue(900.milliseconds))
+        assertEquals(4.seconds, overdue(Duration.INFINITE), "no overflow past the patience")
     }
 
     /** A read of another path is a baseline, never a delta. */
@@ -196,6 +202,38 @@ class PathSilenceTests {
         f.passAt(f.now + 1_000_000L)
         assertEquals(PathNews.Answering, f.news(), "a datagram arrived and the path is still silent")
         assertEquals(listOf("Silent", "Answering"), f.marks().filter { it == "Silent" || it == "Answering" })
+    }
+
+    /** An overdue answer is silence only after four tries that went unanswered too; past the patience the tries do not matter. */
+    @Test
+    fun anOverdueAnswerNeedsTriesAfterItUntilThePatience() {
+        fun met(
+            age: Duration,
+            tries: Long,
+            roundTrip: Duration = 50.milliseconds,
+        ) = threshold.isMetByUnansweredSends(Span(age.inWholeNanoseconds), tries, Span(roundTrip.inWholeNanoseconds))
+        assertTrue(!met(1_999.milliseconds, 100), "before the floor")
+        assertTrue(!met(2.seconds, 3), "three tries")
+        assertTrue(met(2.seconds, 4))
+        assertTrue(!met(2.seconds, 4, 300.milliseconds), "not overdue for a slower path")
+        assertTrue(met(3.seconds, 4, 300.milliseconds))
+        assertTrue(!met(3_999.milliseconds, 0))
+        assertTrue(met(4.seconds, 0))
+        assertEquals(250.milliseconds, threshold.tryApart.nanos.nanoseconds)
+    }
+
+    /** An answer is late after three PTOs of the path, 500 ms at least, and on a slow path not before it is overdue. */
+    @Test
+    fun anAnswerIsLateAfterThreePtosAndNeverEarlyOnASlowPath() {
+        fun late(
+            roundTrip: Duration,
+            ackDelay: Duration = 25.milliseconds,
+        ) = threshold.late(Span(roundTrip.inWholeNanoseconds), Span(ackDelay.inWholeNanoseconds)).nanos.nanoseconds
+        assertEquals(500.milliseconds, late(Duration.ZERO))
+        assertEquals(500.milliseconds, late(45.milliseconds))
+        assertEquals(795.milliseconds, late(80.milliseconds))
+        assertEquals(1_920.milliseconds, late(80.milliseconds, ackDelay = 400.milliseconds))
+        assertTrue(late(900.milliseconds) > threshold.patience.nanos.nanoseconds)
     }
 
     /** Ack-eliciting data unanswered for the patience is silence with no PTO expiry at all: here a keep-alive's PING. */

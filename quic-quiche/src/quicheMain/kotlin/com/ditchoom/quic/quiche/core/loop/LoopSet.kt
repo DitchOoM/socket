@@ -26,7 +26,6 @@ import com.ditchoom.quic.quiche.core.sched.callerLanesOf
 import com.ditchoom.quic.quiche.core.sched.laneCount
 import com.ditchoom.quic.quiche.core.sched.sendRuleOfThisRuntime
 import com.ditchoom.quic.quiche.core.time.LoopClock
-import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.time.QuicheTime
 import com.ditchoom.quic.quiche.core.time.WaitResolution
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
@@ -60,7 +59,7 @@ private sealed interface Slot {
 @Published
 internal class LoopSet(
     val size: Int,
-    private val clock: LoopClock = MonotonicClock,
+    private val clock: LoopClock,
     /** The flight payload arena each loop's connections share. */
     private val flightArenaBytes: Int = LoopMemory.ARENA_BYTES,
     /** The stack every loop of this set and every socket on them use: the setup lane's, which only the lane makes. */
@@ -81,7 +80,7 @@ internal class LoopSet(
     private val slots = AtomicArray(Array<Slot>(size) { Slot.Unstarted })
 
     /** The threads that run handlers of this set's connections, started by the first; stopped with the set. */
-    val handlers = PoolSlot(HandlerThreads.Own(HandlerPool.CLIENT_THREADS), HANDLER_THREAD_PREFIX, handlerStallBound)
+    val handlers = PoolSlot(HandlerThreads.Own(HandlerPool.CLIENT_THREADS), HANDLER_THREAD_PREFIX, handlerStallBound, clock)
 
     /** Any thread: the loop for the next connection, counted against it, started if it had not started. */
     fun place(

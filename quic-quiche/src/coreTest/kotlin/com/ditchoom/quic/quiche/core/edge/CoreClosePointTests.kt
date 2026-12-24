@@ -15,6 +15,8 @@ import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.DrainUntil
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
@@ -35,13 +37,15 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A graceful close with writers on other threads parked mid-write, over a real loopback socket, on every platform: the
  * close returns well inside its limit, the peer receives exactly the bytes accepted before the close point, and every
  * write parked at the close point is refused with [QuicCloseCircumstance.Ended].
  */
 class CoreClosePointTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -54,7 +58,7 @@ class CoreClosePointTests {
             // The server reads nothing until the close is asked: each stream's flow window fills, so every writer is
             // parked at the close point. quiche acknowledges what arrives whether or not it is read.
             val closing = CompletableDeferred<Unit>()
-            withCoreServer(options = OPTIONS, onConnection = { connection ->
+            withCoreServer(realClock, options = OPTIONS, onConnection = { connection ->
                 repeat(WRITERS) {
                     val stream = connection.acceptStream()
                     launch {
@@ -75,7 +79,7 @@ class CoreClosePointTests {
                 }
                 awaitCancellation()
             }) { server ->
-                val client = connectCore(server.port, loops = loops, options = OPTIONS)
+                val client = connectCore(realClock, server.port, loops = loops, options = OPTIONS)
                 val streams = List(WRITERS) { client.connection.openCounted() }
                 for (stream in streams) {
                     stream.bytes.writeFully(

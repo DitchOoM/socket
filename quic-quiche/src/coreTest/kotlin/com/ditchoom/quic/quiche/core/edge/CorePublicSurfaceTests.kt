@@ -29,6 +29,8 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openSendStream
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
@@ -52,12 +54,14 @@ import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * The core through its public types, over a real loopback socket on every platform: streams by direction, reads and
  * writes whose every outcome is a value, the handler forms, and the close choice.
  */
 class CorePublicSurfaceTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -66,7 +70,7 @@ class CorePublicSurfaceTests {
     fun aBlockFormOpenIsEchoedByAHandlerAndBothEndWithValues() =
         recordedBlocking {
             val serverEnd = CompletableDeferred<QuicConnectionEnd>()
-            withCoreServer(onConnection = { core -> serverEnd.complete(core.public().handleStreams(::echo)) }) { server ->
+            withCoreServer(realClock, onConnection = { core -> serverEnd.complete(core.public().handleStreams(::echo)) }) { server ->
                 val client = connect(server.port)
                 assertEquals(ApplicationProtocol("test"), client.handshake.applicationProtocol)
                 val reply =
@@ -92,7 +96,7 @@ class CorePublicSurfaceTests {
         recordedBlocking {
             val got = CompletableDeferred<ByteArray>()
             val shape = CompletableDeferred<QuicIncomingStream>()
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 core.public().handleStreams {
                     shape.complete(this)
                     when (this) {
@@ -112,7 +116,7 @@ class CorePublicSurfaceTests {
     @Test
     fun aPassedReadDeadlineIsAValueAndTheStreamStillReads() =
         recordedBlocking {
-            withCoreServer(onConnection = { core -> core.public().handleStreams(::echo) }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams(::echo) }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.open().orFail()
                 val early = receive.seam.read(Deadline.Within(150.milliseconds)) { it.remaining() }
@@ -126,7 +130,7 @@ class CorePublicSurfaceTests {
     @Test
     fun thePeersResetReachesTheReaderWithItsCode() =
         recordedBlocking {
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 core.public().handleStreams {
                     when (this) {
                         is QuicStream -> this.send.reset(QuicAppErrorCode(RESET_CODE))
@@ -147,7 +151,7 @@ class CorePublicSurfaceTests {
     fun aHandlerThatThrowsResetsItsStreamWithTheApplicationsCodeAndTheConnectionGoesOn() =
         recordedBlocking {
             val codes = QuicAbortCodes.Default.withHandlerFailed(QuicAppErrorCode(HANDLER_CODE))
-            withCoreServer(options = coreTestOptions.withAbortCodes(codes), onConnection = { core ->
+            withCoreServer(realClock, options = coreTestOptions.withAbortCodes(codes), onConnection = { core ->
                 core.public().handleStreams {
                     when (id.id) {
                         0L -> throw IllegalStateException("the first stream's handler fails")
@@ -174,7 +178,7 @@ class CorePublicSurfaceTests {
     @Test
     fun thePeersStopReachesTheWriterWithItsCodeAndStays() =
         recordedBlocking {
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 core.public().handleStreams {
                     when (this) {
                         is QuicStream -> this.receive.stop(QuicAppErrorCode(STOP_CODE))
@@ -204,7 +208,7 @@ class CorePublicSurfaceTests {
     fun aWriteAfterOurFinAnswersFinishedAsAValueAsTrySendDoes() =
         recordedBlocking {
             // The handler reads to our FIN: one that returned at once would stop the stream, racing our finish.
-            withCoreServer(onConnection = { core -> core.public().handleStreams(::readToEnd) }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams(::readToEnd) }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.open().orFail()
                 assertSame(StreamWrite.Written, send.seam.writeAndFree(bytes(payload())))
@@ -225,7 +229,7 @@ class CorePublicSurfaceTests {
     @Test
     fun ourFinAfterThePeersStopAnswersTheStop() =
         recordedBlocking {
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 core.public().handleStreams {
                     when (this) {
                         is QuicStream -> this.receive.stop(QuicAbortCodes.Default.leftUnread)
@@ -245,7 +249,7 @@ class CorePublicSurfaceTests {
     @Test
     fun aConnectionThePeerClosedEndsItsReadsAndWritesWithTheEndAsAValue() =
         recordedBlocking {
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 val connection = core.public()
                 // The close comes on the first arrival; what the client's close then reports depends on whether the
                 // server's ACKs got there first, so that report is pinned in PeerAbortReportVirtualTests, not here.
@@ -277,7 +281,7 @@ class CorePublicSurfaceTests {
     @Test
     fun aSecondHandleStreamsIsATypedMisuseWhileTheFirstHandles() =
         recordedBlocking {
-            withCoreServer(onConnection = { core -> core.public().handleStreams(::echo) }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams(::echo) }) { server ->
                 val client = connect(server.port)
                 val first = CompletableDeferred<QuicConnectionEnd>()
                 launch(start = CoroutineStart.UNDISPATCHED) { first.complete(client.handleStreams { }) }
@@ -291,8 +295,8 @@ class CorePublicSurfaceTests {
     fun anOpenWhoseBoundPassesAtThePeersStreamLimitIsAValueAndTheConnectionGoesOn() =
         recordedBlocking {
             val oneStream = coreTestOptions.withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1u)))
-            withCoreServer(options = oneStream, onConnection = { core -> core.public().handleStreams(::echo) }) { server ->
-                val client = connectCore(server.port, loops = loops, options = coreTestOptions).connection.public()
+            withCoreServer(realClock, options = oneStream, onConnection = { core -> core.public().handleStreams(::echo) }) { server ->
+                val client = connectCore(realClock, server.port, loops = loops, options = coreTestOptions).connection.public()
                 val (send, receive) = client.open().orFail()
                 val second =
                     client
@@ -306,7 +310,7 @@ class CorePublicSurfaceTests {
             }
         }
 
-    private suspend fun connect(port: Int): QuicConnection = connectCore(port, loops = loops).connection.public()
+    private suspend fun connect(port: Int): QuicConnection = connectCore(realClock, port, loops = loops).connection.public()
 
     private fun <S> StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
 

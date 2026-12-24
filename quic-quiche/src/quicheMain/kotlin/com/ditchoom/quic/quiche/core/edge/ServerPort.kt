@@ -7,7 +7,6 @@ import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.CallerSend
 import com.ditchoom.quic.quiche.core.sched.callerLanesOf
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
-import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.quic.tuning.UdpBatching
 
@@ -39,7 +38,7 @@ internal fun ServerPort.open(
 ): StackSocket =
     when (this) {
         is ServerPort.Bound ->
-            openLinkedSocket(io, bind, SocketPeer.Unconnected, buffers, ceiling, FirstPin.Default)
+            openServerLink(io, bind, buffers, ceiling)
         is ServerPort.Lent -> StackSocket.Lent(channel, LentPeers.Every, channel.local.toPathKey(), factory)
     }
 

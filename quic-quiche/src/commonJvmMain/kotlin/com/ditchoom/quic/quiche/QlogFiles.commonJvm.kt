@@ -4,8 +4,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.trace.QlogFile
 import java.io.File
 
-internal actual fun qlogFileBytes(path: String): Long = File(path).length()
-
 internal actual fun deleteQlogFile(path: String): QlogDeletion {
     val file = File(path)
     return if (file.delete() || !file.exists()) QlogDeletion.Deleted else QlogDeletion.Failed
@@ -27,3 +25,5 @@ internal actual fun listQlogFiles(dir: String): List<QlogFile> =
         .map { it.lastModified() to QlogFile(it.path, it.length().bytes) }
         .sortedBy { it.first }
         .map { it.second }
+
+internal actual fun syncQlogFiles(): Boolean = loadQuicheApi().qlogSync()

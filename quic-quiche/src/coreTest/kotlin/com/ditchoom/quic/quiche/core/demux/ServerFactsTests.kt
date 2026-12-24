@@ -2,18 +2,24 @@
 
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.AcceptRefusal
 import com.ditchoom.quic.AcceptRefused
+import com.ditchoom.quic.EndedConnectionLetGo
 import com.ditchoom.quic.Quic
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.demux.ServerRig.Companion.initial
 import com.ditchoom.quic.quiche.core.demux.ServerRig.Companion.peer
+import com.ditchoom.quic.quiche.core.observe.ServerCounts
+import com.ditchoom.quic.quiche.core.observe.ServerFacts
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
+import com.ditchoom.sansio.PassCounter
 import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.Where
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
@@ -67,6 +73,19 @@ class ServerFactsTests {
             val text = refused.toString()
             assertFalse(peer(1).hi.toString() in text && peer(1).hi != 0L, "no address in $text")
             println("ACCEPT REFUSED: $text")
+        }
+    }
+
+    @Test
+    fun anEndedConnectionThatIsLetGoWithWhatNobodyReadIsCountedAndTold() {
+        val (seen, watch) = watching()
+        val counts = ServerCounts(ServerFacts.of(watch, Where.Server(1), PassCounter()))
+        counts.endedUnkept(300L)
+        assertEquals(1L, counts.endedNotKept)
+        recordedBlocking {
+            val told = withTimeout(10.seconds) { seen.receive() }
+            assertEquals(300.bytes, assertIs<EndedConnectionLetGo>(told).unread)
+            assertTrue(Quic.covers(told), "it is a QUIC fact")
         }
     }
 }

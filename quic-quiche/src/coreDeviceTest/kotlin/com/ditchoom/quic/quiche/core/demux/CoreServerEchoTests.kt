@@ -14,6 +14,8 @@ import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
 import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.core.testing.LoopScheduling
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.buffers
 import com.ditchoom.quic.quiche.ipv4HalfOf
@@ -36,13 +38,15 @@ import kotlin.test.assertIs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /** The JVM-only rows of the core client against the core server: 1,024 connections and a wildcard server. */
 class CoreServerEchoTests {
     @get:org.junit.Rule
     val noLeak: org.junit.rules.TestRule = NoServerLoopLeft()
 
     /** Client loops of this class's own, so connections it leaves ending never share a thread with another test's. */
-    private val loops = LoopSet(2, stack = testNetStack)
+    private val loops = LoopSet(2, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -56,10 +60,10 @@ class CoreServerEchoTests {
             // The port is drawn as a serve draws it: on Darwin a wildcard bind to port 0 can be given a port whose IPv4 half
             // another program holds, and that program, not the server, then gets every IPv4 datagram.
             val drawn = assertIs<Ipv4Half.Free>(ipv4HalfOf(testNetStack.platformLinks(), 0), "a free IPv4 port")
-            withCoreEchoServer(bind = wildcardV4(drawn.port)) { server ->
+            withCoreEchoServer(realClock, bind = wildcardV4(drawn.port)) { server ->
                 val hosts = listOf("127.0.0.1") + if (hasIPv6Loopback()) listOf("::1") else emptyList()
                 for (host in hosts) {
-                    val client = connectCore(server.port, host = host, loops = loops)
+                    val client = connectCore(realClock, server.port, host = host, loops = loops)
                     try {
                         val payload = Random(host.length).nextBytes(10_000)
                         assertContentEquals(payload, echoOver(client.connection.openStream(), payload), "echo over $host")
@@ -87,7 +91,10 @@ internal fun echoHerd(
     loops: LoopSet,
     setup: SetupWork = SetupWork.Free,
 ) = recordedBlocking {
-    withCoreEchoServer(ServerConfig(admission = AdmissionBounds(perPass = 256, inProgress = 2_048))) { server ->
+    withCoreEchoServer(
+        realClock,
+        ServerConfig(admission = AdmissionBounds(perPass = 256, inProgress = 2_048), clocks = realClock.clocks),
+    ) { server ->
         val connectedAfter = ConcurrentLinkedQueue<Long>()
         val laneHeld = AtomicLong()
         val setupsHeld = AtomicLong()
@@ -104,6 +111,7 @@ internal fun echoHerd(
                         async(Dispatchers.Default) {
                             val client =
                                 connectCore(
+                                    realClock,
                                     server.port,
                                     loops = loops,
                                     timeout = HERD_CONNECT,

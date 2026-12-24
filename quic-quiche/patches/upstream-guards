@@ -4,6 +4,7 @@
 #           (an export, an attribute). The patch is then to be deleted.
 #   PRESENT the text must be in the untouched tree exactly once: it being gone or repeated means upstream changed the spot
 #           the patch edits, possibly fixing it. The patch is then to be deleted or refitted.
+#   Every patch of `series` has a row: a patch nobody could say an upstream check for has a KEEP row.
 #   KEEP    no check of its own (the patch's anchors depend on earlier patches, or `git apply` is the check): names the tests
 #           to keep when this patch fails to apply and turns out to be fixed upstream.
 # Text: `\n`, `\t` and `\\` stand for a newline, a tab and a backslash. Checked once on the untouched tree before the series is
@@ -17,7 +18,7 @@ sim/0005-for-sim-entropy.patch	quiche/src/rand.rs	PRESENT	pub fn rand_bytes(buf:
 0011-pacing-time-on-windows.patch	-	KEEP		the tests in the Proof: line of the patch header
 0012-transport-params-repr.patch	quiche/src/ffi.rs	PRESENT	\npub struct TransportParams {\n	CoreBackendBindingTests
 0012-transport-params-repr.patch	quiche/src/ffi.rs	ABSENT	#[repr(C)]\npub struct TransportParams {\n	CoreBackendBindingTests
-0013-retire-dcid-no-relink.patch	-	KEEP		the tests in the Proof: line of the patch header
+0013-retire-dcid-no-relink.patch	-	KEEP		none is named; look for the tests of what the For: line of the patch header says
 0014-orphan-path-loss.patch	-	KEEP		QuichePatchOrphanPathLossTests
 0020-retired-cid-recv-is-drop.patch	quiche/src/lib.rs	PRESENT	        let (in_scid_seq, mut in_scid_pid) =\n            ids.find_scid_seq(dcid).ok_or(Error::InvalidState)?;	the tests in the Proof: line of the patch header
 0021-retired-scid-is-not-advertised.patch	-	KEEP		QuichePatchCidRetirementTests.theClientKeepsSending
@@ -60,3 +61,54 @@ sim/0005-for-sim-entropy.patch	quiche/src/rand.rs	PRESENT	pub fn rand_bytes(buf:
 0076-reserved-bits-must-be-zero.patch	quiche/src/lib.rs	PRESENT	        packet::decrypt_hdr(&mut b, &mut hdr, aead).map_err(|e| {\n            drop_pkt_on_err(e, self.recv_count, self.is_server, &self.trace_id)\n        })?;\n	the h3spec transport rows (H3SPEC_TRANSPORT_ROWS)
 0076-reserved-bits-must-be-zero.patch	quiche/src/lib.rs	PRESENT	        let mut payload = packet::decrypt_pkt(\n            &mut b,\n            pn,\n            pn_len,\n            payload_len,\n            aead,\n        )\n        .map_err(|e| {\n            drop_pkt_on_err(e, self.recv_count, self.is_server, &self.trace_id)\n        })?;\n	the h3spec transport rows (H3SPEC_TRANSPORT_ROWS)
 0077-ack-before-any-send-is-an-error.patch	quiche/src/lib.rs	PRESENT	                    if self.pkt_num_spaces[epoch]\n                        .largest_tx_pkt_num\n                        .is_some_and(|largest_sent| largest_sent < largest_acked)\n                    {\n	AckForUnsentPacketTests
+0083-pacer-makes-up-lost-time.patch	quiche/src/recovery/gcongestion/pacer.rs	PRESENT	        self.ideal_next_packet_send_time.set_max(sent_time);\n        self.ideal_next_packet_send_time.inc(delay);	LateWakeUploadVirtualTests
+0082-send-time-on-the-caller-clock.patch	-	KEEP		LateWakeUploadVirtualTests
+0084-qlog-off-the-loop.patch	quiche/src/ffi.rs	ABSENT	fn quiche_conn_qlog_bytes	CoreQlogTests and CoreQlogBudgetTests (jvmDiagTest)
+0001-boring-crate-pin.patch	-	KEEP		none is named; look for the tests of what the For: line of the patch header says
+0002-build-rs-for-boring-crate.patch	-	KEEP		none is named; look for the tests of what the For: line of the patch header says
+0003-build-rs-for-unversioned-soname.patch	-	KEEP		none is named; look for the tests of what the For: line of the patch header says
+0004-for-caller-clock.patch	-	KEEP		none is named; look for the tests of what the For: line of the patch header says
+diag/0006-diag-soname.patch	-	KEEP		none is named; look for the tests of what the For: line of the patch header says
+0015-evicted-path-frames-requeued.patch	-	KEEP		the tests in the Proof: line of the patch header
+0016-server-releases-abandoned-paths.patch	-	KEEP		the tests in the Proof: line of the patch header
+0017-server-releases-left-paths.patch	-	KEEP		the tests in the Proof: line of the patch header
+0018-failed-path-revalidates.patch	-	KEEP		the tests in the Proof: line of the patch header
+0019-lost-challenge-is-asked-again.patch	-	KEEP		the tests in the Proof: line of the patch header
+0023-retired-scid-still-received-on-a-held-path.patch	-	KEEP		the tests in the Proof: line of the patch header
+0025-closing-sends-no-probes.patch	-	KEEP		the tests in the Proof: line of the patch header
+0026-initial-padding-within-amplification-budget.patch	-	KEEP		the tests in the Proof: line of the patch header
+sim/0027-early-data-reason-ffi.patch	-	KEEP		the tests in the Proof: line of the patch header
+0031-fin-is-sent-until-acknowledged.patch	-	KEEP		the tests in the Proof: line of the patch header
+0037-handshake-probes-carry-crypto.patch	-	KEEP		the tests in the Proof: line of the patch header
+0038-lost-flight-is-resent-whole.patch	-	KEEP		the tests in the Proof: line of the patch header
+0039-probe-datagram-carries-handshake.patch	-	KEEP		the tests in the Proof: line of the patch header
+0040-handshake-done-rides-every-probe.patch	-	KEEP		the tests in the Proof: line of the patch header
+0041-early-one-rtt-is-buffered.patch	-	KEEP		the tests in the Proof: line of the patch header
+0042-client-keeps-early-handshake-packets.patch	-	KEEP		the tests in the Proof: line of the patch header
+0046-handshake-probe-carries-app-data.patch	-	KEEP		the tests in the Proof: line of the patch header
+0047-probe-app-data-in-its-own-datagram.patch	-	KEEP		the tests in the Proof: line of the patch header
+0052-validated-path-survives-probe-loss.patch	-	KEEP		the tests in the Proof: line of the patch header
+0056-probe-replaces-left-path.patch	-	KEEP		the tests in the Proof: line of the patch header
+0058-close-ignores-congestion-window.patch	-	KEEP		the tests in the Proof: line of the patch header
+0060-resumed-stream-limits-from-the-handshake.patch	-	KEEP		none is named; look for the tests of what the For: line of the patch header says
+0062-resumed-session-forgets-reset-token.patch	-	KEEP		none is named; look for the tests of what the For: line of the patch header says
+0068-stateless-reset-on-every-used-id.patch	-	KEEP		the tests in the Proof: line of the patch header
+0069-pto-probes.patch	-	KEEP		none is named; look for the tests of what the For: line of the patch header says
+0070-first-pto-from-handshake.patch	-	KEEP		the tests in the Proof: line of the patch header
+0071-client-handshake-probes.patch	-	KEEP		the tests in the Proof: line of the patch header
+0078-key-update.patch	-	KEEP		none is named; look for the tests of what the For: line of the patch header says
+sim/0079-key-update-sim-hooks.patch	-	KEEP		none is named; look for the tests of what the For: line of the patch header says
+0080-path-choice.patch	-	KEEP		the tests in the Proof: line of the patch header
+0081-path-state-ffi.patch	-	KEEP		the tests in the Proof: line of the patch header
+sim/0081-path-state-ffi.patch	-	KEEP		the tests in the Proof: line of the patch header
+0085-moved-path-probes-its-size.patch	quiche/src/lib.rs	PRESENT	            None,\n        );\n\n        path.max_send_bytes = buf_len * self.max_amplification_factor;	QuichePatchPathSizeTests and CoreMovedPathSizeVirtualTests
+0085-moved-path-probes-its-size.patch	quiche/src/lib.rs	PRESENT	            None,\n        );\n        path.active_dcid_seq = Some(dcid_seq);	QuichePatchPathSizeTests and CoreMovedPathSizeVirtualTests
+0085-moved-path-probes-its-size.patch	quiche/src/lib.rs	PRESENT	                                        .pmtud_update_max_datagram_size(new_pmtu);\n                                    path_events.push_back(event);\n                                }\n                            }\n                        }\n                    },	SearchEndSizeTestSuite and LateWakeUploadVirtualTests
+0086-size-that-vanished.patch	quiche/src/pmtud.rs	ABSENT	black_hole	QuichePatchPathSizeTests and CoreMovedPathSizeVirtualTests
+0086-size-that-vanished.patch	quiche/src/recovery/mod.rs	ABSENT	black_hole	QuichePatchPathSizeTests and CoreMovedPathSizeVirtualTests
+0087-size-search-for-datagrams.patch	quiche/src/lib.rs	PRESENT	                let mut max_len = self.max_send_udp_payload_size();\n                // ...subtract the Short packet header overhead...	QuichePatchPathSizeTests and CoreMovedPathSizeVirtualTests
+0088-skipped-numbers-ffi.patch	quiche/src/ffi.rs	ABSENT	fn quiche_conn_skipped_numbers	RecordedMovesReplayTests and VendoredQuicheHeaderSyncTest
+0088-skipped-numbers-ffi.patch	quiche/src/lib.rs	PRESENT	            pkt_num_manager.set_skip_pn(Some(self.next_pkt_num));\n            self.next_pkt_num += 1;	RecordedMovesReplayTests and VendoredQuicheHeaderSyncTest
+sim/0089-told-skips.patch	quiche/src/lib.rs	PRESENT	        if pkt_num_manager.should_skip_pn(self.handshake_completed) {	RecordedMovesReplayTests (jvmSimTest)
+0090-refuse-ffi.patch	quiche/src/ffi.rs	ABSENT	fn quiche_refuse(	RefusedAtFirstPacketTests
+0091-client-releases-left-paths.patch	-	KEEP		AbandonedMoveIdsVirtualTests, MovesGiveIdsBackVirtualTests and CoreMoveBackVirtualTests

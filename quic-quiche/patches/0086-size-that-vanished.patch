@@ -1,0 +1,551 @@
+Patch:  size-that-vanished
+For:    A path that stops carrying the datagram size it found goes back to 1200 bytes and searches again.
+Proof:  QuichePatchPathSizeTests
+Kind:   fix
+Order:  Applied after 0085-moved-path-probes-its-size.patch.
+
+Details:
+
+  Upstream never doubts a size once a probe of it was acknowledged. A route that changes under the same addresses can
+  carry less from then on: full datagrams are all lost, small ones arrive, and the path stays at the lost size
+  (black hole detection: RFC 8899 section 4.3).
+
+  Both recovery implementations count, per packet number space, round trips that lose a packet over 1200 bytes that is
+  newer than any acknowledged one of its size. After a loss detection that counted, only a packet sent later counts again, so a
+  flight that overtakes itself is one round trip however many acknowledgements tell of it. Three in a row, or three PTOs in
+  a row with such a packet outstanding, and the next send puts the path at 1200 bytes and queues PathEvent::PmtuUpdated. One
+  acknowledged packet at least as large as the smallest lost one ends the count, one declared lost before included, so a full
+  queue, which lets some through, does not trip it. A smaller one does not: on a route that shrank from 1452 to 1400 bytes, the
+  packets of 1300 bytes with DATAGRAM frames arrive while every one of the streams' is lost. The search begins again after the path sent as much as a new path does before its first probe; until
+  then a mistake costs smaller datagrams. A probe names its search: one still out at the fallback says nothing about the next.
+
+  An outage of three PTOs with a large packet outstanding falls back too: the sender cannot tell it from a lost size, and
+  1200 bytes is the size that gets through either way. It costs one climb.
+
+---
+diff --git a/quiche/src/frame.rs b/quiche/src/frame.rs
+--- a/quiche/src/frame.rs
++++ b/quiche/src/frame.rs
+@@ -66,7 +66,7 @@ pub enum Frame {
+         // large the probe was. This will only show up on sent frames and be
+         // None otherwise. This is the total size of the QUIC packet in the
+         // probe.
+-        mtu_probe: Option<usize>,
++        mtu_probe: Option<crate::pmtud::Probe>, // socket-black-hole: and which search it was of.
+     },
+ 
+     ACK {
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -3789,9 +3789,13 @@ impl<F: BufFactory> Connection<F> {
+ 
+                         let local = p.local_addr();
+                         let peer = p.peer_addr();
+-                        if let Some(pmtud) = p.pmtud.as_mut() {
++                        // socket-black-hole: not a probe of a search that ended.
++                        if let Some(pmtud) =
++                            p.pmtud.as_mut().filter(|m| m.asked(mtu_probe))
++                        {
+                             let old_pmtu = pmtud.get_current_mtu();
+-                            let current_mtu = pmtud.successful_probe(mtu_probe);
++                            let current_mtu =
++                                pmtud.successful_probe(mtu_probe.size);
+                             let new_pmtu = pmtud.get_current_mtu();
+ 
+                             // Update the datagram size only after validating
+@@ -4307,6 +4311,13 @@ impl<F: BufFactory> Connection<F> {
+             _ => self.get_send_path_id(from, to)?,
+         };
+ 
++        // socket-black-hole: a path that stopped carrying its size goes back to the one every path carries.
++        if let Some(event) = self.paths.get_mut(send_pid)?.socket_size_vanished()
++        {
++            self.paths.notify_event(event);
++            left = cmp::min(left, self.max_send_udp_payload_size());
++        }
++
+         let send_path = self.paths.get_mut(send_pid)?;
+ 
+         // Increase the maximum datagram size for a PMTUD probe.
+@@ -4707,13 +4718,16 @@ impl<F: BufFactory> Connection<F> {
+                     frame::Frame::Ping { mtu_probe } => {
+                         // Ping frames are not retransmitted.
+                         if let Some(failed_probe) = mtu_probe {
+-                            trace!("pmtud probe dropped: {failed_probe}");
++                            trace!("pmtud probe dropped: {failed_probe:?}");
+ 
+                             let local = p.local_addr();
+                             let peer = p.peer_addr();
+-                            if let Some(pmtud) = p.pmtud.as_mut() {
++                            // socket-black-hole: not a probe of a search that ended.
++                            if let Some(pmtud) =
++                                p.pmtud.as_mut().filter(|m| m.asked(failed_probe))
++                            {
+                                 let old_pmtu = pmtud.get_current_mtu();
+-                                pmtud.failed_probe(failed_probe);
++                                pmtud.failed_probe(failed_probe.size);
+                                 let new_pmtu = pmtud.get_current_mtu();
+ 
+                                 if let Some(event) = path::pmtu_event(
+@@ -5058,7 +5072,7 @@ impl<F: BufFactory> Connection<F> {
+ 
+                         if push_frame_to_pkt!(b, frames, frame, left) {
+                             let frame = frame::Frame::Ping {
+-                                mtu_probe: Some(probe_size),
++                                mtu_probe: Some(pmtud.probe()),
+                             };
+ 
+                             if push_frame_to_pkt!(b, frames, frame, left) {
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -473,6 +473,23 @@ impl Path {
+         self.challenge_requested
+     }
+ 
++    /// socket-black-hole: when recovery found that this path's large packets vanish, its size goes back to the smallest
++    /// and is searched for again.
++    pub fn socket_size_vanished(&mut self) -> Option<PathEvent> {
++        if !self.recovery.socket_take_large_packets_vanished() {
++            return None;
++        }
++        let pmtud = self.pmtud.as_mut()?;
++        let old = pmtud.get_current_mtu();
++        if old <= crate::MIN_CLIENT_INITIAL_LEN {
++            return None;
++        }
++        pmtud.size_vanished(self.sent_bytes);
++        let new = pmtud.get_current_mtu();
++        self.recovery.pmtud_update_max_datagram_size(new);
++        pmtu_event(self.local_addr, self.peer_addr, old, new)
++    }
++
+     pub fn should_send_pmtu_probe(
+         &mut self, hs_confirmed: bool, hs_done: bool, out_len: usize,
+         is_closing: bool, frames_empty: bool,
+diff --git a/quiche/src/pmtud.rs b/quiche/src/pmtud.rs
+--- a/quiche/src/pmtud.rs
++++ b/quiche/src/pmtud.rs
+@@ -64,6 +64,12 @@ pub struct Pmtud {
+ 
+     /// socket-moved-path-probes-its-size: how far this search goes.
+     reach: Reach,
++
++    /// socket-black-hole: what the path had sent when its discovery last began again.
++    began_at: u64,
++
++    /// socket-black-hole: which search this is; a size that vanished begins the next.
++    search: u32,
+ }
+ 
+ /// socket-moved-path-probes-its-size: what a link of 1500 bytes carries behind the headers of IPv6 and UDP, as most links do.
+@@ -84,6 +90,13 @@ enum Reach {
+     Ceiling,
+ }
+ 
++/// socket-black-hole: a probe sent, and the search it asks for: its fate says nothing about a later one.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Probe {
++    pub size: usize,
++    search: u32,
++}
++
+ impl Pmtud {
+     /// Creates new PMTUD instance.
+     ///
+@@ -162,13 +175,37 @@ impl Pmtud {
+ 
+     /// socket-pmtud-waits-for-bulk: probing starts once the path has sent `sent_bytes`.
+     pub fn release_after(&mut self, sent_bytes: u64) {
+-        if sent_bytes >=
++        if sent_bytes.saturating_sub(self.began_at) >=
+             PROBE_AFTER_PROBES * self.maximum_supported_mtu as u64
+         {
+             self.released = true;
+         }
+     }
+ 
++    /// socket-black-hole: the path stopped carrying the size found (RFC 8899 section 4.3). Back to the smallest, and the
++    /// search begins again once the path has sent as much as a new path does before its first probe.
++    pub fn size_vanished(&mut self, sent_bytes: u64) {
++        self.restart_pmtud();
++        self.begin_with_common();
++        self.in_flight = false;
++        self.released = false;
++        self.began_at = sent_bytes;
++        self.search = self.search.wrapping_add(1);
++    }
++
++    /// socket-black-hole: the probe to send now.
++    pub fn probe(&self) -> Probe {
++        Probe {
++            size: self.probe_size,
++            search: self.search,
++        }
++    }
++
++    /// socket-black-hole: whether `probe` is of the search under way.
++    pub fn asked(&self, probe: Probe) -> bool {
++        probe.search == self.search
++    }
++
+     /// socket-pmtud-waits-for-bulk: whether probing has started.
+     pub fn is_released(&self) -> bool {
+         self.released
+diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/congestion/recovery.rs
+--- a/quiche/src/recovery/congestion/recovery.rs
++++ b/quiche/src/recovery/congestion/recovery.rs
+@@ -87,6 +87,9 @@ struct RecoveryEpoch {
+     // socket-pto-probes: what the next probes re-send.
+     socket_probes: crate::recovery::socket_probes::SocketProbes,
+ 
++    // socket-black-hole
++    socket_large: crate::recovery::socket_black_hole::SocketLargePackets,
++
+     loss_probes: usize,
+     in_flight_count: usize,
+ 
+@@ -142,6 +145,8 @@ impl RecoveryEpoch {
+         let mut has_ack_eliciting = false;
+         let mut has_in_flight_spurious_loss = false;
+ 
++        self.socket_large.acknowledged(peer_sent_ack_ranges); // socket-black-hole
++
+         let largest_ack_received = peer_sent_ack_ranges
+             .last()
+             .expect("ACK frames should always have at least one ack range");
+@@ -193,6 +198,9 @@ impl RecoveryEpoch {
+                         has_in_flight_spurious_loss = true;
+                     }
+                 } else {
++                    // socket-black-hole
++                    self.socket_large.arrived(unacked.pkt_num, unacked.size);
++
+                     if unacked.in_flight {
+                         self.in_flight_count -= 1;
+                         acked_bytes += unacked.size;
+@@ -250,6 +258,7 @@ impl RecoveryEpoch {
+         let mut pmtud_lost_bytes = 0;
+ 
+         let mut largest_lost_pkt = None;
++        let socket_newest_sent = self.sent_packets.back().map(|p| p.pkt_num); // socket-black-hole
+ 
+         let unacked_iter = self.sent_packets
+         .iter_mut()
+@@ -278,6 +287,9 @@ impl RecoveryEpoch {
+                 if unacked.in_flight {
+                     lost_bytes += unacked.size;
+ 
++                    // socket-black-hole
++                    self.socket_large.lost(unacked.pkt_num, unacked.size);
++
+                     // Frames have already been removed from the packet, so
+                     // cloning the whole packet should be relatively cheap.
+                     largest_lost_pkt = Some(unacked.clone());
+@@ -306,6 +318,8 @@ impl RecoveryEpoch {
+             }
+         }
+ 
++        self.socket_large.detected(socket_newest_sent); // socket-black-hole
++
+         LossDetectionResult {
+             largest_lost_pkt,
+             lost_packets,
+@@ -639,6 +653,13 @@ impl RecoveryOps for LegacyRecovery {
+         }
+     }
+ 
++    // socket-black-hole
++    fn socket_take_large_packets_vanished(&mut self) -> bool {
++        self.epochs[crate::packet::Epoch::Application]
++            .socket_large
++            .take_vanished()
++    }
++
+     // socket-evicted-path-frames-requeued
+     fn socket_take_outstanding_frames(&mut self, epoch: Epoch) -> Vec<frame::Frame> {
+         let e = &mut self.epochs[epoch];
+@@ -988,6 +1009,16 @@ impl RecoveryOps for LegacyRecovery {
+         epoch.loss_probes =
+             cmp::min(self.pto_count as usize, MAX_PTO_PROBES_COUNT);
+ 
++        // socket-black-hole
++        let socket_large_outstanding = epoch.sent_packets.iter().any(|p| {
++            p.in_flight &&
++                !p.is_pmtud_probe &&
++                p.time_acked.is_none() &&
++                p.time_lost.is_none() &&
++                crate::recovery::socket_black_hole::SocketLargePackets::is_large(p.size)
++        });
++        epoch.socket_large.silent(self.pto_count, socket_large_outstanding);
++
+         // socket-pto-probes: skipped while frames queued by an earlier PTO wait to be sent. A PTO with stream data to
+         // re-send sends two probes from its first expiry (RFC 9002 §6.2.4).
+         if epoch.lost_frames_pto.is_empty() {
+diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/gcongestion/recovery.rs
+--- a/quiche/src/recovery/gcongestion/recovery.rs
++++ b/quiche/src/recovery/gcongestion/recovery.rs
+@@ -104,6 +104,9 @@ struct RecoveryEpoch {
+     // socket-pto-probes: what the next probes re-send.
+     socket_probes: crate::recovery::socket_probes::SocketProbes,
+ 
++    // socket-black-hole
++    socket_large: crate::recovery::socket_black_hole::SocketLargePackets,
++
+     loss_probes: usize,
+     pkts_in_flight: usize,
+ 
+@@ -199,6 +202,8 @@ impl RecoveryEpoch {
+         let mut spurious_pkt_thresh = None;
+         let mut has_ack_eliciting = false;
+ 
++        self.socket_large.acknowledged(peer_sent_ack_ranges); // socket-black-hole
++
+         let largest_ack_received = peer_sent_ack_ranges.last().unwrap();
+         let largest_acked = self
+             .largest_acked_packet
+@@ -243,6 +248,9 @@ impl RecoveryEpoch {
+                             ack_eliciting,
+                             ..
+                         } => {
++                            // socket-black-hole
++                            self.socket_large.arrived(*pkt_num, sent_bytes);
++
+                             if in_flight {
+                                 self.pkts_in_flight -= 1;
+                                 acked_bytes += sent_bytes;
+@@ -295,6 +303,7 @@ impl RecoveryEpoch {
+         let largest_acked = self.largest_acked_packet.unwrap_or(0);
+         let mut pmtud_lost_bytes = 0;
+         let mut pmtud_lost_packets = SmallVec::new();
++        let socket_newest_sent = self.sent_packets.back().map(|p| p.pkt_num); // socket-black-hole
+ 
+         for SentPacket { pkt_num, status } in &mut self.sent_packets {
+             if *pkt_num > largest_acked {
+@@ -330,6 +339,9 @@ impl RecoveryEpoch {
+                             }
+ 
+                             lost_bytes += sent_bytes;
++
++                            // socket-black-hole
++                            self.socket_large.lost(*pkt_num, sent_bytes);
+                         }
+ 
+                         newly_lost.push(Lost {
+@@ -344,6 +356,8 @@ impl RecoveryEpoch {
+             }
+         }
+ 
++        self.socket_large.detected(socket_newest_sent); // socket-black-hole
++
+         LossDetectionResult {
+             lost_bytes,
+             lost_packets: newly_lost.len(),
+@@ -764,6 +778,13 @@ impl RecoveryOps for GRecovery {
+         }
+     }
+ 
++    // socket-black-hole
++    fn socket_take_large_packets_vanished(&mut self) -> bool {
++        self.epochs[crate::packet::Epoch::Application]
++            .socket_large
++            .take_vanished()
++    }
++
+     // socket-evicted-path-frames-requeued
+     fn socket_take_outstanding_frames(&mut self, epoch: packet::Epoch) -> Vec<frame::Frame> {
+         let e = &mut self.epochs[epoch];
+@@ -1138,6 +1159,16 @@ impl RecoveryOps for GRecovery {
+ 
+         epoch.loss_probes = MAX_PTO_PROBES_COUNT.min(self.pto_count as usize);
+ 
++        // socket-black-hole
++        let socket_large_outstanding = epoch.sent_packets.iter().any(|p| {
++            matches!(
++                &p.status,
++                SentStatus::Sent { in_flight: true, is_pmtud_probe: false, sent_bytes, .. }
++                    if crate::recovery::socket_black_hole::SocketLargePackets::is_large(*sent_bytes)
++            )
++        });
++        epoch.socket_large.silent(self.pto_count, socket_large_outstanding);
++
+         // socket-pto-probes: skipped while frames queued by an earlier PTO wait to be sent. A PTO with stream data to
+         // re-send sends two probes from its first expiry (RFC 9002 §6.2.4).
+         if epoch.lost_frames_pto.is_empty() {
+diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
+--- a/quiche/src/recovery/mod.rs
++++ b/quiche/src/recovery/mod.rs
+@@ -338,6 +338,9 @@ pub trait RecoveryOps {
+     fn socket_requeue_lost_frames(&mut self, epoch: packet::Epoch, frames: Vec<frame::Frame>);
+     fn loss_probes(&self, epoch: packet::Epoch) -> usize;
+ 
++    // socket-black-hole: whether this path stopped carrying packets over 1200 bytes; asking starts the count again.
++    fn socket_take_large_packets_vanished(&mut self) -> bool;
++
+     // socket-pto-probes: the first of a PTO's two probes has left with everything queued: queue the second's.
+     fn socket_second_probe(&mut self, epoch: packet::Epoch);
+     #[cfg(test)]
+@@ -3318,5 +3321,6 @@ mod bandwidth;
+ mod bytes_in_flight;
+ mod congestion;
+ mod socket_probes; // socket-pto-probes
++mod socket_black_hole; // socket-black-hole
+ mod gcongestion;
+ mod rtt;
+diff --git a/quiche/src/recovery/socket_black_hole.rs b/quiche/src/recovery/socket_black_hole.rs
+new file mode 100644
+--- /dev/null
++++ b/quiche/src/recovery/socket_black_hole.rs
+@@ -0,0 +1,151 @@
++// socket-black-hole: whether a packet number space's large packets still arrive, shared by both recovery implementations.
++
++use crate::ranges::RangeSet;
++
++/// Every path carries a datagram of this size (RFC 9000 section 14.1), so only a larger packet can meet a size limit.
++const CARRIED_EVERYWHERE: usize = crate::MIN_CLIENT_INITIAL_LEN;
++
++/// Round trips, each with a large packet lost that is newer than any that arrived, after which the size is the cause.
++const ROUNDS: u8 = 3;
++
++/// PTOs in a row after which a silent path's outstanding large packets count as those rounds.
++const SILENT_PTOS: u32 = 3;
++
++/// Ranges of lost large packets kept, the newest: one of them that arrives after all may end the count.
++const LOST_RANGES: usize = 32;
++
++/// A packet over CARRIED_EVERYWHERE.
++#[derive(Clone, Copy, Debug)]
++struct Large {
++    pkt_num: u64,
++    size: usize,
++}
++
++impl Large {
++    /// Whether a packet `pkt_num` of `size` bytes that is lost was sent before this one, which is as large, arrived.
++    fn explains(&self, pkt_num: u64, size: usize) -> bool {
++        self.pkt_num > pkt_num && self.size >= size
++    }
++}
++
++/// What a space's losses say about its large packets.
++///
++/// A full queue drops large and small alike, and lets a later large one through; a path that no longer carries the size
++/// drops every one while smaller ones arrive. So a lost large packet counts only while no newer one of its size or more was
++/// acknowledged, and only one at least as large as the smallest that counts ends the count, declared lost before or not:
++/// where a link shrank to 1400 bytes, DATAGRAM packets of 1300 that arrive say nothing about the stream's of 1452.
++///
++/// One flight can be declared lost in many detections. A round trip counts once: after a detection that counted, only a
++/// packet sent later counts again.
++#[derive(Debug)]
++pub(crate) struct SocketLargePackets {
++    /// The newest large packet that arrived, and the largest: a loss older than either, and no larger, is no news.
++    newest_arrived: Option<Large>,
++    largest_arrived: Option<Large>,
++    /// The smallest packet the count is of.
++    smallest_lost: Option<usize>,
++    newest_lost: Option<u64>,
++    round_ends: Option<u64>,
++    rounds: u8,
++    lost: RangeSet,
++}
++
++impl Default for SocketLargePackets {
++    fn default() -> Self {
++        Self {
++            newest_arrived: None,
++            largest_arrived: None,
++            smallest_lost: None,
++            newest_lost: None,
++            round_ends: None,
++            rounds: 0,
++            lost: RangeSet::new(LOST_RANGES),
++        }
++    }
++}
++
++impl SocketLargePackets {
++    pub(crate) fn is_large(size: usize) -> bool {
++        size > CARRIED_EVERYWHERE
++    }
++
++    pub(crate) fn arrived(&mut self, pkt_num: u64, size: usize) {
++        if !Self::is_large(size) {
++            return;
++        }
++        let this = Large { pkt_num, size };
++        if self.newest_arrived.is_none_or(|a| pkt_num > a.pkt_num) {
++            self.newest_arrived = Some(this);
++        }
++        if self
++            .largest_arrived
++            .is_none_or(|a| (size, pkt_num) > (a.size, a.pkt_num))
++        {
++            self.largest_arrived = Some(this);
++        }
++        if self.smallest_lost.is_some_and(|smallest| size >= smallest) {
++            self.count_again();
++        }
++    }
++
++    /// The peer acknowledged `ranges`: a large packet declared lost before may be in them. Each of those is at least as large as the
++    /// smallest, so any of them ends the count.
++    pub(crate) fn acknowledged(&mut self, ranges: &RangeSet) {
++        let late = self.lost.iter().any(|lost| {
++            ranges
++                .iter()
++                .any(|acked| lost.start < acked.end && acked.start < lost.end)
++        });
++        if late {
++            self.count_again();
++        }
++    }
++
++    /// A detection of losses declared packet `pkt_num` of `size` bytes lost.
++    pub(crate) fn lost(&mut self, pkt_num: u64, size: usize) {
++        let explained = [self.newest_arrived, self.largest_arrived]
++            .iter()
++            .flatten()
++            .any(|arrived| arrived.explains(pkt_num, size));
++        if Self::is_large(size) && !explained {
++            self.newest_lost = self.newest_lost.max(Some(pkt_num));
++            self.smallest_lost =
++                Some(self.smallest_lost.map_or(size, |s| s.min(size)));
++            self.lost.push_item(pkt_num);
++        }
++    }
++
++    /// The detection is over; `newest_sent` is the last packet sent by now.
++    pub(crate) fn detected(&mut self, newest_sent: Option<u64>) {
++        if self.newest_lost > self.round_ends {
++            self.rounds = self.rounds.saturating_add(1);
++            self.round_ends = newest_sent;
++        }
++    }
++
++    /// The `ptos`th PTO in a row expired, with large packets outstanding or not. A size probe
++    /// is none of them: what it asks is whether the path carries more than it does now.
++    pub(crate) fn silent(&mut self, ptos: u32, large_outstanding: bool) {
++        if ptos >= SILENT_PTOS && large_outstanding {
++            self.rounds = ROUNDS;
++        }
++    }
++
++    /// Whether the path stopped carrying large packets; asking starts the count again.
++    pub(crate) fn take_vanished(&mut self) -> bool {
++        let vanished = self.rounds >= ROUNDS;
++        if vanished {
++            self.count_again();
++        }
++        vanished
++    }
++
++    fn count_again(&mut self) {
++        self.rounds = 0;
++        self.smallest_lost = None;
++        self.newest_lost = None;
++        if self.lost.len() > 0 {
++            self.lost = RangeSet::new(LOST_RANGES);
++        }
++    }
++}

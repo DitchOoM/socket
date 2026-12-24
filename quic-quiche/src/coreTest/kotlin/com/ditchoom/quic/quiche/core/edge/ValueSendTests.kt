@@ -20,6 +20,8 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -32,13 +34,15 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A value sent on a stream is encoded on the caller's thread and queued whole or not at all: it arrives whole and in
  * order, one over the bound is a value refusal that leaves the direction open, and an encoder's own failure is rethrown
  * unchanged with nothing queued. Each test's server reads every frame with `receive(Framed)` until the stream ends.
  */
 class ValueSendTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -97,7 +101,9 @@ class ValueSendTests {
     private fun withFramesServer(body: suspend (com.ditchoom.quic.QuicSendStream, suspend () -> Frames) -> Unit) =
         recordedBlocking {
             val got = Channel<Frames>(Channel.UNLIMITED)
-            withCoreServer(onConnection = { core -> core.public().handleStreams { got.send(framesOf(receiveOf(this))) } }) { server ->
+            withCoreServer(realClock, onConnection = { core ->
+                core.public().handleStreams { got.send(framesOf(receiveOf(this))) }
+            }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.open().orFail()
                 body(send) { withTimeout(WAIT) { got.receive() } }
@@ -105,7 +111,7 @@ class ValueSendTests {
             }
         }
 
-    private suspend fun connect(port: Int): QuicConnection = connectCore(port, loops = loops).connection.public()
+    private suspend fun connect(port: Int): QuicConnection = connectCore(realClock, port, loops = loops).connection.public()
 
     private fun <S> StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
 

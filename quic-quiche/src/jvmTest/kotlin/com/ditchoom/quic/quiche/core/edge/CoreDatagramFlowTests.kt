@@ -11,6 +11,8 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.CrossingCount
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.allocationSamples
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -24,13 +26,15 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A sender that keeps the core's datagram send queue backed up, over loopback, waiting for room each time it is told
  * the queue is full: what the client's loop allocates per datagram, and how many calls into quiche's `dgram_send` it
  * makes beyond one per datagram quiche took: the refusals that find quiche's hand-off full, one per round that fills it.
  */
 class CoreDatagramFlowTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -103,8 +107,8 @@ class CoreDatagramFlowTests {
                             DatagramOptions.Default.withSendQueueLen((DatagramQueueLength.of(DEPTH) as DatagramQueueLength.Made.Ok).length),
                         ),
                     )
-                withCoreServer(options = options, onConnection = { drain(it) }) { server ->
-                    val client = connectCore(server.port, loops = loops, api = api, options = options)
+                withCoreServer(realClock, options = options, onConnection = { drain(it) }) { server ->
+                    val client = connectCore(realClock, server.port, loops = loops, api = api, options = options)
                     val channel = client.connection.coreDatagrams
                     val payload =
                         BufferPool.io.allocate(PAYLOAD.bytes).apply {

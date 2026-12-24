@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.quic.quiche.core.testing.StillClock
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +45,7 @@ class HandlerPoolThreadTests {
     @Test
     fun noThreadStartsBeforeTheFirstUseAndTheThreadsEndOnceTheStoppedPoolHasNoUse() {
         val name = "pool-life-${System.nanoTime()}"
-        val pool = HandlerPool(HandlerThreads.Own(2), name, ::testContained)
+        val pool = HandlerPool(HandlerThreads.Own(2), name, ::testContained, clock = StillClock)
         val outbox = HandlerOutbox()
         pool.lane(outbox, LaneName("unused"))
         assertEquals(0, threadsNamed(name).size, "a pool nobody entered starts no thread")
@@ -61,7 +62,7 @@ class HandlerPoolThreadTests {
     @Test
     fun twoStepsOfOneConnectionNeverOverlapWhateverThreadResumesThem() =
         recordedBlocking {
-            val pool = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "pool-serial", ::testContained)
+            val pool = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "pool-serial", ::testContained, clock = StillClock)
             val outbox = HandlerOutbox()
             val overlaps = AtomicInteger()
             val lanes =
@@ -101,7 +102,7 @@ class HandlerPoolThreadTests {
      */
     @Test
     fun stepsALoopQueuesInItsPassesRunOnceAndSeriallyAgainstRealWorkers() {
-        val pool = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "pool-loop", ::testContained)
+        val pool = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "pool-loop", ::testContained, clock = StillClock)
         val outbox = HandlerOutbox()
         val lanes =
             List(LOOP_LANES) {
@@ -148,7 +149,7 @@ class HandlerPoolThreadTests {
     @Test
     fun aBlockedHandlerHoldsUpOnlyItsOwnConnection() =
         recordedBlocking {
-            val pool = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "pool-blocked-one", ::testContained)
+            val pool = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "pool-blocked-one", ::testContained, clock = StillClock)
             assertOnlyItsOwnHeldUp(stepsBehindOneBlocked(pool, LIVENESS_BOUND_MS))
             pool.stop()
         }
@@ -162,7 +163,8 @@ class HandlerPoolThreadTests {
     @Test
     fun aTimerStallIsNotBlamedOnTheBlockedHandler() =
         recordedBlocking {
-            val pool = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "pool-stalled-timer", ::testContained)
+            val pool =
+                HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "pool-stalled-timer", ::testContained, clock = StillClock)
             assertOnlyItsOwnHeldUp(withTheTimerHeld { stepsBehindOneBlocked(pool, LIVENESS_BOUND_MS) })
             pool.stop()
         }
@@ -174,7 +176,7 @@ class HandlerPoolThreadTests {
     @Test
     fun onOneThreadTheBlockedHandlerHoldsUpEveryConnectionAndTheCheckSaysSo() =
         recordedBlocking {
-            val pool = HandlerPool(HandlerThreads.Own(1), "pool-one-thread", ::testContained)
+            val pool = HandlerPool(HandlerThreads.Own(1), "pool-one-thread", ::testContained, clock = StillClock)
             val steps = stepsBehindOneBlocked(pool, CONTROL_WAIT_MS)
             assertEquals(0L, steps.max(), "a step ran on the one thread the blocked handler holds")
             val failure = assertFailsWith<AssertionError> { assertOnlyItsOwnHeldUp(steps) }
@@ -293,7 +295,7 @@ class HandlerPoolThreadTests {
     @Test
     fun asManyBlockedHandlersAsThreadsStopEveryHandlerAndTheOthersQueueOneStepPerCoroutine() =
         recordedBlocking {
-            val pool = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "pool-blocked-all", ::testContained)
+            val pool = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "pool-blocked-all", ::testContained, clock = StillClock)
             val outbox = HandlerOutbox()
             val release = CountDownLatch(1)
             val blocked = CountDownLatch(HandlerPool.SERVER_THREADS)

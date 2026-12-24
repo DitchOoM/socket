@@ -32,7 +32,6 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamSide
-import com.ditchoom.quic.QuicUnfinished
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.StandbyLinkChange
 import com.ditchoom.quic.asEnd
@@ -40,14 +39,13 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.quiche.core.conn.Negotiation
-import com.ditchoom.quic.quiche.core.conn.StreamAccount
-import com.ditchoom.quic.quiche.core.conn.UndeliveredAtEnd
-import com.ditchoom.quic.quiche.core.conn.unfinished
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.DrainUntil
 import com.ditchoom.quic.quiche.core.sched.HandlerSite
 import com.ditchoom.quic.quiche.toPublic
+import com.ditchoom.quic.quiche.trace.CloserPlace
+import com.ditchoom.quic.quiche.trace.closeCallers
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.Unfinished
 import com.ditchoom.sansio.UnfinishedWhy
@@ -83,19 +81,16 @@ internal suspend fun CoreConnection.public(): CoreQuicConnection {
     return settledPublic()
 }
 
+/** [settled], waiting until the handshake settled something. */
+internal suspend fun CoreConnection.settledPublic(): CoreQuicConnection =
+    settled(edge.handshake.filterIsInstance<HandshakeRecord.Settled>().first())
+
 /**
- * This connection as the public [QuicConnection] once what its handshake settles is known: at completion, or for a server
- * connection at its client's accepted 0-RTT, which settles the protocol and the resumption before the handshake completes.
+ * This connection as the public [QuicConnection], with what its handshake settled: at completion, or for a server connection at its
+ * client's accepted 0-RTT, which settles the protocol and the resumption before the handshake completes.
  */
-internal suspend fun CoreConnection.settledPublic(): CoreQuicConnection {
-    val settled = edge.handshake.filterIsInstance<HandshakeRecord.Settled>().first()
-    return CoreQuicConnection(
-        this,
-        QuicHandshakeFacts(settled.applicationProtocol, settled.resumption, settled.leaf.toPublic()),
-        codes,
-        settled.datagrams,
-    )
-}
+internal fun CoreConnection.settled(by: HandshakeRecord.Settled): CoreQuicConnection =
+    CoreQuicConnection(this, QuicHandshakeFacts(by.applicationProtocol, by.resumption, by.leaf.toPublic()), codes, by.datagrams)
 
 /** A connection's streams in their public shapes. */
 internal class PublicStreams(
@@ -125,9 +120,6 @@ internal class PublicStreams(
             is IncomingStream.ReceiveOnly -> CoreReceiveStream(connection, stream.receive, stream.arrival, codes, NoRoomSource)
         }
 }
-
-/** More datagrams than this left unsent are told as this many: a report counts them in an `Int`. */
-internal const val DATAGRAM_COUNT_CAP = 1_000_000_000L
 
 /** A [CoreConnection] as the public [QuicConnection]: its streams in their public shapes, and its outcomes as values. */
 @Published
@@ -295,7 +287,7 @@ internal class CoreQuicConnection(
                         owning(
                             onThrow,
                             cancelled = { stream.resetAfterAcked(codes.writeCut) },
-                            cut = { stream.reset(codes.handlerFailed) },
+                            cut = { stream.cut(codes.handlerFailed) },
                             finish = { stream.complete() },
                         ) { block(stream).also { stream.complete() } },
                     )
@@ -335,9 +327,9 @@ internal class CoreQuicConnection(
         return when (
             val handled =
                 core.handleStreams(
-                    HandlerResetCode(codes.handlerFailed),
                     Handled.Both,
                     streams::incoming,
+                    { it.handlerFailed(codes.handlerFailed) },
                 ) { handle(it, onThrow, confirming) }
         ) {
             is StreamsHandled.Ended -> publicEndOf(handled.end)
@@ -354,9 +346,9 @@ internal class CoreQuicConnection(
         when (
             val handled =
                 core.handleStreams(
-                    HandlerResetCode(codes.handlerFailed),
                     kinds,
                     streams::incoming,
+                    { it.handlerFailed(codes.handlerFailed) },
                 ) { handle(it, onThrow, each) }
         ) {
             is StreamsHandled.Ended -> publicEndOf(handled.end).asEnd()
@@ -394,51 +386,44 @@ internal class CoreQuicConnection(
         how: Shutdown,
         why: UnfinishedWhy,
         close: suspend (CloseAsker) -> CloseOutcome,
+    ): ShutdownReport =
+        if (core.edge.isRecorded) {
+            closeCallers.closing { endedAt(it, by, how, why, close) }
+        } else {
+            endedAt(CloserPlace.ItsOwn, by, how, why, close)
+        }
+
+    /** As [ended]; the caller goes on at [place]. */
+    private suspend fun endedAt(
+        place: CloserPlace,
+        by: CloseAsker,
+        how: Shutdown,
+        why: UnfinishedWhy,
+        close: suspend (CloseAsker) -> CloseOutcome,
     ): ShutdownReport {
         // The layer above ends first: its goodbye, then every request it carries, within the close's own limit.
         if (how is Shutdown.Graceful) core.clocks.monotonic.within(how.within, { }) { ownership.load().layer.finish() }
         val outcome = close(by)
-        core.edge.freed.await()
         core.book.everyEndIsIn()
+        // The last wait: from here on the caller's own code runs where this one woke it.
+        core.edge.freed.await(place)
         core.hold.letGo()
         return reportOf(outcome, by, how, why)
     }
 
-    /** What the ended connection left undelivered, as its own [QuicUnfinished]: one report, whoever asked and however often. */
+    /** One report, whoever asked and however often. */
     private fun reportOf(
         outcome: CloseOutcome,
         by: CloseAsker,
         how: Shutdown,
         asked: UnfinishedWhy,
     ): ShutdownReport {
-        val end = core.edge.end()
-        if (end !is EdgeEnd.Ended) return ShutdownReport.Clean
-        val ended: EdgeEnd.Ended = end
-        val datagrams =
-            core.counts.datagramsDroppedAtClose
-                .coerceAtMost(DATAGRAM_COUNT_CAP)
-                .toInt()
-        val why =
-            when (outcome) {
-                is CloseOutcome.Drained -> UnfinishedWhy.Cut
-                is CloseOutcome.LimitReached -> UnfinishedWhy.LimitReached
-                is CloseOutcome.Immediate ->
-                    when (how) {
-                        is Shutdown.Graceful -> UnfinishedWhy.Overtaken
-                        is Shutdown.Immediate -> asked
-                    }
-                is CloseOutcome.EndedFirst -> UnfinishedWhy.PeerGone(publicEndOf(outcome.end).asEnd())
-                is CloseOutcome.NotAsked -> UnfinishedWhy.PeerGone(publicEndOf(ended.end).asEnd())
+        val ended =
+            when (val end = core.edge.end()) {
+                is EdgeEnd.Ended -> end
+                EdgeEnd.Open -> return ShutdownReport.Clean
             }
-        val streams =
-            when (val undelivered = ended.held.undelivered) {
-                is UndeliveredAtEnd.Of -> undelivered.streams.list().map(StreamAccount::unfinished)
-                is UndeliveredAtEnd.NotRead -> emptyList()
-            }
-        // The layer's own account of what it left, told first: it is the upper layer's word. It is shown what the connection holds.
-        val layer = ownership.load().layer.owed(linkName(), why, QuicLeft(streams, datagrams))
-        val unfinished =
-            if (streams.isEmpty() && datagrams == 0) layer else layer + QuicUnfinished(linkName(), why, streams, datagrams)
+        val unfinished = core.unfinishedOf(ended, outcome.whyUnfinished(ended, how, asked), linkName(), ownership.load().layer)
         // An owner that asked tells what its end left itself; this tells what a close the app (or the library) asked left.
         if (by !is CloseAsker.Owner) core.edge.watch.reported(unfinished)
         return if (unfinished.isEmpty()) ShutdownReport.Clean else shutdownReportOf(unfinished)
@@ -488,8 +473,9 @@ internal class CoreQuicConnection(
                 told(
                     failure,
                     onThrow,
-                    cancelled = { if (stream is CoreBidiStream) stream.abandonAfterAcked(codes.writeCut) },
-                    cut = { stream.handlerFailed(codes.handlerFailed) },
+                    cancelled = { stream.handlerCancelled(codes.writeCut) },
+                    // The acceptor ends the stream, once it reported the failure.
+                    cut = {},
                     finish = {
                         when (stream) {
                             is CoreBidiStream -> stream.complete()

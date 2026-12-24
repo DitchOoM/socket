@@ -14,6 +14,8 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.Granted
@@ -31,12 +33,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A client riding Network.framework follows a route that leaves from another address: a UDP connection never re-homes,
  * so the move is a second connection to the peer, and the first is cancelled once the second is ready.
  */
 class AppleCoreMigrationTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -55,7 +59,7 @@ class AppleCoreMigrationTests {
 
     private fun migrates(routes: List<String>) =
         recordedBlocking {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val monitor = FakeMonitor()
                 var source: RouteSource = RouteSource.Resolved("127.0.0.1")
                 val client =
@@ -69,7 +73,7 @@ class AppleCoreMigrationTests {
                                 .withMigration(MigrationPolicy.Automatic),
                         factory = leakedMemory(),
                         api = platformQuicheApi(),
-                        deadline = ConnectDeadline.after(10.seconds),
+                        deadline = ConnectDeadline.after(10.seconds, realClock.clocks),
                         readPolicy = Deadline.Within(10.seconds),
                         writePolicy = Deadline.Within(10.seconds),
                         loops = loops,

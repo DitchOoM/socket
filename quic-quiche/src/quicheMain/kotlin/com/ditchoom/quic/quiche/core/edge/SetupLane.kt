@@ -3,6 +3,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.Begins
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.QuicOptions
@@ -19,13 +21,19 @@ import com.ditchoom.quic.quiche.core.observe.Landed
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.ready.SetupLaneProof
 import com.ditchoom.quic.quiche.core.ready.loadNetStack
+import com.ditchoom.quic.quiche.core.time.MonotonicClock
+import com.ditchoom.quic.quiche.letGo
 import com.ditchoom.quic.quiche.prepareOpenRefusals
-import com.ditchoom.quic.quiche.trace.LateTraceSink
-import com.ditchoom.quic.quiche.trace.OffLoopTraceSink
+import com.ditchoom.quic.quiche.trace.CallTurns
+import com.ditchoom.quic.quiche.trace.LateRecorderSink
 import com.ditchoom.quic.quiche.trace.QuicTraceRecorder
 import com.ditchoom.quic.quiche.trace.TraceCapture
+import com.ditchoom.quic.quiche.trace.TraceMemory
+import com.ditchoom.quic.quiche.trace.Turn
+import com.ditchoom.quic.quiche.trace.Untraced
 import com.ditchoom.quic.quiche.traceRecorderFor
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -46,7 +54,8 @@ import kotlin.time.TimeSource
 /**
  * Where every core connect's and serve's setup runs: opening sockets, reading trust anchors, loading the native library
  * and probing the route block, so none of it runs on a caller's thread, which may be a main thread. One setup at a time:
- * a herd of connects queues here and keeps one IO worker busy, instead of waking one worker per connect.
+ * a herd of connects queues here and keeps one IO worker busy, instead of waking one worker per connect. A setup that waits for the
+ * platform to make its socket suspends ([openClientLink]), so the lane goes on with the others, and with the connections' network news.
  */
 private val laneDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
 
@@ -56,45 +65,118 @@ internal val setupLane: CoroutineContext = laneDispatcher
 /** The host's interface MTUs, read and written only on the setup lane: by a connect through [OnSetupLane.mtus], by a serve. */
 internal val laneMtus = HostMtus()
 
-/** Where a connect's application code runs before its setup: neither on the caller's thread nor on the setup lane. */
-private val applicationCode = CoroutineScope(Dispatchers.IO + SupervisorJob() + CoroutineName("quic-core/application"))
+/**
+ * Where the application's trace factories run, neither on a caller's thread nor on the setup lane: on 16 threads of the process at most, for a
+ * peer that connects must not decide how many there are. While 16 factories are stuck the others wait: the connections a server accepts go on, and
+ * lose their oldest events once 1,024 wait, one that ends while its factory waits is untraced and counted ([Untraced]), and a traced connect fails at its deadline.
+ */
+private val factoryCalls = CallTurns(16, Begins.WhileActive, "quic-trace-factory")
+
+/** The connections of the process that a server accepted and nobody traced, for their factory was never asked. */
+private val untracedConnections = Untraced()
 
 /**
  * The trace capture [options] ask for, within what is left of [deadline]. The application's trace factory runs on an IO
- * worker of its own, never on the caller's thread, which may be a main thread, nor on the setup lane, so a factory that
- * blocks delays its own connect alone. A factory that throws fails its connect.
+ * worker ([factoryCalls]), never on the caller's thread, which may be a main thread, nor on the setup lane, so a factory that
+ * blocks delays its own connect alone, but for 16 at once. A factory that throws fails its connect, and so does a capture whose own factory
+ * cannot make its memory. The caller lets go of what it got.
  */
 internal suspend fun traceCaptureWithin(
     options: QuicOptions,
     deadline: ConnectDeadline,
-): Kept<TraceCapture> =
+): Kept<TraceMemory.Made<TraceCapture>> =
     when (options.trace) {
-        is Tracing.Off -> Kept.Got(TraceCapture.Off)
+        is Tracing.Off -> Kept.Got(TraceMemory.Made.Ok(TraceCapture.Off))
         is Tracing.Captured -> {
-            val made = applicationCode.async { traceRecorderFor(options, deadline.clocks.marks) }
-            keptWithin(deadline.until, release = {}) { made.await() }.also { made.cancel() }
+            val hand = LaneHand<TraceMemory.Made<TraceCapture>> { it.letGo() }
+            val made = CompletableDeferred<TraceMemory.Made<TraceCapture>>()
+            val work = suspend { hand.handOver { traceRecorderFor(options, deadline.clocks) } }
+            val call = Turn({ runCatching { work() }.fold(made::complete, made::completeExceptionally) }, made::cancel)
+            factoryCalls.start(call)
+            var kept: Kept<TraceMemory.Made<TraceCapture>> = Kept.Late
+            try {
+                keptWithin(deadline.until, release = {}) { made.await() }.also { kept = it }
+            } finally {
+                val closed = hand.close()
+                when (kept) {
+                    // It landed, and is the caller's.
+                    is Kept.Got -> Unit
+                    // The caller leaves without it: what landed meanwhile is let go of here, and what lands later where it lands.
+                    is Kept.Late -> {
+                        call.place.cancel()
+                        when (closed) {
+                            is HandState.Landed -> closed.value.letGo()
+                            is HandState.Left, is HandState.Failed -> Unit
+                        }
+                    }
+                }
+            }
         }
     }
 
 /**
  * The trace capture of a connection a server accepts, made on the server's loop without running application code there.
- * Its recorder starts at once, onto a [LateTraceSink]; the trace factory runs on an IO worker of its own, and its sink is
+ * Its recorder starts at once, onto a [LateRecorderSink]; the trace factory runs on one of the [factories], and its sink is
  * bound once it returns, receiving the connection's events from the first. A factory that blocks delays only when its
  * events reach its sink, and one that throws leaves its connection untraced; neither delays a connection. A server's
  * capture names no qlog and no key log of the factory's, since quiche opens both before the connection's first datagram,
- * which the loop does not hold for the factory; the environment's directories still name them.
+ * which the loop does not hold for the factory; the environment's directories still name them. It is a holder of the
+ * [memory] the server took for its capture when it was set up, so nothing is allocated for it here.
  */
 internal fun acceptedTraceCapture(
     options: QuicOptions,
     marks: TimeSource,
+    memory: TraceMemory,
+    factories: CallTurns = factoryCalls,
+    untraced: Untraced = untracedConnections,
 ): TraceCapture =
     when (val trace = options.trace) {
         is Tracing.Off -> TraceCapture.Off
-        is Tracing.Captured -> {
-            val late = LateTraceSink()
-            applicationCode.launch { runCatching { trace.capture.captureFor().sink }.fold(late::bind) { late.refuse() } }
-            TraceCapture.On(QuicTraceRecorder(OffLoopTraceSink(late), marks.markNow()))
-        }
+        is Tracing.Captured ->
+            when (val held = memory.another()) {
+                TraceMemory.Another.Over -> TraceCapture.Off
+                is TraceMemory.Another.One -> {
+                    val late = held.memory.lateSink()
+                    val start = marks.markNow()
+                    val call =
+                        Turn(
+                            {
+                                runCatching { trace.capture.captureFor().sink }.onSuccess {
+                                    untraced.tell(late, start.elapsedNow())
+                                    late.bind(it)
+                                }
+                            },
+                            late::refuse,
+                            neverCame = {
+                                untraced.add()
+                                late.refuse()
+                            },
+                        )
+                    // Never throws here, on the loop: where no thread can be started the connection is untraced.
+                    factories.start(call)
+                    TraceCapture.On(
+                        QuicTraceRecorder(late, start),
+                        memory = held.memory,
+                        writes = trace.capture.writes,
+                        factory = call.place,
+                    )
+                }
+            }
+    }
+
+/** A server's part in its capture's memory, let go of with its own [memory]. A capture whose factory cannot make it fails the serve. */
+internal fun serverTraceMemory(
+    options: QuicOptions,
+    clocks: Clocks,
+    memory: EdgeMemory,
+): TraceMemory =
+    when (val trace = options.trace) {
+        is Tracing.Off -> TraceMemory.InPlace
+        is Tracing.Captured ->
+            when (val made = TraceMemory.of(trace.capture.writes, clocks)) {
+                is TraceMemory.Made.Ok -> made.value.also { memory.alsoReleases(it::letGo) }
+                is TraceMemory.Made.Refused -> refuse(made.refusal)
+            }
     }
 
 /**
@@ -194,7 +276,7 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
             private val sets = HashMap<DatagramClass, LoopSet>()
 
             fun shared(datagrams: DatagramClass): LoopSet =
-                sets.getOrPut(datagrams) { LoopSet(DEFAULT_CLIENT_LOOPS, stack = stack, datagrams = datagrams) }
+                sets.getOrPut(datagrams) { LoopSet(DEFAULT_CLIENT_LOOPS, clock = MonotonicClock, stack = stack, datagrams = datagrams) }
 
             fun made(): List<LoopSet> = sets.values.toList()
         }

@@ -43,6 +43,8 @@ import com.ditchoom.quic.quiche.keyLogDirectory
 import com.ditchoom.quic.quiche.nameTrafficSecretsLog
 import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.quic.quiche.trace.TraceCapture
+import com.ditchoom.quic.quiche.trace.another
+import com.ditchoom.quic.quiche.trace.letGo
 import com.ditchoom.quic.quiche.wireClientConnectivityTap
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.quic.tuning.UdpBatching
@@ -60,7 +62,8 @@ import kotlinx.coroutines.SupervisorJob
  * released here if a step fails or it is cancelled, and is the unstarted client's once it returns.
  */
 internal suspend fun OnSetupLane.connectOnLane(
-    capture: TraceCapture,
+    /** The connect's part in its capture; the connection takes one of its own, let go of with its memory. */
+    connects: TraceCapture,
     radioWait: RadioWait,
     ask: RouteAsk,
     host: String,
@@ -93,6 +96,7 @@ internal suspend fun OnSetupLane.connectOnLane(
     hurry: Hurry,
 ): UnstartedClient {
     val memory = EdgeMemory(factory)
+    val capture = connects.another().also { held -> memory.alsoReleases(held::letGo) }
     var setup: ClientSetup = ClientSetup.Unstarted(memory)
     try {
         val keyLogDirectory = keyLogDirectory()
@@ -229,7 +233,13 @@ internal suspend fun OnSetupLane.connectOnLane(
                 is FirstPin.Default -> {
                     scope.watchForEnd(monitor, sight)
                     ride.followsNetwork {
-                        scope.feedNetwork(monitor, ClientFeed(connection, built), { ask.probe(route) }, onMoveOf(options.migration))
+                        scope.feedNetwork(
+                            monitor,
+                            ClientFeed(connection, built),
+                            { ask.probe(route) },
+                            onMoveOf(options.migration),
+                            timer = FeedTimer.OnClock(running.loop.clock),
+                        )
                     }
                 }
                 is FirstPin.Radio -> scope.watchRadio(pin, sight, tell = connection::network)

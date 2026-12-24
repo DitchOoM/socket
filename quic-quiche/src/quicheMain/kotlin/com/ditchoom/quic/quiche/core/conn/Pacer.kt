@@ -64,20 +64,20 @@ internal class Pacer(
     fun verdict(): ClockVerdict = verdict
 
     /**
-     * Judges the clocks by the connection's first datagram, stamped [atNanos], written between the loop's readings
+     * Judges the clocks by the connection's first datagram, stamped [departs], written between the loop's readings
      * [before] and [after]. quiche stamps a datagram `max(now, its pacer's release)`, and before any datagram its pacer
      * releases at once (`ReleaseTime::Immediate`; CUBIC and Reno always stamp now), so the first stamp is quiche's own
      * now, read during that write. On one clock it lies between the readings; [CLOCK_TOLERANCE_NANOS] only covers units.
      */
     fun judge(
-        atNanos: Long,
+        departs: DepartsAt,
         before: Nanos,
         after: Nanos,
     ): ClockVerdict {
         verdict =
             when {
-                atNanos < before.value - CLOCK_TOLERANCE_NANOS -> ClockVerdict.Differs(atNanos - before.value)
-                atNanos > after.value + CLOCK_TOLERANCE_NANOS -> ClockVerdict.Differs(atNanos - after.value)
+                departs.after(before) < -CLOCK_TOLERANCE_NANOS -> ClockVerdict.Differs(departs.after(before))
+                departs.after(after) > CLOCK_TOLERANCE_NANOS -> ClockVerdict.Differs(departs.after(after))
                 else -> ClockVerdict.Agrees
             }
         return verdict
@@ -96,14 +96,14 @@ internal class Pacer(
                 }
         }
 
-    /** A datagram quiche wants on the wire at [atNanos] was written at [now]. */
+    /** A datagram quiche wants on the wire at [departs] was written at [now]. */
     fun sent(
-        atNanos: Long,
+        departs: DepartsAt,
         now: Nanos,
     ): Due {
-        ahead = atNanos - now.value
+        ahead = departs.after(now)
         if (ahead <= rule.allowanceNanos || early.leaving() == Leaving.Yes) return Due.Now
-        holding.untilNanos = atNanos
+        holding.untilNanos = departs.nanos
         phase = holding
         return Due.Hold
     }

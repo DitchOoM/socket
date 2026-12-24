@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.quiche.QuicPathStats
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import kotlin.time.Duration
@@ -26,6 +27,12 @@ internal class Cadence private constructor(
 ) {
     /** The same validation, next challenged one [CHALLENGE_INTERVAL_NANOS] after [now]. */
     fun challenged(now: Nanos): Cadence = of(now, abandonAt, newRttNanos)
+
+    /** The same validation, begun at [now], abandoned [limit] later if that is sooner. */
+    fun within(
+        now: Nanos,
+        limit: Span,
+    ): Cadence = of(now, if (now + limit.nanos < abandonAt) now + limit.nanos else abandonAt, newRttNanos)
 
     companion object {
         fun of(
@@ -78,11 +85,8 @@ internal enum class PathStep {
     NoUsablePath,
 }
 
-/** This stranded move after another probe found no path: retried at the next backoff step. */
-internal fun Move.Stranded.again(
-    q: QuicheConnRef,
-    now: Nanos,
-): Move.Stranded = Move.Stranded(from, at, why, q.retryAt(now, retry.failed + 1), toward)
+/** This stranded move after another try found no path: tried again as [retry] says. */
+internal fun Move.Stranded.again(retry: Retry): Move.Stranded = Move.Stranded(from, at, why, retry, toward)
 
 /**
  * When a stranded endpoint is probed again after [failed] probes of its move found no path: one PTO of the path the
@@ -96,13 +100,14 @@ internal fun QuicheConnRef.retryAt(
 
 /**
  * When a path whose validation failed [failed] times is probed again: one [CHALLENGE_INTERVAL_NANOS] after the first
- * failure, doubled for each further one up to [MAX_DOUBLINGS] times. Timed by the new path, which has no RTT sample,
+ * failure, doubled for each further one up to [doublings] times. Timed by the new path, which has no RTT sample,
  * never by the old path's estimate, which a dead link inflates.
  */
 internal fun validationRetryAt(
     now: Nanos,
     failed: Int,
-): Retry = Retry(now + (CHALLENGE_INTERVAL_NANOS shl minOf(failed - 1, MAX_DOUBLINGS)), failed)
+    doublings: Int = MAX_DOUBLINGS,
+): Retry = Retry(now + (CHALLENGE_INTERVAL_NANOS shl minOf(failed - 1, doublings)), failed)
 
 /**
  * The timers of a validation starting at [now]: a fresh challenge every [CHALLENGE_INTERVAL_NANOS], abandoned at three
@@ -131,10 +136,13 @@ internal fun QuicheConnRef.cadenceFrom(now: Nanos): Cadence {
 }
 
 /**
- * When an ask for a second socket the loop has not answered by then is given up: the abandonment bound of a validation
- * starting at [now] ([cadenceFrom]) on a path with no RTT sample, so a socket waiting on a path for ever holds no move.
+ * When an ask for a second socket the loop has not answered by then is given up, so a socket waiting on a path for ever holds no move:
+ * [OPEN_BOUND_NANOS] after [now], or the abandonment bound of a validation starting then ([cadenceFrom]) where that is longer.
  */
-internal fun QuicheConnRef.openAbandonAt(now: Nanos): Nanos = now + ABANDON_PTOS * maxOf(activeBasePto(), NEW_PATH_PTO_NANOS)
+internal fun QuicheConnRef.openAbandonAt(now: Nanos): Nanos = now + maxOf(OPEN_BOUND_NANOS, ABANDON_PTOS * activeBasePto())
+
+/** How long an open may take: 10 s, past the 7.4 s a Network.framework connection was seen to need. Giving one up sooner only starts another. */
+private const val OPEN_BOUND_NANOS = 10_000_000_000L
 
 /** The base PTO of the path the connection is active on, or kInitialRtt's when quiche reports none. */
 internal fun QuicheConnRef.activeBasePto(): Long {
@@ -163,6 +171,9 @@ internal const val MOST_PATHS = 16L
 private const val QUICHE_PATH_VALIDATED = 3L
 
 private const val MAX_DOUBLINGS = 4
+
+/** As [MAX_DOUBLINGS] for an attempt that stands for want of an id while no socket carries: its retries are at most 256 s apart. */
+internal const val STANDING_DOUBLINGS = 8
 private const val RTTVAR_FACTOR = 4
 internal const val ABANDON_PTOS = 3
 private val GRANULARITY = 1.milliseconds

@@ -38,6 +38,8 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.allocation.Rig
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.read
@@ -51,6 +53,8 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * The core's allocation gates on Android (ART) and Kotlin/Native: one operation of each kind the public path repeats, run
  * in rounds after warm-up and counted by this platform's [platformAllocationGate], which holds the pins measured on it.
@@ -62,8 +66,8 @@ class CoreAllocationGates {
     @Test
     fun anEchoOnOneStream() =
         recordedBlocking {
-            withCoreEchoServer { server ->
-                val client = connectCore(server.port, factory = BufferPool.io)
+            withCoreEchoServer(realClock) { server ->
+                val client = connectCore(realClock, server.port, factory = BufferPool.io, loops = realClock.loops)
                 val stream = client.connection.openStream()
                 val payload = payloadOf(ECHO_PAYLOAD)
                 gate.check(
@@ -80,8 +84,8 @@ class CoreAllocationGates {
     fun aDatagramEcho() =
         recordedBlocking {
             val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
-            withCoreServer(options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
-                val client = connectCore(server.port, factory = BufferPool.io, options = on)
+            withCoreServer(realClock, options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
+                val client = connectCore(realClock, server.port, factory = BufferPool.io, options = on, loops = realClock.loops)
                 val channel = client.connection.datagramChannel()
                 val payload = payloadOf(ECHO_PAYLOAD)
                 gate.check(
@@ -98,8 +102,8 @@ class CoreAllocationGates {
     @Test
     fun aPublicEchoOnOneStream() =
         recordedBlocking {
-            withCoreEchoServer { server ->
-                val client = connectCore(server.port, factory = BufferPool.io)
+            withCoreEchoServer(realClock) { server ->
+                val client = connectCore(realClock, server.port, factory = BufferPool.io, loops = realClock.loops)
                 val (send, receive) =
                     client.connection
                         .public()
@@ -121,8 +125,8 @@ class CoreAllocationGates {
     @Test
     fun aValueSendOfOneKib() =
         recordedBlocking {
-            withCoreServer(onConnection = { drain(it) }) { server ->
-                val client = connectCore(server.port, factory = BufferPool.io)
+            withCoreServer(realClock, onConnection = { drain(it) }) { server ->
+                val client = connectCore(realClock, server.port, factory = BufferPool.io, loops = realClock.loops)
                 val stream =
                     client.connection
                         .public()
@@ -154,8 +158,8 @@ class CoreAllocationGates {
         which: CoreGate,
         batch: Int,
     ) = recordedBlocking {
-        withCoreServer(onConnection = { echoFrames(it) }) { server ->
-            val client = connectCore(server.port, factory = BufferPool.io)
+        withCoreServer(realClock, onConnection = { echoFrames(it) }) { server ->
+            val client = connectCore(realClock, server.port, factory = BufferPool.io, loops = realClock.loops)
             val (send, receive) =
                 client.connection
                     .public()

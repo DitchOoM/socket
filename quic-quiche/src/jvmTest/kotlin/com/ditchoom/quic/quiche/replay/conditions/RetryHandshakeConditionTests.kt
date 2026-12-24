@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.replay.conditions
 
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.quiche.core.demux.AddressValidation
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.edge.PoolRuns
@@ -69,7 +70,7 @@ class RetryHandshakeConditionTests {
     }
 
     private companion object {
-        val RETRY = ServerConfig(addressValidation = AddressValidation.Retry())
+        val RETRY = { clocks: Clocks -> ServerConfig(addressValidation = AddressValidation.Retry(), clocks = clocks) }
 
         /** The Initial arrives at 5 ms and the Retry at 10 ms: the client's second datagram is sent at 10 ms and would arrive at 15. */
         val FIRST_FLIGHTS = 11.milliseconds

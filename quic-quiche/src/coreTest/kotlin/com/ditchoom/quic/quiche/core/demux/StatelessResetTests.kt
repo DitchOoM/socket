@@ -20,6 +20,8 @@ import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.coreServe
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.openStream
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -44,6 +46,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A server that no longer holds a connection answers its client's next packet with a stateless reset (RFC 9000 §10.3),
  * and the client, which the server's first connection told the token, ends at once and without an error recorded.
@@ -54,13 +58,13 @@ class StatelessResetTests {
         recordedBlocking {
             val key = ResetKey.Shared.drawn()
             val muted = AtomicReference(Muting.Speaking)
-            val first = serve(ServerConfig(statelessReset = key), loopbackV4()) { MutedIo(it, muted) }
-            val client = connectCore(first.port)
+            val first = serve(ServerConfig(statelessReset = key, clocks = realClock.clocks), loopbackV4()) { MutedIo(it, muted) }
+            val client = connectCore(realClock, first.port, loops = realClock.loops)
             // The first server goes without a word: its close never reaches the client, which still holds the connection.
             muted.store(Muting.Muted)
             first.close()
             val seen = SeenIo.Facts()
-            val second = serve(ServerConfig(statelessReset = key), loopbackV4(first.port)) { SeenIo(it, seen) }
+            val second = serve(ServerConfig(statelessReset = key, clocks = realClock.clocks), loopbackV4(first.port)) { SeenIo(it, seen) }
             try {
                 val stream = client.connection.openStream()
                 val payload =
@@ -100,13 +104,13 @@ class StatelessResetTests {
         recordedBlocking {
             val key = ResetKey.Shared.drawn()
             val muted = AtomicReference(Muting.Speaking)
-            val first = serve(ServerConfig(statelessReset = key), loopbackV4()) { MutedIo(it, muted) }
-            val client = connectCore(first.port)
+            val first = serve(ServerConfig(statelessReset = key, clocks = realClock.clocks), loopbackV4()) { MutedIo(it, muted) }
+            val client = connectCore(realClock, first.port, loops = realClock.loops)
             val moved = moveOnce(client, wildcardOf(client), WAIT)
             assertIs<MoveOutcome.Moved>(moved, "the client moved onto another id: ${moved.describe()}")
             muted.store(Muting.Muted)
             first.close()
-            val second = serve(ServerConfig(statelessReset = key), loopbackV4(first.port)) { it }
+            val second = serve(ServerConfig(statelessReset = key, clocks = realClock.clocks), loopbackV4(first.port)) { it }
             try {
                 val stream = client.connection.openStream()
                 val payload =
@@ -145,6 +149,7 @@ class StatelessResetTests {
             config = config,
             wrapIo = wrapIo,
             stack = testNetStack,
+            clock = realClock,
         )
 
     /** Records the first byte and length of every datagram sent, and the length of the largest received. */

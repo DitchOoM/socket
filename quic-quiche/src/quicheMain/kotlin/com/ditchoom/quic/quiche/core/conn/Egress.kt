@@ -25,7 +25,7 @@ internal enum class FirstOut { NotYet, Written }
  * connection's [Paths] say: all to one target, or each by the address quiche wrote it for; one for a path no socket of
  * ours holds is dropped and recorded ([DropWhy.NoSocketForPath]). Remembers what became of the last datagram of its
  * last write: the write that makes quiche drain ends with its CONNECTION_CLOSE. Each datagram is recorded at the time
- * quiche stamped it with, which its round trips and probes are measured from and which a replay sends it at ([sentAt]).
+ * quiche wrote it, which its round trips and probes are measured from and which a replay sends it at ([writtenAt]).
  * A write's datagrams leave together, in one batch.
  */
 @Confined
@@ -50,7 +50,7 @@ internal class Egress(
     private var refusedCode = 0
 
     /** When quiche wants the last datagram it wrote on the wire, on the loop's clock. */
-    private var lastDueNanos = 0L
+    private var lastDeparts = DepartsAt(0L)
 
     /** The latest the loop's clock is known to have reached when the last datagram was written: its write's start, or later. */
     private var lastReadNanos = 0L
@@ -165,7 +165,7 @@ internal class Egress(
                         is MismatchResponse.Fail -> return flight.passed(Wrote.ClockMismatch)
                     }
                 is ClockVerdict.Unjudged, is ClockVerdict.Pinned, is ClockVerdict.Agrees ->
-                    when (pacer.sent(lastDueNanos, Nanos(lastReadNanos))) {
+                    when (pacer.sent(lastDeparts, Nanos(lastReadNanos))) {
                         is Due.Now -> Unit
                         is Due.Hold -> return flight.passed(Wrote.Paced)
                     }
@@ -185,7 +185,7 @@ internal class Egress(
     ): ClockVerdict =
         when (val v = pacer.verdict()) {
             is ClockVerdict.Unjudged ->
-                when (val judged = pacer.judge(lastDueNanos, at, clock.now())) {
+                when (val judged = pacer.judge(lastDeparts, at, clock.now())) {
                     is ClockVerdict.Differs -> judged.also { mismatched(it, at, flight) }
                     is ClockVerdict.Unjudged, is ClockVerdict.Pinned, is ClockVerdict.Agrees -> judged
                 }
@@ -220,8 +220,8 @@ internal class Egress(
         beforeTo = lastTo
         lastOffset = offset
         lastLength = written
-        lastDueNanos = q.api.sendInfoAtNanos(info)
-        val sent = sentAt(at)
+        lastDeparts = DepartsAt(q.api.sendInfoAtNanos(info))
+        val sent = writtenAt(at, flight.clockReads)
         when (val sorting = paths.sorting()) {
             is Sorting.Fixed -> kept(out, sorting.to, sent, flight)
             is Sorting.ByAddress -> {
@@ -241,17 +241,22 @@ internal class Egress(
     }
 
     /**
-     * When quiche stamped the datagram it just wrote: its send info's time, quiche's own clock read unless its pacer wants
-     * the datagram later, never before the write's start [from]. The write's start is early by every call made before
-     * quiche read its clock, a cold one's by milliseconds. A time more than [UNREAD_AHEAD] past [from] may be a pacer's:
-     * only then is the clock read, and the datagram is recorded no later than now, when it is in the batch.
+     * When quiche wrote the datagram it just wrote: its own clock read, which its send info tells unless its pacer wants the datagram
+     * later ([DepartsAt]); never before the write's start [from], which is early by every call made before quiche read its clock, a cold
+     * one's by milliseconds. A departure past [from] is therefore the clock's or the pacer's, and only the clock says which: the
+     * datagram was written no later than now. For a traced connection it is always asked, as a replay runs quiche at the recorded time;
+     * another one's only past [UNREAD_AHEAD], so its flight may hold a departure for the write, that much later at most.
      */
-    private fun sentAt(from: Nanos): Nanos {
+    private fun writtenAt(
+        from: Nanos,
+        reads: ClockReads,
+    ): Nanos {
         lastReadNanos = from.value
-        if (lastDueNanos <= from.value) return from
-        if (lastDueNanos - from.value <= UNREAD_AHEAD) return Nanos(lastDueNanos)
+        val ahead = lastDeparts.after(from)
+        if (ahead <= 0L) return from
+        if (ahead <= UNREAD_AHEAD && reads == ClockReads.Few) return Nanos(lastDeparts.nanos)
         lastReadNanos = maxOf(from.value, clock.now().value)
-        return Nanos(minOf(lastDueNanos, lastReadNanos))
+        return Nanos(minOf(lastDeparts.nanos, lastReadNanos))
     }
 
     private fun kept(
@@ -299,7 +304,7 @@ internal class Egress(
     }
 }
 
-/** How far past a write's start quiche's send time may be, a warm call's lag, before the clock is read to bound it. */
+/** How far past a write's start a departure may be, a warm call's lag, before an untraced connection reads the clock to bound it. */
 private const val UNREAD_AHEAD = 250_000L
 
 /** `AF_INET`'s family as the sockaddr readers report it. */

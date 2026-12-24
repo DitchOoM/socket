@@ -18,6 +18,8 @@ import com.ditchoom.quic.quiche.UdpSocketChannelFactory
 import com.ditchoom.quic.quiche.UnresolvedRouteSourceException
 import com.ditchoom.quic.quiche.core.conn.AccessGuard
 import com.ditchoom.quic.quiche.core.conn.PermissionRead
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.udp.AttachedPrefix
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -39,6 +41,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A connect the system refuses as it refuses an app the local network fails at once, naming the access and its remedy;
@@ -74,13 +78,14 @@ class CoreAccessDeniedTests {
             options = coreTestOptions.withHandshakePolicy(HandshakePolicy.Bounded(BOUND)),
             factory = BufferFactory.Default,
             api = loadQuicheApi(),
-            deadline = ConnectDeadline.after(10.seconds),
+            deadline = ConnectDeadline.after(10.seconds, realClock.clocks),
             readPolicy = Deadline.Within(10.seconds),
             writePolicy = Deadline.Within(10.seconds),
             wrapIo = wrapIo,
             routeSource = routeSource,
             flight = TEST_FLIGHT,
             access = access,
+            loops = realClock.loops,
         )
 
     /** The connect's failure and how long it took. */

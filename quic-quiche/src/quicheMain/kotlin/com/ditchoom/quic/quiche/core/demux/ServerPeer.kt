@@ -212,6 +212,8 @@ internal class ServerPeer(
     /** The address its first Initial came from. */
     val from: PathKey,
 ) {
+    /** What arrives for it while it waits for an accept. */
+    val arrivals: WaitingBytes = opened.arrivals
     var scidRoute: RouteLink<ServerPeer> = RouteLink.End
         private set
     var originalRoute: RouteLink<ServerPeer> = RouteLink.End

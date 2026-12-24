@@ -21,6 +21,8 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.quiche.core.edge.withCoreServer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.async
@@ -29,6 +31,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /** Retry and NEW_TOKEN address validation through the public API, with datagrams on or off at either end. */
 class CoreRetryDatagramsPublicTests {
@@ -67,7 +71,8 @@ class CoreRetryDatagramsPublicTests {
         future: FutureTokens,
     ) {
         withCoreServer(
-            config = ServerConfig(addressValidation = AddressValidation.Retry(), futureTokens = future),
+            realClock,
+            config = ServerConfig(addressValidation = AddressValidation.Retry(), futureTokens = future, clocks = realClock.clocks),
             options = options(serverDatagrams),
             onConnection = { core -> core.public().handleStreams { if (this is QuicStream) readEach { write(this).let { } } } },
         ) { server ->

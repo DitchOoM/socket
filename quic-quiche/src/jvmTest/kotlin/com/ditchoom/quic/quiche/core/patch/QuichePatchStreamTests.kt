@@ -7,6 +7,7 @@ import com.ditchoom.quic.quiche.QuichePairByHand
 import com.ditchoom.quic.quiche.STREAM_COUNT_ACKED
 import com.ditchoom.quic.quiche.STREAM_COUNT_SENT
 import com.ditchoom.quic.quiche.STREAM_COUNT_WRITTEN
+import com.ditchoom.quic.quiche.StreamRecvResult
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv
 import com.ditchoom.testkit.flight.recordedTest
 import kotlin.test.Test
@@ -214,6 +215,46 @@ class QuichePatchStreamTests {
                     ending = pair.readText(pair.server, stream).second
                 }
                 assertTrue(ending, "the client's FIN must end the server's read within $FIN_DELIVERED_WITHIN")
+            } finally {
+                pair.close()
+            }
+        }
+
+    /**
+     * A whole request that comes again after the server read it to its end is nothing new: the stream has no second end.
+     *
+     * The client writes its request with its FIN in one packet and the server reads both, but its ACK is lost, so the client
+     * sends the frame again. Every byte and the FIN are duplicates.
+     *
+     * Red against a quiche whose `0033-duplicate-data-fin-is-kept.patch` keeps the FIN of every duplicate frame.
+     */
+    @Test
+    fun aRequestThatComesAgainAfterItsEndWasReadHasNoSecondEnd() =
+        recordedTest {
+            val pair = QuichePairByHand.open(env)
+            try {
+                val stream = QuicStreamId(0)
+                pair.settle()
+                pair.streamSend(pair.client, stream, REQUEST_TEXT, fin = true)
+                pair.elapse(DEFAULT_PATH_LATENCY)
+                pair.deliver(pair.sends(pair.client), pair.server)
+                assertEquals(REQUEST_TEXT to true, pair.readText(pair.server, stream), "the server reads the request to its end")
+
+                pair.elapse(DEFAULT_PATH_LATENCY)
+                pair.sends(pair.server)
+                var again = 0
+                var waited = Duration.ZERO
+                while (waited < FIN_DELIVERED_WITHIN) {
+                    pair.elapse(RETRY_STEP)
+                    waited += RETRY_STEP
+                    val probes = pair.sends(pair.client)
+                    again += probes.size
+                    pair.deliver(probes, pair.server)
+                    pair.sends(pair.server)
+                    val second = pair.readOnce(pair.server, stream, 1)
+                    assertTrue(second !is StreamRecvResult.Data, "$waited after the end was read, the stream gave $second")
+                }
+                assertTrue(again > 0, "the client sends its request again")
             } finally {
                 pair.close()
             }

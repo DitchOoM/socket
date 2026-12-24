@@ -9,6 +9,8 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.core.life.PeerKnown
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.knownByCheck
 import com.ditchoom.quic.trust.ServerCertVerdict
@@ -24,12 +26,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A TLS 1.3 server refuses a client's certificate only after the client's connect returned: over a real loopback socket, the open
  * connection ends as that refusal, and a stream of it for good, as an open TCP link does. Any other alert is the server's close.
  */
 class CoreClientCertificateRefusedTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -75,6 +79,7 @@ class CoreClientCertificateRefusedTests {
         recordedBlocking {
             val connected = CompletableDeferred<Unit>()
             withCoreServer(
+                realClock,
                 onConnection = { connection ->
                     connected.await()
                     connection.abandon(QuicError.CryptoError(alert))
@@ -83,7 +88,7 @@ class CoreClientCertificateRefusedTests {
                     check(closed is ConnectionPhase.Closed)
                 },
             ) { server ->
-                val connection = connectCore(server.port, loops = loops, options = options).connection
+                val connection = connectCore(realClock, server.port, loops = loops, options = options).connection
                 connected.complete(Unit)
                 val closed = withTimeout(30.seconds) { connection.state.first { it is ConnectionPhase.Closed } }
                 end = assertIs<ConnectionPhase.Closed>(closed).end

@@ -14,6 +14,8 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.testing.HandClock
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.TraceSink
@@ -34,6 +36,8 @@ import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A connect's waits are counted on the clock its deadline reads, not on the machine's: with a clock that moves only when
  * told, a wait ends exactly when that clock passes its bound however much real time passes, and not before. Each test
@@ -53,7 +57,9 @@ class InjectedClockWaitsTests {
             try {
                 val answered = CompletableDeferred<Kept<*>>()
                 launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
-                    answered.complete(traceCaptureWithin(options, ConnectDeadline.after(1.hours, clock.clocks())))
+                    answered.complete(
+                        traceCaptureWithin(options, ConnectDeadline.after(1.hours, clock.clocks())),
+                    )
                 }
                 assertEquals(1, clock.sleeping(), "step Armed: the wait for the factory sleeps on the connect's clock")
                 assertFalse(answered.isCompleted, "step Armed: the clock has not moved")
@@ -81,6 +87,7 @@ class InjectedClockWaitsTests {
                         transport,
                         ConnectDeadline.after(1.hours, clock.clocks()),
                         BufferPool.io,
+                        loops = realClock.loops,
                     ),
                 )
             }

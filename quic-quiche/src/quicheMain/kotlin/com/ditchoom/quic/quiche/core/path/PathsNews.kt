@@ -19,9 +19,21 @@ internal sealed interface PathNews {
     /** Something arrived since the path last went unanswered, or nothing is outstanding to be answered. */
     data object Answering : PathNews
 
+    /**
+     * An answer to the application's data is late for the path's round trip ([SilenceThreshold.late]): worth asking another
+     * network at once, and nothing else. The path keeps carrying and is not called silent.
+     */
+    data object Late : PathNews
+
     /** The path met [SilenceThreshold]: its PTO expiries, or the ack-eliciting data handed to it, went unanswered. */
     data object Silent : PathNews
 }
+
+/**
+ * Whether a path that stopped answering could be left for another network's: the peer allows it, and a spare connection id
+ * is there, one more than that while the answer is only late ([Rebinds.RESERVED_IDS]).
+ */
+internal enum class Leave { Impossible, Possible }
 
 /**
  * How the connection wakes its network feed: one wake pending at most, sent without waiting and without a lock. The
@@ -39,26 +51,47 @@ internal class FeedWake {
 }
 
 /**
- * The path's news and how many times it was declared silent so far, in one Long so telling allocates nothing: a silence
- * the feed missed still counts.
+ * The path's news, whether it could be left, and how many times it stopped answering so far, in one Long so telling allocates nothing: a silence
+ * the feed missed still counts. A path late and then silent stopped once.
  */
 @JvmInline
 internal value class Told(
     val bits: Long,
 ) {
-    val news: PathNews get() = if ((bits and SILENT_BIT) != 0L) PathNews.Silent else PathNews.Answering
+    val news: PathNews
+        get() =
+            when (bits and NEWS_MASK) {
+                SILENT -> PathNews.Silent
+                LATE -> PathNews.Late
+                else -> PathNews.Answering
+            }
 
-    val silences: Long get() = bits ushr 1
+    val silences: Long get() = bits ushr NEWS_BITS
 
-    /** This, told [now]. */
-    fun then(now: PathNews): Told =
-        when (now) {
-            is PathNews.Silent -> Told(((silences + 1) shl 1) or SILENT_BIT)
-            is PathNews.Answering -> Told(silences shl 1)
+    val leave: Leave get() = if ((bits and LEAVE) == 0L) Leave.Impossible else Leave.Possible
+
+    /** This, told [now], and whether the path could be [leave]t. */
+    fun then(
+        now: PathNews,
+        leave: Leave,
+    ): Told {
+        val could = if (leave == Leave.Possible) LEAVE else 0L
+        return when (now) {
+            is PathNews.Silent -> Told((stopped() shl NEWS_BITS) or could or SILENT)
+            is PathNews.Late -> Told((stopped() shl NEWS_BITS) or could or LATE)
+            is PathNews.Answering -> Told((silences shl NEWS_BITS) or could)
         }
+    }
+
+    /** The count once the path does not answer: one more, unless it did not before. */
+    private fun stopped(): Long = if ((bits and NEWS_MASK) == 0L) silences + 1 else silences
 
     private companion object {
-        const val SILENT_BIT = 1L
+        const val SILENT = 1L
+        const val LATE = 2L
+        const val NEWS_MASK = 3L
+        const val LEAVE = 4L
+        const val NEWS_BITS = 3
     }
 }
 
@@ -76,8 +109,11 @@ internal class PathNewsCell(
 
     fun told(): Told = Told(told.load())
 
-    fun tell(now: PathNews) {
-        told.store(told().then(now).bits)
+    fun tell(
+        now: PathNews,
+        leave: Leave,
+    ) {
+        told.store(told().then(now, leave).bits)
         wake.poke()
     }
 }

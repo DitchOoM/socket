@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.sched
 
 import com.ditchoom.quic.quiche.LincheckBudget
+import com.ditchoom.quic.quiche.core.testing.StillClock
 import kotlinx.coroutines.Runnable
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
@@ -17,7 +18,7 @@ import kotlin.test.Test
  * queue holds it. A lost wake-up leaves a step unrun; a broken claim overlaps two steps or runs one twice.
  */
 class HandlerLaneLincheckTest {
-    private val pool = HandlerPool(HandlerThreads.Driven(2), "lincheck", ::testContained)
+    private val pool = HandlerPool(HandlerThreads.Driven(2), "lincheck", ::testContained, clock = StillClock)
     private val outbox = HandlerOutbox()
     private val lane = pool.lane(outbox, LaneName("lane")).also { pool.enter() }
     private val queued = AtomicInteger()

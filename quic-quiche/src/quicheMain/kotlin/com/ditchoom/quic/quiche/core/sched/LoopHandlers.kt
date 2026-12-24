@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche.core.sched
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
 import com.ditchoom.quic.quiche.core.observe.LoopLoad
 import com.ditchoom.quic.quiche.core.time.LoopClock
-import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import kotlinx.coroutines.Runnable
 import kotlin.time.Duration
 
@@ -55,7 +54,7 @@ internal class LoopHandlers(
     /** The loop's counts: its handler steps' time is counted in its load, which [load] publishes. */
     counts: LoopCounts = LoopCounts(),
     /** The loop's clock, which its handler steps are timed on as its load windows are. */
-    clock: LoopClock = MonotonicClock,
+    clock: LoopClock,
 ) {
     val outbox = HandlerOutbox()
     private val own = PoolSlot(HandlerThreads.OnLoop(wake, counts), name, stallBound, clock)

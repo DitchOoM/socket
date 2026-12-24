@@ -5,6 +5,7 @@ package com.ditchoom.quic.quiche.core.path
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.quiche.MigrateOutcome
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.PeerMigrationPermission
@@ -17,9 +18,32 @@ import com.ditchoom.quic.quiche.core.life.PeerAddress
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.time.WakeSink
+import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.sansio.SystemEntropy
+
+/** Whether the socket a client's path leaves from is open, as its loop last said. */
+internal sealed interface CarryingSocket {
+    data object Open : CarryingSocket
+
+    /** It failed for good, as [fault] says: the connection has no path until another socket carries. */
+    class Gone(
+        val fault: SocketFault,
+    ) : CarryingSocket
+}
+
+/** What a client does without its carrying socket. */
+internal enum class SocketLoss {
+    /** It asks for another and lives on, bounded by its idle timeout. */
+    Replacing,
+
+    /** A second socket was being probed already: quiche carries on it from now on, its path still being validated. */
+    CarriedOn,
+
+    /** No other socket can ever carry it. */
+    Final,
+}
 
 /**
  * A client's paths. A move is made before it breaks: the new endpoint's socket opens beside the carrying one and its path
@@ -43,12 +67,13 @@ internal class ClientPaths(
     private var move: Move
         get() = state.move
         set(value) = state.stands(value)
+    private var socket: CarryingSocket = CarryingSocket.Open
     private val events = PathEvents(q, factory)
     private val peer = TowardPeer(q, opened)
     private val ears = PeerHearing(q)
     private val costs = MoveCosts(q, peer, ids, random, factory, free, ask)
     private val landings = MoveLandings(peer, costs, silence)
-    private val validation = MoveValidation(q, state, events, peer, ears, costs, silence)
+    private val validation = MoveValidation(q, state, events, peer, ears, costs, silence, { socket }, { rebinds.another() })
 
     /**
      * Where the socket is wanted, and whether it waits to move there; a new move gives up an unfinished one first, and
@@ -56,18 +81,18 @@ internal class ClientPaths(
      * up: the move waits until the loop promoted or lost its socket.
      */
     val hold =
-        MoveHold(q, ears) { at, wanted ->
+        MoveHold(q, ears, { socket }) { at, wanted ->
             when (val now = move) {
-                is Move.Landing -> Opening.AfterLanding
-                is Move.Settled -> ask(at, now.on, wanted)
+                is Move.Landing -> overtake(at, now, wanted)
+                is Move.Settled -> ask(at, now.on, wanted.leaving(socket))
                 // Before the new socket's open is asked, so no promotion of the old probe can follow it to the loop.
-                is Move.Unfinished -> ask(at, costs.abandon(now), wanted)
+                is Move.Unfinished -> ask(at, costs.abandon(now), wanted.leaving(socket))
             }
         }
 
     /** The rebinds the active path's silence asks for, each through [hold]; one it gives up drops an unfinished move. */
     val rebinds: Rebinds =
-        Rebinds(q, silence, hold, { move.moving(hold.held) }) {
+        Rebinds(q, silence, hold, { moving() }) {
             when (val now = move) {
                 is Move.Unfinished -> move = Move.Settled(costs.abandon(now))
                 is Move.Settled, is Move.Landing -> Unit
@@ -136,17 +161,18 @@ internal class ClientPaths(
         state.validating()
         return when (val probed = peer.probe(at)) {
             is ProbeOutcome.Probed ->
-                when (asked.toward.old.deadAt(ears.arrivals())) {
+                when (socket is CarryingSocket.Gone || asked.toward.old.deadAt(ears.arrivals())) {
                     // The old path is dark: nothing waits for the new one's validation; quiche carries on it from this pass (RFC 9000 §9.2).
                     true -> switchAtOnce(now, from, at, asked.toward)
                     false -> {
-                        move = Move.Probing(from, at, 0, q.cadenceFrom(now), asked.toward)
+                        move = Move.Probing(from, at, 0, validation.cadenceToward(now, asked.toward), asked.toward)
                         MoveAnswer.Following
                     }
                 }
             is ProbeOutcome.Rejected -> {
                 move = Move.Stranded(from, at, Unprobed.NoSpareId, q.retryAt(now, 0), asked.toward)
-                if (probed.endsMove(hearing) && asked.toward.need == Need.Required) MoveAnswer.NoUsablePath else MoveAnswer.Following
+                val final = probed.endsMove(hearing) && asked.toward.need == Need.Required && socket is CarryingSocket.Open
+                if (final) MoveAnswer.NoUsablePath else MoveAnswer.Following
             }
         }
     }
@@ -163,7 +189,14 @@ internal class ClientPaths(
     ): PathStep {
         if (holdTurn(life) == HoldTurn.Runs && hold.step(now, gate) == PathStep.NoUsablePath) return PathStep.NoUsablePath
         return when (life) {
-            is Life.Running -> validation.step(now).also { costs.replaceRetired(ears.arrivals()) }
+            is Life.Running -> {
+                val awaited = move is Move.Asked
+                val step = validation.step(now)
+                // An ask the loop never answered is given up: that is its answer.
+                if (awaited && move !is Move.Asked) rebinds.answered(now)
+                costs.replaceRetired(ears.arrivals())
+                step
+            }
             is Life.Closing, is Life.Over -> PathStep.Steady
         }
     }
@@ -235,10 +268,145 @@ internal class ClientPaths(
                 }
         }
 
-    /** The loop promoted the socket [ticket] names: a landing on it is settled there ([MoveLandings.promoted]). */
-    fun promoted(ticket: SocketTicket): Promoted =
+    /**
+     * The carrying socket failed for good at [now], as [fault] says: another one is asked at once, wherever the default route leaves from,
+     * and again on the rebind ladder and at each network news. Where none can ever be had (the handshake is unconfirmed, or
+     * the peer allows no move) the connection cannot live on.
+     */
+    fun socketGone(
+        now: Nanos,
+        fault: SocketFault,
+        gate: MoveGate,
+    ): SocketLoss {
+        socket = CarryingSocket.Gone(fault)
+        silence.socketGone()
+        if (gate == MoveGate.Shut) return SocketLoss.Final
+        rebinds.keepLastId(now)
+        val carriedOn = carryOnSecond(now, rebinds.another())
+        return when (rebinds.socketGone(now, anywhere(), gate)) {
+            Rebound.Forbidden -> SocketLoss.Final
+            Rebound.Asked, Rebound.Served, Rebound.Deferred, Rebound.Held, Rebound.Stale, Rebound.Rested, Rebound.GaveUp -> carriedOn
+        }
+    }
+
+    /**
+     * The carrying socket failed for good at [now], as [fault] says, past the close point: no other is asked for, and what is still to be sent goes
+     * out on the second one, if one is being probed or made.
+     */
+    fun socketGoneClosing(
+        now: Nanos,
+        fault: SocketFault,
+    ): SocketLoss {
+        socket = CarryingSocket.Gone(fault)
+        silence.socketGone()
+        return carryOnSecond(now, Another.NoId)
+    }
+
+    /**
+     * Without a carrying socket the second one carries at once, its path still being validated: nothing else could. One that waited for its
+     * next try is judged anew, as it would be had it failed now: given up where [another] can be asked for in its place, else tried at [now].
+     */
+    private fun carryOnSecond(
+        now: Nanos,
+        another: Another,
+    ): SocketLoss {
+        val probing =
+            when (val open = move) {
+                is Move.Probing ->
+                    when (open.toward.need) {
+                        Need.Required, Need.Optional -> open
+                        // Its cadence ends when an answer would be late, which no longer matters.
+                        Need.Prompt ->
+                            Move.Probing(
+                                open.from,
+                                open.to,
+                                open.failed,
+                                validation.cadenceToward(now, open.toward),
+                                open.toward,
+                            )
+                    }
+                is Move.Stranded -> {
+                    if (another == Another.Possible) {
+                        move = Move.Settled(costs.abandon(open))
+                        return SocketLoss.Replacing
+                    }
+                    when (peer.probe(open.at)) {
+                        is ProbeOutcome.Probed -> Move.Probing(open.from, open.at, open.retry.failed, q.cadenceFrom(now), open.toward)
+                        is ProbeOutcome.Rejected -> {
+                            move = open.again(Retry(now, open.retry.failed))
+                            return SocketLoss.Replacing
+                        }
+                    }
+                }
+                is Move.Settled, is Move.Asked, is Move.Landing -> return SocketLoss.Replacing
+            }
+        move = probing
+        return when (peer.migrate(probing.to)) {
+            is MigrateOutcome.Migrated -> {
+                peer.requeue(probing.from)
+                move = Move.Landing(probing.from, probing.to, probing.toward, Promotion.Validating(probing.failed, probing.cadence))
+                SocketLoss.CarriedOn
+            }
+            is MigrateOutcome.Rejected -> SocketLoss.Replacing
+        }
+    }
+
+    /** Wherever the default route leaves from, in the family of the socket the connection carries on. */
+    private fun anywhere(): MoveWanted = MoveWanted(PathKey(move.carrying().key.family, 0, 0L, 0L), RttPrior.CONFIGURED)
+
+    /** Whether a move is open ([Move.moving]); without a carrying socket one that quiche follows unvalidated can still be given up. */
+    private fun moving(): Moving =
+        when (val now = move) {
+            is Move.Landing -> if (now.promotion is Promotion.Validating && socket is CarryingSocket.Gone) Moving.Open else Moving.Landing
+            is Move.Settled, is Move.Unfinished -> now.moving(hold.held)
+        }
+
+    /**
+     * A socket is wanted at [now] where [wanted] says while [landing] stands: it waits for the landing's end, except where no socket carries
+     * and the landing's path has not answered. That is an attempt like any other, and is given up for the new one.
+     */
+    private fun overtake(
+        now: Nanos,
+        landing: Move.Landing,
+        wanted: MoveWanted,
+    ): Opening {
+        if (landing.promotion is Promotion.Asked || socket is CarryingSocket.Open) return Opening.AfterLanding
+        return when (peer.migrate(landing.from)) {
+            is MigrateOutcome.Migrated -> {
+                peer.requeue(landing.to)
+                val left = Move.Stranded(landing.from, landing.to, Unprobed.ValidationFailed, Retry(now, 0), landing.toward)
+                ask(now, costs.abandon(left), wanted.leaving(socket))
+            }
+            is MigrateOutcome.Rejected -> Opening.AfterLanding
+        }
+    }
+
+    /** Whether the socket quiche's path leaves from is still open. */
+    fun carryingSocket(): CarryingSocket = socket
+
+    /** Network news at [now]: a rung owed starts again at its first wait, or at once while no socket carries. */
+    fun renewed(
+        now: Nanos,
+        bind: Rebind,
+    ) = when (socket) {
+        is CarryingSocket.Open -> rebinds.renewed(now, bind)
+        is CarryingSocket.Gone -> rebinds.renewed(now, bind, first = Span(0L))
+    }
+
+    /** The loop promoted the socket [ticket] names at [now]: a landing on it is settled there ([MoveLandings.promoted]). */
+    fun promoted(
+        now: Nanos,
+        ticket: SocketTicket,
+    ): Promoted =
         when (val holding = move.holding(ticket)) {
-            is Holding.Landing -> Promoted.Settled.also { move = landings.promoted(holding.landing) }
+            is Holding.Landing ->
+                Promoted.Settled.also {
+                    move = landings.promoted(holding.landing)
+                    socket = CarryingSocket.Open
+                    silence.carried(now)
+                    rebinds.carried()
+                    hold.settledOn(holding.landing.to.key)
+                }
             is Holding.Unfinished, is Holding.Stale -> Promoted.Stale
         }
 
@@ -266,6 +434,13 @@ internal class ClientPaths(
             }
         }
 
+    /** This want, made as the socket the connection carries on is [socket]: a path without a socket is dark, so the new one carries at once. */
+    private fun MoveWanted.leaving(socket: CarryingSocket): MoveWanted =
+        when (socket) {
+            is CarryingSocket.Open -> this
+            is CarryingSocket.Gone -> seenAs(OldPath.Dark(ears.arrivals()))
+        }
+
     /** What the carrying path is known to be at a report: dark when the network was reported down, or the path read silent, and nothing came back since. */
     fun oldPath(network: Carrying): OldPath =
         when (network) {
@@ -273,7 +448,7 @@ internal class ClientPaths(
             Carrying.Alive ->
                 when (silence.now()) {
                     is PathNews.Silent -> OldPath.Dark(ears.arrivals())
-                    is PathNews.Answering -> OldPath.Answering
+                    is PathNews.Answering, is PathNews.Late -> OldPath.Answering
                 }
         }
 
@@ -306,15 +481,18 @@ internal class ClientPaths(
     /**
      * The standby link was let go: a move toward it that is still unfinished is given up, its second socket closed, and
      * no rung toward it is owed. A move already landing, or one that carries, is not undone: it carries until a move
-     * back.
+     * back. With no socket at all, the rung owed is asked of the default route at [now].
      */
-    fun unpinned() {
-        rebinds.unpinned()
+    fun unpinned(now: Nanos) {
+        when (socket) {
+            is CarryingSocket.Open -> rebinds.unpinned()
+            is CarryingSocket.Gone -> rebinds.unpinned(now, anywhere())
+        }
         hold.unpinned()
-        when (val now = move) {
+        when (val open = move) {
             is Move.Unfinished ->
-                when (now.heading().pin) {
-                    is SocketPin.Network -> move = Move.Settled(costs.abandon(now))
+                when (open.heading().pin) {
+                    is SocketPin.Network -> move = Move.Settled(costs.abandon(open))
                     is SocketPin.Default -> Unit
                 }
             is Move.Settled, is Move.Landing -> Unit

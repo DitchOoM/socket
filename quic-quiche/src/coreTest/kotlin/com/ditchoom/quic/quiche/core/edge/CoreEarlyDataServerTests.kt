@@ -28,8 +28,11 @@ import com.ditchoom.quic.quiche.HandshakeHoldApi
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
+import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -62,6 +65,8 @@ import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * A server that accepts 0-RTT runs its handler on arrival, before the handshake completes, and keeps a replayable request
  * away from a handler that did not ask for it, on the run-to-completion core's server.
@@ -72,7 +77,7 @@ import kotlin.time.Duration.Companion.seconds
  * having happened.
  */
 class CoreEarlyDataServerTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -301,7 +306,7 @@ class CoreEarlyDataServerTests {
                         }
 
                         hold.release()
-                        val client = connectCore(server.port, loops = loops, options = clientOptions)
+                        val client = connectCore(realClock, server.port, loops = loops, options = clientOptions)
                         val next =
                             try {
                                 client.connection.openStream().exchange(LATE_PAYLOAD)
@@ -352,6 +357,8 @@ class CoreEarlyDataServerTests {
                 readPolicy = Deadline.Within(DEADLINE),
                 writePolicy = Deadline.Within(DEADLINE),
                 stack = testNetStack,
+                config = ServerConfig(clocks = realClock.clocks),
+                clock = realClock,
             )
         try {
             coroutineScope { block(server, api) }
@@ -367,7 +374,7 @@ class CoreEarlyDataServerTests {
     ): Job =
         launch {
             val serving = this
-            server.connections().collect { connection ->
+            server.eachConnection { connection ->
                 serving.launch {
                     try {
                         connection.handler()
@@ -381,7 +388,7 @@ class CoreEarlyDataServerTests {
         }
 
     private suspend fun firstConnection(port: Int): QuicSessionTicket {
-        val client = connectCore(port, loops = loops, options = clientOptions)
+        val client = connectCore(realClock, port, loops = loops, options = clientOptions)
         try {
             assertEquals("ack:$FIRST_PAYLOAD", client.connection.openStream().exchange(FIRST_PAYLOAD))
             val issued = withTimeout(STEP) { client.connection.sessionTicket.first { it is QuicSessionTicketState.Issued } }
@@ -406,7 +413,7 @@ class CoreEarlyDataServerTests {
                     early.complete(receive)
                 },
             )
-        val client = connectCore(port, loops = loops, options = options)
+        val client = connectCore(realClock, port, loops = loops, options = options)
         try {
             assertEquals(
                 QuicResumptionOutcome.Resumed(QuicEarlyDataOutcome.Accepted),

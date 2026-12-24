@@ -15,12 +15,14 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.buffer.pool.foreignByteSegments
 import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.buffer.pool.openSegmentCount
 import com.ditchoom.buffer.pool.segmentsRunSlice
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -46,7 +48,7 @@ class StreamOutboxAdoptTests {
 
     private val memory = CountingMemory()
     private val host = TestOutboxHost(bufferFactory = memory)
-    private val outbox = StreamOutbox(host, QuicStreamId(0), SenderGate())
+    private val outbox = StreamOutbox(host, QuicStreamId(0), SenderGate(HandClock().clocks()))
 
     @AfterTest
     fun letGo() = outbox.letGo()
@@ -67,7 +69,7 @@ class StreamOutboxAdoptTests {
     ): Queued {
         var length = 0
         var at = 0
-        segments.forEachRun { if (at++ == run) length = it.remaining() }
+        segments.forEachRunInPlace { if (at++ == run) length = it.remaining() }
         val kept = segmentsRunSlice(handleOf(segments), run, 0, length)
         val queued = outbox.adopt(kept)
         if (queued !== Queued.All) kept.freeIfNeeded()
@@ -79,7 +81,7 @@ class StreamOutboxAdoptTests {
         val open = openSegmentCount()
         val segments = built(5_000)
         var source = 0L
-        segments.forEachRun { source = it.nativeMemoryAccess!!.nativeAddress + it.position() }
+        segments.forEachRunInPlace { source = it.nativeMemoryAccess!!.nativeAddress + it.position() }
         assertSame(Queued.All, adopt(segments, 0))
         // The caller's write closes its segments: the queue's own reference keeps the memory.
         segments.close()
@@ -146,7 +148,7 @@ class StreamOutboxAdoptTests {
         val managed = BufferFactory.managed().wrap(ByteArray(64) { it.toByte() })
         val segments = foreignByteSegments(listOf(managed)) { }
         var native: Any? = "unset"
-        segments.forEachRun { native = it.nativeMemoryAccess }
+        segments.forEachRunInPlace { native = it.nativeMemoryAccess }
         assertEquals(null, native, "a managed run has no address to send from")
         segments.close()
     }

@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.sched
 
 import com.ditchoom.quic.quiche.LincheckBudget
+import com.ditchoom.quic.quiche.core.testing.StillClock
 import kotlinx.coroutines.Runnable
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
@@ -32,6 +33,7 @@ abstract class LoopLaneStopModel(
             HandlerThreads.OnLoop(Runnable { }),
             "lincheck",
             ::testContained,
+            clock = StillClock,
             offPool = { if (stops == Stops.AsTheLoopDoes) it.run() },
             watchSteps = { },
         )

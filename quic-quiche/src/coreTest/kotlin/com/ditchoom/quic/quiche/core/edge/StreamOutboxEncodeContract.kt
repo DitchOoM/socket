@@ -15,6 +15,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.testing.ByteSink
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -178,7 +179,12 @@ abstract class StreamOutboxEncodeContract {
      * network pool, so the offsets the tests place values at are the ones they mean.
      */
     internal fun withOutbox(body: (StreamOutbox) -> Unit) {
-        val outbox = StreamOutbox(TestOutboxHost(BufferFactory.deterministic(), OUTBOX_COPY_CHUNK), QuicStreamId(0), SenderGate())
+        val outbox =
+            StreamOutbox(
+                TestOutboxHost(BufferFactory.deterministic(), OUTBOX_COPY_CHUNK),
+                QuicStreamId(0),
+                SenderGate(HandClock().clocks()),
+            )
         try {
             body(outbox)
         } finally {

@@ -45,6 +45,8 @@ import com.ditchoom.quic.quiche.core.observe.pendingTrails
 import com.ditchoom.quic.quiche.core.observe.records
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.testing.LoopScheduling
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
@@ -86,6 +88,8 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /** Client connections that share loop threads: placement, byte-exact echoes, and the failure tiers on one loop. */
 class SharedClientLoopTests {
     /** Against the core's own server: a 4.x server in this process would be what the 64,000 echoes measure. */
@@ -93,9 +97,9 @@ class SharedClientLoopTests {
     fun sixtyFourConnectionsOnTwoLoopsEachEchoAThousandTimesByteExact() =
         recordedBlocking(ResumeTrailEvents(TRAIL_EVENTS)) {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
-                withCoreEchoServer { server ->
+                withCoreEchoServer(realClock) { server ->
                     val port = server.port
-                    val loops = LoopSet(2, stack = testNetStack, placing = LoopPlacing.Spread)
+                    val loops = LoopSet(2, clock = realClock, stack = testNetStack, placing = LoopPlacing.Spread)
                     try {
                         val clients = withContext(Dispatchers.IO) { List(CONNECTIONS) { connect(port, loops) } }
                         val perLoop = clients.groupingBy { it.loop.name }.eachCount()
@@ -185,12 +189,11 @@ class SharedClientLoopTests {
         }
 
     @Test
-    fun aSocketThatFailsEndsItsConnectionAndTheOthersOnTheLoopKeepEchoing() =
+    fun aSocketThatFailsIsReplacedAndTheOthersOnTheLoopKeepEchoing() =
         recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
-                val served = CopyOnWriteArrayList<CoreConnection>()
-                withEchoServer(onAccepted = { served += it }) { port ->
-                    val loops = LoopSet(1, stack = testNetStack)
+                withEchoServer(realClock) { port ->
+                    val loops = LoopSet(1, clock = realClock, stack = testNetStack)
                     try {
                         val planted = IllegalStateException("planted in receive")
                         val flaky = arrayOfNulls<FailingIo>(1)
@@ -202,15 +205,14 @@ class SharedClientLoopTests {
                         streams.forEach { assertContentEquals(payload, echoOver(it, payload)) }
 
                         flaky[0]!!.plant = planted
-                        val failure = assertFailsWith<QuicCloseException> { withTimeout(10.seconds) { echoOver(streams.last(), payload) } }
-                        assertSame(planted, failure.cause, "the connection ended with the socket's failure")
+                        assertContentEquals(payload, withTimeout(10.seconds) { echoOver(streams.last(), payload) }, "over another socket")
+                        assertTrue("SocketLost" in marksOf(broken), "its socket never failed: ${marksOf(broken)}")
 
                         repeat(ECHOES) { round ->
-                            streams.dropLast(1).forEach { assertContentEquals(payload, echoOver(it, payload), "healthy echo $round") }
+                            streams.forEach { assertContentEquals(payload, echoOver(it, payload), "healthy echo $round") }
                         }
                         assertSame(LoopLife.Alive, broken.loop.life.load(), "the loop itself did not fail")
-                        healthy.forEach { it.connection.close(QuicError.NoError) }
-                        endWhatTheVanishedClientLeft(served)
+                        (healthy + broken).forEach { it.connection.close(QuicError.NoError) }
                     } finally {
                         loops.close()
                     }
@@ -218,12 +220,13 @@ class SharedClientLoopTests {
             }
         }
 
+    /** The poller refuses a closed socket: the one a replacement leaves is never given to it again, or the whole loop would end. */
     @Test
-    fun aClosedSocketEndsItsConnectionWithATypedFailureAndTheOthersKeepEchoing() =
+    fun aSocketClosedUnderItsConnectionIsReplacedAndTheOthersKeepEchoing() =
         recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
-                withEchoServer { port ->
-                    val loops = LoopSet(1, stack = testNetStack)
+                withEchoServer(realClock) { port ->
+                    val loops = LoopSet(1, clock = realClock, stack = testNetStack)
                     try {
                         val doomed = arrayOfNulls<DatagramBatchIo>(1)
                         val healthy = withContext(Dispatchers.IO) { connect(port, loops) }
@@ -236,12 +239,8 @@ class SharedClientLoopTests {
                         // The socket closes under its connection, on either stack.
                         doomed[0]!!.close()
                         try {
-                            val failure =
-                                assertFailsWith<QuicCloseException> { withTimeout(10.seconds) { echoOver(brokenStream, payload) } }
-                            assertIs<com.ditchoom.quic.quiche.core.life.ConnEnd.SocketFailed>(
-                                (broken.connection.end() as com.ditchoom.quic.quiche.core.edge.EdgeEnd.Ended).end,
-                                "the connection ended because its socket failed: $failure",
-                            )
+                            assertContentEquals(payload, withTimeout(10.seconds) { echoOver(brokenStream, payload) }, "over another socket")
+                            assertTrue("SocketLost" in marksOf(broken), "its socket never failed: ${marksOf(broken)}")
 
                             repeat(
                                 ECHOES,
@@ -255,6 +254,7 @@ class SharedClientLoopTests {
                             )
                         }
                         healthy.connection.close(QuicError.NoError)
+                        broken.connection.close(QuicError.NoError)
                     } finally {
                         loops.close()
                     }
@@ -267,8 +267,8 @@ class SharedClientLoopTests {
         recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 val served = CopyOnWriteArrayList<CoreConnection>()
-                withEchoServer(onAccepted = { served += it }) { port ->
-                    val loops = LoopSet(2, stack = testNetStack, placing = LoopPlacing.Spread)
+                withEchoServer(realClock, onAccepted = { served += it }) { port ->
+                    val loops = LoopSet(2, clock = realClock, stack = testNetStack, placing = LoopPlacing.Spread)
                     // The loop's Error is reported on its thread, not contained; on Android the default handler would
                     // end the test process, so the report is captured here.
                     val reported = java.util.concurrent.CompletableFuture<Throwable>()
@@ -333,7 +333,7 @@ class SharedClientLoopTests {
     fun aLoopWhosePassThrewFailsTheConnectPlacedOnItWithThatCauseAndIsReplaced() =
         recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
-                withEchoServer { port -> passThrewFailsItsConnect(port) }
+                withEchoServer(realClock) { port -> passThrewFailsItsConnect(port) }
             }
         }
 
@@ -345,8 +345,8 @@ class SharedClientLoopTests {
     fun aLoopOfAnotherSetThatStopsWhileEvidenceIsKeptIsNotReadAsThisTestsLoop() =
         recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
-                withEchoServer { port ->
-                    val earlier = LoopSet(1, stack = testNetStack)
+                withEchoServer(realClock) { port ->
+                    val earlier = LoopSet(1, clock = realClock, stack = testNetStack)
                     try {
                         withContext(Dispatchers.IO) { connect(port, earlier) }
                     } finally {
@@ -366,7 +366,7 @@ class SharedClientLoopTests {
         // The first loop's first pass throws, and the loop has stopped before its placement is answered: the
         // connect placed on it meets a loop that ended, as a connect does that races a pass's failure.
         val loops =
-            LoopSet(1, stack = testNetStack, starter = { loop, name ->
+            LoopSet(1, clock = realClock, stack = testNetStack, starter = { loop, name ->
                 val first = starts.getAndIncrement() == 0
                 if (first) {
                     loop.port.submit(ThrowingWork(planted))
@@ -405,7 +405,7 @@ class SharedClientLoopTests {
     fun aConnectWhoseLoopsPassThrowsAfterItHoldsItsShareFailsWithThatCause() =
         recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
-                withEchoServer { port ->
+                withEchoServer(realClock) { port ->
                     val planted = IllegalStateException("planted in a pass")
                     val held = java.util.concurrent.CountDownLatch(1)
                     val starts =
@@ -414,7 +414,7 @@ class SharedClientLoopTests {
                     val thrown = CompletableDeferred<String>()
                     // The loop's first pass waits on the connect, then throws: the connect has its share by then.
                     val loops =
-                        LoopSet(1, stack = testNetStack, starter = { loop, name ->
+                        LoopSet(1, clock = realClock, stack = testNetStack, starter = { loop, name ->
                             if (starts.getAndIncrement() == 0) {
                                 loop.port.submit(HeldWork(held))
                                 loop.port.submit(ThrowingWork(planted))
@@ -442,8 +442,8 @@ class SharedClientLoopTests {
     fun aConnectionThatEndsLeavesItsLoopAndIsNotPlacedAgainstIt() =
         recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
-                withEchoServer { port ->
-                    val loops = LoopSet(2, stack = testNetStack, placing = LoopPlacing.Spread)
+                withEchoServer(realClock) { port ->
+                    val loops = LoopSet(2, clock = realClock, stack = testNetStack, placing = LoopPlacing.Spread)
                     try {
                         val first = withContext(Dispatchers.IO) { connect(port, loops) }
                         first.connection.close(QuicError.NoError)
@@ -465,8 +465,8 @@ class SharedClientLoopTests {
     fun aConnectionThatEndsBeforeOrWhileItsHistoryIsReadIsCountedAndTheOthersAreRead() =
         recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
-                withEchoServer { port ->
-                    val loops = LoopSet(1, stack = testNetStack)
+                withEchoServer(realClock) { port ->
+                    val loops = LoopSet(1, clock = realClock, stack = testNetStack)
                     try {
                         val clients = withContext(Dispatchers.IO) { List(3) { connect(port, loops) } }
                         val payload = Random(8).nextBytes(PAYLOAD)
@@ -588,13 +588,20 @@ class SharedClientLoopTests {
             options = coreTestOptions,
             factory = BufferFactory.Default,
             api = loadQuicheApi(),
-            deadline = ConnectDeadline.after(20.seconds),
+            deadline = ConnectDeadline.after(20.seconds, realClock.clocks),
             readPolicy = Deadline.Within(20.seconds),
             writePolicy = Deadline.Within(20.seconds),
             wrapIo = wrapIo,
             loops = loops,
             flight = FlightSize(CLIENT_RING, ops = TEST_OPS),
         )
+
+    /** The path marks of [client]'s flight recording, in order. */
+    private suspend fun marksOf(client: CoreClient): List<String> {
+        val recorded = ArrayList<TraceEvent>()
+        client.connection.dumpFlight(TraceSink { recorded += it })
+        return recorded.filterIsInstance<TraceEvent.PathState>().map { it.phase }
+    }
 
     /**
      * The server's connections that are still open when the test's clients are gone: a client whose socket or loop failed
@@ -609,7 +616,7 @@ class SharedClientLoopTests {
             .forEach { it.submit(ChosenCloseWork(CloseChoice.Immediate(QuicError.NoError)), CallerPlace.HandToLoop) }
     }
 
-    /** The real socket's io, until a failure is planted: then its next receive throws it. */
+    /** The real socket's io, until a failure is planted: then each receive throws it, until another socket carries. */
     private class FailingIo(
         private val real: DatagramBatchIo,
     ) : DatagramBatchIo by real {
@@ -620,6 +627,11 @@ class SharedClientLoopTests {
             val now = plant
             if (now !== NOT_PLANTED) throw now
             return real.receive(into)
+        }
+
+        override fun promote() {
+            real.promote()
+            plant = NOT_PLANTED
         }
     }
 

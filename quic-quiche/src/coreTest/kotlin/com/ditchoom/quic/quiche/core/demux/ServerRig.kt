@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.demux
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.loop.Counter
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.notPolledRef
@@ -174,6 +175,8 @@ internal class ServerRig(
     observe: Watch = Watch.Off,
     /** What the loop is given to watch its sockets with: [poller], unless a test puts another behind it. */
     watchedBy: (FakePoller) -> Poller = { it },
+    /** Whether the line of connections waiting for an accept has a place: a rig has no accept, so a test says. */
+    line: AcceptRoom = AcceptRoom { LineRoom.Free },
 ) {
     private val resets = ResetTokens(key, SystemEntropy.shared)
 
@@ -238,6 +241,7 @@ internal class ServerRig(
                             conns +=
                                 it
                         },
+                    WaitingBytes(Counter()),
                     Runnable { },
                 )
             },
@@ -259,6 +263,7 @@ internal class ServerRig(
     val demux =
         Demux(
             admission,
+            line,
             Stateless(api, tokens, SystemEntropy.shared, resets, LOCAL, counts),
             DemuxScratch(nativeBytes(DemuxScratch.FIELDS_BYTES), nativeBytes(256), nativeBytes(256), nativeBytes(16)),
             loop.port,

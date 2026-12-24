@@ -8,6 +8,8 @@ import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.stream.Nobody
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -19,6 +21,8 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * What a read allocates each time quiche wakes it and it finds nothing yet: a retry. How many retries a read gets
  * depends on the host's speed, so a retry that allocates makes the loop's bytes per echo depend on it too.
@@ -28,8 +32,8 @@ class ReadRetryAllocationTests {
     fun aParkedReadThatFindsNothingYetAllocatesNothingOnEachRetry() =
         recordedBlocking {
             skipOnMissingNativeLib(ReadRetryAllocationTests::class) {
-                withEchoServer { port ->
-                    val client = connectCore(port, factory = BufferPool.io)
+                withEchoServer(realClock) { port ->
+                    val client = connectCore(realClock, port, factory = BufferPool.io, loops = realClock.loops)
                     val stream = client.connection.openStream()
                     val parked = async(Dispatchers.Default) { runCatching { stream.read(60.seconds) } }
                     var perRetry = Double.NaN

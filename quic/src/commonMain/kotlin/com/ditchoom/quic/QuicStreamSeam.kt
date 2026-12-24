@@ -151,6 +151,20 @@ interface QuicSendSeam {
 
     /** Abandons this direction with [code]. */
     fun reset(code: QuicAppErrorCode)
+
+    /**
+     * The block that had this direction was cancelled: it is reset with [code] once what was written is acknowledged, or at the write bound. One
+     * that is finished, or was asked to finish, keeps its FIN. The rule of every QUIC stream's block, whatever protocol runs in it.
+     */
+    fun resetUnfinished(code: QuicAppErrorCode)
+
+    /**
+     * Asked once this direction is over, by a [reset], a passed deadline or the peer's stop: runs [then] when no byte of what was queued
+     * was ever handed to the QUIC stack. The peer then has none of it, and of a stream this side opened it never hears at all, not even of
+     * the reset. Where a byte went, or the connection ended, [then] does not run. It runs inside the connection, on its loop: it must
+     * return at once. Never suspends.
+     */
+    fun whenNothingWent(then: () -> Unit)
 }
 
 /**
@@ -192,9 +206,9 @@ suspend inline fun <R> QuicReadSeam.read(
  * a frame leaves it and asks for more with [ReadAtLeast.moreThan], or for the frame's size with [ReadAtLeast.of],
  * and is not run again for the bytes it already left.
  *
- * The stream's end is answered once no bytes are kept, or to a read that needs more than are: [ScopedRead.End] then
- * says the stream will never have [atLeast] bytes in one piece, and the kept bytes stay for a read that needs no
- * more than there are. After the connection's end, the bytes it held are shown a piece at a time and are not joined.
+ * The stream's end is answered as [ScopedRead.End] once no bytes are kept. A read that needs more than are is answered
+ * [ScopedRead.EndedShort]: the stream will never have [atLeast] bytes in one piece, and the kept bytes stay for a read that needs
+ * no more than there are. After the connection's end, the bytes it held are shown a piece at a time and are not joined.
  * A deadline that passes keeps what arrived.
  *
  * Kept bytes hold the peer back by flow control as unread ones do, and go with the stream: [QuicReadSeam.stop]

@@ -28,6 +28,8 @@ import com.ditchoom.quic.quiche.core.sched.Hurry
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.resolveNetworkMonitor
+import com.ditchoom.quic.quiche.trace.TraceMemory
+import com.ditchoom.quic.quiche.trace.letGo
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
@@ -55,7 +57,7 @@ internal suspend fun coreConnect(
     readPolicy: Deadline,
     writePolicy: Deadline,
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
-    loops: Loops = Loops.Shared,
+    loops: Loops,
     buffers: SocketBuffers = SocketBuffers.Default,
     flight: FlightSize = CLIENT_FLIGHT,
     routeSource: suspend (UdpSocketChannelFactory) -> RouteSource = probeTheRoute,
@@ -87,60 +89,69 @@ internal suspend fun coreConnect(
     val sized = ride.optionsFor(options.sizedBy(datagramSize))
     val capture =
         when (val made = traceCaptureWithin(sized, deadline)) {
-            is Kept.Got -> made.value
+            is Kept.Got ->
+                when (val how = made.value) {
+                    is TraceMemory.Made.Ok -> how.value
+                    is TraceMemory.Made.Refused -> refuse(how.refusal)
+                }
             is Kept.Late -> raise(Raised.ConnEnded(deadline.passedBeforeAnySend(TraceFactory)), QuicCloseCircumstance.HandshakeFailed)
         }
-    // The wait for the lane is the connect's too: a deadline that passes while the lane is busy ends the connect, and the
-    // lane releases a setup that finishes after it. The lane never starts the connection, so such a connect sent nothing.
-    val radioWait = RadioWait(deadline.clocks.marks)
-    val ask = RouteAsk(resolveNetworkMonitor(sized.networkMonitor), routeSource)
-    val ready =
-        when (
-            val answer =
-                OnSetupLane.within(deadline.until, UnstartedClient::release) {
-                    connectOnLane(
-                        capture,
-                        radioWait,
-                        ask,
-                        host,
-                        peerHost,
-                        port,
-                        identity,
-                        sized,
-                        datagramSize,
-                        factory,
-                        api,
-                        deadline,
-                        readPolicy,
-                        writePolicy,
-                        wrapIo,
-                        loops,
-                        buffers,
-                        flight,
-                        batching,
-                        ride,
-                        tokens,
-                        mismatch,
-                        access,
-                        radios,
-                        handlers,
-                        maxFrameBytes,
-                        observe,
-                        linkName,
-                        ledgers,
-                        hurry,
-                    )
-                }
-        ) {
-            is LaneAnswer.Done -> answer.value
-            is LaneAnswer.Late -> raise(radioWait.lateEnd(deadline, answer.held), QuicCloseCircumstance.HandshakeFailed)
-        }
-    val started = ready.client
-    var setup: ClientSetup = ClientSetup.Started(started)
     try {
-        ready.start()
-        return started.established(certificateHost, sized, deadline.budget()).also { setup = ClientSetup.Established }
+        // The wait for the lane is the connect's too: a deadline that passes while the lane is busy ends the connect, and the
+        // lane releases a setup that finishes after it. The lane never starts the connection, so such a connect sent nothing.
+        val radioWait = RadioWait(deadline.clocks.marks)
+        val ask = RouteAsk(resolveNetworkMonitor(sized.networkMonitor), routeSource)
+        val ready =
+            when (
+                val answer =
+                    OnSetupLane.within(deadline.until, UnstartedClient::release) {
+                        connectOnLane(
+                            capture,
+                            radioWait,
+                            ask,
+                            host,
+                            peerHost,
+                            port,
+                            identity,
+                            sized,
+                            datagramSize,
+                            factory,
+                            api,
+                            deadline,
+                            readPolicy,
+                            writePolicy,
+                            wrapIo,
+                            loops,
+                            buffers,
+                            flight,
+                            batching,
+                            ride,
+                            tokens,
+                            mismatch,
+                            access,
+                            radios,
+                            handlers,
+                            maxFrameBytes,
+                            observe,
+                            linkName,
+                            ledgers,
+                            hurry,
+                        )
+                    }
+            ) {
+                is LaneAnswer.Done -> answer.value
+                is LaneAnswer.Late -> raise(radioWait.lateEnd(deadline, answer.held), QuicCloseCircumstance.HandshakeFailed)
+            }
+        val started = ready.client
+        var setup: ClientSetup = ClientSetup.Started(started)
+        try {
+            ready.start()
+            return started.established(certificateHost, sized, deadline.budget()).also { setup = ClientSetup.Established }
+        } finally {
+            setup.endFailed()
+        }
     } finally {
-        setup.endFailed()
+        // The connection has a part of its own in the capture's memory, if there is one.
+        capture.letGo()
     }
 }

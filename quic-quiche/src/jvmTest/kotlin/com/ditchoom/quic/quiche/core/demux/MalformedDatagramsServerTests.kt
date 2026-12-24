@@ -2,6 +2,8 @@ package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.edge.connectCore
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -16,12 +18,14 @@ import java.nio.channels.DatagramChannel
 import kotlin.random.Random
 import kotlin.test.Test
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /** Datagrams that are no QUIC, or nearly QUIC: each is dropped or answered by itself, and the server serves on. The draws come from one seed. */
 class MalformedDatagramsServerTests {
     @Test
     fun aServerServesOnAfterDatagramsThatAreAlmostQuic() =
         recordedBlocking {
-            withCoreEchoServer { server ->
+            withCoreEchoServer(realClock) { server ->
                 val to = InetSocketAddress("127.0.0.1", server.port)
                 val random = Random(SEED)
                 val seeds = List(4) { aFirstDatagram() }
@@ -35,7 +39,7 @@ class MalformedDatagramsServerTests {
                         }
                     }
                 }
-                connectCore(server.port).connection.closeNow(QuicError.NoError)
+                connectCore(realClock, server.port, loops = realClock.loops).connection.closeNow(QuicError.NoError)
             }
         }
 
@@ -89,7 +93,7 @@ class MalformedDatagramsServerTests {
             DatagramChannel.open().use { silent ->
                 silent.bind(InetSocketAddress("127.0.0.1", 0))
                 val port = (silent.localAddress as InetSocketAddress).port
-                val client = async(Dispatchers.Default) { runCatching { connectCore(port) } }
+                val client = async(Dispatchers.Default) { runCatching { connectCore(realClock, port, loops = realClock.loops) } }
                 val first = ByteBuffer.allocate(65_535)
                 withContext(Dispatchers.IO) { silent.receive(first) }
                 client.cancelAndJoin()

@@ -53,6 +53,16 @@ internal sealed interface BesideLink {
         val thrown: Thrown,
     ) : BesideLink
 
+    /** The platform is still making the link: [waits] says that [settle] has news, which is this again until it settled. */
+    interface Arriving : BesideLink {
+        val waits: LinkWaits
+
+        fun settle(): BesideLink
+
+        /** Gives the link up before it settled. */
+        fun abandon()
+    }
+
     data object Unpinnable : BesideLink
 
     /** A socket that reports no internet address cannot carry a path. */
@@ -101,6 +111,12 @@ private class Links(
 
 private sealed interface Second {
     data object None : Second
+
+    /** The platform is still making its link: nothing is read or written yet. */
+    class Arriving(
+        val making: BesideLink.Arriving,
+        val ticket: SocketTicket,
+    ) : Second
 
     /** Being probed: read, and written best effort. */
     class Open(
@@ -206,7 +222,7 @@ internal class LinkBatchIo(
         when (val second = links.load().second) {
             is Second.Open -> second.held.opened.link.waits
             is Second.Left -> second.held.opened.link.waits
-            is Second.None -> carryingWaits()
+            is Second.Arriving, is Second.None -> carryingWaits()
         }
 
     override fun send(batch: SendBatch): SendBatchResult {
@@ -401,7 +417,7 @@ internal class LinkBatchIo(
                         .send(sendRecords)
                 }
             // A left socket is read, never written; a ticket nothing holds goes nowhere.
-            is Second.Left, is Second.None -> Unit
+            is Second.Arriving, is Second.Left, is Second.None -> Unit
         }
     }
 
@@ -422,10 +438,23 @@ internal class LinkBatchIo(
 
     override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult =
         when (val second = links.load().second) {
-            is Second.Open -> receiveFrom(second.held.opened.link, into, ReadFailure.ReadAsNothing)
-            is Second.Left -> receiveFrom(second.held.opened.link, into, ReadFailure.ReadAsNothing)
-            is Second.None -> ReceiveBatchResult.Nothing
+            is Second.Open -> receiveBeside(second.held.opened.link, into)
+            is Second.Left -> receiveBeside(second.held.opened.link, into)
+            is Second.Arriving, is Second.None -> ReceiveBatchResult.Nothing
         }
+
+    /** What a second socket's refusal says of its path is for the timers; one that says it is closed has ended, once it is read empty. */
+    private fun receiveBeside(
+        link: DatagramLink,
+        into: ReceiveBatch,
+    ): ReceiveBatchResult {
+        val read = receiveFrom(link, into, ReadFailure.ReadAsNothing)
+        return if (read is ReceiveBatchResult.Nothing && probing(link) == SocketProbe.Closed) {
+            ReceiveBatchResult.Failed(UdpError.SocketClosed)
+        } else {
+            read
+        }
+    }
 
     private fun receiveFrom(
         link: DatagramLink,
@@ -478,8 +507,10 @@ internal class LinkBatchIo(
     }
 
     /** A link that calls back wakes this io's loop: the poller has no descriptor of it to watch. */
-    private fun hearsThrough(link: DatagramLink) {
-        when (val waits = link.waits) {
+    private fun hearsThrough(link: DatagramLink) = hearsThrough(link.waits)
+
+    private fun hearsThrough(waits: LinkWaits) {
+        when (waits) {
             is LinkWaits.Callbacks -> waits.wake.install(wake)
             is LinkWaits.Readiness, is LinkWaits.Channel, is LinkWaits.Completions -> Unit
         }
@@ -498,17 +529,40 @@ internal class LinkBatchIo(
         pin: SocketPin,
     ): Beside {
         closeSecond()
-        val was = links.load()
-        return when (val made = besides(was.carrying.opened, bind, pin)) {
-            is BesideLink.Made -> {
-                hearsThrough(made.opened.link)
-                links.store(Links(was.carrying, Second.Open(Held(made.opened, ticket, ledger))))
-                Beside.Opened(made.local)
+        val made = besides(links.load().carrying.opened, bind, pin)
+        // It may settle before the loop hears of it: heard first, then looked at.
+        if (made is BesideLink.Arriving) hearsThrough(made.waits)
+        return seated(if (made is BesideLink.Arriving) made.settle() else made, ticket)
+    }
+
+    override fun settleBeside(): Beside =
+        when (val second = links.load().second) {
+            is Second.Arriving -> {
+                val made = second.making.settle()
+                if (made === second.making) Beside.Arriving else seated(made, second.ticket)
             }
-            is BesideLink.Refused -> Beside.Refused(made.thrown)
-            is BesideLink.Unpinnable -> Beside.Unpinnable
-            is BesideLink.Unsupported -> Beside.Unsupported
+            is Second.Open, is Second.Left, is Second.None -> Beside.Unsupported
         }
+
+    /** The second link as [made] says it stands now, held under [ticket]. */
+    private fun seated(
+        made: BesideLink,
+        ticket: SocketTicket,
+    ): Beside {
+        val carrying = links.load().carrying
+        val (second, answer) =
+            when (made) {
+                is BesideLink.Made -> {
+                    hearsThrough(made.opened.link)
+                    Second.Open(Held(made.opened, ticket, ledger)) to Beside.Opened(made.local)
+                }
+                is BesideLink.Arriving -> Second.Arriving(made, ticket) to Beside.Arriving
+                is BesideLink.Refused -> Second.None to Beside.Refused(made.thrown)
+                is BesideLink.Unpinnable -> Second.None to Beside.Unpinnable
+                is BesideLink.Unsupported -> Second.None to Beside.Unsupported
+            }
+        links.store(Links(carrying, second))
+        return answer
     }
 
     /**
@@ -520,21 +574,21 @@ internal class LinkBatchIo(
         val second =
             when (val now = was.second) {
                 is Second.Open -> now
-                is Second.Left, is Second.None -> return
+                is Second.Arriving, is Second.Left, is Second.None -> return
             }
         links.store(Links(second.held, Second.Left(was.carrying)))
     }
 
     override fun closeSecond() {
         val was = links.load()
-        val held =
-            when (val second = was.second) {
-                is Second.Open -> second.held
-                is Second.Left -> second.held
-                is Second.None -> return
-            }
+        if (was.second is Second.None) return
         links.store(Links(was.carrying, Second.None))
-        held.close()
+        when (val second = was.second) {
+            is Second.Arriving -> second.making.abandon()
+            is Second.Open -> second.held.close()
+            is Second.Left -> second.held.close()
+            is Second.None -> Unit
+        }
     }
 
     override fun close(): SocketClosed {
@@ -673,8 +727,8 @@ internal fun udpErrorOf(refusal: DatagramRefusal): UdpError =
         DatagramRefusal.PeerRefusal.NotPermitted -> UdpError.PermissionDenied
         is DatagramRefusal.NotNow.UntilReady -> UdpError.WouldBlock
         DatagramRefusal.NotNow.NoBuffers -> UdpError.NoBufferSpace
-        // A socket the system took back does not come back: it is the socket's end, as a closed one is, so the connection moves to a new one or
-        // ends at once and does not wait for its idle timeout.
+        // A socket the system took back does not come back: it is the socket's end, as a closed one is. A client that moves on its own is given
+        // another socket and lives on; any other connection ends with it (OnSocketLoss).
         DatagramRefusal.LinkRefusal.Closed, is DatagramRefusal.LinkRefusal.Broken.Taken -> UdpError.SocketClosed
         is DatagramRefusal.NotNow.UntilLater,
         DatagramRefusal.PeerRefusal.NoSuchEnd,

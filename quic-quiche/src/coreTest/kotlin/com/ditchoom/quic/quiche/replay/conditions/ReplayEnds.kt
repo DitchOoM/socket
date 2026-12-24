@@ -8,6 +8,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.use
 import com.ditchoom.buffer.writeText
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.io.loop.pool.MemoryHold
@@ -60,8 +61,9 @@ import com.ditchoom.quic.quiche.core.edge.endpointLedgers
 import com.ditchoom.quic.quiche.core.edge.local
 import com.ditchoom.quic.quiche.core.edge.offerPlanned
 import com.ditchoom.quic.quiche.core.edge.offeredAlpn
-import com.ditchoom.quic.quiche.core.edge.openLinkedSocket
+import com.ditchoom.quic.quiche.core.edge.openClientLink
 import com.ditchoom.quic.quiche.core.edge.orRefuse
+import com.ditchoom.quic.quiche.core.edge.refuse
 import com.ditchoom.quic.quiche.core.edge.sessionPlan
 import com.ditchoom.quic.quiche.core.edge.sizedBy
 import com.ditchoom.quic.quiche.core.edge.verdictOn
@@ -101,11 +103,20 @@ import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.nativeBytes
 import com.ditchoom.quic.quiche.encodeToNative
+import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.quiche.testScid
+import com.ditchoom.quic.quiche.trace.TraceCapture
+import com.ditchoom.quic.quiche.trace.TraceMemory
+import com.ditchoom.quic.quiche.trace.letGo
+import com.ditchoom.quic.quiche.traceRecorderFor
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.udp.DatagramEngine
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.LinkSpec
+import com.ditchoom.udp.Opening
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
@@ -129,6 +140,20 @@ internal fun DatagramBatchIo.closingAlso(opened: DatagramBatchIo): DatagramBatch
     }
 }
 
+/**
+ * The platform's links, each opened within the call: one that Apple's stack makes in its own time would resume the client on a thread of that
+ * stack, and a replay runs on its own thread alone.
+ */
+@OptIn(InternalDatagramLoopApi::class)
+private fun linksOpenedInPlace(stack: NetStack): NativeLinks {
+    val real = stack.platformLinks()
+    val engine =
+        object : DatagramEngine by real.engine {
+            override fun openWithoutWaiting(spec: LinkSpec): Opening = Opening.Settled(open(spec))
+        }
+    return NativeLinks(engine, real.probe, real.watch, real.clients)
+}
+
 /** The replayed client: the parts a connect builds, on a loop the replay drives on its virtual clock. */
 internal class ReplayClient(
     val connection: CoreConnection,
@@ -139,6 +164,8 @@ internal class ReplayClient(
     val local: PathKey,
     /** The session ticket the client offered, and whether its first flight waits for 0-RTT. */
     val offer: Offer,
+    /** The pool its handlers run on beside the loop's: whoever closes the loop stops it after, as a server's close does. */
+    val handlers: PoolSlot,
 )
 
 /** Reads and writes wait at most this long: on virtual time, as long as any replay runs. */
@@ -162,7 +189,7 @@ internal suspend fun replayServer(
     io: DatagramBatchIo,
     clock: VirtualClock,
     tls: QuicTlsConfig = platformTlsConfig(),
-    config: ServerConfig = ServerConfig(),
+    config: ServerConfig,
     /** The ceiling of the server's interface; one it knows makes the server probe for it, as a served address does. */
     ceiling: PathCeiling = PathCeiling.Unknown,
 ): CoreServer {
@@ -202,12 +229,14 @@ internal suspend fun replayServer(
  * A core client of [server]'s port, built as a connect builds one ([ClientParts]), but on a loop with no thread that
  * reads its socket every pass and keeps [clock]'s time, over [io]. Its source connection id is drawn from [seed].
  */
-internal fun replayClient(
+internal suspend fun replayClient(
     api: QuicheApi,
     options: QuicOptions,
     factory: BufferFactory,
     io: DatagramBatchIo,
     clock: VirtualClock,
+    /** The replay's time for what the connection waits on and dates: [clock]'s, which the replay wakes. */
+    clocks: Clocks,
     serverPort: Int,
     seed: Long,
     link: LinkClass,
@@ -237,9 +266,9 @@ internal fun replayClient(
     val peerKey = pathKeyOf(LOCALHOST, serverPort)
     // A real socket, bound and connected on the host's own stack, so the loop has an address of its own; the replay's io
     // stands in for it, and the link, not the kernel, carries the datagrams.
-    val loopIo = testNetStack.loopIo(NetStack::platformLinks)
+    val loopIo = testNetStack.loopIo(::linksOpenedInPlace)
     val socket =
-        openLinkedSocket(
+        openClientLink(
             loopIo,
             pathKeyOf(LOCALHOST, 0),
             SocketPeer.Connected(peerKey),
@@ -292,6 +321,7 @@ internal fun replayClient(
     val scope = CoroutineScope(SupervisorJob())
     // The replay frees its loop's memory with the client's, not through the hold: the slab a link-lane client made goes with it.
     val slabs = SlabSource(BatchLimits(1, datagram), factory).also { memory.alsoReleases(it::free) }
+    val handlers = PoolSlot(HandlerThreads.ByLoopCaller, "condition-replay-handler", HandlerPool.DEFAULT_STALL_BOUND, clock)
     val wiring =
         ClientWiring(
             api,
@@ -317,7 +347,7 @@ internal fun replayClient(
                     },
                 ),
                 FixedPool(1) { SessionScratch(it, memory.native(ClientSession.TICKET_BYTES)) },
-                PoolSlot(HandlerThreads.ByLoopCaller, "condition-replay-handler", HandlerPool.DEFAULT_STALL_BOUND),
+                handlers,
                 slabs,
             ),
             socket,
@@ -337,6 +367,8 @@ internal fun replayClient(
             planned.kept,
             plan.tokens,
             MismatchResponse.Fail,
+            clocks = clocks,
+            capture = replayCapture(options, memory),
             // The scripted monitor's network changes, and the replay migrates: the path's silence is judged.
             silence = Silence.On,
             openedOn = openedOn,
@@ -351,8 +383,18 @@ internal fun replayClient(
             SocketAddress(IpAddress(LOCALHOST), Port(serverPort)),
             QuicConnectionIdentity(QuicSessionId(hex), QuicWireConnectionId.Known(hex)),
         )
-    return ReplayClient(connection, parts, loop, scope, local, offer)
+    return ReplayClient(connection, parts, loop, scope, local, offer, handlers)
 }
+
+/** The trace [options] ask for, let go of with the client's [memory]. */
+private fun replayCapture(
+    options: QuicOptions,
+    memory: EdgeMemory,
+): TraceCapture =
+    when (val made = traceRecorderFor(options, Clocks.System)) {
+        is TraceMemory.Made.Refused -> refuse(made.refusal)
+        is TraceMemory.Made.Ok -> made.value.also { memory.alsoReleases(it::letGo) }
+    }
 
 /** The copy slots and flight arena of a replay client's loop, freed with the client's memory. */
 private fun replayBatch(

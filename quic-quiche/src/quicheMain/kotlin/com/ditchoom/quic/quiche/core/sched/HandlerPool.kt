@@ -5,7 +5,6 @@ package com.ditchoom.quic.quiche.core.sched
 import com.ditchoom.io.loop.Queue
 import com.ditchoom.io.loop.WorkInbox
 import com.ditchoom.quic.quiche.core.time.LoopClock
-import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -36,7 +35,7 @@ internal class HandlerPool(
     private val contain: (Runnable) -> Caught,
     /** A step that holds its thread longer than this is reported as [HandlerObservation.Stalled]. */
     stallBound: Duration = DEFAULT_STALL_BOUND,
-    clock: LoopClock = MonotonicClock,
+    clock: LoopClock,
     /** Where the threads are started from: never the caller's thread, which may be a loop's or a main thread. */
     private val starter: (Runnable) -> Unit = { STARTS.dispatch(EmptyCoroutineContext, it) },
     /** What runs a ready lane once no thread of the pool does. */
@@ -71,13 +70,13 @@ internal class HandlerPool(
     fun leave() = ended(life.leave())
 
     /**
-     * Any thread, once its endpoint stopped: the threads end once no connection runs handlers. A pool its loop runs is stopped
-     * by that loop as it stops, and at once.
+     * Any thread, once its endpoint stopped: the threads end once no connection runs handlers. A pool its loop, or that loop's
+     * caller, runs is stopped as the loop stops, and at once.
      */
     fun stop() =
         when (threads) {
-            is HandlerThreads.Own, is HandlerThreads.Driven, is HandlerThreads.ByLoopCaller -> ended(life.stop())
-            is HandlerThreads.OnLoop -> ended(life.end())
+            is HandlerThreads.Own, is HandlerThreads.Driven -> ended(life.stop())
+            is HandlerThreads.ByLoopCaller, is HandlerThreads.OnLoop -> ended(life.end())
         }
 
     /** Any thread: the pool's life, and its threads that started and have not ended. */

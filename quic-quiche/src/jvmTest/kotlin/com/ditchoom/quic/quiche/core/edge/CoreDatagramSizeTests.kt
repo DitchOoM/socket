@@ -12,6 +12,8 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
@@ -32,6 +34,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /** A core endpoint's datagrams start at the 1200 bytes every path carries, and grow only as probes are acknowledged. */
 class CoreDatagramSizeTests {
@@ -115,7 +119,7 @@ class CoreDatagramSizeTests {
         serverOptions: QuicOptions,
     ): Boolean {
         var echoed = false
-        withCoreEchoServer(options = serverOptions) { server ->
+        withCoreEchoServer(realClock, options = serverOptions) { server ->
             val client =
                 try {
                     coreConnect(
@@ -126,12 +130,13 @@ class CoreDatagramSizeTests {
                         options = coreTestOptions,
                         factory = BufferFactory.Default,
                         api = loadQuicheApi(),
-                        deadline = ConnectDeadline.after(bound),
+                        deadline = ConnectDeadline.after(bound, realClock.clocks),
                         readPolicy = Deadline.Within(bound),
                         writePolicy = Deadline.Within(bound),
                         wrapIo = { SmallLink(it) },
                         flight = TEST_FLIGHT,
                         datagramSize = size,
+                        loops = realClock.loops,
                     )
                 } catch (failed: QuicCloseException) {
                     return@withCoreEchoServer

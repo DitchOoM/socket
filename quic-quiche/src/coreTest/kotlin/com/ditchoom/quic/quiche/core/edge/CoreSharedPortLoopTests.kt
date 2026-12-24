@@ -13,6 +13,8 @@ import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -25,6 +27,8 @@ import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A lent channel's connection shares its loop with connections on sockets the loop owns. On the native stack an owned
@@ -44,7 +48,7 @@ class CoreSharedPortLoopTests {
                 )
             val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
             val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
-            val loops = LoopSet(1, stack = testNetStack)
+            val loops = LoopSet(1, clock = realClock, stack = testNetStack)
             val shared =
                 UdpSocket
                     .bind(
@@ -53,7 +57,7 @@ class CoreSharedPortLoopTests {
                     ).shareQuic(this)
             try {
                 // An owned socket first: its reads arm the loop's receive buffers.
-                val owned = connectCore(listener.port.number, loops = loops)
+                val owned = connectCore(realClock, listener.port.number, loops = loops)
                 assertSharedPortEchoes(owned.connection.public(), 0)
                 val lent =
                     coreConnect(
@@ -63,7 +67,7 @@ class CoreSharedPortLoopTests {
                         options = coreTestOptions.withSessionStore(QuicSessionStore.NotKept),
                         factory = leakedMemory(),
                         api = platformQuicheApi(),
-                        deadline = ConnectDeadline.after(WAIT),
+                        deadline = ConnectDeadline.after(WAIT, realClock.clocks),
                         readPolicy = Deadline.Within(WAIT),
                         writePolicy = Deadline.Within(WAIT),
                         loops = loops,

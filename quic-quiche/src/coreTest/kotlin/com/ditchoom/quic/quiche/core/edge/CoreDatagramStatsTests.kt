@@ -14,6 +14,8 @@ import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.DatagramRefusal
 import com.ditchoom.quic.quiche.QuicDatagramRefused
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -38,12 +40,14 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.ToConvert)
+
 /**
  * What a connection's statistics say of the datagrams it could not carry: those its sender was refused because the send
  * queue was full, and those its receiver dropped because the receive queue was full.
  */
 class CoreDatagramStatsTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -79,8 +83,8 @@ class CoreDatagramStatsTests {
                 )
             val stall = AtomicReference<Stall>(Stall.Off)
             val serverSide = CompletableDeferred<CoreConnection>()
-            withCoreServer(options = options, onConnection = { serverSide.complete(it) }) { server ->
-                val client = connectCore(server.port, loops = loops, options = options, wrapIo = { StallingIo(it, stall) })
+            withCoreServer(realClock, options = options, onConnection = { serverSide.complete(it) }) { server ->
+                val client = connectCore(realClock, server.port, loops = loops, options = options, wrapIo = { StallingIo(it, stall) })
                 try {
                     val channel = client.connection.datagramChannel()
                     stall.store(Stall.Armed)
@@ -133,7 +137,7 @@ class CoreDatagramStatsTests {
             val serverSide = CompletableDeferred<CoreConnection>()
             val everythingArrived = CompletableDeferred<Unit>()
             val delivered = CompletableDeferred<Long>()
-            withCoreServer(options = options, wrapIo = { WithholdingAcks(it, acks) }, onConnection = { connection ->
+            withCoreServer(realClock, options = options, wrapIo = { WithholdingAcks(it, acks) }, onConnection = { connection ->
                 serverSide.complete(connection)
                 // The receiver reads nothing until everything the sender sent has reached its connection: as slow as a receiver gets.
                 everythingArrived.await()
@@ -151,7 +155,7 @@ class CoreDatagramStatsTests {
                     delivered.completeExceptionally(failed)
                 }
             }) { server ->
-                val client = connectCore(server.port, loops = loops, options = options)
+                val client = connectCore(realClock, server.port, loops = loops, options = options)
                 try {
                     val channel = client.connection.datagramChannel()
                     // With no acknowledgement coming back the sender's congestion window fills, and then its send queue.

@@ -85,6 +85,8 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_peer_transport_param
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_probe_now
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_probe_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_probe_path_with
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_qlog_bytes
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_qlog_write_through
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_readable
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_recv
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_recv_gaps
@@ -105,6 +107,7 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_set_peer_address_val
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_set_qlog_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_set_session
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_set_token
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_skipped_numbers
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_socket_own_ids
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_source_id
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_source_ids
@@ -136,7 +139,9 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_path_event_type
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_path_event_validated
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_path_stats
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_pin_monotonic_time_nanos
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_qlog_sync
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_recv_info
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_refuse
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_retry
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_send_info
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_set_virtual_time_nanos
@@ -884,6 +889,8 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
 
     override fun connRecvGaps(conn: QuicheConn): Long = quiche_conn_recv_gaps(conn.handle.toCPointer()!!).toLong()
 
+    override fun connSkippedNumbers(conn: QuicheConn): Long = quiche_conn_skipped_numbers(conn.handle.toCPointer()!!).toLong()
+
     override fun connTimeout(conn: QuicheConn): Duration? {
         val nanos = quiche_conn_timeout_as_nanos(conn.handle.toCPointer()!!)
         return if (nanos == ULong.MAX_VALUE) null else nanos.toLong().nanoseconds
@@ -995,6 +1002,12 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
         // Kotlin String to a NUL-terminated C string), so pass the Strings straight through — no
         // manual `.cstr`/memScoped marshaling.
         quiche_conn_set_qlog_path(conn.handle.toCPointer()!!, path, title, desc)
+
+    override fun connQlogBytes(conn: QuicheConn): Long = quiche_conn_qlog_bytes(conn.handle.toCPointer()!!).toLong()
+
+    override fun connQlogWriteThrough(conn: QuicheConn) = quiche_conn_qlog_write_through(conn.handle.toCPointer()!!)
+
+    override fun qlogSync(): Boolean = quiche_qlog_sync()
 
     override fun configLogKeys(config: QuicheConfig) = quiche_config_log_keys(config.handle.toCPointer()!!)
 
@@ -1386,6 +1399,27 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
             scidLen.convert(),
             dcidAddr.toCPointer<UByteVar>()!!,
             dcidLen.convert(),
+            outAddr.toCPointer<UByteVar>()!!,
+            outLen.convert(),
+        ).toInt()
+
+    override fun refuse(
+        scidAddr: Long,
+        scidLen: Int,
+        dcidAddr: Long,
+        dcidLen: Int,
+        version: Int,
+        errorCode: Long,
+        outAddr: Long,
+        outLen: Int,
+    ): Int =
+        quiche_refuse(
+            scidAddr.toCPointer<UByteVar>()!!,
+            scidLen.convert(),
+            dcidAddr.toCPointer<UByteVar>()!!,
+            dcidLen.convert(),
+            version.convert(),
+            errorCode.convert(),
             outAddr.toCPointer<UByteVar>()!!,
             outLen.convert(),
         ).toInt()

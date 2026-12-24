@@ -20,6 +20,8 @@ import com.ditchoom.quic.quiche.core.edge.EdgeEnd
 import com.ditchoom.quic.quiche.core.edge.coreConnect
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
@@ -37,6 +39,8 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * The core's connection, client side, against today's server over a real socket: the handshake, a 1 MiB stream
@@ -64,6 +68,7 @@ class CoreClientAgainstServerTests {
         recordedBlocking {
             skipOnMissingNativeLib(CoreClientAgainstServerTests::class) {
                 withCoreStreamServer(
+                    realClock,
                     options = serverOptions,
                     onStream = { stream ->
                         while (stream.read(10.seconds) { stream.writeFully(it, 10.seconds) } is ScopedReadResult.Data<*>) Unit
@@ -116,9 +121,10 @@ class CoreClientAgainstServerTests {
                 options = options,
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
-                deadline = ConnectDeadline.after(10.seconds),
+                deadline = ConnectDeadline.after(10.seconds, realClock.clocks),
                 readPolicy = Deadline.Within(10.seconds),
                 writePolicy = Deadline.Within(10.seconds),
+                loops = realClock.loops,
             )
         val received = ByteArrayOutputStream()
         val stream = client.connection.openStream()

@@ -214,8 +214,10 @@ internal class ConnCounts(
         facts.leveled(DropReason.MessageExpiredOutgoing.level) { Dropped(it, DropReason.MessageExpiredOutgoing, null, null) }
     }
 
-    fun datagramDroppedUnsendable() {
-        unsendable.increment()
+    fun datagramDroppedUnsendable() = datagramsDroppedUnsendable(1L)
+
+    fun datagramsDroppedUnsendable(count: Long) {
+        unsendable.add(count)
         facts.leveled(DropReason.MessageUnsendable.level) { Dropped(it, DropReason.MessageUnsendable, null, null) }
     }
 

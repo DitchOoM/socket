@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.DropReason
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
+import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -67,7 +68,7 @@ internal sealed interface Screened {
 }
 
 /**
- * Version Negotiation, Retry and stateless reset: the packets a server answers with when it has no connection, and the
+ * Version Negotiation, Retry, refusal and stateless reset: the packets a server answers with when it has no connection, and the
  * NEW_TOKEN tokens it hands a connection it accepted. Each reply is written straight into the loop's send batch, which
  * the pass sends with the connections' output; a batch with no room drops the reply, and the client retransmits. Each
  * reply leaves by the socket its datagram arrived on, named by that socket's ticket, from the address it arrived on, else
@@ -105,6 +106,36 @@ internal class Stateless(
         if (written <= 0) return counts.replyDropped()
         out.commit(written, now.value, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))), on)
         counts.negotiationSent(from)
+    }
+
+    /**
+     * Refuses the version 1 Initial at [datagram], read into [header], with CONNECTION_REFUSED (RFC 9000 section 5.2.2). Nothing is
+     * kept, so its client's next one is answered the same way until the server has room.
+     */
+    fun refuse(
+        header: PacketHeader,
+        datagram: NativeBytes,
+        from: PathKey,
+        to: ArrivedOn,
+        on: SocketTicket,
+        out: SendBatch,
+        now: Nanos,
+    ) {
+        if (out.room() == Room.Full) return counts.replyDropped()
+        val written =
+            api.refuse(
+                datagram.address + header.scidOffset,
+                header.scidLength,
+                datagram.address + header.dcidOffset,
+                header.dcidLength,
+                QUIC_V1,
+                QuicError.ConnectionRefused.code,
+                out.storage.address + out.nextOffset(),
+                out.limits.maxDatagramSize,
+            )
+        if (written <= 0) return counts.replyDropped()
+        out.commit(written, now.value, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))), on)
+        counts.refusalSent(from)
     }
 
     /**

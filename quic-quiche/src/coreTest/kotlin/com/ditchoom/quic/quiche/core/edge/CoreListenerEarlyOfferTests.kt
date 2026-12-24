@@ -22,8 +22,11 @@ import com.ditchoom.quic.quiche.HandshakeHoldApi
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
+import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -48,6 +51,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.LoopbackSocket)
+
 /**
  * The public listener hands a connection over when its client's 0-RTT is accepted, as [com.ditchoom.quic.QuicListener]
  * says, not only once the handshake completes: a server that serves early requests through `serve` answers
@@ -55,7 +60,7 @@ import kotlin.time.Duration.Companion.seconds
  * after it.
  */
 class CoreListenerEarlyOfferTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -123,10 +128,12 @@ class CoreListenerEarlyOfferTests {
             stack = testNetStack,
             readPolicy = Deadline.Within(STEP),
             writePolicy = Deadline.Within(STEP),
+            config = ServerConfig(clocks = realClock.clocks),
+            clock = realClock,
         )
 
     private suspend fun firstConnection(port: Int): QuicSessionTicket {
-        val client = connectCore(port, loops = loops, options = clientOptions)
+        val client = connectCore(realClock, port, loops = loops, options = clientOptions)
         try {
             assertEquals("ack:$FIRST_PAYLOAD", client.connection.openStream().exchange(FIRST_PAYLOAD))
             val issued = withTimeout(STEP) { client.connection.sessionTicket.first { it is QuicSessionTicketState.Issued } }
@@ -150,7 +157,7 @@ class CoreListenerEarlyOfferTests {
                     early.complete(receive)
                 },
             )
-        val client = connectCore(port, loops = loops, options = options)
+        val client = connectCore(realClock, port, loops = loops, options = options)
         try {
             return onStream(withTimeout(STEP) { early.await() })
         } finally {

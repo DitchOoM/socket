@@ -33,6 +33,8 @@ import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.LoopWork
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.readEach
@@ -53,6 +55,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * The core's loops never run the application's code.
@@ -165,8 +169,8 @@ class CoreApplicationCodeTests {
         recordedBlocking {
             skipOnMissingNativeLib(CoreApplicationCodeTests::class) {
                 val probe = Probe()
-                withCoreEchoServer { server ->
-                    val client = connectCore(server.port)
+                withCoreEchoServer(realClock) { server ->
+                    val client = connectCore(realClock, server.port, loops = realClock.loops)
                     val ran = CompletableDeferred<Unit>()
                     client.loop.port.submit(
                         object : LoopWork() {

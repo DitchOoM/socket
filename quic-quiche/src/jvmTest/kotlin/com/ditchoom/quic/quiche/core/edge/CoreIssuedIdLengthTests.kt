@@ -4,6 +4,8 @@ import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.SelectorDatagramRelay
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import java.nio.ByteBuffer
@@ -14,6 +16,8 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * Every connection id a core client and a core server issue is [QUIC_ISSUED_CONN_ID_LEN] (16) bytes on the wire, read
@@ -32,7 +36,7 @@ class CoreIssuedIdLengthTests {
     fun bothEndsIssueSixteenByteIdsAndTheServerRoutesByThemAcrossARebind() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreIssuedIdLengthTests::class) {
-                withCoreEchoServer { server ->
+                withCoreEchoServer(realClock) { server ->
                     val rebound = AtomicBoolean(false)
                     val toServer = CopyOnWriteArrayList<Seen>()
                     val toClient = CopyOnWriteArrayList<Seen>()
@@ -52,7 +56,7 @@ class CoreIssuedIdLengthTests {
                         )
                     relay.start()
                     try {
-                        val client = connectCore(relay.proxyPort)
+                        val client = connectCore(realClock, relay.proxyPort, loops = realClock.loops)
                         val stream = client.connection.openStream()
                         val before = Random(1).nextBytes(ECHO_BYTES)
                         assertContentEquals(before, echoOver(stream, before))

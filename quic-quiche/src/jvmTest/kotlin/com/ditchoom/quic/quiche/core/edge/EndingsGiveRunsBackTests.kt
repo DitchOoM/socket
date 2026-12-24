@@ -45,6 +45,8 @@ import com.ditchoom.quic.quiche.core.demux.AdmissionBounds
 import com.ditchoom.quic.quiche.core.demux.FutureTokens
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.testing.AnotherTestsStillRunning
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.TapWindow
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.session.QuicResumption
@@ -88,6 +90,8 @@ import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.Cost)
 
 /**
  * Every way a connection can end, driven through the public connect and bind over real loopback sockets, gives the process's
@@ -786,7 +790,8 @@ class EndingsGiveRunsBackTests {
             },
             Ending.Alone("server over its admission limit", env) { _ ->
                 withCoreServer(
-                    config = ServerConfig(admission = AdmissionBounds(perPass = 1, inProgress = 1)),
+                    realClock,
+                    config = ServerConfig(admission = AdmissionBounds(perPass = 1, inProgress = 1), clocks = realClock.clocks),
                     options = env.options(),
                     onConnection = { core -> core.public().handleStreams { if (this is QuicStream) readEach { write(this).let { } } } },
                 ) { server ->
@@ -822,7 +827,8 @@ class EndingsGiveRunsBackTests {
     ) {
         val dg = DatagramSupport.Enabled(DatagramOptions.Default)
         withCoreServer(
-            config = ServerConfig(addressValidation = validation, futureTokens = tokens),
+            realClock,
+            config = ServerConfig(addressValidation = validation, futureTokens = tokens, clocks = realClock.clocks),
             options = env.options { it.withDatagrams(if (serverDatagrams) dg else DatagramSupport.Disabled) },
             onConnection = { core -> core.public().handleStreams { if (this is QuicStream) readEach { write(this).let { } } } },
         ) { server ->

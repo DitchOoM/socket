@@ -19,6 +19,8 @@ import com.ditchoom.quic.quiche.core.demux.ResetKey
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.hexToBytes
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QuicConnectionCapture
@@ -43,6 +45,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A core connection leaves the TLS secrets that decrypt it where the `QUIC_KEYLOG_DIR` door names a directory, named by the
@@ -78,8 +82,8 @@ class CoreTrafficSecretsLogTests {
         val accepted = CompletableDeferred<CoreConnection>()
         var session = ""
         var reply = ""
-        withCoreEchoServer(onAccepted = { accepted.complete(it) }) { server ->
-            val client = connectCore(server.port, options = options)
+        withCoreEchoServer(realClock, onAccepted = { accepted.complete(it) }) { server ->
+            val client = connectCore(realClock, server.port, options = options, loops = realClock.loops)
             session = client.connection.identity.session.hex
             reply = client.connection.echo()
             client.connection.close(QuicError.NoError)
@@ -166,13 +170,19 @@ class CoreTrafficSecretsLogTests {
                 val muted = AtomicReference(Muting.Speaking)
                 lateinit var client: CoreClient
                 var port = 0
-                withCoreEchoServer(config = ServerConfig(statelessReset = key), wrapIo = { MutedIo(it, muted) }) { first ->
+                withCoreEchoServer(realClock, config = ServerConfig(statelessReset = key, clocks = realClock.clocks), wrapIo = {
+                    MutedIo(it, muted)
+                }) { first ->
                     port = first.port
-                    client = connectCore(first.port, options = options)
+                    client = connectCore(realClock, first.port, options = options, loops = realClock.loops)
                     assertEquals(PAYLOAD, client.connection.echo())
                     muted.store(Muting.Muted)
                 }
-                withCoreEchoServer(config = ServerConfig(statelessReset = key), bind = loopbackV4(port)) {
+                withCoreEchoServer(
+                    realClock,
+                    config = ServerConfig(statelessReset = key, clocks = realClock.clocks),
+                    bind = loopbackV4(port),
+                ) {
                     client.connection.write(PAYLOAD)
                     val closed =
                         withTimeout(10.seconds) {

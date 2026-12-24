@@ -16,6 +16,8 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
@@ -40,13 +42,15 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.Cost)
+
 /**
  * A stream's send queue keeps its last chunk of copied bytes out of the pool while more may join it, and the chunks quiche
  * has not taken. Whichever way the connection or the stream ends, every chunk goes back to the factory that made it: the
  * rig counts what the client's factory made and what was freed, with one case for each way to end.
  */
 class OutboxGiveBackTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -95,7 +99,8 @@ class OutboxGiveBackTests {
         // which of two is accepted first is not known, and the counted client's peer is the one whose remote port is this.
         val clientPort = CompletableDeferred<Int>()
         withCoreServer(
-            config = ServerConfig(handlers = HandlerChoice.ConnectionLoop),
+            realClock,
+            config = ServerConfig(handlers = HandlerChoice.ConnectionLoop, clocks = realClock.clocks),
             onConnection = { core ->
                 launch { if (clientPort.await() == core.remoteAddress.port.number) serverSide.complete(core) }
                 core.public().handleStreams { awaitCancellation() }
@@ -103,8 +108,8 @@ class OutboxGiveBackTests {
         ) { server ->
             withTimeout(60.seconds) {
                 // The loop takes its own memory from the factory of the first connection placed on it: not the counted one.
-                val first = connectCore(server.port, loops = loops)
-                val client = connectCore(server.port, loops = loops, factory = tracked, options = options)
+                val first = connectCore(realClock, server.port, loops = loops)
+                val client = connectCore(realClock, server.port, loops = loops, factory = tracked, options = options)
                 // Closed only now: a port given back earlier could be the counted client's next, and the server would know two by it.
                 first.connection.close(QuicError.NoError)
                 clientPort.complete(client.socket.localPort)
@@ -134,7 +139,8 @@ class OutboxGiveBackTests {
             val open = CompletableDeferred<Unit>()
             val received = AtomicLong(0L)
             withCoreServer(
-                config = ServerConfig(handlers = HandlerChoice.ConnectionLoop),
+                realClock,
+                config = ServerConfig(handlers = HandlerChoice.ConnectionLoop, clocks = realClock.clocks),
                 onConnection = { core ->
                     core.public().handleStreams {
                         open.await()
@@ -151,8 +157,8 @@ class OutboxGiveBackTests {
                 },
             ) { server ->
                 withTimeout(60.seconds) {
-                    connectCore(server.port, loops = loops).connection.close(QuicError.NoError)
-                    val c = connectCore(server.port, loops = loops, factory = tracked).connection.public()
+                    connectCore(realClock, server.port, loops = loops).connection.close(QuicError.NoError)
+                    val c = connectCore(realClock, server.port, loops = loops, factory = tracked).connection.public()
                     val s = c.open().getOrElse { fail("$it") }
                     val done = AtomicLong(0L)
                     val writer =
@@ -230,7 +236,9 @@ class OutboxGiveBackTests {
     fun pastTheRoomCancelledThenImmediateClose() = rig(pastTheRoom) { connection.close(Shutdown.Immediate) }
 
     @Test
-    fun pastTheRoomCancelledThenGracefulClose() = rig(pastTheRoom) { connection.close(Shutdown.Graceful()) }
+    fun pastTheRoomCancelledThenGracefulClose() =
+        // The peer reads nothing, so a graceful close waits its whole limit: the limit is short, what is proved is the give-back after it.
+        rig(pastTheRoom) { connection.close(Shutdown.Graceful(300.milliseconds)) }
 
     @Test
     fun pastTheRoomCancelledThenPeerClose() = rig(pastTheRoom) { serverSide.await().close(QuicError.NoError) }

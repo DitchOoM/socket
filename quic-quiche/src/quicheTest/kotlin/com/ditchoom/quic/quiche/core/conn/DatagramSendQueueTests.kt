@@ -16,6 +16,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.Bytes
+import com.ditchoom.quic.quiche.QuicConnStats
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StubQuicheApi
@@ -23,6 +24,8 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
+import com.ditchoom.sansio.testkit.conformance.HeldMemory
+import com.ditchoom.sansio.testkit.conformance.assertBoundIsHeld
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -53,6 +56,23 @@ class DatagramSendQueueTests {
         var holds = 0
         val taken = ArrayList<List<Int>>()
 
+        /** How many of the datagrams it took quiche put in a packet. */
+        var carried = 0L
+
+        /** The longest datagram a packet carries now. */
+        var longest: Int by inner::dgramMaxWritableBytes
+
+        /** Reads of the statistics, each of which makes an object. */
+        var statsReads = 0
+
+        override fun connStats(conn: QuicheConn): QuicConnStats {
+            statsReads++
+            return QuicConnStats(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, dgramSent = carried, pathsCount = 1)
+        }
+
+        /** The lengths of the datagrams it refused as longer than [longest]. */
+        val tooLong = ArrayList<Int>()
+
         override fun connDgramSendQueueLen(conn: QuicheConn): Int = holds
 
         override fun connDgramPurgeOutgoing(conn: QuicheConn): Int = holds.also { holds = 0 }
@@ -67,6 +87,7 @@ class DatagramSendQueueTests {
             bufLen: Int,
         ): Int {
             if (refusal != 0) return refusal
+            if (bufLen > longest) return TOO_SHORT.also { tooLong += bufLen }
             if (room == 0) return DONE
             room--
             holds++
@@ -112,6 +133,24 @@ class DatagramSendQueueTests {
     }
 
     private fun firstBytes(): List<Int> = quiche.taken.map { it.first() }
+
+    /**
+     * What the queue holds of its factory is a slot for each datagram of its bound and one for the offer in progress, whatever the sizes. The
+     * I/O pool lends a cell of 4 KiB for a slot of 1,500 bytes.
+     */
+    @Test
+    fun theBoundCountsTheMemoryItsDatagramsHold() {
+        val held = HeldMemory(BufferPool.io)
+        val sender =
+            DatagramRule
+                .On(1, AgeBound.Unbounded, DEEP, Overflow.EvictOldest, AgeBound.Unbounded)
+                .sender(QuicheConnRef(quiche, QuicheConn(1L)), held, clock, counts)
+                .also { made += it }
+        sender.readRoom()
+        assertBoundIsHeld("a queue of $DEEP datagrams", held, bound = (DEEP * CELL).bytes, beside = CELL.bytes) {
+            repeat(10_000) { sender.offer(1, 2, 3) }
+        }
+    }
 
     @Test
     fun aQueueAtItsHighWaterMarkRefusesTheNewDatagramAndKeepsTheQueuedOnes() {
@@ -199,6 +238,76 @@ class DatagramSendQueueTests {
         assertEquals(2, sender.queue.size(), "the rest wait for the close point, which drops and counts them")
         sender.close(ConnEnd.Released)
         assertEquals(2L, counts.datagramsDroppedAtClose)
+    }
+
+    /** Of three datagrams quiche took, one is sent, the path then takes shorter ones only, and quiche drops one and holds one. */
+    @Test
+    fun aDatagramQuicheDroppedForItsLengthIsCountedOnce() {
+        val sender = sender(depth = 4)
+        sender.offer(0)
+        repeat(2) { sender.offer(1, 1, 1) }
+        sender.feed(clock.now())
+        quiche.carried = 1
+        quiche.longest = 2
+        sender.written(count = 2)
+        repeat(2) {
+            sender.readRoom()
+            assertEquals(1L, counts.datagramsDroppedUnsendable, "the one neither sent nor held")
+        }
+        sender.written()
+        sender.close(ConnEnd.Released)
+        assertEquals(2L, counts.datagramsDroppedUnsendable, "the last one, dropped before the close")
+        assertEquals(0L, counts.datagramsDroppedAtClose)
+    }
+
+    /** The path took less for a moment, in which quiche dropped one of the two it held; by the next turn it takes more again. */
+    @Test
+    fun aRoomThatFellAndRoseBetweenTwoTurnsIsCountedOnTime() {
+        val sender = sender(depth = 4)
+        repeat(2) { sender.offer(1, 1, 1) }
+        sender.feed(clock.now())
+        quiche.longest = 2
+        sender.written(count = 1)
+        sender.wroteOut()
+        assertEquals(1L, counts.datagramsDroppedUnsendable, "counted when the write that dropped it is over")
+        quiche.longest = MAX
+        sender.readRoom()
+        sender.written()
+        sender.feed(clock.now())
+        assertEquals(2L, counts.datagramsDroppedUnsendable, "the second, dropped before the room rose")
+    }
+
+    /** After the room fell the statistics are read when it fell and when quiche got past what it held then, not each turn. */
+    @Test
+    fun aStreamOfDatagramsAfterTheRoomFellReadsNoStatisticsEachTurn() {
+        val sender = sender(depth = 8)
+        sender.offer(1, 1, 1)
+        sender.feed(clock.now())
+        quiche.longest = 2
+        repeat(100) {
+            sender.readRoom()
+            sender.offer(1, 1)
+            sender.feed(clock.now())
+            if (quiche.holds > 1) sender.written(count = 1)
+        }
+        assertEquals(2, quiche.statsReads)
+    }
+
+    /** An application refused for the size of its datagrams: quiche hears of it, once a second, by one it refuses too. */
+    @Test
+    fun quicheHearsOnceASecondThatALargerRoomIsWanted() {
+        val sender = sender(depth = 2)
+        sender.feed(clock.now())
+        assertEquals(emptyList(), quiche.tooLong, "nobody asked")
+        repeat(3) { second ->
+            assertEquals(Feed.Hand, sender.refused(), "the first in second $second hands the connection its feed")
+            assertEquals(Feed.Handed, sender.refused(), "the next does not")
+            sender.queue.feedWork.gone(ConnEnd.Released)
+            repeat(2) { sender.feed(clock.now()) }
+            assertEquals(List(second + 1) { MAX + 1 }, quiche.tooLong)
+            clock.at += 1_000_000_000L
+        }
+        assertEquals(0L, counts.datagramsDroppedUnsendable, "no datagram was dropped")
     }
 
     @Test
@@ -536,8 +645,11 @@ class DatagramSendQueueTests {
         }
 
     private companion object {
+        const val DEEP = 256
+        const val CELL = 4_096
         const val MAX = 1200
         const val DONE = -1
+        const val TOO_SHORT = -2
         const val TLS_FAIL = -10
         const val AGE = 10_000_000L
         const val SENDS = 10_000

@@ -28,6 +28,8 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.read
 import com.ditchoom.sansio.Clock
@@ -50,6 +52,8 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+
+private val realClock = RealClock(RealTime.ToConvert)
 
 /**
  * The clock a served connection measures a decode on, moved only by the decode: the codec advances it by what the test says its
@@ -128,7 +132,7 @@ private class MsgCodec(
  * small and decodes slowly is reported.
  */
 class CoreDecodePlacementTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -158,7 +162,7 @@ class CoreDecodePlacementTests {
         lateinit var served: CoreConnection
         val done = CompletableDeferred<Unit>()
         val aboutToPark = Channel<Unit>(Channel.UNLIMITED)
-        withCoreServer(config = ServerConfig(clocks = times.clocks()), onConnection = { core ->
+        withCoreServer(realClock, config = ServerConfig(clocks = times.clocks()), onConnection = { core ->
             served = core
             core.public().handleStreams {
                 val stream = this as QuicStream
@@ -204,7 +208,7 @@ class CoreDecodePlacementTests {
             val codec = MsgCodec(WireSize.atLeast(8.bytes), DecodeCost.Transform)
             lateinit var served: CoreConnection
             val done = CompletableDeferred<Unit>()
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 served = core
                 core.public().handleStreams {
                     val stream = this as QuicStream
@@ -241,7 +245,7 @@ class CoreDecodePlacementTests {
                     }
                 }
             val done = CompletableDeferred<List<Int>>()
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 core.public().handleStreams {
                     val stream = this as QuicStream
                     val got = ArrayList<Int>()
@@ -278,7 +282,7 @@ class CoreDecodePlacementTests {
                 MsgCodec(WireSize.exact(16.bytes)) { spin(150.milliseconds) }
             lateinit var served: CoreConnection
             val done = CompletableDeferred<Unit>()
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 served = core
                 core.public().handleStreams {
                     val stream = this as QuicStream
@@ -309,7 +313,7 @@ class CoreDecodePlacementTests {
             val codec = MsgCodec(WireSize.exact(16.bytes)) { spin(5.milliseconds) }
             lateinit var served: CoreConnection
             val done = CompletableDeferred<Unit>()
-            withCoreServer(onConnection = { core ->
+            withCoreServer(realClock, onConnection = { core ->
                 served = core
                 core.public().handleStreams {
                     val stream = this as QuicStream
@@ -358,7 +362,7 @@ class CoreDecodePlacementTests {
             resetForRead()
         }
 
-    private suspend fun connect(port: Int): QuicConnection = connectCore(port, loops = loops).connection.public()
+    private suspend fun connect(port: Int): QuicConnection = connectCore(realClock, port, loops = loops).connection.public()
 
     private companion object {
         val MAX: ByteCount = 64.bytes * 1024

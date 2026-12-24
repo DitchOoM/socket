@@ -14,6 +14,8 @@ import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -37,13 +39,15 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+private val realClock = RealClock(RealTime.ToConvert)
+
 /**
  * What each platform's quiche binding decodes for the core, on a real loopback pair on every platform: the path events
  * quiche raises when path MTU discovery raises a path's MTU, and the layout of the peer's transport parameters. The
  * bindings read these separately (JNI arrays, FFM offsets, a generated cinterop struct), so each backend runs both.
  */
 class CoreBackendBindingTests {
-    private val loops = LoopSet(1, stack = testNetStack)
+    private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -101,8 +105,8 @@ class CoreBackendBindingTests {
     @Test
     fun aConnectionKeepsWorkingAfterPathMtuDiscoveryRaisesThePathMtu() =
         recordedBlocking {
-            withCoreEchoServer { server ->
-                val client = connectCore(server.port, loops = loops, wrapIo = { SmallLink(it) })
+            withCoreEchoServer(realClock) { server ->
+                val client = connectCore(realClock, server.port, loops = loops, wrapIo = { SmallLink(it) })
                 try {
                     val bulk = Random(MTU_SEED).nextBytes(BULK)
                     assertContentEquals(bulk, echoOver(client.connection.openStream(), bulk), "the echo that drives the probes")
@@ -135,8 +139,9 @@ class CoreBackendBindingTests {
                         (IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout,
                     ).withActiveConnectionIdLimit(ACTIVE_ID_LIMIT)
             val taken = AtomicReference<PeerTransportParams>(PeerTransportParams.NotYetNegotiated)
-            withCoreEchoServer(options = options) { server ->
-                val client = connectCore(server.port, loops = loops, options = options, api = TakesParams(platformQuicheApi(), taken))
+            withCoreEchoServer(realClock, options = options) { server ->
+                val client =
+                    connectCore(realClock, server.port, loops = loops, options = options, api = TakesParams(platformQuicheApi(), taken))
                 try {
                     val negotiated =
                         assertIs<PeerTransportParams.Negotiated>(taken.load(), "the handshake completed, so the parameters were processed")

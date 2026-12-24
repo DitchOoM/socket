@@ -27,6 +27,8 @@ import com.ditchoom.quic.quiche.core.testing.CountingIo
 import com.ditchoom.quic.quiche.core.testing.DatagramEchoes
 import com.ditchoom.quic.quiche.core.testing.HeldTime
 import com.ditchoom.quic.quiche.core.testing.PerfGates
+import com.ditchoom.quic.quiche.core.testing.RealClock
+import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.SeamCount
 import com.ditchoom.quic.quiche.core.testing.cleanWindow
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
@@ -59,6 +61,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+private val realClock = RealClock(RealTime.Cost)
 
 /**
  * The work the core client does per operation on its hot paths, counted exactly where it crosses one of the core's own
@@ -125,7 +129,7 @@ class CoreWorkCountAllocationTests {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(CoreWorkCountAllocationTests::class) {
                     val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
-                    withCoreServer(options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
+                    withCoreServer(realClock, options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
                         val held = HeldTime(loadQuicheApi())
                         withCountedClient(server.port, on, SendRule.ByLoop, ClientTime.Held(held)) { client, _ ->
                             DatagramEchoes(client.connection.datagramChannel(), PAYLOAD).use { echoes ->
@@ -168,7 +172,7 @@ class CoreWorkCountAllocationTests {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(CoreWorkCountAllocationTests::class) {
                     val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
-                    withCoreServer(options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
+                    withCoreServer(realClock, options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
                         withCountedClient(server.port, on, rule) { client, seams ->
                             DatagramEchoes(client.connection.datagramChannel(), PAYLOAD).use { echoes ->
                                 onCallerThread {
@@ -195,7 +199,7 @@ class CoreWorkCountAllocationTests {
         recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(CoreWorkCountAllocationTests::class) {
-                    withEchoServer { port ->
+                    withEchoServer(realClock) { port ->
                         withCountedClient(port, coreTestOptions, rule) { client, seams ->
                             val stream = client.connection.openStream()
                             val chunk = BufferFactory.Default.allocate(CHUNK.bytes).apply { repeat(CHUNK) { writeByte(it.toByte()) } }
@@ -291,6 +295,7 @@ class CoreWorkCountAllocationTests {
         try {
             val client =
                 connectCore(
+                    realClock,
                     port,
                     loops = loops,
                     factory = seams.factory,

@@ -1,6 +1,7 @@
 package com.ditchoom.quic
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Value
 import kotlin.jvm.JvmInline
 
@@ -68,6 +69,18 @@ value class ScopedRead<out R>
             }
         }
 
+        /**
+         * The stream ended as [end] says with fewer bytes left than the read asked for in one piece. The stream keeps them, so this is no
+         * [End] and asking for as many again answers the same. Read again with [ReadAtLeast.Any] for the rest, which then ends as [end]
+         * says, or stop the stream ([QuicReadSeam.stop]), which lets the rest go.
+         */
+        @Value
+        class EndedShort(
+            val end: End,
+        ) : NoData {
+            override fun toString(): String = "EndedShort($end)"
+        }
+
         /** The read's deadline passed with no bytes. The stream can still be read. */
         data object DeadlinePassed : NoData
 
@@ -98,9 +111,9 @@ value class ScopedRead<out R>
 @InternalQuicApi
 inline fun <R, T : R> ScopedRead<T>.getOrElse(onNoData: (ScopedRead.NoData) -> R): R = fold({ it }, onNoData)
 
-/** Why a receive refused a frame. */
+/** Why a receive refused a frame: the frame cannot work as sent, so a read that ends with it is an end whose cause it is. */
 @InternalQuicApi
-sealed interface QuicFrameFailure {
+sealed interface QuicFrameFailure : Rejected {
     /** The frame declares [declaredBytes], more than the [capBytes] the stream holds to assemble one. */
     @Value
     class Oversized(

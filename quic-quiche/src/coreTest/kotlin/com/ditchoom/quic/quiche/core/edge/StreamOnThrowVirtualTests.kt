@@ -14,6 +14,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
+import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
@@ -23,16 +24,20 @@ import com.ditchoom.quic.read
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.StreamOnThrow
 import com.ditchoom.transport.tls.ApplicationProtocol
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -282,6 +287,91 @@ class StreamOnThrowVirtualTests {
             assertIs<QuicConnectionLife.Open>(server.life())
             pair.assertAnotherStreamCarriesOn(client, arrived, this)
             pair.endHandling(handling)
+        }
+
+    /** The end the peer reads when what the server sent arrives last sent first: a reset sent after the finish would come before it. */
+    private fun afterItsFinish(ends: () -> Nothing) =
+        scenario { pair ->
+            val server = pair.accept().public()
+            val client = pair.client.connection.public()
+            var finished = false
+            val handling =
+                launch {
+                    server.handleStreams(OnThrow.Cut) {
+                        val stream = assertIs<QuicStream>(this)
+                        assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(payload(), SendEnd.Finish))
+                        finished = true
+                        ends()
+                    }
+                }
+            var asked: QuicStream? = null
+            launch {
+                val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
+                assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(payload()))
+                asked = stream
+            }
+            pair.runUntil { asked != null }
+            pair.hold(End.Server)
+            val seen = watch(checkNotNull(asked).receive)
+            pair.runUntil { finished }
+            pair.runFor(50.milliseconds)
+            pair.releaseReversed(End.Server)
+            pair.runFor(5.seconds)
+            pair.endHandling(handling)
+            assertSame(ScopedRead.End.PeerFinished, seen.end)
+            assertEquals(PAYLOAD, seen.bytes)
+        }
+
+    @Test
+    fun aHandlerThatThrewAfterItsFinishKeepsIt() = afterItsFinish { throw Boom() }
+
+    @Test
+    fun aHandlerWhoseOwnTimeLimitPassedAfterItsFinishKeepsIt() = afterItsFinish { throw CancellationException("the handler's own") }
+
+    @Test
+    fun aHandlerThatFailsAfterItWasCancelledResetsItsStreamToo() =
+        scenario { pair ->
+            val server = pair.accept().public()
+            val client = pair.client.connection.public()
+            val handling =
+                launch {
+                    server.handleStreams(OnThrow.Cut) {
+                        currentCoroutineContext().cancel()
+                        throw Boom()
+                    }
+                }
+            var asked: QuicStream? = null
+            launch {
+                val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
+                assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(payload()))
+                asked = stream
+            }
+            pair.runUntil { asked != null }
+            val seen = watch(checkNotNull(asked).receive)
+            pair.runFor(1.seconds)
+            val end = seen.end
+            // Before anything can fail: a handler that is cancelled waits on the pair's clock, which only a running test moves.
+            pair.endHandling(handling)
+            assertIs<ScopedRead.End.PeerReset>(end)
+        }
+
+    @Test
+    fun aCancelledHandlerOfAReceiveOnlyStreamStopsIt() =
+        scenario { pair ->
+            val server = pair.accept().public()
+            val client = pair.client.connection.public()
+            val arrived = Channel<QuicIncomingStream>(Channel.UNLIMITED)
+            val handling = holdingServer(server, arrived)
+            launch {
+                val stream = client.openUni().getOrElse { throw AssertionError("no stream: $it") }
+                assertIs<StreamWrite.Written>(stream.seam.writeAndFree(payload()))
+            }
+            var held: CoreReceiveStream? = null
+            launch { held = assertIs<CoreReceiveStream>(arrived.receive()) }
+            pair.runUntil { held != null }
+            assertEquals(PlainState.Open, checkNotNull(held).readState())
+            pair.endHandling(handling)
+            assertEquals(PlainState.Done, checkNotNull(held).readState(), "its peer goes on sending to nobody")
         }
 
     private companion object {
