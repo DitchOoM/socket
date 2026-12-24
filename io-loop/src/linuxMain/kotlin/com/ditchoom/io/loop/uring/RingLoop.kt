@@ -423,7 +423,7 @@ internal class RingLoop(
             CancelAim.Nothing -> Unit
         }
         if (operation.deferred.isCompleted) return
-        if (operation.cancel == CancelState.LoopEnds && (result == -ECANCELED || result == -EINTR)) return lastWord(operation)
+        if (operation.cancel == CancelState.LoopEnds && endedByACancel(result)) return lastWord(operation)
         val completion = completionOf(operation.cancel, result)
         if (result > 0) {
             try {

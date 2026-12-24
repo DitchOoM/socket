@@ -17,7 +17,9 @@ import com.ditchoom.network.networkId
 import com.ditchoom.network.networkMonitorScript
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.Rejected
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Driven
@@ -117,6 +119,7 @@ class NetworkRedialTests {
         private val clockOf: TestClock,
         private val redials: NetworkRedial,
         private val watch: Watch,
+        private val answer: Failure = lost,
     ) : Transport {
         override val memory: BufferFactory = BufferFactory.managed()
 
@@ -125,7 +128,7 @@ class NetworkRedialTests {
 
         override suspend fun run(session: Driven): Failure {
             dialsAt += clockOf.now().raw / 1_000_000L
-            return lost
+            return answer
         }
 
         override suspend fun idle(
@@ -139,10 +142,11 @@ class NetworkRedialTests {
         reconnect: Reconnect = Reconnect.Default,
         network: (NetworkMonitor) -> suspend () -> NetworkMonitor = { m -> { m } },
         watch: Watch = Watch.Off,
+        answer: Failure = lost,
     ): Failing {
         val monitor = ScriptedNetworkMonitor(script)
         monitor.playIn(backgroundScope)
-        val transport = Failing(TestClock(testScheduler), NetworkRedial(network(monitor)), watch)
+        val transport = Failing(TestClock(testScheduler), NetworkRedial(network(monitor)), watch, answer)
         backgroundScope.launch { Session(Quiet, Limits.Default, reconnect).runOn(transport) }
         return transport
     }
@@ -172,6 +176,60 @@ class NetworkRedialTests {
             assertTrue(tunnel.size <= 22, "${tunnel.size} dials in the tunnel: one per offline pace")
             assertTrue(unaided > redialed, "the plain backoff redialled after $unaided ms")
             println("tunnel: $redialed ms after the network returned with hints, $unaided ms with the plain backoff")
+        }
+
+    /** The system says that a login page is in the way, then, on the same network, that the internet answers: the session dials at that moment. */
+    @Test
+    fun aLoginPageThatLetsUsThroughIsDialedAtOnce() =
+        runTest {
+            val behindALoginPage =
+                NetworkState.Routable(wifi, InternetAccess.Observed.Blocked(com.ditchoom.network.BlockReason.CaptivePortal))
+            val slow = Reconnect.with { _, _, now -> ReconnectDecision.retryAt(Nanos(now.raw + 600_000_000_000L)) }
+            val t =
+                runFailing(
+                    script {
+                        after(1.seconds) { state(behindALoginPage) }
+                        after(90.seconds) { state(onWifi) }
+                    },
+                    reconnect = slow,
+                )
+            advanceTimeBy(5.minutes)
+            runCurrent()
+            assertEquals(listOf(0L, 91_000L), t.dialsAt)
+        }
+
+    /** What answers with a wrong certificate: a login page, on this network. */
+    private object LoginPage : Rejected, FailureFacts {
+        override val state: FailureFacts.State get() = FailureFacts.State.NeverOpened
+        override val cause: FailureFacts.Cause get() = FailureFacts.Cause.Trust
+        override val retry: FailureFacts.Retry get() = FailureFacts.Retry.OnNetworkChange
+    }
+
+    /** The first dial after [ms], and how long the session waited after it. */
+    private fun Failing.waitAfterTheDialAt(ms: Long): Long = dialsAt.first { it > ms } - ms
+
+    /**
+     * A login page in the way for twenty minutes, then the route is lost and comes back: on the same network the page is still there, so the
+     * wait goes on where it was; on another network it starts afresh.
+     */
+    @Test
+    fun aRouteThatComesBackOnTheSameNetworkDoesNotStartTheWaitForALoginPageAfresh() =
+        runTest {
+            fun away(back: NetworkState) =
+                script {
+                    after(20.minutes) { state(NetworkState.Offline) }
+                    after(20.seconds) { state(back) }
+                }
+            val back = (20.minutes + 20.seconds).inWholeMilliseconds
+            val same = runFailing(away(onWifi), answer = LoginPage)
+            val another = runFailing(away(onCellular), answer = LoginPage)
+            advanceTimeBy(40.minutes)
+            runCurrent()
+            assertTrue(back in same.dialsAt && back in another.dialsAt, "both dial as the route comes back")
+            val onTheSame = same.waitAfterTheDialAt(back)
+            val onAnother = another.waitAfterTheDialAt(back)
+            assertTrue(onTheSame >= 5.minutes.inWholeMilliseconds, "the same network: $onTheSame ms")
+            assertTrue(onAnother <= 1.minutes.inWholeMilliseconds, "another network: $onAnother ms")
         }
 
     @Test

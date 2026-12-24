@@ -37,6 +37,7 @@ public final class com/ditchoom/io/testkit/FakeFileSystem : com/ditchoom/file/Fi
 	public synthetic fun <init> (Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun createDirectories-LgQ-22I (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun delete-OE-M3js (Ljava/lang/String;Lcom/ditchoom/file/Missing;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun discardReplacement-LgQ-22I (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun failNext (Lcom/ditchoom/io/testkit/FileCall;Lcom/ditchoom/file/FileRejected;I)V
 	public final fun failNext (Lcom/ditchoom/io/testkit/FileCall;Lcom/ditchoom/file/FileUnavailable;I)V
 	public static synthetic fun failNext$default (Lcom/ditchoom/io/testkit/FakeFileSystem;Lcom/ditchoom/io/testkit/FileCall;Lcom/ditchoom/file/FileRejected;IILjava/lang/Object;)V
@@ -55,6 +56,7 @@ public final class com/ditchoom/io/testkit/FakeFileSystem : com/ditchoom/file/Fi
 	public fun lock-LgQ-22I (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun metadata-LgQ-22I (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun move-GPEkSv0 (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun moveReplacement-GPEkSv0 (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun openAppend-OE-M3js (Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun openRead-LgQ-22I (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun openReplacement-GPEkSv0 (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -69,6 +71,7 @@ public final class com/ditchoom/io/testkit/FakeFileSystem : com/ditchoom/file/Fi
 	public final fun setSlow-LRDsOJo (J)V
 	public fun syncDirectory-OE-M3js (Ljava/lang/String;Lcom/ditchoom/file/Durability;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun text (Ljava/lang/String;)Ljava/lang/String;
+	public fun withBufferFactory (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/file/FileEngine;
 }
 
 public final class com/ditchoom/io/testkit/FakeSync {
@@ -110,11 +113,12 @@ public abstract class com/ditchoom/io/testkit/FileContract {
 	public final fun aFileWithTheLongestNameThereIsCanBeReplaced ()V
 	public final fun aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded ()V
 	public final fun aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole ()V
-	public final fun aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy ()V
+	public final fun aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForByAndIsGivenUpWithItsBlock ()V
 	public final fun aLockOfWhatIsNotThereIsNotFoundAndMakesNothing ()V
 	public final fun aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable ()V
 	public final fun aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay ()V
 	public final fun aReadAtTheEndIsTheEndAndOneInsideIsTheBytes ()V
+	public final fun aReadWithNoRoomLeftIsNoRoomAndNeverTheEnd ()V
 	public final fun aScopeKeptPastItsBlockAnswersClosed ()V
 	public final fun aSyncReachesAtLeastTheDurabilityAskedFor ()V
 	public final fun aWriteBeyondTheEndZeroFillsTheGap ()V
@@ -141,6 +145,7 @@ public abstract class com/ditchoom/io/testkit/FileContract {
 	public final fun truncateCutsAndExtendsWithZeros ()V
 	public final fun twoAppendersOfOneFileEachSayWhereTheirOwnBytesLanded ()V
 	public final fun whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes ()V
+	public final fun whatIsReadWithoutNamingItsMemoryTakesItFromTheFactoryTheFilesWereGiven ()V
 	public final fun whatIsWrittenIsReadBack ()V
 	public final fun whatTheBlockOfAListingThrowsReachesItsCaller ()V
 }
@@ -351,6 +356,11 @@ public abstract class com/ditchoom/io/testkit/contract/BidiStreamContract {
 
 public abstract class com/ditchoom/io/testkit/contract/BidiStreamsContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun aBlockThatFinishedItsAnswerAndWasCancelledAfterKeepsTheFinish ()V
+	public final fun aBlockThatReturnedGivesThePeerTheEndOfItsAnswer ()V
+	public final fun aBlockThatThrewAfterItFinishedItsAnswerKeepsTheFinish ()V
+	public final fun aBlockThatThrewGivesThePeerNoEndThatLooksWhole ()V
+	public final fun aBlockThatWasCancelledGivesThePeerNoEndThatLooksWhole ()V
 	public final fun aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads ()V
 	public final fun afterTheConnectionEndedAnOpenFailsWithItsEnd ()V
 	public final fun streamsArriveInTheOrderThePeerOpenedThem ()V

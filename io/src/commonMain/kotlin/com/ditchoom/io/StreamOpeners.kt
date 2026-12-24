@@ -18,9 +18,21 @@ interface BidiStreams<out S> {
      * Hands every stream the peer opens to [each], in the order the peer opened them, each in its own child coroutine of
      * the caller. Answers the [End] the connection came to once every [each] has returned.
      *
-     * A stream lives as long as its [each] block: it is the owner's scope-only rule, and the engine ends the stream when the
-     * block returns. Read and write it inside the block; a stream kept past it is a stream already ended. A stream the peer
-     * opened is not seen until a byte of it arrives (a peer cannot announce a stream it never wrote on).
+     * A stream lives as long as its [each] block: it is the owner's scope-only rule. Read and write it inside the block; a stream
+     * kept past it is a stream already ended. When the block is over, the engine ends what it left open:
+     *
+     * - It returned: the sending direction is finished, behind everything the block wrote. The peer reads that as the whole answer.
+     * - It was cancelled, itself or with the caller, or it never got to run: the sending direction is reset, so the peer never takes half an
+     *   answer for a whole one.
+     * - It threw: the sending direction is reset at once.
+     * - Cancelled or thrown out of, a block keeps the finish it asked for: a direction whose [closeWrite][SendStream.closeWrite] it had called is
+     *   finished, also when that call was still waiting, because the answer was complete. The one exception is a stream used as a byte link: a
+     *   finish that still waits there behind a write is reset, because the bytes of that write are still in the caller's memory.
+     * - In every case a receiving direction that was not read to its end is stopped.
+     *
+     * A cancelled caller takes no stream with it: one that no block was given yet waits for the next call.
+     *
+     * A stream the peer opened is not seen until a byte of it arrives (a peer cannot announce a stream it never wrote on).
      */
     suspend fun acceptEach(each: suspend (Arrival<S>) -> Unit): End
 }

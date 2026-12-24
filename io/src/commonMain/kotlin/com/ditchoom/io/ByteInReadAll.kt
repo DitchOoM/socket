@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(InternalIoApi::class, ExperimentalAtomicApi::class, com.ditchoom.buffer.InternalBufferApi::class)
 
 package com.ditchoom.io
 
@@ -9,6 +9,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.Outcome
@@ -66,7 +67,7 @@ class KeptBytes
          */
         fun contiguous(factory: BufferFactory = BufferFactory.Default): PlatformBuffer {
             val own = factory.allocate(size.toIntOrThrow().bytes)
-            forEachRun { own.write(it) }
+            for (part in open()) part.forEachRunInPlace { own.write(it) }
             own.resetForRead()
             return own
         }

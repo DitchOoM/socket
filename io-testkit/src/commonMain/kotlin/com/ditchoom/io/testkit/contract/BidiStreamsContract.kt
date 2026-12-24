@@ -7,6 +7,11 @@ import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.testkit.JupiterTest
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -18,7 +23,8 @@ import kotlin.test.assertTrue
  *
  * - a stream opened after the handshake arrives [Arrival.Confirmed] and reads;
  * - a connection that ends fails later opens, and ends the accept loop with it;
- * - streams arrive in the order the peer opened them.
+ * - streams arrive in the order the peer opened them;
+ * - how a block ends says how its stream ends: only one that returned, or that asked for the end itself, gives the peer a finish.
  *
  * A stream lives as long as the `each` block it was handed to (the owner's scope-only rule), so every case here uses an accepted
  * stream INSIDE `each`, and reports what it saw through a channel; none keeps a stream to read it after the block returned.
@@ -109,4 +115,103 @@ abstract class BidiStreamsContract<S : BidiStream>(
             connection.endConnection()
             accepting.ended.await()
         }
+
+    @Test
+    @JupiterTest
+    fun aBlockThatReturnedGivesThePeerTheEndOfItsAnswer() =
+        runContractTest(factory) {
+            val answered = answeredBy { it.write { writeText("whole") }.mustSucceed() }
+            assertEquals("whole", answered.text)
+            assertSame(End.PeerFinished, answered.end)
+        }
+
+    @Test
+    @JupiterTest
+    fun aBlockThatWasCancelledGivesThePeerNoEndThatLooksWhole() =
+        runContractTest(factory) {
+            val wrote = CompletableDeferred<Unit>()
+            val answered =
+                answeredBy(meanwhile = {
+                    wrote.await()
+                    it.cancel()
+                }) {
+                    it.write { writeText("half") }.mustSucceed()
+                    wrote.complete(Unit)
+                    awaitCancellation()
+                }
+            assertIs<End.PeerReset>(answered.end, "the peer took a cut answer for a whole one")
+        }
+
+    @Test
+    @JupiterTest
+    fun aBlockThatFinishedItsAnswerAndWasCancelledAfterKeepsTheFinish() =
+        runContractTest(factory) {
+            val wrote = CompletableDeferred<Unit>()
+            val answered =
+                answeredBy(meanwhile = {
+                    wrote.await()
+                    it.cancel()
+                }) {
+                    it.write { writeText("whole") }.mustSucceed()
+                    it.closeWrite().mustSucceed()
+                    wrote.complete(Unit)
+                    awaitCancellation()
+                }
+            assertEquals("whole", answered.text)
+            assertSame(End.PeerFinished, answered.end)
+        }
+
+    @Test
+    @JupiterTest
+    fun aBlockThatThrewGivesThePeerNoEndThatLooksWhole() =
+        runContractTest(factory) {
+            val answered =
+                answeredBy {
+                    it.write { writeText("half") }.mustSucceed()
+                    throw OfTheBlock()
+                }
+            assertIs<End.PeerReset>(answered.end, "the peer took a cut answer for a whole one")
+        }
+
+    @Test
+    @JupiterTest
+    fun aBlockThatThrewAfterItFinishedItsAnswerKeepsTheFinish() =
+        runContractTest(factory) {
+            val answered =
+                answeredBy {
+                    it.write { writeText("whole") }.mustSucceed()
+                    it.closeWrite().mustSucceed()
+                    throw OfTheBlock()
+                }
+            assertEquals("whole", answered.text)
+            assertSame(End.PeerFinished, answered.end)
+        }
+
+    private class OfTheBlock : IllegalStateException("the application's own")
+
+    /** What the opener of a stream reads of the answer [block] gives, once [meanwhile] has done what it does to the accept. */
+    private suspend fun CoroutineScope.answeredBy(
+        meanwhile: suspend (accept: Job) -> Unit = {},
+        block: suspend (S) -> Unit,
+    ): ReadToEnd {
+        val connection = factory.create()
+        connection.completeHandshake()
+        val accept =
+            launch {
+                try {
+                    connection.remote.acceptEach {
+                        val stream = assertIs<Arrival.Confirmed<S>>(it).stream
+                        assertEquals("ask", stream.readToEnd().text)
+                        block(stream)
+                    }
+                } catch (_: OfTheBlock) {
+                    // An engine hands what a block threw to the accept's caller, or reports it and goes on.
+                }
+            }
+        val opened = assertIs<StreamOpen.Opened<S>>(connection.local.open())
+        opened.stream.write { writeText("ask") }.mustSucceed()
+        opened.stream.closeWrite().mustSucceed()
+        meanwhile(accept)
+        return opened.stream.readToEnd().also { accept.cancel() }
+    }
 }

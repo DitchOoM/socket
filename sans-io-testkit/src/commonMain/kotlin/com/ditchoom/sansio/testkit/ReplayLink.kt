@@ -10,14 +10,15 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.outcome.Failure
-import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Mark
+import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Put
@@ -27,13 +28,13 @@ import kotlin.coroutines.resume
 
 /**
  * One link of a replay, driven the way a pump drives it: the session's [Driven] is called with the bytes the recording says
- * arrived (after what the machine left unread), the room the recording says there was, and the end the recording says came.
+ * arrived (after what the machine left unread), the room the recording says there was, and the end the recording says came, each at the
+ * time the recording gives that call: a caller's fact beside it can be later than that.
  * No call is made by itself: a turn is what the recording says it is. Every buffer it makes is [memory]'s and is given back
  * when its call returns, or when the machine lets go of what it kept.
  */
 internal class ReplayLink(
     private val driven: Driven,
-    private val clock: Clock,
     private val memory: BufferFactory,
     done: Continuation<Failure>,
     /** The credits known to the session's links so far: one numbered on an earlier link stays that link's. */
@@ -61,7 +62,7 @@ internal class ReplayLink(
     private var wroteEver = 0L
 
     /** The link is up: the machine's stack is reached, and the first turn is the recording's to give. */
-    fun open() = driven.opened(LinkInfo.ByteStream, wake, clock.now())
+    fun open(now: Nanos) = driven.opened(LinkInfo.ByteStream, wake, now)
 
     /** What the machine has not read of what was offered: the front of the next offer. */
     val leftover: Int get() = unread?.remaining() ?: 0
@@ -96,6 +97,7 @@ internal class ReplayLink(
     fun offer(
         fresh: ReadBuffer,
         mark: Mark,
+        now: Nanos,
     ): Want {
         val before = unread
         if (fresh.hasRemaining()) driven.moves.arrived()
@@ -106,13 +108,14 @@ internal class ReplayLink(
         before?.freeNativeMemory()
         left.clear()
         left.add(joined)
-        return driven.onBytes(inlet, mark, clock.now())
+        return driven.onBytes(inlet, mark, now)
     }
 
     /** A turn of output with [room] bytes of room. [puts] answers each body the machine offers to link: taken, or full. */
     fun flush(
         room: Int,
         puts: List<Boolean>,
+        now: Nanos,
     ): Next {
         val out = memory.allocate(maxOf(room, 1).bytes)
         try {
@@ -128,12 +131,12 @@ internal class ReplayLink(
                         mark: Mark,
                     ): Put {
                         if (!puts.getOrElse(put++) { true }) return Put.Full
-                        body.forEachRun { out.write(it, it.position(), it.remaining()) }
+                        body.forEachRunInPlace { out.write(it, it.position(), it.remaining()) }
                         body.close()
                         return Put.Taken
                     }
                 }
-            val next = driven.onFlush(outlet, clock.now())
+            val next = driven.onFlush(outlet, now)
             if (out.position() > 0) {
                 wroteEver += out.position()
                 driven.moves.left(wroteEver, wroteEver)
@@ -150,10 +153,13 @@ internal class ReplayLink(
     val ended get() = endings.firstOrNull()
 
     /** The pump tells the machine its link ended with [end]. */
-    fun end(end: Failure) {
+    fun end(
+        end: Failure,
+        now: Nanos,
+    ) {
         endings.clear()
         endings.add(end)
-        driven.onEnd(end, clock.now())
+        driven.onEnd(end, now)
     }
 
     /** `run` answers [end], once: the transport is done with this link. */
@@ -161,6 +167,9 @@ internal class ReplayLink(
         dispose()
         waiting.removeFirstOrNull()?.resume(end)
     }
+
+    /** Whether the machine has kept something with its [credit]th credit. */
+    fun knows(credit: Int): Boolean = credit in credits.indices
 
     /** A holder let go of [bytes] of what the machine kept with the [credit]th credit; false when it kept no such credit. */
     fun release(

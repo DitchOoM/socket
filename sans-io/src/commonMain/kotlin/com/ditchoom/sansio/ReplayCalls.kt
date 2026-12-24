@@ -2,7 +2,6 @@
 
 package com.ditchoom.sansio
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.ReadBuffer
@@ -10,6 +9,7 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.utf8Size
 import com.ditchoom.buffer.writeText
@@ -28,7 +28,6 @@ import kotlin.concurrent.atomics.AtomicBoolean
  */
 @ExperimentalSansIoApi
 public class CallBuilder internal constructor(
-    private val memory: BufferFactory,
     private val room: Replaying.On,
 ) {
     private var kind = ""
@@ -99,7 +98,7 @@ public class CallBuilder internal constructor(
     private fun texts(): ByteSegments {
         val size = parts.sumOf { if (it is Part.Text) it.text.utf8Size() else 0 }
         if (size == 0) return EMPTY
-        val cell = memory.room(size)
+        val cell = room.pieces.room(size)
         for (part in parts) if (part is Part.Text) cell.writeText(part.text)
         cell.resetForRead()
         return byteSegmentsOfChunk(cell)
@@ -113,7 +112,7 @@ internal class CallPart(
     val size: Int,
 ) {
     inline fun read(block: (bytes: ReadBuffer, at: Int) -> Unit) {
-        if (size > 0) memory.forEachRun { block(it, it.position() + from) }
+        if (size > 0) memory.forEachRunInPlace { block(it, it.position() + from) }
     }
 }
 

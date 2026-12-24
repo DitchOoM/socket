@@ -252,7 +252,7 @@ public class RecordingMiscounted(
 }
 
 /**
- * The `v7` recording file: written from a recording the app saves, read back into a recording a test replays.
+ * The `v9` recording file: written from a recording the app saves, read back into a recording a test replays.
  *
  * ```
  * @OptIn(RecordsRealBytes::class)
@@ -271,12 +271,17 @@ public class RecordingMiscounted(
 @ExperimentalSansIoApi
 public object RecordingFile {
     /**
-     * The format this build writes: v7, which is v6 with what an end says of dialing again, where that is "not as it is". A v6 file is v5 with the facts of a session's offline passes, with how many calls each turn took
+     * The format this build writes: v9, which is v8 with the order in which a turn took its calls ([TakenPlaces]), the turn that first saw a
+     * close ([CloseSeen]), when a caller began to leave ([Leaving]), and a line that says what the recording lacks ([Lacks]) and, of a cut one,
+     * how much it lost ([Lost]). What other threads did to a machine is told in it as the lane saw it. A file older than v9 is read as
+     * lacking all of [Lack]. A v8 file is v7 with the failure that ended a link where there was one ([LossCause.Failed][com.ditchoom.outcome.LossCause.Failed]),
+     * with what a rejection says of another network, and with what the reconnect plan decided ([RedialDecided]).
+     * A v7 file is v6 with what an end says of dialing again, where that is "not as it is". A v6 file is v5 with the facts of a session's offline passes, with how many calls each turn took
      * ([CallsTaken]), and with the number of its link in every fact about a link ([LinkFact]). It also reads [OLDEST] and later. A v5 file has one link at a time: each fact is
      * read as the link's that opened last. It counted credits over all links
      * of a session, not on each, so a [Released] after the second link opened can name another credit than the one released.
      */
-    public const val VERSION: Int = 7
+    public const val VERSION: Int = 9
 
     /** The oldest format this build reads. */
     public const val OLDEST: Int = 5

@@ -11,6 +11,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import kotlin.concurrent.atomics.AtomicBoolean
 
 /**
@@ -35,7 +36,7 @@ public class UploadSent internal constructor(
 
     /** Writes the piece to [out]. */
     public fun writeTo(out: WriteBuffer) {
-        if (size > 0) copy.forEachRun { out.write(it, it.position(), it.remaining()) }
+        if (size > 0) copy.forEachRunInPlace { out.write(it, it.position(), it.remaining()) }
     }
 
     override fun release() {

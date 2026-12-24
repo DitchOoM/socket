@@ -100,7 +100,7 @@ public value class Settle private constructor(
 /**
  * Called by [OrderedRing.settle], on the settling thread, when the lane may have stopped at the place just settled: the
  * lane should [OrderedRing.retire] soon. A wake can be spurious; a needed one is never skipped. Must not block. A ring made with a
- * session's `laneWake` also has each settle of its places recorded ([MessageHandled]), so a replay settles them in the same order.
+ * session's `laneWake` also has each settle of its places recorded ([MessageHandled]) in the turn that saw it, so a replay's turn sees it too.
  */
 @ExperimentalSansIoApi
 public fun interface LaneWake {
@@ -194,13 +194,16 @@ public class OrderedRing internal constructor(
     /** The oldest unretired number as settlers see it; written only by the lane. */
     private val head: AtomicLong
 
-    /** Where what settles a place is told, before it takes effect: the session's recording, when the ring was made with its wake. */
+    /** Where the settling of a place is told as the lane sees it: the session's recording, when the ring was made with its wake. */
     private val keeper: RingKeeper
 
     // Lane-confined.
     private var retired: Long
     private var published: Long
     private var next: Long
+
+    /** One past the last place told to [keeper] as settled. */
+    private var sightedNext: Long = 0L
 
     init {
         if (capacity !in 1..MAX_CAPACITY) throw CapacityOutOfRange(capacity)
@@ -238,7 +241,6 @@ public class OrderedRing internal constructor(
         seq: Seq,
         how: Settlement,
     ): Settle {
-        if (keeper !== RingKeeper.None) keeper.settling(seq, how)
         val s = seq.raw
         val i = (s and mask).toInt()
         val open = word(s, OPEN)
@@ -249,13 +251,29 @@ public class OrderedRing internal constructor(
                 return Settle.Settled
             }
             val seen = words.loadAt(i)
-            if (seen ushr STATE_BITS != s) return Settle.Superseded
+            if (seen ushr STATE_BITS != s) return superseded(seq, how)
             when ((seen and STATE_MASK).toInt()) {
                 OPEN -> continue
-                RESET, NEVER -> return Settle.Superseded
+                RESET, NEVER -> return superseded(seq, how)
                 else -> return Settle.AlreadySettled
             }
         }
+    }
+
+    /** No lane will see it: a protocol that looks after such places learns of it in a replay from here. */
+    private fun superseded(
+        seq: Seq,
+        how: Settlement,
+    ): Settle {
+        if (keeper !== RingKeeper.None) keeper.settled(seq, how)
+        return Settle.Superseded
+    }
+
+    /** The lane saw how the head was settled: told once a place, in the turn that saw it. */
+    private fun sighted(how: Settlement) {
+        if (keeper === RingKeeper.None || sightedNext == retired + 1) return
+        sightedNext = retired + 1
+        keeper.settled(Seq(retired), how)
     }
 
     /**
@@ -347,8 +365,8 @@ public class OrderedRing internal constructor(
         }
         return when (state) {
             OPEN -> Settlement.Pending
-            DONE -> Settlement.Done
-            else -> Settlement.Abandoned
+            DONE -> Settlement.Done.also { sighted(it) }
+            else -> Settlement.Abandoned.also { sighted(it) }
         }
     }
 
@@ -363,8 +381,8 @@ public class OrderedRing internal constructor(
     internal fun dropHead(): Unretired =
         when ((words.exchangeAt((retired and mask).toInt(), word(retired, RESET)) and STATE_MASK).toInt()) {
             OPEN -> Unretired.Open
-            DONE -> Unretired.Done
-            else -> Unretired.Abandoned
+            DONE -> Unretired.Done.also { sighted(Settlement.Done) }
+            else -> Unretired.Abandoned.also { sighted(Settlement.Abandoned) }
         }
 
     @PublishedApi
@@ -402,15 +420,15 @@ public class OrderedRing internal constructor(
     }
 }
 
-/** What an [OrderedRing] tells about each settle, before it takes effect. */
+/** What an [OrderedRing] tells about each settle: as the lane sees it, or at once for a place the ring does not hold any more. */
 internal sealed interface RingKeeper {
-    fun settling(
+    fun settled(
         seq: Seq,
         how: Settlement,
     )
 
     object None : RingKeeper {
-        override fun settling(
+        override fun settled(
             seq: Seq,
             how: Settlement,
         ) = Unit
@@ -420,7 +438,7 @@ internal sealed interface RingKeeper {
         private val session: Session,
         private val number: Int,
     ) : RingKeeper {
-        override fun settling(
+        override fun settled(
             seq: Seq,
             how: Settlement,
         ) = session.ringSettled(number, seq, how)

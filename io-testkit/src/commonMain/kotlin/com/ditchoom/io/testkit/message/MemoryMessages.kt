@@ -10,6 +10,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.Offered
+import com.ditchoom.io.Unclaimed
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
@@ -26,12 +28,11 @@ import com.ditchoom.io.message.MessageSends
 import com.ditchoom.io.message.ReceivedMessage
 import com.ditchoom.io.message.SendsOver
 import com.ditchoom.io.testkit.MemoryStreamCode
+import com.ditchoom.io.testkit.takeWithin
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 
 /** The kinds of message of the in-memory channels: what a WebSocket calls text and binary. */
@@ -63,7 +64,7 @@ internal class MessagePipe {
         ) : Step
     }
 
-    val steps = Channel<Step>(Channel.UNLIMITED)
+    val steps = Unclaimed<Step>()
 
     /** Why the writer's sends fail now, once it did end. */
     var writerEnd: Over = Over.Open
@@ -119,7 +120,7 @@ class MemoryMessageChannel internal constructor(
                 if (over is Over.Ended) return over.end
                 val cutBefore = incoming.cutRead
                 if (cutBefore is Over.Ended) return cutBefore.end.also { incoming.readEnd = cutBefore }
-                val step = withTimeoutOrNull(deadline) { incoming.steps.receive() } ?: return DeadlinePassed(0)
+                val step = incoming.steps.takeWithin(deadline) { return DeadlinePassed(0) }
                 val cutWhileWaiting = incoming.cutRead
                 if (cutWhileWaiting is Over.Ended) return cutWhileWaiting.end.also { incoming.readEnd = cutWhileWaiting }
                 return when (step) {
@@ -163,7 +164,7 @@ class MemoryMessageChannel internal constructor(
                         val copy = BufferFactory.managed().allocate(bytes.remaining().bytes)
                         copy.write(bytes)
                         copy.resetForRead()
-                        outgoing.steps.trySend(MessagePipe.Step.Piece(kind, copy, boundary))
+                        outgoing.steps.offer(MessagePipe.Step.Piece(kind, copy, boundary))
                         Unit
                     }
                 }
@@ -179,7 +180,7 @@ class MemoryMessageChannel internal constructor(
             is Over.Ended -> return if (ended.end === End.WeFinished) Outcome.Ok else Outcome.failed(ended.end)
             Over.Open -> {
                 outgoing.writerEnds(End.WeFinished)
-                outgoing.steps.trySend(MessagePipe.Step.Ends(End.PeerFinished))
+                outgoing.steps.offer(MessagePipe.Step.Ends(End.PeerFinished))
                 return Outcome.Ok
             }
         }
@@ -196,12 +197,12 @@ class MemoryMessageChannel internal constructor(
         if (outgoing.writerEnd is Over.Open) {
             outgoing.writerEnds(End.WeReset(end))
             outgoing.cutRead = Over.Ended(seen)
-            outgoing.steps.trySend(MessagePipe.Step.Ends(seen))
+            outgoing.steps.offer(MessagePipe.Step.Ends(seen))
         }
         if (incoming.cutRead is Over.Open) {
             val ours = End.WeReset(end)
             incoming.cutRead = Over.Ended(ours)
-            incoming.steps.trySend(MessagePipe.Step.Ends(ours))
+            incoming.steps.offer(MessagePipe.Step.Ends(ours))
             if (incoming.writerEnd is Over.Open) incoming.writerEnds(seen)
         }
     }
@@ -211,7 +212,7 @@ class MemoryMessageChannel internal constructor(
         val copy = BufferFactory.managed().allocate(bytes.remaining().bytes)
         copy.write(bytes)
         copy.resetForRead()
-        outgoing.steps.trySend(MessagePipe.Step.Piece(MemoryKind.Binary, copy, Boundary.End))
+        outgoing.steps.offer(MessagePipe.Step.Piece(MemoryKind.Binary, copy, Boundary.End))
     }
 }
 
@@ -231,6 +232,34 @@ fun memoryMessagePair(
         MemoryMessageChannel(toLeft, toRight, rightReceives, leftReceives, memory)
 }
 
+/** One direction of an in-memory lossy channel: at most [capacity] messages that nobody received yet. */
+internal class LossyPipe(
+    private val capacity: Int,
+) {
+    private val waiting = Unclaimed<ReadBuffer>()
+    private var held = 0
+
+    fun send(message: ReadBuffer): DatagramSend {
+        if (held == capacity || waiting.offer(message) == Offered.Closed) return DatagramSend.Dropped.Full
+        held++
+        return DatagramSend.Sent
+    }
+
+    suspend inline fun <R> next(
+        got: (ReadBuffer) -> R,
+        over: () -> R,
+    ): R =
+        waiting.next(
+            got = {
+                held--
+                got(it)
+            },
+            over = over,
+        )
+
+    fun close() = waiting.close()
+}
+
 /**
  * One end of an in-memory lossy channel: a bounded queue of [capacity] messages per direction. A send that finds the queue full is
  * dropped ([DatagramSend.Dropped.Full]) and one over [maxPayload] is `TooBig`; [sever] makes the path gone (`PathGone`).
@@ -238,8 +267,8 @@ fun memoryMessagePair(
 class MemoryLossyChannel internal constructor(
     override val label: String,
     override val maxPayload: ByteCount,
-    private val outgoing: Channel<ReadBuffer>,
-    private val incoming: Channel<ReadBuffer>,
+    private val outgoing: LossyPipe,
+    private val incoming: LossyPipe,
     private val path: Path,
 ) : LossyChannel {
     internal class Path {
@@ -262,14 +291,14 @@ class MemoryLossyChannel internal constructor(
         copy.write(payload)
         copy.resetForRead()
         payload.position(at)
-        return if (outgoing.trySend(copy).isSuccess) DatagramSend.Sent else DatagramSend.Dropped.Full
+        return outgoing.send(copy)
     }
 
     override fun close() {
         if (state is Over.Ended) return
         state = Over.Ended(End.WeFinished)
         outgoing.close()
-        incoming.cancel()
+        incoming.close()
     }
 
     /** The path to the peer is gone: later sends are dropped as `PathGone`. */
@@ -279,9 +308,8 @@ class MemoryLossyChannel internal constructor(
 
     @InternalIoApi
     override suspend fun receiveStep(handler: LossyHandler): ReceiveStep {
-        val got = incoming.receiveCatching()
-        val bytes = got.getOrNull() ?: return DatagramReceipt.Closed()
-        return lender.lend(bytes, handler)
+        if (state is Over.Ended) return DatagramReceipt.Closed()
+        return incoming.next(got = { lender.lend(it, handler) }, over = { DatagramReceipt.Closed() })
     }
 }
 
@@ -291,8 +319,8 @@ fun memoryLossyPair(
     capacity: Int = 8,
     maxPayload: ByteCount = 1200.bytes,
 ): Pair<MemoryLossyChannel, MemoryLossyChannel> {
-    val toRight = Channel<ReadBuffer>(capacity)
-    val toLeft = Channel<ReadBuffer>(capacity)
+    val toRight = LossyPipe(capacity)
+    val toLeft = LossyPipe(capacity)
     val path = MemoryLossyChannel.Path()
     return MemoryLossyChannel(label, maxPayload, toRight, toLeft, path) to MemoryLossyChannel(label, maxPayload, toLeft, toRight, path)
 }

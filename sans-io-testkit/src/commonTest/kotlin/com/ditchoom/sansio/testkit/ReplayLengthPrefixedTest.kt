@@ -112,10 +112,22 @@ class ReplayLengthPrefixedTest {
         }
     }
 
+    // Four tests, each every fourth cut (a browser run gives a test 2 s).
     @Test
-    fun theSameInputsCutAtEveryOffsetReplayTheSame() {
+    fun theSameInputsCutAtEveryOffsetReplayTheSame0() = inputsCutAtEveryFourthOffset(0)
+
+    @Test
+    fun theSameInputsCutAtEveryOffsetReplayTheSame1() = inputsCutAtEveryFourthOffset(1)
+
+    @Test
+    fun theSameInputsCutAtEveryOffsetReplayTheSame2() = inputsCutAtEveryFourthOffset(2)
+
+    @Test
+    fun theSameInputsCutAtEveryOffsetReplayTheSame3() = inputsCutAtEveryFourthOffset(3)
+
+    private fun inputsCutAtEveryFourthOffset(remainder: Int) {
         val wire = "\u0000\u0003abc\u0000\u0002de\u0000\u0004fghi"
-        for (cut in 1 until wire.length) {
+        for (cut in (1 until wire.length).filter { it % 4 == remainder }) {
             val (recorder, digest) =
                 run { transport, link ->
                     link.feed(wire.substring(0, cut))

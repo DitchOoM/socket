@@ -1,5 +1,7 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import org.jetbrains.lincheck.LincheckAssertionError
@@ -29,6 +31,8 @@ abstract class QueuedCancelModel {
     protected val op =
         object : Op() {
             override fun save(into: CallBuilder) = Unit
+
+            override val sendBytes: ByteCount get() = 7.bytes
 
             override fun offline(now: Nanos): Due {
                 // The bytes are read from the first line to the last of what a pass asks.
@@ -67,6 +71,9 @@ abstract class QueuedCancelModel {
 
     protected abstract fun sweepIt()
 
+    /** The bytes still counted as waiting for a link. */
+    protected open fun stillWaiting(): Long = 0
+
     @Operation
     fun cancel() {
         if (cancelIt() == QueuedCancel.Cancelled) cancels.incrementAndGet()
@@ -96,6 +103,7 @@ abstract class QueuedCancelModel {
         check(ends.get() + won == 1) { "ended ${ends.get()}, cancelled $won" }
         check(releases.get() == 1) { "released ${releases.get()} times" }
         check(!usedAfterRelease.get()) { "asked with its memory given back" }
+        check(stillWaiting() == 0L) { "${stillWaiting()} bytes wait with nothing queued" }
         return "one answer"
     }
 }
@@ -115,6 +123,8 @@ class QueuedCancelTableModel : QueuedCancelModel() {
     override fun offlinePass() = table.offline(Nanos(0), table.ready())
 
     override fun sweepIt() = table.sweep(End.WeFinished, Nanos(0))
+
+    override fun stillWaiting(): Long = table.waitingBytes
 
     override fun answer() {
         val open = place.get()

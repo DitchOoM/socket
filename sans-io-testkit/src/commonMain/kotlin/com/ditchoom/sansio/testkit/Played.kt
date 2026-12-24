@@ -1,6 +1,7 @@
 package com.ditchoom.sansio.testkit
 
 import com.ditchoom.sansio.Handed
+import com.ditchoom.sansio.Lacks
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.PlayedCall
 import com.ditchoom.sansio.Recorder
@@ -33,12 +34,14 @@ public sealed interface ReplayResult {
         public val played: String,
         public val delivered: Int,
         public val misfit: Int,
+        /** What the recording does not have of what its machines were given: a difference can come from that alone. */
+        public val lacks: Lacks,
     ) : ReplayResult {
         override fun toString(): String =
             "left the recording at ${seconds(at)}, at input $input ($what, $session)\n" +
                 "  recorded: $recorded\n" +
                 "  played:   $played\n" +
-                "  after that: ${plural(delivered, "input")} delivered, $misfit no longer fit"
+                "  after that: ${plural(delivered, "input")} delivered, $misfit no longer fit" + without(lacks)
     }
 
     /**
@@ -48,8 +51,10 @@ public sealed interface ReplayResult {
     public class Stuck internal constructor(
         public val at: Nanos,
         public val why: String,
+        /** What the recording does not have of what its machines were given. */
+        public val lacks: Lacks,
     ) : ReplayResult {
-        override fun toString(): String = "stuck at ${seconds(at)}: $why"
+        override fun toString(): String = "stuck at ${seconds(at)}: $why" + without(lacks)
     }
 }
 
@@ -117,6 +122,8 @@ public sealed class ReplayRefused(
         public val wanted: String,
     ) : ReplayRefused("the recording was made by '$recorded', this player plays '$wanted'")
 }
+
+internal fun without(lacks: Lacks): String = if (lacks == Lacks.None) "" else "\n  recorded without: $lacks"
 
 internal fun seconds(at: Nanos): String {
     if (at.raw < 1_000_000) return "${at.raw} ns"

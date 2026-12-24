@@ -2,12 +2,15 @@ package com.ditchoom.sansio.testkit
 
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallParts
+import com.ditchoom.sansio.InternalSansIoApi
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.PlayedCall
 import com.ditchoom.sansio.Protocol
 import com.ditchoom.sansio.ProtocolSession
 import com.ditchoom.sansio.RandomSource
+import com.ditchoom.sansio.Reconnect
+import com.ditchoom.sansio.ReconnectDecision
 import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.ReplaysRandomness
 import com.ditchoom.sansio.Reply
@@ -28,10 +31,14 @@ internal class RecordedCall(
 
 /** What a replay needs of a protocol: one is made for each play, and keeps what the repeated calls were answered. */
 internal interface Player {
-    /** A fresh session for the recorded session [at], whose machine draws its random values from [random]. */
+    /**
+     * A fresh session for the recorded session [at], whose machine draws its random values from [random] and whose reconnect plan says first
+     * what the recorded one [decided].
+     */
     fun session(
         at: Where.Session,
         random: RandomSource,
+        decided: List<ReconnectDecision>,
     ): Session
 
     /** An operation that does to [session]'s machine what the recorded [call] did. */
@@ -76,7 +83,11 @@ internal class ProtocolPlayer(
     /** [of], noting whether it makes a transport of its own. */
     private class Watched(
         private val of: ProtocolSession,
+        decided: List<ReconnectDecision>,
     ) : ProtocolSession by of {
+        @OptIn(InternalSansIoApi::class)
+        override val reconnect: Reconnect = of.reconnect.sayingFirst(decided)
+
         var wraps = false
             private set
 
@@ -91,10 +102,11 @@ internal class ProtocolPlayer(
     override fun session(
         at: Where.Session,
         random: RandomSource,
+        decided: List<ReconnectDecision>,
     ): Session {
         val protocol = protocolOf(at)
         names[at] = protocol.name
-        val one = Watched(protocol.newSession { })
+        val one = Watched(protocol.newSession { }, decided)
         return Session(one, Replaying.Off, random).also {
             made[it] = one
             one.replayedIn(it)

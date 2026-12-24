@@ -63,6 +63,11 @@ class RecordingMemoryTests {
             it.resetForRead()
         }
 
+    private fun ReplayLane.keeps(
+        seq: Long,
+        op: Op,
+    ) = submitted(seq, describe(op))
+
     private fun Recorder<FromStart>.countedBytes(): Long = used.inWholeBytes - recording().all.size * Recorder.ENTRY_BYTES.toLong()
 
     @Test
@@ -72,7 +77,7 @@ class RecordingMemoryTests {
         val lane = Keeping(on, at)
         val below = on.lane(at, "tcp")
         repeat(200) {
-            lane.submitted(it.toLong(), request)
+            lane.keeps(it.toLong(), request)
             below.tell("read", bytesOf("a record of 24 bytes ..."), 1L)
         }
         assertEquals(held(), recorder.countedBytes())
@@ -81,12 +86,37 @@ class RecordingMemoryTests {
     }
 
     @Test
-    fun theTextsOfACallShareOneCell() {
+    fun smallPiecesOfManyFactsShareCells() {
         val recorder = Recorder(8.MiB, WhenFull.Stop)
-        Keeping(recording(recorder), at).submitted(0L, request)
+        val on = recording(recorder)
+        val lane = Keeping(on, at)
+        val below = on.lane(at, "tcp")
+        repeat(200) {
+            lane.keeps(it.toLong(), request)
+            below.tell("read", bytesOf("a record of 24 bytes ..."), 1L)
+        }
+        val said = recorder.recording().all.sumOf { (it.fact as HoldsBytes).held.inWholeBytes }
         val held = held()
         recorder.release()
-        assertEquals(256L, held)
+        assertTrue(held < said + said / 8 + 2 * KeptPieces.SHARED, "$held B held for $said B of pieces")
+    }
+
+    /** A piece that outlives the recorder's own hold on its cell keeps the cell, and the last one gives it back. */
+    @Test
+    fun aFullCellIsKeptUntilItsLastPieceGoes() {
+        val recorder = Recorder(8.MiB, WhenFull.Stop)
+        val pieces = recorder.piecesIn(BufferPool.io)
+        val made = List(9) { pieces.room(KeptPieces.SMALL) }
+        assertEquals(2L * KeptPieces.SHARED, held(), "eight in the first cell")
+        for (piece in made.take(7)) piece.freeNativeMemory()
+        assertEquals(2L * KeptPieces.SHARED, held())
+        made[7].freeNativeMemory()
+        made[7].freeNativeMemory()
+        assertEquals(1L * KeptPieces.SHARED, held(), "freed twice counts once")
+        recorder.release()
+        assertEquals(1L * KeptPieces.SHARED, held(), "the ninth is still used")
+        made[8].freeNativeMemory()
+        assertEquals(0L, held())
     }
 
     @Test
@@ -94,7 +124,7 @@ class RecordingMemoryTests {
         val budget = 64.KiB
         val recorder = Recorder(budget, WhenFull.Stop)
         val lane = Keeping(recording(recorder), at)
-        repeat(1_000) { lane.submitted(it.toLong(), request) }
+        repeat(1_000) { lane.keeps(it.toLong(), request) }
         val held = held()
         assertIs<Handed.CutAt>(recorder.recording().handed)
         recorder.release()
@@ -106,7 +136,7 @@ class RecordingMemoryTests {
     fun theTextsOfACallReadBackAsTheyWereSaid() {
         val texts = listOf("", "GET", "h\u00e9llo \u20ac", "", "x".repeat(5_000), "end")
         val recorder = Recorder(8.MiB, WhenFull.Stop)
-        Keeping(recording(recorder), at).submitted(0L, Request(texts))
+        Keeping(recording(recorder), at).keeps(0L, Request(texts))
         val call =
             (
                 recorder
@@ -135,9 +165,11 @@ class RecordingMemoryTests {
                 override fun ended(end: Failure) = Unit
             }
         val recorder = Recorder(8.MiB, WhenFull.Stop)
-        Keeping(recording(recorder), at).submitted(0L, unnamed)
-        assertEquals(0L, held())
+        val lane = Keeping(recording(recorder), at)
+        repeat(100) { lane.keeps(it.toLong(), unnamed) }
+        assertTrue(held() <= 1L * KeptPieces.SHARED, "no more than the cell that is open: ${held()}")
         recorder.release()
+        assertEquals(0L, held(), "released")
     }
 
     @Test

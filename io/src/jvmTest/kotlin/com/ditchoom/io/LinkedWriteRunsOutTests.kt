@@ -10,6 +10,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.io.chunk.FactoryChunkMemory
 import com.ditchoom.io.chunk.ReceiveChunkPool
 import com.ditchoom.outcome.End
@@ -63,7 +64,7 @@ class LinkedWriteRunsOutTests {
             val chain = ChainedWriteBuffer(body)
             for (i in 0 until total) chain.writeByte(pattern(i))
             val segments = byteSegmentsOf(chain.sealHandle())
-            segments.forEachRun { runs++ }
+            segments.forEachRunInPlace { runs++ }
             assertTrue(runs > 1, "the write must be of several runs, was $runs")
             assertEquals(Put.Taken, out.link(segments, Mark.EndOfMessage))
             return Next.Idle

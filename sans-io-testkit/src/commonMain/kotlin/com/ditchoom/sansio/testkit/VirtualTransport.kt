@@ -199,7 +199,7 @@ public class VirtualTransport(
      */
     internal fun takeReplayLink(credits: MutableList<Credit>): ReplayLink {
         val dial = take()
-        return ReplayLink(dial.driven, clock, memory, dial.done, credits)
+        return ReplayLink(dial.driven, memory, dial.done, credits)
     }
 
     private fun take(): Dial = dialling.removeFirstOrNull() ?: throw NoDialWaiting()

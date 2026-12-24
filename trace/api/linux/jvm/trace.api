@@ -545,6 +545,19 @@ public final class com/ditchoom/trace/TraceEvent$DgramOverwritten : com/ditchoom
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/trace/TraceEvent$DriverCall : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLjava/lang/String;IJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getA ()J
+	public fun getAt-UwyO8pc ()J
+	public final fun getB ()J
+	public final fun getCall ()Ljava/lang/String;
+	public final fun getPath ()I
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/trace/TraceEvent$Drop : com/ditchoom/trace/TraceEvent {
 	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -807,6 +820,16 @@ public final class com/ditchoom/trace/TraceEvent$TrafficSecretsRefused : com/dit
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt-UwyO8pc ()J
 	public final fun getPath ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$Unrecognized : com/ditchoom/trace/TraceEvent {
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getFields ()Ljava/lang/String;
+	public final fun getKind ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun isInput ()Z
 	public fun toString ()Ljava/lang/String;

@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.BufferFactory
@@ -6,6 +8,7 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.End
@@ -123,7 +126,7 @@ class ContractSuiteCatchesFlawsTest {
                             kept: ByteSegments,
                             mark: Mark,
                         ) {
-                            kept.forEachRun { log.piece(it, Mark.None) }
+                            kept.forEachRunInPlace { log.piece(it, Mark.None) }
                             log.piece(ReadBuffer.EMPTY_BUFFER, mark)
                         }
 

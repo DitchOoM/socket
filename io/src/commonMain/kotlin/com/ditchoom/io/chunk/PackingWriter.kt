@@ -276,6 +276,32 @@ class PackingWriter(
         }
     }
 
+    /**
+     * Suspends until every write made before this call is over: written, given back or failed, a cancelled one's rest that goes on from a copy
+     * included. For whoever ends the stream after them. Throws what they failed with while this waited; returns at once on a free or closed link.
+     */
+    suspend fun awaitWritesBefore() {
+        if (queue.isIdle()) return
+        val mark = QueueMark(resume)
+        try {
+            suspendCancellableCoroutine<Unit> { cont ->
+                mark.cont = cont
+                when (queue.offer(mark)) {
+                    Offered.Queued -> Unit
+                    is Offered.Refused -> resume.resume(cont, Result.success(Unit))
+                    Offered.Start -> {
+                        // The link became free meanwhile. The queue goes back as it was: idle, or with what queued since on its way.
+                        if (stageNext()) sink.gather(batchHead!!, batchCount)
+                        resume.resume(cont, Result.success(Unit))
+                    }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            mark.cancel()
+            throw cancelled
+        }
+    }
+
     private val nowWrite = NowWrite(this, resume)
 
     /**
@@ -662,6 +688,13 @@ class PackingWriter(
         var w: PendingWrite? = from
         while (w != null && batchCount < MAX_BATCH) {
             val next = w.nextInBatch
+            if (w is QueueMark) {
+                // It is over once everything before it is: it waits for the batch being made, and then never joins one.
+                if (last != null) break
+                if (w.completeAny()) w.written()
+                w = next
+                continue
+            }
             // Its caller gave up while it was queued: skipped, its bytes never touched.
             if (w.callerGaveUp) {
                 w.cancel()
@@ -991,6 +1024,23 @@ private open class SuspendedWrite(
     override fun failed(cause: Throwable) = resume.resume(cont, Result.failure(cause))
 }
 
+/** A place in the queue, with no bytes: over once every write before it is. */
+private class QueueMark(
+    private val resume: WriterResume,
+) : PendingWrite() {
+    override val buffer: ReadBuffer get() = ReadBuffer.EMPTY_BUFFER
+
+    lateinit var cont: CancellableContinuation<Unit>
+
+    init {
+        arm()
+    }
+
+    override fun written() = resume.resume(cont, Result.success(Unit))
+
+    override fun failed(cause: Throwable) = resume.resume(cont, Result.failure(cause))
+}
+
 /** The caller waiting on a group of writes: resumed once, by the group's last write. */
 private class GroupWait(
     val resume: WriterResume,
@@ -1111,6 +1161,8 @@ internal class PackingQueue {
             }
         }
     }
+
+    fun isIdle(): Boolean = top.load() === IdleTop
 
     /** Makes an idle queue busy: whether it was, and the caller now starts the gather. */
     fun start(): Boolean = top.compareAndSet(IdleTop, BusyTop)

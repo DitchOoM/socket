@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.testkit
 
 import com.ditchoom.buffer.BufferFactory
@@ -8,6 +10,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -65,7 +68,7 @@ class StrictSegmentsTests {
                 strictSegments {
                     val value = segments(4)
                     var sum = 0
-                    value.forEachRun { while (it.hasRemaining()) sum += it.readByte() }
+                    value.forEachRunInPlace { while (it.hasRemaining()) sum += it.readByte() }
                     value.close()
                     sum
                 }
@@ -83,7 +86,7 @@ class StrictSegmentsTests {
                     holding.await()
                     runCatching { value.close() }.exceptionOrNull().also { closed.complete(Unit) }
                 }
-            value.forEachRun { run ->
+            value.forEachRunInPlace { run ->
                 holding.complete(Unit)
                 closed.await()
                 while (run.hasRemaining()) run.readByte()

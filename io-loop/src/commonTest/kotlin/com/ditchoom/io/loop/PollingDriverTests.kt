@@ -19,14 +19,14 @@ class PollingDriverTests {
         override fun add(
             socket: SocketRef,
             token: Int,
-        ) = Unit
+        ): PollerAnswer = PollerAnswer.Taken
 
         override fun remove(token: Int) = Unit
 
         override fun interest(
             token: Int,
             write: WriteInterest,
-        ) = Unit
+        ): PollerAnswer = PollerAnswer.Taken
 
         override fun await(
             until: NextDue,

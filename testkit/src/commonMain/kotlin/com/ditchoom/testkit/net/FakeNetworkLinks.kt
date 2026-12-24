@@ -86,6 +86,7 @@ internal class Leg(
     private val to: NetSocket,
     private val whole: Link,
 ) {
+    @Suppress("UNDELIVERED_ELEMENT") // The leg is its one reader, cancelled only when the leg is: what still crosses is lost with it.
     private val queue = Channel<Crossing>(Channel.UNLIMITED)
     private val job: Job = net.scope.launch { run() }
 

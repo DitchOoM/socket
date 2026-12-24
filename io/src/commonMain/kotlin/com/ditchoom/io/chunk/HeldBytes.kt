@@ -6,6 +6,7 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.buffer.stream.UnscopedPeekApi
 import com.ditchoom.buffer.unwrapFully
 
 /** The bytes a receive holds, as the [StreamProcessor] a [com.ditchoom.buffer.codec.FrameDetector] peeks; reads move [bytes]. */
@@ -30,7 +31,19 @@ internal class HeldBytes(
 
     override fun peekLong(offset: Int): Long = bytes.getLong(bytes.position() + offset)
 
+    override fun <T> peekBufferScoped(
+        offset: Int,
+        maxBytes: Int,
+        block: ReadBuffer.() -> T,
+    ): T = seen(offset, maxBytes).block()
+
+    @UnscopedPeekApi
     override fun peekBuffer(
+        offset: Int,
+        maxBytes: Int,
+    ): ReadBuffer = seen(offset, maxBytes)
+
+    private fun seen(
         offset: Int,
         maxBytes: Int,
     ): ReadBuffer {

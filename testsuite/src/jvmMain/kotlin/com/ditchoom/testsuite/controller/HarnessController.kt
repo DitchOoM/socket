@@ -70,6 +70,7 @@ object HarnessController {
             append(""""tls-wrong-host":${ep("TLS_WRONG_HOST_PORT", 14473)},""")
             append(""""tls-untrusted":${ep("TLS_UNTRUSTED_PORT", 14483)},""")
             append(""""tls13-only":${ep("TLS_TLS13_PORT", 14493)},""")
+            append(""""tls-sni-strict":${ep("TLS_SNI_STRICT_PORT", 14503)},""")
             append(
                 // `echo` is the SUITE port (15900), not the root module's 15000: the
                 // manifest feeds NetworkHarness's `suite-echo` proxy, which must stay

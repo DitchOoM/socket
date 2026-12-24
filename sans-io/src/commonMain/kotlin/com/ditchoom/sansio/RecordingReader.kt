@@ -113,6 +113,9 @@ internal class RecordingReader(
     private val end = bytes.limit()
     private var at = start
 
+    /** Bounded by the file: each piece is no larger than the bytes it is read from. */
+    private val pieces = KeptPieces(memory, PieceBudget.Unbounded)
+
     fun read(): ReadBack =
         try {
             readFile()
@@ -123,6 +126,8 @@ internal class RecordingReader(
         } catch (e: Exception) {
             // Whatever else a wrong file did to a decoder (a text that was not text): a file that is wrong, not a crash.
             ReadBack.Unreadable((at - start).toLong(), ReadFailure.Damaged("${e::class.simpleName}"))
+        } finally {
+            pieces.shut()
         }
 
     private fun readFile(): ReadBack {
@@ -257,7 +262,7 @@ internal class RecordingReader(
             val count = counted(next, "connections ")
             val listed = ArrayList<Pair<String, Origin>>(minOf(count, SMALL))
             repeat(count) { listed += connection(mustLine()) }
-            header = Header.of(mustLine(), mustLine(), listed)
+            header = Header.of(mustLine(), mustLine(), listed, format, ::mustLine)
             if (mustLine() != RecordingWriter.SEPARATOR) throw Damage("no separator after the header")
         } catch (e: Cut) {
             return ReadBack.Unreadable((at - start).toLong(), ReadFailure.CutShort)
@@ -289,6 +294,7 @@ internal class RecordingReader(
             Recorder.readBack(
                 ((budget + Recorder.ENTRY_BYTES - 1) / Recorder.ENTRY_BYTES * Recorder.ENTRY_BYTES).bytes,
                 header.cut,
+                header.lacks,
             )
         try {
             val c = Cursor(bytes, at, bodyEnd)
@@ -316,7 +322,7 @@ internal class RecordingReader(
                 )
             }
             val cut = header.cut
-            if (cut is Handed.CutAt) recorder.refuse(cut.time)
+            if (cut is Handed.CutAt) recorder.cut(cut.time)
             val connections =
                 try {
                     Connections.of(
@@ -373,22 +379,37 @@ internal class RecordingReader(
         val held: Long,
         val connections: List<Pair<String, Origin>>,
         val cut: Handed,
+        val lacks: Lacks,
     ) {
         companion object {
+            /** [more] reads the next line, for what the file's [format] says after its cut. */
             fun of(
                 counts: String,
                 cut: String,
                 connections: List<Pair<String, Origin>>,
+                format: Int,
+                more: () -> String,
             ): Header {
                 val p = counts.split(' ')
                 if (p.size != 4 || p[0] != "facts" || p[2] != "bytes") throw Damage("the counts line")
                 val facts = p[1].toIntOrNull()?.takeIf { it >= 0 } ?: throw Damage("a count of facts")
                 val held = p[3].toLongOrNull()?.takeIf { it >= 0 } ?: throw Damage("a count of bytes")
-                if (cut == "cut none") return Header(facts, held, connections, Handed.Whole)
+                val said = Lacks.saidIn(format)
+                val lacks = if (said) Lacks.read(more()) else Lacks.ofFormat(format)
+                if (cut == "cut none") return Header(facts, held, connections, Handed.Whole, lacks)
                 val c = cut.split(' ', limit = 3)
                 if (c.size != 3 || c[0] != "cut") throw Damage("the cut line")
                 val time = c[1].toLongOrNull()?.takeIf { it >= 0 } ?: throw Damage("the time of the cut")
-                return Header(facts, held, connections, Handed.CutAt(Nanos(time), CutWhy.ReadBack(c[2])))
+                val lost = if (said) lost(more()) else Lost.Nothing
+                return Header(facts, held, connections, Handed.CutAt(Nanos(time), CutWhy.ReadBack(c[2]), lost), lacks)
+            }
+
+            private fun lost(line: String): Lost {
+                val p = line.split(' ')
+                if (p.size != 3 || p[0] != "lost") throw Damage("the lost line")
+                val facts = p[1].toLongOrNull()?.takeIf { it >= 0 } ?: throw Damage("a count of lost facts")
+                val bytes = p[2].toLongOrNull()?.takeIf { it >= 0 } ?: throw Damage("a count of lost bytes")
+                return Lost(facts, bytes)
             }
         }
     }
@@ -412,6 +433,15 @@ internal class RecordingReader(
             FactKind.RESERVED -> Reserved(at, c.varint())
             FactKind.SUBMITTED -> submitted(c, at)
             FactKind.ABANDONED -> Abandoned(at, c.varint(), settle(c.byte()))
+            FactKind.REDIAL_DECIDED ->
+                RedialDecided(
+                    at,
+                    when (val case = c.byte()) {
+                        DecisionCase.GIVE_UP -> ReconnectDecision.GiveUp
+                        DecisionCase.RETRY_AT -> ReconnectDecision.retryAt(moment(c, stamp))
+                        else -> throw Damage("a decision to dial again of kind $case")
+                    },
+                )
             FactKind.CLOSE_ASKED -> CloseAsked(at, c.varint().nanoseconds, c.endCode())
             FactKind.RELEASED -> Released(at, links.of(c, at, kind), c.int(), c.varint())
             FactKind.WANTED -> Wanted(at, links.of(c, at, kind), want(c))
@@ -425,11 +455,29 @@ internal class RecordingReader(
             FactKind.LAYER_EVENT -> LayerEvent(at, callParts(c))
             FactKind.QUEUED_CANCELLED -> QueuedCancelled(at, c.varint(), queuedCancel(c.byte()))
             FactKind.STORE_ANSWERED -> StoreAnswered(at, c.varint(), settlement(c.byte()))
-            FactKind.OFFLINE_BEGAN -> OfflinePassBegan(at, moment(c, stamp), c.int())
+            FactKind.OFFLINE_BEGAN -> OfflinePassBegan(at, moment(c, stamp), c.int(), places(c, format))
             FactKind.OFFLINE_ENDED -> OfflinePassEnded(at, c.int())
-            FactKind.CALLS_TAKEN -> CallsTaken(at, links.of(c, at, kind), c.int())
+            FactKind.CALLS_TAKEN -> CallsTaken(at, links.of(c, at, kind), c.int(), places(c, format))
+            FactKind.CLOSE_SEEN -> CloseSeen(at, links.of(c, at, kind), c.varint().nanoseconds, c.endCode())
+            FactKind.LEAVING -> Leaving(at, c.varint())
             else -> throw Damage("a fact of kind $kind")
         }
+
+    private fun places(
+        c: Cursor,
+        format: Int,
+    ): TakenPlaces {
+        if (!Lacks.saidIn(format)) return TakenPlaces.None
+        val count = c.count()
+        if (count == 0) return TakenPlaces.None
+        return TakenPlaces(
+            LongArray(count) {
+                c.varint().also { word ->
+                    if (!TakenPlaces.isWord(word)) throw Damage("a taken place of $word")
+                }
+            },
+        )
+    }
 
     /** A clock reading a fact holds: none (zero), or its difference to the fact's own time. */
     private fun moment(
@@ -506,7 +554,7 @@ internal class RecordingReader(
             repeat(count) {
                 names += FieldName(c.text())
                 val size = c.size()
-                val chunk = memory.room(size)
+                val chunk = pieces.room(size)
                 chunks += chunk
                 chunk.write(c.buf, c.at, size)
                 chunk.resetForRead()
@@ -560,7 +608,7 @@ internal class RecordingReader(
         c: Cursor,
         size: Int,
     ): ByteSegments {
-        val copy = memory.room(size)
+        val copy = pieces.room(size)
         copy.write(c.buf, c.at, size)
         copy.resetForRead()
         c.at += size

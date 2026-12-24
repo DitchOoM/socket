@@ -49,9 +49,16 @@ sealed interface RingCompletion {
 }
 
 /**
+ * Whether [result] is how the kernel ends an operation a cancel reached before it did anything: `-ECANCELED`, or `-EINTR` for one it had
+ * moved to an io-wq worker, which the cancel signals (net.c answers `-ERESTARTSYS` as `-EINTR`). Every reader of a cancelled
+ * operation's result asks this, so none knows one of the two only.
+ */
+@InternalIoApi
+fun endedByACancel(result: Int): Boolean = result == -ECANCELED || result == -EINTR
+
+/**
  * The completion of an operation the kernel ended with [result], given whether the poller had cancelled it for its deadline. A
- * cancelled operation the kernel ended with `-ECANCELED` is the deadline's, and so is `-EINTR` (an operation punted to an io-wq worker,
- * which the cancel signalled: net.c answers -ERESTARTSYS as -EINTR); one that ended any other way (data that arrived first,
+ * cancelled operation that [endedByACancel] is the deadline's; one that ended any other way (data that arrived first,
  * or a failure of its own) keeps what the kernel said, whatever errno that is.
  */
 internal fun completionOf(
@@ -59,7 +66,7 @@ internal fun completionOf(
     result: Int,
 ): RingCompletion =
     when {
-        cancel is CancelState.Requested && (result == -ECANCELED || result == -EINTR) -> RingCompletion.DeadlineExpired
+        cancel is CancelState.Requested && endedByACancel(result) -> RingCompletion.DeadlineExpired
         else -> RingCompletion.Kernel(result)
     }
 

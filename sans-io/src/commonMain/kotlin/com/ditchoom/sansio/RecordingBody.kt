@@ -31,8 +31,27 @@ internal object FactKind {
     const val OFFLINE_ENDED = 25
     const val CALLS_TAKEN = 26
 
+    // Since v8.
+    const val REDIAL_DECIDED = 27
+
+    // Since v9.
+    const val CLOSE_SEEN = 28
+    const val LEAVING = 29
+
     /** The newest kind a file of format [version] can hold. */
-    fun newestIn(version: Int): Int = if (version < 6) LAYER_EVENT else CALLS_TAKEN
+    fun newestIn(version: Int): Int =
+        when {
+            version < 6 -> LAYER_EVENT
+            version < 8 -> CALLS_TAKEN
+            version < 9 -> REDIAL_DECIDED
+            else -> LEAVING
+        }
+}
+
+/** The cases of a [ReconnectDecision]. */
+internal object DecisionCase {
+    const val GIVE_UP = 0
+    const val RETRY_AT = 1
 }
 
 /** The cases of a [QueuedCancel]. */
@@ -106,7 +125,15 @@ internal class Body(
             }
             is FlushBegan -> moment(f.now)
             is RoomGiven -> sink.varint(f.room.toLong())
-            is CallsTaken -> sink.varint(f.count.toLong())
+            is CallsTaken -> {
+                sink.varint(f.count.toLong())
+                places(f.places)
+            }
+            is CloseSeen -> {
+                sink.varint(f.within.inWholeNanoseconds)
+                sink.endCode(f.code)
+            }
+            is Leaving -> sink.varint(f.seq)
             is LinkAnswered -> {
                 sink.varint(f.size)
                 sink.byte(f.answer.raw)
@@ -119,6 +146,11 @@ internal class Body(
                 moment(f.now)
                 FailureCodec.write(sink, f.end)
             }
+            is RedialDecided ->
+                f.decision.fold({ sink.byte(DecisionCase.GIVE_UP) }) {
+                    sink.byte(DecisionCase.RETRY_AT)
+                    moment(it)
+                }
             is Reserved -> sink.varint(f.seq)
             is Submitted -> submitted(f)
             is Abandoned -> {
@@ -141,6 +173,7 @@ internal class Body(
             is OfflinePassBegan -> {
                 moment(f.now)
                 sink.varint(f.taking.toLong())
+                places(f.places)
             }
             is OfflinePassEnded -> sink.varint(f.settled.toLong())
             is CloseAsked -> {
@@ -188,6 +221,11 @@ internal class Body(
                 next(f.next)
             }
         }
+    }
+
+    private fun places(taken: TakenPlaces) {
+        sink.varint(taken.size.toLong())
+        for (i in 0 until taken.size) sink.varint(taken.word(i))
     }
 
     private fun session(at: Where.Session) {
@@ -256,9 +294,12 @@ internal class Body(
             is FlushBegan -> FactKind.FLUSH_BEGAN
             is RoomGiven -> FactKind.ROOM_GIVEN
             is CallsTaken -> FactKind.CALLS_TAKEN
+            is CloseSeen -> FactKind.CLOSE_SEEN
+            is Leaving -> FactKind.LEAVING
             is LinkAnswered -> FactKind.LINK_ANSWERED
             is LinkEnded -> FactKind.LINK_ENDED
             is DialAnswered -> FactKind.DIAL_ANSWERED
+            is RedialDecided -> FactKind.REDIAL_DECIDED
             is Reserved -> FactKind.RESERVED
             is Submitted -> FactKind.SUBMITTED
             is Abandoned -> FactKind.ABANDONED

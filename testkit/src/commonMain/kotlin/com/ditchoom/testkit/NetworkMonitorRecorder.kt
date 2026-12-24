@@ -174,6 +174,8 @@ class NetworkMonitorRecorder(
  * existed — gets [weakestCapabilityFor], so replay still validates rather than silently trusting the
  * fixture author. A trace carrying no [TraceEvent.NetGap] at all — every trace recorded before gap lines
  * existed — parses exactly as it always did, every transition at `droppedBefore = 0`.
+ *
+ * A [TraceEvent.Unrecognized], a line of a newer recorder, is not in the script: count them in [events] to know what it leaves out.
  */
 fun networkMonitorScriptFromTrace(events: List<TraceEvent>): NetworkMonitorScript {
     val states = events.filterIsInstance<TraceEvent.Net>()

@@ -156,6 +156,9 @@ internal class Shelf(
         return if (appends.loadAt(slot) ushr STATE_BITS == place.raw) Settle.AlreadySettled else Settle.Superseded
     }
 
+    /** The place ([StorePlace.raw]) of the append of [slot], open or settled. Lane only. */
+    fun placeAt(slot: Int): Long = appends.loadAt(slot) ushr STATE_BITS
+
     /** How the append of [slot] went, once; [Settlement.Pending] when it is open, was told, or there is none. Lane only. */
     fun takeSettled(slot: Int): Settlement {
         val word = appends.loadAt(slot)

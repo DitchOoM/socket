@@ -3,9 +3,11 @@ package com.ditchoom.sansio.testkit
 import com.ditchoom.sansio.Abandoned
 import com.ditchoom.sansio.CloseAsked
 import com.ditchoom.sansio.Credit
+import com.ditchoom.sansio.Leaving
 import com.ditchoom.sansio.LinkFact
 import com.ditchoom.sansio.LinkNumber
 import com.ditchoom.sansio.MessageHandled
+import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.QueuedCancelled
 import com.ditchoom.sansio.Released
 import com.ditchoom.sansio.ReplayFact
@@ -60,10 +62,11 @@ internal class PlayedLinks {
     fun open(
         number: LinkNumber,
         link: ReplayLink,
+        now: Nanos,
     ) {
         opened[number.raw] = link
         held = Held.By(number, link)
-        link.open()
+        link.open(now)
     }
 
     /** The session is not on its link any more, whether that ended or not. */
@@ -105,6 +108,7 @@ internal fun ReplayFact.isTheApps(): Boolean =
         this is Submitted ||
         this is Abandoned ||
         this is QueuedCancelled ||
+        this is Leaving ||
         this is StoreAnswered ||
         this is CloseAsked ||
         this is Released ||
@@ -120,6 +124,7 @@ internal fun ReplayFact.place(): Long =
         is Submitted -> seq
         is Abandoned -> seq
         is QueuedCancelled -> seq
+        is Leaving -> seq
         is UploadSent -> seq
         is UploadEnded -> seq
         is UploadRefused -> seq

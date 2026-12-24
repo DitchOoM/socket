@@ -577,6 +577,24 @@ sealed interface TraceEvent {
     }
 
     /**
+     * Another call that changes this endpoint's quiche connection, or a value its handshake started from: [call] is its
+     * token (`Ping`, `ProbeNow`, `PathProbed`, `StreamRead`, ...; the core's `DriverCall` says what each number is),
+     * [path] the path it concerns, numbered in the order this endpoint first used them, 0 for the first and for a call that
+     * concerns none, and [a] and [b] its numbers. A path is never named by its address here. Observation; a recording's
+     * replay makes the same call at the same place in its order.
+     */
+    @Value
+    class DriverCall(
+        override val at: Duration,
+        val call: String,
+        val path: Int,
+        val a: Long,
+        val b: Long,
+    ) : TraceEvent {
+        override fun toString(): String = encodeTraceLine(this)
+    }
+
+    /**
      * One stream's send side as the peer had acknowledged it at [moment] (`CloseIssued`: as the close was handed to quiche;
      * `Ended`: as the connection ended): [written] bytes the application wrote, [sent] of them in a packet, [acked] acknowledged
      * as a contiguous prefix. Only a stream with something unacknowledged has one. Observation.
@@ -612,6 +630,20 @@ sealed interface TraceEvent {
     }
 
     /**
+     * A line whose [kind] this reader does not know, from a newer recorder: [fields] is the rest of it, as written, so the event
+     * writes the same line back. It is never dropped in silence: how many of them a trace holds says how much of it was not read,
+     * and a replay, which cannot tell whether one was an input, refuses a trace with any. Only [parse] makes one. Observation.
+     */
+    @Value
+    class Unrecognized internal constructor(
+        override val at: Duration,
+        val kind: String,
+        val fields: String,
+    ) : TraceEvent {
+        override fun toString(): String = encodeTraceLine(this)
+    }
+
+    /**
      * True for the replayable input-event subset (RFC §2), false for observations.
      *
      * The exhaustive `when` is load-bearing, not stylistic: it is what makes adding a variant a
@@ -630,6 +662,7 @@ sealed interface TraceEvent {
                 is DgramOut, is DgramOverwritten, is State, is PathState, is Stats, is StreamLoss, is Migration, is Silence,
                 is QlogRefused, is QlogUnavailable, is TrafficSecretsRefused, is Drop, is TimerFired, is Op, is HandOff, is SendGate,
                 is Wake, is StreamWrite, is CloseAsked, is Pass, is IdIssued, is StreamOwed, is AcksAtClose,
+                is DriverCall, is Unrecognized,
                 -> false
             }
 
@@ -639,7 +672,10 @@ sealed interface TraceEvent {
      * fixture codegen consumes the [isInput] subset.
      */
     companion object {
-        /** Decode one line. Throws [IllegalArgumentException] on a malformed or unknown-version line. */
+        /**
+         * Decode one line; one of a kind this reader does not know is an [Unrecognized]. Throws [IllegalArgumentException] on a
+         * malformed or unknown-version line.
+         */
         fun parse(line: String): TraceEvent = decodeTraceLine(line)
 
         /** Decode a whole trace (one event per line; blank lines skipped), preserving order. */

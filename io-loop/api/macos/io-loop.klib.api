@@ -157,10 +157,10 @@ abstract interface com.ditchoom.io.loop/LoopPass { // com.ditchoom.io.loop/LoopP
 }
 
 abstract interface com.ditchoom.io.loop/Poller { // com.ditchoom.io.loop/Poller|null[0]
-    abstract fun add(com.ditchoom.io.loop/SocketRef, kotlin/Int) // com.ditchoom.io.loop/Poller.add|add(com.ditchoom.io.loop.SocketRef;kotlin.Int){}[0]
+    abstract fun add(com.ditchoom.io.loop/SocketRef, kotlin/Int): com.ditchoom.io.loop/PollerAnswer // com.ditchoom.io.loop/Poller.add|add(com.ditchoom.io.loop.SocketRef;kotlin.Int){}[0]
     abstract fun await(com.ditchoom.io.loop/NextDue, com.ditchoom.io.loop/ReadyTokens, com.ditchoom.io.loop/Nanos): com.ditchoom.io.loop/WakeCause // com.ditchoom.io.loop/Poller.await|await(com.ditchoom.io.loop.NextDue;com.ditchoom.io.loop.ReadyTokens;com.ditchoom.io.loop.Nanos){}[0]
     abstract fun close() // com.ditchoom.io.loop/Poller.close|close(){}[0]
-    abstract fun interest(kotlin/Int, com.ditchoom.io.loop/WriteInterest) // com.ditchoom.io.loop/Poller.interest|interest(kotlin.Int;com.ditchoom.io.loop.WriteInterest){}[0]
+    abstract fun interest(kotlin/Int, com.ditchoom.io.loop/WriteInterest): com.ditchoom.io.loop/PollerAnswer // com.ditchoom.io.loop/Poller.interest|interest(kotlin.Int;com.ditchoom.io.loop.WriteInterest){}[0]
     abstract fun remove(kotlin/Int) // com.ditchoom.io.loop/Poller.remove|remove(kotlin.Int){}[0]
     abstract fun wake() // com.ditchoom.io.loop/Poller.wake|wake(){}[0]
 }
@@ -215,6 +215,21 @@ sealed interface com.ditchoom.io.loop/PollHandle { // com.ditchoom.io.loop/PollH
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/PollHandle.NotPolled.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/PollHandle.NotPolled.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io.loop/PollHandle.NotPolled.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io.loop/PollerAnswer { // com.ditchoom.io.loop/PollerAnswer|null[0]
+    final class Refused : com.ditchoom.io.loop/PollerAnswer { // com.ditchoom.io.loop/PollerAnswer.Refused|null[0]
+        constructor <init>(kotlin/Throwable) // com.ditchoom.io.loop/PollerAnswer.Refused.<init>|<init>(kotlin.Throwable){}[0]
+
+        final val failure // com.ditchoom.io.loop/PollerAnswer.Refused.failure|{}failure[0]
+            final fun <get-failure>(): kotlin/Throwable // com.ditchoom.io.loop/PollerAnswer.Refused.failure.<get-failure>|<get-failure>(){}[0]
+    }
+
+    final object Taken : com.ditchoom.io.loop/PollerAnswer { // com.ditchoom.io.loop/PollerAnswer.Taken|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/PollerAnswer.Taken.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/PollerAnswer.Taken.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/PollerAnswer.Taken.toString|toString(){}[0]
     }
 }
 
@@ -436,6 +451,14 @@ final class com.ditchoom.io.loop/DeadlineQueue { // com.ditchoom.io.loop/Deadlin
         final const val STALE_HORIZON_NANOS // com.ditchoom.io.loop/DeadlineQueue.Companion.STALE_HORIZON_NANOS|{}STALE_HORIZON_NANOS[0]
             final fun <get-STALE_HORIZON_NANOS>(): kotlin/Long // com.ditchoom.io.loop/DeadlineQueue.Companion.STALE_HORIZON_NANOS.<get-STALE_HORIZON_NANOS>|<get-STALE_HORIZON_NANOS>(){}[0]
     }
+}
+
+final class com.ditchoom.io.loop/DescriptorHolders { // com.ditchoom.io.loop/DescriptorHolders|null[0]
+    constructor <init>() // com.ditchoom.io.loop/DescriptorHolders.<init>|<init>(){}[0]
+
+    final fun hold(kotlin/Int, kotlin/Int) // com.ditchoom.io.loop/DescriptorHolders.hold|hold(kotlin.Int;kotlin.Int){}[0]
+    final fun holds(kotlin/Int, kotlin/Int): kotlin/Boolean // com.ditchoom.io.loop/DescriptorHolders.holds|holds(kotlin.Int;kotlin.Int){}[0]
+    final fun release(kotlin/Int, kotlin/Int) // com.ditchoom.io.loop/DescriptorHolders.release|release(kotlin.Int;kotlin.Int){}[0]
 }
 
 final class com.ditchoom.io.loop/LatenessCell { // com.ditchoom.io.loop/LatenessCell|null[0]

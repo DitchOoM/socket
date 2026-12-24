@@ -9,6 +9,7 @@ import com.ditchoom.trace.LiveFlights
 import com.ditchoom.trace.LiveRead
 import com.ditchoom.trace.TraceEvent
 import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -24,6 +25,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 /** A recorded body that runs past its stall bound has its evidence written while it still runs, once, and is not failed. */
 class StallWatchTests {
@@ -71,6 +73,26 @@ class StallWatchTests {
         private val read: LiveRead,
     ) : LiveFlight {
         override fun ask(): LiveAnswer = LiveAnswer { read }
+    }
+
+    /** On a time source of the test's own: how long the timer waits is what is left of the bound, and nothing is written before it. */
+    @Test
+    fun theWatchAsksToBeCheckedAgainWhenTheBoundComesAndWritesNothingBefore() {
+        val time = TestTimeSource()
+        val watch = StallWatcher(time) { TimerStart.Started(NoTimer) }
+        val armed = watch.arm(BodyCapture(Throwable("site"), Job(), startResumeTrail(events = 1).also { it.freeze() }))
+        assertEquals(300.milliseconds, watch.check())
+        time += 299.milliseconds
+        assertEquals(1.milliseconds, watch.check())
+        assertEquals("", File(directory, "manifest.jsonl").readText(), "nothing is written before the bound")
+        watch.disarm(armed)
+        time += 1.seconds
+        assertEquals(60.seconds, watch.check(), "a body that left is not watched")
+        assertEquals("", File(directory, "manifest.jsonl").readText())
+    }
+
+    private object NoTimer : StallTimer {
+        override fun wake() = Unit
     }
 
     @Test

@@ -28,6 +28,8 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.udp.DatagramEngines
 import com.ditchoom.udp.EngineFound
@@ -38,6 +40,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 
 /**
  * UDP, every public step on the main-like thread: an addressed bind, a connected channel to
@@ -88,7 +91,7 @@ class UdpMainThreadSafetyTest {
             flushed.await()
             loop.close()
             assertEquals<Any>(LoopEnd.Closed, ended.await())
-            loops.close()
+            assertSame(ShutdownReport.Clean, loops.close(Shutdown.Graceful()))
             assertOnMainLike("DatagramLoops")
         }
 

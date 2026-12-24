@@ -28,10 +28,17 @@ internal abstract class ReplayLane {
     /** The caller-side inputs, from any thread. */
     abstract fun reserved(seq: Long)
 
+    /** What [op] asks. Called before it has a place, while its caller alone has it: from then on whoever ends the place may free what it holds. */
+    abstract fun describe(op: Op): CallParts
+
+    /** The operation that has place [seq] asks [call]. */
     abstract fun submitted(
         seq: Long,
-        op: Op,
+        call: CallParts,
     )
+
+    /** The caller is about to stop waiting for place [seq], or to give it up. */
+    abstract fun leaving(seq: Long)
 
     abstract fun abandoned(
         seq: Long,
@@ -44,22 +51,37 @@ internal abstract class ReplayLane {
         cancel: QueuedCancel,
     )
 
-    /** The store settled the append numbered [place] as [how]; any thread. */
+    /** The store had settled the append numbered [place] as [how]: the lane saw it. */
     abstract fun stored(
         place: Long,
         how: Settlement,
     )
 
-    /** The turn under way on [link] took [count] submitted operations, the oldest first. */
+    /** The turn under way on [link] took [count] submitted operations, and met [places] in this order. */
     abstract fun callsTaken(
         link: LinkNumber,
         count: Int,
+        places: TakenPlaces,
     )
 
-    /** An offline pass begins at [now], over [taking] new operations. */
+    /** The turn under way on [link] is the first that sees the session's close. */
+    abstract fun closeSeen(
+        link: LinkNumber,
+        within: Duration,
+        code: EndCode,
+    )
+
+    /** The protocol's own client did [event] to its machine, about [number]. Lane only. */
+    abstract fun told(
+        event: String,
+        number: Long,
+    )
+
+    /** An offline pass that began at [now] over [taking] new operations has asked those at [places]. */
     abstract fun offlineBegan(
         now: Nanos,
         taking: Int,
+        places: TakenPlaces,
     )
 
     /** The offline pass is over: it settled [settled] operations. */
@@ -74,6 +96,9 @@ internal abstract class ReplayLane {
         end: Failure,
         now: Nanos,
     )
+
+    /** What the reconnect plan said of the end [dialAnswered] told. */
+    abstract fun redialDecided(decision: ReconnectDecision)
 
     /** A copy of [piece] for [uploadSent] (or [uploadDropped]): taken before the connection is offered the piece, which it may close. */
     abstract fun uploadCopy(piece: ByteSegments): ByteSegments
@@ -100,7 +125,7 @@ internal abstract class ReplayLane {
         trailers: Fields,
     )
 
-    /** The ring numbered [ring] settled [seq] as [how]; any thread. */
+    /** The ring numbered [ring] had [seq] settled as [how]; any thread. */
     abstract fun handled(
         ring: Int,
         seq: Long,
@@ -125,10 +150,14 @@ internal abstract class ReplayLane {
 
         override fun reserved(seq: Long) = Unit
 
+        override fun describe(op: Op): CallParts = CallParts.None
+
         override fun submitted(
             seq: Long,
-            op: Op,
+            call: CallParts,
         ) = Unit
+
+        override fun leaving(seq: Long) = Unit
 
         override fun abandoned(
             seq: Long,
@@ -148,11 +177,24 @@ internal abstract class ReplayLane {
         override fun callsTaken(
             link: LinkNumber,
             count: Int,
+            places: TakenPlaces,
+        ) = Unit
+
+        override fun closeSeen(
+            link: LinkNumber,
+            within: Duration,
+            code: EndCode,
+        ) = Unit
+
+        override fun told(
+            event: String,
+            number: Long,
         ) = Unit
 
         override fun offlineBegan(
             now: Nanos,
             taking: Int,
+            places: TakenPlaces,
         ) = Unit
 
         override fun offlineEnded(settled: Int) = Unit
@@ -166,6 +208,8 @@ internal abstract class ReplayLane {
             end: Failure,
             now: Nanos,
         ) = Unit
+
+        override fun redialDecided(decision: ReconnectDecision) = Unit
 
         override fun uploadCopy(piece: ByteSegments): ByteSegments = EMPTY
 
@@ -221,19 +265,22 @@ internal class Keeping(
 
     override fun reserved(seq: Long) = on.keep(Reserved(at, seq))
 
+    override fun describe(op: Op): CallParts {
+        if (!on.recorder.admits(0)) {
+            on.recorder.refuse(on.clock.now(), 0)
+            return CallParts.None
+        }
+        val builder = CallBuilder(on)
+        op.save(builder)
+        return builder.build()
+    }
+
     override fun submitted(
         seq: Long,
-        op: Op,
-    ) {
-        if (!on.recorder.admits(0)) {
-            on.recorder.refuse(on.clock.now())
-            return
-        }
-        val builder = CallBuilder(on.memory, on)
-        op.save(builder)
-        val call = builder.build()
-        on.keep(Submitted(at, seq, call))
-    }
+        call: CallParts,
+    ) = on.keep(Submitted(at, seq, call))
+
+    override fun leaving(seq: Long) = on.keep(Leaving(at, seq))
 
     override fun abandoned(
         seq: Long,
@@ -253,12 +300,25 @@ internal class Keeping(
     override fun callsTaken(
         link: LinkNumber,
         count: Int,
-    ) = on.keep(CallsTaken(at, link, count))
+        places: TakenPlaces,
+    ) = on.keep(CallsTaken(at, link, count, places))
+
+    override fun closeSeen(
+        link: LinkNumber,
+        within: Duration,
+        code: EndCode,
+    ) = on.keep(CloseSeen(at, link, within, code))
+
+    override fun told(
+        event: String,
+        number: Long,
+    ) = on.keep(LayerEvent(at, CallParts(event, listOf(number), emptyList<ByteSegments>())))
 
     override fun offlineBegan(
         now: Nanos,
         taking: Int,
-    ) = on.keep(OfflinePassBegan(at, now, taking))
+        places: TakenPlaces,
+    ) = on.keep(OfflinePassBegan(at, now, taking, places))
 
     override fun offlineEnded(settled: Int) = on.keep(OfflinePassEnded(at, settled))
 
@@ -272,11 +332,13 @@ internal class Keeping(
         now: Nanos,
     ) = on.keep(DialAnswered(at, now, end))
 
+    override fun redialDecided(decision: ReconnectDecision) = on.keep(RedialDecided(at, decision))
+
     override fun uploadCopy(piece: ByteSegments): ByteSegments {
         val size = piece.size.inWholeBytes.toInt()
         if (size == 0) return EMPTY
         if (!on.recorder.admits(size)) {
-            on.recorder.refuse(on.clock.now())
+            on.recorder.refuse(on.clock.now(), size)
             return EMPTY
         }
         return on.copyOf(piece)
@@ -306,7 +368,7 @@ internal class Keeping(
         var size = 0L
         for (i in 0 until trailers.size) size += trailers.value(i).remaining()
         if (!on.recorder.admits(size.toInt())) {
-            on.recorder.refuse(on.clock.now())
+            on.recorder.refuse(on.clock.now(), size.toInt())
             return
         }
         on.keep(UploadEnded(at, seq, KeptFields.copyOf(trailers, on.memory)))
@@ -321,10 +383,10 @@ internal class Keeping(
     override fun nextInt(live: RandomSource): Int {
         val value = live.nextInt()
         if (!on.recorder.admits(Int.SIZE_BYTES)) {
-            on.recorder.refuse(on.clock.now())
+            on.recorder.refuse(on.clock.now(), Int.SIZE_BYTES)
             return value
         }
-        val chunk = on.memory.room(Int.SIZE_BYTES)
+        val chunk = on.pieces.room(Int.SIZE_BYTES)
         chunk.writeInt(value)
         chunk.resetForRead()
         on.keep(RandomUsed(at, byteSegmentsOfChunk(chunk), Int.SIZE_BYTES))
@@ -338,11 +400,11 @@ internal class Keeping(
         val size = buffer.remaining()
         if (size == 0) return
         if (!on.recorder.admits(size)) {
-            on.recorder.refuse(on.clock.now())
+            on.recorder.refuse(on.clock.now(), size)
             live.fill(buffer)
             return
         }
-        val chunk = on.memory.room(size)
+        val chunk = on.pieces.room(size)
         live.fill(chunk)
         chunk.resetForRead()
         buffer.write(chunk, 0, size)

@@ -48,14 +48,14 @@ internal expect class SeatPoller : Poller {
     override fun add(
         socket: SocketRef,
         token: Int,
-    )
+    ): PollerAnswer
 
     override fun remove(token: Int)
 
     override fun interest(
         token: Int,
         write: WriteInterest,
-    )
+    ): PollerAnswer
 
     override fun await(
         until: NextDue,

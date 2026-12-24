@@ -969,6 +969,21 @@ abstract class <#A: com.ditchoom.io/BidiStream> com.ditchoom.io.testkit.contract
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/BidiConnection<#A>>) // com.ditchoom.io.testkit.contract/BidiStreamsContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.BidiConnection<1:0>>){}[0]
 
     // Targets: [apple]
+    final fun aBlockThatFinishedItsAnswerAndWasCancelledAfterKeepsTheFinish() // com.ditchoom.io.testkit.contract/BidiStreamsContract.aBlockThatFinishedItsAnswerAndWasCancelledAfterKeepsTheFinish|aBlockThatFinishedItsAnswerAndWasCancelledAfterKeepsTheFinish(){}[0]
+
+    // Targets: [apple]
+    final fun aBlockThatReturnedGivesThePeerTheEndOfItsAnswer() // com.ditchoom.io.testkit.contract/BidiStreamsContract.aBlockThatReturnedGivesThePeerTheEndOfItsAnswer|aBlockThatReturnedGivesThePeerTheEndOfItsAnswer(){}[0]
+
+    // Targets: [apple]
+    final fun aBlockThatThrewAfterItFinishedItsAnswerKeepsTheFinish() // com.ditchoom.io.testkit.contract/BidiStreamsContract.aBlockThatThrewAfterItFinishedItsAnswerKeepsTheFinish|aBlockThatThrewAfterItFinishedItsAnswerKeepsTheFinish(){}[0]
+
+    // Targets: [apple]
+    final fun aBlockThatThrewGivesThePeerNoEndThatLooksWhole() // com.ditchoom.io.testkit.contract/BidiStreamsContract.aBlockThatThrewGivesThePeerNoEndThatLooksWhole|aBlockThatThrewGivesThePeerNoEndThatLooksWhole(){}[0]
+
+    // Targets: [apple]
+    final fun aBlockThatWasCancelledGivesThePeerNoEndThatLooksWhole() // com.ditchoom.io.testkit.contract/BidiStreamsContract.aBlockThatWasCancelledGivesThePeerNoEndThatLooksWhole|aBlockThatWasCancelledGivesThePeerNoEndThatLooksWhole(){}[0]
+
+    // Targets: [apple]
     final fun aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads() // com.ditchoom.io.testkit.contract/BidiStreamsContract.aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads|aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads(){}[0]
 
     // Targets: [apple]
@@ -979,6 +994,21 @@ abstract class <#A: com.ditchoom.io/BidiStream> com.ditchoom.io.testkit.contract
 
     // Targets: [apple]
     final fun theAcceptLoopEndsWithTheConnectionsEnd() // com.ditchoom.io.testkit.contract/BidiStreamsContract.theAcceptLoopEndsWithTheConnectionsEnd|theAcceptLoopEndsWithTheConnectionsEnd(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aBlockThatFinishedItsAnswerAndWasCancelledAfterKeepsTheFinish(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamsContract.aBlockThatFinishedItsAnswerAndWasCancelledAfterKeepsTheFinish|aBlockThatFinishedItsAnswerAndWasCancelledAfterKeepsTheFinish(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aBlockThatReturnedGivesThePeerTheEndOfItsAnswer(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamsContract.aBlockThatReturnedGivesThePeerTheEndOfItsAnswer|aBlockThatReturnedGivesThePeerTheEndOfItsAnswer(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aBlockThatThrewAfterItFinishedItsAnswerKeepsTheFinish(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamsContract.aBlockThatThrewAfterItFinishedItsAnswerKeepsTheFinish|aBlockThatThrewAfterItFinishedItsAnswerKeepsTheFinish(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aBlockThatThrewGivesThePeerNoEndThatLooksWhole(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamsContract.aBlockThatThrewGivesThePeerNoEndThatLooksWhole|aBlockThatThrewGivesThePeerNoEndThatLooksWhole(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aBlockThatWasCancelledGivesThePeerNoEndThatLooksWhole(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamsContract.aBlockThatWasCancelledGivesThePeerNoEndThatLooksWhole|aBlockThatWasCancelledGivesThePeerNoEndThatLooksWhole(){}[0]
 
     // Targets: [js, wasmJs]
     final fun aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamsContract.aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads|aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads(){}[0]
@@ -1580,7 +1610,7 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole() // com.ditchoom.io.testkit/FileContract.aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole|aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole(){}[0]
 
     // Targets: [apple]
-    final fun aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy() // com.ditchoom.io.testkit/FileContract.aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy|aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy(){}[0]
+    final fun aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForByAndIsGivenUpWithItsBlock() // com.ditchoom.io.testkit/FileContract.aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForByAndIsGivenUpWithItsBlock|aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForByAndIsGivenUpWithItsBlock(){}[0]
 
     // Targets: [apple]
     final fun aLockOfWhatIsNotThereIsNotFoundAndMakesNothing() // com.ditchoom.io.testkit/FileContract.aLockOfWhatIsNotThereIsNotFoundAndMakesNothing|aLockOfWhatIsNotThereIsNotFoundAndMakesNothing(){}[0]
@@ -1593,6 +1623,9 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
 
     // Targets: [apple]
     final fun aReadAtTheEndIsTheEndAndOneInsideIsTheBytes() // com.ditchoom.io.testkit/FileContract.aReadAtTheEndIsTheEndAndOneInsideIsTheBytes|aReadAtTheEndIsTheEndAndOneInsideIsTheBytes(){}[0]
+
+    // Targets: [apple]
+    final fun aReadWithNoRoomLeftIsNoRoomAndNeverTheEnd() // com.ditchoom.io.testkit/FileContract.aReadWithNoRoomLeftIsNoRoomAndNeverTheEnd|aReadWithNoRoomLeftIsNoRoomAndNeverTheEnd(){}[0]
 
     // Targets: [apple]
     final fun aScopeKeptPastItsBlockAnswersClosed() // com.ditchoom.io.testkit/FileContract.aScopeKeptPastItsBlockAnswersClosed|aScopeKeptPastItsBlockAnswersClosed(){}[0]
@@ -1667,6 +1700,9 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes() // com.ditchoom.io.testkit/FileContract.whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes|whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes(){}[0]
 
     // Targets: [apple]
+    final fun whatIsReadWithoutNamingItsMemoryTakesItFromTheFactoryTheFilesWereGiven() // com.ditchoom.io.testkit/FileContract.whatIsReadWithoutNamingItsMemoryTakesItFromTheFactoryTheFilesWereGiven|whatIsReadWithoutNamingItsMemoryTakesItFromTheFactoryTheFilesWereGiven(){}[0]
+
+    // Targets: [apple]
     final fun whatIsWrittenIsReadBack() // com.ditchoom.io.testkit/FileContract.whatIsWrittenIsReadBack|whatIsWrittenIsReadBack(){}[0]
 
     // Targets: [apple]
@@ -1694,7 +1730,7 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole|aGatherOfMoreBuffersThanOneSystemCallTakesIsStoredWhole(){}[0]
 
     // Targets: [js, wasmJs]
-    final fun aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy|aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy(){}[0]
+    final fun aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForByAndIsGivenUpWithItsBlock(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForByAndIsGivenUpWithItsBlock|aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForByAndIsGivenUpWithItsBlock(){}[0]
 
     // Targets: [js, wasmJs]
     final fun aLockOfWhatIsNotThereIsNotFoundAndMakesNothing(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aLockOfWhatIsNotThereIsNotFoundAndMakesNothing|aLockOfWhatIsNotThereIsNotFoundAndMakesNothing(){}[0]
@@ -1707,6 +1743,9 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
 
     // Targets: [js, wasmJs]
     final fun aReadAtTheEndIsTheEndAndOneInsideIsTheBytes(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aReadAtTheEndIsTheEndAndOneInsideIsTheBytes|aReadAtTheEndIsTheEndAndOneInsideIsTheBytes(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aReadWithNoRoomLeftIsNoRoomAndNeverTheEnd(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aReadWithNoRoomLeftIsNoRoomAndNeverTheEnd|aReadWithNoRoomLeftIsNoRoomAndNeverTheEnd(){}[0]
 
     // Targets: [js, wasmJs]
     final fun aScopeKeptPastItsBlockAnswersClosed(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aScopeKeptPastItsBlockAnswersClosed|aScopeKeptPastItsBlockAnswersClosed(){}[0]
@@ -1779,6 +1818,9 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
 
     // Targets: [js, wasmJs]
     final fun whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes|whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun whatIsReadWithoutNamingItsMemoryTakesItFromTheFactoryTheFilesWereGiven(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.whatIsReadWithoutNamingItsMemoryTakesItFromTheFactoryTheFilesWereGiven|whatIsReadWithoutNamingItsMemoryTakesItFromTheFactoryTheFilesWereGiven(){}[0]
 
     // Targets: [js, wasmJs]
     final fun whatIsWrittenIsReadBack(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.whatIsWrittenIsReadBack|whatIsWrittenIsReadBack(){}[0]
@@ -2382,10 +2424,11 @@ final class com.ditchoom.io.testkit/FakeFileSystem : com.ditchoom.file/FileEngin
     final fun put(kotlin/String, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.io.testkit/FakeFileSystem.put|put(kotlin.String;com.ditchoom.buffer.ReadBuffer){}[0]
     final fun put(kotlin/String, kotlin/String) // com.ditchoom.io.testkit/FakeFileSystem.put|put(kotlin.String;kotlin.String){}[0]
     final fun text(kotlin/String): kotlin/String? // com.ditchoom.io.testkit/FakeFileSystem.text|text(kotlin.String){}[0]
+    final fun withBufferFactory(com.ditchoom.buffer/BufferFactory): com.ditchoom.file/FileEngine // com.ditchoom.io.testkit/FakeFileSystem.withBufferFactory|withBufferFactory(com.ditchoom.buffer.BufferFactory){}[0]
     final suspend fun createDirectories(com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.testkit/FakeFileSystem.createDirectories|createDirectories(com.ditchoom.file.FilePath){}[0]
     final suspend fun delete(com.ditchoom.file/FilePath, com.ditchoom.file/Missing): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.testkit/FakeFileSystem.delete|delete(com.ditchoom.file.FilePath;com.ditchoom.file.Missing){}[0]
     final suspend fun listEach(com.ditchoom.file/FilePath, kotlin/Function2<com.ditchoom.file/FilePath, com.ditchoom.file/FileKind, kotlin/Unit>): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.testkit/FakeFileSystem.listEach|listEach(com.ditchoom.file.FilePath;kotlin.Function2<com.ditchoom.file.FilePath,com.ditchoom.file.FileKind,kotlin.Unit>){}[0]
-    final suspend fun lock(com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<com.ditchoom.file/LockAnswer> // com.ditchoom.io.testkit/FakeFileSystem.lock|lock(com.ditchoom.file.FilePath){}[0]
+    final suspend fun lock(com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<com.ditchoom.file/FileLock> // com.ditchoom.io.testkit/FakeFileSystem.lock|lock(com.ditchoom.file.FilePath){}[0]
     final suspend fun metadata(com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<com.ditchoom.file/FileMetadata> // com.ditchoom.io.testkit/FakeFileSystem.metadata|metadata(com.ditchoom.file.FilePath){}[0]
     final suspend fun move(com.ditchoom.file/FilePath, com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.testkit/FakeFileSystem.move|move(com.ditchoom.file.FilePath;com.ditchoom.file.FilePath){}[0]
     final suspend fun openAppend(com.ditchoom.file/FilePath, com.ditchoom.file/Create): com.ditchoom.outcome/Outcome<com.ditchoom.file/AppendScope> // com.ditchoom.io.testkit/FakeFileSystem.openAppend|openAppend(com.ditchoom.file.FilePath;com.ditchoom.file.Create){}[0]

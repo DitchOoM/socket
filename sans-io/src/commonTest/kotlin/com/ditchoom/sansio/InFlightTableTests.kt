@@ -1,5 +1,7 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
@@ -12,8 +14,12 @@ import kotlin.test.assertFailsWith
  * point inside the other, so every interleaving below happens on every run, on every platform.
  */
 class InFlightTableTests {
-    private class Calls : Op() {
+    private class Calls(
+        private val holds: Int = 0,
+    ) : Op() {
         override fun save(into: CallBuilder) = Unit
+
+        override val sendBytes: ByteCount get() = holds.bytes
 
         val log = StringBuilder()
 
@@ -127,6 +133,89 @@ class InFlightTableTests {
         for (k in listOf(2, 0, 1)) table.submit(seqs[k], wakes)
         table.drain(Nanos(0))
         assertEquals("201", order.toString())
+    }
+
+    private fun bounded(bytes: Long) = InFlightTable(1_024, Interleave.None, maxWaitingBytes = bytes)
+
+    /** With no link the queue is bounded by what it holds, long before its places are used up. */
+    @Test
+    fun theOpsThatWaitForALinkAreBoundedByTheirBytes() {
+        val table = bounded(100)
+        repeat(10) { table.submit(table.reserve(Calls(10)), wakes) }
+        assertEquals(100, table.waitingBytes)
+        assertEquals(InFlightTable.FULL, table.reserve(Calls(1)))
+        assertEquals(10, table.inFlight, "a refused op holds no place")
+        assertEquals(true, table.reserve(Calls(0)) >= 0, "one that holds nothing is not refused for its bytes")
+        table.drain(Nanos(0))
+        assertEquals(0, table.waitingBytes, "a link ran them: they are the link's queue now")
+        assertEquals(true, table.reserve(Calls(100)) >= 0)
+    }
+
+    @Test
+    fun anOpLargerThanTheBoundIsTakenWhenNothingElseWaits() {
+        val table = bounded(100)
+        val large = table.reserve(Calls(500))
+        assertEquals(true, large >= 0)
+        assertEquals(InFlightTable.FULL, table.reserve(Calls(1)))
+        assertEquals(Settle.Settled, table.abandon(large))
+        assertEquals(true, table.reserve(Calls(1)) >= 0)
+    }
+
+    /** However a waiting place is given up, its bytes are given back with it, once. */
+    @Test
+    fun everyWayOutOfTheQueueGivesTheBytesBack() {
+        val table = bounded(100)
+        assertEquals(Settle.Settled, table.abandon(table.reserve(Calls(100))))
+        assertEquals(0, table.waitingBytes, "abandoned before it was submitted")
+        assertEquals(QueuedCancel.Cancelled, table.cancelQueued(table.reserve(Calls(100)), wakes))
+        assertEquals(0, table.waitingBytes, "cancelled before it was submitted")
+        val queued = table.reserve(Calls(100))
+        table.submit(queued, wakes)
+        assertEquals(QueuedCancel.Cancelled, table.cancelQueued(queued, wakes))
+        assertEquals(0, table.waitingBytes, "cancelled in the queue")
+        val asked = Calls(100)
+        val seq = table.reserve(asked)
+        table.submit(seq, wakes)
+        asked.whileAsked = { assertEquals(QueuedCancel.Cancelled, table.cancelQueued(seq, wakes)) }
+        table.offline(Nanos(0), table.ready())
+        assertEquals(0, table.waitingBytes, "cancelled while it was asked")
+        val expired = Calls(100)
+        val late = table.reserve(expired)
+        table.submit(late, wakes)
+        expired.whileAsked = { assertEquals(Settle.Settled, table.settle(late, OpResult(1))) }
+        table.offline(Nanos(0), table.ready())
+        assertEquals(0, table.waitingBytes, "settled itself with no link")
+        table.submit(table.reserve(Calls(100)), wakes)
+        table.sweep(end, Nanos(0))
+        assertEquals(0, table.waitingBytes, "the session ended")
+    }
+
+    /** A slot used again counts what its new op holds, and an op a link ran is not counted off a second time as it settles. */
+    @Test
+    fun aSlotUsedAgainCountsItsNewOp() {
+        val table = InFlightTable(1, Interleave.None, maxWaitingBytes = 100)
+        for (bytes in listOf(100, 0, 30, 100)) {
+            val seq = table.reserve(Calls(bytes))
+            assertEquals(bytes.toLong(), table.waitingBytes)
+            table.submit(seq, wakes)
+            table.drain(Nanos(0))
+            table.settle(seq, OpResult(0))
+            assertEquals(0, table.waitingBytes)
+        }
+        table.ran(Calls(100))
+        table.sweep(end, Nanos(0))
+        assertEquals(0, table.waitingBytes, "swept after it ran")
+    }
+
+    @Test
+    fun anAbandonedOpInTheQueueHoldsItsBytesUntilALinkRunsIt() {
+        val table = bounded(100)
+        val seq = table.reserve(Calls(100))
+        table.submit(seq, wakes)
+        assertEquals(Settle.Settled, table.abandon(seq))
+        assertEquals(100, table.waitingBytes, "it is still sent, so its bytes are still held")
+        table.drain(Nanos(0))
+        assertEquals(0, table.waitingBytes)
     }
 
     @Test

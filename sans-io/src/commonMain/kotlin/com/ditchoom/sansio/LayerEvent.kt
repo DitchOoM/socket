@@ -49,7 +49,7 @@ public class LayerLane internal constructor(
 ) {
     /** Tells [event] of this layer, with no numbers and no bytes. */
     public fun tell(event: String) {
-        if (!on.recorder.admits(0)) return refused()
+        if (!on.recorder.admits(0)) return refused(0)
         on.keep(LayerEvent(at, builder(event).build()))
     }
 
@@ -58,7 +58,7 @@ public class LayerLane internal constructor(
         event: String,
         a: Long,
     ) {
-        if (!on.recorder.admits(0)) return refused()
+        if (!on.recorder.admits(0)) return refused(0)
         on.keep(LayerEvent(at, builder(event).number(a).build()))
     }
 
@@ -68,7 +68,7 @@ public class LayerLane internal constructor(
         a: Long,
         b: Long,
     ) {
-        if (!on.recorder.admits(0)) return refused()
+        if (!on.recorder.admits(0)) return refused(0)
         on.keep(LayerEvent(at, builder(event).number(a).number(b).build()))
     }
 
@@ -78,12 +78,12 @@ public class LayerLane internal constructor(
         content: ReadBuffer,
         a: Long,
     ) {
-        if (!on.recorder.admits(content.remaining())) return refused()
+        if (!on.recorder.admits(content.remaining())) return refused(content.remaining())
         on.keep(LayerEvent(at, builder(event).number(a).content(content).build()))
     }
 
-    private fun builder(event: String): CallBuilder = CallBuilder(on.memory, on).kind("$layer/$event")
+    private fun builder(event: String): CallBuilder = CallBuilder(on).kind("$layer/$event")
 
     /** The recording could keep no more: it says it was cut here, and the layer goes on. */
-    private fun refused() = on.recorder.refuse(on.clock.now())
+    private fun refused(bytes: Int) = on.recorder.refuse(on.clock.now(), bytes)
 }

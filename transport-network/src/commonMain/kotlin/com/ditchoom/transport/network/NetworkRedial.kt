@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class, InternalIoApi::class, InternalSansIoApi::class)
 
 package com.ditchoom.transport.network
 
@@ -11,6 +11,7 @@ import com.ditchoom.network.canRouteOffLink
 import com.ditchoom.network.networkId
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.InternalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Watch
@@ -47,6 +48,7 @@ internal class NetworkRedial(
      * dial is not lost. Each session's own, so that every one that waits on this transport hears a change.
      */
     private class Seen(
+        /** The network that last had a route: a loss of the route in between does not make the same one another. */
         val id: NetworkId,
         val routable: Boolean,
     )
@@ -125,12 +127,17 @@ internal class NetworkRedial(
         val id = state.networkId
         val routable = state.canRouteOffLink
         val before = redial.note
-        redial.note = Seen(id, routable)
+        redial.note = Seen(if (!routable && before is Seen) before.id else id, routable)
         if (!routable) {
             redial.offline()
             return
         }
-        // Worth trying: the route came back since the baseline, or the network is another one.
-        if (before is Seen && (!before.routable || before.id != id)) redial.dialNow()
+        // Worth trying: the network is another one than the baseline, or its route came back.
+        if (before !is Seen) return
+        if (before.id != id) {
+            redial.anotherNetwork()
+        } else if (!before.routable) {
+            redial.dialNow()
+        }
     }
 }

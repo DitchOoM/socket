@@ -7,6 +7,7 @@ import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.describe
@@ -101,7 +102,7 @@ public class Arrived internal constructor(
 
     /** Writes the new bytes to [out]. */
     public fun writeTo(out: WriteBuffer) {
-        if (size > 0) copy.forEachRun { out.write(it, it.position(), it.remaining()) }
+        if (size > 0) copy.forEachRunInPlace { out.write(it, it.position(), it.remaining()) }
     }
 
     /** Runs [change] on the copy while it is there; not at all once the recording gave it back. */
@@ -162,18 +163,40 @@ public class RoomGiven internal constructor(
 
 /**
  * The turn under way took the [count] oldest operations that waited, those given up among them: what was submitted after that is for a
- * later turn. A turn that took none does not say so.
+ * later turn. [places] are all it met, in the order the machine did, with those that waited from an offline pass before the others; a file
+ * older than format 9 does not say them. A turn that took none does not say so.
  */
 @ExperimentalSansIoApi
 public class CallsTaken internal constructor(
     at: Where.Session,
     override val link: LinkNumber,
     public val count: Int,
+    public val places: TakenPlaces,
 ) : ReplayInput(at),
     LinkFact {
     override fun write(out: FactWriter) {
         out.put("link", link.raw)
         out.put("count", count)
+        out.put("places", Shown(places.toString()))
+    }
+}
+
+/**
+ * The turn under way was the first to see that the app had asked the session to end, within [within] of then, aborting with [code]. The
+ * asking itself ([CloseAsked]) is told before it takes effect: turns can lie between the two.
+ */
+@ExperimentalSansIoApi
+public class CloseSeen internal constructor(
+    at: Where.Session,
+    override val link: LinkNumber,
+    public val within: Duration,
+    public val code: EndCode,
+) : ReplayInput(at),
+    LinkFact {
+    override fun write(out: FactWriter) {
+        out.put("link", link.raw)
+        out.put("within", within)
+        out.put("code", Shown(code.describe()))
     }
 }
 
@@ -222,6 +245,18 @@ public class DialAnswered internal constructor(
     }
 }
 
+/**
+ * What the session's reconnect plan said of the end the last [DialAnswered] told. The plan is the app's code and may look at more than a
+ * recording keeps of an end (its class), so a replay does not ask it: it takes [decision].
+ */
+@ExperimentalSansIoApi
+public class RedialDecided internal constructor(
+    at: Where.Session,
+    public val decision: ReconnectDecision,
+) : ReplayInput(at) {
+    override fun write(out: FactWriter): Unit = out.put("decision", Shown(decision.toString()))
+}
+
 // ── the app, on its own threads ───────────────────────────────────────────────────────────────────────────────────────
 
 /** The app took place [seq] for an operation. */
@@ -234,8 +269,9 @@ public class Reserved internal constructor(
 }
 
 /**
- * The app submitted the operation at place [seq]: [call] is what it asked. Holds the call's copies, counted in the
- * recorder's budget; prints only its kind and sizes. A [CallParts.None] call could not say what it was.
+ * What the operation at place [seq] asks: [call]. Told with its place, before the app queues it; [CallsTaken] and [OfflinePassBegan] say
+ * when the lane took it, and one that neither names was never taken (a file older than format 9 has this where the app queued it). Holds
+ * the call's copies, counted in the recorder's budget; prints only its kind and sizes. A [CallParts.None] call could not say what it was.
  */
 @ExperimentalSansIoApi
 public class Submitted internal constructor(
@@ -252,6 +288,18 @@ public class Submitted internal constructor(
         out.put("seq", seq)
         out.put("call", Shown(call.toString()))
     }
+}
+
+/**
+ * The app is about to stop waiting for place [seq], or to give its operation up: [Abandoned] or [QueuedCancelled] says what came of it. What
+ * the lane did in between may stand between the two.
+ */
+@ExperimentalSansIoApi
+public class Leaving internal constructor(
+    at: Where.Session,
+    public val seq: Long,
+) : ReplayInput(at) {
+    override fun write(out: FactWriter): Unit = out.put("seq", seq)
 }
 
 /** The app stopped waiting for place [seq]; the session answered [settle]. */
@@ -280,7 +328,7 @@ public class QueuedCancelled internal constructor(
     }
 }
 
-/** The session's store settled the append at [place] ([StorePlace.raw]) as [how]. Any thread. */
+/** The session's store had settled the append at [place] ([StorePlace.raw]) as [how]: the lane saw it now. */
 @ExperimentalSansIoApi
 public class StoreAnswered internal constructor(
     at: Where.Session,
@@ -295,17 +343,20 @@ public class StoreAnswered internal constructor(
 
 /**
  * With no link up, the lane began an offline pass at [now] ([Op.offline]) over the [taking] oldest operations it had not asked yet, and
- * those whose store answered or whose time came. The pass a session makes as it ends is not kept: its end makes it.
+ * those whose store answered or whose time came. [places] are those new ones, in the order they were asked, so it is told once they were;
+ * a file older than format 9 does not say them, and has this before the pass. The pass a session makes as it ends is not kept: its end makes it.
  */
 @ExperimentalSansIoApi
 public class OfflinePassBegan internal constructor(
     at: Where.Session,
     public val now: Nanos,
     public val taking: Int,
+    public val places: TakenPlaces,
 ) : ReplayInput(at) {
     override fun write(out: FactWriter) {
         out.put("now", now.raw)
         out.put("taking", taking)
+        out.put("places", Shown(places.toString()))
     }
 }
 
@@ -322,7 +373,10 @@ public class CloseAsked internal constructor(
     }
 }
 
-/** A holder let go of [bytes] of what the machine kept with the [credit]th credit it made on [link], counted from zero on each link. Any thread. */
+/**
+ * The machine took back [bytes] that holders let go of since the last time, of what it kept with the [credit]th credit it made on [link],
+ * counted from zero on each link. In a file older than format 9: one holder let go of them, on any thread.
+ */
 @ExperimentalSansIoApi
 public class Released internal constructor(
     at: Where.Session,
@@ -339,8 +393,9 @@ public class Released internal constructor(
 }
 
 /**
- * The ring numbered [ring] (in the order the session's rings were made) settled place [seq] as [how]: the app gave a received
- * message back (its handler returned or gave up), which lets the machine send what it owed for it (an acknowledgement). Any thread.
+ * The ring numbered [ring] (in the order the session's rings were made) had place [seq] settled as [how]: the app gave a received
+ * message back (its handler returned or gave up), which lets the machine send what it owed for it (an acknowledgement). Told as the lane
+ * saw it, or on the app's thread when the ring did not hold the place any more.
  */
 @ExperimentalSansIoApi
 public class MessageHandled internal constructor(
@@ -376,7 +431,7 @@ public class RandomUsed internal constructor(
 
     /** Writes the values drawn to [out]. */
     public fun writeTo(out: WriteBuffer) {
-        if (size > 0) copy.forEachRun { out.write(it, it.position(), it.remaining()) }
+        if (size > 0) copy.forEachRunInPlace { out.write(it, it.position(), it.remaining()) }
     }
 
     override fun release() {
@@ -459,7 +514,7 @@ public class BytesSent internal constructor(
 
     /** Writes the bytes to [out]. */
     public fun writeTo(out: WriteBuffer) {
-        if (size > 0) copy.forEachRun { out.write(it, it.position(), it.remaining()) }
+        if (size > 0) copy.forEachRunInPlace { out.write(it, it.position(), it.remaining()) }
     }
 
     override fun release() {

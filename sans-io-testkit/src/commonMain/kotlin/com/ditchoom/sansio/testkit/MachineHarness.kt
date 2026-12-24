@@ -11,6 +11,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.End
@@ -212,7 +213,7 @@ public class MachineHarness(
             ): Put {
                 if (ourEnd != Phase.Open) violation(ContractRule.WroteAfterFinished, "link() after cut(Mark.Finished)")
                 if (body.size.inWholeBytes > outBuf.remaining()) return Put.Full
-                body.forEachRun { outBuf.write(it) }
+                body.forEachRunInPlace { outBuf.write(it) }
                 body.close()
                 cut(mark)
                 return Put.Taken

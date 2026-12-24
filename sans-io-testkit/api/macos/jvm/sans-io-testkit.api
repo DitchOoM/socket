@@ -333,6 +333,7 @@ public final class com/ditchoom/sansio/testkit/ReplayResult$Different : com/ditc
 	public final fun getAt-KZdvzcA ()J
 	public final fun getDelivered ()I
 	public final fun getInput ()I
+	public final fun getLacks ()Lcom/ditchoom/sansio/Lacks;
 	public final fun getMisfit ()I
 	public final fun getPlayed ()Ljava/lang/String;
 	public final fun getRecorded ()Ljava/lang/String;
@@ -348,6 +349,7 @@ public final class com/ditchoom/sansio/testkit/ReplayResult$Same : com/ditchoom/
 
 public final class com/ditchoom/sansio/testkit/ReplayResult$Stuck : com/ditchoom/sansio/testkit/ReplayResult {
 	public final fun getAt-KZdvzcA ()J
+	public final fun getLacks ()Lcom/ditchoom/sansio/Lacks;
 	public final fun getWhy ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
@@ -827,6 +829,23 @@ public final class com/ditchoom/sansio/testkit/conformance/HeldBuffers : com/dit
 	public fun decorate (Lcom/ditchoom/buffer/PlatformBuffer;)Lcom/ditchoom/buffer/PlatformBuffer;
 	public fun getAllocatesNativeMemory ()Z
 	public fun wrap ([BLcom/ditchoom/buffer/ByteOrder;)Lcom/ditchoom/buffer/PlatformBuffer;
+}
+
+public final class com/ditchoom/sansio/testkit/conformance/HeldMemory : com/ditchoom/buffer/BufferFactory {
+	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;)V
+	public synthetic fun <init> (Lcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun allocate-pBctZPI (JLcom/ditchoom/buffer/ByteOrder;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public fun decorate (Lcom/ditchoom/buffer/PlatformBuffer;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public fun getAllocatesNativeMemory ()Z
+	public final fun getNow-6dmygjs ()J
+	public final fun getPeak-6dmygjs ()J
+	public fun wrap ([BLcom/ditchoom/buffer/ByteOrder;)Lcom/ditchoom/buffer/PlatformBuffer;
+}
+
+public final class com/ditchoom/sansio/testkit/conformance/HeldMemoryKt {
+	public static final fun assertBoundIsHeld-sr84zW4 (Ljava/lang/String;Lcom/ditchoom/sansio/testkit/conformance/HeldMemory;JJJLkotlin/jvm/functions/Function0;)V
+	public static synthetic fun assertBoundIsHeld-sr84zW4$default (Ljava/lang/String;Lcom/ditchoom/sansio/testkit/conformance/HeldMemory;JJJLkotlin/jvm/functions/Function0;ILjava/lang/Object;)V
 }
 
 public final class com/ditchoom/sansio/testkit/conformance/Ledger {

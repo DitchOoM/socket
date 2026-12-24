@@ -40,7 +40,16 @@ internal class LatestSlots(
 
     override fun admits(bytes: Int): Boolean = bytes == 0 && !dropped.load()
 
-    override fun refuse(at: Nanos) = Unit
+    override fun refuse(
+        at: Nanos,
+        bytes: Int,
+    ) = Unit
+
+    override fun cut(at: Nanos) = Unit
+
+    override fun charge(bytes: Long): Boolean = false
+
+    override fun refund(bytes: Long) = Unit
 
     override fun used(): Long = minOf(tail.load(), size.toLong()) * Recorder.ENTRY_BYTES
 
@@ -49,11 +58,11 @@ internal class LatestSlots(
         for (i in 0 until size) slots.exchangeAt(i, NothingRecorded)
     }
 
-    override fun <K : Kept> recording(): Recording<K> {
+    override fun <K : Kept> recording(lacks: Lacks): Recording<K> {
         val kept = ArrayList<Recorded<Observed>>(size)
         for (i in 0 until size) slots.loadAt(i).let { if (it !== NothingRecorded) kept.add(it) }
         kept.sortBy { it.seq }
-        return Recording(kept, maxOf(0L, tail.load() - size), handed())
+        return Recording(kept, maxOf(0L, tail.load() - size), handed(), lacks)
     }
 
     override fun end(): Handed = handed()
@@ -74,6 +83,7 @@ internal class Ordered(
     private val sink: RecordingSink,
     private val fullWhy: CutWhy,
     private val counts: Counts,
+    lostBefore: Lost,
     private val worker: () -> RecorderWorker = { RecorderWorker.None },
 ) : Slots {
     private val sequences = AtomicLongArray(size).also { for (i in 0 until size) it.storeAt(i, i.toLong()) }
@@ -86,6 +96,10 @@ internal class Ordered(
     /** What the budget counts now: each fact kept ([Recorder.ENTRY_BYTES]) and the bytes it holds; taken before a fact is stored. */
     private val spent = AtomicLong(0L)
     private val closed = AtomicReference<Closed>(Closed.Open)
+
+    /** What was told after the cut. */
+    private val lostFacts = AtomicLong(lostBefore.facts)
+    private val lostBytes = AtomicLong(lostBefore.bytes)
     private val hands = sink !== RecordingSink.None
 
     /** The next ticket to hand on; only the drain that holds [draining] writes it. */
@@ -100,7 +114,8 @@ internal class Ordered(
         object Dropped : Closed
 
         class Cut(
-            val at: Handed.CutAt,
+            val time: Nanos,
+            val why: CutWhy,
         ) : Closed
     }
 
@@ -109,13 +124,13 @@ internal class Ordered(
         fact: Observed,
     ) {
         if (closed.load() !== Closed.Open) {
-            giveBack(fact)
+            lose(fact)
             return
         }
         val cost = costOf(fact)
         if (!spend(cost)) {
-            closed.compareAndSet(Closed.Open, Closed.Cut(Handed.CutAt(at, fullWhy)))
-            giveBack(fact)
+            closed.compareAndSet(Closed.Open, Closed.Cut(at, fullWhy))
+            lose(fact)
             return
         }
         while (true) {
@@ -134,8 +149,8 @@ internal class Ordered(
                     }
                 sequence < ticket -> {
                     spent.addAndFetch(-cost)
-                    closed.compareAndSet(Closed.Open, Closed.Cut(Handed.CutAt(at, fullWhy)))
-                    giveBack(fact)
+                    closed.compareAndSet(Closed.Open, Closed.Cut(at, fullWhy))
+                    lose(fact)
                     return
                 }
                 else -> Unit
@@ -163,9 +178,35 @@ internal class Ordered(
         }
     }
 
-    override fun refuse(at: Nanos) {
-        // One load first: a recording that was cut already costs nothing to refuse again (no Cut is built to lose the race).
-        if (closed.load() === Closed.Open) closed.compareAndSet(Closed.Open, Closed.Cut(Handed.CutAt(at, fullWhy)))
+    override fun refuse(
+        at: Nanos,
+        bytes: Int,
+    ) {
+        // One load first: no Cut is built to lose the race for a recording that was cut already.
+        if (closed.load() === Closed.Open) cut(at)
+        lose(bytes.toLong())
+    }
+
+    override fun cut(at: Nanos) {
+        closed.compareAndSet(Closed.Open, Closed.Cut(at, fullWhy))
+    }
+
+    /** [fact] came after the cut (or is it): it is counted, and gives its bytes back. */
+    private fun lose(fact: Observed) {
+        lose(if (fact is HoldsBytes) fact.held.inWholeBytes else 0L)
+        giveBack(fact)
+    }
+
+    private fun lose(bytes: Long) {
+        if (closed.load() !is Closed.Cut) return
+        lostFacts.fetchAndAdd(1L)
+        if (bytes > 0) lostBytes.fetchAndAdd(bytes)
+    }
+
+    override fun charge(bytes: Long): Boolean = spend(bytes)
+
+    override fun refund(bytes: Long) {
+        spent.fetchAndAdd(-bytes)
     }
 
     override fun admits(bytes: Int): Boolean = closed.load() === Closed.Open && spent.load() + Recorder.ENTRY_BYTES + bytes <= budget
@@ -177,7 +218,7 @@ internal class Ordered(
         for (i in 0 until size) giveBackStored(i)
     }
 
-    override fun <K : Kept> recording(): Recording<K> {
+    override fun <K : Kept> recording(lacks: Lacks): Recording<K> {
         val kept = ArrayList<Recorded<Observed>>()
         val first = if (hands) taken.load() else 0L
         var ticket = first
@@ -189,7 +230,7 @@ internal class Ordered(
             kept.add(fact)
             ticket++
         }
-        return Recording(kept, 0L, handed())
+        return Recording(kept, 0L, handed(), lacks)
     }
 
     override fun end(): Handed {
@@ -200,7 +241,7 @@ internal class Ordered(
 
     private fun handed(): Handed =
         when (val now = closed.load()) {
-            is Closed.Cut -> now.at
+            is Closed.Cut -> Handed.CutAt(now.time, now.why, Lost(lostFacts.load(), lostBytes.load()))
             Closed.Dropped -> Handed.CutAt(Nanos(0L), CutWhy.Released)
             Closed.Open, Closed.Finished -> Handed.Whole
         }
@@ -224,7 +265,7 @@ internal class Ordered(
                     sink.take(part)
                 } catch (e: Throwable) {
                     failed.store(true)
-                    closed.compareAndSet(Closed.Open, Closed.Cut(Handed.CutAt(part.first().at, CutWhy.SinkFailed(e))))
+                    closed.compareAndSet(Closed.Open, Closed.Cut(part.first().at, CutWhy.SinkFailed(e)))
                     break
                 } finally {
                     // The sink has returned (or thrown): what it did not copy is gone, and the memory is the budget's again.

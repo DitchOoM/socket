@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.BufferFactory
@@ -6,6 +8,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -96,7 +99,7 @@ class LentSliceTest {
             }
             if (keeps) kept = input.bytes.slice()
             val segments = input.keep(input.bytes.remaining())
-            segments.forEachRun {
+            segments.forEachRunInPlace {
                 if (it.nativeMemoryAccess == null &&
                     it.managedMemoryAccess == null
                 ) {

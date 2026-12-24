@@ -1,4 +1,4 @@
-@file:OptIn(RecordsRealBytes::class, com.ditchoom.buffer.InternalBufferApi::class)
+@file:OptIn(RecordsRealBytes::class, com.ditchoom.buffer.InternalBufferApi::class, InternalOutcomeApi::class)
 
 package com.ditchoom.sansio
 
@@ -11,7 +11,10 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.InternalOutcomeApi
+import com.ditchoom.outcome.LossCause
 import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.redialAdvice
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -31,32 +34,20 @@ class RecordingFileV6Tests {
         return recorder.recording().encode(memory, "posts/1", RealBytesOnCi.Allow).also { recorder.release() }
     }
 
-    /** [file] saying it is a v5 one, with a checksum that is right for that. */
-    private fun asV5(file: ReadBuffer): PlatformBuffer {
-        val size = file.limit()
-        val out = memory.allocate(size.bytes)
-        for (i in 0 until size) out.writeByte(if (i == VERSION_AT) '5'.code.toByte() else file[i])
-        var hash = RecordingWriter.FNV_BASIS
-        for (i in 0 until size - TAIL) hash = RecordingWriter.fold(hash, out[i].toInt())
-        for (i in 0 until 8) out[size - TAIL + i] = ((hash ushr (8 * i)) and 0xff).toByte()
-        out.resetForRead()
-        return out
-    }
-
     private val offline =
         listOf(
             QueuedCancelled(at, 3, QueuedCancel.Cancelled),
             QueuedCancelled(at, 4, QueuedCancel.LaneWasFaster),
             StoreAnswered(at, 1_025, Settlement.Done),
             StoreAnswered(at, 1_026, Settlement.Abandoned),
-            OfflinePassBegan(at, Nanos(1_004), 7),
+            OfflinePassBegan(at, Nanos(1_004), 7, TakenPlaces.None),
             OfflinePassEnded(at, 2),
         )
 
     @Test
     fun theFactsOfAnOfflinePassAreWrittenAndReadBack() {
         val file = fileOf(*offline.toTypedArray())
-        assertEquals("socket-recording v7 ", file.slice(0, 20).readText(20))
+        assertEquals("socket-recording v9 ", file.slice(0, 20).readText(20))
         val back = assertIs<ReadBack.Replayable>(RecordingFile.read(file, memory))
         val facts = back.recorder.recording().all
         // The file's time zero is its first fact, which was told at 1000.
@@ -143,7 +134,7 @@ class RecordingFileV6Tests {
                 LinkOpened(at, two, Nanos(1_002), RungName("tcp")),
                 FlushBegan(at, two, Nanos(1_003)),
                 RoomGiven(at, one, 64),
-                CallsTaken(at, one, 3),
+                CallsTaken(at, one, 3, TakenPlaces.None),
                 LinkAnswered(at, one, 5, Put.Taken),
                 BytesSent(at, one, EMPTY, 0),
                 Arrived(at, one, Nanos(1_008), Mark.None, 0, EMPTY, 0),
@@ -179,12 +170,8 @@ class RecordingFileV6Tests {
 
     @Test
     fun aV5FileWithAFactOfV6IsDamaged() {
-        for (fact in offline) {
-            val file = fileOf(fact)
-            val v5 = asV5(file)
-            assertIs<ReadFailure.Damaged>(assertIs<ReadBack.Unreadable>(RecordingFile.read(v5, memory), "$fact").failure)
-            v5.freeNativeMemory()
-            file.freeNativeMemory()
+        for (kind in listOf(FactKind.QUEUED_CANCELLED, FactKind.STORE_ANSWERED, FactKind.OFFLINE_BEGAN, FactKind.OFFLINE_ENDED)) {
+            assertDamaged(handMade(5, listOf(kind, 0, 1, 's'.code, 0, 0)), "a fact of kind $kind, which the file's version does not have")
         }
         memory.assertNoneLive()
     }
@@ -212,6 +199,38 @@ class RecordingFileV6Tests {
         memory.assertNoneLive()
     }
 
+    /** The failure behind a lost link is a kind of v8: damage in a v7 file, kept in a v8 one. */
+    @Test
+    fun aV7FileHoldsNoCauseOfALostLink() {
+        val dialed = listOf(FactKind.DIAL_ANSWERED, 0, 1, 's'.code, 0)
+        val lostForACause = listOf(15, 9, 10, 2, 'n'.code, 'o'.code)
+        assertDamaged(handMade(7, dialed + lostForACause), "a failure of kind 15, which the file's version does not have")
+        val file = handMade(8, dialed + lostForACause)
+        val cause = assertIs<LossCause.Failed>(assertIs<End.Lost>(theEnd(file)).cause)
+        assertEquals("no", "${assertIs<Unavailable>(cause.failure)}")
+        file.freeNativeMemory()
+        memory.assertNoneLive()
+    }
+
+    /** What a v8 loss says of dialing again is its cause's kind, and nothing else in the file can say otherwise. */
+    @Test
+    fun aV8LossSaysWhatItsCausesKindSays() {
+        val dialed = listOf(FactKind.DIAL_ANSWERED, 0, 1, 's'.code, 0)
+        val says =
+            mapOf(
+                10 to FailureFacts.Retry.Transient,
+                14 to FailureFacts.Retry.NotAsIs,
+                11 to FailureFacts.Retry.NotAsIs,
+                16 to FailureFacts.Retry.OnNetworkChange,
+            )
+        for ((cause, advice) in says) {
+            val file = handMade(8, dialed + listOf(15, 9, cause, 2, 'n'.code, 'o'.code))
+            assertEquals(advice, adviceOf(theEnd(file)), "a cause of kind $cause")
+            file.freeNativeMemory()
+        }
+        memory.assertNoneLive()
+    }
+
     private fun adviceOf(end: Failure): FailureFacts.Retry =
         when (end) {
             is End.Lost -> end.retry
@@ -231,7 +250,6 @@ class RecordingFileV6Tests {
     }
 
     private companion object {
-        const val VERSION_AT = "socket-recording v".length
         const val TAIL = 12
     }
 }

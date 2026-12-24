@@ -20,8 +20,10 @@ import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.CallParts
 import com.ditchoom.sansio.CallsTaken
 import com.ditchoom.sansio.CloseAsked
+import com.ditchoom.sansio.CloseSeen
 import com.ditchoom.sansio.DialAnswered
 import com.ditchoom.sansio.Due
+import com.ditchoom.sansio.Fate
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.FlushBegan
 import com.ditchoom.sansio.FlushEnded
@@ -29,7 +31,9 @@ import com.ditchoom.sansio.FromStart
 import com.ditchoom.sansio.Handed
 import com.ditchoom.sansio.HoldsBytes
 import com.ditchoom.sansio.InternalSansIoApi
+import com.ditchoom.sansio.Lack
 import com.ditchoom.sansio.LayerEvent
+import com.ditchoom.sansio.Leaving
 import com.ditchoom.sansio.LinkAnswered
 import com.ditchoom.sansio.LinkEnded
 import com.ditchoom.sansio.LinkFact
@@ -48,16 +52,19 @@ import com.ditchoom.sansio.QueuedCancelled
 import com.ditchoom.sansio.RandomSource
 import com.ditchoom.sansio.RandomUsed
 import com.ditchoom.sansio.ReadBack
+import com.ditchoom.sansio.ReconnectDecision
 import com.ditchoom.sansio.RecordedConnection
 import com.ditchoom.sansio.RecordedUpload
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.Recording
 import com.ditchoom.sansio.RecordsRealBytes
+import com.ditchoom.sansio.RedialDecided
 import com.ditchoom.sansio.Released
 import com.ditchoom.sansio.ReplayAnswer
 import com.ditchoom.sansio.ReplayFact
 import com.ditchoom.sansio.ReplayInput
 import com.ditchoom.sansio.Replayable
+import com.ditchoom.sansio.ReplayedPlace
 import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.Reserved
 import com.ditchoom.sansio.RoomGiven
@@ -69,6 +76,7 @@ import com.ditchoom.sansio.Settlement
 import com.ditchoom.sansio.StoreAnswered
 import com.ditchoom.sansio.StorePlace
 import com.ditchoom.sansio.Submitted
+import com.ditchoom.sansio.TakenPlaces
 import com.ditchoom.sansio.UploadEnded
 import com.ditchoom.sansio.UploadRefused
 import com.ditchoom.sansio.UploadSent
@@ -172,6 +180,11 @@ private class Playing(
     /** Whether the recording says what each turn took: one of an older format does not, and what came during a turn is played before it. */
     private val saysTaken = facts.any { it.fact is CallsTaken } || facts.none { it.fact is Submitted }
 
+    /** Whether the recording says in which order the machine took calls, and in which turn it saw what other threads did. */
+    private val saysOrder = Lack.CallOrder !in recording.lacks
+    private val saysSightings = Lack.Sightings !in recording.lacks
+    private val order = RecordedOrder(facts)
+
     /** The facts inside a turn that were played with it, before their own place came. */
     private val playedEarly = BooleanArray(facts.size)
 
@@ -191,7 +204,7 @@ private class Playing(
     private inner class Lane(
         val at: Where.Session,
     ) {
-        val session: Session = player.session(at, Draws(at))
+        val session: Session = player.session(at, Draws(at), decided(at))
 
         /** The dials of the new code that were over and that no fact of the recording has answered yet, in order. */
         val over = ArrayDeque<Failure>()
@@ -209,6 +222,21 @@ private class Playing(
         val played: String = session.driven.at.name
         val links = PlayedLinks()
 
+        /** The operations the recording submitted and a later turn or pass took: submitted when it does, in its order. */
+        val held = LinkedHashSet<Long>()
+
+        /** Those of [held] whose caller stopped waiting meanwhile. */
+        val leavers = HashSet<Long>()
+
+        /** The queued operations that were given up already, where the lane met them. */
+        val cancelled = HashSet<Long>()
+
+        /** Places the recording gave out as its session ended: no machine ever saw them. */
+        val late = HashSet<Long>()
+
+        /** Closes that no turn of the recording saw: they take effect when the link is over. */
+        val unseen = ArrayList<CloseAsked>()
+
         /** How many submitted operations no turn and no pass has taken. */
         var inbox = 0
 
@@ -225,6 +253,14 @@ private class Playing(
         val reached = HashMap<Long, Int>()
         val answers = ArrayList<Pair<Int, ReplayAnswer>>()
     }
+
+    /** What the reconnect plan of [at] said, in order. */
+    private fun decided(at: Where.Session): List<ReconnectDecision> =
+        facts
+            .map { it.fact }
+            .filterIsInstance<RedialDecided>()
+            .filter { it.at == at }
+            .map { it.decision }
 
     /** The random values the recording holds for [at], in the order drawn: what the machine of the replay draws from. */
     private inner class Draws(
@@ -382,7 +418,10 @@ private class Playing(
         }
     }
 
-    /** What the protocol told its recording while the lane call at [i] was under way, up to the fact that [ends] it, is told again before it. */
+    /**
+     * What the protocol told its recording while the lane call at [i] was under way, up to the fact that [ends] it, is told again before it; and
+     * what the lane saw in that call of what other threads did, where the recording says when it saw it.
+     */
     private inline fun tellAgain(
         i: Int,
         ends: (ReplayFact) -> Boolean,
@@ -391,12 +430,22 @@ private class Playing(
         for (j in i + 1 until facts.size) {
             val f = facts[j].fact as ReplayFact
             if (ends(f)) return
-            if (f is LayerEvent && f.at == at && !playedEarly[j]) {
+            if (f.at == at && !playedEarly[j] && (f is LayerEvent || saysSightings && isSeenByNow(f))) {
                 step(j) { execute(j) }
                 playedEarly[j] = true
             }
         }
     }
+
+    /** Whether [f] is something the lane saw, of a thing the replay's machine has already: what it makes and is given back in one call comes after. */
+    @OptIn(InternalSansIoApi::class)
+    private fun isSeenByNow(f: ReplayFact): Boolean =
+        when (f) {
+            is StoreAnswered -> true
+            is MessageHandled -> lanes[f.at.name]?.session?.hasPlaced(f.ring, Seq(f.seq)) == true
+            is Released -> lanes[f.at.name]?.links?.any(f.link)?.knows(f.credit) == true
+            else -> false
+        }
 
     /** Whether the last answer the recording holds for the link that ended at [index] was a turn that aborted. */
     private fun abortedBefore(
@@ -454,9 +503,10 @@ private class Playing(
                     held.link.answer(end)
                 }
                 if (lane.transport.waiting == 0) return refuse(index, "link opened", "no dial is waiting")
-                lane.links.open(f.link, lane.transport.takeReplayLink(lane.links.credits))
+                lane.links.open(f.link, lane.transport.takeReplayLink(lane.links.credits), f.now)
             }
             is LinkEnded -> {
+                closeUnseen(lane)
                 clock.advanceTo(f.now)
                 val link = lane.links.up(f.link) ?: return refuse(index, "link ended with ${f.end}", "no link is open")
                 val ours = link.ended
@@ -466,52 +516,70 @@ private class Playing(
                     f.end is End.WeReset &&
                         abortedBefore(index, f) ->
                         refuse(index, "link ended with ${f.end}: the machine aborted", "the machine did not abort")
-                    else -> link.end(f.end)
+                    else -> link.end(f.end, f.now)
                 }
                 // The session left this link before it ended, so no dial is answered with its end: what still runs it hears it now.
                 if (!lane.links.isHeld(f.link)) link.answer(f.end)
             }
             is DialAnswered -> {
+                closeUnseen(lane)
                 clock.advanceTo(f.now)
                 dialAnswered(index, lane, f)
             }
             is Reserved -> {
                 clock.advanceTo(r.at)
                 val place = Forwarding()
-                lane.session.reserve(
-                    place,
-                    full = { refuse(index, "place ${f.seq} reserved", "the session is full") },
-                    ended = { refuse(index, "place ${f.seq} reserved", "the session has ended") },
-                ) { seq ->
-                    if (seq.raw != f.seq) {
-                        differ(index, "place ${f.seq} reserved", "place ${seq.raw} reserved")
-                    }
-                    lane.places[f.seq] = place
+                when (lane.session.replayReserve(Seq(f.seq), place)) {
+                    ReplayedPlace.Given -> lane.places[f.seq] = place
+                    ReplayedPlace.Taken -> refuse(index, "place ${f.seq} reserved", "the session is full, or the place is not free")
+                    ReplayedPlace.Ended ->
+                        if (saysOrder && !order.isTaken(f.at, f.seq)) {
+                            lane.late += f.seq
+                        } else {
+                            refuse(index, "place ${f.seq} reserved", "the session has ended")
+                        }
                 }
             }
             is Submitted -> {
                 clock.advanceTo(r.at)
+                if (f.seq in lane.late) return
                 val place = lane.places[f.seq] ?: return refuse(index, "call at place ${f.seq}", "no place was reserved")
-                if (f.call ===
-                    CallParts.None
-                ) {
+                val isAsked = !saysOrder || order.isTaken(f.at, f.seq)
+                if (isAsked && f.call === CallParts.None) {
                     return stuck(index, "the call at place ${f.seq} did not say what it was: no player can repeat it")
                 }
                 val upload = RecordedUpload(lane.session, Seq(f.seq))
                 lane.uploads[f.seq] = upload
                 place.to = player.again(lane.session, RecordedCall(f.at, Seq(f.seq), f.call.withUpload(upload)))
+                if (saysOrder) {
+                    // One that neither a turn nor a pass took: no machine ever had it.
+                    if (isAsked) lane.held += f.seq
+                    return
+                }
                 val _ = lane.session.submit(Seq(f.seq))
                 lane.inbox++
             }
+            is Leaving -> {
+                clock.advanceTo(r.at)
+                leave(index, lane, f)
+            }
             is Abandoned -> {
                 clock.advanceTo(r.at)
+                if (f.seq in lane.held) {
+                    lane.leavers += f.seq
+                    return
+                }
                 val settle = lane.session.abandon(Seq(f.seq))
-                if (settle != f.settle) differ(index, "place ${f.seq} abandoned: ${f.settle}", "place ${f.seq} abandoned: $settle")
+                if (settle.isGone !=
+                    f.settle.isGone
+                ) {
+                    differ(index, "place ${f.seq} abandoned: ${f.settle}", "place ${f.seq} abandoned: $settle")
+                }
             }
             is QueuedCancelled -> {
                 clock.advanceTo(r.at)
                 // One that came too late changed nothing, so there is nothing to do again.
-                if (f.cancel == QueuedCancel.Cancelled) {
+                if (f.cancel == QueuedCancel.Cancelled && f.seq !in lane.held && lane.cancelled.add(f.seq)) {
                     val cancel = lane.session.cancelQueued(Seq(f.seq))
                     if (cancel != f.cancel) differ(index, "place ${f.seq} cancelled: ${f.cancel}", "place ${f.seq} cancelled: $cancel")
                 }
@@ -523,19 +591,19 @@ private class Playing(
             }
             is OfflinePassBegan -> {
                 clock.advanceTo(f.now)
-                lane.inbox -= f.taking
+                if (saysOrder) take(lane, f.places) else lane.inbox -= f.taking
                 if (!lane.session.replayOfflinePass(f.now, f.taking)) refuse(index, "an offline pass", "the session has a link, or is over")
             }
             is CloseAsked -> {
                 clock.advanceTo(r.at)
                 // While the plan waits a close ends the session at once; the recorded one was still ending as the app went on. So it
                 // is closed when the recording has nothing more of it.
-                if (lane.links.held == Held.Nothing &&
-                    lane.transport.waiting == 0
-                ) {
-                    lane.asked = Asked.Later(f)
-                } else {
-                    lane.session.close(f.within, f.code)
+                when {
+                    // A turn of the recording says when it saw it.
+                    saysSightings && order.isCloseSeenAfter(f.at, index) -> Unit
+                    lane.links.held == Held.Nothing && lane.transport.waiting == 0 -> lane.asked = Asked.Later(f)
+                    saysSightings && lane.links.held != Held.Nothing && order.hasTurnBeforeTheLinksEnd(f.at, index) -> lane.unseen += f
+                    else -> lane.session.close(f.within, f.code)
                 }
             }
             is Released -> {
@@ -593,7 +661,56 @@ private class Playing(
             }
             // An event of this very session: its protocol's own. A socket's or a datagram's has a session of its own, which no protocol hears.
             is LayerEvent -> player.told(lane.session, f.call)
-            is RandomUsed, is Arrived, is FlushBegan, is RoomGiven, is CallsTaken, is LinkAnswered, is ReplayAnswer -> Unit
+            is CloseSeen -> lane.session.close(f.within, f.code)
+            is RedialDecided, is RandomUsed, is Arrived, is FlushBegan, is RoomGiven, is CallsTaken, is LinkAnswered, is ReplayAnswer,
+            -> Unit
+        }
+    }
+
+    private fun closeUnseen(lane: Lane) {
+        for (close in lane.unseen) lane.session.close(close.within, close.code)
+        lane.unseen.clear()
+    }
+
+    /**
+     * The recorded caller began to leave: what the lane did until the session answered it may stand in between. When the answer was that it
+     * left in time, it had left before any of that; when it was too late, the lane was first, and the answer's own place is right.
+     */
+    private fun leave(
+        index: Int,
+        lane: Lane,
+        f: Leaving,
+    ) {
+        val at = order.answerOf(index)
+        if (at < 0 || playedEarly[at]) return
+        when (val answer = facts[at].fact) {
+            is Abandoned -> if (answer.settle.isGone) return
+            is QueuedCancelled ->
+                if (answer.cancel != QueuedCancel.Cancelled || f.seq in lane.held || order.takenAt(f.at, f.seq) in index..at) return
+            else -> return
+        }
+        step(at) { execute(at) }
+        playedEarly[at] = true
+    }
+
+    /** The turn or the pass that follows takes [places]: they are submitted now, in its order, and what was given up is given up. */
+    private fun take(
+        lane: Lane,
+        places: TakenPlaces,
+    ) {
+        for (i in 0 until places.size) {
+            val seq = places.place(i)
+            val place = lane.places[seq.raw] ?: continue
+            if (places.fate(i) == Fate.PassedOver) place.to = PassedOver(lane.session, seq)
+            if (lane.held.remove(seq.raw)) {
+                val _ = lane.session.submit(seq)
+            }
+            if (places.fate(i) == Fate.GivenUp && lane.cancelled.add(seq.raw)) {
+                val _ = lane.session.cancelQueued(seq)
+            }
+            if (lane.leavers.remove(seq.raw)) {
+                val _ = lane.session.abandon(seq)
+            }
         }
     }
 
@@ -706,7 +823,7 @@ private class Playing(
         try {
             f.writeTo(fresh)
             fresh.resetForRead()
-            val _ = link.offer(fresh, f.mark)
+            val _ = link.offer(fresh, f.mark, f.now)
         } finally {
             fresh.freeNativeMemory()
         }
@@ -731,6 +848,15 @@ private class Playing(
         // session is on can have; a link the session has left runs nothing of it.
         var runsCalls = lane.links.isHeld(began.link)
         val end = turnEnd(i, began)
+        val taken = (i + 1 until end).firstOrNull { j -> facts[j].fact.let { it is CallsTaken && it.isOf(began) } }
+        val places =
+            if (taken ==
+                null
+            ) {
+                emptySet()
+            } else {
+                (facts[taken].fact as CallsTaken).places.let { all -> (0 until all.size).mapTo(HashSet()) { all.place(it).raw } }
+            }
         val takes = if (saysTaken) (i + 1 until end).sumOf { taken(it, began) } else Int.MAX_VALUE
         // The calls placed once the turn had taken what it took: they are a later turn's.
         val placedLate = HashSet<Long>()
@@ -750,7 +876,14 @@ private class Playing(
                 }
                 g is DialAnswered || g is LinkOpened -> runsCalls = false
                 g is CallsTaken && g.isOf(began) -> given += j
-                runsCalls && lane.inbox >= takes && (g is Reserved || g is Submitted) -> placedLate += g.place()
+                g is CloseSeen && g.isOf(began) -> {
+                    step(j) { execute(j) }
+                    playedEarly[j] = true
+                }
+                runsCalls && (g is Reserved || g is Submitted) && (if (saysOrder) g.place() !in places else lane.inbox >= takes) ->
+                    placedLate += g.place()
+                // The lane was first: what it did in this turn made it too late.
+                saysOrder && g is Abandoned && g.settle.isGone -> Unit
                 runsCalls && g.place() in placedLate -> Unit
                 g is Released && g.isOf(began) || runsCalls && (g.isTheApps() || g is LayerEvent) -> {
                     step(j) { execute(j) }
@@ -758,13 +891,14 @@ private class Playing(
                 }
             }
         }
+        if (saysOrder && taken != null) take(lane, (facts[taken].fact as CallsTaken).places)
         step(i) {
             clock.advanceTo(began.now)
             val link = lane.links.up(began.link) ?: return@step refuse(i, "a turn to write", "no link is open")
-            val next = link.flush((room + linkedFirst).coerceIn(0L, MAX_ROOM.toLong()).toInt(), puts)
+            val next = link.flush((room + linkedFirst).coerceIn(0L, MAX_ROOM.toLong()).toInt(), puts, began.now)
             if (saysTaken) lane.inbox -= takes
             // A pump ends the link of a machine that aborts, telling it so.
-            next.fold({ }, { }, { }) { code -> if (link.ended == null) link.end(End.WeReset(code)) }
+            next.fold({ }, { }, { }) { code -> if (link.ended == null) link.end(End.WeReset(code), began.now) }
         }
         // The room and the answers to linked bodies are inputs of the turn: delivered with it.
         for (k in given) {
@@ -924,7 +1058,7 @@ private class Playing(
 
     private fun result(): ReplayResult {
         val first = differences.minByOrNull { it.order } ?: return ReplayResult.Same
-        if (first.kind == Kind.Stuck) return ReplayResult.Stuck(first.at, "${first.session}: ${first.played}")
+        if (first.kind == Kind.Stuck) return ReplayResult.Stuck(first.at, "${first.session}: ${first.played}", recording.lacks)
         return ReplayResult.Different(
             first.at,
             first.input,
@@ -934,6 +1068,7 @@ private class Playing(
             first.played,
             deliveredInputs.count { it > first.input },
             misfitInputs.count { it > first.input },
+            recording.lacks,
         )
     }
 
@@ -986,6 +1121,22 @@ private class Playing(
             is DialAnswered -> "dial answered with ${f.end}"
             else -> f.toString().substringAfter(' ').substringAfter(' ')
         }
+}
+
+/** Stands for an operation whose recorded one ran and asked nothing of the machine. */
+private class PassedOver(
+    private val session: Session,
+    private val seq: Seq,
+) : Op() {
+    override fun run(now: Nanos) {
+        val _ = session.settle(seq, OpResult(0))
+    }
+
+    override fun settled(outcome: OpResult) = Unit
+
+    override fun ended(end: Failure) = Unit
+
+    override fun save(into: CallBuilder) = Unit
 }
 
 /** An operation placed before its call is known: forwards to what the recording's call became. */

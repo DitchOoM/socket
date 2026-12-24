@@ -27,9 +27,9 @@ class HeldBytesRunsOutTests {
     }
 
     @Test
-    fun peekBufferOfPooledBytes() {
+    fun peekBufferScopedOfPooledBytes() {
         val (run, bytes) = held()
-        bytes.peekBuffer(0, 4)
+        bytes.peekBufferScoped(0, 4) { remaining() }
         run.freeNativeMemory()
         assertEquals(0L, pool.out(), "a peeked view left the run out")
     }
@@ -61,8 +61,8 @@ class HeldBytesRunsOutTests {
     @Test
     fun theViewsHoldTheBytesAskedForAndMoveThePositionAsReadsDo() {
         val (run, bytes) = held()
-        val peeked = bytes.peekBuffer(2, 3)
-        assertEquals(listOf<Byte>(2, 3, 4), List(3) { peeked.readByte() })
+        assertEquals(listOf<Byte>(2, 3, 4), bytes.peekBufferScoped(2, 3) { List(remaining()) { readByte() } })
+        assertEquals(listOf(2, 0), listOf(30, 32).map { bytes.peekBufferScoped(it, 4) { remaining() } }, "as many as have come")
         assertEquals(0, run.position(), "a peek moves nothing")
         val read = bytes.readBuffer(4)
         assertEquals(listOf<Byte>(0, 1, 2, 3), List(4) { read.readByte() })

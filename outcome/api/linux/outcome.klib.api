@@ -140,6 +140,16 @@ abstract interface com.ditchoom.outcome/FailureFacts { // com.ditchoom.outcome/F
 
 abstract interface com.ditchoom.outcome/Rejected : com.ditchoom.outcome/Failure // com.ditchoom.outcome/Rejected|null[0]
 
+abstract interface com.ditchoom.outcome/ReplayedRejected : com.ditchoom.outcome/Rejected { // com.ditchoom.outcome/ReplayedRejected|null[0]
+    abstract val advice // com.ditchoom.outcome/ReplayedRejected.advice|{}advice[0]
+        abstract fun <get-advice>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.outcome/ReplayedRejected.advice.<get-advice>|<get-advice>(){}[0]
+}
+
+abstract interface com.ditchoom.outcome/ReplayedUnavailable : com.ditchoom.outcome/Unavailable { // com.ditchoom.outcome/ReplayedUnavailable|null[0]
+    abstract val advice // com.ditchoom.outcome/ReplayedUnavailable.advice|{}advice[0]
+        abstract fun <get-advice>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.outcome/ReplayedUnavailable.advice.<get-advice>|<get-advice>(){}[0]
+}
+
 abstract interface com.ditchoom.outcome/Unavailable : com.ditchoom.outcome/Failure // com.ditchoom.outcome/Unavailable|null[0]
 
 abstract interface com.ditchoom.outcome/WireCode : com.ditchoom.outcome/EndCode { // com.ditchoom.outcome/WireCode|null[0]
@@ -215,8 +225,10 @@ sealed interface com.ditchoom.outcome/End : com.ditchoom.outcome/Failure { // co
     sealed interface ByUs : com.ditchoom.outcome/End // com.ditchoom.outcome/End.ByUs|null[0]
 
     final class Lost : com.ditchoom.outcome/End.Broke { // com.ditchoom.outcome/End.Lost|null[0]
-        constructor <init>(com.ditchoom.outcome/LossKind) // com.ditchoom.outcome/End.Lost.<init>|<init>(com.ditchoom.outcome.LossKind){}[0]
+        constructor <init>(com.ditchoom.outcome/LossKind, com.ditchoom.outcome/LossCause = ...) // com.ditchoom.outcome/End.Lost.<init>|<init>(com.ditchoom.outcome.LossKind;com.ditchoom.outcome.LossCause){}[0]
 
+        final val cause // com.ditchoom.outcome/End.Lost.cause|{}cause[0]
+            final fun <get-cause>(): com.ditchoom.outcome/LossCause // com.ditchoom.outcome/End.Lost.cause.<get-cause>|<get-cause>(){}[0]
         final val retry // com.ditchoom.outcome/End.Lost.retry|{}retry[0]
             final fun <get-retry>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.outcome/End.Lost.retry.<get-retry>|<get-retry>(){}[0]
         final val why // com.ditchoom.outcome/End.Lost.why|{}why[0]
@@ -333,6 +345,50 @@ sealed interface com.ditchoom.outcome/FactsOf { // com.ditchoom.outcome/FactsOf|
 }
 
 sealed interface com.ditchoom.outcome/Failure // com.ditchoom.outcome/Failure|null[0]
+
+sealed interface com.ditchoom.outcome/LossCause { // com.ditchoom.outcome/LossCause|null[0]
+    abstract val redial // com.ditchoom.outcome/LossCause.redial|{}redial[0]
+        abstract fun <get-redial>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.outcome/LossCause.redial.<get-redial>|<get-redial>(){}[0]
+
+    sealed interface Failed : com.ditchoom.outcome/LossCause { // com.ditchoom.outcome/LossCause.Failed|null[0]
+        abstract val failure // com.ditchoom.outcome/LossCause.Failed.failure|{}failure[0]
+            abstract fun <get-failure>(): com.ditchoom.outcome/Failure // com.ditchoom.outcome/LossCause.Failed.failure.<get-failure>|<get-failure>(){}[0]
+
+        final object Companion { // com.ditchoom.outcome/LossCause.Failed.Companion|null[0]
+            final fun invoke(com.ditchoom.outcome/Rejected): com.ditchoom.outcome/LossCause.Failed // com.ditchoom.outcome/LossCause.Failed.Companion.invoke|invoke(com.ditchoom.outcome.Rejected){}[0]
+            final fun invoke(com.ditchoom.outcome/Unavailable): com.ditchoom.outcome/LossCause.Failed // com.ditchoom.outcome/LossCause.Failed.Companion.invoke|invoke(com.ditchoom.outcome.Unavailable){}[0]
+        }
+    }
+
+    final class ByRejected : com.ditchoom.outcome/LossCause.Failed { // com.ditchoom.outcome/LossCause.ByRejected|null[0]
+        constructor <init>(com.ditchoom.outcome/Rejected) // com.ditchoom.outcome/LossCause.ByRejected.<init>|<init>(com.ditchoom.outcome.Rejected){}[0]
+
+        final val failure // com.ditchoom.outcome/LossCause.ByRejected.failure|{}failure[0]
+            final fun <get-failure>(): com.ditchoom.outcome/Rejected // com.ditchoom.outcome/LossCause.ByRejected.failure.<get-failure>|<get-failure>(){}[0]
+        final val redial // com.ditchoom.outcome/LossCause.ByRejected.redial|{}redial[0]
+            final fun <get-redial>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.outcome/LossCause.ByRejected.redial.<get-redial>|<get-redial>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.outcome/LossCause.ByRejected.toString|toString(){}[0]
+    }
+
+    final class ByUnavailable : com.ditchoom.outcome/LossCause.Failed { // com.ditchoom.outcome/LossCause.ByUnavailable|null[0]
+        constructor <init>(com.ditchoom.outcome/Unavailable) // com.ditchoom.outcome/LossCause.ByUnavailable.<init>|<init>(com.ditchoom.outcome.Unavailable){}[0]
+
+        final val failure // com.ditchoom.outcome/LossCause.ByUnavailable.failure|{}failure[0]
+            final fun <get-failure>(): com.ditchoom.outcome/Unavailable // com.ditchoom.outcome/LossCause.ByUnavailable.failure.<get-failure>|<get-failure>(){}[0]
+        final val redial // com.ditchoom.outcome/LossCause.ByUnavailable.redial|{}redial[0]
+            final fun <get-redial>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.outcome/LossCause.ByUnavailable.redial.<get-redial>|<get-redial>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.outcome/LossCause.ByUnavailable.toString|toString(){}[0]
+    }
+
+    final object Unnamed : com.ditchoom.outcome/LossCause { // com.ditchoom.outcome/LossCause.Unnamed|null[0]
+        final val redial // com.ditchoom.outcome/LossCause.Unnamed.redial|{}redial[0]
+            final fun <get-redial>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.outcome/LossCause.Unnamed.redial.<get-redial>|<get-redial>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.outcome/LossCause.Unnamed.toString|toString(){}[0]
+    }
+}
 
 sealed interface com.ditchoom.outcome/OriginalSize { // com.ditchoom.outcome/OriginalSize|null[0]
     abstract val bytes // com.ditchoom.outcome/OriginalSize.bytes|{}bytes[0]
@@ -693,6 +749,11 @@ final value class com.ditchoom.outcome/SpecRef { // com.ditchoom.outcome/SpecRef
     final fun hashCode(): kotlin/Int // com.ditchoom.outcome/SpecRef.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.outcome/SpecRef.toString|toString(){}[0]
 }
+
+final val com.ditchoom.outcome/redialAdvice // com.ditchoom.outcome/redialAdvice|@com.ditchoom.outcome.Rejected{}redialAdvice[0]
+    final fun (com.ditchoom.outcome/Rejected).<get-redialAdvice>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.outcome/redialAdvice.<get-redialAdvice>|<get-redialAdvice>@com.ditchoom.outcome.Rejected(){}[0]
+final val com.ditchoom.outcome/redialAdvice // com.ditchoom.outcome/redialAdvice|@com.ditchoom.outcome.Unavailable{}redialAdvice[0]
+    final fun (com.ditchoom.outcome/Unavailable).<get-redialAdvice>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.outcome/redialAdvice.<get-redialAdvice>|<get-redialAdvice>@com.ditchoom.outcome.Unavailable(){}[0]
 
 final fun (com.ditchoom.outcome/End.Violated).com.ditchoom.outcome/render(): kotlin/String // com.ditchoom.outcome/render|render@com.ditchoom.outcome.End.Violated(){}[0]
 final fun (com.ditchoom.outcome/EndCode).com.ditchoom.outcome/describe(): kotlin/String // com.ditchoom.outcome/describe|describe@com.ditchoom.outcome.EndCode(){}[0]

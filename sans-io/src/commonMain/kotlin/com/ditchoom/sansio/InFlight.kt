@@ -26,6 +26,7 @@ internal class InFlightTable(
     private val max: Int,
     private val pause: Interleave,
     private val ahead: Ahead = Ahead.Trusting,
+    private val maxWaitingBytes: Long = Long.MAX_VALUE,
 ) {
     val size: Int = 1 shl (Int.SIZE_BITS - (max - 1).countLeadingZeroBits())
     private val mask: Long = (size - 1).toLong()
@@ -63,6 +64,40 @@ internal class InFlightTable(
     private val inbox: AtomicLongArray get() = slots().inbox
     private val taken = AtomicInt(0)
     private val ticket = AtomicLong(0)
+
+    /**
+     * The bytes of the ops whose place no link has run ([Op.sendBytes]). Whoever moves a place out of that takes its bytes off, as it read them
+     * ([bytesAt]) before the compare-and-set that moved it: after that the slot may be another op's.
+     */
+    private val waiting = AtomicLong(0)
+
+    /** Each slot's bytes as its op was placed. Made for the first op that holds any, so a protocol that says nothing pays nothing. */
+    private sealed interface Sizes {
+        object None : Sizes
+
+        class Of(
+            val slots: LongArray,
+        ) : Sizes
+    }
+
+    private val sizes = AtomicReference<Sizes>(Sizes.None)
+
+    /** Slot [i], which the caller claims, holds [bytes]. */
+    private fun sized(
+        i: Int,
+        bytes: Long,
+    ) {
+        if (bytes != 0L && sizes.load() === Sizes.None) sizes.compareAndSet(Sizes.None, Sizes.Of(LongArray(size)))
+        val now = sizes.load()
+        if (now is Sizes.Of) now.slots[i] = bytes
+    }
+
+    private fun bytesAt(i: Int): Long =
+        when (val now = sizes.load()) {
+            Sizes.None -> 0L
+            is Sizes.Of -> now.slots[i]
+        }
+
     private val sealed = AtomicInt(OPEN)
 
     private val inboxTail = AtomicLong(0)
@@ -78,6 +113,9 @@ internal class InFlightTable(
 
     private val shelving = AtomicReference<Shelving>(Shelving.Never)
 
+    /** What a recording is told of the operations the lane meets. Lane only. */
+    var takes: Takes = Takes.None
+
     /** The place whose op the lane is asking, which that op may settle; [NOBODY] outside. Lane only. */
     private var asked = NOBODY
 
@@ -88,7 +126,25 @@ internal class InFlightTable(
     /** Places reserved and not yet freed. */
     val inFlight: Int get() = taken.load()
 
-    /** A place for [op]: its number, [FULL] at [max] places, or [ENDED] once the session has ended. Any thread. */
+    /** The bytes that wait for a link. */
+    val waitingBytes: Long get() = waiting.load()
+
+    /** Whether [bytes] more may wait; counted when they may. One op larger than the bound is taken when nothing else waits. */
+    private fun admits(bytes: Long): Boolean {
+        if (bytes == 0L) return true
+        while (true) {
+            val now = waiting.load()
+            if (now > 0L && bytes > maxWaitingBytes - now) return false
+            if (waiting.compareAndSet(now, now + bytes)) return true
+        }
+    }
+
+    /** [bytes] wait no longer: a link runs their op, or its memory is given back. Only who moved its place on. */
+    private fun waitsNoMore(bytes: Long) {
+        if (bytes != 0L) waiting -= bytes
+    }
+
+    /** A place for [op]: its number, [FULL] at [max] places or when its bytes would pass the bound, or [ENDED] once the session has ended. Any thread. */
     fun reserve(op: Op): Long {
         if (op.use == OpUse.Spent) throw CancelledOpReused()
         if (sealed.load() == SEALED) return ENDED
@@ -96,6 +152,11 @@ internal class InFlightTable(
             val n = taken.load()
             if (n >= max) return FULL
             if (taken.compareAndSet(n, n + 1)) break
+        }
+        val bytes = op.sendBytes.inWholeBytes
+        if (!admits(bytes)) {
+            taken -= 1
+            return FULL
         }
         while (true) {
             // A free place exists: fewer than `max` are taken by others and `size >= max`. A ticket whose slot is busy
@@ -105,16 +166,37 @@ internal class InFlightTable(
             val w = words.loadAt(i)
             if (state(w) != FREE || !words.compareAndSetAt(i, w, word(t, CLAIMING))) continue
             ops[i] = op
+            sized(i, bytes)
             pause.at(Interleave.RESERVE_CLAIMED)
             words.storeAt(i, word(t, RESERVED))
             pause.at(Interleave.RESERVE_STORED)
             // A sweep that read this slot while it was claiming skipped it; one that read it reserved has ended it.
             if (sealed.load() == SEALED && words.compareAndSetAt(i, word(t, RESERVED), word(t, FREE))) {
+                waitsNoMore(bytes)
                 taken -= 1
                 return ENDED
             }
             return t
         }
+    }
+
+    /**
+     * For a replay: the place [seq] itself for [op], which a recording says was given out here, whatever order its callers were recorded
+     * in. [seq], [FULL] when that place cannot be taken, or [ENDED]. One thread.
+     */
+    fun reserveAs(
+        seq: Long,
+        op: Op,
+    ): Long {
+        if (sealed.load() == SEALED) return ENDED
+        val i = (seq and mask).toInt()
+        val w = words.loadAt(i)
+        if (taken.load() >= max || state(w) != FREE) return FULL
+        taken.fetchAndIncrement()
+        ops[i] = op
+        words.storeAt(i, word(seq, RESERVED))
+        if (ticket.load() <= seq) ticket.store(seq + 1)
+        return seq
     }
 
     /** Queues [seq]'s place for the lane, then calls [wake]. Any thread. */
@@ -155,7 +237,9 @@ internal class InFlightTable(
                 CANCELLED, ASKING_CANCELLED -> return Settle.AlreadySettled
                 RESERVED -> {
                     val op = ops[i]
+                    val bytes = bytesAt(i)
                     if (words.compareAndSetAt(i, w, word(seq, FREE))) {
+                        waitsNoMore(bytes)
                         taken -= 1
                         op.released()
                         return Settle.Settled
@@ -183,10 +267,12 @@ internal class InFlightTable(
             val w = words.loadAt(i)
             if (w ushr STATE_BITS != seq) return QueuedCancel.LaneWasFaster
             val op = ops[i]
+            val bytes = bytesAt(i)
             pause.at(Interleave.CANCEL_READ)
             when (state(w)) {
                 RESERVED ->
                     if (words.compareAndSetAt(i, w, word(seq, FREE))) {
+                        waitsNoMore(bytes)
                         taken -= 1
                         op.released()
                         return QueuedCancel.Cancelled
@@ -195,6 +281,7 @@ internal class InFlightTable(
                     if (words.compareAndSetAt(i, w, word(seq, CANCELLED))) {
                         op.use = OpUse.Spent
                         pause.at(Interleave.CANCEL_WON)
+                        waitsNoMore(bytes)
                         op.released()
                         // Not shelved: the lane meets it in the inbox.
                         val on = shelving.load()
@@ -233,9 +320,6 @@ internal class InFlightTable(
         if (settle == Settle.Settled) wake.wake()
         return settle
     }
-
-    /** The operation placed at [seq], for whoever reserved it and has not submitted it yet. Any thread. */
-    fun opAt(seq: Long): Op = ops[(seq and mask).toInt()]
 
     /** [seq]'s slot: `0 until size`, held by no other live place, fixed for the place's life. Any thread. */
     fun slotOf(seq: Long): Int = (seq and mask).toInt()
@@ -302,9 +386,17 @@ internal class InFlightTable(
             when (state(w)) {
                 QUEUED -> {
                     pause.at(Interleave.TAKE_READ)
-                    if (words.compareAndSetAt(i, w, word(seq, RAN) or (w and ABANDONED))) return ops[i].run(now)
+                    if (words.compareAndSetAt(i, w, word(seq, RAN) or (w and ABANDONED))) {
+                        takes.took(seq, TakenPlaces.RAN)
+                        // The slot is this lane's until it settles the place.
+                        waitsNoMore(bytesAt(i))
+                        return ops[i].run(now)
+                    }
                 }
-                CANCELLED -> return clear(seq, i, now)
+                CANCELLED -> {
+                    takes.took(seq, TakenPlaces.GIVEN_UP)
+                    return clear(seq, i, now)
+                }
                 else -> return
             }
         }
@@ -352,8 +444,10 @@ internal class InFlightTable(
             val w = words.loadAt(i)
             if (w ushr STATE_BITS == seq && state(w) == QUEUED) {
                 shelf.add(i)
+                takes.took(seq, TakenPlaces.RAN)
                 ask(shelf, seq, i, now, Settlement.Pending, Asking.WhatBecomesOfIt)
             } else if (w ushr STATE_BITS == seq && state(w) == CANCELLED) {
+                takes.took(seq, TakenPlaces.GIVEN_UP)
                 clear(seq, i, now)
             }
         }
@@ -389,7 +483,9 @@ internal class InFlightTable(
                     clear(seq, i, now)
                 }
             QUEUED, RAN -> {
+                val place = shelf.placeAt(i)
                 val how = shelf.takeSettled(i)
+                if (how != Settlement.Pending) takes.stored(place, how)
                 when {
                     how == Settlement.Pending -> Unit
                     state(w) == RAN -> ops[i].stored(how, now)
@@ -412,7 +508,7 @@ internal class InFlightTable(
         while (true) {
             val w = words.loadAt(i)
             // Cancelled this moment: its canceller touches the slot, and wakes the lane.
-            if (w ushr STATE_BITS != seq || state(w) != QUEUED) return
+            if (w ushr STATE_BITS != seq || state(w) != QUEUED) return takes.missed(seq)
             pause.at(Interleave.TAKE_READ)
             if (words.compareAndSetAt(i, w, word(seq, ASKING) or (w and ABANDONED))) break
         }
@@ -437,6 +533,7 @@ internal class InFlightTable(
                 }
                 ASKING_CANCELLED -> {
                     shelf.drop(i)
+                    waitsNoMore(bytesAt(i))
                     op.released()
                     words.storeAt(i, word(seq, CANCELLED))
                     return clear(seq, i, now)
@@ -474,11 +571,13 @@ internal class InFlightTable(
                 FREE, CANCELLED, ASKING_CANCELLED -> return Settle.AlreadySettled
                 RAN, ASKING -> {
                     val op = ops[i]
+                    val bytes = if (state(w) == ASKING) bytesAt(i) else 0L
                     pause.at(Interleave.SETTLE_READ)
                     leaveShelf(i)
                     if (!words.compareAndSetAt(i, w, word(seq, FREE))) continue
                     taken -= 1
                     settledEver++
+                    waitsNoMore(bytes)
                     op.released()
                     if (w and ABANDONED == 0L) op.settled(outcome)
                     return Settle.Settled
@@ -516,11 +615,16 @@ internal class InFlightTable(
                 leaveShelf(i)
                 if (s == CANCELLED || s == ASKING_CANCELLED) {
                     // Cancelled while it was asked, and asking it threw: its memory is still held.
-                    if (s == ASKING_CANCELLED) op.released()
+                    if (s == ASKING_CANCELLED) {
+                        waitsNoMore(bytesAt(i))
+                        op.released()
+                    }
                     clear(w ushr STATE_BITS, i, now)
                     break
                 }
+                val bytes = if (s == RAN) 0L else bytesAt(i)
                 if (!words.compareAndSetAt(i, w, word(w ushr STATE_BITS, FREE))) continue
+                waitsNoMore(bytes)
                 taken -= 1
                 op.released()
                 if (w and ABANDONED == 0L) op.ended(end)

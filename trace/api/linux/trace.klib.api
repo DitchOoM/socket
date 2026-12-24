@@ -881,6 +881,25 @@ sealed interface com.ditchoom.trace/TraceEvent { // com.ditchoom.trace/TraceEven
         final fun toString(): kotlin/String // com.ditchoom.trace/TraceEvent.DgramOverwritten.toString|toString(){}[0]
     }
 
+    final class DriverCall : com.ditchoom.trace/TraceEvent { // com.ditchoom.trace/TraceEvent.DriverCall|null[0]
+        constructor <init>(kotlin.time/Duration, kotlin/String, kotlin/Int, kotlin/Long, kotlin/Long) // com.ditchoom.trace/TraceEvent.DriverCall.<init>|<init>(kotlin.time.Duration;kotlin.String;kotlin.Int;kotlin.Long;kotlin.Long){}[0]
+
+        final val a // com.ditchoom.trace/TraceEvent.DriverCall.a|{}a[0]
+            final fun <get-a>(): kotlin/Long // com.ditchoom.trace/TraceEvent.DriverCall.a.<get-a>|<get-a>(){}[0]
+        final val at // com.ditchoom.trace/TraceEvent.DriverCall.at|{}at[0]
+            final fun <get-at>(): kotlin.time/Duration // com.ditchoom.trace/TraceEvent.DriverCall.at.<get-at>|<get-at>(){}[0]
+        final val b // com.ditchoom.trace/TraceEvent.DriverCall.b|{}b[0]
+            final fun <get-b>(): kotlin/Long // com.ditchoom.trace/TraceEvent.DriverCall.b.<get-b>|<get-b>(){}[0]
+        final val call // com.ditchoom.trace/TraceEvent.DriverCall.call|{}call[0]
+            final fun <get-call>(): kotlin/String // com.ditchoom.trace/TraceEvent.DriverCall.call.<get-call>|<get-call>(){}[0]
+        final val path // com.ditchoom.trace/TraceEvent.DriverCall.path|{}path[0]
+            final fun <get-path>(): kotlin/Int // com.ditchoom.trace/TraceEvent.DriverCall.path.<get-path>|<get-path>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.trace/TraceEvent.DriverCall.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.trace/TraceEvent.DriverCall.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.trace/TraceEvent.DriverCall.toString|toString(){}[0]
+    }
+
     final class Drop : com.ditchoom.trace/TraceEvent { // com.ditchoom.trace/TraceEvent.Drop|null[0]
         constructor <init>(kotlin.time/Duration, kotlin/String, kotlin/String) // com.ditchoom.trace/TraceEvent.Drop.<init>|<init>(kotlin.time.Duration;kotlin.String;kotlin.String){}[0]
 
@@ -1245,6 +1264,19 @@ sealed interface com.ditchoom.trace/TraceEvent { // com.ditchoom.trace/TraceEven
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.trace/TraceEvent.TrafficSecretsRefused.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.trace/TraceEvent.TrafficSecretsRefused.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.trace/TraceEvent.TrafficSecretsRefused.toString|toString(){}[0]
+    }
+
+    final class Unrecognized : com.ditchoom.trace/TraceEvent { // com.ditchoom.trace/TraceEvent.Unrecognized|null[0]
+        final val at // com.ditchoom.trace/TraceEvent.Unrecognized.at|{}at[0]
+            final fun <get-at>(): kotlin.time/Duration // com.ditchoom.trace/TraceEvent.Unrecognized.at.<get-at>|<get-at>(){}[0]
+        final val fields // com.ditchoom.trace/TraceEvent.Unrecognized.fields|{}fields[0]
+            final fun <get-fields>(): kotlin/String // com.ditchoom.trace/TraceEvent.Unrecognized.fields.<get-fields>|<get-fields>(){}[0]
+        final val kind // com.ditchoom.trace/TraceEvent.Unrecognized.kind|{}kind[0]
+            final fun <get-kind>(): kotlin/String // com.ditchoom.trace/TraceEvent.Unrecognized.kind.<get-kind>|<get-kind>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.trace/TraceEvent.Unrecognized.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.trace/TraceEvent.Unrecognized.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.trace/TraceEvent.Unrecognized.toString|toString(){}[0]
     }
 
     final class Wake : com.ditchoom.trace/TraceEvent { // com.ditchoom.trace/TraceEvent.Wake|null[0]

@@ -167,12 +167,32 @@ class TwoLinksReplayTest {
 
     private fun echoes() = Echoes(RetryAfterOne, ::LeavingLinks)
 
+    // Six tests, each every sixth order of the whole enumeration (a browser run gives a test 2 s; the whole took more there).
     @Test
-    fun everyOrderOfTheTwoLinksEventsReplaysTheSame_andTheNewLinkLives() {
+    fun everyOrderOfTheTwoLinksEventsReplaysTheSame_andTheNewLinkLives0() = everySixthOrderReplays(0)
+
+    @Test
+    fun everyOrderOfTheTwoLinksEventsReplaysTheSame_andTheNewLinkLives1() = everySixthOrderReplays(1)
+
+    @Test
+    fun everyOrderOfTheTwoLinksEventsReplaysTheSame_andTheNewLinkLives2() = everySixthOrderReplays(2)
+
+    @Test
+    fun everyOrderOfTheTwoLinksEventsReplaysTheSame_andTheNewLinkLives3() = everySixthOrderReplays(3)
+
+    @Test
+    fun everyOrderOfTheTwoLinksEventsReplaysTheSame_andTheNewLinkLives4() = everySixthOrderReplays(4)
+
+    @Test
+    fun everyOrderOfTheTwoLinksEventsReplaysTheSame_andTheNewLinkLives5() = everySixthOrderReplays(5)
+
+    private fun everySixthOrderReplays(remainder: Int) {
+        var listed = 0
         var played = 0
         for (oldOrder in oldOrders) {
             for (end in ends) {
                 for (order in merges<Enum<*>>(oldOrder, newOrder)) {
+                    if (listed++ % 6 != remainder) continue
                     val name = "$order, the old link's end is $end"
                     val old = echoes()
                     val live = Live(end, old)
@@ -183,8 +203,10 @@ class TwoLinksReplayTest {
                 }
             }
         }
-        // 3 ends for each merge: 35 of 3 old events with 4 new ones (two orders), 15 of 2 (two), 5 of 1.
-        assertEquals(3 * (2 * 35 + 2 * 15 + 5), played)
+        // 3 ends for each merge: 35 of 3 old events with 4 new ones (two orders), 15 of 2 (two), 5 of 1; this test plays its sixth of them.
+        val all = 3 * (2 * 35 + 2 * 15 + 5)
+        assertEquals(all, listed)
+        assertEquals((all - remainder + 5) / 6, played)
     }
 
     @Test

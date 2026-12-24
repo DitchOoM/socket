@@ -17,13 +17,17 @@ import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
+import com.ditchoom.sansio.ReadBack
+import com.ditchoom.sansio.RealBytesOnCi
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.ReconnectDecide
 import com.ditchoom.sansio.ReconnectDecision
 import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.RecordingFile
 import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.WhenFull
+import com.ditchoom.sansio.encode
 import com.ditchoom.sansio.finish
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -133,6 +137,39 @@ class PlayTest {
         assertEquals(segments, openSegmentCount())
     }
 
+    /** A plan of the app that looks at the class of the end: the file has only what the end printed, so the replay takes what the plan said. */
+    @Test
+    fun aReplayDialsAgainWhereTheRecordedPlanDidAndEndsWhereItGaveUp() {
+        fun plan() =
+            Reconnect.with { end, _, now ->
+                if (end === NoRoute) ReconnectDecision.GiveUp else ReconnectDecision.retryAt(Nanos(now.raw + 50))
+            }
+        val transport = transport()
+        val run = Echoes(plan()).session().startOn(transport)
+        transport.refuse(End.Lost(LossKind.NetworkGone))
+        transport.advance(50)
+        transport.refuse(NoRoute)
+        assertTrue(run.isOver)
+        val file = recorder.recording().encode(memory, Echoes().name, RealBytesOnCi.Allow)
+        val read = assertIs<ReadBack.Replayable>(RecordingFile.read(file, memory))
+        var asked = 0
+        val again =
+            Echoes(
+                Reconnect.with { _, _, now ->
+                    asked++
+                    ReconnectDecision.retryAt(Nanos(now.raw + 50))
+                },
+            )
+        val played = play(read, again, memory, tail = 1.seconds)
+        assertEquals(ReplayResult.Same, played.result, "$played")
+        assertEquals(0, asked, "the recording says what was decided")
+        played.close()
+        read.release()
+        file.freeNativeMemory()
+        recorder.release()
+        memory.assertNoneLive()
+    }
+
     @Test
     fun severalSessionsInOneRecordingPlayTogetherOnOneClock() {
         val a = Echoes()
@@ -196,17 +233,17 @@ class PlayTest {
     }
 
     @Test
-    fun theNewCodeThatDialsAgainWhereTheRecordingEndedIsStuck_theRecordedPeerIsATapeNotAServer() {
-        val old = Echoes()
+    fun aDialAfterTheRecordingEndedIsStuck_theRecordedPeerIsATapeNotAServer() {
+        val old = Echoes(RetryAfter50)
         val transport = transport()
         val session = old.session()
         val run = session.startOn(transport)
         val link = transport.open()
         link.feed("abcd")
         link.end(End.Lost(LossKind.NetworkGone))
-        assertTrue(run.isOver)
+        assertTrue(!run.isOver)
         assertEquals(Handed.Whole, recorder.finish())
-        // The new code redials after a lost link, where the old code gave up: nobody answers.
+        // The recording was taken while the session waited to dial again: past its end nobody answers.
         val played = play(recorder.recording(), Echoes(RetryAfter50), memory, tail = 1.seconds)
         val stuck = assertIs<ReplayResult.Stuck>(played.result, "$played")
         assertTrue("dialled again" in stuck.why, stuck.why)

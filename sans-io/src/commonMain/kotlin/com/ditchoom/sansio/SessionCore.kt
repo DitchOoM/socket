@@ -219,7 +219,7 @@ public class Session internal constructor(
         return next.at
     }
 
-    internal val table: InFlightTable = InFlightTable(limits.maxInFlightOps, pause, ::ahead)
+    internal val table: InFlightTable = InFlightTable(limits.maxInFlightOps, pause, ::ahead, limits.maxQueuedSendBytes.inWholeBytes)
 
     private val life = AtomicReference<Life>(Life.Running)
     private val runs = AtomicInt(0)
@@ -359,7 +359,8 @@ public class Session internal constructor(
     // ── callers, any thread ─────────────────────────────────────────────────────────────────────────────────────────
 
     /**
-     * Takes an in-flight place for [op]: [reserved] with its number; [full] at [Limits.maxInFlightOps] places; [ended]
+     * Takes an in-flight place for [op]: [reserved] with its number; [full] at [Limits.maxInFlightOps] places, or when
+     * its bytes would pass [Limits.maxQueuedSendBytes] with those that wait for a link; [ended]
      * once the session has ended for good. Nothing is sent. A thin shim over [reservePlace].
      */
     public inline fun <R> reserve(
@@ -380,11 +381,24 @@ public class Session internal constructor(
 
     @PublishedApi
     internal fun reservePlace(op: Op): Long {
-        val place = table.reserve(op)
-        if (place >= 0) {
-            val lane = replay.load()
-            if (lane !== ReplayLane.Off) lane.reserved(place)
+        val lane = replay.load()
+        return if (lane === ReplayLane.Off) table.reserve(op) else told(lane, op) { table.reserve(op) }
+    }
+
+    /** The place that [reserve] takes for [op], and what [op] asks, told to [lane]. */
+    private inline fun told(
+        lane: ReplayLane,
+        op: Op,
+        reserve: () -> Long,
+    ): Long {
+        val call = lane.describe(op)
+        val place = reserve()
+        if (place < 0) {
+            call.release()
+            return place
         }
+        lane.reserved(place)
+        lane.submitted(place, call)
         return place
     }
 
@@ -409,12 +423,7 @@ public class Session internal constructor(
     public fun slot(seq: Seq): Int = table.slotOf(seq.raw)
 
     /** Queues the reserved place for the lane and wakes it. */
-    public fun submit(seq: Seq): Submit {
-        // Told before it is queued: once queued, the lane may run it, and what it does must come after this in the recording.
-        val lane = replay.load()
-        if (lane !== ReplayLane.Off) lane.submitted(seq.raw, table.opAt(seq.raw))
-        return table.submit(seq.raw, laneWake)
-    }
+    public fun submit(seq: Seq): Submit = table.submit(seq.raw, laneWake)
 
     /**
      * The caller stopped waiting. A place not yet submitted is freed now; a submitted one stays until the protocol
@@ -423,8 +432,9 @@ public class Session internal constructor(
      * call). [Settle.AlreadySettled] means the op was or is being called.
      */
     public fun abandon(seq: Seq): Settle {
-        val settle = table.abandon(seq.raw)
         val lane = replay.load()
+        if (lane !== ReplayLane.Off) lane.leaving(seq.raw)
+        val settle = table.abandon(seq.raw)
         if (lane !== ReplayLane.Off) lane.abandoned(seq.raw, settle)
         return settle
     }
@@ -438,8 +448,9 @@ public class Session internal constructor(
      * decides it against the lane; any thread.
      */
     public fun cancelQueued(seq: Seq): QueuedCancel {
-        val cancel = table.cancelQueued(seq.raw, laneWake)
         val lane = replay.load()
+        if (lane !== ReplayLane.Off) lane.leaving(seq.raw)
+        val cancel = table.cancelQueued(seq.raw, laneWake)
         if (lane !== ReplayLane.Off) lane.queuedCancelled(seq.raw, cancel)
         return cancel
     }
@@ -452,12 +463,7 @@ public class Session internal constructor(
     public fun stored(
         place: StorePlace,
         how: Settlement,
-    ): Settle {
-        // Told before it takes effect, as a ring's settle is: what the lane does with it comes after this in the recording.
-        val lane = replay.load()
-        if (lane !== ReplayLane.Off) lane.stored(place.raw, how)
-        return table.stored(place, how, laneWake)
-    }
+    ): Settle = table.stored(place, how, laneWake)
 
     /**
      * Asks the session to end: no reconnect after the current link. The protocol first submits its own orderly close
@@ -489,6 +495,14 @@ public class Session internal constructor(
             }
         }
     }
+
+    /**
+     * API REVIEW: dials now if this session waits to dial again: the user signed in on the network's login page, or pressed "try again".
+     * Does nothing while a link is up and nothing on a session that is over. Asked while a dial is under way, it counts if that dial
+     * fails. It is paced as a hint of the network is ([Reconnect.withHintPace]; at most every 15 s to a server that was not trusted), spends no
+     * budget, and is kept while the network says that there is none. Never waits; any thread.
+     */
+    public fun dialNow(): Unit = redial.ask()
 
     /** The dial under way, as a close finds it. */
     private sealed interface Dialled {
@@ -539,6 +553,44 @@ public class Session internal constructor(
         seq: Seq,
         outcome: OpResult,
     ): Settle = table.settle(seq.raw, outcome)
+
+    /**
+     * As [settle], by an operation that ran and asked nothing of the machine (its client changed its mind since it was submitted): a recording
+     * says so, and a replay asks nothing either. Lane only, from the operation's own `run`.
+     */
+    @InternalSansIoApi
+    public fun giveBack(seq: Seq): Settle {
+        table.takes.passedOver(seq.raw)
+        return table.settle(seq.raw, OpResult(0))
+    }
+
+    /**
+     * The protocol's client is about to do [event] to its machine by itself, about [number]: nothing else a recording has explains it. Kept as a
+     * [LayerEvent] of this session, which a replay gives back to [ProtocolSession.told]. Lane only, in the turn that does it.
+     */
+    @InternalSansIoApi
+    public fun tell(
+        event: String,
+        number: Long,
+    ) {
+        val lane = replay.load()
+        if (lane !== ReplayLane.Off) lane.told(event, number)
+    }
+
+    /**
+     * What a replay does where the recording gave out place [seq]: takes that very place for [op], in whatever order the recording has the
+     * callers that took theirs at once.
+     */
+    @InternalSansIoApi
+    public fun replayReserve(
+        seq: Seq,
+        op: Op,
+    ): ReplayedPlace =
+        when (told(replay.load(), op) { table.reserveAs(seq.raw, op) }) {
+            InFlightTable.ENDED -> ReplayedPlace.Ended
+            InFlightTable.FULL -> ReplayedPlace.Taken
+            else -> ReplayedPlace.Given
+        }
 
     /**
      * The operation at [seq] is about to hand its store a record: the place the store settles when the record is as durable as it
@@ -651,7 +703,7 @@ public class Session internal constructor(
         var dialed = 0L
         var number = 1
         var inRow = 0
-        var refusedInRow = 0
+        var slowInRow = 0
         var kind: Dial = Dial.Planned
         var lastHinted = Long.MIN_VALUE / 2
         wakeNow.store(offline)
@@ -672,11 +724,12 @@ public class Session internal constructor(
                     dialed++
                 }
                 // A hinted dial is bounded by its pace, an offline one by its own: neither spends the budget.
-                Dial.Hinted -> {
+                Dial.Afresh -> {
                     lastHinted = clock.now().raw
                     inRow = 0
-                    refusedInRow = 0
+                    slowInRow = 0
                 }
+                Dial.Sooner -> lastHinted = clock.now().raw
                 Dial.Offline -> Unit
             }
             phase = Phase.Down
@@ -703,24 +756,30 @@ public class Session internal constructor(
             if (life.load() is Life.Closing) return finish(if (abandoned && !lived) End.WeFinished else end, clock)
             inRow = if (lived && now.raw - liveSince >= reconnect.stableAfter.inWholeNanoseconds) 1 else inRow + 1
             // A link that lived makes this end the first in a row, of its kind too.
-            refusedInRow = if (!end.failsAgain) 0 else minOf(refusedInRow + 1, inRow)
-            val at = reconnect.decide(end, inRow, refusedInRow, now).fold({ -1L }) { it.raw }
+            slowInRow = if (!end.isDialedSlowly) 0 else minOf(slowInRow + 1, inRow)
+            val decision = reconnect.decide(end, if (end.isDialedSlowly) slowInRow else inRow, now)
+            replay.load().let { if (it !== ReplayLane.Off) it.redialDecided(decision) }
+            val at = decision.fold({ -1L }) { it.raw }
             if (at < 0) return finish(end, clock)
             val retryAt = maxOf(at, now.raw)
             if (dialed >= dials.size && retryAt - dials[(dialed % dials.size).toInt()] < reconnect.per.inWholeNanoseconds) {
                 return finish(BudgetSpent(end, reconnect.dials, reconnect.per), clock)
             }
             offline.open()
+            // An ask while the link was up asked for nothing; one that came during a dial that failed is served now, and so is one made as the wait is told.
+            if (lived) {
+                val _ = redial.takeAsk()
+            }
             changed(SessionState.Waiting((retryAt - now.raw).nanoseconds, end))
-            kind = awaitDial(transport, clock, retryAt, lastHinted)
+            kind = awaitDial(transport, clock, retryAt, lastHinted, end)
             number++
             attempt = LinkAttempt.After(number, end)
         }
     }
 
     /**
-     * Waits for the next dial, planned at [retryAt]: the plan's time, or sooner on a [Redial.dialNow] (paced from
-     * [lastHinted]), or later while [Redial.offline] (the offline pace). Answers which of the three it was. Returns early,
+     * Waits for the next dial after [last], planned at [retryAt]: the plan's time, or sooner on a hint or when the app asks (paced from
+     * [lastHinted]), or later while [Redial.offline] (the offline pace). Answers which of them it was. Returns early,
      * as the plan's, when the session is closing: the loop's top ends it.
      */
     private suspend fun awaitDial(
@@ -728,37 +787,58 @@ public class Session internal constructor(
         clock: Clock,
         retryAt: Long,
         lastHinted: Long,
+        last: Failure,
     ): Dial {
         var kind: Dial = Dial.Planned
         var due = retryAt
+        var asked = false
+
+        fun sooner(
+            hint: Redial.Heard.Hint,
+            now: Long,
+        ) {
+            val slowed = hint === Redial.Heard.DialNow && last.needsAnotherNetwork
+            if (slowed && kind === Dial.Afresh) return
+            val paced = lastHinted + reconnect.paceOf(hint, last).inWholeNanoseconds.coerceAtMost(Long.MAX_VALUE / 4)
+            // The slower pace is never slower than the plan.
+            due = maxOf(now, if (slowed) minOf(due, paced) else paced)
+            kind = if (slowed) Dial.Sooner else Dial.Afresh
+        }
         while (true) {
             if (life.load() !is Life.Running) return kind
             redial.rest()
             offline.rethrow()
             val t = clock.now().raw
-            when (redial.listen()) {
-                Redial.Heard.DialNow -> {
-                    redial.takeNow()
-                    kind = Dial.Hinted
-                    due = maxOf(t, lastHinted + reconnect.hintPace.inWholeNanoseconds.coerceAtMost(Long.MAX_VALUE / 4))
+            when (val heard = redial.listen()) {
+                is Redial.Heard.Hint -> {
+                    redial.take(heard)
+                    sooner(heard, t)
                 }
                 Redial.Heard.Offline ->
-                    if (kind != Dial.Offline) {
+                    if (kind != Dial.Offline && !asked) {
                         kind = Dial.Offline
                         due = maxOf(retryAt, t + reconnect.offlineEvery.inWholeNanoseconds.coerceAtMost(Long.MAX_VALUE / 4))
                     }
                 Redial.Heard.Nothing -> Unit
+            }
+            if (redial.takeAsk()) {
+                asked = true
+                sooner(Redial.Heard.DialNow, t)
             }
             if (t >= due) return kind
             transport.idle(Nanos(due), redial)
         }
     }
 
-    /** Why a dial happens now: as planned and counted, as a transport's hint said, or because the offline pace came round. */
+    /** Why a dial happens now: as planned and counted, for a hint or the app, or because the offline pace came round. */
     private sealed interface Dial {
         object Planned : Dial
 
-        object Hinted : Dial
+        /** For a hint or the app's ask; the ends in a row are counted afresh. */
+        object Afresh : Dial
+
+        /** For a hint or the app's ask, to a server that was not trusted, on the same network: the count goes on. */
+        object Sooner : Dial
 
         object Offline : Dial
     }
@@ -812,11 +892,19 @@ public class Session internal constructor(
     ): Due {
         val ready = minOf(taking, table.ready())
         val lane = replay.load()
-        if (lane !== ReplayLane.Off) lane.offlineBegan(now, ready)
+        if (lane === ReplayLane.Off) {
+            table.offline(now, ready)
+            return commit(now)
+        }
+        val takes = keptTakes(lane)
         val before = table.settledEver
-        table.offline(now, ready)
+        try {
+            table.offline(now, ready)
+        } finally {
+            lane.offlineBegan(now, ready, takes.taken())
+        }
         val due = commit(now)
-        if (lane !== ReplayLane.Off) lane.offlineEnded((table.settledEver - before).toInt())
+        lane.offlineEnded((table.settledEver - before).toInt())
         return due
     }
 
@@ -921,9 +1009,8 @@ public class Session internal constructor(
         now: Nanos,
     ): Next {
         val m = machine(now)
-        val before = table.takenEver
-        table.drain(now)
-        if (table.takenEver != before) replay.load().callsTaken(link, (table.takenEver - before).toInt())
+        val lane = replay.load()
+        if (lane === ReplayLane.Off) table.drain(now) else drainKept(lane, now)
         val l = life.load()
         if (l is Life.Closing) {
             if (closeSeen !== l) {
@@ -931,6 +1018,7 @@ public class Session internal constructor(
                 if (first) closeBegan = now.raw
                 closeSeen = l
                 closeAt = closeBegan + l.within.inWholeNanoseconds.coerceAtMost(Long.MAX_VALUE - 1 - closeBegan)
+                if (lane !== ReplayLane.Off) lane.closeSeen(link, l.within, l.code)
                 if (first) changed(SessionState.Closing(l.within))
             }
             if (now.raw >= closeAt) return Next.abort(l.code)
@@ -942,6 +1030,25 @@ public class Session internal constructor(
         if (wakeBy == Long.MAX_VALUE) return next
         // A re-offer is always followed by another flush, which comes back here for the deadline.
         return next.fold({ Next.wakeAt(Nanos(wakeBy)) }, { Next.wakeAt(Nanos(minOf(it.raw, wakeBy))) }, { next }, { next })
+    }
+
+    /** What this table tells of the operations it meets while the session is recorded in [lane]. */
+    private fun keptTakes(lane: ReplayLane): TakesKept {
+        val now = table.takes
+        if (now is TakesKept && now.lane === lane) return now
+        return TakesKept(lane).also { table.takes = it }
+    }
+
+    /** A turn takes what was submitted, and [lane] is told what that was. */
+    private fun drainKept(
+        lane: ReplayLane,
+        now: Nanos,
+    ) {
+        val takes = keptTakes(lane)
+        val before = table.takenEver
+        table.drain(now)
+        val places = takes.taken()
+        if (table.takenEver != before || places.size > 0) lane.callsTaken(link, (table.takenEver - before).toInt(), places)
     }
 
     internal fun topEnd(
@@ -1216,6 +1323,25 @@ private class AbandonedLink(
         end: Failure,
         now: Nanos,
     ) = below.onEnd(end, now)
+}
+
+/** What became of asking a replayed session for a place the recording gave out ([Session.replayReserve]). */
+@InternalSansIoApi
+@ExperimentalSansIoApi
+public sealed interface ReplayedPlace {
+    public object Given : ReplayedPlace {
+        override fun toString(): String = "Given"
+    }
+
+    /** Another operation has it, or as many as the session holds are out. */
+    public object Taken : ReplayedPlace {
+        override fun toString(): String = "Taken"
+    }
+
+    /** The session is over. */
+    public object Ended : ReplayedPlace {
+        override fun toString(): String = "Ended"
+    }
 }
 
 /** How a session is named: by the process-wide number, or by the number of the recording that keeps it. */

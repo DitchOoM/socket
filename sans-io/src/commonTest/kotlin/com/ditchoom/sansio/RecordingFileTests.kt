@@ -15,6 +15,8 @@ import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.LossCause
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.replaycheck.Tape
 import com.ditchoom.sansio.replaycheck.TapeClock
@@ -77,8 +79,9 @@ class RecordingFileTests {
         val _ = again.flush(7)
         echo.session.close(1.seconds, EndCode.None)
         val _ = again.flush(64)
-        again.end(End.PeerFinished)
-        again.answer(End.PeerFinished)
+        val lost = End.Lost(LossKind.Other, LossCause.Failed(NoRoute))
+        again.end(lost)
+        again.answer(lost)
         assertTrue(run.isOver)
     }
 
@@ -118,6 +121,14 @@ class RecordingFileTests {
         for ((a, b) in ends) assertEquals("${a.end}", "${b.end}")
         assertTrue(now.map { it.fact }.filterIsInstance<DialAnswered>().any { it.end is Unavailable })
         assertTrue(now.map { it.fact }.filterIsInstance<LinkEnded>().any { it.end is End.PeerReset })
+        val lost =
+            now
+                .map { it.fact }
+                .filterIsInstance<LinkEnded>()
+                .map { it.end }
+                .filterIsInstance<End.Lost>()
+                .single()
+        assertEquals("$NoRoute", "${assertIs<LossCause.Failed>(lost.cause).failure}")
         read.release()
         file.freeNativeMemory()
         recorder.release()
@@ -142,7 +153,7 @@ class RecordingFileTests {
                 .lineSequence()
                 .take(5)
                 .toList()
-        assertEquals("socket-recording v7 REAL-BYTES do not share", first[0])
+        assertEquals("socket-recording v9 REAL-BYTES do not share", first[0])
         assertEquals("began unknown", first[1])
         assertEquals("connections 1", first[2])
         assertEquals("connection echo/1 unknown", first[3])
@@ -156,7 +167,7 @@ class RecordingFileTests {
         scenario()
         val facts = recorder.recording().encodeFacts(memory)
         val whole = facts.readText(facts.remaining())
-        assertTrue(whole.startsWith("socket-recording v7 FACTS\n"))
+        assertTrue(whole.startsWith("socket-recording v9 FACTS\n"))
         for (secret in listOf("abcdefg", "hello", "never settled", "KEEP")) assertFalse(secret in whole, "a file of facts held '$secret'")
         val copy = copyOf(facts, memory) { _, b -> b }
         val read = readBack(copy)
@@ -219,10 +230,10 @@ class RecordingFileTests {
     fun anotherVersionIsNamedNotGuessed() {
         scenario()
         val file = saved()
-        val future = copyOf(file, memory) { i, b -> if (i == "socket-recording v".length) '8'.code.toByte() else b }
+        val future = copyOf(file, memory) { i, b -> if (i == "socket-recording v".length) 'x'.code.toByte() else b }
         val answer = assertIs<ReadBack.Unreadable>(readBack(future))
         val failure = assertIs<ReadFailure.UnknownVersion>(answer.failure)
-        assertEquals("8", failure.found)
+        assertEquals("x", failure.found)
         // A file of the version before this one is named too, never read as this version's (v4 had no provenance lines).
         val v4 = copyOf(file, memory) { i, b -> if (i == "socket-recording v".length) '4'.code.toByte() else b }
         assertEquals("4", assertIs<ReadFailure.UnknownVersion>(assertIs<ReadBack.Unreadable>(readBack(v4)).failure).found)

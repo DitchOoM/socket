@@ -14,13 +14,13 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.Portion
+import com.ditchoom.io.Unclaimed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LinkInfo
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.channels.Channel
 
 /**
  * A [ByteLink] whose peer is the test, with no network, thread or clock: a wait follows the scheduler the test runs on. What
@@ -40,7 +40,7 @@ class MemoryByteLink : ByteLink {
         ) : Step
     }
 
-    private val arrivals = Channel<Step>(Channel.UNLIMITED)
+    private val arrivals = Unclaimed<Step>()
     private var current: ReadBuffer = ReadBuffer.EMPTY_BUFFER
     private var ended: End? = null
     private val written = ArrayList<ReadBuffer>()
@@ -68,7 +68,7 @@ class MemoryByteLink : ByteLink {
         copy.write(bytes)
         bytes.position(at)
         copy.resetForRead()
-        arrivals.trySend(Step.Chunk(copy))
+        arrivals.offer(Step.Chunk(copy))
     }
 
     /** What the peer sends next, as one chunk: [text] in UTF-8. */
@@ -76,24 +76,24 @@ class MemoryByteLink : ByteLink {
         val bytes = BufferFactory.managed().allocate((text.length * MOST_UTF8_PER_CHAR).bytes)
         bytes.writeText(text)
         bytes.resetForRead()
-        arrivals.trySend(Step.Chunk(bytes))
+        arrivals.offer(Step.Chunk(bytes))
     }
 
     /** After what was sent, the peer finishes in order: [End.PeerFinished]. */
     fun peerFinishes() {
-        arrivals.trySend(Step.Ends(End.PeerFinished))
+        arrivals.offer(Step.Ends(End.PeerFinished))
     }
 
     /** After what was sent, the peer resets: reads and writes end [End.PeerReset]. */
     fun peerResets() {
         writesEnd = End.PeerReset(EndCode.None)
-        arrivals.trySend(Step.Ends(End.PeerReset(EndCode.None)))
+        arrivals.offer(Step.Ends(End.PeerReset(EndCode.None)))
     }
 
     /** After what was sent, the link is lost for [kind]: reads and writes end [End.Lost]. */
     fun peerLoses(kind: LossKind) {
         writesEnd = End.Lost(kind)
-        arrivals.trySend(Step.Ends(End.Lost(kind)))
+        arrivals.offer(Step.Ends(End.Lost(kind)))
     }
 
     /** Writes wait from now on, until [releaseWrites] or the link is closed. */
@@ -125,9 +125,8 @@ class MemoryByteLink : ByteLink {
     ) {
         ended?.let { return report(it, to) }
         if (!current.hasRemaining()) {
-            val step = arrivals.receiveCatching().getOrNull()
-            when (step) {
-                null -> return report(End.WeClosed(EndCode.None).also { ended = it }, to)
+            // Closed by us, once nothing is left: the end of our own close.
+            when (val step = arrivals.next({ it }, { Step.Ends(End.WeClosed(EndCode.None)) })) {
                 is Step.Ends -> return report(step.how.also { ended = it }, to)
                 is Step.Chunk -> current = step.bytes
             }

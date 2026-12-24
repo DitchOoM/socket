@@ -26,6 +26,10 @@ import com.ditchoom.transport.Liveness as TransportLiveness
 // entry point. encode/decode are exact inverses for every event type (`decode(encode(e)) == e`),
 // which the round-trip tests assert for the input-event subset. Each TraceEvent.toString() routes
 // here, so the string is only ever the sink serialization boundary — the typed event is canonical.
+//
+// `v1` grows by kinds only: a kind's fields keep their number and meaning, and what they cannot say gets a kind of its own. So a
+// reader needs no newer version to read a newer file: a kind it does not know is a [TraceEvent.Unrecognized], counted, not lost.
+// Another version is a grammar this reader cannot split into lines of kinds, and is refused.
 
 internal fun encodeTraceLine(event: TraceEvent): String =
     buildString {
@@ -219,6 +223,13 @@ internal fun encodeTraceLine(event: TraceEvent): String =
                 append(' ')
                 append(event.atLimit)
             }
+            is TraceEvent.DriverCall -> {
+                append("CALL ")
+                append(event.call).append(' ')
+                append(event.path).append(' ')
+                append(event.a).append(' ')
+                append(event.b)
+            }
             is TraceEvent.StreamOwed -> {
                 append("STREAM_OWED ")
                 append(event.moment).append(' ')
@@ -236,6 +247,10 @@ internal fun encodeTraceLine(event: TraceEvent): String =
                 append(event.packetsLost).append(' ')
                 append(event.bytesAcked)
             }
+            is TraceEvent.Unrecognized -> {
+                append(event.kind)
+                if (event.fields.isNotEmpty()) append(' ').append(event.fields)
+            }
         }
     }
 
@@ -246,6 +261,15 @@ internal class TraceLineFieldCount(
     val got: Int,
     val line: String,
 ) : IllegalArgumentException()
+
+/** A trace line whose third word is no kind: not a line any recorder writes; still an [IllegalArgumentException] for [TraceEvent.parse] callers. */
+internal class TraceKindMalformed(
+    val kind: String,
+    val line: String,
+) : IllegalArgumentException()
+
+/** How every kind is written, those of recorders newer than this reader too. */
+private val KIND = Regex("[A-Z][A-Z0-9_]*")
 
 /** A trace path whose family is neither 4 nor 6; still an [IllegalArgumentException] for [TraceEvent.parse] callers. */
 internal class TracePathFamilyMalformed(
@@ -279,8 +303,7 @@ internal fun decodeTraceLine(line: String): TraceEvent {
                 TraceEvent.DgramIn(at, len, path, hex)
             }
         }
-        // `v1` still: a datagram whose payload was overwritten is a line kind of its own, so a DGRAM_IN/DGRAM_OUT line
-        // always carries its bytes and a reader predating these fails the unknown-event branch below.
+        // A kind of its own, so a DGRAM_IN/DGRAM_OUT line always carries its bytes.
         "DGRAM_IN_OVERWRITTEN", "DGRAM_OUT_OVERWRITTEN" -> {
             val (lenStr, pathStr) = fields.split(' ', limit = 2)
             val direction = if (eventName == "DGRAM_IN_OVERWRITTEN") TraceDirection.In else TraceDirection.Out
@@ -317,9 +340,6 @@ internal fun decodeTraceLine(line: String): TraceEvent {
                 TraceEvent.Error(at, fields.substring(0, sp), fields.substring(sp + 1))
             }
         }
-        // `v1` still: DROP is a new line kind in the existing version, exactly as NET_GAP was added after
-        // the format shipped. A reader predating it fails the unknown-event branch below rather than
-        // mis-parsing.
         "DROP" -> {
             val sp = fields.indexOf(' ')
             if (sp < 0) {
@@ -369,36 +389,24 @@ internal fun decodeTraceLine(line: String): TraceEvent {
             TraceEvent.Silence(at, TraceSilencePhase.valueOf(phase), expiries.toLong(), elapsed.toLong().nanoseconds)
         }
         "NET" -> TraceEvent.Net(at, decodeNetworkState(fields))
-        // `v1` still: NET_GAP is a new line kind in the existing version, exactly as NET_CAP was added
-        // after the format shipped. A reader predating it fails the unknown-event branch below rather
-        // than mis-parsing, and a trace without gap lines means "no claim" — never a fabricated zero.
+        // A trace without gap lines makes no claim: no zero is made up for it.
         "NET_GAP" -> TraceEvent.NetGap(at, fields.toLong())
-        // `v1` still: OS_NET is a new line kind in the existing version, exactly as NET_GAP and
-        // QLOG_REFUSED were added after the format shipped. Its own fields are `key=value`, so a
-        // field added to it later does not shift the ones already written.
+        // Its fields are `key=value`, so one added later does not shift those already written.
         "OS_NET" -> TraceEvent.OsNet(at, decodeOsNetworkFacts(fields))
         "NET_CAP" -> {
             val (mechanism, resolution) = fields.split(' ', limit = 2)
             TraceEvent.NetCapability(at, TracedCapability(decodeMechanism(mechanism), decodeResolution(resolution)))
         }
         "LIVENESS" -> TraceEvent.Liveness(at, TransportLiveness.Result.valueOf(fields))
-        // `v1` still: QLOG_REFUSED is a new line kind in the existing version, exactly as NET_GAP was
-        // added after the format shipped. A reader predating it fails the unknown-event branch below
-        // rather than mis-parsing.
         "QLOG_REFUSED" -> TraceEvent.QlogRefused(at, fields)
-        // `v1` still: QLOG_UNAVAILABLE is a new line kind in the existing version, as QLOG_REFUSED was.
         "QLOG_UNAVAILABLE" -> TraceEvent.QlogUnavailable(at, fields)
         "TRAFFIC_SECRETS_REFUSED" -> TraceEvent.TrafficSecretsRefused(at, fields)
-        // `v1` still: TIMER_FIRED is a new line kind in the existing version, as QLOG_REFUSED was; it has no fields.
         "TIMER_FIRED" -> TraceEvent.TimerFired(at)
-        // `v1` still: OP is a new line kind in the existing version, as TIMER_FIRED was. A reader predating it fails the
-        // unknown-event branch below rather than mis-parsing.
         "OP" -> {
             val f = fields.split(' ')
             require(f.size == 6) { "OP expects 6 fields, got ${f.size}: $line" }
             TraceEvent.Op(at, f[0], f[1], f[2].toInt(), f[3].toLong(), f[4], f[5].toLong())
         }
-        // `v1` still: HANDOFF, SEND_GATE and WAKE are new line kinds in the existing version, as OP was.
         "HANDOFF" -> {
             val f = fields.split(' ')
             require(f.size == 4) { "HANDOFF expects 4 fields, got ${f.size}: $line" }
@@ -414,7 +422,6 @@ internal fun decodeTraceLine(line: String): TraceEvent {
             require(f.size == 2) { "WAKE expects 2 fields, got ${f.size}: $line" }
             TraceEvent.Wake(at, f[0], f[1].toLong().nanoseconds)
         }
-        // `v1` still: STREAM_WRITE, CLOSE_ASKED, PASS and ID_ISSUED are new line kinds in the existing version, as WAKE was.
         "STREAM_WRITE" -> {
             val f = fields.split(' ')
             require(f.size == 4) { "STREAM_WRITE expects 4 fields, got ${f.size}: $line" }
@@ -435,6 +442,11 @@ internal fun decodeTraceLine(line: String): TraceEvent {
             require(f.size == 2) { "ID_ISSUED expects 2 fields, got ${f.size}: $line" }
             TraceEvent.IdIssued(at, f[0].toLong(), f[1])
         }
+        "CALL" -> {
+            val f = fields.split(' ')
+            if (f.size != 4) throw TraceLineFieldCount("CALL", expected = 4, got = f.size, line = line)
+            TraceEvent.DriverCall(at, f[0], f[1].toInt(), f[2].toLong(), f[3].toLong())
+        }
         "STREAM_OWED" -> {
             val f = fields.split(' ')
             if (f.size != 5) throw TraceLineFieldCount("STREAM_OWED", expected = 5, got = f.size, line = line)
@@ -445,7 +457,10 @@ internal fun decodeTraceLine(line: String): TraceEvent {
             if (f.size != 6) throw TraceLineFieldCount("ACKS_AT_CLOSE", expected = 6, got = f.size, line = line)
             TraceEvent.AcksAtClose(at, f[0], f[1], f[2].toLong(), f[3].toLong(), f[4].toLong(), f[5].toLong())
         }
-        else -> throw IllegalArgumentException("unknown trace event '$eventName': $line")
+        else -> {
+            if (!KIND.matches(eventName)) throw TraceKindMalformed(eventName, line)
+            TraceEvent.Unrecognized(at, eventName, fields)
+        }
     }
 }
 

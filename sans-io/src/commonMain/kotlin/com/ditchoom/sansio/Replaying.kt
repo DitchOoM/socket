@@ -7,6 +7,7 @@ import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
+import com.ditchoom.buffer.pool.forEachRunInPlace
 
 /**
  * Marks what records real traffic: every byte a session's machine is offered, and every call the app makes, are kept as
@@ -50,7 +51,7 @@ public sealed class Replaying {
 
     /**
      * Keeps every input of a session in [recorder], stamped by [clock]. The bytes it copies come from [memory], the factory the
-     * config names, and are counted in the recorder's budget exactly.
+     * config names, and the recorder's budget counts the memory they keep from it exactly.
      */
     public class On internal constructor(
         public val recorder: Recorder<out Replayable>,
@@ -59,6 +60,9 @@ public sealed class Replaying {
         /** What is kept of the bytes the machines write. */
         public val sent: SentBytes,
     ) : Replaying() {
+        /** Where the copies lie: small ones share cells of [memory]. */
+        internal val pieces: KeptPieces = recorder.piecesIn(memory)
+
         /** Keeps [fact] as told now. Never throws into the caller, never waits. */
         internal fun keep(fact: Observed) = recorder.add(clock.now(), fact)
 
@@ -71,7 +75,7 @@ public sealed class Replaying {
             offset: Int,
             length: Int,
         ): ByteSegments {
-            val copy = memory.room(length)
+            val copy = pieces.room(length)
             copy.write(src, offset, length)
             copy.resetForRead()
             return byteSegmentsOfChunk(copy)
@@ -80,8 +84,8 @@ public sealed class Replaying {
         /** A copy of all the bytes of [src] in this memory, owned; [src] is not moved. The caller asks [Recorder.admits] first. */
         internal fun copyOf(src: ByteSegments): ByteSegments {
             val size = src.size.inWholeBytes.toInt()
-            val copy = memory.room(size)
-            src.forEachRun { copy.write(it, it.position(), it.remaining()) }
+            val copy = pieces.room(size)
+            src.forEachRunInPlace { copy.write(it, it.position(), it.remaining()) }
             copy.resetForRead()
             return byteSegmentsOfChunk(copy)
         }

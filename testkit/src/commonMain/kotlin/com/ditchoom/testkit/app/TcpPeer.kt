@@ -234,6 +234,11 @@ class TcpPeer private constructor(
                             wait(step.at, since)
                             if (connection is NetSocket) connection.severWhole(end.why)
                         }
+                        is ConnectionEnd.LostForGood -> {
+                            if (!appSent(received, expected, run, address, number, "a lost link")) return
+                            wait(step.at, since)
+                            if (connection is NetSocket) connection.severWhole(end.why)
+                        }
                         ConnectionEnd.WeClosed, ConnectionEnd.Other -> Unit
                     }
             }

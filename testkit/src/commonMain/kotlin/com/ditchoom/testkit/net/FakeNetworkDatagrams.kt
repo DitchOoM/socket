@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, InternalIoApi::class)
 
 package com.ditchoom.testkit.net
 
@@ -6,10 +6,11 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.Unclaimed
 import com.ditchoom.network.NetworkState
 import com.ditchoom.testkit.fault.ImpairmentEngine
 import com.ditchoom.testkit.fault.UnitDecision
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicInt
@@ -35,7 +36,7 @@ class FakeDatagramPort internal constructor(
     private val net: FakeNetwork,
     val host: String,
     val port: Int,
-    private val arrivals: Channel<FakeDatagram>,
+    private val arrivals: Unclaimed<FakeDatagram>,
 ) {
     private val shaping = AtomicReference(Shaping(net.path(), ImpairmentEngine(net.path().faults)))
 
@@ -65,7 +66,7 @@ class FakeDatagramPort internal constructor(
     }
 
     /** The next datagram to arrive; waits for one. Ends with a cancellation once the port is closed. */
-    suspend fun receive(): FakeDatagram = arrivals.receive()
+    suspend fun receive(): FakeDatagram = arrivals.take()
 
     /** Unbinds the port: datagrams sent to it are lost, and a receive that waits ends. */
     fun close() {
@@ -128,7 +129,7 @@ class FakeDatagramPort internal constructor(
 internal class DatagramFabric(
     private val net: FakeNetwork,
 ) {
-    private val bound = AtomicReference<Map<Address, Channel<FakeDatagram>>>(emptyMap())
+    private val bound = AtomicReference<Map<Address, Unclaimed<FakeDatagram>>>(emptyMap())
     val sent = AtomicInt(0)
     val lost = AtomicInt(0)
 
@@ -137,7 +138,7 @@ internal class DatagramFabric(
         port: Int,
     ): FakeDatagramPort {
         val chosen = if (port <= 0) net.ephemeralPort() else port
-        val arrivals = Channel<FakeDatagram>(Channel.UNLIMITED)
+        val arrivals = Unclaimed<FakeDatagram>()
         while (true) {
             val was = bound.load()
             require(Address(host, chosen) !in was) { "$host:$chosen is already bound on the fake network." }
@@ -156,6 +157,6 @@ internal class DatagramFabric(
         port: Int,
         datagram: FakeDatagram,
     ) {
-        bound.load()[Address(host, port)]?.trySend(datagram)
+        bound.load()[Address(host, port)]?.offer(datagram)
     }
 }

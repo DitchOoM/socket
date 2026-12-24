@@ -79,7 +79,11 @@ class ReplayCreditTests {
         val machine = OneCreditPerOffer()
         repeat(STREAMS) { lane.bytes(machine, WordInlet(), Mark.None, Nanos(it.toLong())) }
         // each credit is told the same release twice more; its number is the one it got when it was first kept
-        for (credit in machine.credits) credit.released(WORD.bytes, LaneWake { })
+        for (credit in machine.credits) {
+            credit.released(WORD.bytes, LaneWake { })
+            // The lane takes it back: that is when the machine learns it, and what the recording says.
+            assertEquals(WORD.bytes, credit.take())
+        }
         val numbers = machine.credits.indices.map { lane.numbered(machine.credits[it]) }
         assertEquals((0 until STREAMS).toList(), numbers, "a credit asked again keeps its number")
         val released =

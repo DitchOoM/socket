@@ -1,5 +1,9 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.LossCause
 import kotlin.jvm.JvmInline
 
 /**
@@ -191,7 +195,24 @@ public class Dropped internal constructor(
 @ExperimentalSansIoApi
 public sealed interface SessionObserved : Observed
 
-/** The session's [state] changed. A session that ended for good is a [Level.Warning] when it gave up, else [Level.Info]. */
+/** Whether [this] came of a server that was not trusted: its facts say so, or a recording kept that another network may answer. */
+private val Failure.isDistrust: Boolean
+    get() =
+        when (this) {
+            is FailureFacts -> cause === FailureFacts.Cause.Trust
+            is BudgetSpent -> last.isDistrust
+            is End.Lost ->
+                when (val why = cause) {
+                    is LossCause.Failed -> why.failure.isDistrust
+                    LossCause.Unnamed -> false
+                }
+            else -> needsAnotherNetwork
+        }
+
+/**
+ * The session's [state] changed. A wait to dial again is a [Level.Warning]. A wait or an end because the server's certificate was not trusted
+ * is a [Level.Problem], every time: a login page of the network looks the same as an attack. Any other change is [Level.Info].
+ */
 @ExperimentalSansIoApi
 public class SessionChanged internal constructor(
     public val state: SessionState,
@@ -201,10 +222,9 @@ public class SessionChanged internal constructor(
     override val level: Level
         get() =
             when (state) {
-                is SessionState.Waiting -> Level.Warning
-                is SessionState.Idle, is SessionState.Connecting, is SessionState.Live, is SessionState.Closing,
-                is SessionState.Closed,
-                -> Level.Info
+                is SessionState.Waiting -> if (state.last.isDistrust) Level.Problem else Level.Warning
+                is SessionState.Closed -> if (state.last.isDistrust) Level.Problem else Level.Info
+                is SessionState.Idle, is SessionState.Connecting, is SessionState.Live, is SessionState.Closing -> Level.Info
             }
 
     override fun write(out: FactWriter): Unit = out.put("state", state)

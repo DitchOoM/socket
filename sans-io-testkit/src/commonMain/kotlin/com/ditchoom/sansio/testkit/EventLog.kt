@@ -1,7 +1,10 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Mark
 
@@ -41,7 +44,7 @@ public class EventLog {
         kept: ByteSegments,
         mark: Mark,
     ) {
-        kept.forEachRun { piece(it, Mark.None) }
+        kept.forEachRunInPlace { piece(it, Mark.None) }
         piece(ReadBuffer.EMPTY_BUFFER, mark)
         kept.close()
     }

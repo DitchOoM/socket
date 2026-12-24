@@ -8,18 +8,23 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * A contract suite's tests start through the kit's own entry point, which records where they started: the marker names a test of the
- * suite (here every test of [BidiStreamContract], whose factory checks the marker as the test makes its fixture), not the one before.
+ * A contract suite's tests start through the kit's own entry point, which records where they started: the marker a test finds as it makes
+ * its fixture is one that test's own start recorded, never the one the test before it left. That is told by identity, which every platform
+ * has: a browser bundle's stack names none of the suite's classes, so the text of the frames cannot say which suite a start belongs to
+ * (that the frames name the test that recorded them is [TestStartMarkerTests]).
  */
 class ContractRunsRecordTheirTestTests :
     BidiStreamContract(
         object : ContractFactory<BidiPair> {
+            private var before: TestStartMarker.Start = TestStartMarker.Start.None
+
             override suspend fun create(): BidiPair {
                 val start = assertIs<TestStartMarker.Start.At>(TestStartMarker.current())
                 assertTrue(
-                    "BidiStreamContract" in start.frames,
-                    "the marker names a test of the contract suite that is running, but holds:\n${start.frames}",
+                    start !== before,
+                    "the marker is the one the test before left: this test did not record its own start:\n${start.frames}",
                 )
+                before = start
                 val (left, right) = memoryStreamPair()
                 return BidiPair(left, right)
             }

@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.BufferFactory
@@ -7,6 +9,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.SegmentsGone
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -102,7 +105,7 @@ class ReceiveChunkPoolTests {
         a.release() // the link let go; the slice still holds it
         assertEquals("lent 1", outcome()) // chunk 0 is not back
         assertEquals(3L, kept.size.inWholeBytes)
-        kept.forEachRun { assertEquals(2.toByte(), it.readByte()) }
+        kept.forEachRunInPlace { assertEquals(2.toByte(), it.readByte()) }
         memory.lent -= a.buffer
         kept.close()
         assertEquals("lent 0", outcome())
@@ -114,7 +117,7 @@ class ReceiveChunkPoolTests {
         val a = take()
         repeat(8) { a.buffer.writeByte(it.toByte()) }
         val kept = a.keep(offset = 2, length = 3)
-        kept.forEachRun { run ->
+        kept.forEachRunInPlace { run ->
             val under = run.unwrapFully()
             assertFalse(under is BufferWrapper || under === run, "the slice is opaque: $under")
             assertEquals(2, under.position())
@@ -132,7 +135,7 @@ class ReceiveChunkPoolTests {
         val a = take()
         val kept = a.keep(0, 4)
         lateinit var run: ReadBuffer
-        kept.forEachRun { run = it }
+        kept.forEachRunInPlace { run = it }
         kept.close()
         assertFailsWith<HeldAfterRelease> { run.unwrapFully() }
         a.letGo()
@@ -143,11 +146,11 @@ class ReceiveChunkPoolTests {
         val a = take()
         val first = a.keep(0, 4)
         var firstRun: ReadBuffer? = null
-        first.forEachRun { firstRun = it }
+        first.forEachRunInPlace { firstRun = it }
         first.close()
         val second = a.keep(4, 4)
         // The same pooled slice backs the second keep's run: nothing was allocated for it.
-        second.forEachRun {
+        second.forEachRunInPlace {
             assertSame(firstRun, it)
             assertEquals(4, it.position())
         }
@@ -235,10 +238,10 @@ class ReceiveChunkPoolTests {
         val wake = LaneWake { }
         val kept = a.keep(0, 4, first, wake)
         var keptRun: ReadBuffer? = null
-        kept.forEachRun { keptRun = it }
+        kept.forEachRunInPlace { keptRun = it }
         kept.close()
         val again = a.keep(4, 6, second, wake)
-        again.forEachRun { assertSame(keptRun, it, "the released slice is the spare the next keep takes") }
+        again.forEachRunInPlace { assertSame(keptRun, it, "the released slice is the spare the next keep takes") }
         again.close()
         assertEquals(4L.bytes, first.take())
         assertEquals(6L.bytes, second.take())

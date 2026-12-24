@@ -16,13 +16,12 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.Unclaimed
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 
 /**
@@ -43,14 +42,14 @@ class MemoryByteIn(
         ) : Step
     }
 
-    private val arrivals = Channel<Step>(Channel.UNLIMITED)
+    private val arrivals = Unclaimed<Step>()
     private var over: End? = null
 
     private val source =
         object : ChunkReads {
             override suspend fun next(deadline: Duration): Any {
                 over?.let { return it }
-                val step = withTimeoutOrNull(deadline) { arrivals.receive() } ?: return DeadlinePassed(0)
+                val step = arrivals.takeWithin(deadline) { return DeadlinePassed(0) }
                 return when (step) {
                     is Step.Chunk -> step.bytes
                     is Step.Ends -> step.how.also { over = it }
@@ -68,7 +67,7 @@ class MemoryByteIn(
         copy.write(bytes)
         bytes.position(at)
         copy.resetForRead()
-        arrivals.trySend(Step.Chunk(copy))
+        arrivals.offer(Step.Chunk(copy))
     }
 
     /** The next chunk of the stream: [text] in UTF-8. */
@@ -76,17 +75,17 @@ class MemoryByteIn(
         val bytes = BufferFactory.managed().allocate((text.length * MOST_UTF8_PER_CHAR).bytes)
         bytes.writeText(text)
         bytes.resetForRead()
-        arrivals.trySend(Step.Chunk(bytes))
+        arrivals.offer(Step.Chunk(bytes))
     }
 
     /** After what was sent, the stream finishes in order: [End.PeerFinished]. */
     fun finish() {
-        arrivals.trySend(Step.Ends(End.PeerFinished))
+        arrivals.offer(Step.Ends(End.PeerFinished))
     }
 
     /** After what was sent, the stream ends [how]. */
     fun endsWith(how: End) {
-        arrivals.trySend(Step.Ends(how))
+        arrivals.offer(Step.Ends(how))
     }
 
     private companion object {

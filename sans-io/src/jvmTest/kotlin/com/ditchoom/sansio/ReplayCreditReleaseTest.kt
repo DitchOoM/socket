@@ -78,7 +78,7 @@ class ReplayCreditReleaseTest {
         repeat(STREAMS) { lane.bytes(machine, WordInlet(), Mark.None, Nanos(it.toLong())) }
         repeat(5) {
             System.gc()
-            Thread.sleep(0)
+            Thread.yield()
         }
         val alive = seen.count { it.get() != null }
         assertEquals(0, alive, "the lane holds $alive of $STREAMS credits its machine let go of")

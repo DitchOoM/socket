@@ -40,8 +40,8 @@ import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 
 /**
- * How much a link may hold unsent for codec writes ([PendingRuns]): a writer that would take the bytes owed to [highBytes] or
- * more waits until the link has sent them down to [lowBytes] (the gap stops a writer waking on every message). The check is
+ * How much memory a link may hold unsent for codec writes ([PendingRuns]): a writer that would take what is held to [highBytes] or
+ * more waits until the link has sent it down to [lowBytes] (the gap stops a writer waking on every message). The check is
  * made before a message is encoded, so one message may carry the total past the high mark, never further.
  */
 @InternalIoApi
@@ -101,7 +101,7 @@ enum class EarlyRuns {
  * written whole after what was queued before it.
  *
  * - **Order**: runs leave oldest first and one flush is in flight at a time; a plain send waits for [drained] first.
- * - **Backpressure**: [budget] bounds the bytes owed (queued and in flight); [awaitRoom] parks a writer past the high mark
+ * - **Backpressure**: [budget] bounds the memory of the bytes owed (queued and in flight), the empty rest of a run a message did not fit with it; [awaitRoom] parks a writer past the high mark
  *   until completions bring it to the low mark.
  * - **Failure**: a flush that fails is sticky: the next write or [drained] answers it, and nothing more is written.
  *
@@ -133,6 +133,10 @@ internal class PendingRuns(
 
     /** Bytes appended and not yet written, including the batch in flight. */
     private val owed = AtomicLong(0L)
+
+    /** What is empty in the runs that take no more bytes and are not written yet: a message that did not fit the rest of a run left it so. */
+    private val emptyTails = AtomicLong(0L)
+    private var writingTails = 0L
     private val armed = AtomicBoolean(false)
 
     /** A run left early in this turn already ([EarlyRuns.FirstRun]); cleared where the turn's tail is written. */
@@ -154,6 +158,16 @@ internal class PendingRuns(
     /** The bytes owed now (queued and in flight). */
     fun owedBytes(): Long = owed.load()
 
+    /** The memory that what is owed holds: what [budget] bounds. */
+    private fun heldBytes(): Long = owed.load() + emptyTails.load()
+
+    /** Under lock: [run] takes no more bytes and is written next. */
+    private fun seal(run: PlatformBuffer) {
+        emptyTails.addAndFetch((run.capacity - run.position()).toLong())
+        run.resetForRead()
+        sealed.add(run)
+    }
+
     private fun acquire() {
         while (!lock.compareAndSet(expectedValue = false, newValue = true)) { /* spin: held for an encode at most */ }
     }
@@ -174,7 +188,7 @@ internal class PendingRuns(
     ): Any {
         stuck.load()?.let { return it }
         if (closed.load()) return LinkFailures.weClosed
-        if (owed.load() >= budget.highBytes) return NotNow
+        if (heldBytes() >= budget.highBytes) return NotNow
         val dispatcher = if (armed.load()) null else dispatcherOf(context) ?: return NotNow
         if (codec.wireSize(value, EncodeContext.Empty).shouldEncodeOffThread()) return NotNow
         if (!lock.compareAndSet(expectedValue = false, newValue = true)) return NotNow
@@ -260,7 +274,7 @@ internal class PendingRuns(
                     if (written < 0) {
                         filled = true
                         // It does not fit what is left: this run is sealed and the value continues in a fresh one.
-                        if (run.position() > 0) sealed.add(run.also { it.resetForRead() }) else keep(run)
+                        if (run.position() > 0) seal(run) else keep(run)
                         open = null
                     }
                 } finally {
@@ -335,8 +349,8 @@ internal class PendingRuns(
     suspend fun awaitRoom(deadline: Deadline): Failure? {
         while (true) {
             stuck.load()?.let { return it }
-            if (owed.load() < budget.highBytes) return null
-            val parked = waitFor(deadline, roomWaiters) { owed.load() < budget.highBytes || stuck.load() != null }
+            if (heldBytes() < budget.highBytes) return null
+            val parked = waitFor(deadline, roomWaiters) { heldBytes() < budget.highBytes || stuck.load() != null }
             if (!parked) return LinkFailures.deadline
         }
     }
@@ -421,19 +435,21 @@ internal class PendingRuns(
             if (inFlight || stuck.load() != null) return 0
             val run = open
             if (run != null && run.position() > 0) {
-                run.resetForRead()
-                sealed.add(run)
+                seal(run)
                 open = null
             }
             if (sealed.isEmpty()) return 0
             var bytes = 0L
+            var tails = 0L
             for (i in 0 until sealed.size) {
                 val r = sealed[i]
                 bytes += r.remaining()
+                tails += r.capacity - r.remaining()
                 writing.add(r)
             }
             sealed.clear()
             writingBytes = bytes
+            writingTails = tails
             inFlight = true
             return writing.size
         } finally {
@@ -535,14 +551,17 @@ internal class PendingRuns(
             }
             // Nothing more is written after a failure: what queued behind it has no one to go to once the link ended.
             if (released && failed != null) dropQueued()
-            if (batch === writing) writing.clear()
+            if (batch === writing) {
+                writing.clear()
+                emptyTails.addAndFetch(-writingTails)
+            }
             inFlight = false
             more = sealed.isNotEmpty() || (open != null && open!!.position() > 0)
         } finally {
             release()
         }
         val left = owed.addAndFetch(-bytes)
-        if (failed != null || left <= budget.lowBytes) wake(roomWaiters)
+        if (failed != null || left + emptyTails.load() <= budget.lowBytes) wake(roomWaiters)
         if (failed != null || left == 0L) wake(drainWaiters)
         if (more && failed == null) {
             val context = armedContext
@@ -610,6 +629,7 @@ internal class PendingRuns(
         var bytes = 0L
         for (i in 0 until sealed.size) {
             bytes += sealed[i].remaining()
+            emptyTails.addAndFetch(-(sealed[i].capacity - sealed[i].remaining()).toLong())
             sealed[i].freeIfNeeded()
         }
         sealed.clear()

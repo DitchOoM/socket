@@ -354,8 +354,9 @@ internal class BatchingSteppedDown
         }
     }
 
-/** [count] datagrams were larger than a receive slot of [slot] and were dropped since the last such fact. Data lost: a [Level.Warning]. */
-internal class DatagramsTruncated
+/** [count] datagrams were larger than a receive slot of [slot] (a channel: than its receive buffer) and were dropped since the last such fact. Data lost: a [Level.Warning]. */
+@InternalIoApi
+class DatagramsTruncated
     @InternalIoApi
     constructor(
         val count: Long,

@@ -9,6 +9,7 @@ import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.NotEncoded
 import com.ditchoom.outcome.Outcome
@@ -49,7 +50,7 @@ suspend inline fun ByteOut.write(
     val sends = scopedSends
     try {
         var at = 0
-        segments.forEachRun { run ->
+        segments.forEachRunInPlace { run ->
             var sent = sends.sendRunNow(segments, at++, run, policy)
             if (sent !== Unit && sent !is Failure) sent = sends.sendWaiting(sent, run, policy)
             if (sent is Failure) return Outcome.failed(sent)

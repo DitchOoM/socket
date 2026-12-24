@@ -1,6 +1,8 @@
 package com.ditchoom.sansio
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import kotlin.concurrent.Volatile
@@ -204,6 +206,13 @@ public abstract class Op {
     @Volatile
     internal var use: OpUse = OpUse.Free
 
+    /**
+     * API REVIEW: the bytes this operation holds to send. While it waits for a link they count toward [Limits.maxQueuedSendBytes], and
+     * [Session.reserve] answers full to one that would pass it. Read once, as it is placed. Zero unless overridden: an operation that says
+     * nothing is bounded by [Limits.maxInFlightOps] alone.
+     */
+    public open val sendBytes: ByteCount get() = 0.bytes
+
     /** On the lane, inside the session. Library work only: step the machine, record what is owed. */
     public abstract fun run(now: Nanos)
 
@@ -269,8 +278,8 @@ public abstract class Op {
 
     /**
      * Puts what was asked into [into]: the call as a recording keeps it, so a replay can make it again
-     * ([ProtocolSession.replay]). Called on the caller's thread, only while the session records. An operation that asks
-     * nothing a replay needs leaves [into] empty.
+     * ([ProtocolSession.replay]). Called on the caller's thread as it reserves the place, only while the session records. An operation that
+     * asks nothing a replay needs leaves [into] empty.
      */
     public abstract fun save(into: CallBuilder)
 }
@@ -325,7 +334,9 @@ public class SessionClosed(
 public fun interface ReconnectDecide {
     /**
      * [end] is why the last link is over, at [now]. [attempt] counts the ends in a row since a link last stayed up for
-     * the plan's `stableAfter`: 1 after a link that lived, more while dials keep failing.
+     * the plan's `stableAfter`: 1 after a link that lived, more while dials keep failing. An end that is dialed again at a slower pace (a server
+     * that was not trusted, one that says the same dial fails again) is counted from the first of its run: other ends before it say
+     * nothing about it. Pass [attempt] on as it is to a plan yours is made around.
      */
     public fun decide(
         end: Failure,

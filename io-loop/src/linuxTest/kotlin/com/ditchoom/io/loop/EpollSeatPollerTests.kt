@@ -7,6 +7,7 @@ import kotlinx.cinterop.convert
 import kotlinx.cinterop.usePinned
 import platform.posix.AF_UNIX
 import platform.posix.EAGAIN
+import platform.posix.EBADF
 import platform.posix.SOCK_NONBLOCK
 import platform.posix.SOCK_STREAM
 import platform.posix.close
@@ -18,6 +19,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -232,12 +234,41 @@ class EpollSeatPollerTests {
     @Test
     fun removingATokenWhoseDescriptorWasClosedAndReusedLeavesTheSocketThatHoldsTheNumberSeated() {
         val a = pair()
-        poller.add(refOf(a[0]), 1)
+        assertSame(PollerAnswer.Taken, poller.add(refOf(a[0]), 1))
         val b = closeAndReuse(a)
-        poller.add(refOf(b[0]), 2)
+        assertSame(PollerAnswer.Taken, poller.add(refOf(b[0]), 2))
         poller.remove(1)
         put(b[1])
         assertSame(WakeCause.Readable, poller.await(NextDue.at(now().value), ready, now()))
         assertEquals(2, ready.tokenAt(0))
+    }
+
+    @Test
+    fun aTokenWhoseDescriptorWasClosedAndReusedTakesNoInterestAndLeavesTheOtherSocketsAlone() {
+        val a = pair()
+        assertSame(PollerAnswer.Taken, poller.add(refOf(a[0]), 1))
+        val b = closeAndReuse(a)
+        assertSame(PollerAnswer.Taken, poller.add(refOf(b[0]), 2))
+        assertIs<PollerAnswer.Refused>(poller.interest(1, WriteInterest.Wanted))
+        put(b[1])
+        assertSame(WakeCause.Readable, poller.await(NextDue.at(now().value), ready, now()))
+        assertEquals(1, ready.count)
+        assertEquals(2, ready.tokenAt(0))
+        assertEquals(Ops.READ, ready.opsAt(0), "the socket that holds the number asked for reads only")
+    }
+
+    @Test
+    fun aDescriptorThatIsClosedIsRefusedAndTheOthersAreWatched() {
+        val a = pair()
+        poller.unseat(poller.seat(refOf(a[0]), Ops.READ, 1))
+        val b = pair()
+        close(a[0])
+        val refused = assertIs<PollerAnswer.Refused>(poller.add(refOf(a[0]), 1))
+        assertEquals(EBADF, assertIs<EpollFailure>(refused.failure).errno)
+        assertSame(PollerAnswer.Taken, poller.interest(1, WriteInterest.Wanted), "a token that was refused is not watched")
+        assertSame(PollerAnswer.Taken, poller.add(refOf(b[0]), 1))
+        put(b[1])
+        assertSame(WakeCause.Readable, poller.await(NextDue.at(now().value), ready, now()))
+        assertEquals(1, ready.tokenAt(0))
     }
 }

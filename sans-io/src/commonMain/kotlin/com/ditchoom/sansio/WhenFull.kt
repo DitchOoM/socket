@@ -116,11 +116,12 @@ public sealed interface Handed {
         override fun toString(): String = "Handed.Whole"
     }
 
-    /** Complete up to [time] on the recorder's clock; what came after is lost, for [why]. */
+    /** Complete up to [time] on the recorder's clock; what came after is lost, for [why]: [lost] so far. */
     public class CutAt(
         public val time: Nanos,
         public val why: CutWhy,
+        public val lost: Lost = Lost.Nothing,
     ) : Handed {
-        override fun toString(): String = "Handed.CutAt(${time.raw} ns, $why)"
+        override fun toString(): String = "Handed.CutAt(${time.raw} ns, $why${if (lost == Lost.Nothing) "" else ", lost $lost"})"
     }
 }

@@ -14,7 +14,10 @@ public sealed interface Failure
  */
 public interface Unavailable : Failure
 
-/** Will never work as sent: fix the call. Each module adds ONE sealed parent under it (`HttpRejected`...). */
+/**
+ * Will never work as sent: fix the call. Each module adds ONE sealed parent under it (`HttpRejected`...). One whose facts say
+ * [FailureFacts.Retry.OnNetworkChange] will not work on this network: a server whose certificate is not trusted may not be the server asked for.
+ */
 public interface Rejected : Failure
 
 /** A Read bound passed after [bytesTaken] bytes; the stream is still open and can be read again. */

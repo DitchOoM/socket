@@ -33,27 +33,65 @@ internal interface ChunkMemory {
 
 /**
  * [ChunkMemory] from a [BufferFactory]; a chunk is freed with [PlatformBuffer.freeNativeMemory]. A factory that answers more
- * than was asked (a pool of 64 KiB runs, for a 4 KiB chunk) is cut to the size asked, because the lane reads into a chunk's
- * whole capacity and the pool's bound on held bytes is `capacity * chunkSize`; freeing the cut chunk frees what it was cut from.
+ * than was asked (a pool of 64 KiB runs, for a 4 KiB chunk) has its buffer cut into as many chunks as it holds, because the lane reads into
+ * a chunk's whole capacity and the pool's bound on held bytes is `capacity * chunkSize`; the last of them freed gives the buffer back.
  */
 internal class FactoryChunkMemory(
     private val factory: BufferFactory,
 ) : ChunkMemory {
+    private val cutting = AtomicReference<Cutting>(Cutting.Nothing)
+
     override fun allocate(size: Int): PlatformBuffer {
+        val now = cutting.load()
+        if (now is CutRun && now.size == size) {
+            val at = now.next()
+            if (at >= 0) return Cut(now, at)
+        }
         val whole = factory.allocate(size.bytes)
         if (whole.capacity == size) return whole
-        whole.position(0)
-        whole.setLimit(size)
-        return Cut(whole.slice(), whole)
+        val run = CutRun(whole, size)
+        cutting.store(run)
+        return Cut(run, 0)
     }
 
     override fun free(buffer: PlatformBuffer) = buffer.freeNativeMemory()
 
-    /** [view] of the first bytes of [whole]; freeing it frees [whole]. */
+    private sealed interface Cutting {
+        data object Nothing : Cutting
+    }
+
+    /** [whole] in chunks of [size] bytes, made with the first of them cut and held by it. Any thread. */
+    private class CutRun(
+        val whole: PlatformBuffer,
+        val size: Int,
+    ) : Cutting {
+        private val holders = AtomicInt(1)
+        private val cut = AtomicInt(1)
+
+        /** Where the next chunk begins, held for it; [NONE] when all are cut, or the run went back. */
+        fun next(): Int {
+            while (true) {
+                val now = holders.load()
+                if (now == 0) return NONE
+                if (holders.compareAndSet(now, now + 1)) break
+            }
+            val at = cut.fetchAndAdd(1).toLong() * size
+            if (at + size <= whole.capacity) return at.toInt()
+            letGo()
+            return NONE
+        }
+
+        fun letGo() {
+            if (holders.decrementAndFetch() == 0) whole.freeNativeMemory()
+        }
+    }
+
+    /** The chunk of [run] that begins at [at]. */
     @OptIn(InternalBufferApi::class)
     private class Cut(
-        private val view: PlatformBuffer,
-        private val whole: PlatformBuffer,
+        private val run: CutRun,
+        at: Int,
+        private val view: PlatformBuffer = run.whole.slice(at, run.size, run.whole.byteOrder),
     ) : PlatformBuffer by view,
         BufferWrapper {
         override fun wrapped(): PlatformBuffer = view
@@ -63,9 +101,13 @@ internal class FactoryChunkMemory(
             try {
                 view.freeNativeMemory()
             } finally {
-                whole.freeNativeMemory()
+                run.letGo()
             }
         }
+    }
+
+    private companion object {
+        const val NONE = -1
     }
 }
 

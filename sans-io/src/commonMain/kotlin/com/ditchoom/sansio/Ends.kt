@@ -3,17 +3,23 @@ package com.ditchoom.sansio
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossCause
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.PeerReason
+import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Unavailable
 
 /**
- * How a stream over a link ends when the link came to [this]: the [End] itself, or [End.Lost] for a link that was never
- * made (an [End] is the only way one that was open can be over).
+ * How a stream over a link ends when the link came to [this]: the [End] itself, or an [End.Lost] that has the failure as its cause, for a
+ * link that was never made or a file whose read failed. The one place that makes an [End] of a failure, so none loses its cause on the way.
  */
 @ExperimentalSansIoApi
-public fun Failure.asEnd(): End = if (this is End) this else NeverUp
-
-private val NeverUp = End.Lost(LossKind.Other)
+public fun Failure.asEnd(kind: LossKind = LossKind.Other): End =
+    when (this) {
+        is End -> this
+        is Unavailable -> End.Lost(kind, LossCause.Failed(this))
+        is Rejected -> End.Lost(kind, LossCause.Failed(this))
+    }
 
 /**
  * The text a peer sent, UTF-8 in [utf8] from position to limit, as a bounded, owned [PeerReason]; [utf8] is not

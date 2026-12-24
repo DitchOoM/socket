@@ -1,5 +1,6 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import kotlin.concurrent.atomics.AtomicInt
@@ -38,9 +39,13 @@ public class Recorder<K : Kept> private constructor(
     private val whenFull: WhenFull<K>,
     stopWhy: CutWhy,
     counts: Counts,
+    private val lacks: Lacks,
+    /** What the recording this one is read from had lost by then. */
+    lostBefore: Lost,
 ) {
     /** A recorder of [budget] bytes that does what [whenFull] says when it is spent. */
-    public constructor(budget: ByteCount, whenFull: WhenFull<K>) : this(budget, whenFull, CutWhy.BudgetSpent, Counts.Memory)
+    public constructor(budget: ByteCount, whenFull: WhenFull<K>) :
+        this(budget, whenFull, CutWhy.BudgetSpent, Counts.Memory, Lacks.None, Lost.Nothing)
 
     /** How many facts the budget holds: at least 2. */
     public val capacity: Int = (budget.inWholeBytes / ENTRY_BYTES).coerceIn(2L, MAX_CAPACITY.toLong()).toInt()
@@ -58,11 +63,32 @@ public class Recorder<K : Kept> private constructor(
 
     private val slots: Slots =
         when (whenFull) {
-            is WhenFull.Stop -> Ordered(capacity, budgetBytes, capacity, RecordingSink.None, stopWhy, counts)
+            is WhenFull.Stop -> Ordered(capacity, budgetBytes, capacity, RecordingSink.None, stopWhy, counts, lostBefore)
             is WhenFull.DropOldest -> LatestSlots(capacity)
             is WhenFull.HandOver ->
-                Ordered(capacity, budgetBytes, maxOf(1, capacity / PARTS), whenFull.to, CutWhy.SinkTooSlow, counts) { worker.load() }
+                Ordered(
+                    capacity,
+                    budgetBytes,
+                    maxOf(1, capacity / PARTS),
+                    whenFull.to,
+                    CutWhy.SinkTooSlow,
+                    counts,
+                    lostBefore,
+                ) { worker.load() }
         }
+
+    /** Where the pieces this keeps lie, one for each memory they are made in. */
+    private val pieces = AtomicReference<List<KeptPieces>>(emptyList())
+
+    /** Where copies made in [memory] for this recorder lie. Any thread. */
+    internal fun piecesIn(memory: BufferFactory): KeptPieces {
+        while (true) {
+            val now = pieces.load()
+            for (known in now) if (known.memory === memory) return known
+            val next = KeptPieces(memory, slots)
+            if (pieces.compareAndSet(now, now + next)) return next
+        }
+    }
 
     /** Keeps [fact] as told at [at]. Any thread; a full recorder does what [whenFull] says. */
     @PublishedApi
@@ -75,7 +101,7 @@ public class Recorder<K : Kept> private constructor(
      * What is kept now, in the order it was recorded: of a [WhenFull.HandOver] recorder, what its sink has not taken.
      * A fact being recorded at this moment may be missing; one that is there is whole.
      */
-    public fun recording(): Recording<K> = slots.recording()
+    public fun recording(): Recording<K> = slots.recording(lacks)
 
     /**
      * The worker that hands a [WhenFull.HandOver] recorder's parts to its sink, set once: a config's `observe` sets the
@@ -93,16 +119,22 @@ public class Recorder<K : Kept> private constructor(
     @PublishedApi
     internal fun admits(bytes: Int): Boolean = slots.admits(bytes)
 
-    /** A fact that held [at] bytes more than the budget has room for was not kept: the recording stops here, for its cut. */
+    /** A fact told at [at] that holds [bytes] was not kept, for the budget has no room for it: the recording stops here, for its cut. */
     @PublishedApi
-    internal fun refuse(at: Nanos): Unit = slots.refuse(at)
+    internal fun refuse(
+        at: Nanos,
+        bytes: Int,
+    ): Unit = slots.refuse(at, bytes)
+
+    /** This holds a recording that was cut at [at] when it was read: nothing more is kept, and nothing is lost by that. */
+    internal fun cut(at: Nanos): Unit = slots.cut(at)
 
     /** Nothing more is kept; what a sink has not taken is handed (here, or by the worker already handing). */
     internal fun end(): Handed = slots.end()
 
     /**
-     * What the budget counts now: [ENTRY_BYTES] for each fact kept, and the memory the facts keep from their factory ([HoldsBytes]). Never above
-     * the budget. Zero once everything was given back.
+     * What the budget counts now: [ENTRY_BYTES] for each fact kept, and the memory the facts keep from their factory ([HoldsBytes]), the cell
+     * that small pieces are being put in among it. Zero once the recorder was released and everything was given back.
      */
     public val used: ByteCount get() = slots.used().bytes
 
@@ -114,6 +146,7 @@ public class Recorder<K : Kept> private constructor(
      */
     public fun release() {
         slots.drop()
+        for (one in pieces.load()) one.shut()
     }
 
     override fun toString(): String = "Recorder($capacity facts, $whenFull)"
@@ -121,12 +154,17 @@ public class Recorder<K : Kept> private constructor(
     public companion object {
         /**
          * A recorder that holds a recording read back from a file ([RecordingFile.read]): [budget] bytes, closed for good at once when
-         * the file said it was cut ([cut]), so it never reads as whole.
+         * the file said it was cut ([cut]), so it never reads as whole. [lacks] is what the file does not have.
          */
         internal fun readBack(
             budget: ByteCount,
             cut: Handed,
-        ): Recorder<FromStart> = Recorder(budget, WhenFull.Stop, if (cut is Handed.CutAt) cut.why else CutWhy.BudgetSpent, Counts.Content)
+            lacks: Lacks,
+        ): Recorder<FromStart> =
+            when (cut) {
+                Handed.Whole -> Recorder(budget, WhenFull.Stop, CutWhy.BudgetSpent, Counts.Content, lacks, Lost.Nothing)
+                is Handed.CutAt -> Recorder(budget, WhenFull.Stop, cut.why, Counts.Content, lacks, cut.lost)
+            }
 
         /** What the budget counts for each fact: its record, its slot, its stamp and a small fact. */
         public const val ENTRY_BYTES: Int = 64
@@ -149,6 +187,8 @@ public class Recording<K : Kept> internal constructor(
     public val droppedOldest: Long,
     /** Where a [Replayable] recording stopped, or [Handed.Whole] while nothing was cut. */
     public val handed: Handed,
+    /** What its machines were given and it does not have: a recording read from an older file. */
+    public val lacks: Lacks = Lacks.None,
 ) {
     /** The kept facts of [layer], in the order recorded, each as the layer's sealed type: no cast. */
     public fun <T : Observed> of(layer: Layer<T>): List<Recorded<T>> {
@@ -182,8 +222,8 @@ public interface HoldsBytes {
     public fun release()
 }
 
-/** The ring a [Recorder] writes into. */
-internal sealed interface Slots {
+/** The ring a [Recorder] writes into, and the budget it writes with. */
+internal sealed interface Slots : PieceBudget {
     fun add(
         at: Nanos,
         fact: Observed,
@@ -191,13 +231,19 @@ internal sealed interface Slots {
 
     fun admits(bytes: Int): Boolean
 
-    fun refuse(at: Nanos)
+    fun refuse(
+        at: Nanos,
+        bytes: Int,
+    )
+
+    /** Ends the recording at [at] as if its budget were spent. */
+    fun cut(at: Nanos)
 
     fun used(): Long
 
     fun drop()
 
-    fun <K : Kept> recording(): Recording<K>
+    fun <K : Kept> recording(lacks: Lacks): Recording<K>
 
     fun end(): Handed
 }

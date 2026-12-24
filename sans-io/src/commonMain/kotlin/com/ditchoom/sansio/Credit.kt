@@ -16,7 +16,7 @@ import kotlin.concurrent.atomics.AtomicLong
 public class Credit {
     private val sum = AtomicLong(0L)
 
-    /** Told what is released before it is counted: a replay recording's. Set on the lane, read by whoever releases. */
+    /** Told what the machine takes back: a replay recording's. Lane only. */
     internal var tap: CreditTap = CreditTap.None
 
     /**
@@ -28,13 +28,16 @@ public class Credit {
         bytes: ByteCount,
         wake: LaneWake,
     ) {
-        val told = tap
-        if (told !== CreditTap.None) told.released(bytes.inWholeBytes)
         if (sum.fetchAndAdd(bytes.inWholeBytes) == 0L) wake.wake()
     }
 
     /** The bytes released since the last take, and zero again. Lane only. */
-    public fun take(): ByteCount = if (sum.load() == 0L) ByteCount.ZERO else sum.exchange(0L).bytes
+    public fun take(): ByteCount {
+        if (sum.load() == 0L) return ByteCount.ZERO
+        val back = sum.exchange(0L)
+        if (tap !== CreditTap.None) tap.taken(back)
+        return back.bytes
+    }
 }
 
 /**

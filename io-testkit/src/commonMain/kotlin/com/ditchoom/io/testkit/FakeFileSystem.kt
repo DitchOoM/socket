@@ -9,6 +9,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.file.AppendScope
@@ -16,7 +17,6 @@ import com.ditchoom.file.Create
 import com.ditchoom.file.Durability
 import com.ditchoom.file.FileEngine
 import com.ditchoom.file.FileFailure
-import com.ditchoom.file.FileFeature
 import com.ditchoom.file.FileKind
 import com.ditchoom.file.FileLock
 import com.ditchoom.file.FileMetadata
@@ -25,7 +25,6 @@ import com.ditchoom.file.FilePosition
 import com.ditchoom.file.FileRejected
 import com.ditchoom.file.FileSystem
 import com.ditchoom.file.FileUnavailable
-import com.ditchoom.file.LockAnswer
 import com.ditchoom.file.Missing
 import com.ditchoom.file.ReadAt
 import com.ditchoom.file.ReadScope
@@ -69,7 +68,7 @@ enum class FileCall {
     /** [FileSystem.syncDirectory]. */
     SyncDirectory,
 
-    /** [FileSystem.lock]. */
+    /** [lock][com.ditchoom.file.lock]. */
     Lock,
 }
 
@@ -94,7 +93,7 @@ class FakeSync(
  * - [slow]: every call waits that long first, on the scheduler the test runs on (virtual under `runTest`).
  * - [failNext]: the next calls of one kind fail with any failure. A failed [FileCall.Sync], asked for by itself or by an append, is
  *   [FileFailure.SyncFailed] and stays with the handle, as on a real disk.
- * - [keeps]: the volume keeps no more than that durability, and its syncs say so.
+ * - [keeps]: the volume keeps no more than that durability: a call that asks for more is [FileFailure.NotDurable].
  * - [readOnly]: every change is [FileFailure.ReadOnlyVolume].
  *
  * Every path is absolute whether or not it starts with `/`, and `.` and `..` segments are resolved in the path itself. The
@@ -155,7 +154,7 @@ class FakeFileSystem(
     /** Whether the volume refuses every change. */
     var readOnly: Boolean = false
 
-    /** The strongest durability the volume keeps: a sync that asks for more answers this one, as on a network volume. */
+    /** The strongest durability the volume keeps: what asks for more fails with [FileFailure.NotDurable], as on a network volume. */
     var keeps: Durability = Durability.Flushed
 
     /** How many handles are open now. */
@@ -238,17 +237,44 @@ class FakeFileSystem(
     }
 
     @InternalIoApi
-    override suspend fun openRead(path: FilePath): Outcome<ReadScope> =
-        step(FileCall.OpenRead) { open(path, FileCall.OpenRead) { file -> ReadHandle(path, file) } }
+    override suspend fun openRead(path: FilePath): Outcome<ReadScope> = openRead(path, BufferPool.io)
+
+    private suspend fun openRead(
+        path: FilePath,
+        memory: BufferFactory,
+    ): Outcome<ReadScope> = step(FileCall.OpenRead) { open(path, FileCall.OpenRead) { file -> ReadHandle(path, file, memory) } }
+
+    /** The same volume, whose open files take their memory from [factory]. */
+    private inner class With(
+        private val factory: BufferFactory,
+    ) : FileEngine by this@FakeFileSystem {
+        override suspend fun openRead(path: FilePath): Outcome<ReadScope> = openRead(path, factory)
+
+        override suspend fun openWrite(
+            path: FilePath,
+            create: Create,
+        ): Outcome<WriteScope> = openWrite(path, create, factory)
+
+        override fun withBufferFactory(factory: BufferFactory): FileEngine = With(factory)
+    }
+
+    @InternalIoApi
+    override fun withBufferFactory(factory: BufferFactory): FileEngine = With(factory)
 
     @InternalIoApi
     override suspend fun openWrite(
         path: FilePath,
         create: Create,
+    ): Outcome<WriteScope> = openWrite(path, create, BufferPool.io)
+
+    private suspend fun openWrite(
+        path: FilePath,
+        create: Create,
+        memory: BufferFactory,
     ): Outcome<WriteScope> =
         step(FileCall.OpenWrite) {
             if (readOnly) return@step Outcome.failed(FileFailure.ReadOnlyVolume)
-            open(path, FileCall.OpenWrite, create) { file -> WriteHandle(path, file) }
+            open(path, FileCall.OpenWrite, create) { file -> WriteHandle(path, file, memory) }
         }
 
     /** The fake keeps no permissions: the new file is made as [openWrite] with [Create.New] makes it. */
@@ -372,7 +398,7 @@ class FakeFileSystem(
     private val locked = HashSet<Node.Data>()
 
     /** The lock files of the platform engines: `.lock` in a directory, `<name>.lock` beside a file. */
-    override suspend fun lock(path: FilePath): Outcome<LockAnswer> =
+    override suspend fun lock(path: FilePath): Outcome<FileLock> =
         step(FileCall.Lock) {
             val parts = path.segments
             val node = find(parts) ?: return@step Outcome.failed(FileFailure.NotFound(path))
@@ -382,8 +408,8 @@ class FakeFileSystem(
             val file = dir.children.getOrPut(name) { Node.Data(now()) }
             when {
                 file !is Node.Data -> Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
-                !locked.add(file) -> Outcome.ok(LockAnswer.HeldByAnother)
-                else -> Outcome.ok(LockAnswer.Held(FileLock(path) { lock.withLock { locked.remove(file) } }))
+                !locked.add(file) -> Outcome.failed(FileFailure.Locked(path))
+                else -> Outcome.ok(FileLock(path) { lock.withLock { locked.remove(file) } })
             }
         }
 
@@ -536,13 +562,16 @@ class FakeFileSystem(
             } else {
                 syncLog.add(FakeSync(path, durability))
             }
-            return broken.fold({ Outcome.ok(minOf(durability, keeps)) }, { Outcome.failed(it) })
+            return broken.fold({
+                if (keeps >= durability) Outcome.ok(durability) else Outcome.failed(FileFailure.NotDurable(durability, keeps))
+            }, { Outcome.failed(it) })
         }
     }
 
     private open inner class ReadHandle(
         final override val path: FilePath,
         protected val file: Node.Data,
+        final override val bufferFactory: BufferFactory,
     ) : ReadScope {
         protected var closed = false
 
@@ -553,7 +582,7 @@ class FakeFileSystem(
             at: FilePosition,
             into: WriteBuffer,
         ): Outcome<ReadAt> {
-            require(into.hasRemaining()) { "a read needs room for at least one byte" }
+            if (!into.hasRemaining()) return Outcome.ok(ReadAt.NoRoom)
             return step(FileCall.Read) {
                 when {
                     closed -> Outcome.failed(FileFailure.Closed)
@@ -584,7 +613,8 @@ class FakeFileSystem(
     private inner class WriteHandle(
         path: FilePath,
         file: Node.Data,
-    ) : ReadHandle(path, file),
+        memory: BufferFactory,
+    ) : ReadHandle(path, file, memory),
         WriteScope {
         private val syncs = Syncs(path)
 
@@ -659,13 +689,7 @@ class FakeFileSystem(
                                     return@step Outcome.failed(failed(landed, stored, FileFailure.NoSpace(stored)))
                                 })
                         }
-                        syncs.sync(durability).fold({ reached ->
-                            if (reached >= durability) {
-                                Outcome.ok(landed)
-                            } else {
-                                Outcome.failed(failed(landed, done.bytes, FileFailure.Unsupported(FileFeature.DurableSync)))
-                            }
-                        }, { Outcome.failed(failed(landed, done.bytes, it)) })
+                        syncs.sync(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(failed(landed, done.bytes, it)) })
                     }
                 }
             }

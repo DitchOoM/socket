@@ -29,6 +29,7 @@ import platform.linux.epoll_ctl
 import platform.linux.epoll_event
 import platform.linux.epoll_wait
 import platform.linux.eventfd
+import platform.posix.EBADF
 import platform.posix.EINTR
 import platform.posix.close
 import platform.posix.errno
@@ -38,7 +39,7 @@ import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
 
-/** What the kernel refused when the poller was made: [errno] says what. */
+/** What the kernel refused, to make the poller or to watch a descriptor: [errno] says what. */
 internal class EpollFailure(
     val errno: Int,
     message: String,
@@ -110,32 +111,8 @@ internal actual class SeatPoller : Poller {
     private var fds = IntArray(INITIAL_TOKENS) { VACANT }
     private var interests = IntArray(INITIAL_TOKENS)
 
-    // Per descriptor number: the token that holds it now; -1 is a number no seat holds. A descriptor the OS closed under the loop leaves
-    // the kernel's set by itself, and the process may give its number to another socket that is seated: a stale key's next change, or
-    // its unseat, must not reach the socket that holds the number now, so every change to the kernel's set first asks who holds it.
-    private var holders = IntArray(INITIAL_DESCRIPTORS) { VACANT }
-
-    private fun holderOf(fd: Int): Int = if (fd in holders.indices) holders[fd] else VACANT
-
-    private fun hold(
-        fd: Int,
-        token: Int,
-    ) {
-        if (fd >= holders.size) {
-            var size = holders.size
-            while (size <= fd) size *= 2
-            val old = holders
-            holders = IntArray(size) { if (it < old.size) old[it] else VACANT }
-        }
-        holders[fd] = token
-    }
-
-    private fun release(
-        fd: Int,
-        token: Int,
-    ) {
-        if (holderOf(fd) == token) holders[fd] = VACANT
-    }
+    // A stale key's next change, or its unseat, must not reach the socket that got its descriptor's number since.
+    private val holders = DescriptorHolders()
 
     // The state of a poller shared with the threads that wake it: whoever writes the eventfd is counted in, and close waits them out.
     private val closed = AtomicInt(0)
@@ -196,7 +173,7 @@ internal actual class SeatPoller : Poller {
         }
         fds[token] = fd
         interests[token] = interest
-        hold(fd, token)
+        holders.hold(fd, token)
     }
 
     /** Seats [socket] for [ops], reported as [token]; a socket the OS refuses (closed, or not a descriptor) takes no token. */
@@ -218,8 +195,8 @@ internal actual class SeatPoller : Poller {
     /** Ends [key]'s seat and returns the token it was reported as. */
     actual fun unseat(key: SeatKey): Int {
         if (key.live) {
-            if (interests[key.token] != 0 && holderOf(key.fd) == key.token) ctl(EPOLL_CTL_DEL, key.fd, 0u, 0uL)
-            release(key.fd, key.token)
+            if (interests[key.token] != 0 && holders.holds(key.fd, key.token)) ctl(EPOLL_CTL_DEL, key.fd, 0u, 0uL)
+            holders.release(key.fd, key.token)
             key.end()
         }
         if (key.token < fds.size) fds[key.token] = VACANT
@@ -233,7 +210,7 @@ internal actual class SeatPoller : Poller {
         to: Int,
     ): Boolean {
         // The number was closed and given to another seat: this key's socket is gone, whatever the kernel would answer for the number.
-        if (holderOf(key.fd) != key.token) return false
+        if (!holders.holds(key.fd, key.token)) return false
         val done =
             when {
                 to == 0 -> ctl(EPOLL_CTL_DEL, key.fd, 0u, 0uL)
@@ -248,22 +225,37 @@ internal actual class SeatPoller : Poller {
     actual override fun add(
         socket: SocketRef,
         token: Int,
-    ) {
-        seat(socket, Ops.READ, token)
+    ): PollerAnswer {
+        val fd =
+            when (val handle = socket.pollHandle()) {
+                is PollHandle.Descriptor -> handle.fd
+                PollHandle.NotPolled -> return PollerAnswer.Taken
+            }
+        if (ctl(EPOLL_CTL_ADD, fd, maskOf(Ops.READ), token.toULong()) < 0) return refused("add")
+        store(token, fd, Ops.READ)
+        return PollerAnswer.Taken
+    }
+
+    private fun refused(change: String): PollerAnswer.Refused {
+        val failed = errno
+        return PollerAnswer.Refused(EpollFailure(failed, "epoll_ctl refused to $change a descriptor: errno=$failed"))
     }
 
     actual override fun remove(token: Int) {
         if (token >= fds.size || fds[token] == VACANT) return
-        if (interests[token] != 0 && holderOf(fds[token]) == token) ctl(EPOLL_CTL_DEL, fds[token], 0u, 0uL)
-        release(fds[token], token)
+        if (interests[token] != 0 && holders.holds(fds[token], token)) ctl(EPOLL_CTL_DEL, fds[token], 0u, 0uL)
+        holders.release(fds[token], token)
         fds[token] = VACANT
     }
 
     actual override fun interest(
         token: Int,
         write: WriteInterest,
-    ) {
-        if (token >= fds.size || fds[token] == VACANT || holderOf(fds[token]) != token) return
+    ): PollerAnswer {
+        if (token >= fds.size || fds[token] == VACANT) return PollerAnswer.Taken
+        if (!holders.holds(fds[token], token)) {
+            return PollerAnswer.Refused(EpollFailure(EBADF, "the descriptor was closed, and its number is another socket's"))
+        }
         val wanted =
             when (write) {
                 WriteInterest.None -> Ops.READ
@@ -271,7 +263,7 @@ internal actual class SeatPoller : Poller {
                 WriteInterest.Alone -> Ops.WRITE
             }
         val from = interests[token]
-        if (from == wanted) return
+        if (from == wanted) return PollerAnswer.Taken
         val done =
             if (from ==
                 0
@@ -280,7 +272,9 @@ internal actual class SeatPoller : Poller {
             } else {
                 ctl(EPOLL_CTL_MOD, fds[token], maskOf(wanted), token.toULong())
             }
-        if (done >= 0) interests[token] = wanted
+        if (done < 0) return refused("change")
+        interests[token] = wanted
+        return PollerAnswer.Taken
     }
 
     actual override fun await(
@@ -378,7 +372,6 @@ internal actual class SeatPoller : Poller {
     private companion object {
         const val EVENTS = 1024
         const val INITIAL_TOKENS = 64
-        const val INITIAL_DESCRIPTORS = 256
         const val VACANT = -1
         const val NANOS_PER_MILLI = 1_000_000L
         const val MAX_WAIT_MILLIS = 0x7fffffffL

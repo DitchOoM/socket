@@ -10,6 +10,7 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.outcome.Failure
 
 /**
@@ -150,10 +151,10 @@ internal class KeepingLink(
             // The budget is spent: nothing is copied, and the recording says it was cut here. What was withheld stays so.
             unread.clear()
             withheld.clear()
-            on.recorder.refuse(on.clock.now())
+            on.recorder.refuse(on.clock.now(), size)
             return
         }
-        val chunk = on.memory.room(size)
+        val chunk = on.pieces.room(size)
         chunk.write(src, src.position() + kept, size)
         chunk.resetForRead()
         val fact = Arrived(at, link, now, mark, kept, byteSegmentsOfChunk(chunk), size)
@@ -181,7 +182,7 @@ internal class KeepingLink(
     }
 
     /**
-     * The number [credit] is known by on this link, in the order the machine made them; its releases are kept from now on. One that an
+     * The number [credit] is known by on this link, in the order the machine made them; what the machine takes back of it is kept from now on. One that an
      * earlier link of the session numbered stays that link's.
      * The number lives in the credit's own tap, so finding it costs one type check however many credits a connection has
      * made, and the lane holds nothing of a credit its machine has let go of.
@@ -198,7 +199,7 @@ internal class KeepingLink(
         val by: KeepingLink,
         val number: Int,
     ) : CreditTap {
-        override fun released(bytes: Long) {
+        override fun taken(bytes: Long) {
             by.on.keep(Released(by.at, by.link, number, bytes))
         }
     }
@@ -377,7 +378,7 @@ internal class KeepingLink(
             if (written.isNotEmpty()) seal(written[0].position())
             // The body is read before the link: a link that takes it may close it at once.
             var summed = hash
-            body.forEachRun { for (i in it.position() until it.limit()) summed = mix(summed, it[i].toLong()) }
+            body.forEachRunInPlace { for (i in it.position() until it.limit()) summed = mix(summed, it[i].toLong()) }
             val copy = if (keeps && size > 0) on.copyOf(body) else EMPTY
             val put = over.link(body, mark)
             val taken = put == Put.Taken
@@ -403,7 +404,7 @@ internal class KeepingLink(
             if (buffer is ReadBuffer) {
                 for (i in mark until to) hash = mix(hash, (if (secrets.size > 0) shownAt(i, buffer[i]) else buffer[i]).toLong())
                 if (keeps) {
-                    val chunk = on.memory.room(n)
+                    val chunk = on.pieces.room(n)
                     chunk.write(buffer, mark, n)
                     if (secrets.size > 0) for (i in mark until to) chunk[i - mark] = shownAt(i, chunk[i - mark])
                     chunk.resetForRead()
@@ -424,7 +425,7 @@ internal class KeepingLink(
         private fun keepBytes() {
             val total = kept.sumOf { it.size.inWholeBytes }.toInt()
             if (!on.recorder.admits(total)) {
-                on.recorder.refuse(on.clock.now())
+                on.recorder.refuse(on.clock.now(), total)
                 for (k in kept) k.close()
                 kept.clear()
                 return
@@ -433,9 +434,9 @@ internal class KeepingLink(
                 on.keep(BytesSent(at, link, EMPTY, 0))
                 return
             }
-            val chunk = on.memory.room(total)
+            val chunk = on.pieces.room(total)
             for (k in kept) {
-                k.forEachRun { chunk.write(it, it.position(), it.remaining()) }
+                k.forEachRunInPlace { chunk.write(it, it.position(), it.remaining()) }
                 k.close()
             }
             kept.clear()
@@ -467,9 +468,9 @@ internal class KeepingLink(
     }
 }
 
-/** What a [Credit] tells when bytes of what it counts are released, before they are counted; [None] tells nothing. */
+/** What a [Credit] tells when its machine takes back the bytes released since the last time; [None] tells nothing. */
 internal fun interface CreditTap {
-    fun released(bytes: Long)
+    fun taken(bytes: Long)
 
     companion object {
         val None: CreditTap = CreditTap { }

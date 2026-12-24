@@ -9,6 +9,7 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /** How long a recorded body may run before its evidence is written while it still runs. */
@@ -55,7 +56,7 @@ internal interface StallTimer {
     fun wake()
 }
 
-/** Starts the watch's timer, which calls [StallWatch.check] and waits as long as it says, or says why it cannot. */
+/** Starts the watch's timer, which calls [StallWatcher.check] and waits as long as it says, or says why it cannot. */
 internal expect fun startStallTimer(): TimerStart
 
 internal sealed interface TimerStart {
@@ -75,7 +76,7 @@ internal sealed interface Watch {
     class Armed(
         val capture: BodyCapture,
         val bound: Duration,
-        val begun: TimeSource.Monotonic.ValueTimeMark,
+        val begun: TimeMark,
         val listing: LiveListing,
     ) : Watch
 }
@@ -118,7 +119,12 @@ internal class WatchHold {
  * has run past its bound writes its evidence while it still runs, once, without touching the body or its dispatcher.
  * The runner's return disarms it ([WatchHold]). Lock-free: one slot, swapped by compare-and-set.
  */
-internal object StallWatch {
+internal class StallWatcher(
+    /** What a body's running time is measured on. */
+    private val time: TimeSource,
+    /** Starts the thread that calls [check], on the first body. */
+    private val startTimer: () -> TimerStart,
+) {
     private val slot = AtomicReference<Watch>(Watch.Idle)
     private val timerState = AtomicReference<TimerStart>(TimerStart.Unstarted("not started yet"))
     private val starting = AtomicInt(0)
@@ -135,7 +141,7 @@ internal object StallWatch {
                 is TimerStart.Unstarted -> return Armed.NotWatched
                 is TimerStart.Started -> t.timer
             }
-        val watch = Watch.Armed(capture, bound, TimeSource.Monotonic.markNow(), LiveFlights.start())
+        val watch = Watch.Armed(capture, bound, time.markNow(), LiveFlights.start())
         slot.store(watch)
         timer.wake()
         return Armed.Watching(watch)
@@ -189,10 +195,15 @@ internal object StallWatch {
         }
 
     private fun timer(): TimerStart {
-        if (starting.compareAndSet(0, 1)) timerState.store(startStallTimer())
+        if (starting.compareAndSet(0, 1)) timerState.store(startTimer())
         return timerState.load()
     }
 
-    /** How long the timer sleeps with nothing armed; [arm] wakes it sooner. */
-    private val IDLE_WAIT: Duration = 60.seconds
+    private companion object {
+        /** How long the timer sleeps with nothing armed; [arm] wakes it sooner. */
+        val IDLE_WAIT: Duration = 60.seconds
+    }
 }
+
+/** The process's watch: a body that hangs hangs on the machine's time, whatever clock its test runs on. */
+internal val StallWatch = StallWatcher(TimeSource.Monotonic, ::startStallTimer)

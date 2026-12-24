@@ -48,7 +48,7 @@ class RecordingFileV4Tests {
         val recorder = Recorder(1.MiB, WhenFull.Stop)
         recorder.add(Nanos(uptime), LinkOpened(http, LinkNumber(1), Nanos(uptime), RungName("tls")))
         recorder.add(Nanos(uptime + 100), FlushBegan(http, LinkNumber(1), Nanos(uptime + 100)))
-        recorder.add(Nanos(uptime + 250), OfflinePassBegan(mqtt, Nanos(0), 1))
+        recorder.add(Nanos(uptime + 250), OfflinePassBegan(mqtt, Nanos(0), 1, TakenPlaces.None))
         copyOfText("t/1=21", recorder)
         recorder.add(Nanos(uptime + 650), CloseAsked(http, kotlin.time.Duration.ZERO, com.ditchoom.outcome.EndCode.None))
         return recorder
@@ -64,7 +64,7 @@ class RecordingFileV4Tests {
         val recorder = twoProtocols()
         val file = file(recorder)
         val head = file.slice(0, 200).readText(200).lines()
-        assertEquals("socket-recording v7 REAL-BYTES do not share", head[0])
+        assertEquals("socket-recording v9 REAL-BYTES do not share", head[0])
         assertEquals("began 1766000000000", head[1])
         assertEquals("connections 2", head[2])
         assertEquals("connection http1-client/1 at api.shop.test:443", head[3])
@@ -143,7 +143,7 @@ class RecordingFileV4Tests {
         val v3 = hand("socket-recording v3 REAL-BYTES do not share\nmachine echo/1\nfacts 0 bytes 0 sessions 0\ncut none\n---\n")
         val answer = assertIs<ReadBack.Unreadable>(read(v3))
         assertEquals("3", assertIs<ReadFailure.UnknownVersion>(answer.failure).found)
-        assertEquals("UnknownVersion(3, reads v5 to v7)", "${answer.failure}")
+        assertEquals("UnknownVersion(3, reads v5 to v9)", "${answer.failure}")
         v3.freeNativeMemory()
         memory.assertNoneLive()
     }

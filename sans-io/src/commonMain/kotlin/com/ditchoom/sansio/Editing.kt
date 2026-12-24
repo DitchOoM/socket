@@ -45,7 +45,7 @@ internal class Editing(
     private fun view(
         kept: List<Recorded<Observed>>,
         handed: Handed,
-    ): Edited = Edited(Recording(kept, 0, handed), Owner.Shared, 0.bytes)
+    ): Edited = Edited(Recording(kept, 0, handed, source.lacks), Owner.Shared, 0.bytes)
 
     private fun keepFirst(count: Int): Edited {
         val n = count.coerceIn(0, facts.size)
@@ -61,7 +61,7 @@ internal class Editing(
             for (r in facts) {
                 val f = r.fact as ReplayFact
                 if (f.at == edit.session && callSeq(f) == edit.seq) continue
-                out += r.at to cloner.clone(f)
+                out += r.at to cloner.clone(if (f.at == edit.session) f.without(edit.seq) else f)
             }
             return owned(build(out, source.handed, cloner.made), 0)
         } catch (e: Throwable) {
@@ -69,6 +69,14 @@ internal class Editing(
             throw e
         }
     }
+
+    /** This, not taking the operation at [seq], when it is what a turn or a pass took. */
+    private fun ReplayFact.without(seq: Long): ReplayFact =
+        when (this) {
+            is CallsTaken -> CallsTaken(at, link, count, places.without(seq))
+            is OfflinePassBegan -> OfflinePassBegan(at, now, taking, places.without(seq))
+            else -> this
+        }
 
     private fun dropArrival(index: Int): Edited {
         if (index !in facts.indices) return view(facts, source.handed)
@@ -109,6 +117,7 @@ internal class Editing(
             is Submitted -> f.seq
             is Abandoned -> f.seq
             is QueuedCancelled -> f.seq
+            is Leaving -> f.seq
             is UploadSent -> f.seq
             is UploadEnded -> f.seq
             is UploadRefused -> f.seq
@@ -129,7 +138,7 @@ internal class Editing(
             val handed =
                 when (val h = source.handed) {
                     Handed.Whole -> h
-                    is Handed.CutAt -> Handed.CutAt(shift(h.time), h.why)
+                    is Handed.CutAt -> Handed.CutAt(shift(h.time), h.why, h.lost)
                 }
             return owned(build(out, handed, cloner.made), 0)
         } catch (e: Throwable) {
@@ -183,10 +192,11 @@ internal class Editing(
         replayed: Recording<out Replayable>,
         named: (Where.Session) -> Where.Session,
     ): Edited {
-        val calls = HashMap<String, ArrayDeque<Submitted>>()
+        // A place has the number the recording gave it, in a replay too.
+        val calls = HashMap<Pair<String, Long>, CallParts>()
         for (r in facts) {
             val f = r.fact
-            if (f is Submitted) calls.getOrPut(f.at.name) { ArrayDeque() }.addLast(f)
+            if (f is Submitted) calls[f.at.name to f.seq] = f.call
         }
         val cloner = Cloner(memory, { it }, { _, q -> q }, named)
         val out = ArrayList<Pair<Nanos, ReplayFact>>()
@@ -195,14 +205,12 @@ internal class Editing(
                 val f = r.fact
                 if (f !is ReplayFact) continue
                 if (f is Submitted) {
-                    val mine = calls[named(f.at).name]?.removeFirstOrNull()
-                    val use = mine ?: f
-                    out += r.at to cloner.clone(Submitted(f.at, f.seq, use.call))
+                    out += r.at to cloner.clone(Submitted(f.at, f.seq, calls[named(f.at).name to f.seq] ?: f.call))
                 } else {
                     out += r.at to cloner.clone(f)
                 }
             }
-            return owned(build(out, source.handed, cloner.made), 0)
+            return owned(build(out, source.handed, cloner.made, replayed.lacks), 0)
         } catch (e: Throwable) {
             cloner.releaseAll()
             throw e
@@ -219,18 +227,24 @@ internal class Editing(
         out: List<Pair<Nanos, ReplayFact>>,
         handed: Handed,
         made: MutableList<HoldsBytes>,
+        lacks: Lacks = source.lacks,
     ): Recorder<FromStart> {
         var held = 0L
         for ((_, f) in out) if (f is HoldsBytes) held += f.held.inWholeBytes
         val budget = out.size.toLong() * Recorder.ENTRY_BYTES + held
-        val recorder = Recorder.readBack(((budget + Recorder.ENTRY_BYTES - 1) / Recorder.ENTRY_BYTES * Recorder.ENTRY_BYTES).bytes, handed)
+        val recorder =
+            Recorder.readBack(
+                ((budget + Recorder.ENTRY_BYTES - 1) / Recorder.ENTRY_BYTES * Recorder.ENTRY_BYTES).bytes,
+                handed,
+                lacks,
+            )
         for ((at, f) in out) recorder.add(at, f)
         if (recorder.recording().all.size != out.size || recorder.used.inWholeBytes != budget) {
             val kept = recorder.recording().all.size
             recorder.release()
             throw RecordingMiscounted(kept, out.size)
         }
-        if (handed is Handed.CutAt) recorder.refuse(handed.time)
+        if (handed is Handed.CutAt) recorder.cut(handed.time)
         made.clear()
         return recorder
     }
@@ -270,7 +284,7 @@ internal class Cloner(
             is Abandoned -> Abandoned(at, seq(f.at, f.seq), f.settle)
             is QueuedCancelled -> QueuedCancelled(at, seq(f.at, f.seq), f.cancel)
             is StoreAnswered -> StoreAnswered(at, f.place, f.how)
-            is OfflinePassBegan -> OfflinePassBegan(at, time(f.now), f.taking)
+            is OfflinePassBegan -> OfflinePassBegan(at, time(f.now), f.taking, places(f.at, f.places))
             is OfflinePassEnded -> OfflinePassEnded(at, f.settled)
             is FlushEnded ->
                 FlushEnded(
@@ -283,8 +297,11 @@ internal class Cloner(
                     f.next.fold({ f.next }, { Next.wakeAt(time(it)) }, { f.next }, { f.next }),
                 )
             is RoomGiven -> RoomGiven(at, f.link, f.room)
-            is CallsTaken -> CallsTaken(at, f.link, f.count)
+            is CallsTaken -> CallsTaken(at, f.link, f.count, places(f.at, f.places))
+            is CloseSeen -> CloseSeen(at, f.link, f.within, f.code)
+            is Leaving -> Leaving(at, seq(f.at, f.seq))
             is LinkAnswered -> LinkAnswered(at, f.link, f.size, f.answer)
+            is RedialDecided -> RedialDecided(at, f.decision.fold({ ReconnectDecision.GiveUp }) { ReconnectDecision.retryAt(time(it)) })
             is CloseAsked -> CloseAsked(at, f.within, f.code)
             is Released -> Released(at, f.link, f.credit, f.bytes)
             is Wanted -> Wanted(at, f.link, f.want)
@@ -297,6 +314,11 @@ internal class Cloner(
             is LayerEvent -> layerEvent(f).first
         }
     }
+
+    private fun places(
+        at: Where.Session,
+        of: TakenPlaces,
+    ): TakenPlaces = if (of.size == 0) of else of.renumbered { seq(at, it) }
 
     /** A copy of the piece, and the buffer that holds its bytes. */
     fun uploadSent(

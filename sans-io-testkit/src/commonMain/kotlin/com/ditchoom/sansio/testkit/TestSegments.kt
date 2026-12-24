@@ -6,6 +6,7 @@ import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
+import com.ditchoom.buffer.pool.forEachRunInPlace
 
 /**
  * The one run of [ByteSegments] a machine kept (an inlet keeps one run over its receive chunk), read in place until the
@@ -14,7 +15,7 @@ import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 public fun ByteSegments.view(): ReadBuffer {
     var only: ReadBuffer = ReadBuffer.EMPTY_BUFFER
     var runs = 0
-    forEachRun {
+    forEachRunInPlace {
         only = it
         runs++
     }

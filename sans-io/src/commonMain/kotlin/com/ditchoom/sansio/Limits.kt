@@ -25,7 +25,10 @@ public class Limits private constructor(
     public val maxHeldMessages: Int,
     /** Caller operations begun and not settled. */
     public val maxInFlightOps: Int,
-    /** Sealed bodies waiting for room. */
+    /**
+     * What waits to be sent: sealed bodies waiting for room on the link, and, counted by themselves, the operations no link has run yet
+     * ([Op.sendBytes]). One larger than this is taken when nothing else waits.
+     */
     public val maxQueuedSendBytes: ByteCount,
     /** What happens to what user code has not taken, past a local bound. */
     public val overflow: Overflow,

@@ -7,20 +7,28 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.Arrival
+import com.ditchoom.io.Begins
 import com.ditchoom.io.BidiStream
 import com.ditchoom.io.BidiStreams
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.FinishAsked
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ReplaySafe
 import com.ditchoom.io.ResettableSendStream
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.SendAfterBlock
 import com.ditchoom.io.StoppableReceiveStream
 import com.ditchoom.io.StreamCode
 import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.Unclaimed
 import com.ditchoom.io.UniStreams
+import com.ditchoom.io.WorkEnd
 import com.ditchoom.io.chunk.ChunkReads
+import com.ditchoom.io.sendAfter
+import com.ditchoom.io.startOwed
+import com.ditchoom.io.toldItsEnd
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -30,10 +38,7 @@ import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 
 /** The code space of the in-memory streams: a number on the wire, as QUIC's and HTTP/2's are. */
@@ -75,7 +80,7 @@ internal class MemoryPipe {
         ) : Step
     }
 
-    val steps = Channel<Step>(Channel.UNLIMITED)
+    val steps = Unclaimed<Step>()
 
     /** Why the writer's writes fail now, once it did end. */
     var writerEnd: Ending = Ending.Open
@@ -103,7 +108,7 @@ class MemorySendStream internal constructor(
                     val copy = BufferFactory.managed().allocate(taking.bytes)
                     copy.write(bytes)
                     copy.resetForRead()
-                    if (taking > 0) pipe.steps.trySend(MemoryPipe.Step.Chunk(copy))
+                    if (taking > 0) pipe.steps.offer(MemoryPipe.Step.Chunk(copy))
                     Outcome.Ok
                 }
             }
@@ -117,7 +122,7 @@ class MemorySendStream internal constructor(
             is Ending.Ended -> return if (ended.end === End.WeFinished) Outcome.Ok else Outcome.failed(ended.end)
             Ending.Open -> {
                 pipe.writerEnd = Ending.Ended(End.WeFinished)
-                pipe.steps.trySend(MemoryPipe.Step.Ends(End.PeerFinished))
+                pipe.steps.offer(MemoryPipe.Step.Ends(End.PeerFinished))
                 return Outcome.Ok
             }
         }
@@ -128,7 +133,7 @@ class MemorySendStream internal constructor(
         pipe.writerEnd = Ending.Ended(End.WeReset(code.end))
         val seen = End.PeerReset(code.end)
         pipe.cutRead = Ending.Ended(seen)
-        pipe.steps.trySend(MemoryPipe.Step.Ends(seen))
+        pipe.steps.offer(MemoryPipe.Step.Ends(seen))
     }
 }
 
@@ -145,7 +150,7 @@ class MemoryReceiveStream internal constructor(
                 if (over is Ending.Ended) return over.end
                 val cutBefore = pipe.cutRead
                 if (cutBefore is Ending.Ended) return cutBefore.end.also { pipe.readEnd = cutBefore }
-                val step = withTimeoutOrNull(deadline) { pipe.steps.receive() } ?: return DeadlinePassed(0)
+                val step = pipe.steps.takeWithin(deadline) { return DeadlinePassed(0) }
                 val cutWhileWaiting = pipe.cutRead
                 if (cutWhileWaiting is Ending.Ended) return cutWhileWaiting.end.also { pipe.readEnd = cutWhileWaiting }
                 return when (step) {
@@ -162,7 +167,7 @@ class MemoryReceiveStream internal constructor(
         if (pipe.readEnd !is Ending.Open || pipe.cutRead !is Ending.Open) return
         val ours = End.WeClosed(code.end)
         pipe.cutRead = Ending.Ended(ours)
-        pipe.steps.trySend(MemoryPipe.Step.Ends(ours))
+        pipe.steps.offer(MemoryPipe.Step.Ends(ours))
         if (pipe.writerEnd is Ending.Open) pipe.writerEnd = Ending.Ended(End.PeerReset(code.end))
     }
 }
@@ -231,10 +236,10 @@ class MemoryConnection {
         if (closed) return
         closed = true
         handshake.complete(Outcome.failed(End.WeClosed(EndCode.None)))
-        local.inboundBidi.trySend(MemoryStreamHost.Incoming.Over(endFor(local)))
-        local.inboundUni.trySend(MemoryStreamHost.Incoming.Over(endFor(local)))
-        remote.inboundBidi.trySend(MemoryStreamHost.Incoming.Over(endFor(remote)))
-        remote.inboundUni.trySend(MemoryStreamHost.Incoming.Over(endFor(remote)))
+        local.inboundBidi.offer(MemoryStreamHost.Incoming.Over(endFor(local)))
+        local.inboundUni.offer(MemoryStreamHost.Incoming.Over(endFor(local)))
+        remote.inboundBidi.offer(MemoryStreamHost.Incoming.Over(endFor(remote)))
+        remote.inboundUni.offer(MemoryStreamHost.Incoming.Over(endFor(remote)))
     }
 
     /** What [host] sees of the end: the closer's own close, or the peer's. */
@@ -254,6 +259,16 @@ class MemoryConnection {
     internal suspend fun awaitHandshake(): Outcome<Unit> = handshake.await()
 }
 
+/** The code a stream is reset or stopped with for a block that did not end it itself. */
+private val LEFT_BY_ITS_BLOCK = MemoryStreamCode(0)
+
+/** The block that had the stream is over, as [how] says: the stream ends as [BidiStreams.acceptEach] promises. A finish never waits here. */
+private suspend fun MemorySendStream.leave(how: WorkEnd) =
+    when (how.sendAfter(FinishAsked.No)) {
+        SendAfterBlock.Finish -> closeWrite().fold({ }, { reset(LEFT_BY_ITS_BLOCK) })
+        SendAfterBlock.Reset, SendAfterBlock.Cut -> reset(LEFT_BY_ITS_BLOCK)
+    }
+
 /** One end of a [MemoryConnection]: opens streams for the other end and accepts what the other end opens. */
 class MemoryStreamHost internal constructor(
     private val connection: MemoryConnection,
@@ -261,6 +276,7 @@ class MemoryStreamHost internal constructor(
     UniStreams<MemorySendStream, MemoryReceiveStream> {
     internal sealed interface Incoming<out S> {
         class Arrived<S>(
+            val stream: S,
             val arrival: Arrival<S>,
         ) : Incoming<S>
 
@@ -270,8 +286,8 @@ class MemoryStreamHost internal constructor(
     }
 
     internal lateinit var peer: MemoryStreamHost
-    internal val inboundBidi = Channel<Incoming<MemoryStream>>(Channel.UNLIMITED)
-    internal val inboundUni = Channel<Incoming<MemoryReceiveStream>>(Channel.UNLIMITED)
+    internal val inboundBidi = Unclaimed<Incoming<MemoryStream>>()
+    internal val inboundUni = Unclaimed<Incoming<MemoryReceiveStream>>()
 
     private class Early<S>(
         private val stream: S,
@@ -291,34 +307,44 @@ class MemoryStreamHost internal constructor(
         val over = connection.ending()
         if (over is Ending.Ended) return StreamOpen.NotOpened.ConnectionEnded(connection.endFor(this))
         val (mine, theirs) = memoryStreamPair()
-        peer.inboundBidi.trySend(Incoming.Arrived(peer.arrival(theirs)))
+        peer.inboundBidi.offer(Incoming.Arrived(theirs, peer.arrival(theirs)))
         return StreamOpen.Opened(mine)
     }
 
-    override suspend fun acceptEach(each: suspend (Arrival<MemoryStream>) -> Unit): End = acceptFrom(inboundBidi, each)
+    override suspend fun acceptEach(each: suspend (Arrival<MemoryStream>) -> Unit): End =
+        acceptFrom(inboundBidi, each) { stream, how ->
+            stream.stop(LEFT_BY_ITS_BLOCK)
+            stream.send.leave(how)
+        }
 
     override suspend fun openUni(wait: Deadline): StreamOpen<MemorySendStream> {
         val over = connection.ending()
         if (over is Ending.Ended) return StreamOpen.NotOpened.ConnectionEnded(connection.endFor(this))
         val pipe = MemoryPipe()
-        peer.inboundUni.trySend(Incoming.Arrived(peer.arrival(MemoryReceiveStream(pipe))))
+        val theirs = MemoryReceiveStream(pipe)
+        peer.inboundUni.offer(Incoming.Arrived(theirs, peer.arrival(theirs)))
         return StreamOpen.Opened(MemorySendStream(pipe))
     }
 
-    override suspend fun acceptUniEach(each: suspend (Arrival<MemoryReceiveStream>) -> Unit): End = acceptFrom(inboundUni, each)
+    override suspend fun acceptUniEach(each: suspend (Arrival<MemoryReceiveStream>) -> Unit): End =
+        acceptFrom(inboundUni, each) { stream, _ -> stream.stop(LEFT_BY_ITS_BLOCK) }
 
     private suspend fun <S> acceptFrom(
-        inbound: Channel<Incoming<S>>,
+        inbound: Unclaimed<Incoming<S>>,
         each: suspend (Arrival<S>) -> Unit,
-    ): End = coroutineScope { drain(inbound, each) }
+        leave: suspend (S, WorkEnd) -> Unit,
+    ): End = coroutineScope { drain(inbound, each, leave) }
 
     private suspend fun <S> CoroutineScope.drain(
-        inbound: Channel<Incoming<S>>,
+        inbound: Unclaimed<Incoming<S>>,
         each: suspend (Arrival<S>) -> Unit,
+        leave: suspend (S, WorkEnd) -> Unit,
     ): End {
         while (true) {
-            when (val next = inbound.receive()) {
-                is Incoming.Arrived -> launch { each(next.arrival) }
+            when (val next = inbound.take()) {
+                is Incoming.Arrived ->
+                    // Begun also when this accept is cancelled meanwhile: the stream is out of the queue, and its block is told.
+                    startOwed(begins = Begins.Always, work = { toldItsEnd({ leave(next.stream, it) }) { each(next.arrival) } }) { }
                 is Incoming.Over -> return next.how
             }
         }

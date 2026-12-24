@@ -13,10 +13,10 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.WireCode
 
 /**
- * The layout of a `v6` file, in the order it is written:
+ * The layout of a `v9` file, in the order it is written:
  *
  * ```
- * socket-recording v6 REAL-BYTES do not share      one text line: the label (or FACTS, SCRUBBED or SYNTHETIC)
+ * socket-recording v9 REAL-BYTES do not share      one text line: the label (or FACTS, SCRUBBED or SYNTHETIC)
  * began 1766000000000                              wall clock, milliseconds since 1970; or: began unknown
  * case h2spec CaseId.H2Spec(...)                   only a SYNTHETIC file: five lines of [Provenance], and every SYNTHETIC file has them
  * tool h2spec v2.6.0 commit 70ac... sha256 157e...
@@ -28,6 +28,8 @@ import com.ditchoom.outcome.WireCode
  * connection mqtt5-client/1 unknown
  * facts 23 bytes 4096                              what the body holds: bounds for the reader, never trusted
  * cut none                                         or: cut <ns after the first fact> <why>
+ * lacks nothing                                    or what its machines were given and it does not have ([Lack.word]), as in a file read from an older format
+ * lost 12 3456                                     only when it was cut: the facts told after the cut, and the bytes in them
  * ---
  * <the facts>                                      binary: time since the fact before, kind, session, then the kind's fields
  * <8 bytes: checksum of all before><END\n>        the end mark: a file without it was cut
@@ -74,6 +76,11 @@ internal object RecordingWriter {
                 Handed.Whole -> "cut none"
                 is Handed.CutAt -> "cut ${maxOf(0L, h.time.raw - base)} ${h.why.toString().replace('\n', ' ').replace('\r', ' ')}"
             }
+        val lost =
+            when (val h = recording.handed) {
+                Handed.Whole -> ""
+                is Handed.CutAt -> "lost ${h.lost.facts} ${h.lost.bytes}\n"
+            }
         val lines = StringBuilder()
         for (name in sessions) {
             val c = connections.of(Where.Session(name))
@@ -92,7 +99,7 @@ internal object RecordingWriter {
         val head =
             "${RecordingFile.PREFIX}${RecordingFile.VERSION} ${label.line}\nbegan $start\n" +
                 "${if (provenance is ToolSource.Named) provenance.provenance.lines() else ""}connections ${sessions.size}\n$lines" +
-                "facts ${facts.size} bytes $held\n$cut\n$SEPARATOR\n"
+                "facts ${facts.size} bytes $held\n$cut\n${recording.lacks.line()}\n$lost$SEPARATOR\n"
         val counter = FileCounter()
         Body(counter, base).facts(facts)
         val bodySize = counter.size

@@ -14,6 +14,7 @@ import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -108,11 +109,16 @@ abstract class QuicImpairmentTestSuite {
      * the proxy carries the only path and the positive assertions are not vacuous. If the proxy ever
      * silently bypassed impairment, this would pass (round-trip) and fail the test.
      */
+    @OptIn(ExperimentalAtomicApi::class)
     @Test
     fun streamStallsUnderTotalBlackhole() =
         runQuicTest {
             wrapTestBody {
-                withImpairedServerAndClient(policy = { _, _ -> ImpairAction.Drop }) { stream, proxy ->
+                // The blackhole is lifted once the stall is shown, so the close at the end reaches the server, which ends at once
+                // and does not wait out its close limit for a peer that said goodbye into a hole.
+                val lifted = kotlin.concurrent.atomics.AtomicBoolean(false)
+                val hole = ImpairmentPolicy { _, _ -> if (lifted.load()) ImpairAction.Forward else ImpairAction.Drop }
+                withImpairedServerAndClient(hole) { stream, proxy ->
                     proxy.arm()
                     val expected = "probe" // small — blackhole only needs the path blocked, not bulk data
                     var timedOut = false
@@ -124,6 +130,7 @@ abstract class QuicImpairmentTestSuite {
                     }
                     assertTrue(timedOut, "payload round-tripped under a total blackhole — proxy is not the sole path / impairment bypassed")
                     assertTrue(proxy.droppedCount > 0, "blackhole dropped nothing — impairment did not fire")
+                    lifted.store(true)
                 }
             }
         }
@@ -196,7 +203,7 @@ abstract class QuicImpairmentTestSuite {
         // Per-op backstops, scaled for loaded runners. BLACKHOLE_TIMEOUT only ever fires on the
         // anti-vacuous total-blackhole test (where it asserts a stall), so scaling up only strengthens it.
         private val ECHO_TIMEOUT = 8.seconds.scaled
-        private val BLACKHOLE_TIMEOUT = 4.seconds.scaled
+        private val BLACKHOLE_TIMEOUT = 1.seconds.scaled
 
         /** Deterministic single-byte-UTF8 payload: `A B C … Z A B …` so chunk boundaries never split a codepoint. */
         private fun deterministicAscii(length: Int): String =

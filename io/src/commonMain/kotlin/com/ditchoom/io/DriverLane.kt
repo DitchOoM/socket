@@ -15,6 +15,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.buffer.pool.runCountOf
 import com.ditchoom.io.chunk.ChunkMemory
@@ -382,7 +383,7 @@ internal class DriverLane(
                 val size = body.size.inWholeBytes
                 if (size <= fill.room()) {
                     val buffer = fill.buffer
-                    body.forEachRun { buffer.write(it) }
+                    body.forEachRunInPlace { buffer.write(it) }
                     body.close()
                 } else {
                     val waiting = linkedQueued + linkedInFlight
@@ -391,7 +392,7 @@ internal class DriverLane(
                     fill.cutInto(batch)
                     // A view of a run is re-pointed by the next one on the same link: two runs of one link need a view each.
                     val shared = body.runCountOf() > 1
-                    body.forEachRun {
+                    body.forEachRunInPlace {
                         if (shared) {
                             val view = it.slice()
                             batchViews.add(view)

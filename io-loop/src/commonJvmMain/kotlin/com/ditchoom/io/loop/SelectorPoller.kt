@@ -2,6 +2,7 @@ package com.ditchoom.io.loop
 
 import com.ditchoom.io.InternalIoApi
 import java.nio.channels.CancelledKeyException
+import java.nio.channels.ClosedChannelException
 import java.nio.channels.Pipe
 import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
@@ -44,14 +45,22 @@ class SelectorPoller internal constructor(
     override fun add(
         socket: SocketRef,
         token: Int,
-    ) {
+    ): PollerAnswer {
         if (keys.size == tokens.size) tokens = tokens.copyOf(tokens.size * 2)
         tokens[keys.size] = token
         when (val handle = socket.handle) {
-            is SocketHandle.Channel -> keys.add(handle.current.get().register(selector, SelectionKey.OP_READ, Token(token)))
+            is SocketHandle.Channel ->
+                try {
+                    keys.add(handle.current.get().register(selector, SelectionKey.OP_READ, Token(token)))
+                } catch (closed: ClosedChannelException) {
+                    return PollerAnswer.Refused(closed)
+                } catch (cancelled: CancelledKeyException) {
+                    return PollerAnswer.Refused(cancelled)
+                }
             // A descriptor belongs to the native stack's poller; no stack builds one for this selector.
             is SocketHandle.Descriptor, is SocketHandle.NotPolled -> Unit
         }
+        return PollerAnswer.Taken
     }
 
     /**
@@ -99,15 +108,21 @@ class SelectorPoller internal constructor(
     override fun interest(
         token: Int,
         write: WriteInterest,
-    ) {
+    ): PollerAnswer {
         val wanted =
             when (write) {
                 WriteInterest.None -> SelectionKey.OP_READ
                 WriteInterest.Wanted -> SelectionKey.OP_READ or SelectionKey.OP_WRITE
                 WriteInterest.Alone -> SelectionKey.OP_WRITE
             }
-        for (i in keys.indices) {
-            if (tokens[i] == token && keys[i].interestOps() != wanted) keys[i].interestOps(wanted)
+        return try {
+            for (i in keys.indices) {
+                if (tokens[i] == token && keys[i].interestOps() != wanted) keys[i].interestOps(wanted)
+            }
+            PollerAnswer.Taken
+        } catch (cancelled: CancelledKeyException) {
+            // The channel was closed under the loop, which cancelled its key.
+            PollerAnswer.Refused(cancelled)
         }
     }
 

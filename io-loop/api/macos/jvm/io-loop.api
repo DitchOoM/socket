@@ -120,6 +120,13 @@ public final class com/ditchoom/io/loop/DeadlineQueue$Inbox$End : com/ditchoom/i
 	public static final field INSTANCE Lcom/ditchoom/io/loop/DeadlineQueue$Inbox$End;
 }
 
+public final class com/ditchoom/io/loop/DescriptorHolders {
+	public fun <init> ()V
+	public final fun hold (II)V
+	public final fun holds (II)Z
+	public final fun release (II)V
+}
+
 public abstract interface class com/ditchoom/io/loop/HostSetting {
 }
 
@@ -325,12 +332,27 @@ public final class com/ditchoom/io/loop/PollHandle$NotPolled : com/ditchoom/io/l
 }
 
 public abstract interface class com/ditchoom/io/loop/Poller {
-	public abstract fun add (Lcom/ditchoom/io/loop/SocketRef;I)V
+	public abstract fun add (Lcom/ditchoom/io/loop/SocketRef;I)Lcom/ditchoom/io/loop/PollerAnswer;
 	public abstract fun await-RGldJX0 (JLcom/ditchoom/io/loop/ReadyTokens;J)Lcom/ditchoom/io/loop/WakeCause;
 	public abstract fun close ()V
-	public abstract fun interest (ILcom/ditchoom/io/loop/WriteInterest;)V
+	public abstract fun interest (ILcom/ditchoom/io/loop/WriteInterest;)Lcom/ditchoom/io/loop/PollerAnswer;
 	public abstract fun remove (I)V
 	public abstract fun wake ()V
+}
+
+public abstract interface class com/ditchoom/io/loop/PollerAnswer {
+}
+
+public final class com/ditchoom/io/loop/PollerAnswer$Refused : com/ditchoom/io/loop/PollerAnswer {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public final fun getFailure ()Ljava/lang/Throwable;
+}
+
+public final class com/ditchoom/io/loop/PollerAnswer$Taken : com/ditchoom/io/loop/PollerAnswer {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/PollerAnswer$Taken;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/io/loop/PollingDriver : com/ditchoom/io/loop/PassDriver {
@@ -426,10 +448,10 @@ public final class com/ditchoom/io/loop/SelectedKeys : java/lang/Enum {
 
 public final class com/ditchoom/io/loop/SelectorPoller : com/ditchoom/io/loop/Poller {
 	public fun <init> (Lcom/ditchoom/io/loop/SelectedKeys;)V
-	public fun add (Lcom/ditchoom/io/loop/SocketRef;I)V
+	public fun add (Lcom/ditchoom/io/loop/SocketRef;I)Lcom/ditchoom/io/loop/PollerAnswer;
 	public fun await-RGldJX0 (JLcom/ditchoom/io/loop/ReadyTokens;J)Lcom/ditchoom/io/loop/WakeCause;
 	public fun close ()V
-	public fun interest (ILcom/ditchoom/io/loop/WriteInterest;)V
+	public fun interest (ILcom/ditchoom/io/loop/WriteInterest;)Lcom/ditchoom/io/loop/PollerAnswer;
 	public fun remove (I)V
 	public final fun seat (Lcom/ditchoom/io/loop/SocketRef;II)Lcom/ditchoom/io/loop/SeatKey;
 	public final fun unseat (Lcom/ditchoom/io/loop/SeatKey;)I
