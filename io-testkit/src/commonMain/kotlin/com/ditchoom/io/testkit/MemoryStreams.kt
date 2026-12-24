@@ -123,6 +123,7 @@ class MemorySendStream internal constructor(
             Ending.Open -> {
                 pipe.writerEnd = Ending.Ended(End.WeFinished)
                 pipe.steps.offer(MemoryPipe.Step.Ends(End.PeerFinished))
+                scopedSends.close()
                 return Outcome.Ok
             }
         }
@@ -134,6 +135,8 @@ class MemorySendStream internal constructor(
         val seen = End.PeerReset(code.end)
         pipe.cutRead = Ending.Ended(seen)
         pipe.steps.offer(MemoryPipe.Step.Ends(seen))
+        // The direction is over: the memory its writes were built in goes back, as an engine's stream gives it back.
+        scopedSends.close()
     }
 }
 

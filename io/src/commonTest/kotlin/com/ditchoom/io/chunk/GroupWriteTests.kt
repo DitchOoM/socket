@@ -264,6 +264,7 @@ private class HoldingChannel : GatherSink {
             w = at.nextInBatch
         }
         gathers += seen
+        writer.gatherCopied()
     }
 
     override fun takenCancelled() = Unit

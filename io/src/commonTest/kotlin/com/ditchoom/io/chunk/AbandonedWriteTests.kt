@@ -194,7 +194,7 @@ class AbandonedWriteTests {
         }
 
     @Test
-    fun aCancelledGroupWriteIsFinishedWholeEvenWhenNothingWasOut() =
+    fun aCancelledGroupWriteWithNothingOutIsTakenBackWhole() =
         runTest {
             val a = text("abc")
             val b = text("def")
@@ -204,7 +204,8 @@ class AbandonedWriteTests {
             assertTrue(write.isCancelled && write.isCompleted)
             overwrite(a, 'z', 3)
             overwrite(b, 'z', 3)
+            async(start = CoroutineStart.UNDISPATCHED) { writer.write(text("next")) }
             sink.take(100)
-            assertEquals("abcdef", sink.wire.toString(), "a gathered message is one message: it goes whole or not at all")
+            assertEquals("next", sink.wire.toString(), "a gathered message is one message: it goes whole or not at all")
         }
 }

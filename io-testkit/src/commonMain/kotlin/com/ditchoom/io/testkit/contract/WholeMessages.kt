@@ -5,8 +5,13 @@ package com.ditchoom.io.testkit.contract
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.MiB
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.foreignByteSegments
+import com.ditchoom.buffer.use
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.ByteOut
 import com.ditchoom.io.Deadline
@@ -48,28 +53,44 @@ suspend fun ByteOut.writeMessage(
     shape: MessageShape,
     policy: Deadline = writePolicy,
 ): Outcome<Unit> {
-    val eight = eightOf(letter)
-    val eights = (size.inWholeBytes / Long.SIZE_BYTES).toInt()
-    if (shape == MessageShape.ManyPieces) return write(policy) { repeat(eights) { writeLong(eight) } }
-    val bytes = BufferFactory.Default.allocate(size)
-    repeat(eights) { bytes.writeLong(eight) }
-    bytes.resetForRead()
-    return when (shape) {
-        MessageShape.ForeignBuffer -> write(OpaqueBuffer(bytes), policy)
-        MessageShape.ManyBuffers -> {
-            val each = bytes.remaining() / MANY_BUFFERS
-            val buffers = List(MANY_BUFFERS) { bytes.slice(it * each, each, bytes.byteOrder) }
-            write(foreignByteSegments(buffers) { }, policy)
+    if (shape == MessageShape.ManyPieces) {
+        return runOf(letter).use { run ->
+            write(policy) {
+                repeat((size.inWholeBytes / RUN.inWholeBytes).toInt()) {
+                    run.position(0)
+                    write(run)
+                }
+            }
         }
-        else -> write(bytes, policy)
+    }
+    return BufferFactory.Default.allocate(size).use { bytes ->
+        bytes.fill(letter.code.toByte())
+        bytes.resetForRead()
+        when (shape) {
+            MessageShape.ForeignBuffer -> write(OpaqueBuffer(bytes), policy)
+            MessageShape.ManyBuffers -> {
+                val each = bytes.remaining() / MANY_BUFFERS
+                val buffers = List(MANY_BUFFERS) { bytes.slice(it * each, each, bytes.byteOrder) }
+                write(foreignByteSegments(buffers) { }, policy)
+            }
+            else -> write(bytes, policy)
+        }
     }
 }
 
-private fun eightOf(letter: Char): Long = letter.code.toLong() * 0x0101010101010101L
+/** [RUN] bytes of [letter]: messages are made and compared a run at a time, since a native test build is not optimised. */
+private fun runOf(letter: Char): PlatformBuffer =
+    BufferFactory.Default.allocate(RUN).also {
+        it.fill(letter.code.toByte())
+        it.resetForRead()
+    }
+
+private val RUN = 16.KiB
 
 private const val MANY_BUFFERS = 2048
 
-private val ASK_AGAIN = 50.milliseconds
+/** More than the 200 ms in which macOS sends one reset of a connection and drops the next ones: a peer that asks more often is never answered. */
+private val ASK_AGAIN = 250.milliseconds
 
 /** More than a stream, a session or a connection holds by default. */
 internal val LONG_MESSAGE: ByteCount = 4.MiB
@@ -84,6 +105,8 @@ class WholeMessages(
     private val out: SendStream,
     private val into: ByteIn,
     private val size: ByteCount,
+    /** Closes [out]'s side of what carries it. */
+    val leftClose: PairClose,
     /**
      * The peer sends something back, whatever comes of it. A system may drop the reset of a connection it just sent bytes on (macOS does,
      * within 200 ms of them), and a peer that only reads then waits for ever; what it sends is answered with a reset again. Called again and
@@ -188,6 +211,31 @@ class WholeMessages(
         closing.await().mustSucceed()
     }
 
+    /** What carries the stream is closed while a write waits: the peer has all of the message, or an end that is not clean. */
+    suspend fun noCleanEndAfterAPartWhenClosedUnderAWrite(
+        shape: MessageShape,
+        close: suspend () -> Unit,
+    ) {
+        val hearing = Hearing()
+        val writing = scope.launch(start = CoroutineStart.UNDISPATCHED) { out.message('a', shape).fold({ }, { }) }
+        hearing.first()
+        hearing.restAfterClose(close).isWholeOrNotClean()
+        // However the message went, its writer is told, and does not wait for a peer that is gone.
+        writing.join()
+    }
+
+    /** What carries the stream is closed after a write was cancelled part way: as [noCleanEndAfterAPartWhenClosedUnderAWrite]. */
+    suspend fun noCleanEndAfterAPartWhenClosedAfterACancel(
+        shape: MessageShape,
+        close: suspend () -> Unit,
+    ) {
+        val hearing = Hearing()
+        val writing = scope.launch(start = CoroutineStart.UNDISPATCHED) { out.message('a', shape).fold({ }, { }) }
+        hearing.first()
+        writing.cancelAndJoin()
+        hearing.restAfterClose(close).isWholeOrNotClean()
+    }
+
     private fun Heard.isWholeOrNotClean() {
         if (end == End.PeerFinished) assertEquals(listOf('a' to size.inWholeBytes), runs, "a clean end came after a part of the message")
     }
@@ -203,6 +251,9 @@ class WholeMessages(
         private var letter = ' '
         private var count = 0L
 
+        /** What the bytes of the run that is heard are compared with. */
+        private var expected = runOf(letter)
+
         /** The first bytes: a part is out, and the rest waits for this reader. */
         suspend fun first() = next().fold({ }, { throw AssertionError("no first bytes: $it") })
 
@@ -211,7 +262,10 @@ class WholeMessages(
                 next().fold({ }, {
                     endRun()
                     return when (it) {
-                        is End -> Heard(runs, it)
+                        is End -> {
+                            expected.freeIfNeeded()
+                            Heard(runs, it)
+                        }
                         else -> throw AssertionError("a read failed with $it")
                     }
                 })
@@ -219,13 +273,23 @@ class WholeMessages(
         }
 
         /** [rest], as the writer's [finish] runs; one that failed cut the stream, which the peer may have to ask about ([peerSends]). */
-        suspend fun restAfter(finish: suspend () -> Outcome<Unit>): Heard {
-            val finishing = scope.async(start = CoroutineStart.UNDISPATCHED) { finish().fold({ true }, { false }) }
+        suspend fun restAfter(finish: suspend () -> Outcome<Unit>): Heard = restAfterEnd { finish().fold({ true }, { false }) }
+
+        /** [rest], as the writer's side is closed, which does not say how the end went. */
+        suspend fun restAfterClose(close: suspend () -> Unit): Heard =
+            restAfterEnd {
+                close()
+                false
+            }
+
+        /** [rest], as [end] runs and answers whether the peer hears a clean end for certain. */
+        private suspend fun restAfterEnd(end: suspend () -> Boolean): Heard {
+            val finishing = scope.async(start = CoroutineStart.UNDISPATCHED) { end() }
             val asking =
                 scope.launch {
                     while (!finishing.await()) {
-                        peerSends()
                         delay(ASK_AGAIN)
+                        peerSends()
                     }
                 }
             val heard = rest()
@@ -236,25 +300,32 @@ class WholeMessages(
 
         private suspend fun next(): Outcome<Unit> =
             into.read {
-                while (remaining >= Long.SIZE_BYTES) {
-                    // Eight of the run at a time: a message is tens of megabytes, and a native test build is not optimised.
-                    val eight = readLong()
-                    if (eight == eightOf(letter)) {
-                        count += Long.SIZE_BYTES
-                    } else {
-                        for (shift in Long.SIZE_BITS - Byte.SIZE_BITS downTo 0 step Byte.SIZE_BITS) heard((eight ushr shift).toByte())
-                    }
+                val bytes = unguarded()
+                // per-byte: a turn is a run of up to 16 KiB, and its first byte says which letter it is
+                while (bytes.hasRemaining()) {
+                    val now = bytes[bytes.position()].toInt().toChar()
+                    if (now != letter) nextRunIs(now)
+                    count += bytes.skipWhatIs(expected)
                 }
-                while (remaining > 0) heard(readByte())
             }
 
-        private fun heard(byte: Byte) {
-            val now = byte.toInt().toChar()
-            if (now != letter) {
-                endRun()
-                letter = now
-            }
-            count++
+        /** Skips the leading bytes that are [expected]'s, as many as it has, and says how many: one or more, since the first one is. */
+        private fun ReadBuffer.skipWhatIs(expected: ReadBuffer): Int {
+            val from = position()
+            val end = limit()
+            setLimit(minOf(end, from + expected.remaining()))
+            val differs = mismatch(expected)
+            val same = if (differs < 0) remaining() else differs
+            setLimit(end)
+            position(from + same)
+            return same
+        }
+
+        private fun nextRunIs(now: Char) {
+            endRun()
+            letter = now
+            expected.freeIfNeeded()
+            expected = runOf(now)
         }
 
         private fun endRun() {

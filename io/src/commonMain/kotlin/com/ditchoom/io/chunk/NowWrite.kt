@@ -74,6 +74,10 @@ class NowWrite(
         claimed.store(false)
     }
 
+    override fun forgetSource() {
+        source = ReadBuffer.EMPTY_BUFFER
+    }
+
     /** The claimer: ready to write [bytes]. */
     fun begin(bytes: ReadBuffer) {
         source = bytes

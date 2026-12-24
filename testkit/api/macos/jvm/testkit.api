@@ -1519,7 +1519,7 @@ public final class com/ditchoom/testkit/search/SearchBreadth {
 	public static final field Companion Lcom/ditchoom/testkit/search/SearchBreadth$Companion;
 	public final fun getCount ()I
 	public final fun getOnDesktop ()I
-	public final fun getOnEmulator ()I
+	public final fun getOnSlowHost ()I
 	public final fun getSeeds ()Lkotlin/ranges/LongRange;
 	public final fun of (Ljava/util/List;)Ljava/util/List;
 	public final fun on (Lcom/ditchoom/testkit/search/SearchHost;)I
@@ -1532,16 +1532,16 @@ public final class com/ditchoom/testkit/search/SearchBreadth$Companion {
 public abstract class com/ditchoom/testkit/search/SearchBreadthRefused : java/lang/IllegalArgumentException {
 }
 
-public final class com/ditchoom/testkit/search/SearchBreadthRefused$EmulatorOutsideDesktop : com/ditchoom/testkit/search/SearchBreadthRefused {
-	public fun <init> (II)V
-	public final fun getOnDesktop ()I
-	public final fun getOnEmulator ()I
-}
-
 public final class com/ditchoom/testkit/search/SearchBreadthRefused$FewerCasesThanTheDesktopRuns : com/ditchoom/testkit/search/SearchBreadthRefused {
 	public fun <init> (II)V
 	public final fun getListed ()I
 	public final fun getOnDesktop ()I
+}
+
+public final class com/ditchoom/testkit/search/SearchBreadthRefused$SlowHostOutsideDesktop : com/ditchoom/testkit/search/SearchBreadthRefused {
+	public fun <init> (II)V
+	public final fun getOnDesktop ()I
+	public final fun getOnSlowHost ()I
 }
 
 public abstract interface class com/ditchoom/testkit/search/SearchHost {
@@ -1556,6 +1556,13 @@ public final class com/ditchoom/testkit/search/SearchHost$Desktop : com/ditchoom
 
 public final class com/ditchoom/testkit/search/SearchHost$Emulator : com/ditchoom/testkit/search/SearchHost {
 	public static final field INSTANCE Lcom/ditchoom/testkit/search/SearchHost$Emulator;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/search/SearchHost$NativeDebug : com/ditchoom/testkit/search/SearchHost {
+	public static final field INSTANCE Lcom/ditchoom/testkit/search/SearchHost$NativeDebug;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

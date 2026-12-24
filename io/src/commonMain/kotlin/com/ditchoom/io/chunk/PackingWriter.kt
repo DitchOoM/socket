@@ -5,6 +5,7 @@ package com.ditchoom.io.chunk
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.isElapsedBudget
@@ -33,6 +34,7 @@ interface GatherSink {
      * in order: each write's [PendingWrite.unsentFrom] and [PendingWrite.unsent]. Then calls
      * [PackingWriter.gatherDone] with the bytes written (fewer than asked is allowed) or [PackingWriter.gatherFailed],
      * exactly once, from any thread. Whether a buffer's position moves is the platform's: the writer never reads it.
+     * A sink whose callers leave before the gather is over ([CancelledCaller.Leaves]) says [PackingWriter.gatherCopied] once it has its copy.
      */
     fun gather(
         first: PendingWrite,
@@ -76,7 +78,7 @@ interface GatherSink {
 /** When a cancelled caller whose bytes are in a gather in flight returns to its own caller. */
 @InternalIoApi
 enum class CancelledCaller {
-    /** At once: the gather holds copies, or nothing of the caller's. */
+    /** Once the gather has its copy ([PackingWriter.gatherCopied]), whenever it is over: nothing of the caller's is read any more. */
     Leaves,
 
     /** Once the gather is over, uncancellably: it reads the caller's memory in place, and [GatherSink.takenCancelled] ends it. */
@@ -269,8 +271,8 @@ class PackingWriter(
 
     /**
      * The caller of a group stopped waiting. The first member answers for all: still queued, the whole message stays out. Once it is in a
-     * gather the message goes on, the members in no gather yet from copies, so nothing reads the caller's memory and nothing can follow a part
-     * of it. A deadline that passed then has a part out, which ends the link.
+     * gather the last one speaks for them, as it does when they are over, and the gather's owner settles the message as one ([sweepBatch]).
+     * Where the gathers copy, the members in no gather yet go on from copies.
      */
     private suspend fun groupCancelled(
         members: Array<GroupMember?>,
@@ -278,24 +280,13 @@ class PackingWriter(
     ) {
         val first = members[0]!!
         if (first.cancel() || first.isWithdrawn) return
+        if (sink.cancelledCaller == CancelledCaller.WaitsForTheGather) {
+            settledByOwner(members[members.size - 1]!!, expired)
+            return
+        }
         if (expired) leftBytes.incrementAndFetch()
         for (member in members) member!!.goOnFromCopy(sink.copies)
-        if (sink.cancelledCaller == CancelledCaller.Leaves) return
-        // Every member is flagged before the owner is asked once: it settles all of them between two calls.
-        val waits = members.map { member -> if (member!!.isTaken) member.watchOver() else null }
-        for (i in members.indices) {
-            if (waits[i] == null) continue
-            members[i]!!.markGaveUp(if (expired) GaveUp.EXPIRED else GaveUp.CANCELLED)
-            abandoned.incrementAndFetch()
-        }
-        try {
-            if (members.any { it!!.isTaken }) sink.abandoned(expired)
-            withContext(NonCancellable) {
-                for (i in members.indices) if (members[i]!!.isTaken) waits[i]?.await()
-            }
-        } finally {
-            for (i in members.indices) if (waits[i] != null) settled(members[i]!!)
-        }
+        for (member in members) readNoMore(member!!)
     }
 
     /** Offers a group whose members are linked, oldest first, by [PendingWrite.nextInBatch] and (newest to oldest) [PendingWrite.below]. */
@@ -350,13 +341,70 @@ class PackingWriter(
         }
     }
 
+    /**
+     * For a graceful close, once, from any thread: the link takes no more writes, and one with nothing out yet fails with [cause]. A message
+     * with a part out goes on to its end; its writer is told as ever. [over] is told once when nothing is left to go, at once on a free link,
+     * else by the thread that owns the last gather. A [close] after it ends that wait: [over] may then never be told.
+     */
+    fun finish(
+        cause: Throwable,
+        over: LastMessage,
+    ) {
+        when (val was = queue.finish(FinishingTop(cause, over))) {
+            BusyTop -> Unit
+            is PendingWrite -> failChain(queue.oldestFirst(was), Int.MAX_VALUE, cause)
+            IdleTop, is ClosedTop -> over.gone()
+        }
+    }
+
+    /** Owner only, between two calls: once the link is finishing, all but a message with a part out fails. */
+    private fun keepBegunMessage() {
+        val finishing = queue.state()
+        if (finishing !is FinishingTop) return
+        val head = batchHead ?: rest ?: return
+        var after = if (head.nothingOut) head else head.nextInBatch
+        var kept = 0
+        if (!head.nothingOut) {
+            var end: PendingWrite = head
+            kept = 1
+            while (after != null && after.continuesGroup) {
+                end = after
+                after = after.nextInBatch
+                kept++
+            }
+            end.nextInBatch = null
+        }
+        if (batchHead != null) {
+            if (kept <= batchCount) {
+                batchCount = kept
+                rest = null
+            }
+            if (kept == 0) batchHead = null
+        } else if (kept == 0) {
+            rest = null
+        }
+        failChain(after, Int.MAX_VALUE, finishing.cause)
+    }
+
+    /** Owner only: the queue is closed with [cause], which its writes fail with. A finish that waited for the owner is over with it. */
+    private fun closeOwned(
+        cause: Throwable,
+        endedInOrder: Boolean = false,
+    ) {
+        when (val was = queue.closed(cause)) {
+            is FinishingTop -> was.over.gone()
+            is PendingWrite -> failChain(queue.oldestFirst(was), Int.MAX_VALUE, cause, endedInOrder)
+            IdleTop, BusyTop, is ClosedTop -> Unit
+        }
+    }
+
     /** Owner only: the link takes no more writes. Those from [behind] on, and those still queued, fail with [refusal]; an end asked for twice is one. */
     private fun endQueue(
         behind: PendingWrite?,
         refusal: Throwable,
     ) {
         failChain(behind, Int.MAX_VALUE, refusal, endedInOrder = true)
-        failChain(queue.close(refusal), Int.MAX_VALUE, refusal, endedInOrder = true)
+        closeOwned(refusal, endedInOrder = true)
     }
 
     private val nowWrite = NowWrite(this, resume)
@@ -588,17 +636,12 @@ class PackingWriter(
             w = next
             n--
         }
-        var more: Boolean
-        if (n > 0) {
-            // Partly written: the rest of the same batch goes first, in order.
-            tally.shortWrite()
-            batchHead = w
-            batchCount = n
-            more = true
-        } else {
-            batchHead = null
-            more = stageNext()
-        }
+        if (n > 0) tally.shortWrite()
+        batchHead = if (n > 0) w else null
+        batchCount = n
+        // Partly written, or a message longer than its gather: the rest of it goes first, in order, and a close waits for that alone.
+        if (n > 0 || rest != null) keepBegunMessage()
+        var more = batchCount > 0 || stageNext()
         // Between two operating-system calls the owner is the one that may settle a write whose caller gave up.
         while (more && abandoned.load() > 0) {
             sweepBatch()
@@ -622,57 +665,94 @@ class PackingWriter(
     fun sweepOwned(): Boolean {
         if (batchHead == null) return false
         sweepBatch()
+        keepBegunMessage()
         return batchCount > 0 || stageNext()
     }
 
     /**
-     * Owner only, with no call in progress on the batch: a taken write whose caller gave up is settled. Nothing of it on the
-     * wire (and not one of a group) leaves the gather as if it was never taken; an expired deadline with bytes out ends the link
-     * (the caller counts it, [giveUpsWithBytesOut]); a cancel is finished from a copy of the unsent rest, so the caller may
-     * free its memory and the peer never sees half a message.
+     * Owner only, with no call in progress on the batch: a taken message whose caller gave up is settled, all its buffers as one, those in no
+     * gather yet included; its last buffer has the caller's word. Nothing of it on the wire: it leaves the queue as if it was never taken. An
+     * expired deadline with bytes out ends the link (the caller counts it, [giveUpsWithBytesOut]); a cancel is finished from a copy of the
+     * unsent rest, so the caller may free its memory and the peer never sees half a message.
      */
     private fun sweepBatch() {
         var before: PendingWrite? = null
-        var w = batchHead
+        var first = batchHead
         var left = batchCount
-        // The first buffer still in the batch of the message [w] is of: its caller answers for all of them at once.
-        var message = batchHead
-        while (left > 0 && w != null) {
-            val next = w.nextInBatch
-            if (!w.continuesGroup) message = w
-            val gaveUp = w.gaveUpHow()
-            if (gaveUp != GaveUp.NO && gaveUp != GaveUp.SETTLED && w.isTaken) {
-                val grouped = w.continuesGroup || (left > 1 && next?.continuesGroup == true)
-                if (w.sent == 0 && !grouped) {
-                    if (before == null) batchHead = next else before.nextInBatch = next
-                    batchCount--
-                    w.untake()
-                    settled(w)
-                    w.released()
-                    w = next
-                    left--
-                    continue
+        while (left > 0 && first != null) {
+            var last: PendingWrite = first
+            var lastHere: PendingWrite = first
+            var here = 1
+            var after = first.nextInBatch
+            while (after != null && after.continuesGroup) {
+                last = after
+                if (here < left) {
+                    lastHere = after
+                    here++
                 }
-                if (gaveUp == GaveUp.EXPIRED) {
-                    // Part of it is out: the link ends, which fails this gather; the caller counts it and leaves with the failure.
+                after = after.nextInBatch
+            }
+            val gaveUp = last.gaveUpHow()
+            when {
+                gaveUp == GaveUp.NO || gaveUp == GaveUp.SETTLED -> before = lastHere
+                first.nothingOut -> {
+                    if (before == null) batchHead = after else before.nextInBatch = after
+                    batchCount -= here
+                    if (here == left) rest = after
+                    settled(last)
+                    withdraw(first, last)
+                }
+                gaveUp == GaveUp.EXPIRED -> {
+                    // The link ends, which fails this gather; the caller counts it and leaves with the failure.
                     sink.takenCancelled()
-                    settled(w)
-                } else {
-                    var member = message
-                    while (member != null) {
-                        val length = member.unsent
-                        if (member.detached == null) member.detach(member.copyOfUnsent(sink.copies, length), length)
-                        member = if (member === w) null else member.nextInBatch
+                    settled(last)
+                    before = lastHere
+                }
+                else -> {
+                    var member: PendingWrite = first
+                    member.detach(sink.copies)
+                    while (member !== last) {
+                        member = member.nextInBatch!!
+                        member.detach(sink.copies)
                     }
-                    settled(w)
-                    w.released()
+                    settled(last)
+                    last.released()
+                    before = lastHere
                 }
             }
-            before = w
-            w = next
-            left--
+            first = after
+            left -= here
         }
         if (batchCount == 0) batchHead = null
+    }
+
+    /** The buffers of one message, from [first] to [last], leave the queue. Each is let go once the next is known: its owner may reuse it at once. */
+    private fun withdraw(
+        first: PendingWrite,
+        last: PendingWrite,
+    ) {
+        var w = first
+        while (true) {
+            val next = w.nextInBatch
+            val isLast = w === last
+            if (!w.cancel()) w.untake()
+            w.leftTheQueue()
+            w.released()
+            if (isLast) return
+            w = next!!
+        }
+    }
+
+    /**
+     * The sink has its copy of the gather in flight, and will not read its callers' memory again: one that gave up may leave. By the queue's
+     * owner, before the gather can be over. Needed only where the callers leave ([CancelledCaller.Leaves]) and the gather is over later.
+     */
+    fun gatherCopied() {
+        var w = batchHead
+        repeat(batchCount) {
+            w!!.copied()
+            w = w.nextInBatch
+        }
     }
 
     /** The first write of the gather owed. Only for the queue's owner, after [advance] said one is owed, or in [GatherSink.gather]. */
@@ -703,7 +783,7 @@ class PackingWriter(
         batchCount = 0
         failChain(rest, Int.MAX_VALUE, cause)
         rest = null
-        failChain(queue.close(cause), Int.MAX_VALUE, cause)
+        closeOwned(cause)
     }
 
     /** The link closed: writes still queued fail with [cause]; a gather in flight fails through its sink. */
@@ -718,6 +798,8 @@ class PackingWriter(
             if (w == null) {
                 when (val drained = queue.drain()) {
                     is PendingWrite -> w = drained
+                    // The last message is out, and this owner is the last.
+                    is FinishingTop -> return false.also { drained.over.gone() }
                     // Idle: nothing was queued, and the next write starts its own gather. Closed: queued writes failed.
                     else -> return false
                 }
@@ -845,16 +927,32 @@ class PackingWriter(
         if (write.cancel()) return false
         if (!write.isTaken) return false
         if (sink.cancelledCaller == CancelledCaller.Leaves) {
-            // The gather holds copies: nothing of the caller's is read, and a write already taken goes out whole.
+            // The gather goes on from its copy: a write already taken goes out whole.
+            readNoMore(write)
             if (expired) leftBytes.incrementAndFetch()
             return expired
         }
+        return settledByOwner(write, expired)
+    }
+
+    /** Waits, uncancellably, until the thread that took [write] has copied it: a taken write is copied at once, but its memory is read until then. */
+    private suspend fun readNoMore(write: PendingWrite) {
+        if (!write.isTaken || write.isCopied) return
+        val over = write.watchOver()
+        withContext(NonCancellable) { over.await() }
+    }
+
+    /** Has the gather's owner settle the message [write] speaks for, and waits for it. As [giveUp] answers. */
+    private suspend fun settledByOwner(
+        write: PendingWrite,
+        expired: Boolean,
+    ): Boolean {
         // The watch stands before the flag: the owner settles a flagged write at once, on its own thread, and wakes only who watches by then.
         val over = write.watchOver()
         write.markGaveUp(if (expired) GaveUp.EXPIRED else GaveUp.CANCELLED)
         abandoned.incrementAndFetch()
         try {
-            if (write.isTaken) {
+            if (!over.isCompleted) {
                 sink.abandoned(expired)
                 withContext(NonCancellable) { over.await() }
             }
@@ -946,17 +1044,34 @@ abstract class PendingWrite : QueueTop() {
     internal var detached: ReadBuffer? = null
         private set
 
-    /** The owner: this write goes on from [copy] (the unsent rest, from its start), and no longer reads its caller's memory. */
-    internal fun detach(
-        copy: ReadBuffer,
-        length: Int,
-    ) {
+    /** Whether the peer has nothing of this write's message: it is the first buffer of one, and no byte of it was written. */
+    internal val nothingOut: Boolean get() = sent == 0 && !continuesGroup
+
+    /** The owner: this write goes on from a copy of its unsent rest, and no longer reads its caller's memory. */
+    internal fun detach(copies: BufferFactory) {
+        if (detached == null) goOnFrom(copyOfUnsent(copies, unsent))
+    }
+
+    /** [copy] has the unsent rest from its start. What was sent stays known: a message with a part out never counts as one with none. */
+    internal fun goOnFrom(copy: ReadBuffer) {
         copy.position(0)
-        copy.setLimit(length)
+        copy.setLimit(unsent)
         detached = copy
-        start = 0
-        sent = 0
-        total = length
+        start = -sent
+        forgetSource()
+    }
+
+    /** Nothing reads the caller's memory through this write any more: it is not held either, however long the write itself lives. */
+    internal open fun forgetSource() = Unit
+
+    /** [forgetSource], for a write that left the queue with nothing out. */
+    internal fun leftTheQueue() = forgetSource()
+
+    /** This write is over: the copies made of it go back to their factory. */
+    internal open fun giveBackCopies() {
+        detached?.freeIfNeeded()
+        // A link reuses its writes: an idle one holds nothing of the message before.
+        detached = null
     }
 
     /** The owner: the caller's memory is no longer read by this write (it left the gather, or goes on from a copy). */
@@ -1003,13 +1118,13 @@ abstract class PendingWrite : QueueTop() {
     }
 
     /** How the caller gave up on this write while it was taken: a [GaveUp] value. */
-    internal fun gaveUpHow(): Int = word.load() ushr GAVE_UP_SHIFT
+    internal fun gaveUpHow(): Int = (word.load() ushr GAVE_UP_SHIFT) and GAVE_UP_MASK
 
     /** The caller gave up on this write, [how] (a [GaveUp] value other than NO and SETTLED). */
     internal fun markGaveUp(how: Int) {
         while (true) {
             val now = word.load()
-            if (word.compareAndSet(now, (now and STATE_MASK) or (how shl GAVE_UP_SHIFT))) return
+            if (word.compareAndSet(now, withGaveUp(now, how))) return
         }
     }
 
@@ -1017,10 +1132,27 @@ abstract class PendingWrite : QueueTop() {
     internal fun settleGaveUp(): Boolean {
         while (true) {
             val now = word.load()
-            val how = now ushr GAVE_UP_SHIFT
+            val how = (now ushr GAVE_UP_SHIFT) and GAVE_UP_MASK
             if (how == GaveUp.NO || how == GaveUp.SETTLED) return false
-            if (word.compareAndSet(now, (now and STATE_MASK) or (GaveUp.SETTLED shl GAVE_UP_SHIFT))) return true
+            if (word.compareAndSet(now, withGaveUp(now, GaveUp.SETTLED))) return true
         }
+    }
+
+    private fun withGaveUp(
+        now: Int,
+        how: Int,
+    ): Int = (now and (GAVE_UP_MASK shl GAVE_UP_SHIFT).inv()) or (how shl GAVE_UP_SHIFT)
+
+    /** Whether the gather that has this write reads a copy of it. */
+    internal val isCopied: Boolean get() = word.load() and COPIED != 0
+
+    /** The gather has its copy of this write: a caller that gave up on it may leave. */
+    internal fun copied() {
+        while (true) {
+            val now = word.load()
+            if (word.compareAndSet(now, now or COPIED)) break
+        }
+        wakeWatcher()
     }
 
     @InternalIoApi
@@ -1069,10 +1201,15 @@ abstract class PendingWrite : QueueTop() {
         move(TAKEN, CANCELLED)
     }
 
-    internal fun complete(): Boolean = move(TAKEN, DONE).also { if (it) wakeWatcher() }
+    internal fun complete(): Boolean = move(TAKEN, DONE).also { if (it) over() }
 
     /** Ends a write that is queued or taken; a cancelled or done one is left alone. */
-    internal fun completeAny(): Boolean = (move(QUEUED, DONE) || move(TAKEN, DONE)).also { if (it) wakeWatcher() }
+    internal fun completeAny(): Boolean = (move(QUEUED, DONE) || move(TAKEN, DONE)).also { if (it) over() }
+
+    private fun over() {
+        giveBackCopies()
+        wakeWatcher()
+    }
 
     /** Set only by a cancelled caller that waits for its write to be over: a write nobody cancels never allocates it. */
     private val watcher = AtomicReference<CompletableDeferred<Unit>?>(null)
@@ -1085,7 +1222,7 @@ abstract class PendingWrite : QueueTop() {
     internal suspend fun awaitOver() = watchOver().await()
 
     /**
-     * Completes when this write is over. The watcher is published before the state is read, and the state moves to DONE
+     * Completes when this write is over, or is read from a copy. The watcher is published before the state is read, and the state moves to DONE
      * before the watcher is read, so one of the two sees the other: no wake-up is lost.
      */
     @InternalIoApi
@@ -1093,7 +1230,7 @@ abstract class PendingWrite : QueueTop() {
         val over = CompletableDeferred<Unit>()
         watcher.store(over)
         val now = state
-        if (now == DONE || now == CANCELLED) over.complete(Unit)
+        if (now == DONE || now == CANCELLED || isCopied) over.complete(Unit)
         return over
     }
 
@@ -1104,6 +1241,8 @@ abstract class PendingWrite : QueueTop() {
         const val DONE = 3
         const val STATE_MASK = 3
         const val GAVE_UP_SHIFT = 2
+        const val GAVE_UP_MASK = 3
+        const val COPIED = 16
     }
 }
 
@@ -1121,7 +1260,7 @@ fun interface WriterResume {
 
 /** A [PackingWriter.write] caller's write: resumes the caller with the bytes written or the failure. */
 private open class SuspendedWrite(
-    private val source: ReadBuffer,
+    private var source: ReadBuffer,
     private val resume: WriterResume,
 ) : PendingWrite() {
     override val buffer: ReadBuffer get() = detached ?: source
@@ -1134,6 +1273,10 @@ private open class SuspendedWrite(
     }
 
     override val callerGaveUp: Boolean get() = cont.isCancelled
+
+    override fun forgetSource() {
+        source = ReadBuffer.EMPTY_BUFFER
+    }
 
     override fun written() = resume.resume(cont, Result.success(Unit))
 
@@ -1178,9 +1321,13 @@ private class GroupLead : PendingWrite() {
         arm()
     }
 
-    override fun written() = Unit
+    override fun forgetSource() {
+        source = ReadBuffer.EMPTY_BUFFER
+    }
 
-    override fun failed(cause: Throwable) = Unit
+    override fun written() = forgetSource()
+
+    override fun failed(cause: Throwable) = forgetSource()
 }
 
 /** One piece of a group: only the last one, written or failed, answers the caller. */
@@ -1195,17 +1342,28 @@ private abstract class GroupMember(
 
     /**
      * The cancelled caller: this member, if no gather has it yet, goes on from a copy. The copy is published before the state is looked at
-     * again, and the owner looks for it after [take] moved the state: one of the two sees the other, and a member the owner took without
-     * the copy is settled as every taken write is.
+     * again, and the owner looks for it after [take] moved the state: one of the two sees the other. Whoever takes it from here has it, so a
+     * member the owner took without the copy is read until its gather has one of its own, and this one goes back.
      */
     fun goOnFromCopy(copies: BufferFactory) {
-        if (isQueued) given.store(copyOfUnsent(copies, unsent))
+        if (!isQueued) return
+        given.store(copyOfUnsent(copies, unsent))
+        if (!isQueued) giveBackGiven()
+    }
+
+    private fun giveBackGiven() {
+        given.exchange(null)?.freeIfNeeded()
     }
 
     override fun take(): Boolean {
         val taken = super.take()
-        if (taken) given.load()?.let { detach(it, unsent) }
+        if (taken && given.load() != null) given.exchange(null)?.let { goOnFrom(it) }
         return taken
+    }
+
+    override fun giveBackCopies() {
+        super.giveBackCopies()
+        if (given.load() != null) giveBackGiven()
     }
 
     override fun written() {
@@ -1219,10 +1377,14 @@ private abstract class GroupMember(
 
 /** One buffer of the caller's. */
 private class BufferMember(
-    private val source: ReadBuffer,
+    private var source: ReadBuffer,
     group: GroupWait,
 ) : GroupMember(group) {
     override val buffer: ReadBuffer get() = detached ?: source
+
+    override fun forgetSource() {
+        source = ReadBuffer.EMPTY_BUFFER
+    }
 
     init {
         arm()
@@ -1231,7 +1393,7 @@ private class BufferMember(
 
 /** The [length] bytes of [source] at [from], which [pieces] puts into the memory it is gathered from. */
 private class StagedMember(
-    private val source: ReadBuffer,
+    private var source: ReadBuffer,
     private val from: Int,
     private val length: Int,
     private val pieces: StagedPieces,
@@ -1242,6 +1404,10 @@ private class StagedMember(
     override val buffer: ReadBuffer get() = detached ?: put ?: pieces.put(source, from, length).also { put = it }
 
     override val isAlone: Boolean get() = true
+
+    override fun forgetSource() {
+        source = ReadBuffer.EMPTY_BUFFER
+    }
 
     init {
         arm(0, length)
@@ -1287,9 +1453,22 @@ internal object IdleTop : QueueTop()
 
 internal object BusyTop : QueueTop()
 
-internal class ClosedTop(
+internal open class ClosedTop(
     val cause: Throwable,
 ) : QueueTop()
+
+/** Closed to new writes, while the message with a part out goes on: the owner that finds nothing left to go tells [over]. */
+internal class FinishingTop(
+    cause: Throwable,
+    val over: LastMessage,
+) : ClosedTop(cause)
+
+/** Who a graceful close waits for ([PackingWriter.finish]). */
+@InternalIoApi
+fun interface LastMessage {
+    /** Nothing is left to go: every message that began is out whole, or the link failed. On the thread that found it; must not block. */
+    fun gone()
+}
 
 /** What [PackingQueue.offer] made of a write. */
 internal sealed interface Offered {
@@ -1379,12 +1558,29 @@ internal class PackingQueue {
         }
     }
 
+    /** [close], where [end] is told by the busy owner: what was on top before. A queue closed already stays as it is. */
+    fun finish(end: FinishingTop): QueueTop {
+        while (true) {
+            val t = top.load()
+            if (t is ClosedTop || top.compareAndSet(t, end)) return t
+        }
+    }
+
+    /** What is on top now: a [FinishingTop] waits for the busy owner. */
+    fun state(): QueueTop = top.load()
+
+    /** What was queued below [newest], oldest first. */
+    fun oldestFirst(newest: PendingWrite): PendingWrite = reverse(newest)
+
     /** Closes the queue for good. Answers the writes that were queued, oldest first, for the caller to fail. */
     fun close(cause: Throwable): PendingWrite? =
-        when (val t = top.exchange(ClosedTop(cause))) {
+        when (val t = closed(cause)) {
             is PendingWrite -> reverse(t)
             IdleTop, BusyTop, is ClosedTop -> null
         }
+
+    /** [close], answering what was on top: a [FinishingTop] among it is over with the link. */
+    fun closed(cause: Throwable): QueueTop = top.exchange(ClosedTop(cause))
 
     private fun reverse(newest: PendingWrite): PendingWrite {
         var older: QueueTop = newest

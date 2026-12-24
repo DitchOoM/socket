@@ -1367,6 +1367,10 @@ public final class com/ditchoom/io/chunk/GatherStart : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/io/chunk/GatherStart;
 }
 
+public abstract interface class com/ditchoom/io/chunk/LastMessage {
+	public abstract fun gone ()V
+}
+
 public final class com/ditchoom/io/chunk/LeaseTable {
 	public fun <init> (I)V
 	public final fun bytes (J)Lcom/ditchoom/buffer/ReadBuffer;
@@ -1452,6 +1456,8 @@ public final class com/ditchoom/io/chunk/PackingWriter {
 	public final fun close (Ljava/lang/Throwable;)V
 	public final fun endAfterWrites (Ljava/lang/Throwable;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun enter (Lcom/ditchoom/io/chunk/PendingWrite;Lcom/ditchoom/io/chunk/GatherStart;)Lcom/ditchoom/io/chunk/Entry;
+	public final fun finish (Ljava/lang/Throwable;Lcom/ditchoom/io/chunk/LastMessage;)V
+	public final fun gatherCopied ()V
 	public final fun gatherDone (J)V
 	public final fun gatherFailed (Ljava/lang/Throwable;)V
 	public final fun getAbandonedPending ()Z

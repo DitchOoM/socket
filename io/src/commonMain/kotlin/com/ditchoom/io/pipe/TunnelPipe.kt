@@ -21,6 +21,7 @@ import com.ditchoom.io.OneByOneSends
 import com.ditchoom.io.OutcomeWrites
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.chunk.CallBound
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.within
 import com.ditchoom.outcome.DeadlinePassed
@@ -320,9 +321,10 @@ class TunnelPipe(
         bytes: ReadBuffer,
         wait: Duration,
     ): Outcome<Unit> {
+        val bound = CallBound.of(wait, clock)
         if (!claimedWithin(wait)) return Outcome.failed(DeadlinePassed(0))
         try {
-            return writeInTurn(bytes, wait)
+            return writeInTurn(bytes, bound)
         } finally {
             giveTurn()
         }
@@ -333,11 +335,12 @@ class TunnelPipe(
         buffers: List<ReadBuffer>,
         wait: Duration,
     ): Outcome<Unit> {
+        val bound = CallBound.of(wait, clock)
         if (!claimedWithin(wait)) return Outcome.failed(DeadlinePassed(0))
         try {
             for (bytes in buffers) {
                 if (!bytes.hasRemaining()) continue
-                writeInTurn(bytes, wait).fold({ turn.store(Turn.HeldPartOut) }, { return Outcome.failed(it) })
+                writeInTurn(bytes, bound).fold({ turn.store(Turn.HeldPartOut) }, { return Outcome.failed(it) })
             }
             return Outcome.Ok
         } finally {
@@ -363,16 +366,17 @@ class TunnelPipe(
 
     private suspend fun writeInTurn(
         bytes: ReadBuffer,
-        wait: Duration,
+        bound: CallBound,
     ): Outcome<Unit> {
         while (bytes.hasRemaining()) {
             var answer = lend(bytes)
             if (answer === Lent) {
                 answer = Unit
                 try {
-                    if (wait.isInfinite()) {
+                    val left = bound.left(clock)
+                    if (left.isInfinite()) {
                         letGo.await()
-                    } else if (withTimeoutOrNull(wait) { letGo.await() } == null) {
+                    } else if (!clock.within(left, { false }) { true.also { letGo.await() } }) {
                         leaveMessage()
                         answer = DeadlinePassed(0)
                     }

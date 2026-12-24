@@ -3,6 +3,7 @@ package com.ditchoom.io.testkit
 import com.ditchoom.io.testkit.contract.BidiPair
 import com.ditchoom.io.testkit.contract.BidiStreamContract
 import com.ditchoom.io.testkit.contract.ContractFactory
+import com.ditchoom.io.testkit.contract.PairClose
 import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -34,7 +35,7 @@ class ContractRunsRecordTheirTestTests :
                 before = start
                 inTest = true
                 val (left, right) = memoryStreamPair()
-                return BidiPair(left, right)
+                return BidiPair(left, right, PairClose({ left.closeWrite() }, { left.reset(MemoryStreamCode(1)) }))
             }
         },
     )

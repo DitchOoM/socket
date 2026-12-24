@@ -23,10 +23,13 @@ import kotlin.test.assertFailsWith
 
 /**
  * The end of a link behind its writes, model checked over the real [PackingWriter]: two writers with a message of two buffers each, one of
- * them cancelled, the finish, and a socket that takes one byte at a time. [Validate]: what went before the end of the link is whole
- * messages, one after another, nothing went after it, and everybody was answered.
+ * them cancelled, the finish, and a socket that takes one byte at a time, reading the callers' memory in place. [Validate]: what went before
+ * the end of the link is whole messages, one after another, nothing went after it, nothing was read of a caller that had left, and everybody
+ * was answered. A message goes in one gather ([OneGatherChecked]) or in two ([SplitChecked]); the end waits for every write
+ * ([PackingWriter.endAfterWrites]) or for the one that began ([CloseChecked], [PackingWriter.finish]).
  *
- * [EndsBetweenGathersModel] is the control: a finish that waits for the gather in flight alone, not for the message it is a part of. It MUST fail.
+ * The controls MUST fail: [EndsBetweenGathersModel], a finish that waits for the gather in flight alone and not for the message it is a part
+ * of, and [EachBufferAloneModel], where a cancelled message is settled buffer by buffer.
  */
 abstract class EndAfterWritesModel {
     /** What the socket took, a letter for each byte, and `.` for the end. */
@@ -51,17 +54,59 @@ abstract class EndAfterWritesModel {
             ) = inFlight.set(Gather.Of(first))
 
             override fun takenCancelled() = Unit
+
+            override val cancelledCaller get() = CancelledCaller.WaitsForTheGather
+
+            // Settled before the socket's next step.
+            override fun abandoned(expired: Boolean) = Unit
         }
     protected val writer = PackingWriter(sink) { cont, result -> cont.resumeWith(result) }
     private val cancelled = Job()
 
-    private fun message(letter: Char): List<ReadBuffer> =
-        List(2) {
-            BufferFactory.managed().allocate(1.bytes).also {
-                it.writeByte(letter.code.toByte())
-                it.resetForRead()
-            }
+    /** [text] in the caller's memory, which is its own again, and has other bytes, once [block] returned. */
+    private suspend fun lent(
+        text: String,
+        block: suspend (ReadBuffer) -> Unit,
+    ) {
+        val memory = BufferFactory.managed().allocate(text.length.bytes)
+        text.forEach { memory.writeByte(it.code.toByte()) }
+        memory.resetForRead()
+        try {
+            block(memory)
+        } finally {
+            for (i in text.indices) memory.set(i, '!'.code.toByte())
         }
+    }
+
+    /** One message of two buffers in one gather. */
+    protected suspend fun gathered(letter: Char) =
+        lent("$letter") { first -> lent("$letter") { second -> writer.writeGroup(listOf(first, second)) } }
+
+    /** One message in two gathers, one after the other. */
+    protected suspend fun split(letter: Char) = lent("$letter$letter") { writer.writeStaged(listOf(it), OneByteAtATime) }
+
+    /** The two buffers of a message as two writes. */
+    protected fun apart(
+        letter: Char,
+        context: CoroutineContext,
+    ) = repeat(2) { started(context) { lent("$letter") { writer.write(it) } } }
+
+    private object OneByteAtATime : StagedPieces {
+        override fun takes(buffer: ReadBuffer) = true
+
+        override val bytes = 1
+
+        override fun put(
+            source: ReadBuffer,
+            from: Int,
+            length: Int,
+        ): ReadBuffer = BufferFactory.managed().allocate(length.bytes).also { it.set(0, source, from, length) }
+    }
+
+    protected open fun send(
+        letter: Char,
+        context: CoroutineContext,
+    ) = started(context) { split(letter) }
 
     protected fun started(
         context: CoroutineContext,
@@ -80,10 +125,10 @@ abstract class EndAfterWritesModel {
     }
 
     @Operation(nonParallelGroup = "a")
-    fun writeA() = started(cancelled) { writer.writeGroup(message('a')) }
+    fun writeA() = send('a', cancelled)
 
     @Operation(nonParallelGroup = "b")
-    fun writeB() = started(Job()) { writer.writeGroup(message('b')) }
+    fun writeB() = send('b', Job())
 
     @Operation(nonParallelGroup = "cancel")
     fun cancelA() = cancelled.cancel()
@@ -107,6 +152,7 @@ abstract class EndAfterWritesModel {
     @Operation(nonParallelGroup = "socket")
     fun settle() {
         repeat(STEPS) { socketTakesOne() }
+        check(inFlight.get() == Gather.None) { "the socket is still owed bytes" }
         settled.set(true)
     }
 
@@ -125,17 +171,37 @@ abstract class EndAfterWritesModel {
     }
 
     private companion object {
-        const val STEPS = 8
+        const val STEPS = 12
         val WHOLE = setOf("", "aa", "bb", "aabb", "bbaa")
     }
 }
 
-class EndAfterWritesChecked : EndAfterWritesModel() {
+open class SplitChecked : EndAfterWritesModel() {
     override fun end() =
         started(Job()) {
             writer.endAfterWrites(IllegalStateException("ended"))
             wire.append('.')
         }
+}
+
+class OneGatherChecked : SplitChecked() {
+    override fun send(
+        letter: Char,
+        context: CoroutineContext,
+    ) = started(context) { gathered(letter) }
+}
+
+/** The end is a close: it waits for the message that began, and the others fail. */
+class CloseChecked : EndAfterWritesModel() {
+    override fun end() = writer.finish(IllegalStateException("closed")) { wire.append('.') }
+}
+
+/** The control: each buffer of a cancelled message is taken back or sent for itself. */
+class EachBufferAloneModel : SplitChecked() {
+    override fun send(
+        letter: Char,
+        context: CoroutineContext,
+    ) = apart(letter, context)
 }
 
 /** The control: the end goes as soon as the gather in flight is over. */
@@ -185,7 +251,23 @@ private fun endOptions(): ModelCheckingOptions =
 class EndAfterWritesLincheckTest {
     @Test
     fun theEndComesBehindWholeMessages() {
-        endOptions().check(EndAfterWritesChecked::class.java)
+        endOptions().check(OneGatherChecked::class.java)
+    }
+
+    @Test
+    fun theEndComesBehindMessagesOfSeveralGathers() {
+        endOptions().check(SplitChecked::class.java)
+    }
+
+    @Test
+    fun aCloseComesBehindTheMessageThatBegan() {
+        endOptions().check(CloseChecked::class.java)
+    }
+
+    @Test
+    fun aMessageSettledBufferByBufferIsCut() {
+        val failure = assertFailsWith<LincheckAssertionError> { endOptions().check(EachBufferAloneModel::class.java) }
+        assertContains(failure.message.orEmpty(), "a part of a message went")
     }
 
     @Test

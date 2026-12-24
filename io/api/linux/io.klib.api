@@ -420,6 +420,10 @@ final enum class com.ditchoom.io/SendAfterBlock : kotlin/Enum<com.ditchoom.io/Se
     final fun values(): kotlin/Array<com.ditchoom.io/SendAfterBlock> // com.ditchoom.io/SendAfterBlock.values|values#static(){}[0]
 }
 
+abstract fun interface com.ditchoom.io.chunk/LastMessage { // com.ditchoom.io.chunk/LastMessage|null[0]
+    abstract fun gone() // com.ditchoom.io.chunk/LastMessage.gone|gone(){}[0]
+}
+
 abstract fun interface com.ditchoom.io.chunk/LentKeeper { // com.ditchoom.io.chunk/LentKeeper|null[0]
     abstract fun keep(com.ditchoom.buffer/ReadBuffer): com.ditchoom.buffer.pool/ByteSegments // com.ditchoom.io.chunk/LentKeeper.keep|keep(com.ditchoom.buffer.ReadBuffer){}[0]
 }
@@ -2375,6 +2379,8 @@ final class com.ditchoom.io.chunk/PackingWriter { // com.ditchoom.io.chunk/Packi
     final fun callersIn(com.ditchoom.io.chunk/PendingWrite, kotlin/Int): kotlin/Int // com.ditchoom.io.chunk/PackingWriter.callersIn|callersIn(com.ditchoom.io.chunk.PendingWrite;kotlin.Int){}[0]
     final fun close(kotlin/Throwable) // com.ditchoom.io.chunk/PackingWriter.close|close(kotlin.Throwable){}[0]
     final fun enter(com.ditchoom.io.chunk/PendingWrite, com.ditchoom.io.chunk/GatherStart): com.ditchoom.io.chunk/Entry // com.ditchoom.io.chunk/PackingWriter.enter|enter(com.ditchoom.io.chunk.PendingWrite;com.ditchoom.io.chunk.GatherStart){}[0]
+    final fun finish(kotlin/Throwable, com.ditchoom.io.chunk/LastMessage) // com.ditchoom.io.chunk/PackingWriter.finish|finish(kotlin.Throwable;com.ditchoom.io.chunk.LastMessage){}[0]
+    final fun gatherCopied() // com.ditchoom.io.chunk/PackingWriter.gatherCopied|gatherCopied(){}[0]
     final fun gatherDone(kotlin/Long) // com.ditchoom.io.chunk/PackingWriter.gatherDone|gatherDone(kotlin.Long){}[0]
     final fun gatherFailed(kotlin/Throwable) // com.ditchoom.io.chunk/PackingWriter.gatherFailed|gatherFailed(kotlin.Throwable){}[0]
     final fun joinQueued() // com.ditchoom.io.chunk/PackingWriter.joinQueued|joinQueued(){}[0]

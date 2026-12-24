@@ -32,7 +32,7 @@ import kotlin.test.assertTrue
  * - our writes after it fail `WeFinished`, and closing twice is harmless;
  * - the two directions end independently, and bytes arrive in the order they were written;
  * - a clean end follows whole messages only, whichever coroutine wrote them, and whether their writes returned, were cancelled or ran out of
- *   time ([WholeMessages]);
+ *   time, or its carrier was closed under them ([WholeMessages]);
  * - the caller's buffer is borrowed: its cursor moves past what was sent and it is still the caller's.
  *
  * Runs under JUnit 4 and JUnit 5 alike, as the other contract kits.
@@ -191,6 +191,24 @@ abstract class BidiStreamContract(
     @JupiterTest
     fun aFinishCancelledWhileItWaitsLeavesTheWriteAlone() = wholeMessage { aCancelledFinishLeavesTheWriteAlone(it) }
 
+    @Test
+    @JupiterTest
+    fun aCloseUnderAWriteNeverEndsAPartOfAMessage() = wholeMessage { noCleanEndAfterAPartWhenClosedUnderAWrite(it, leftClose.gracefully) }
+
+    @Test
+    @JupiterTest
+    fun aCloseAfterACancelledWriteNeverEndsAPartOfAMessage() =
+        wholeMessage { noCleanEndAfterAPartWhenClosedAfterACancel(it, leftClose.gracefully) }
+
+    @Test
+    @JupiterTest
+    fun anEndAtOnceUnderAWriteNeverEndsAPartOfAMessage() = wholeMessage { noCleanEndAfterAPartWhenClosedUnderAWrite(it, leftClose.atOnce) }
+
+    @Test
+    @JupiterTest
+    fun anEndAtOnceAfterACancelledWriteNeverEndsAPartOfAMessage() =
+        wholeMessage { noCleanEndAfterAPartWhenClosedAfterACancel(it, leftClose.atOnce) }
+
     /** The caller's code that builds a message runs before the message has its place in line: it may write, and never waits for itself. */
     @Test
     @JupiterTest
@@ -217,6 +235,7 @@ abstract class BidiStreamContract(
                         pair.left,
                         pair.right,
                         longMessage,
+                        pair.leftClose,
                     ) { pair.right.write { writeByte(1) }.fold({ }, { }) }.case(shape)
                 }
             }

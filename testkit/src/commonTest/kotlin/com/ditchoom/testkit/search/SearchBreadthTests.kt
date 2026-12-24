@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class SearchBreadthTests {
-    private val breadth = SearchBreadth.of(onDesktop = 24, onEmulator = 3)
+    private val breadth = SearchBreadth.of(onDesktop = 24, onSlowHost = 3)
 
     @Test
     fun eachHostGetsItsOwnCount() {
@@ -27,20 +27,20 @@ class SearchBreadthTests {
     @Test
     fun casesAreTheFirstOfTheListInItsOrder() {
         val all = listOf("a", "b", "c", "d")
-        val some = SearchBreadth.of(onDesktop = 4, onEmulator = 2)
+        val some = SearchBreadth.of(onDesktop = 4, onSlowHost = 2)
         assertEquals(all.take(some.count), some.of(all))
         assertEquals(listOf("a", "b"), all.take(some.on(SearchHost.Emulator)))
     }
 
     @Test
     fun aListShorterThanTheDesktopsCountIsRefused() {
-        val breadth = SearchBreadth.of(onDesktop = 5, onEmulator = 1)
+        val breadth = SearchBreadth.of(onDesktop = 5, onSlowHost = 1)
         assertFailsWith<SearchBreadthRefused.FewerCasesThanTheDesktopRuns> { breadth.of(listOf(1, 2)) }
     }
 
     @Test
     fun anEmulatorWithNoneOrMoreThanTheDesktopIsRefused() {
-        assertFailsWith<SearchBreadthRefused.EmulatorOutsideDesktop> { SearchBreadth.of(onDesktop = 5, onEmulator = 0) }
-        assertFailsWith<SearchBreadthRefused.EmulatorOutsideDesktop> { SearchBreadth.of(onDesktop = 5, onEmulator = 6) }
+        assertFailsWith<SearchBreadthRefused.SlowHostOutsideDesktop> { SearchBreadth.of(onDesktop = 5, onSlowHost = 0) }
+        assertFailsWith<SearchBreadthRefused.SlowHostOutsideDesktop> { SearchBreadth.of(onDesktop = 5, onSlowHost = 6) }
     }
 }

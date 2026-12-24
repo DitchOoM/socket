@@ -44,10 +44,20 @@ fun <S, T> ContractFactory<S>.map(transform: suspend (S) -> T): ContractFactory<
     }
 }
 
+/** How one end of a pair is closed by what carries it (its connection, its session, the tunnel), beside `closeWrite`. */
+class PairClose(
+    /** The close that lets what was written arrive. */
+    val gracefully: suspend () -> Unit,
+    /** The end that waits for nothing: an abort, a reset. */
+    val atOnce: suspend () -> Unit,
+)
+
 /** Two ends of one bidirectional stream: what [left] writes [right] reads, and the other way round. */
 class BidiPair(
     val left: BidiStream,
     val right: BidiStream,
+    /** Closes [left]'s side of the carrier. */
+    val leftClose: PairClose,
 )
 
 /**

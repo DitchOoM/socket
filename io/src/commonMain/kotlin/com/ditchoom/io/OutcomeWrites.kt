@@ -5,6 +5,7 @@ package com.ditchoom.io
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.chunk.CallBound
 import com.ditchoom.io.chunk.MessageTurn
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.outcome.DeadlinePassed
@@ -129,10 +130,13 @@ fun ScopedSends(
                     buffers: List<ReadBuffer>,
                     deadline: Duration,
                 ): Outcome<Unit> {
+                    val bound = CallBound.of(deadline, clock)
                     var taken = 0
                     try {
                         while (taken < buffers.size) {
-                            take.invoke(buffers[taken], deadline).fold({ taken++ }, { return Outcome.failed(it) })
+                            val left = if (taken == 0) deadline else bound.left(clock)
+                            if (!left.isPositive()) return Outcome.failed(DeadlinePassed(0))
+                            take.invoke(buffers[taken], left).fold({ taken++ }, { return Outcome.failed(it) })
                         }
                         return Outcome.Ok
                     } finally {

@@ -7,6 +7,7 @@ import com.ditchoom.io.testkit.contract.BidiStreamsContract
 import com.ditchoom.io.testkit.contract.ContractFactory
 import com.ditchoom.io.testkit.contract.EarlyBidiStreamsContract
 import com.ditchoom.io.testkit.contract.EarlyUniStreamsContract
+import com.ditchoom.io.testkit.contract.PairClose
 import com.ditchoom.io.testkit.contract.ResettablePair
 import com.ditchoom.io.testkit.contract.ResettableSendStreamContract
 import com.ditchoom.io.testkit.contract.StoppablePair
@@ -19,7 +20,7 @@ class MemoryBidiStreamContractTests :
     BidiStreamContract(
         ContractFactory {
             val (left, right) = memoryStreamPair()
-            BidiPair(left, right)
+            BidiPair(left, right, PairClose({ left.closeWrite() }, { left.reset(MemoryStreamCode(1)) }))
         },
     )
 

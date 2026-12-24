@@ -1321,6 +1321,12 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
         open fun <get-longMessage>(): com.ditchoom.buffer/ByteCount // com.ditchoom.io.testkit.contract/BidiStreamContract.longMessage.<get-longMessage>|<get-longMessage>(){}[0]
 
     // Targets: [apple]
+    final fun aCloseAfterACancelledWriteNeverEndsAPartOfAMessage() // com.ditchoom.io.testkit.contract/BidiStreamContract.aCloseAfterACancelledWriteNeverEndsAPartOfAMessage|aCloseAfterACancelledWriteNeverEndsAPartOfAMessage(){}[0]
+
+    // Targets: [apple]
+    final fun aCloseUnderAWriteNeverEndsAPartOfAMessage() // com.ditchoom.io.testkit.contract/BidiStreamContract.aCloseUnderAWriteNeverEndsAPartOfAMessage|aCloseUnderAWriteNeverEndsAPartOfAMessage(){}[0]
+
+    // Targets: [apple]
     final fun aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt() // com.ditchoom.io.testkit.contract/BidiStreamContract.aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt|aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt(){}[0]
 
     // Targets: [apple]
@@ -1348,6 +1354,12 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
     final fun afterTheEndEveryReadSaysSoAgain() // com.ditchoom.io.testkit.contract/BidiStreamContract.afterTheEndEveryReadSaysSoAgain|afterTheEndEveryReadSaysSoAgain(){}[0]
 
     // Targets: [apple]
+    final fun anEndAtOnceAfterACancelledWriteNeverEndsAPartOfAMessage() // com.ditchoom.io.testkit.contract/BidiStreamContract.anEndAtOnceAfterACancelledWriteNeverEndsAPartOfAMessage|anEndAtOnceAfterACancelledWriteNeverEndsAPartOfAMessage(){}[0]
+
+    // Targets: [apple]
+    final fun anEndAtOnceUnderAWriteNeverEndsAPartOfAMessage() // com.ditchoom.io.testkit.contract/BidiStreamContract.anEndAtOnceUnderAWriteNeverEndsAPartOfAMessage|anEndAtOnceUnderAWriteNeverEndsAPartOfAMessage(){}[0]
+
+    // Targets: [apple]
     final fun closeWriteLetsThePeerReadEverythingThenFinish() // com.ditchoom.io.testkit.contract/BidiStreamContract.closeWriteLetsThePeerReadEverythingThenFinish|closeWriteLetsThePeerReadEverythingThenFinish(){}[0]
 
     // Targets: [apple]
@@ -1367,6 +1379,12 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
 
     // Targets: [apple]
     final fun writesAfterCloseWriteFailWeFinished() // com.ditchoom.io.testkit.contract/BidiStreamContract.writesAfterCloseWriteFailWeFinished|writesAfterCloseWriteFailWeFinished(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aCloseAfterACancelledWriteNeverEndsAPartOfAMessage(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.aCloseAfterACancelledWriteNeverEndsAPartOfAMessage|aCloseAfterACancelledWriteNeverEndsAPartOfAMessage(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aCloseUnderAWriteNeverEndsAPartOfAMessage(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.aCloseUnderAWriteNeverEndsAPartOfAMessage|aCloseUnderAWriteNeverEndsAPartOfAMessage(){}[0]
 
     // Targets: [js, wasmJs]
     final fun aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt|aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt(){}[0]
@@ -1394,6 +1412,12 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
 
     // Targets: [js, wasmJs]
     final fun afterTheEndEveryReadSaysSoAgain(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.afterTheEndEveryReadSaysSoAgain|afterTheEndEveryReadSaysSoAgain(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun anEndAtOnceAfterACancelledWriteNeverEndsAPartOfAMessage(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.anEndAtOnceAfterACancelledWriteNeverEndsAPartOfAMessage|anEndAtOnceAfterACancelledWriteNeverEndsAPartOfAMessage(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun anEndAtOnceUnderAWriteNeverEndsAPartOfAMessage(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.anEndAtOnceUnderAWriteNeverEndsAPartOfAMessage|anEndAtOnceUnderAWriteNeverEndsAPartOfAMessage(){}[0]
 
     // Targets: [js, wasmJs]
     final fun closeWriteLetsThePeerReadEverythingThenFinish(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.closeWriteLetsThePeerReadEverythingThenFinish|closeWriteLetsThePeerReadEverythingThenFinish(){}[0]
@@ -2017,10 +2041,12 @@ final class <#A: out kotlin/Any> com.ditchoom.io.testkit.edge/Finding { // com.d
 }
 
 final class com.ditchoom.io.testkit.contract/BidiPair { // com.ditchoom.io.testkit.contract/BidiPair|null[0]
-    constructor <init>(com.ditchoom.io/BidiStream, com.ditchoom.io/BidiStream) // com.ditchoom.io.testkit.contract/BidiPair.<init>|<init>(com.ditchoom.io.BidiStream;com.ditchoom.io.BidiStream){}[0]
+    constructor <init>(com.ditchoom.io/BidiStream, com.ditchoom.io/BidiStream, com.ditchoom.io.testkit.contract/PairClose) // com.ditchoom.io.testkit.contract/BidiPair.<init>|<init>(com.ditchoom.io.BidiStream;com.ditchoom.io.BidiStream;com.ditchoom.io.testkit.contract.PairClose){}[0]
 
     final val left // com.ditchoom.io.testkit.contract/BidiPair.left|{}left[0]
         final fun <get-left>(): com.ditchoom.io/BidiStream // com.ditchoom.io.testkit.contract/BidiPair.left.<get-left>|<get-left>(){}[0]
+    final val leftClose // com.ditchoom.io.testkit.contract/BidiPair.leftClose|{}leftClose[0]
+        final fun <get-leftClose>(): com.ditchoom.io.testkit.contract/PairClose // com.ditchoom.io.testkit.contract/BidiPair.leftClose.<get-leftClose>|<get-leftClose>(){}[0]
     final val right // com.ditchoom.io.testkit.contract/BidiPair.right|{}right[0]
         final fun <get-right>(): com.ditchoom.io/BidiStream // com.ditchoom.io.testkit.contract/BidiPair.right.<get-right>|<get-right>(){}[0]
 }
@@ -2042,10 +2068,24 @@ final class com.ditchoom.io.testkit.contract/LossyPair { // com.ditchoom.io.test
         final fun <get-sever>(): kotlin/Function0<kotlin/Unit> // com.ditchoom.io.testkit.contract/LossyPair.sever.<get-sever>|<get-sever>(){}[0]
 }
 
+final class com.ditchoom.io.testkit.contract/PairClose { // com.ditchoom.io.testkit.contract/PairClose|null[0]
+    constructor <init>(kotlin.coroutines/SuspendFunction0<kotlin/Unit>, kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.io.testkit.contract/PairClose.<init>|<init>(kotlin.coroutines.SuspendFunction0<kotlin.Unit>;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+
+    final val atOnce // com.ditchoom.io.testkit.contract/PairClose.atOnce|{}atOnce[0]
+        final fun <get-atOnce>(): kotlin.coroutines/SuspendFunction0<kotlin/Unit> // com.ditchoom.io.testkit.contract/PairClose.atOnce.<get-atOnce>|<get-atOnce>(){}[0]
+    final val gracefully // com.ditchoom.io.testkit.contract/PairClose.gracefully|{}gracefully[0]
+        final fun <get-gracefully>(): kotlin.coroutines/SuspendFunction0<kotlin/Unit> // com.ditchoom.io.testkit.contract/PairClose.gracefully.<get-gracefully>|<get-gracefully>(){}[0]
+}
+
 final class com.ditchoom.io.testkit.contract/WholeMessages { // com.ditchoom.io.testkit.contract/WholeMessages|null[0]
-    constructor <init>(kotlinx.coroutines/CoroutineScope, com.ditchoom.io/SendStream, com.ditchoom.io/ByteIn, com.ditchoom.buffer/ByteCount, kotlin.coroutines/SuspendFunction0<kotlin/Unit> = ...) // com.ditchoom.io.testkit.contract/WholeMessages.<init>|<init>(kotlinx.coroutines.CoroutineScope;com.ditchoom.io.SendStream;com.ditchoom.io.ByteIn;com.ditchoom.buffer.ByteCount;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+    constructor <init>(kotlinx.coroutines/CoroutineScope, com.ditchoom.io/SendStream, com.ditchoom.io/ByteIn, com.ditchoom.buffer/ByteCount, com.ditchoom.io.testkit.contract/PairClose, kotlin.coroutines/SuspendFunction0<kotlin/Unit> = ...) // com.ditchoom.io.testkit.contract/WholeMessages.<init>|<init>(kotlinx.coroutines.CoroutineScope;com.ditchoom.io.SendStream;com.ditchoom.io.ByteIn;com.ditchoom.buffer.ByteCount;com.ditchoom.io.testkit.contract.PairClose;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+
+    final val leftClose // com.ditchoom.io.testkit.contract/WholeMessages.leftClose|{}leftClose[0]
+        final fun <get-leftClose>(): com.ditchoom.io.testkit.contract/PairClose // com.ditchoom.io.testkit.contract/WholeMessages.leftClose.<get-leftClose>|<get-leftClose>(){}[0]
 
     final suspend fun aCancelledFinishLeavesTheWriteAlone(com.ditchoom.io.testkit.contract/MessageShape) // com.ditchoom.io.testkit.contract/WholeMessages.aCancelledFinishLeavesTheWriteAlone|aCancelledFinishLeavesTheWriteAlone(com.ditchoom.io.testkit.contract.MessageShape){}[0]
+    final suspend fun noCleanEndAfterAPartWhenClosedAfterACancel(com.ditchoom.io.testkit.contract/MessageShape, kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.io.testkit.contract/WholeMessages.noCleanEndAfterAPartWhenClosedAfterACancel|noCleanEndAfterAPartWhenClosedAfterACancel(com.ditchoom.io.testkit.contract.MessageShape;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+    final suspend fun noCleanEndAfterAPartWhenClosedUnderAWrite(com.ditchoom.io.testkit.contract/MessageShape, kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.io.testkit.contract/WholeMessages.noCleanEndAfterAPartWhenClosedUnderAWrite|noCleanEndAfterAPartWhenClosedUnderAWrite(com.ditchoom.io.testkit.contract.MessageShape;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
     final suspend fun noFinishAfterAPart(com.ditchoom.io.testkit.contract/MessageShape) // com.ditchoom.io.testkit.contract/WholeMessages.noFinishAfterAPart|noFinishAfterAPart(com.ditchoom.io.testkit.contract.MessageShape){}[0]
     final suspend fun noFinishAfterAPartWhenBothAreCancelled(com.ditchoom.io.testkit.contract/MessageShape) // com.ditchoom.io.testkit.contract/WholeMessages.noFinishAfterAPartWhenBothAreCancelled|noFinishAfterAPartWhenBothAreCancelled(com.ditchoom.io.testkit.contract.MessageShape){}[0]
     final suspend fun noFinishAfterAPassedBound(com.ditchoom.io.testkit.contract/MessageShape) // com.ditchoom.io.testkit.contract/WholeMessages.noFinishAfterAPassedBound|noFinishAfterAPassedBound(com.ditchoom.io.testkit.contract.MessageShape){}[0]

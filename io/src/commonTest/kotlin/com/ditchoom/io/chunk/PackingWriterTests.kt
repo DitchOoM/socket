@@ -38,6 +38,7 @@ private class ManualSink : GatherSink {
             w = at.nextInBatch
         }
         gathers += seen
+        if (cancelledCaller == CancelledCaller.Leaves) writer.gatherCopied()
     }
 
     override fun takenCancelled() {
