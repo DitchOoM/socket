@@ -53,6 +53,10 @@ transient+="|UnknownHostException: ${repo_hosts}"
 # run 47905181593, dl.google.com from a macOS runner). Gradle's own wording for a failed repository fetch, so
 # a test's own socket error never matches.
 transient+="|Got socket exception during request"
+# The server hung up in the middle of the TLS handshake ("The server may not support the client's requested TLS protocol
+# versions" then "Remote host terminated the handshake"; run 51545221725, Maven Central from a Linux runner). Gradle's
+# wording for a repository fetch: the second line alone could be a TLS test's.
+transient+="|The server may not support the client's requested TLS protocol versions"
 # A plugin the settings/build script asks for that no plugin repository could serve. Gradle words it
 # on two lines and never says why ("Plugin [id: 'com.gradle.develocity', version: '4.3'] was not
 # found ..." then "- Plugin Repositories (could not resolve plugin artifact '<group>:<name>:<version>')"),

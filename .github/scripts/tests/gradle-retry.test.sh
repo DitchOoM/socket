@@ -81,6 +81,25 @@ A problem occurred configuring project ':http-json'.
 BUILD FAILED in 45s
 EOF
 
+# Verbatim from run 51545221725 (job 159303863971), timestamps stripped: Maven Central hung up in the TLS handshake.
+cat >"$fixtures/handshake-cut" <<'EOF'
+Execution failed for task ':quic-quiche:kspDebugKotlinAndroid' (registered in build file 'quic-quiche/build.gradle.kts').
+> Could not resolve all files for configuration ':quic-quiche:detachedConfiguration18'.
+   > Could not resolve com.google.devtools.ksp:symbol-processing-api:2.3.13.
+      > Repository MavenRepo is disabled due to earlier error below:
+         > Could not resolve org.jetbrains.kotlinx:kotlinx-coroutines-core-js:1.11.0.
+            > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-js/1.11.0/kotlinx-coroutines-core-js-1.11.0.pom'.
+               > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-js/1.11.0/kotlinx-coroutines-core-js-1.11.0.pom'.
+                  > The server may not support the client's requested TLS protocol versions: (TLSv1.2, TLSv1.3). You may need to configure the client to allow other protocols to be used.
+                     > Remote host terminated the handshake
+BUILD FAILED in 4m 10s
+EOF
+# A TLS test of ours with the same cause under its own failure: a real red.
+cat >"$fixtures/handshake-cut-in-a-test" <<'EOF'
+TlsErrorTests[jvm] > aServerThatHangsUp[jvm] FAILED
+    javax.net.ssl.SSLHandshakeException: Remote host terminated the handshake
+EOF
+
 cat >"$fixtures/jar-missing" <<'EOF'
 FAILURE: Build failed with an exception.
 * What went wrong:
@@ -171,6 +190,12 @@ check "a Central 429 on a HEAD is retried" 0 2 "$RC" "$N" "$OUT" "transient repo
 
 run "$fixtures/no-route" 1
 check "a repository the runner has no route to is retried" 0 2 "$RC" "$N" "$OUT" "transient repository failure"
+
+run "$fixtures/handshake-cut" 1
+check "a repository that hangs up in the TLS handshake is retried" 0 2 "$RC" "$N" "$OUT" "transient repository failure"
+
+run "$fixtures/handshake-cut-in-a-test" 1
+check "a TLS test's own cut handshake is not retried" 1 1 "$RC" "$N" "$OUT" "non-transient"
 
 run "$fixtures/other-403" 1
 check "a 403 from another repository is not retried" 1 1 "$RC" "$N" "$OUT" "non-transient"
