@@ -4,6 +4,7 @@ package com.ditchoom.transport
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureFacts.Retry
@@ -17,7 +18,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
 
 /**
  * The one table of TLS alerts: what each number is called, whether trying again can help, and what the call layers do with it. The
@@ -185,12 +187,57 @@ class TlsAlertTests {
         assertFalse(givesUp(refused))
     }
 
-    /** What a check of ours refused is a verdict, and ends a session. */
+    /** What a check of ours refused fails the dial at once; a session dials on, since another network may lead to the right server. */
     @Test
-    fun aVerdictOfOursEndsASession() {
-        val rejection = PeerCertificateRejection.NoPeerCertificate
+    fun aServerWeDoNotTrustEndsTheDialAndNotASession() {
         val dialed = Dialed.Target(Dial("example.test", 443))
-        assertTrue(givesUp(dialEnd(TransportException(TransportFailure.Tls.ServerCertificateRejected(rejection)), dialed)))
+        val refusals =
+            listOf(
+                TransportFailure.Tls.ServerCertificateRejected(PeerCertificateRejection.NoPeerCertificate),
+                TransportFailure.Tls.ServerCertificateRejected(PeerCertificateRejection.RejectedByVerifier("self-signed")),
+                TlsFault.CertificateInvalid(PlatformDetail.Text("expired")),
+            ) + ChainFault.entries.map { TransportFailure.Tls.ServerCertificateRejected(notVerified(it)) }
+        for (refusal in refusals) {
+            val end = assertIs<Untrusted>(dialEnd(TransportException(refusal), dialed), "$refusal")
+            assertEquals(Repeat.Never, dialRepeat(end), "$refusal")
+            assertEquals<Retry>(Retry.OnNetworkChange, end.retry, "$refusal")
+            assertFalse(givesUp(end), "$refusal")
+        }
+        assertEquals<Retry>(Retry.OnNetworkChange, Untrusted(TrustFailure.Alerted(TlsAlert.UnknownCa)).retry)
+    }
+
+    private fun notVerified(fault: ChainFault) =
+        PeerCertificateRejection.ChainNotVerified(
+            "example.test",
+            ChainVerdict(fault, PlatformVerifyError.X509(1, "x")),
+            TrustStoreUsed.NotReported,
+            PresentedChain.NotReported,
+        )
+
+    /** Another certificate than the pinned one may be a login page's; the pinned one that pinning does not allow is our own mistake. */
+    @Test
+    fun aPinThatDoesNotMatchIsDialedAgainAndOneThatCannotWorkIsNot() {
+        val time = Instant.fromEpochSeconds(0)
+        val dialed = Dialed.Target(Dial("example.test", 443))
+        val somebodyElse =
+            listOf(
+                CertificateHashPinningFailure.NoPeerCertificate,
+                CertificateHashPinningFailure.HashMismatch(1, "sha-256:00"),
+                CertificateHashPinningFailure.CertificateTooLarge(2.bytes, 1.bytes),
+                CertificateHashPinningFailure.NotTemporallyValid(time, time, time),
+            )
+        val ourMistake =
+            listOf(
+                CertificateHashPinningFailure.ValidityPeriodTooLong(20.days, 14.days),
+                CertificateHashPinningFailure.UnsupportedPublicKey("rsa"),
+                CertificateHashPinningFailure.CertificateParseFailed("cut"),
+            )
+        for (failure in somebodyElse + ourMistake) {
+            val end = assertIs<Untrusted>(dialEnd(TransportException(TransportFailure.Tls.CertificateHashPinning(failure)), dialed))
+            assertEquals(Repeat.Never, dialRepeat(end), "$failure")
+            assertEquals<Retry>(if (failure in ourMistake) Retry.NotAsIs else Retry.OnNetworkChange, end.retry, "$failure")
+            assertEquals(failure in ourMistake, givesUp(end), "$failure")
+        }
     }
 
     /** An alert the platform tells only as one of several is for good only when each of them would be; its end names none. */
@@ -207,7 +254,13 @@ class TlsAlertTests {
     }
 
     /** What a session's reconnect plan gives up on, as far as a dial or a lost link goes (ReconnectRefusedForGoodTests of sans-io holds that rule). */
-    private fun givesUp(why: Failure): Boolean = why is Rejected || (why is End.Lost && why.retry === Retry.NotAsIs)
+    private fun givesUp(why: Failure): Boolean =
+        when (why) {
+            is Untrusted -> why.retry === Retry.NotAsIs
+            is Rejected -> true
+            is End.Lost -> why.retry === Retry.NotAsIs
+            else -> false
+        }
 
     /** A loss that no alert caused tells no alert. */
     @Test

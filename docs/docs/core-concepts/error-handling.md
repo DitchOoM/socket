@@ -79,9 +79,45 @@ connectTcp(Dial("example.com", 443), tls = tlsConfig) {
 | `Unreachable(TransportFailure.UnknownHost)` | the name has no address |
 | `Unreachable(TransportFailure.Timeout.Connect)` | no answer within `TransportConfig.connectTimeout` |
 | `Unreachable(TransportFailure.Connect.NotAllowed)` | the config's [dial check](../guides/connecting-to-untrusted-addresses) allowed no address of the target |
-| `Untrusted(rejection)` | the server's certificate chain or name was not trusted |
+| `Untrusted(why)` | the server's certificate chain, name or pin was not trusted. It fails the dial; a session with a reconnect plan [dials on](#a-server-that-is-not-trusted) |
 | `NoCommonProtocol(offered)` | TLS ALPN: the server speaks none of the protocols offered. It fails the dial; a session with a reconnect plan dials on, more and more slowly, up to every 10 minutes |
 | `NotBound(port, why)` | `TcpListener.bind`: the port could not be had |
+
+### A server that is not trusted
+
+What answers with a wrong certificate may not be your server: the login page of a hotel's or a plane's network answers in its place. So
+`Untrusted` ends a single connect, and not a session with a reconnect plan (`Reconnect.Default`, or `Reconnect.with(Reconnect.Exponential)`):
+
+- your protocol sends nothing to that server, because no connection was made;
+- the session dials again after 30 to 60 seconds, then half as often each time, down to every 5 to 10 minutes;
+- with `TransportConfig.withNetworkMonitor()` it dials at once when it is on another network. Only Android also tells when the login page lets you through on
+  the same network. Linux, Apple, the JVM on a desktop and Node do not: there the session finds out at its next dial;
+- `session.dialNow()` dials at once: call it when the user comes back from the login page or presses "try again". It does nothing while a link is up. On the
+  same network such a dial, and one for a hint of the network, is made at most every 15 seconds;
+- each time, `SessionState.Waiting.last` is the `Untrusted` with its reason, and the observer hears it as a `Level.Problem`. A pinned certificate that does not match
+  is told the same way: it may be a login page, and it may be an attack.
+
+A pinned certificate that did match and that pinning does not allow (valid for more than 14 days, not ECDSA P-256) ends the session: only another pin helps. So does a
+server you verified that refuses your client certificate. A login page that answers in plain HTTP where TLS was expected presented no certificate, so it is `Untrusted` too
+(`PeerCertificateRejection.NoPeerCertificate`) on the JVM, Android, Linux and Node. Apple's system does not tell that answer from a server with no TLS version in common: both are
+`Unreachable` there, and are dialed again more and more slowly, up to every 10 minutes.
+
+Calls you make on the session wait meanwhile, and are sent on the next connection. **A call whose caller stopped waiting may still be sent then**: it depends on the
+protocol (see the release notes of 5.0.0-alpha13), so do not repeat a call that must not run twice only because you gave up on it. What waits is bounded by `Limits.maxInFlightOps` and, for a protocol
+that says how much each call holds (`Op.sendBytes`), by `Limits.maxQueuedSendBytes`.
+
+To end the session at the first server that is not trusted, give it a plan of your own:
+
+```kotlin top
+import com.ditchoom.sansio.*
+import com.ditchoom.transport.Untrusted
+
+@OptIn(ExperimentalSansIoApi::class)
+val endsWhenUntrusted: Reconnect =
+    Reconnect.with { end, attempt, now ->
+        if (end is Untrusted) ReconnectDecision.GiveUp else Reconnect.Exponential.decide(end, attempt, now)
+    }
+```
 
 ### Why a QUIC connect to a closed port ends in a timeout
 

@@ -1788,7 +1788,7 @@ public final class com/ditchoom/transport/RefusalEvidence$AuthenticatedPeer : co
 public abstract interface class com/ditchoom/transport/RefusalEvidence$ForGood : com/ditchoom/transport/RefusalEvidence {
 }
 
-public abstract interface class com/ditchoom/transport/RefusalEvidence$OurVerdict : com/ditchoom/transport/RefusalEvidence$ForGood {
+public abstract interface class com/ditchoom/transport/RefusalEvidence$OurVerdict : com/ditchoom/transport/RefusalEvidence {
 }
 
 public final class com/ditchoom/transport/RefusalEvidence$Unauthenticated : com/ditchoom/transport/RefusalEvidence {
@@ -3321,9 +3321,12 @@ public final class com/ditchoom/transport/Unreachable : com/ditchoom/outcome/Fai
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/transport/Untrusted : com/ditchoom/outcome/Rejected {
+public final class com/ditchoom/transport/Untrusted : com/ditchoom/outcome/FailureFacts, com/ditchoom/outcome/Rejected {
 	public fun <init> (Lcom/ditchoom/transport/TrustFailure;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getCause ()Lcom/ditchoom/outcome/FailureFacts$Cause;
+	public fun getRetry ()Lcom/ditchoom/outcome/FailureFacts$Retry;
+	public fun getState ()Lcom/ditchoom/outcome/FailureFacts$State;
 	public final fun getWhy ()Lcom/ditchoom/transport/TrustFailure;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

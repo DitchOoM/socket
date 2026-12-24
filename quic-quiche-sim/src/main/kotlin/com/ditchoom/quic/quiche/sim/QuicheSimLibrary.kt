@@ -71,8 +71,17 @@ object QuicheSimLibrary {
             is Bound.Absent -> throw SimLibraryAbsentException(b.absence)
         }
 
+    /** Where quiche skips a packet number, or [SimLibraryAbsentException] in a JVM that runs the production library. */
+    fun skipPin(): QuicheSkipPin =
+        when (val b = bound) {
+            is Bound.Pin -> b
+            is Bound.Absent -> throw SimLibraryAbsentException(b.absence)
+        }
+
     private sealed interface Bound {
-        object Pin : Bound, QuicheRandomPin, QuicheKeyUpdateHooks {
+        object Pin : Bound, QuicheRandomPin, QuicheKeyUpdateHooks, QuicheSkipPin {
+            override fun tellSkip(next: QuicheSkip) = nTellSkip(next.ordinal)
+
             override fun setThreadRandomState(state: Long) = nSetThreadRandomState(state)
 
             override fun clearThreadRandomState() = nClearThreadRandomState()
@@ -137,6 +146,8 @@ object QuicheSimLibrary {
     )
 
     @JvmStatic private external fun nClearAeadLimits()
+
+    @JvmStatic private external fun nTellSkip(told: Int)
 
     @JvmStatic private external fun nForceKeyUpdate(conn: Long): Boolean
 }

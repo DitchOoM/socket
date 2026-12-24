@@ -50,7 +50,8 @@ import kotlin.time.Duration.Companion.seconds
  *   or on the call. A protocol that needs a wait of its own (HTTP/3's SETTINGS, a request's first bytes) states it itself and
  *   takes the shorter of it and [readPolicy]. A stalled write is TCP flow control and suspends; only an opt-in
  *   [Deadline.Within] fails, and destructively (RFC_WRITE_TIMEOUT_CONTRACT.md).
- * - [connectTimeout]: bound on the connect handshake itself, per address attempted.
+ * - [connectTimeout]: bound on the connect handshake itself, per address attempted. On Apple also on a TCP bind whose
+ *   listener waits for a network: with [Duration.INFINITE] such a bind waits until there is one, or until it is cancelled.
  * - [nameResolution]: how a connect turns a name into addresses ([NameResolution]): the platform's way by default, or a
  *   caller's [HostResolver] whose candidates are tried in order on every platform.
  * - [connectPacing]: how attempts across those addresses are paced ([ConnectPacing]): RFC 8305 §5 staggered by default.

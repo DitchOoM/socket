@@ -3,6 +3,7 @@ package com.ditchoom.io.loop.testkit
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
 import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
@@ -36,11 +37,12 @@ class SpinPoller : Poller {
     override fun add(
         socket: SocketRef,
         token: Int,
-    ) {
+    ): PollerAnswer {
         // A handle this poller did not make is one it cannot watch, as a descriptor is to a selector.
-        val source = sources[socket] ?: return
+        val source = sources[socket] ?: return PollerAnswer.Taken
         if (token >= slots.size) slots = Array(maxOf(token + 1, slots.size * 2)) { if (it < slots.size) slots[it] else Slot.Vacant }
         slots[token] = Slot.Watched(source)
+        return PollerAnswer.Taken
     }
 
     override fun remove(token: Int) {
@@ -50,12 +52,13 @@ class SpinPoller : Poller {
     override fun interest(
         token: Int,
         write: WriteInterest,
-    ) {
-        if (token >= slots.size) return
+    ): PollerAnswer {
+        if (token >= slots.size) return PollerAnswer.Taken
         when (val slot = slots[token]) {
             is Slot.Watched -> slot.write = write
             Slot.Vacant -> Unit
         }
+        return PollerAnswer.Taken
     }
 
     override fun await(

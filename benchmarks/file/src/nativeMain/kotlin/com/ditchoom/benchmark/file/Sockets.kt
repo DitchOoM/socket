@@ -38,9 +38,13 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import platform.posix.close
 import platform.posix.read
@@ -150,6 +154,62 @@ internal class CopySocket(
     }
 
     private suspend fun answered(socket: TcpConnection) = socket.read { skip() }.orStop()
+}
+
+/**
+ * A socket into a file with writes of [chunk] bytes, [inFlight] of them on their way to the file at once while the socket is read on. The bytes
+ * are gathered into buffers of its own first, one copy more than `copy` makes.
+ */
+internal class StoreSocket(
+    private val chunk: Int,
+    private val inFlight: Int,
+) : Contender {
+    override val name = "store-${chunk / 1024}k-$inFlight"
+    private val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
+
+    override fun does(shape: Shape): Boolean = shape.what == What.FromSocket
+
+    override suspend fun run(
+        shape: Shape,
+        dir: String,
+        times: Times,
+    ) = withContext(Dispatchers.Default) {
+        val peer = peer(shape)
+        val socket = owner.connectTcp(Dial("127.0.0.1", peer.pointed.port)).orStop()
+        val one = filled(1)
+        val buffers = List(inFlight + 1) { filled(chunk) }
+        FileSystem.System
+            .write(path("$dir/${fileName(1, 0)}"), Create.Existing) {
+                repeat(shape.ops) {
+                    val start = NativeMachine.nowNs()
+                    one.position(0)
+                    socket.write(one).orStop()
+                    coroutineScope {
+                        val writes = arrayOfNulls<Job>(buffers.size)
+                        var at = 0L
+                        var turn = 0
+                        while (at < shape.chunk) {
+                            val buffer = buffers[turn % buffers.size]
+                            writes[turn % buffers.size]?.join()
+                            buffer.resetForWrite()
+                            buffer.setLimit(minOf(chunk.toLong(), shape.chunk - at).toInt())
+                            while (buffer.hasRemaining()) socket.read { readInto(buffer) }.orStop()
+                            val size = buffer.position()
+                            buffer.position(0)
+                            val place = FilePosition.endOf(at.bytes)
+                            writes[turn % buffers.size] = launch(start = CoroutineStart.UNDISPATCHED) { write(place, buffer).orStop() }
+                            if (inFlight == 0) writes[0]?.join()
+                            at += size
+                            turn++
+                        }
+                    }
+                    times.add(NativeMachine.nowNs() - start)
+                }
+                Outcome.Ok
+            }.orStop()
+        socket.close()
+        fb_peer_join(peer)
+    }
 }
 
 /** Each read goes to one of four threads and back. */

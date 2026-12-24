@@ -1883,7 +1883,7 @@ sealed interface com.ditchoom.transport/PresentedChain { // com.ditchoom.transpo
 sealed interface com.ditchoom.transport/RefusalEvidence { // com.ditchoom.transport/RefusalEvidence|null[0]
     sealed interface ForGood : com.ditchoom.transport/RefusalEvidence // com.ditchoom.transport/RefusalEvidence.ForGood|null[0]
 
-    sealed interface OurVerdict : com.ditchoom.transport/RefusalEvidence.ForGood // com.ditchoom.transport/RefusalEvidence.OurVerdict|null[0]
+    sealed interface OurVerdict : com.ditchoom.transport/RefusalEvidence // com.ditchoom.transport/RefusalEvidence.OurVerdict|null[0]
 
     final class AuthenticatedPeer : com.ditchoom.transport/RefusalEvidence.ForGood { // com.ditchoom.transport/RefusalEvidence.AuthenticatedPeer|null[0]
         final val alert // com.ditchoom.transport/RefusalEvidence.AuthenticatedPeer.alert|{}alert[0]
@@ -4340,9 +4340,15 @@ final class com.ditchoom.transport/Unreachable : com.ditchoom.outcome/FailureFac
     final fun toString(): kotlin/String // com.ditchoom.transport/Unreachable.toString|toString(){}[0]
 }
 
-final class com.ditchoom.transport/Untrusted : com.ditchoom.outcome/Rejected { // com.ditchoom.transport/Untrusted|null[0]
+final class com.ditchoom.transport/Untrusted : com.ditchoom.outcome/FailureFacts, com.ditchoom.outcome/Rejected { // com.ditchoom.transport/Untrusted|null[0]
     constructor <init>(com.ditchoom.transport/TrustFailure) // com.ditchoom.transport/Untrusted.<init>|<init>(com.ditchoom.transport.TrustFailure){}[0]
 
+    final val cause // com.ditchoom.transport/Untrusted.cause|{}cause[0]
+        final fun <get-cause>(): com.ditchoom.outcome/FailureFacts.Cause // com.ditchoom.transport/Untrusted.cause.<get-cause>|<get-cause>(){}[0]
+    final val retry // com.ditchoom.transport/Untrusted.retry|{}retry[0]
+        final fun <get-retry>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.transport/Untrusted.retry.<get-retry>|<get-retry>(){}[0]
+    final val state // com.ditchoom.transport/Untrusted.state|{}state[0]
+        final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/Untrusted.state.<get-state>|<get-state>(){}[0]
     final val why // com.ditchoom.transport/Untrusted.why|{}why[0]
         final fun <get-why>(): com.ditchoom.transport/TrustFailure // com.ditchoom.transport/Untrusted.why.<get-why>|<get-why>(){}[0]
 

@@ -3,6 +3,7 @@ package com.ditchoom.transport
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.FailureFacts.Retry
 import com.ditchoom.outcome.InternalOutcomeApi
+import com.ditchoom.outcome.LossCause
 import com.ditchoom.outcome.LossKind
 import kotlin.jvm.JvmInline
 
@@ -74,7 +75,7 @@ internal enum class AlertSays {
 }
 
 /**
- * What a refusal is known from, and so what it may end: evidence [ForGood] a session, any other the one dial or call. So `Untrusted` takes a [TrustFailure], which is an [OurVerdict], and a lost link is for good only by an [AuthenticatedPeer].
+ * What a refusal is known from, and so what it may end: evidence [ForGood] a session, any other the one dial or call. So a lost link is for good only by an [AuthenticatedPeer]. `Untrusted` takes a [TrustFailure], which is an [OurVerdict]: that ends the dial, and a session only when no other server could have made it ([redial]).
  */
 @InternalSocketApi
 sealed interface RefusalEvidence {
@@ -82,7 +83,7 @@ sealed interface RefusalEvidence {
     sealed interface ForGood : RefusalEvidence
 
     /** A check of ours ran in this handshake on what the server presented, and refused it. */
-    sealed interface OurVerdict : ForGood
+    sealed interface OurVerdict : RefusalEvidence
 
     /** [alert] is the word of the server our check passed ([PeerProof.Made]). */
     class AuthenticatedPeer internal constructor(
@@ -103,11 +104,28 @@ fun TlsAlert.evidenceFrom(peer: PeerProof): RefusalEvidence =
         PeerProof.None, PeerProof.WithFirstData -> RefusalEvidence.Unauthenticated(this)
     }
 
-/** What a session's next dial promises after this evidence: [Retry.NotAsIs] ends it, and only [RefusalEvidence.ForGood] can say so. */
+/**
+ * What a session's next dial promises after this evidence: [Retry.NotAsIs] ends it. The one place that says which servers we did not
+ * trust may be somebody else in the server's place ([Retry.OnNetworkChange]): every one, but for a pinned certificate that is the
+ * pinned one and cannot be used.
+ */
 internal val RefusalEvidence.redial: Retry
     get() =
         when (this) {
-            is RefusalEvidence.OurVerdict -> Retry.NotAsIs
+            is TrustFailure.Chain, is TrustFailure.Alerted -> Retry.OnNetworkChange
+            is TrustFailure.Pin ->
+                when (failure) {
+                    is CertificateHashPinningFailure.NoPeerCertificate,
+                    is CertificateHashPinningFailure.HashMismatch,
+                    is CertificateHashPinningFailure.CertificateTooLarge,
+                    is CertificateHashPinningFailure.NotTemporallyValid,
+                    -> Retry.OnNetworkChange
+                    // The hash matched: it is the pinned certificate, and the pin is of one that pinning does not allow.
+                    is CertificateHashPinningFailure.ValidityPeriodTooLong,
+                    is CertificateHashPinningFailure.UnsupportedPublicKey,
+                    is CertificateHashPinningFailure.CertificateParseFailed,
+                    -> Retry.NotAsIs
+                }
             is RefusalEvidence.AuthenticatedPeer ->
                 if (TlsAlerts.saysOf(alert.number) == AlertSays.RefusesOurCertificate) Retry.NotAsIs else Retry.Transient
             is RefusalEvidence.Unauthenticated -> Retry.Transient
@@ -271,7 +289,7 @@ object TlsLoss {
         when (evidence) {
             is RefusalEvidence.AuthenticatedPeer -> lost(LossKind(PREFIX or evidence.alert.number), evidence)
             is RefusalEvidence.Unauthenticated -> End.Lost(LossKind(PREFIX or evidence.alert.number))
-            is RefusalEvidence.OurVerdict -> lost(LossKind.Other, evidence)
+            is TrustFailure -> End.Lost(LossKind.Other, LossCause.Failed(Untrusted(evidence)))
         }
 
     /** The end of a link that one of [alerts] of the [peer] ended: for good only if each of them would be. */

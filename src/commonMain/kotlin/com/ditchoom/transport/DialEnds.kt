@@ -22,7 +22,7 @@ fun dialEnd(
         End.Threw(e)
     } else {
         when (val failure = e.failure) {
-            // A certificate that is not trusted is its own leaf: the one dial failure that is never worth another try.
+            // A certificate that is not trusted is its own leaf: it ends the one dial, and says of a session's next what its reason does ([redial]).
             is TransportFailure.Tls.ServerCertificateRejected -> Untrusted(TrustFailure.Chain(failure.rejection))
             is TransportFailure.Tls.CertificateHashPinning -> Untrusted(TrustFailure.Pin(failure.failure))
             is TransportFailure.Tls.ClientCertificateRejected, is TlsFault.CertificateInvalid ->

@@ -2,6 +2,7 @@ package com.ditchoom.io.loop.testkit
 
 import com.ditchoom.io.loop.NextDue
 import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
@@ -12,6 +13,7 @@ import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** Something a poller can watch: readable from [fill] until [drain], and always writable. */
@@ -89,7 +91,10 @@ abstract class PollerContract {
         }
     }
 
-    private fun Rig.watched(token: Int): PollSource = source(poller).also { sources += it }.also { poller.add(it.ref, token) }
+    private fun Rig.watched(token: Int): PollSource = source(poller).also { sources += it }.also { taken(poller.add(it.ref, token)) }
+
+    /** The poller watches as asked: an open socket is never refused. */
+    private fun taken(answer: PollerAnswer) = assertSame(PollerAnswer.Taken, answer, (answer as? PollerAnswer.Refused)?.failure?.toString())
 
     /** Waits up to [millis] once; the tokens it reported. */
     private fun Poller.tokensWithin(
@@ -224,12 +229,12 @@ abstract class PollerContract {
                 return@rig notVerified(name, "writeInterestReportsWriteReadinessAndNoneStopsIt", "WriteReadiness")
             }
             watched(TOKEN)
-            poller.interest(TOKEN, WriteInterest.Wanted)
+            taken(poller.interest(TOKEN, WriteInterest.Wanted))
             val ready = ReadyTokens(CAPACITY)
             val now = KitClock.now()
             assertEquals(WakeCause.Writable, poller.await(NextDue.at((now + BOUND_MILLIS * NANOS_PER_MILLI).value), ready, now))
             assertEquals(TOKEN, ready.tokenAt(0))
-            poller.interest(TOKEN, WriteInterest.None)
+            taken(poller.interest(TOKEN, WriteInterest.None))
             assertFalse(TOKEN in poller.tokensWithin(WAIT_MILLIS), "write interest off, yet the idle source was reported")
         }
 
@@ -242,12 +247,12 @@ abstract class PollerContract {
                 return@rig notVerified(name, "aSourceWatchedAgainWithWriteInterestReportsItsRoomAtEveryWait", "WriteReadiness")
             }
             val source = watched(TOKEN)
-            poller.interest(TOKEN, WriteInterest.Wanted)
+            taken(poller.interest(TOKEN, WriteInterest.Wanted))
             assertTrue(poller.reports(TOKEN), "it has room")
             poller.remove(TOKEN)
             assertFalse(TOKEN in poller.tokensWithin(WAIT_MILLIS), "off the poller, yet reported")
-            poller.add(source.ref, TOKEN)
-            poller.interest(TOKEN, WriteInterest.Wanted)
+            taken(poller.add(source.ref, TOKEN))
+            taken(poller.interest(TOKEN, WriteInterest.Wanted))
             repeat(2) { wait ->
                 val ready = ReadyTokens(CAPACITY)
                 val now = KitClock.now()
@@ -274,14 +279,14 @@ abstract class PollerContract {
             source.fill()
             assertTrue(poller.reports(TOKEN), "it holds something")
             for (back in listOf(WriteInterest.None, WriteInterest.Wanted)) {
-                poller.interest(TOKEN, WriteInterest.Alone)
+                taken(poller.interest(TOKEN, WriteInterest.Alone))
                 repeat(2) { assertEquals(WakeCause.Writable, cause(), "reported for what it holds") }
-                poller.interest(TOKEN, back)
+                taken(poller.interest(TOKEN, back))
                 assertEquals(WakeCause.Readable, cause(), "what it held all along, once it is read again ($back)")
             }
-            poller.interest(TOKEN, WriteInterest.Alone)
+            taken(poller.interest(TOKEN, WriteInterest.Alone))
             poller.remove(TOKEN)
-            poller.add(source.ref, TOKEN)
+            taken(poller.add(source.ref, TOKEN))
             assertEquals(WakeCause.Readable, cause(), "added again, it is read")
         }
 
@@ -304,7 +309,7 @@ abstract class PollerContract {
                 capabilities.firstNotNullOfOrNull { it as? PollerCapability.FullSources }
                     ?: return@rig notVerified(name, "unreadWhileFull", "FullSources")
             val source = full.source(poller).also { sources += it }
-            poller.add(source.ref, TOKEN)
+            taken(poller.add(source.ref, TOKEN))
 
             fun cause(millis: Long): WakeCause {
                 val now = KitClock.now()
@@ -313,9 +318,9 @@ abstract class PollerContract {
             source.stuff()
             source.fill()
             assertEquals(WakeCause.Readable, cause(BOUND_MILLIS), "it holds something")
-            poller.interest(TOKEN, WriteInterest.Wanted)
+            taken(poller.interest(TOKEN, WriteInterest.Wanted))
             repeat(3) { assertEquals(WakeCause.Readable, cause(BOUND_MILLIS), "what it holds ends every wait, though it is full") }
-            poller.interest(TOKEN, WriteInterest.Alone)
+            taken(poller.interest(TOKEN, WriteInterest.Alone))
             assertEquals(WakeCause.Deadline, cause(WAIT_MILLIS), "nothing to do until there is room")
             val until = KitClock.now() + BOUND_MILLIS * NANOS_PER_MILLI
             var woke = WakeCause.Deadline
@@ -324,7 +329,7 @@ abstract class PollerContract {
                 woke = cause(SHORT_MILLIS)
             }
             assertEquals(WakeCause.Writable, woke, "there is room")
-            poller.interest(TOKEN, WriteInterest.None)
+            taken(poller.interest(TOKEN, WriteInterest.None))
             assertEquals(WakeCause.Readable, cause(BOUND_MILLIS), "read again")
         }
 

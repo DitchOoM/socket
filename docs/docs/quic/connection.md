@@ -103,6 +103,14 @@ handlers share as you would between any two coroutines. A handler that throws en
 `listener.accept()` is the other way to take connections, one at a time: use `accept()` or
 `serve`, not both.
 
+A server keeps up to 1,024 connections that wait to be accepted; `QuicOptions.withAcceptQueue(AcceptQueueLength)` sets another
+number. While that many wait, a new client is refused with CONNECTION_REFUSED at its first packet and the server keeps nothing of
+it. A connection that ends while it waits stays in the queue when it received streams or datagrams nobody read: `accept` answers it, what it
+received can be read, and then its end is told. One with nothing to read leaves the queue. New clients are refused the same way while
+16 MiB arrived for the connections that wait, open and ended ones together. No open connection is cut for that: each may send until its window
+is full, so a server that accepts slowly sets a smaller `initialMaxData` or a shorter queue. A connection that ends while the ended ones alone
+hold 16 MiB is let go with what it received, and the observer is told (`EndedConnectionLetGo`).
+
 **Stateless resets (RFC 9000 §10.3).** The server gives every connection id it issues a reset token, derived from the id
 under a secret key the server draws for itself and never exposes. When a packet arrives for an id the server no longer
 holds, it answers with a stateless reset: a short random packet ending in that id's token, always smaller than the

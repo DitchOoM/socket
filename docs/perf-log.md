@@ -39,6 +39,29 @@ processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000
 
 
 
+## 2026-12-23 a13/recording-exact: small pieces of a recording share cells of 4 KiB
+
+    Perf: memory a recorded echo of 10 B (POST and answer) keeps from the pool, HTTP/1.1 768 B -> 159 B, HTTP/2 1,024 B -> 135 B
+    Perf: the same in the recorder's budget (with 64 B a fact), HTTP/1.1 1,600 B -> 991 B, HTTP/2 2,304 B -> 1,415 B
+    Rig: Mac, JDK 21, no network; the mean of 1,000 echoes on one connection, counted and not timed; base 78dbc3af5b
+
+A pool's smallest cell is 256 B, and each head, field and frame had one. Pieces of up to 512 B now lie one after the other; the cell goes back
+with its last piece, so one piece that is kept long keeps 4 KiB. Not measured: time per fact, Kotlin/Native, JS.
+
+## 2026-12-23 a13/recording-cures: a thousand recorded connections: a sink's lane is found once, sinks share 64 threads
+
+    Perf: processor time per event, 1,000 connections, all events have room: one sink 12.3 us (9.7-14.1) -> 3.0 us (2.5-4.1); a sink each
+    147.7 us (104.7-571.1) -> 44.4 us (26.6-59.4); clear
+    Perf: the same, 300,000 events at once: one sink 2.4 us (1.5-2.7) -> 1.9 us (1.5-3.3), a sink each 23.2 us (12.7-38.3) -> 12.3 us
+    (4.5-19.9); within noise
+    Threads that call 1,000 stuck sinks: 1,000 -> 64
+    Rig: Mac, JDK 25, no network, processor time of the whole process, 3 interleaved rounds of 5; the machine was shared (14-32 % idle); base 5b4d8e0a5c
+
+`RecordingLoadTests` prints them. No event is lost where all have room, before and after; at once, 68-78 % are, before and after: the ring takes
+what 1,000 recorders put in without a pause, and the rest is counted. Most of the gain is that who waits for a close is woken once and not
+at each round of the sorting, and that a lane starts once a round and not at each event: with the shared threads alone it was five times
+slower than before. Not measured: Kotlin/Native, Linux, real connections.
+
 ## 2026-12-22 a11/client-api: an HTTP/1.1 connection holds 1 MiB for a slow block, not 64 MiB (the default's choice)
 
 One download of 256 MiB through `HttpClient.get(url) { }`, MiB/s, median [smallest..largest] of 7 rounds, the bounds interleaved. "Pauses" is a
@@ -3404,7 +3427,7 @@ side has every byte). Linux desktop, 14 quiet rounds, VALID; median ms and CPU u
 | 64 KiB to a socket | 0.19 / 501 | 0.20 / 589 | 0.24 / 1362 | 0.29 / 1854 |
 | 1 MiB | 0.66 / 197 | 0.61 / 273 | 0.67 / 380 | 0.81 / 582 |
 | 32 MiB | 17.2 / 182 | 13.9 / 299 | 14.6 / 387 | 14.7 / 430 |
-| 32 MiB from a socket into a file | | 13.9 / 310 | 23.9 / 645 | |
+| 32 MiB from a socket into a file | | 13.9 / 310 | 23.9 / 645 (larger and overlapping writes: the next section) | |
 
 `sendfile` is not faster at any size here; from 1 MiB on it saves about half the CPU of `copy` (macOS, busy: no faster either, 21 to 41 % less CPU). What is left between
 `copy` and the C loop is the socket's side for small files, and for a socket into a file the lane its writes go through, one 64 KiB chunk after the other.
@@ -3422,11 +3445,133 @@ So a mapping inside `:file` is not worth having. What the JVM loses, it loses on
 the copied mapping is as slow. Put out of the cache first, Linux native: mapping 1.34 s, reads 1.81 s against 1.71 cached. The easy program, public API alone: Linux
 native 4.0 s, JVM 1.24 s, macOS native 3.0 s.
 
-**Android, the lane's cost** (three phones, API 36 and 37, charging, a program on ART without an app; caller on `Dispatchers.Default`). Read 4 KiB, cached: channel 2 to 7 us,
-`withContext(Dispatchers.IO)` 144 to 210 us, `:file` 200, 232 and 639 us. 300 B appended: 188 to 640 us without a sync, 0.63 to 1.7 ms `Ordered`, 0.63 to 2.2 ms
-`Flushed`; the same write and sync in C 0.12 to 0.52 ms. The way to the lane costs as much as the drive or more. Not on battery: the phones hang on their cable.
+**Android** has its own section below; the 639 us once written here came from a program without an app, back to back.
 
 **Byte search** (`ReadBuffer.indexOf(byte)` on the JVM, a byte loop today) against a byte loop that turns to 8 bytes at a time after 16 or 32: up to 26 % faster on macOS from 200 bytes on,
 19 % slower on Linux with heap memory at every length from 20 bytes to 4 KiB. Rejected: no switch wins or ties everywhere.
 
 **Not measured:** bare-metal Linux, XFS and Btrfs (which may take buffered writes without a kernel thread), iOS, a quiet Mac, a real slow drive, TLS.
+
+## A paced sender that wakes late (2026-12-23)
+
+(Patch 0083, virtual time, 5 MB over a link of 0.4 MB/s for half a second and then 5 MB/s, wake-ups 1.2 ms late as on Android). quiche's pacer
+never made up for the time it lost, so BBR took its own lateness for the link's rate:
+
+| RTT | before | after | on-time wake-ups |
+|---|---|---|---|
+| 6 ms | 0.44 MB/s | 3.20 | 3.17 |
+| 8 ms | 0.34 MB/s | 3.12 | 3.12 |
+| 20 ms | 0.35 MB/s | 2.90 | 2.89 |
+| 40 ms | 0.35 MB/s | 2.17 | 2.16 |
+
+What is made up for is at most 10 ms. A sender held for 2 s (5 MB/s, 20 ms RTT, the ACKs waiting for it) sent 137 datagrams in its first millisecond back
+without that bound and 38 with it; it sends 34 in 10 ms otherwise. The table was taken without the bound; with it, wake-ups up to 5 ms late still fill 70 % of the link or more (8 and 20 ms RTT). CUBIC is not paced by quiche at all.
+
+## Recording a connection (2026-12-23)
+
+**What a recorded datagram cost the loop that carried it.** Three transfers of 5 MB each way over loopback on a JVM (macOS, busy, 8 samples each, builds taking turns), CPU of the
+client's loop thread, median (lowest to highest), and what it allocated:
+
+| | not recorded | trace | trace and qlog |
+|---|---|---|---|
+| before | 57 ms (49 to 98), 1.4 MB | 122 ms (108 to 230), 127 MB | 165 ms (128 to 187), 127 MB |
+| after | 56 ms (45 to 117), 1.4 MB | 59 ms (44 to 103), 3.2 MB | 62 ms (51 to 76), 3.2 MB |
+
+Before, the loop made each datagram's hex text itself, and quiche wrote each qlog record (about three for a datagram) to the file with a `write` of its own. On a phone the loop's
+thread used 7.4 to 11.9 s of CPU for 5 MB each way with both on and 2.0 to 2.4 s with neither; the upload fell from 3.2 to 4.2 MB/s to 0.44 to 1.06. Now the loop copies
+the datagram into the trace's memory (8 MiB for the capture) and the record into the log's (512 KiB for a connection); a thread that gives way to the loops does the rest. What does not
+fit is counted: at 200 MB/s, fifty times a phone's rate, about half of the qlog's records were lost. The phone was not measured again after the change.
+
+Measured again once the memory was the capture's own and the delivery wrote at once when woken, on the same Mac with other work on it (6 samples each, every number about
+twice as high as above, not recorded too): not recorded 129 ms (102 to 172), trace 129 ms (115 to 155), trace and qlog 138 ms (113 to 167).
+
+## Files on Android, and a socket into a file on Linux (b5/a12-files-android)
+
+    Perf: read 4 KiB cached, app's pace (one in 5 ms), caller on Default, speed-profile: slow phone 422 -> 32 us, second 197 -> 42 (kernel read on the caller's thread); clear
+    Perf: the same back to back: 75 -> 5.9 us and 73 -> 1.8; clear. Append 300 B alone: 646 -> 622 and 456 -> 472; within noise
+    Rig: two phones (kernel 5.15 / API 36, kernel 6.1 / API 37, f2fs), a release app (R8, not debuggable) in the foreground, screen on, on its cable, 28 to 31 C; three turns of old
+    and new app, 5 rounds of 200 operations (67 with a pause) each; medians of the rounds [lowest..highest]; base c2af934b00
+
+`benchmarks/android-app/file-compare.sh`. Read 4 KiB, cached, p50 in us, old engine -> new, and the channel on the caller's thread as the floor:
+
+| | slow phone, back to back | slow phone, one in 5 ms | second, back to back | second, one in 5 ms |
+|---|---|---|---|---|
+| `verify`, Default | 106 -> 8.6 (4.4) | 584 -> 45 (28) | 99 -> 3.0 (3.5) | 327 -> 67 (37) |
+| `verify`, main thread | 123 -> 8.5 (4.6) | 580 -> 39 (23) | 100 -> 2.6 (3.4) | 351 -> 67 (39) |
+| `speed-profile`, Default | 75 -> 5.9 (4.5) | 422 [275..539] -> 32 [23..70] (22) | 73 -> 1.8 (3.3) | 197 [171..278] -> 42 [34..71] (33) |
+| `speed-profile`, main thread | 86 -> 5.9 (4.7) | 444 -> 28 (22) | 71 -> 1.6 (2.8) | 215 -> 48 (32) |
+| `speed`, Default | 71 -> 3.0 (3.5) | 375 -> 15 (18) | 76 -> 0.7 (2.8) | 195 -> 27 (27) |
+| `speed`, main thread | 75 -> 3.0 (3.6) | 431 -> 15 (26) | 79 -> 1.0 (2.6) | 194 -> 24 (27) |
+
+**Where the time went.** Compilation is 3 % of it at an app's pace (530 us not compiled, 513 all compiled; 9 rounds on the slow phone) and 20 % back to back (104, 81). The rest is
+two threads woken, 250 us each on an idle CPU of the slow phone and 70 to 95 on the second; a hand-over with nothing to do costs 318 to 504 us.
+
+**What the kernel says**, asked in an app: `preadv2(RWF_NOWAIT)` is let through by the seccomp filter for apps (bionic lists it since Android 9, a libc function came with 13).
+f2fs and ext4 answer it; half of a range in memory answers that half, then EAGAIN; at the end of the file kernels 4.14 and 5.15 say EAGAIN, 6.1 and 6.6 say 0; shared storage
+(FUSE, sdcardfs) says EOPNOTSUPP; kernel 4.4 ENOSYS. A buffered write that does not wait is refused by all (EINVAL on f2fs, EOPNOTSUPP on ext4), so appends keep the hand-over.
+
+**How large a read in place?** On the main thread, one in 5 ms, slow phone / second, us: 4 KiB 39 / 28, 64 KiB 52 / 73, 128 KiB 96 / 137, 256 KiB 179 / 274, 1 MiB 739 / 787. 64 KiB stays under
+0.1 ms, 1 % of a frame at 120 Hz.
+
+**First calls** (a new process, main thread, open + read + close, 15 each, ms): slow phone old 71 [8..86], new 74 [11..83]; second 5.1 [2.2..46] and 7.3 [3.2..46]; the second call 3.6 -> 2.9 and
+2.6 -> 1.4. The first is not faster and may be 1 to 2 ms slower. In about half the starts of the slow phone it waits some 70 ms for the main thread, which is busy with the start. The baseline
+profile rules of `:file` changed the first call by nothing that shows (10.4 against 10.5 ms, 74 against 75), the second from 2.0 to 1.3 ms on the slow phone.
+
+Rejected:
+- A view of `Dispatchers.IO` as the lane: 530 -> 115 us on the slow phone for a caller on Default at an app's pace, but slower from the main thread on the second: 125 -> 165 back to
+  back, 238 -> 295 paced. The way to the lane is what costs more there (49 -> 84 us), not the way back. When the app's own work holds all of `Dispatchers.IO` such a view still runs (122 us back to back; 679 from
+  the main thread at an app's pace, a pool of its own 476), where a plain `withContext(Dispatchers.IO)` waits until that work ends.
+- A lane thread that stays awake for 50 or 200 us: 81 -> 16 to 22 back to back, nothing at 5 ms, and it costs battery. A higher thread priority: nothing.
+- `@FastNative` for the kernel's read: 1.6 to 2.7 us against 1.8 to 2.9, and the garbage collector would wait for the copy.
+- 16 reads for one hand-over: 160 us back to back, 590 at an app's pace: worth it only for who knows the next 16 places. No API for it.
+
+**A trap of this benchmark:** appends measured after reads looked 60 % slower with the new engine, since its reads no longer warm up the lane's code. Alone (`KIND=append`) they are the same.
+
+**A socket into a file, native Linux** (32 MiB, median ms [range] / CPU us for each MiB; the desktop above, not quiet, 8 minutes interleaved; not built):
+
+| | ms | CPU |
+|---|---|---|
+| read and write in C | 18.5 [15.7..33.3] | 468 |
+| `copy`, 64 KiB, one after the other | 35.6 [28.2..62.2] | 1049 |
+| 256 KiB writes, 1 / 2 / 4 on their way | 38.1 / 23.6 / 23.0 | 1344 / 1261 / 1320 |
+| 1 MiB writes, 1 / 2 / 4 on their way | 28.6 / 21.8 / 22.0 | 1154 / 1180 / 1295 |
+| 64 KiB writes, 1 / 2 / 4 on their way | 79.0 / 47.1 / 30.9 | 2242 / 2106 / 1937 |
+
+"On their way" counts the one being filled from the socket. These gather into buffers of their own first, one copy more than `copy`. Two of 256 KiB take a third off the time for a fifth more CPU
+and 512 KiB of memory; more in flight gives nothing. A single 64 KiB operation is the same with all of them (410 to 460 us).
+
+**Not measured:** ext4 on a phone, a battery without its cable, Android 11 to 15, an app in the background, writes to shared storage.
+
+### Files on Android, second round (b5/a12-files-android2): what the main thread is asked for, and what the first call costs
+
+The cached read no longer asks the system for a size (a miss answers "missing" and the lane decides about the end, as native Linux does), and the library of the read is loaded where a file is opened, which is on the lane. Measured in an app (instrumented test, one new process per case, uncompiled code as after an install, both phones of the earlier section).
+
+**First call of a process** (open, read 4 KiB, close, on the main thread; 30 new processes each, median, slow phone): the sum is 17.2 ms before and 21.0 ms after. The library load moved from the read (4.9 ms) to the open (9.5 ms to 17.2 ms): it costs more there, on the lane's thread, than on the main thread (the lane thread was seen to run on a slower core; not proven). So the earlier "1 to 2 ms slower" is not gone for the very first call of a process: it is 3.8 ms on the slow phone, and the second and third call are the same as before (5.4 and 5.3 ms against 5.2 and 5.4 ms, uncompiled). The other phone varies from 8 to 45 ms in the first call between processes and tells nothing finer. What changed is where the disk read happens: the main thread no longer does it.
+
+**64 KiB in place on the main thread, one read in 5 ms, uncompiled** (800 reads, in microseconds):
+
+| phone | p50 | p90 | p99 | max |
+|---|---|---|---|---|
+| slow | 175 | 342 | 468 | 1406 |
+| second | 218 | 496 | 896 | 1287 |
+
+p99 is under 1 ms on both, so `MOST_IN_PLACE` stays 64 KiB.
+
+**64 KiB not in memory** (400 reads of holes in a 1 GiB sparse file, each once; this is the whole call, lane included, since the caller is suspended and not blocked): slow phone p50 1370, p99 2980; second phone p50 1580, p99 2700 microseconds. What the main thread pays for a miss is the one `preadv2` that answers EAGAIN, and no size call any more.
+
+**Names against numbers in a replace** (JVM, Linux, strace of one replace): the JDK looked up the owner and group by name, which opened `nsswitch.conf` twice, `passwd` twice and `group` twice per replace; a replace now reads and gives them as numbers (`unix:uid,gid`; `android.system.Os` on Android) and opens none of them.
+
+## A link's send budget counts the memory it holds (2026-12-23)
+
+The budget of 256 KiB counts the empty rest of a filled run too (`PendingRuns`). `TcpPackingBench` with `modes=codec`, Linux, JDK 21, loopback, 8 CPUs, 2 s a cell; the same commit with and without the change, 6 pairs in turn, median (lowest to highest):
+
+| message | writers | messages/s before | after | write calls per message before | after |
+|---|---|---|---|---|---|
+| 64 B | 1 | 35.7 M (34.5 to 36.3) | 35.1 M (34.0 to 36.3) | 0.001 | 0.001 |
+| 64 B | 8 | 2.98 M (2.88 to 4.04) | 2.99 M (2.90 to 7.12) | 0.0015 (0.001 to 0.003) | 0.002 (0.001 to 0.004) |
+| 5,500 B | 1 | 1.30 M (1.09 to 1.36) | 1.20 M (1.14 to 1.27) | 0.048 (0.047 to 0.048) | 0.066 (0.063 to 0.066) |
+| 5,500 B | 8 | 824 k (677 to 857) | 764 k (701 to 822) | 0.072 (0.072 to 0.073) | 0.092 (0.091 to 0.096) |
+| 64 KiB | 1 | 118 k (108 to 125) | 118 k (104 to 125) | 1.083 (1.073 to 1.089) | 1.075 (1.071 to 1.092) |
+| 64 KiB | 8 | 70.1 k (66.4 to 79.5) | 74.2 k (64.4 to 75.1) | 1.137 (1.125 to 1.146) | 1.132 (1.127 to 1.140) |
+
+Messages of 5,500 bytes pay for the true bound: 37 % and 28 % more write calls each, 8 % and 7 % fewer a second, where the ranges overlap. The others do not change beyond their spread. A larger budget only to win this back is refused; a message that goes on in the next run would leave no rest, and is not built.

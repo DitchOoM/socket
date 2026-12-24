@@ -9,6 +9,23 @@ interface QuicheRandomPin {
     fun clearThreadRandomState()
 }
 
+/** Whether quiche skips a packet number (RFC 9000 §21.4) before the next packet it writes. */
+enum class QuicheSkip {
+    /** As quiche draws it. */
+    Drawn,
+
+    /** It skips none. */
+    Kept,
+
+    /** It skips one, and none after it. */
+    Skipped,
+}
+
+/** Tells quiche on the calling thread where to skip a packet number, in the simulation library. */
+fun interface QuicheSkipPin {
+    fun tellSkip(next: QuicheSkip)
+}
+
 /**
  * Which source quiche draws its own random bytes from for a connection: packet-number skips, PATH_CHALLENGE data.
  * TLS draws are BoringSSL's in both.

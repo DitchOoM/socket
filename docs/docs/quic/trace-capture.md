@@ -116,6 +116,47 @@ The single-`TraceSink` factory (`QuicTraceCapture.sharing(sink)`) is the opposit
 on purpose: it hands the **same** sink to every connection (log-sink semantics) — fine for a single
 connection or aggregate diagnostics, but it interleaves concurrent connections onto one stream.
 
+## When the records reach the sink
+
+By default a connection's thread copies what it records into memory and goes on; another thread calls your sink and writes the qlog, at
+once when nothing waits. The memory is the recording's own, never a connection's: 8 MiB for the whole process, however many captures you
+build, made with the first recorded connection and freed after the last. Choose another size, a buffer factory of your own, or no memory
+at all. Captures that say the same size and factory share one memory. Each sink is called by one thread at a time, and one that blocks
+loses its own oldest events and holds up no other connection; the room is shared equally by the sinks that have events waiting. At most 64 threads of a process call sinks, and 16 your `captureFor`: while that many
+are stuck the others wait, lose their oldest events once the room is taken and hear how many, and the connections go on. An accepted connection
+that ends while its factory still waits is not traced; the next trace that is made tells how many were not (a `Drop` of the type `com.ditchoom.quic.quiche.trace.Untraced`). Of sinks that are stuck after their connections closed about 1,000 are held; the oldest past
+that is never called again, and the next trace recorded says so (`DROP` of type `...TraceDeliveryQueue.SinksLetGo`). A sink is the object
+you return: a new lambda for each connection is a sink of its own, and may be called at the same time as another. A sink must not wait for its
+own connection's `close()`: that waits up to 5 s for the sink. A caller of `close()` on a dispatcher is suspended meanwhile and takes no thread. One on
+`Dispatchers.Unconfined` goes on on a thread of ours: past 64 of them at once the report is there immediately and incomplete, with one unseen, and the
+connection closes beside the caller. Your buffer factory must outlive the recording, which a stuck sink may keep going after its
+connections closed: `Quiche.awaitMemoryBack(writes)` returns once the memory is back. A factory that cannot make the memory gets the connect or the serve refused (`QuicRefusal.CaptureMemory`):
+
+```kotlin given="sink: com.ditchoom.trace.TraceSink"
+import com.ditchoom.buffer.MiB
+import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.quic.trace.RecordingWrites
+
+val gathered =
+    when (val made = RecordingWrites.Gathered.of(2.MiB)) {
+        is RecordingWrites.Gathered.Made.Ok -> made.writes
+        is RecordingWrites.Gathered.Made.OutOfRange -> RecordingWrites.Gathered.Default
+    }
+val small = QuicTraceCapture.sharing(sink).withWrites(gathered)
+val through = QuicTraceCapture.sharing(sink).withWrites(RecordingWrites.Through)
+```
+
+- `Gathered`: a sink that is too slow loses the **oldest** events and hears how many, as a `Drop` event before the next one it gets. An
+  event your sink throws at counts as lost too. A
+  recording with such a gap is not the whole connection, and the replay refuses it. What is still in memory is handed on when a
+  connection ends, when a JVM shuts down, at an uncaught exception on Android and Kotlin/Native, and when an iOS app goes to the
+  background. That takes 2 s at most in all. On Android and Kotlin/Native the library sets the process's uncaught-exception handler for it
+  with the first recording, for good, and calls the handler it found there afterwards. A process that is killed, or dies of a native fault, loses it: the last few milliseconds, more under load.
+- `Through`: every event is in your sink, and every qlog record in its file, before the connection goes on. For tests that kill their
+  processes. The connection waits for your sink and the disk, and so does every other connection on its thread.
+
+A gathered qlog waits in 512 KiB of the QUIC library's own memory. At most 128 connections of a process (64 MiB) write one at once; the next one has none, and its trace says `QLOG_REFUSED`.
+
 ## Pairing quiche's qlog with the trace
 
 quiche can write its own frame-level record of a connection (a `.sqlog`) beside the replay trace.
@@ -176,7 +217,7 @@ Each `TraceEvent` is either a replayable **input** or an observed **observation*
 
 | Event | `v1` tag | Role | Carries |
 |-------|----------|------|---------|
-| `DgramOut` | `DGRAM_OUT` | observation | datagram sent (len, path, hex) |
+| `DgramOut` | `DGRAM_OUT` | observation | datagram sent (len, path, hex), at the time quiche wrote it; where its pacer wants it on the wire later, a `Departs` driver call just before it says how much later |
 | `DgramIn` | `DGRAM_IN` | input | datagram received (len, path, hex) |
 | `DgramOverwritten` | `DGRAM_IN_OVERWRITTEN` / `DGRAM_OUT_OVERWRITTEN` | observation | a datagram the core's flight recorder recorded whose payload its shared payload memory overwrote before the trace was written (len, path; no hex) |
 | `State` | `STATE` | observation | connection phase change (**qualified** class name + detail) |
@@ -187,6 +228,7 @@ Each `TraceEvent` is either a replayable **input** or an observed **observation*
 | `NetGap` | `NET_GAP` | input | observations lost before the **next** `NET` line (the relay's `DROP_OLDEST` buffer overran) |
 | `NetCapability` | `NET_CAP` | input | the monitor's `MonitorCapability` (mechanism + resolution), emitted once at subscribe |
 | `Liveness` | `LIVENESS` | input | liveness probe outcome |
+| `Unrecognized` | any other | observation | a line of a newer version, as written |
 
 On the wire, `NET` is `NET <rung> [<id> [<internet>]]` — only the rungs that carry a link spend
 fields on identity, so an `Offline` line is just `NET Offline` while a full line reads
@@ -202,9 +244,23 @@ sequence by `dropped + 1`, so re-recording a replayed ride reproduces the same g
 erasing it.
 
 > **Migration note.** Traces recorded before the single-`NetworkState`-flow migration contain
-> `NET_AVAIL` / `NET_ID` lines. Those tags no longer exist, and `TraceEvent.parse` **throws** on an
-> unknown tag rather than skipping it — a silently-dropped input event would make a replay lie — so
-> old traces are not parseable and must be re-captured.
+> `NET_AVAIL` / `NET_ID` lines. Those tags no longer exist: they read as `Unrecognized`, a network script
+> made from such a trace is empty, and it must be re-captured.
+
+### A trace from a newer version
+
+`v1` grows by tags; the fields of a tag never change. `TraceEvent.parse` returns a line with a tag it does not
+know as `TraceEvent.Unrecognized` (its tag and the rest of the line) and reads on. Nothing is skipped in
+silence: count them to know how much of a file your version did not understand.
+
+```kotlin given="text: String"
+import com.ditchoom.trace.TraceEvent
+
+val events = TraceEvent.parseAll(text)
+val notRead = events.count { it is TraceEvent.Unrecognized }
+```
+
+Versions before this one throw on a tag they do not know.
 
 `State.name` and `Error.type` are captured as **qualified** class names (`::class.qualifiedName`),
 never `simpleName`. That's what makes the next section work.
@@ -254,6 +310,31 @@ If you build from this repository, the same tool is wired as a Gradle task:
 ./gradlew :quic-trace-tools:retraceQuicTrace \
     -PtraceIn=captured.trace -Pmapping=mapping.txt -PtraceOut=captured.deobf.trace
 ```
+
+## Playing a folder of recordings again
+
+If you build from this repository, two commands play everything a trip brought back, whatever the depth of the files in the folder.
+The folder stays outside the repository: recordings of real devices hold addresses and payloads.
+
+```bash
+# TCP, HTTP/1 and HTTP/2: every rec*.gz
+TRIP_RECORDINGS=<folder> ./gradlew :http-testkit:jvmTest --tests '*TripRecordingsReplayTests' --rerun
+
+# QUIC, and the HTTP/3 and WebTransport on it: every connection traced at both ends
+TRIP_RECORDINGS=<folder> ./gradlew :quic-quiche:jvmSimTest --tests '*TripTracesReplayTests' --rerun
+```
+
+A `TRIP` line of the output says what came of each recording, and the `TRIP TOTAL` lines count them. A recording that differs says where
+first, and what its format lacks. The output can hold bytes of the recordings, so keep it as private as the folder. Keep three things in
+mind on a trip:
+
+- A QUIC connection plays only with the traces of **both** ends: trace the server too, for the whole trip.
+- A trace plays on the quiche it was recorded with. A later one that sends its size probes or paces otherwise leaves it, with nothing
+  wrong in the recording.
+- A trace from before the skipped packet numbers were recorded is played without any, and can leave for that alone. The length of the
+  server's certificate is in no trace: name one as long as the recorded server's with `TRIP_CERTIFICATE=<path>` (a `<path>.crt` and a
+  `<path>.key`).
+- Without `TRIP_RECORDINGS` both tests are skipped.
 
 ## End-to-end
 

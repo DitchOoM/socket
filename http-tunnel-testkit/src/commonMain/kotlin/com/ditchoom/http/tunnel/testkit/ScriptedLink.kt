@@ -12,6 +12,7 @@ import com.ditchoom.io.ByteLink
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.Portion
+import com.ditchoom.io.Unclaimed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.LossKind
@@ -50,7 +51,7 @@ public class ScriptedLink : ByteLink {
         ) : Arrival
     }
 
-    private val arrivals = Channel<Arrival>(Channel.UNLIMITED)
+    private val arrivals = Unclaimed<Arrival>()
 
     /** Everything the session wrote, in order; closed when the link is. */
     public val clientWrites: Channel<Written> = Channel(Channel.UNLIMITED)
@@ -68,7 +69,7 @@ public class ScriptedLink : ByteLink {
         copy.write(bytes)
         bytes.position(at)
         copy.resetForRead()
-        arrivals.trySend(Arrival.Chunk(copy)).isSuccess
+        arrivals.offer(Arrival.Chunk(copy))
     }
 
     /** The peer sends [text] as UTF-8. */
@@ -81,19 +82,19 @@ public class ScriptedLink : ByteLink {
 
     /** The peer finishes in order: the session's reads end [End.PeerFinished]. */
     public fun peerFinishes() {
-        arrivals.trySend(Arrival.Ends(End.PeerFinished)).isSuccess
+        arrivals.offer(Arrival.Ends(End.PeerFinished))
     }
 
     /** The peer resets: reads and writes end [End.PeerReset]. */
     public fun peerResets() {
         writesEnd = End.PeerReset(EndCode.None)
-        arrivals.trySend(Arrival.Ends(End.PeerReset(EndCode.None))).isSuccess
+        arrivals.offer(Arrival.Ends(End.PeerReset(EndCode.None)))
     }
 
     /** The link is lost for [kind]: reads and writes end [End.Lost]. */
     public fun peerLoses(kind: LossKind) {
         writesEnd = End.Lost(kind)
-        arrivals.trySend(Arrival.Ends(End.Lost(kind))).isSuccess
+        arrivals.offer(Arrival.Ends(End.Lost(kind)))
     }
 
     override suspend fun read(
@@ -102,9 +103,8 @@ public class ScriptedLink : ByteLink {
     ) {
         if (ended !== NotEnded) return report(ended, to)
         if (!current.hasRemaining()) {
-            val taken = arrivals.receiveCatching()
-            if (taken.isClosed) return report(End.WeClosed(EndCode.None).also { ended = it }, to)
-            when (val step = taken.getOrThrow()) {
+            // Closed by us, once nothing is left: the end of our own close.
+            when (val step = arrivals.next({ it }, { Arrival.Ends(End.WeClosed(EndCode.None)) })) {
                 is Arrival.Ends -> return report(step.how.also { ended = it }, to)
                 is Arrival.Chunk -> current = step.bytes
             }

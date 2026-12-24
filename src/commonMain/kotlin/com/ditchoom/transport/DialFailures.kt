@@ -57,12 +57,22 @@ class NotAccepted
         override fun toString(): String = "Failure/Unavailable/Socket/NotAccepted($why)"
     }
 
-/** The peer's certificate was not trusted, for [why]: the same dial fails the same way until the trust configuration changes. */
+/**
+ * The peer's certificate was not trusted, for [why], and nothing was sent to it. A single connect ends with this. What answered may not be the server: a login page
+ * or a proxy of this network answers with a certificate of its own. So [retry] is `OnNetworkChange`, and a session with a reconnect plan
+ * dials on, at most once a minute and less and less often, and at once when the network changes. It is `NotAsIs`, which ends a session,
+ * for a pinned certificate that did match and that no pin can be made for ([CertificateHashPinningFailure.ValidityPeriodTooLong], say).
+ */
 class Untrusted
     @InternalSocketApi
     constructor(
         val why: TrustFailure,
-    ) : Rejected {
+    ) : Rejected,
+        FailureFacts {
+        override val state: FailureFacts.State get() = TransportStates.neverOpened
+        override val cause: FailureFacts.Cause get() = FailureFacts.Cause.Trust
+        override val retry: FailureFacts.Retry get() = why.redial
+
         override fun equals(other: Any?): Boolean = other is Untrusted && why == other.why
 
         override fun hashCode(): Int = why.hashCode()

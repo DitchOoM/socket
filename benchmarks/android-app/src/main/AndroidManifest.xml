@@ -12,5 +12,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Started by file-compare.sh, never by a user. -->
+        <activity
+            android:name=".FileActivity"
+            android:exported="true" />
     </application>
 </manifest>
