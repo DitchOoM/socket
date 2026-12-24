@@ -114,7 +114,8 @@ class Http2ServerContractTest {
 
         private suspend fun read(answered: Http2Response): Heard {
             val text = StringBuilder()
-            answered.body.readEach { text.append(readString()) }
+            val end = answered.body.readEach { text.append(readString()) }
+            if (end != End.PeerFinished) return Heard.Cut(cutCode(end)).also { answered.close() }
             val trailers =
                 (answered.trailers() as? Trailers.Received)?.fields?.let { f ->
                     (0 until f.size).map { f.name(it).text to f.value(it).let { v -> v.readText(v.remaining()) } }
@@ -169,6 +170,12 @@ class Http2ServerContractTest {
     @Test fun contentGivenToAStatusWithoutContentIsRefused() = contract { contentGivenToAStatusWithoutContentIsRefused() }
 
     @Test fun contentWrittenToAStatusWithoutContentFailsItsWrite() = contract { contentWrittenToAStatusWithoutContentFailsItsWrite() }
+
+    @Test fun aFinishBehindAWriteThatStillWaitsComesAfterAllOfIt() = contract { aFinishBehindAWriteThatStillWaitsComesAfterAllOfIt() }
+
+    @Test fun aFinishAfterACancelledWriteNeverEndsAPartOfAnAnswer() = contract { aFinishAfterACancelledWriteNeverEndsAPartOfAnAnswer() }
+
+    @Test fun twoLongWritesDoNotMix() = contract { twoLongWritesDoNotMix() }
 
     @Test fun aHeadRequestsAnswerHasTheContentLengthItsContentWouldHave() =
         contract {

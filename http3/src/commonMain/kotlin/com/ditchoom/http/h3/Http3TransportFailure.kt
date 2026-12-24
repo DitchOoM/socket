@@ -52,6 +52,14 @@ sealed interface Http3TransportFailure {
             override fun toString(): String = "WriteDeadlinePassed(${streamId.id}, $bytesTaken)"
         }
 
+        /** An earlier write on [streamId] was cancelled after a part of it went: the sending direction was reset, and nothing follows a part. */
+        @Value
+        class WriteCut(
+            val streamId: Http3StreamId,
+        ) : Gone {
+            override fun toString(): String = "WriteCut(${streamId.id})"
+        }
+
         /** A read on [streamId] after this side stopped reading it (STOP_SENDING) or reset it: nothing more is read. */
         @Value
         class ReadingStopped(

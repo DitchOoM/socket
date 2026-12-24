@@ -57,6 +57,7 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.StreamReceive
+import com.ditchoom.quic.StreamRoom
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.asEnd
@@ -350,6 +351,8 @@ internal class FakeReceive(
     override fun receive(receiver: QuicStreamReceiver): StreamReceive = throw UnsupportedOperationException("HTTP/3 reads")
 }
 
+private val AtOnce: suspend (bytes: Int) -> Unit = {}
+
 /** The sending direction of [double] as a 5.0 [QuicSendStream]: every write is taken whole. */
 internal class FakeSend(
     id: Long,
@@ -366,7 +369,7 @@ internal class FakeSend(
     private var valueWrites = 0
 
     /** Returns once the peer has room for that many bytes more: how fast an encoded value ([writeValue]) is taken. */
-    var pace: suspend (bytes: Int) -> Unit = {}
+    var pace: suspend (bytes: Int) -> Unit = AtOnce
 
     /** Completed when a write first waits at [writeGate]: the moment a test may deliver what arrives while it waits. */
     val gateReached = CompletableDeferred<Unit>()
@@ -437,6 +440,10 @@ internal class FakeSend(
         encoder: Encoder<T>,
         end: SendEnd,
     ): StreamSend {
+        if (resetByUs) return Gone.Finished
+        // No room now: [writeValue] waits for it.
+        if (pace !== AtOnce || (writeGate != null && valueWrites >= gateAfterValues)) return NotNow.WindowFull { StreamRoom.Room }
+        valueWrites++
         val encoded = FixtureBuffers.allocate((encoder.sizeHint(value, EncodeContext.Empty)).bytes)
         encoder.encode(encoded, value, EncodeContext.Empty)
         encoded.resetForRead()

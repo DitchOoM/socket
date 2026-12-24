@@ -1470,6 +1470,17 @@ sealed interface com.ditchoom.http.h3/Http3TransportFailure { // com.ditchoom.ht
             final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3TransportFailure.Gone.ReadingStopped.toString|toString(){}[0]
         }
 
+        final class WriteCut : com.ditchoom.http.h3/Http3TransportFailure.Gone { // com.ditchoom.http.h3/Http3TransportFailure.Gone.WriteCut|null[0]
+            constructor <init>(com.ditchoom.http.h3/Http3StreamId) // com.ditchoom.http.h3/Http3TransportFailure.Gone.WriteCut.<init>|<init>(com.ditchoom.http.h3.Http3StreamId){}[0]
+
+            final val streamId // com.ditchoom.http.h3/Http3TransportFailure.Gone.WriteCut.streamId|{}streamId[0]
+                final fun <get-streamId>(): com.ditchoom.http.h3/Http3StreamId // com.ditchoom.http.h3/Http3TransportFailure.Gone.WriteCut.streamId.<get-streamId>|<get-streamId>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3TransportFailure.Gone.WriteCut.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3TransportFailure.Gone.WriteCut.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3TransportFailure.Gone.WriteCut.toString|toString(){}[0]
+        }
+
         final class WriteDeadlinePassed : com.ditchoom.http.h3/Http3TransportFailure.Gone { // com.ditchoom.http.h3/Http3TransportFailure.Gone.WriteDeadlinePassed|null[0]
             constructor <init>(com.ditchoom.http.h3/Http3StreamId, kotlin/Long) // com.ditchoom.http.h3/Http3TransportFailure.Gone.WriteDeadlinePassed.<init>|<init>(com.ditchoom.http.h3.Http3StreamId;kotlin.Long){}[0]
 

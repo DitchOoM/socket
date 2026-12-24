@@ -207,3 +207,13 @@ internal sealed interface DecoderStreamWrite {
         data object StreamNotOpen : NotSentReason
     }
 }
+
+/** Told that a request stream's reading ended before the stream's end, for the QPACK Stream Cancellation it owes (RFC 9204 §2.2.2.2). Never suspends. */
+internal fun interface ReceiveAbandoned {
+    fun abandoned(sections: StreamSections)
+
+    companion object {
+        /** No dynamic table, so nothing to cancel. */
+        val Nobody = ReceiveAbandoned { }
+    }
+}

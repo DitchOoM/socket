@@ -331,8 +331,11 @@ class Http2AllocationTest {
          */
         const val EXCHANGE_MAX_BYTES = 3_640L
 
-        /** The piece a caller keeps and its count; C2 removes 104 B of what C1 allocates. */
-        const val KEPT_CHUNK = 176L
+        /**
+         * The piece a caller keeps and its count. C2 always removes 48 B of the 272 C1 allocates; whether it removes 56 more turns on the order
+         * it compiles in (the same code reads 168 after 400 warm-up rounds and 224 after 40 or 1,000), so the pin is what it always removes.
+         */
+        const val KEPT_CHUNK = 224L
         const val KEPT_CHUNK_C1 = 280L
     }
 }

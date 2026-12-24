@@ -150,6 +150,7 @@ internal class Http3LoopbackServer(
                 is Http3TransportFailure.Gone.PeerStopped,
                 is Http3TransportFailure.NotNow.ReadDeadlinePassed,
                 is Http3TransportFailure.Gone.WriteDeadlinePassed,
+                is Http3TransportFailure.Gone.WriteCut,
                 Http3TransportFailure.NotNow.OpenDeadlinePassed,
                 is Http3TransportFailure.Gone.ReadingStopped,
                 is Http3TransportFailure.ReadRefused,

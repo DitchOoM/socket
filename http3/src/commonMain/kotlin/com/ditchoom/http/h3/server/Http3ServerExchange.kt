@@ -11,7 +11,9 @@ import com.ditchoom.http.Responded
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.StatusNotAllowedHere
+import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3TransportException
+import com.ditchoom.http.h3.Http3TransportFailure
 import com.ditchoom.http.server.ClippedSends
 import com.ditchoom.http.server.ContentClip
 import com.ditchoom.http.server.ServerExchange
@@ -29,6 +31,7 @@ import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.RawCode
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.sansio.Fields
 import kotlin.time.Duration
@@ -171,7 +174,17 @@ internal class H3ResponseBody(
             deadline: Duration,
         ) = response.writeBody(bytes)
 
-        override fun failure(thrown: Throwable): Failure = if (thrown is Http3TransportException) End.Threw(thrown) else throw thrown
+        override suspend fun writeGroup(
+            buffers: List<ReadBuffer>,
+            deadline: Duration,
+        ) = response.writeBody(buffers)
+
+        override fun failure(thrown: Throwable): Failure =
+            when {
+                thrown !is Http3TransportException -> throw thrown
+                thrown.failure is Http3TransportFailure.Gone.WriteCut -> End.WeReset(RawCode(Http3ErrorCode.REQUEST_CANCELLED))
+                else -> End.Threw(thrown)
+            }
     }
 }
 

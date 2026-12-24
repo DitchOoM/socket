@@ -35,6 +35,7 @@ import com.ditchoom.http.h3.GoAwayReceived
 import com.ditchoom.http.h3.H3Fields
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
+import com.ditchoom.http.h3.Http3BodyWriter
 import com.ditchoom.http.h3.Http3DataPiece
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Fault
@@ -475,7 +476,7 @@ class Http3Connection private constructor(
                 method.token,
                 Upload.Caller(sink) {
                     sink.body()
-                    stream.finish()
+                    sink.finish()
                 },
             )
         }
@@ -1031,7 +1032,7 @@ class Http3Connection private constructor(
     inner class Http3RequestBody internal constructor(
         private val stream: H3Stream,
     ) {
-        private val piece = Http3DataPiece()
+        private val frames = Http3BodyWriter(stream)
         private val content = AtomicReference<Content>(Content.Going)
 
         internal fun answered() = content.store(Content.Ended(End.WeReset(RawCode(Http3ErrorCode.NO_ERROR))))
@@ -1044,10 +1045,13 @@ class Http3Connection private constructor(
             val before = content.load()
             if (before is Content.Ended) return Outcome.failed(before.end)
             return try {
-                Http3StreamWriter.writeBody(stream, chunk, piece, SendEnd.More)
+                frames.write(chunk)
                 Outcome.ok(Unit)
             } catch (e: Http3TransportException) {
                 val why = e.failure
+                if (why is Http3TransportFailure.Gone.WriteCut) {
+                    content.compareAndSet(Content.Going, Content.Ended(End.WeReset(RawCode(Http3ErrorCode.REQUEST_CANCELLED))))
+                }
                 if (why is Http3TransportFailure.Gone.PeerStopped) {
                     content.compareAndSet(Content.Going, Content.Ended(End.PeerReset(why.code)))
                 }
@@ -1057,6 +1061,9 @@ class Http3Connection private constructor(
                 endedOrThrow(e)
             }
         }
+
+        /** The lambda returned: the content ends after every write, one a child of the caller's still makes too. */
+        internal suspend fun finish() = frames.finishing { stream.finish() }
 
         private fun endedOrThrow(e: Exception): Outcome<Unit> =
             when (val now = content.load()) {
@@ -1423,6 +1430,7 @@ class Http3Connection private constructor(
                 is Http3TransportFailure.Gone.ConnectionEnded,
                 is Http3TransportFailure.Gone.PeerStopped,
                 is Http3TransportFailure.Gone.WriteDeadlinePassed,
+                is Http3TransportFailure.Gone.WriteCut,
                 Http3TransportFailure.NotNow.OpenDeadlinePassed,
                 is Http3TransportFailure.Gone.ReadingStopped,
                 is Http3TransportFailure.ReadRefused,

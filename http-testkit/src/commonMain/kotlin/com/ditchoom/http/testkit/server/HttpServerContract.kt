@@ -22,7 +22,10 @@ import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusNotAllowedHere
 import com.ditchoom.http.server.ServerExchange
+import com.ditchoom.http.server.ServerResponseBody
 import com.ditchoom.io.readEach
+import com.ditchoom.io.testkit.contract.MessageShape
+import com.ditchoom.io.testkit.contract.writeMessage
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -30,7 +33,12 @@ import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -382,5 +390,72 @@ public class HttpServerContract(
             )
             assertEquals(0L, assertIs<Responded.Sent>(responded.receive()).bytes.inWholeBytes)
         }
+    }
+
+    /**
+     * A streamed answer's end vouches for all of it ([com.ditchoom.io.SendStream.closeWrite]): the finish one coroutine asks for while another
+     * one's long write still waits comes after the whole write.
+     */
+    public suspend fun aFinishBehindAWriteThatStillWaitsComesAfterAllOfIt() =
+        eachShape({ shape ->
+            coroutineScope {
+                val writing = async(start = CoroutineStart.UNDISPATCHED) { long('a', shape) }
+                closeWrite().value()
+                writing.await().value()
+            }
+        }) { assertWhole(listOf('a'), it.answer()) }
+
+    /** A write that was cancelled part way, then the return of the block: the client never takes the part for the whole answer. */
+    public suspend fun aFinishAfterACancelledWriteNeverEndsAPartOfAnAnswer() =
+        eachShape({ shape ->
+            coroutineScope {
+                val writing = launch(start = CoroutineStart.UNDISPATCHED) { long('a', shape).fold({ }, { }) }
+                writing.cancelAndJoin()
+            }
+        }) {
+            when (it) {
+                is Heard.Answer -> assertWhole(listOf('a'), it)
+                is Heard.Cut -> Unit
+            }
+        }
+
+    /** Two coroutines write the answer at once: neither write is cut in two by the other. */
+    public suspend fun twoLongWritesDoNotMix() =
+        eachShape({ shape ->
+            coroutineScope { for (letter in "ab") launch(start = CoroutineStart.UNDISPATCHED) { long(letter, shape).value() } }
+        }) { assertWhole(listOf('a', 'b'), it.answer()) }
+
+    /** One exchange for each way a message is handed over, on one connection: [write] streams the answer, [heard] judges what came. */
+    private suspend fun eachShape(
+        write: suspend ServerResponseBody.(MessageShape) -> Unit,
+        heard: (Heard) -> Unit,
+    ) {
+        val shapes = MessageShape.entries.iterator()
+        serving({
+            val shape = shapes.next()
+            respond(head()) { write(shape) }
+        }) {
+            for (shape in MessageShape.entries) heard(call(Method.Get, "/$shape"))
+        }
+    }
+
+    private suspend fun ServerResponseBody.long(
+        letter: Char,
+        shape: MessageShape,
+    ): Outcome<Unit> = writeMessage(letter, LONG.bytes, shape)
+
+    private fun assertWhole(
+        letters: List<Char>,
+        heard: Heard.Answer,
+    ) {
+        assertEquals(letters.size * LONG, heard.body.length, "the answer ended clean after a part")
+        letters.forEachIndexed { at, letter ->
+            assertTrue((at * LONG until (at + 1) * LONG).all { heard.body[it] == letter }, "the write of $letter is whole")
+        }
+    }
+
+    private companion object {
+        /** More than the windows a stream begins with, so its write waits part way. */
+        const val LONG = 1024 * 1024
     }
 }

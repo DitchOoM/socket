@@ -717,7 +717,10 @@ internal class Http3Lane(
                     is Http3TransportFailure.Gone.ConnectionEnded -> f.end.asEnd()
                     is Http3TransportFailure.Gone.PeerStopped -> End.PeerReset(f.code)
                     is Http3TransportFailure.Gone.WriteDeadlinePassed -> End.Lost(LossKind.IdleTimeout)
-                    is Http3TransportFailure.Gone.ReadingStopped -> End.WeReset(RawCode(Http3ErrorCode.REQUEST_CANCELLED))
+                    is Http3TransportFailure.Gone.WriteCut, is Http3TransportFailure.Gone.ReadingStopped ->
+                        End.WeReset(
+                            RawCode(Http3ErrorCode.REQUEST_CANCELLED),
+                        )
                     is Http3TransportFailure.NotNow.ReadDeadlinePassed -> End.Lost(LossKind.IdleTimeout)
                     else -> End.Threw(this)
                 }

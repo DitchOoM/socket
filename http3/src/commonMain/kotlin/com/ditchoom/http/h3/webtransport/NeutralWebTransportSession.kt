@@ -10,6 +10,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.FinishAsked
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.OneByOneSends
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.SendAfterBlock
@@ -305,8 +306,15 @@ private class NeutralSendStream(
     override val writePolicy: Deadline get() = rich.writePolicy
 
     // Closed by the stream when its sending direction is over, however it ends.
-    override val scopedSends: ScopedSends =
-        ScopedSends({ session.bufferFactory }) { buffer, wait -> write(buffer, wait) }.also { rich.live.sendsBy(it) }
+    private val sends: OneByOneSends =
+        ScopedSends(
+            { session.bufferFactory },
+            rich.live.session.table.link.clock,
+            cut = { reset(CUT) },
+        ) { buffer, wait -> write(buffer, wait) }
+            .also { rich.live.sendsBy(it) }
+
+    override val scopedSends: ScopedSends get() = sends
 
     // Settles the direction as over with [end]; the first end stays.
     private fun over(end: End): End {
@@ -362,37 +370,36 @@ private class NeutralSendStream(
     override suspend fun closeWrite(): Outcome<Unit> {
         // A call that is cancelled leaves it so: the stream's owner finishes what was asked for.
         val asked = direction.compareAndSet(SendDirection.Open, SendDirection.Finishing)
-        val finished = finished()
-        if (finished is Failure) {
-            if (asked) direction.compareAndSet(SendDirection.Finishing, SendDirection.Open)
-            return Outcome.failed(finished)
-        }
-        return Outcome.ok(Unit)
+        val finished = sends.finishing { finished() }
+        if (asked) finished.fold({ }, { direction.compareAndSet(SendDirection.Finishing, SendDirection.Open) })
+        return finished
     }
 
-    /** [Unit] once our direction ended, or the [Failure] why not. */
-    private suspend fun finished(): Any {
-        // What a codec write still owes leaves before our direction ends, as every stream's closeWrite does.
-        val owed = scopedSends.flushed(Deadline.UntilClosed)
-        if (owed is Failure) return owed
+    /** Ends our direction, after every write before it. */
+    private suspend fun finished(): Outcome<Unit> {
         when (val now = direction.load()) {
-            is SendDirection.Over -> return if (now.end === End.WeFinished) Unit else now.end
+            is SendDirection.Over -> return if (now.end === End.WeFinished) Outcome.Ok else Outcome.failed(now.end)
             SendDirection.Open, SendDirection.Finishing -> Unit
         }
         return when (val written = rich.finish()) {
             WebTransportWrite.Written -> {
                 over(End.WeFinished)
-                Unit
+                Outcome.Ok
             }
             is WebTransportWrite.NotWritten -> {
                 val why = refused(written)
-                if (why === End.WeFinished) Unit else why
+                if (why === End.WeFinished) Outcome.Ok else Outcome.failed(why)
             }
         }
     }
 
     override fun reset(code: WebTransportAppErrorCode) {
         if (over(End.WeReset(code.end)) is End.WeReset) rich.reset(code)
+    }
+
+    private companion object {
+        /** A message whose rest never leaves: the code that says the stream has no clean end. */
+        val CUT = WebTransportAppErrorCode(0u)
     }
 }
 

@@ -7,7 +7,9 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.StatusNotAllowedHere
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
+import com.ditchoom.http.h3.Http3BodyWriter
 import com.ditchoom.http.h3.Http3DataPiece
+import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3StreamWriter
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.QpackHeaderField
@@ -32,7 +34,7 @@ internal class Http3ServerResponse(
     // Encodes a field section through the server's QPACK (dynamic when capacity > 0, else static).
     private val encodeSection: suspend (head: List<QpackHeaderField>, fields: Fields) -> SectionToSend,
 ) {
-    private val piece = Http3DataPiece()
+    private val body = Http3BodyWriter(stream)
 
     private var headersSent = false
 
@@ -63,12 +65,23 @@ internal class Http3ServerResponse(
      * and never moved; it stays the caller's.
      */
     suspend fun writeBody(chunk: ReadBuffer) {
-        check(headersSent) { "call sendHeaders before writeBody" }
-        check(answer === Answer.Open) { "response already finished" }
+        mayWrite()
         // Counted before the write, so the write stays the last call: a tail call needs no continuation, which is what keeps
         // the body path allocation-free. A write that failed leaves the count as the bytes this response handed to its stream.
         bodyBytes += chunk.remaining()
-        Http3StreamWriter.writeBody(stream, chunk, piece, SendEnd.More)
+        body.write(chunk)
+    }
+
+    /** [writeBody] of all [chunks] as one write. */
+    suspend fun writeBody(chunks: List<ReadBuffer>) {
+        mayWrite()
+        for (i in chunks.indices) bodyBytes += chunks[i].remaining()
+        body.write(chunks)
+    }
+
+    private fun mayWrite() {
+        check(headersSent) { "call sendHeaders before writeBody" }
+        check(answer === Answer.Open) { "response already finished" }
     }
 
     /**
@@ -77,11 +90,13 @@ internal class Http3ServerResponse(
      */
     suspend fun finish(trailers: Fields = Fields.Empty): Responded {
         check(headersSent) { "call sendHeaders before finish" }
-        return answering {
-            if (trailers.size > 0) {
-                encodeSection(emptyList(), trailers).sendOn(stream)
+        return body.finishing {
+            answering {
+                if (trailers.size > 0 && !body.isCut) {
+                    encodeSection(emptyList(), trailers).sendOn(stream)
+                }
+                stream.finish()
             }
-            stream.finish()
         }
     }
 
@@ -103,7 +118,7 @@ internal class Http3ServerResponse(
             } else {
                 sendHeaders(status, headers, SendEnd.More)
                 val size = content.remaining()
-                Http3StreamWriter.writeBody(stream, content, piece, SendEnd.Finish)
+                Http3StreamWriter.writeBody(stream, content, Http3DataPiece(), SendEnd.Finish)
                 bodyBytes += size
             }
         }
@@ -152,7 +167,7 @@ internal class Http3ServerResponse(
         val responded =
             try {
                 write()
-                Responded.Sent(bodyBytes.bytes)
+                if (body.isCut) Responded.Reset(RawCode(Http3ErrorCode.REQUEST_CANCELLED)) else Responded.Sent(bodyBytes.bytes)
             } catch (e: Http3TransportException) {
                 if (headersSent) Responded.SentNoAck(End.Threw(e), bodyBytes.bytes) else Responded.NotSent(End.Threw(e))
             }
@@ -163,8 +178,7 @@ internal class Http3ServerResponse(
     /** FIN the send side if the handler's answer has not (it reset, or a streamed response was ended by the handler's return). Idempotent. */
     internal suspend fun close() {
         if (answer is Answer.Done) return
-        stream.finish()
-        answer = Answer.Done(Responded.Sent(bodyBytes.bytes))
+        body.finishing { answering { stream.finish() } }
     }
 
     @PublishedApi internal sealed interface Answer {

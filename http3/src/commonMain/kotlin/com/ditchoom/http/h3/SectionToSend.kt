@@ -10,7 +10,7 @@ import com.ditchoom.quic.SendEnd
  * What a section references in the QPACK dynamic table is held until the peer acknowledges the section or cancels its stream (RFC 9204
  * §2.1.1), and a peer says neither of a section it never got. So a section no byte of which reached the stream's send queue lets go of it
  * here ([neverSent]). One that was queued is its stream's from there: it may arrive even when its write then fails, on our FIN say, and the
- * peer lets go of it, or the stream is over before QUIC had a byte of it, and the stream tells the encoder ([H3Stream.carries]).
+ * peer lets go of it, or the stream is over before QUIC had a byte of it, and the stream tells the encoder ([SectionStream.carries]).
  */
 internal open class SectionToSend(
     internal val payload: ReadBuffer,
@@ -28,16 +28,16 @@ internal open class SectionToSend(
     }
 
     /**
-     * Sends this section as a HEADERS frame on [stream], and ends it whatever comes of that; [H3Stream.send] says what it raises. Inline, so
+     * Sends this section as a HEADERS frame on [stream], and ends it whatever comes of that; [SectionStream.sendSection] says what it raises. Inline, so
      * it runs in its caller's one frame: a function of its own is a continuation more for each head and trailers.
      */
     suspend inline fun sendOn(
-        stream: H3Stream,
+        stream: SectionStream,
         end: SendEnd = SendEnd.More,
     ) {
         stream.carries(rememberedBy)
         try {
-            Http3StreamWriter.writeSection(stream, this, end)
+            stream.sendSection(this, end)
         } finally {
             release()
         }
@@ -54,6 +54,18 @@ internal open class SectionToSend(
 
     /** The peer will never hear of this section. A static one holds nothing. */
     protected open fun neverSent() = Unit
+}
+
+/** The stream a field section goes out on, as its codec sees it. */
+internal interface SectionStream {
+    /** Sections [encoder] remembers go out on this stream from here on. Said before the first is queued, so an end of the stream that follows knows. */
+    fun carries(encoder: SectionsEncoder)
+
+    /** Sends [section] as a HEADERS frame, for [SectionToSend.sendOn], which ends the section too. Raises what a write on the stream raises. */
+    suspend fun sendSection(
+        section: SectionToSend,
+        end: SendEnd,
+    )
 }
 
 /** Who remembers what the field sections sent on a stream reference, and is told how the stream ends. Neither call suspends; any thread makes them. */

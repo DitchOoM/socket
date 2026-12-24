@@ -30,6 +30,9 @@ import com.ditchoom.http.testkit.server.ServerClient
 import com.ditchoom.http.testkit.server.ServerRig
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.retainAll
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -87,7 +90,7 @@ class Http3ServerContractTest {
                     launch {
                         client.overHttp3 { result.completeWith(runCatching { Client(this).block() }) }
                     }
-                pair.runUntil(within = 120.seconds) { result.isCompleted }
+                pair.runUntil(within = 120.seconds, ready = VirtualPair.ReadyCoroutines.GoFirst) { result.isCompleted }
                 serving.cancel()
                 running.cancel()
                 return result.await()
@@ -120,7 +123,7 @@ class Http3ServerContractTest {
                         val whole =
                             response.body
                                 .retainAll(64.MiB)
-                                .orReturn { fail("body: $it") }
+                                .orReturn { return Heard.Cut(cutCode(it)) }
                                 .use { it.contiguous() }
                         val text = whole.readText(whole.remaining())
                         val trailers =
@@ -144,6 +147,17 @@ class Http3ServerContractTest {
                 content.freeIfNeeded()
             }
         }
+    }
+
+    private companion object {
+        fun cutCode(why: Failure): Long =
+            when (why) {
+                is End.PeerReset -> (why.code as? WireCode ?: fail("a reset without a code: $why")).wire
+                is End.Threw ->
+                    ((why.cause as? Http3StreamException)?.violation as? Http3Violation.StreamResetByPeer)?.resetCode
+                        ?: fail("$why")
+                else -> fail("neither whole nor reset: $why")
+            }
     }
 
     private fun contract(row: suspend HttpServerContract.() -> Unit) =
@@ -178,6 +192,12 @@ class Http3ServerContractTest {
     @Test fun contentGivenToAStatusWithoutContentIsRefused() = contract { contentGivenToAStatusWithoutContentIsRefused() }
 
     @Test fun contentWrittenToAStatusWithoutContentFailsItsWrite() = contract { contentWrittenToAStatusWithoutContentFailsItsWrite() }
+
+    @Test fun aFinishBehindAWriteThatStillWaitsComesAfterAllOfIt() = contract { aFinishBehindAWriteThatStillWaitsComesAfterAllOfIt() }
+
+    @Test fun aFinishAfterACancelledWriteNeverEndsAPartOfAnAnswer() = contract { aFinishAfterACancelledWriteNeverEndsAPartOfAnAnswer() }
+
+    @Test fun twoLongWritesDoNotMix() = contract { twoLongWritesDoNotMix() }
 
     @Test fun aHeadRequestsAnswerHasTheContentLengthItsContentWouldHave() =
         VirtualPair.with(options, oneWay = 5.milliseconds) { pair ->

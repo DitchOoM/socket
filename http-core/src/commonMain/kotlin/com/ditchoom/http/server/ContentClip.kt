@@ -131,6 +131,17 @@ public class ClippedSends(
         policy: Deadline,
     ): Any = sendNow(bytes, policy)
 
+    override fun sendRunsNow(
+        segments: ByteSegments,
+        policy: Deadline,
+    ): Any = if (clip === ContentClip.Drop) Unit else noContentFor(segments.size.inWholeBytes)
+
+    override suspend fun sendRunsWaiting(
+        now: Any,
+        segments: ByteSegments,
+        policy: Deadline,
+    ): Any = sendRunsNow(segments, policy)
+
     override suspend fun sendWaiting(
         now: Any,
         bytes: ReadBuffer,

@@ -10,6 +10,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.FinishAsked
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.MonotonicClock
+import com.ditchoom.io.OneByOneSends
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.SendAfterBlock
@@ -60,7 +62,10 @@ internal class BrowserSendStream(
 
     override val writePolicy: Deadline get() = DEFAULT_WRITE_POLICY
 
-    override val scopedSends: ScopedSends = ScopedSends({ memory }) { buffer, deadline -> write(buffer, deadline) }
+    private val sends: OneByOneSends =
+        ScopedSends({ memory }, clock = MonotonicClock, cut = { abort(CUT) }) { buffer, deadline -> write(buffer, deadline) }
+
+    override val scopedSends: ScopedSends get() = sends
 
     private val kept = BrowserSendMemory(scopedSends, sessionEnd)
 
@@ -100,15 +105,20 @@ internal class BrowserSendStream(
         if (state === SendState.Open) state = SendState.Finishing
         // What a codec write still owes leaves before our direction ends, as every stream's closeWrite does. A call that is cancelled leaves
         // the direction finishing: the block's end goes on with it.
-        val owed = scopedSends.flushed(Deadline.UntilClosed)
+        val owed = sends.flushed(Deadline.UntilClosed)
+        if (owed is Failure && state === SendState.Finishing) {
+            state = SendState.Open
+            return Outcome.failed(owed)
+        }
+        return sends.finishing { finished() }
+    }
+
+    /** Ends our direction, after every write before it. */
+    private suspend fun finished(): Outcome<Unit> {
         when (val now = state) {
             is SendState.Over -> return if (now.end === End.WeFinished) Outcome.Ok else Outcome.failed(now.end)
             SendState.Closing -> return Outcome.Ok
             SendState.Open, SendState.Finishing -> Unit
-        }
-        if (owed is Failure) {
-            state = SendState.Open
-            return Outcome.failed(owed)
         }
         state = SendState.Closing
         kept.over()

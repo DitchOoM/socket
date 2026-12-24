@@ -45,6 +45,7 @@ import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamPriority
+import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.withoutInterceptors
 import com.ditchoom.sansio.Where
@@ -192,16 +193,6 @@ internal class QuicLink(
 /** An open on [QuicLink.connection], which has no interceptor around it, was answered by one: it cannot be. */
 internal fun neverIntercepted(): Nothing = throw IllegalStateException("HTTP/3's own stream opens run under no interceptor")
 
-/** Told that a request stream's reading ended before the stream's end, for the QPACK Stream Cancellation it owes (RFC 9204 §2.2.2.2). Never suspends. */
-internal fun interface ReceiveAbandoned {
-    fun abandoned(sections: StreamSections)
-
-    companion object {
-        /** No dynamic table, so nothing to cancel. */
-        val Nobody = ReceiveAbandoned { }
-    }
-}
-
 /** Told each time QUIC took what a stream sent. The stream itself tells it, so no sender can forget to. */
 internal fun interface SendsWatch {
     fun requestMoved()
@@ -232,7 +223,8 @@ internal class H3Stream private constructor(
     val origin: H3Origin,
     // Known as the stream is made, so no end of its reading can come before it.
     private val receiveAbandoned: ReceiveAbandoned,
-) : Resettable {
+) : Resettable,
+    SectionStream {
     private val sendSide = AtomicInt(OPEN)
     private val receiveSide = AtomicInt(OPEN)
     private val handedOver = AtomicInt(OPEN)
@@ -299,10 +291,14 @@ internal class H3Stream private constructor(
     @Volatile
     private var carried: SectionsEncoder = SectionsEncoder.None
 
-    /** Sections [encoder] remembers go out on this stream from here on. Said before the first is queued, so an end of the stream that follows knows. */
-    fun carries(encoder: SectionsEncoder) {
+    override fun carries(encoder: SectionsEncoder) {
         if (encoder !== SectionsEncoder.None) carried = encoder
     }
+
+    override suspend fun sendSection(
+        section: SectionToSend,
+        end: SendEnd,
+    ) = Http3StreamWriter.writeSection(this, section, end)
 
     /** The sending direction is over with sections that may still be in the stream's queue: their encoder is told if QUIC never had a byte. */
     private fun sectionsMayBeUnsent() {
@@ -507,6 +503,12 @@ internal class H3Stream private constructor(
             }
         }
     }
+
+    /** [send] of a value QUIC's queue has room for now: whether it went. One that did not, for whatever reason, is [send]'s to wait for or to raise. */
+    fun <T> sentAtOnce(
+        value: T,
+        encoder: Encoder<T>,
+    ): Boolean = sender().seam.tryWriteValue(value, encoder, SendEnd.More) === StreamSend.Queued
 
     /** Finishes this direction: the peer reads everything sent, then the end. A finish the peer refused is moot. */
     suspend fun finish() {
