@@ -95,13 +95,30 @@ sealed interface FileFailure {
         override fun toString(): String = "Failure/Rejected/FileFailure.InvalidPath(why=$why)"
     }
 
-    /** This platform's engine has no [what]: a browser has no file system at all. */
+    /**
+     * This platform's engine, or this volume, has no [what]: a browser has no file system at all, a network volume may keep no locks
+     * ([FileFeature.VolumeLocks]), and where no lock can be had whether somebody uses a path is not known.
+     */
     @Value
     class Unsupported(
         val what: FileFeature,
     ) : FileFailure,
         FileRejected {
         override fun toString(): String = "Failure/Rejected/FileFailure.Unsupported(what=$what)"
+    }
+
+    /**
+     * A replace failed for [why], and its new file at [left] could not be removed, for [removal]: it stays beside the file, whose content
+     * is untouched. Nothing else removes it, so it is the caller's to remove (or the next [FileSystem.replace] of the path goes on beside it).
+     */
+    @Value
+    class NewFileLeftBehind(
+        val left: FilePath,
+        val why: Failure,
+        val removal: Failure,
+    ) : FileFailure,
+        FileRejected {
+        override fun toString(): String = "Failure/Rejected/FileFailure.NewFileLeftBehind(left=$left, why=$why, removal=$removal)"
     }
 
     /** A call on a handle after it was closed. */
@@ -142,6 +159,20 @@ sealed interface FileFailure {
     }
 
     /**
+     * The volume does not keep the durability [asked] for: its syncs reach [reached], which is less ([Durability] says which volumes do that).
+     * The bytes are written and handed to the volume, no sync failed, and the open file goes on. A program that can live with [reached] asks for
+     * it.
+     */
+    @Value
+    class NotDurable(
+        val asked: Durability,
+        val reached: Durability,
+    ) : FileFailure,
+        FileRejected {
+        override fun toString(): String = "Failure/Rejected/FileFailure.NotDurable(asked=$asked, reached=$reached)"
+    }
+
+    /**
      * A replace put the new file at [path], whole and as durable as it was asked to be, but its name is not, for [why]: after a power loss the
      * old file may be at [path] again, whole. On Windows this is every replace with a durability, because a program there has no way to make
      * a name durable ([FileFeature.DirectorySync]).
@@ -153,6 +184,15 @@ sealed interface FileFailure {
     ) : FileFailure,
         FileRejected {
         override fun toString(): String = "Failure/Rejected/FileFailure.NameNotDurable(path=$path, why=$why)"
+    }
+
+    /** Somebody has the lock of [path]: another process, or this one in another [lock]. */
+    @Value
+    class Locked(
+        val path: FilePath,
+    ) : FileFailure,
+        FileUnavailable {
+        override fun toString(): String = "Failure/Unavailable/FileFailure.Locked(path=$path)"
     }
 
     /**
@@ -231,7 +271,8 @@ value class FileFeature(
             FileSystem -> "FileSystem"
             Directories -> "Directories"
             DirectorySync -> "DirectorySync"
-            DurableSync -> "DurableSync"
+            Locks -> "Locks"
+            VolumeLocks -> "VolumeLocks"
             else -> "FileFeature($id)"
         }
 
@@ -245,10 +286,10 @@ value class FileFeature(
         /** Syncing a directory ([FileSystem.syncDirectory]): Windows gives a program no way to. */
         val DirectorySync: FileFeature = FileFeature(3)
 
-        /**
-         * The durability asked for, on the volume the file is on ([Durability] says which). The bytes were written and handed to the
-         * volume, no sync failed, and the open file goes on.
-         */
-        val DurableSync: FileFeature = FileFeature(4)
+        /** File locks ([FileSystem.lock]): the platform gives this engine none (Node on anything but Linux and macOS). */
+        val Locks: FileFeature = FileFeature(4)
+
+        /** File locks on this path's volume: it keeps none, or (Node on Linux) is not one of the local file systems on which an owner's death can be proven. */
+        val VolumeLocks: FileFeature = FileFeature(5)
     }
 }

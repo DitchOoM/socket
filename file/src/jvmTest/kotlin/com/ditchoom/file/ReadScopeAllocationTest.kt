@@ -8,6 +8,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Outcome
@@ -24,6 +25,7 @@ import kotlin.test.assertTrue
  */
 class ReadScopeAllocationTest {
     private class Filled : ReadScope {
+        override val bufferFactory: BufferFactory get() = BufferPool.io
         override val path: FilePath = FilePath.of("/x").fold({ it }, { error("$it") })
 
         // One answer, made once: boxing a ReadAt into an Outcome is the engine's cost to avoid, not this verb's.

@@ -162,5 +162,5 @@ private suspend fun AppendScope.raised(
 ): Outcome<Saved> {
     val now = saves.state.durability
     if (now <= asked) return Outcome.ok(Saved(at, asked))
-    return sync(now).atLeast(now).fold({ Outcome.ok(Saved(at, now)) }, { Outcome.failed(appendFailure(at, stored.bytes, it)) })
+    return sync(now).fold({ Outcome.ok(Saved(at, now)) }, { Outcome.failed(appendFailure(at, stored.bytes, it)) })
 }

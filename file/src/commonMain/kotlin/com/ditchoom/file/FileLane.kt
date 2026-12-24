@@ -92,7 +92,8 @@ internal class FileLane private constructor(
 
     /**
      * Runs [op] on the lane's threads whatever else is there, for a cancelled caller too: a close, which must happen, and which can wait for a
-     * network volume or a device's shared storage to take what was written.
+     * network volume or a device's shared storage to take what was written. The shield is the outer block and the hop to the lane's thread
+     * the inner one, not `NonCancellable + dispatcher` in one context.
      */
     suspend fun <T> always(op: () -> Outcome<T>): Outcome<T> = withContext(NonCancellable) { withContext(dispatcher) { op() } }
 

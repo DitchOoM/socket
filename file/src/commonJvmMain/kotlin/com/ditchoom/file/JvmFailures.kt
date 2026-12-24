@@ -5,6 +5,7 @@ package com.ditchoom.file
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.OsCode
 import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -84,6 +85,20 @@ private enum class Told(
             Denied, NotPermitted -> FileFailure.AccessDenied(at)
         }
 }
+
+/** The typed failure of the error [number] a system call gave on Linux. */
+internal fun numberedFailure(
+    number: Int,
+    at: FilePath,
+): Failure =
+    when (number) {
+        ENOENT -> FileFailure.NotFound(at)
+        EEXIST -> FileFailure.AlreadyExists(at)
+        else -> Told.entries.firstOrNull { it.linux == number }?.failure(at) ?: FileFailure.Os(OsCode(number))
+    }
+
+private const val ENOENT = 2
+private const val EEXIST = 17
 
 /** Which numbers this system's errors have. */
 internal enum class ErrorNumbers {

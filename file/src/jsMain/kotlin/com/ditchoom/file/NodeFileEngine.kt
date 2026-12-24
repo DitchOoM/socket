@@ -92,9 +92,6 @@ internal fun kindOf(stats: dynamic): FileKind =
 /** Read, write and execute of owner, group and others (0777); setuid, setgid and sticky are not carried to new content. */
 private const val PERMISSION_BITS: Int = 511
 
-/** Owner and others, no group (0707). */
-private const val WITHOUT_GROUP: Int = 455
-
 /** The mode, owner and group of the file a replace replaces. */
 private class Access(
     val mode: Int,
@@ -116,6 +113,13 @@ internal class NodeFileEngine(
         }
     }
 
+    /** Whether opening with [mode] makes the file, which must not exist: the call that made it is the one that removes it again. */
+    private fun made(mode: Int): Boolean = (mode and (fs.constants.O_CREAT as Int)) != 0 && (mode and (fs.constants.O_EXCL as Int)) != 0
+
+    /** Removes the file at [path] on the thread pool, as the clean-up of a failed open: what it cannot remove is told to nobody else. */
+    private suspend fun removed(path: FilePath): Outcome<Unit> =
+        call(path) { cb -> fs.unlink(path.text, cb) }.fold({ Outcome.Ok }, { Outcome.failed(it) })
+
     private suspend fun openFd(
         path: FilePath,
         mode: Int,
@@ -125,6 +129,8 @@ internal class NodeFileEngine(
         val stats =
             call(path) { cb -> fs.fstat(fd, cb) }.fold({ it }, { why ->
                 closed(fd, path).fold({ }, { })
+                // A file this call made (exclusive creation) is not left behind by the failure.
+                if (made(mode)) removed(path)
                 return Outcome.failed(why)
             })
         if (kindOf(stats) == FileKind.Directory) {
@@ -159,12 +165,13 @@ internal class NodeFileEngine(
         val fd =
             when (old) {
                 is OldFile.Absent -> openFd(path, flags)
-                is OldFile.Kept -> openFd(path, flags, old.permissions.mode and WITHOUT_GROUP)
+                is OldFile.Kept -> openFd(path, flags, old.permissions.mode and OWNER_BITS)
             }.fold({ it }, { return Outcome.failed(it) })
         if (old is OldFile.Kept) {
             keepAccess(fd, old.permissions, of).fold({ }, { why ->
-                fs.closeSync(fd)
-                fs.unlinkSync(path.text)
+                // On the thread pool, not the event loop's thread, and a failure of either is not thrown.
+                closed(fd, path).fold({ }, { })
+                removed(path).fold({ }, { })
                 return Outcome.failed(why)
             })
         }
@@ -202,7 +209,7 @@ internal class NodeFileEngine(
             call(at) { cb -> fs.fchown(fd, old.uid, old.gid, cb) }.fold({ }, { })
             now = accessOf(fd, at).fold({ it }, { return Outcome.failed(it) })
         }
-        val want = if (now.gid == old.gid) old.mode else old.mode and WITHOUT_GROUP
+        val want = if (now.gid == old.gid) old.mode else bitsWithoutGroup(old.mode)
         if (now.mode != want) {
             call(at) { cb -> fs.fchmod(fd, want, cb) }.fold({ }, { })
             now = accessOf(fd, at).fold({ it }, { return Outcome.failed(it) })
@@ -353,7 +360,9 @@ internal class NodeFileEngine(
         return synced
     }
 
-    override suspend fun lock(path: FilePath): Outcome<LockAnswer> = nodeLock(path)
+    override fun withBufferFactory(factory: BufferFactory): FileEngine = NodeFileEngine(factory)
+
+    override suspend fun lock(path: FilePath): Outcome<FileLock> = nodeLock(path)
 }
 
 /**
@@ -419,7 +428,7 @@ private open class NodeHandle(
     val syncs = SyncRecord()
 
     suspend fun syncNow(durability: Durability): Outcome<Durability> =
-        syncs.soFar().fold({ syncs.settle(syncDescriptor(durability)) }, { Outcome.failed(it) })
+        syncs.soFar().fold({ syncs.settle(durability, syncDescriptor(durability)) }, { Outcome.failed(it) })
 
     /** What a sync that did not fail reached on this file's volume; asked of it once. */
     private val reached: Durability by lazy { volumeKeeps(path) }
@@ -438,7 +447,7 @@ private open class NodeHandle(
 private open class NodeReadScope(
     path: FilePath,
     fd: Int,
-    private val memory: BufferFactory,
+    final override val bufferFactory: BufferFactory,
 ) : NodeHandle(path, fd),
     ReadScope {
     override suspend fun size(): Outcome<ByteCount> =
@@ -447,7 +456,7 @@ private open class NodeReadScope(
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt> = intoMemory(into, memory) { readInto(it, at) }
+    ): Outcome<ReadAt> = if (into.hasRemaining()) intoMemory(into, bufferFactory) { readInto(it, at) } else Outcome.ok(ReadAt.NoRoom)
 
     private suspend fun readInto(
         into: WriteBuffer,
@@ -577,7 +586,6 @@ private class NodeAppendScope(
                 end = landed + done
                 val at = FilePosition.endOf(landed.bytes)
                 syncNow(durability)
-                    .atLeast(durability)
                     .fold({ Outcome.ok(at) }, { Outcome.failed(appendFailure(at, done.bytes, it)) })
             }
         }

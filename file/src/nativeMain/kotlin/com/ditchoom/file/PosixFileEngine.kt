@@ -9,6 +9,7 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.withNativeAddress
+import com.ditchoom.file.native.ditchoom_file_access_list
 import com.ditchoom.file.native.ditchoom_file_no_size_signal
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.ExperimentalIoApi
@@ -75,7 +76,6 @@ import platform.posix.rmdir
 import platform.posix.set_posix_errno
 import platform.posix.stat
 import platform.posix.unlink
-import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
@@ -91,6 +91,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 internal class PosixFileEngine(
     private val lane: FileLane,
     private val memory: BufferFactory = BufferPool.io,
+    private val readsFor: ReadsFor = ReadsFor.Platform,
 ) : FileEngine {
     init {
         ditchoom_file_no_size_signal()
@@ -98,7 +99,10 @@ internal class PosixFileEngine(
 
     override suspend fun openRead(path: FilePath): Outcome<ReadScope> =
         lane.make({ it.close() }) {
-            openFd(path, O_RDONLY).fold({ Outcome.ok(PosixReadScope(path, it, lane, memory) as ReadScope) }, { Outcome.failed(it) })
+            openFd(
+                path,
+                O_RDONLY,
+            ).fold({ Outcome.ok(PosixReadScope(path, it, lane, memory, readsFor) as ReadScope) }, { Outcome.failed(it) })
         }
 
     override suspend fun openWrite(
@@ -109,7 +113,7 @@ internal class PosixFileEngine(
             openFd(
                 path,
                 O_RDWR or create.flags(),
-            ).fold({ Outcome.ok(PosixWriteScope(path, it, lane, memory) as WriteScope) }, { Outcome.failed(it) })
+            ).fold({ Outcome.ok(PosixWriteScope(path, it, lane, memory, readsFor) as WriteScope) }, { Outcome.failed(it) })
         }
 
     override suspend fun openReplacement(
@@ -122,7 +126,7 @@ internal class PosixFileEngine(
             val old = keptAccess(of).fold({ it }, { return@make Outcome.failed(it) })
             when (old) {
                 is OldFile.Absent -> openFd(path, O_RDWR or O_CREAT or O_EXCL)
-                is OldFile.Kept -> openFd(path, O_RDWR or O_CREAT or O_EXCL, old.permissions.mode and WITHOUT_GROUP)
+                is OldFile.Kept -> openFd(path, O_RDWR or O_CREAT or O_EXCL, old.permissions.mode and OWNER_BITS)
             }.fold({ fd ->
                 if (old is OldFile.Kept) {
                     keepAccess(fd, old.permissions, of).fold({ }, { why ->
@@ -131,7 +135,7 @@ internal class PosixFileEngine(
                         return@make Outcome.failed(why)
                     })
                 }
-                Outcome.ok(PosixWriteScope(path, fd, lane, memory) as WriteScope)
+                Outcome.ok(PosixWriteScope(path, fd, lane, memory, readsFor) as WriteScope)
             }, { Outcome.failed(it) })
         }
 
@@ -167,7 +171,13 @@ internal class PosixFileEngine(
             fchown(fd, UInt.MAX_VALUE, old.gid)
             now = accessOf(fd, at).fold({ it }, { return Outcome.failed(it) })
         }
-        val want = if (now.gid == old.gid) old.mode else old.mode and WITHOUT_GROUP
+        val groupKept = now.gid == old.gid
+        // An access list names more than the nine bits do: it is copied (with the group kept, whose entry it holds) or the replace is refused,
+        // never dropped, since the new file would be open to people the old one shut out.
+        val list = ditchoom_file_access_list(at.text, if (groupKept) fd else -1)
+        if (list < 0 || (list == 1 && !groupKept)) return Outcome.failed(FileFailure.AccessDenied(at))
+        if (list == 1) now = accessOf(fd, at).fold({ it }, { return Outcome.failed(it) })
+        val want = if (groupKept) old.mode else bitsWithoutGroup(old.mode)
         if (now.mode != want) {
             fchmod(fd, want.convert())
             now = accessOf(fd, at).fold({ it }, { return Outcome.failed(it) })
@@ -257,24 +267,39 @@ internal class PosixFileEngine(
     override suspend fun delete(
         path: FilePath,
         missing: Missing,
-    ): Outcome<Unit> =
-        lane.run {
-            val isDir = kindOfPath(path.text) == FileKind.Directory
-            val rc = uninterrupted { if (isDir) rmdir(path.text) else unlink(path.text) }
-            if (rc == 0) return@run Outcome.Ok
-            val e = errno
-            if (e == ENOENT && missing == Missing.Ignore) Outcome.Ok else Outcome.failed(failureOf(e, path))
-        }
+    ): Outcome<Unit> = lane.run { removed(path, missing) }
+
+    override suspend fun discardReplacement(path: FilePath): Outcome<Unit> = lane.always { removed(path, Missing.Ignore) }
+
+    private fun removed(
+        path: FilePath,
+        missing: Missing,
+    ): Outcome<Unit> {
+        val isDir = kindOfPath(path.text) == FileKind.Directory
+        val rc = uninterrupted { if (isDir) rmdir(path.text) else unlink(path.text) }
+        if (rc == 0) return Outcome.Ok
+        val e = errno
+        return if (e == ENOENT && missing == Missing.Ignore) Outcome.Ok else Outcome.failed(failureOf(e, path))
+    }
 
     override suspend fun move(
         from: FilePath,
         to: FilePath,
-    ): Outcome<Unit> =
-        lane.run {
-            if (uninterrupted { rename(from.text, to.text) } == 0) return@run Outcome.Ok
-            val e = errno
-            Outcome.failed(if (e == EXDEV) FileFailure.CrossDevice(from, to) else failureOf(e, from).ofMoveTo(to))
-        }
+    ): Outcome<Unit> = lane.run { renamed(from, to) }
+
+    override suspend fun moveReplacement(
+        from: FilePath,
+        to: FilePath,
+    ): Outcome<Unit> = lane.always { renamed(from, to) }
+
+    private fun renamed(
+        from: FilePath,
+        to: FilePath,
+    ): Outcome<Unit> {
+        if (uninterrupted { rename(from.text, to.text) } == 0) return Outcome.Ok
+        val e = errno
+        return Outcome.failed(if (e == EXDEV) FileFailure.CrossDevice(from, to) else failureOf(e, from).ofMoveTo(to))
+    }
 
     override suspend fun listEach(
         dir: FilePath,
@@ -319,7 +344,9 @@ internal class PosixFileEngine(
         }
     }
 
-    override suspend fun lock(path: FilePath): Outcome<LockAnswer> = lane.make(::letGo) { posixLock(path, lane) }
+    override fun withBufferFactory(factory: BufferFactory): FileEngine = PosixFileEngine(lane, factory, readsFor)
+
+    override suspend fun lock(path: FilePath): Outcome<FileLock> = lane.make({ it.release() }) { posixLock(path, lane) }
 }
 
 /** 0644, the mode a new file is made with. */
@@ -327,9 +354,6 @@ private const val DEFAULT_MODE: Int = 420
 
 /** Read, write and execute of owner, group and others (0777); setuid, setgid and sticky are not carried to new content. */
 private const val PERMISSION_BITS: Int = 511
-
-/** Owner and others, no group (0707). */
-private const val WITHOUT_GROUP: Int = 455
 
 /** The mode, owner and group of the file a replace replaces. */
 private class Access(
@@ -401,46 +425,21 @@ internal open class PosixHandle(
     private val fd: Int,
     val lane: FileLane,
 ) {
-    // In-flight calls, with the high bit set once closing.
-    private val state = AtomicInt(0)
+    private val uses = Uses()
 
     /** Runs [op] with the descriptor, or answers [FileFailure.Closed] when the handle is closing. */
     inline fun <T> use(op: (Int) -> Outcome<T>): Outcome<T> {
-        if (!enter()) return Outcome.failed(FileFailure.Closed)
+        if (!uses.enter()) return Outcome.failed(FileFailure.Closed)
         try {
             return op(fd)
         } finally {
-            leave()
-        }
-    }
-
-    fun enter(): Boolean {
-        while (true) {
-            val s = state.load()
-            if (s < 0) return false
-            if (state.compareAndSet(s, s + 1)) return true
-        }
-    }
-
-    fun leave() {
-        while (true) {
-            val s = state.load()
-            if (state.compareAndSet(s, s - 1)) {
-                // On the lane if it has a place, since a close may wait; there is nobody left to tell how it went.
-                if (s - 1 == CLOSING && !lane.launch { close(fd) }) close(fd)
-                return
-            }
+            // On the lane if it has a place, since a close may wait; there is nobody left to tell how it went.
+            if (uses.leave() && !lane.launch { close(fd) }) close(fd)
         }
     }
 
     /** What the system said to the close, when no call was under way: with one, the descriptor goes when the last of them returns. */
-    suspend fun closeHandle(): Outcome<Unit> {
-        while (true) {
-            val s = state.load()
-            if (s < 0) return Outcome.Ok
-            if (state.compareAndSet(s, s or CLOSING)) return if (s == 0) lane.always { closeNow() } else Outcome.Ok
-        }
-    }
+    suspend fun closeHandle(): Outcome<Unit> = if (uses.close() == Uses.Close.Now) lane.always { closeNow() } else Outcome.Ok
 
     /** Never a second time: a close that failed has let the number go, and a signal does not keep it from that (`close(2)`). */
     private fun closeNow(): Outcome<Unit> {
@@ -457,24 +456,21 @@ internal open class PosixHandle(
     protected fun syncNow(durability: Durability): Outcome<Durability> =
         use { fd ->
             syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
-            if (durability == Durability.None) Outcome.ok(durability) else syncs.settle(syncDescriptor(fd, durability, path))
+            if (durability == Durability.None) Outcome.ok(durability) else syncs.settle(durability, syncDescriptor(fd, durability, path))
         }
-
-    private companion object {
-        const val CLOSING = Int.MIN_VALUE
-    }
-}
-
-/** How the bytes of one open file are read into memory the system can be given. */
-internal fun interface Reads {
-    suspend fun read(
-        at: FilePosition,
-        into: WriteBuffer,
-    ): Outcome<ReadAt>
 }
 
 /** The platform's reads of the file [handle] has open. */
 internal expect fun readsOf(handle: PosixHandle): Reads
+
+/** How an engine makes the reads of each file it opens: the platform's, or the ones a test hands it. */
+internal fun interface ReadsFor {
+    fun of(handle: PosixHandle): Reads
+
+    companion object {
+        val Platform = ReadsFor(::readsOf)
+    }
+}
 
 /** Each read is one `pread` on the lane. */
 internal class LaneReads(
@@ -528,7 +524,8 @@ private open class PosixReadScope(
     path: FilePath,
     fd: Int,
     lane: FileLane,
-    private val memory: BufferFactory,
+    final override val bufferFactory: BufferFactory,
+    readsFor: ReadsFor,
 ) : PosixHandle(path, fd, lane),
     ReadScope {
     override suspend fun size(): Outcome<ByteCount> =
@@ -541,12 +538,12 @@ private open class PosixReadScope(
             }
         }
 
-    private val reads = readsOf(this)
+    private val reads = readsFor.of(this)
 
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt> = intoMemory(into, memory) { reads.read(at, it) }
+    ): Outcome<ReadAt> = if (into.hasRemaining()) intoMemory(into, bufferFactory) { reads.read(at, it) } else Outcome.ok(ReadAt.NoRoom)
 
     override suspend fun close(): Outcome<Unit> = closeHandle()
 }
@@ -556,7 +553,8 @@ private class PosixWriteScope(
     fd: Int,
     lane: FileLane,
     memory: BufferFactory,
-) : PosixReadScope(path, fd, lane, memory),
+    readsFor: ReadsFor,
+) : PosixReadScope(path, fd, lane, memory, readsFor),
     WriteScope {
     override suspend fun write(
         at: FilePosition,
@@ -654,8 +652,7 @@ private class PosixAppendScope(
         landed: FilePosition,
         stored: ByteCount,
         durability: Durability,
-    ): Outcome<FilePosition> =
-        syncNow(durability).atLeast(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(appendFailure(landed, stored, it)) })
+    ): Outcome<FilePosition> = syncNow(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(appendFailure(landed, stored, it)) })
 
     override suspend fun sync(durability: Durability): Outcome<Durability> = inOrder.run { syncNow(durability) }
 

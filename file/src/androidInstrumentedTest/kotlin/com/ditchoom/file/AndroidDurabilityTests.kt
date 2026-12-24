@@ -12,7 +12,6 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertSame
 
 private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
@@ -34,8 +33,8 @@ object AndroidLockChild {
         runBlocking {
             val dir = path(File(args[0]))
             val fs = FileSystem.System
-            val first = fs.lock(dir).fold({ it }, { error("$it") })
-            val second = fs.lock(dir).fold({ it }, { error("$it") })
+            val first = fs.engine.lock(dir).fold<Any>({ it }, { it })
+            val second = fs.engine.lock(dir).fold<Any>({ it }, { it })
             fs.append(dir.resolve("data").fold({ it }, { error("$it") })) { Outcome.Ok }.fold({ }, { error("$it") })
             println("CHILD $first / $second")
             System.`in`.read()
@@ -46,7 +45,10 @@ object AndroidLockChild {
 /** The lock against real processes of the app, killed with SIGKILL, and the measurement of [appendBench] on request. */
 @RunWith(AndroidJUnit4::class)
 class AndroidDurabilityTests {
-    private suspend fun ask(dir: File): LockAnswer = FileSystem.System.lock(path(dir)).fold({ it }, { error("$it") })
+    private suspend fun ask(dir: File): Any =
+        FileSystem.System.engine
+            .lock(path(dir))
+            .fold<Any>({ it }, { it })
 
     private fun child(dir: File): Pair<Process, String> {
         val builder = ProcessBuilder("/system/bin/app_process", "/", AndroidLockChild::class.java.name, dir.path)
@@ -66,15 +68,18 @@ class AndroidDurabilityTests {
             val dir = freshDir()
             val (process, said) = child(dir)
             try {
-                assertEquals("CHILD LockAnswer.Held(FileLock(path=$dir)) / LockAnswer.HeldByAnother", said)
-                assertSame(LockAnswer.HeldByAnother, ask(dir))
+                assertEquals("CHILD FileLock(path=$dir) / Failure/Unavailable/FileFailure.Locked(path=$dir)", said)
+                assertIs<FileFailure.Locked>(ask(dir))
             } finally {
                 process.destroyForcibly().waitFor()
             }
-            val mine = assertIs<LockAnswer.Held>(ask(dir)).lock
+            val mine = assertIs<FileLock>(ask(dir))
             val (other, refused) = child(dir)
             other.destroyForcibly().waitFor()
-            assertEquals("CHILD LockAnswer.HeldByAnother / LockAnswer.HeldByAnother", refused)
+            assertEquals(
+                "CHILD Failure/Unavailable/FileFailure.Locked(path=$dir) / Failure/Unavailable/FileFailure.Locked(path=$dir)",
+                refused,
+            )
             mine.release()
         }
 

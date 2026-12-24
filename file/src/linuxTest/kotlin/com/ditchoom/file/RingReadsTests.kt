@@ -34,6 +34,7 @@ import kotlinx.coroutines.withTimeout
 import platform.posix.EAGAIN
 import platform.posix.EBUSY
 import platform.posix.EIO
+import platform.posix.ENOMEM
 import platform.posix.ENOSYS
 import platform.posix.O_RDONLY
 import platform.posix.close
@@ -127,7 +128,7 @@ class RingReadsTests {
     fun whatTheRingRefusesTheLaneReadsAndWhatTheFileRefusesItDoesNot() =
         runBlocking {
             val handle = handle(file("0123456789"))
-            for (code in listOf(ENOSYS, EBUSY, EAGAIN)) {
+            for (code in listOf(ENOSYS, EBUSY, EAGAIN, ENOMEM)) {
                 val lane = Counting(LaneReads(handle))
                 assertEquals(
                     8,

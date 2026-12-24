@@ -24,7 +24,7 @@ internal object SystemWords {
         }
 
     private fun unix(code: Int): String {
-        val text = (Unix.strerror.invokeWithArguments(code) as MemorySegment).reinterpret(LONGEST)
+        val text = (Unix.strerror.invokeExact(code) as MemorySegment).reinterpret(LONGEST)
         var length = 0L
         while (text.get(JAVA_BYTE, length) != 0.toByte()) length++
         return Unix.charset.decode(text.asSlice(0, length).asByteBuffer()).toString()
@@ -35,7 +35,7 @@ internal object SystemWords {
         Arena.ofConfined().use { arena ->
             val room = arena.allocate(LONGEST * 2)
             val none = MemorySegment.NULL
-            val length = Windows.formatMessage.invokeWithArguments(0x1200, none, code, 0, room, LONGEST.toInt(), none) as Int
+            val length = Windows.formatMessage.invokeExact(0x1200, none, code, 0, room, LONGEST.toInt(), none) as Int
             buildString { for (i in 0 until length) append(room.getAtIndex(JAVA_CHAR, i.toLong())) }.trimEnd('\r', '\n', '.')
         }
 

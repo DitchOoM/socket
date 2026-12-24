@@ -23,12 +23,17 @@ interface ReadScope {
     /** The path the file was opened at. */
     val path: FilePath
 
+    /** The memory the file system was given ([FileSystem.withBufferFactory]): what [reader] and a lent [read] take their chunks from. */
+    @InternalIoApi
+    val bufferFactory: BufferFactory
+
     /** The file's size now. */
     suspend fun size(): Outcome<ByteCount>
 
     /**
-     * Reads at [at] into the room [into] has left (position to limit, at least one byte), moving its position past what was
-     * read. May read less than the room; reads nothing at or past the end, which is [ReadAt.End].
+     * Reads at [at] into the room [into] has left (position to limit), moving its position past what was read. May read less than the
+     * room; reads nothing at or past the end, which is [ReadAt.End]. With no room left it reads nothing and says [ReadAt.NoRoom], which
+     * is not the end of the file: the file is not asked.
      */
     suspend fun read(
         at: FilePosition,
@@ -86,8 +91,8 @@ interface WriteScope : ReadScope {
     suspend fun truncate(to: ByteCount): Outcome<Unit>
 
     /**
-     * Makes what was written [durability] durable before it answers, and answers the level it reached: at least the one asked for, or
-     * [Durability.None] on a volume that keeps none ([Durability] says which). [Durability.None] answers at once. A sync that fails is
+     * Makes what was written [durability] durable before it answers, and answers the level it reached: at least the one asked for.
+     * [Durability.None] answers at once. A volume that keeps less is [FileFailure.NotDurable], and the file goes on. A sync that fails is
      * [FileFailure.SyncFailed], and final for this open file.
      */
     suspend fun sync(durability: Durability): Outcome<Durability>
@@ -127,8 +132,8 @@ interface AppendScope {
     ): Outcome<FilePosition>
 
     /**
-     * Makes what was appended [durability] durable before it answers, and answers the level it reached: at least the one asked for, or
-     * [Durability.None] on a volume that keeps none ([Durability] says which). [Durability.None] answers at once. A sync that fails is
+     * Makes what was appended [durability] durable before it answers, and answers the level it reached: at least the one asked for.
+     * [Durability.None] answers at once. A volume that keeps less is [FileFailure.NotDurable], and the file goes on. A sync that fails is
      * [FileFailure.SyncFailed], and final for this open file.
      */
     suspend fun sync(durability: Durability): Outcome<Durability>
@@ -142,26 +147,34 @@ interface AppendScope {
 }
 
 /**
- * What one positioned read found: some bytes, or the end of the file. One number, so a read allocates nothing to say it.
+ * What one positioned read found: some bytes, the end of the file, or no room to read into. One number, so a read allocates nothing to say it.
  */
 @ExperimentalIoApi
 @JvmInline
 value class ReadAt private constructor(
     private val raw: Int,
 ) {
-    /** Whether the read was at or past the end, and so read nothing. */
+    /** Whether the read was at or past the end, and so read nothing. A read with no room is not. */
     val isEnd: Boolean get() = raw < 0
 
-    /** How many bytes were read: zero at the end. */
+    /** How many bytes were read: zero at the end, and with no room. */
     val count: Int get() = if (raw < 0) 0 else raw
 
-    override fun toString(): String = if (raw < 0) "ReadAt.End" else "ReadAt($raw)"
+    override fun toString(): String =
+        when {
+            raw < 0 -> "ReadAt.End"
+            raw == 0 -> "ReadAt.NoRoom"
+            else -> "ReadAt($raw)"
+        }
 
     companion object {
         /** The read began at or past the end of the file. */
         val End: ReadAt = ReadAt(-1)
 
-        /** A read of [count] bytes, which is at least one: a read of none is [End] or no read. */
+        /** The buffer had no room left, so nothing was asked of the file: neither bytes nor the end. */
+        val NoRoom: ReadAt = ReadAt(0)
+
+        /** A read of [count] bytes, which is at least one: a read of none is [End] or [NoRoom]. */
         fun got(count: Int): ReadAt {
             require(count > 0) { "a read that found bytes found at least one, was $count" }
             return ReadAt(count)

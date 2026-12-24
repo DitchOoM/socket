@@ -14,6 +14,7 @@ import platform.posix.EAGAIN
 import platform.posix.EBUSY
 import platform.posix.ECANCELED
 import platform.posix.EINVAL
+import platform.posix.ENOMEM
 import platform.posix.ENOSYS
 import platform.posix.EOPNOTSUPP
 import kotlin.concurrent.atomics.AtomicInt
@@ -125,8 +126,9 @@ internal class RingReads(
     private companion object {
         /**
          * Answers about the ring and not the file: no ring, no room in it, no such operation, a ring that was stopped, and a read the kernel
-         * had no way to wait for (it says EAGAIN when it would have to and has no thread or memory for it).
+         * had no way to wait for (it says EAGAIN when it would have to and has no thread or memory for it) or
+         * had no memory for (ENOMEM). An interrupted one (EINTR) was made again before it comes here.
          */
-        val NOT_THE_FILES = setOf(ENOSYS, EBUSY, EINVAL, EOPNOTSUPP, ECANCELED, EAGAIN)
+        val NOT_THE_FILES = setOf(ENOSYS, EBUSY, EINVAL, EOPNOTSUPP, ECANCELED, EAGAIN, ENOMEM)
     }
 }

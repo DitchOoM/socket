@@ -37,13 +37,10 @@ import java.nio.file.Path
 import java.nio.file.Paths
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.AclFileAttributeView
 import java.nio.file.attribute.BasicFileAttributes
-import java.nio.file.attribute.GroupPrincipal
-import java.nio.file.attribute.PosixFileAttributeView
 import java.nio.file.attribute.PosixFileAttributes
-import java.nio.file.attribute.PosixFilePermission
 import java.nio.file.attribute.PosixFilePermissions
-import java.nio.file.attribute.UserPrincipal
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.ThreadPoolExecutor
@@ -54,19 +51,9 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Instant
 
-private fun PosixFilePermission.isGroup(): Boolean = name.startsWith("GROUP")
-
-/** The permissions (rwx only), owner and group of the file a replace replaces. */
-private class Access(
-    val permissions: Set<PosixFilePermission>,
-    val owner: UserPrincipal,
-    val group: GroupPrincipal,
-)
-
 /**
- * The JVM and Android engine: `FileChannel` positioned calls on a [FileLane] of platform threads (never virtual threads, never
- * `Dispatchers.IO`, which is unbounded and shared with the program). Every blocking call, `open` and `stat` included, runs on
- * the lane.
+ * The JVM and Android engine: `FileChannel` positioned calls on a [FileLane] of platform threads, never virtual ones.
+ * Every blocking call, `open` and `stat` included, runs on the lane.
  *
  * Failures come from the JDK's exception types; the JDK gives no errno, so the few that arrive only as a
  * [FileSystemException] reason are read from the reason text `strerror` gives (OpenJDK `UnixException.translateToIOException`
@@ -74,10 +61,18 @@ private class Access(
  * the JDK's text.
  */
 @ExperimentalIoApi
-internal class JvmFileEngine(
+internal class JvmFileEngine private constructor(
     private val lane: FileLane,
-    private val memory: BufferFactory = BufferPool.io,
+    private val memory: BufferFactory,
+    private val locks: JvmLocks,
+    private val opens: FileOpens,
 ) : FileEngine {
+    constructor(lane: FileLane, memory: BufferFactory = BufferPool.io, opens: FileOpens = FileOpens.Platform) :
+        this(lane, memory, JvmLocks(lane.oneAtATime()), opens)
+
+    // One [JvmLocks] for both: it takes the process's locks one at a time.
+    override fun withBufferFactory(factory: BufferFactory): FileEngine = JvmFileEngine(lane, factory, locks, opens)
+
     private fun path(p: FilePath): Path = Paths.get(p.text)
 
     override suspend fun openRead(path: FilePath): Outcome<ReadScope> =
@@ -85,7 +80,9 @@ internal class JvmFileEngine(
             guard(path) {
                 val p = path(path)
                 if (Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
-                Outcome.ok(JvmReadScope(path, FileChannel.open(p, StandardOpenOption.READ), lane, memory) as ReadScope)
+                opens.open(path, Opening.Read, lane).fold({
+                    Outcome.ok(JvmReadScope(path, it.channel, lane, memory, it.cache) as ReadScope)
+                }, { Outcome.failed(it) })
             }
         }
 
@@ -97,14 +94,9 @@ internal class JvmFileEngine(
             guard(path) {
                 val p = path(path)
                 if (Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
-                Outcome.ok(
-                    JvmWriteScope(
-                        path,
-                        FileChannel.open(p, StandardOpenOption.READ, StandardOpenOption.WRITE, *create.options()),
-                        lane,
-                        memory,
-                    ) as WriteScope,
-                )
+                opens.open(path, Opening.ReadWrite(create), lane).fold({
+                    Outcome.ok(JvmWriteScope(path, it.channel, lane, memory, it.cache) as WriteScope)
+                }, { Outcome.failed(it) })
             }
         }
 
@@ -132,9 +124,9 @@ internal class JvmFileEngine(
         }
 
     /**
-     * Creates the new file of a replace with the old file's access (see FileSystem.replace): made with its owner's and others'
-     * bits (the creation's umask can only narrow them), then given its owner and group, then the exact bits, so it is never
-     * wider. The owner it cannot keep is [FileFailure.AccessDenied]; a group it cannot keep leaves the group's bits out.
+     * Creates the new file of a replace with the old file's access (see FileSystem.replace): made with its owner's bits alone (the
+     * creation's umask can only narrow them), then given its owner and group, then the other bits, so it is never wider at any moment
+     * ([settleAccess]). The owner it cannot keep is [FileFailure.AccessDenied]; a group it cannot keep leaves the group's bits out.
      */
     private fun createdLike(
         target: FilePath,
@@ -142,46 +134,22 @@ internal class JvmFileEngine(
         old: FilePath,
         access: Access,
     ): Outcome<WriteScope> {
+        val made = setOf(StandardOpenOption.READ, StandardOpenOption.WRITE, StandardOpenOption.CREATE_NEW)
         val channel =
-            FileChannel.open(
-                p,
-                setOf(StandardOpenOption.READ, StandardOpenOption.WRITE, StandardOpenOption.CREATE_NEW),
-                PosixFilePermissions.asFileAttribute(access.permissions.filterNot { it.isGroup() }.toSet()),
-            )
+            when (access) {
+                is Access.Posix ->
+                    FileChannel.open(
+                        p,
+                        made,
+                        PosixFilePermissions.asFileAttribute(access.permissions.filterTo(HashSet()) { it.isOwnerBit() }),
+                    )
+                is Access.Acl -> FileChannel.open(p, made)
+            }
         try {
-            val view = Files.getFileAttributeView(p, PosixFileAttributeView::class.java)
-            // Ask for a change only where the file differs, and judge the answer by what the file has afterwards, so a volume
-            // that keeps no real owners or bits (vfat, SMB, shared storage) works as long as the file is not wider than the old
-            // one was: an owner that cannot be kept, or bits wider than asked, are AccessDenied; a group that cannot be kept
-            // leaves the group's bits out.
-            var now = view.readAttributes()
-            if (now.owner() != access.owner) {
-                try {
-                    view.setOwner(access.owner)
-                } catch (e: IOException) {
-                    // judged below
-                }
-                now = view.readAttributes()
-                if (now.owner() != access.owner) throw java.nio.file.AccessDeniedException(old.text)
+            when (access) {
+                is Access.Posix -> settleAccess(p, firstRead(p), access, old.text)
+                is Access.Acl -> settleAcl(p, access, old.text)
             }
-            if (now.group() != access.group) {
-                try {
-                    view.setGroup(access.group)
-                } catch (e: IOException) {
-                    // judged below
-                }
-                now = view.readAttributes()
-            }
-            val want = if (now.group() == access.group) access.permissions else access.permissions.filterNot { it.isGroup() }.toSet()
-            if (now.permissions() != want) {
-                try {
-                    view.setPermissions(want)
-                } catch (e: IOException) {
-                    // judged below
-                }
-                now = view.readAttributes()
-            }
-            if (!want.containsAll(now.permissions())) throw java.nio.file.AccessDeniedException(old.text)
         } catch (e: Exception) {
             channel.close()
             Files.deleteIfExists(p)
@@ -190,23 +158,40 @@ internal class JvmFileEngine(
         return Outcome.ok(JvmWriteScope(target, channel, lane, memory) as WriteScope)
     }
 
+    /** What is at [p] itself (a link is not followed), read right after this process created it. */
+    private fun firstRead(p: Path): PosixFileAttributes =
+        Files.readAttributes(p, PosixFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+
     /**
-     * The bits (rwx only), owner and group of the file [old] leads to, to give its replacement; none when this file store has no
-     * POSIX permissions (Windows), there is no such file (or only a dangling link), or it is no plain file.
+     * The access of the file [old] leads to, to give its replacement: the bits, owner and group where the volume has POSIX permissions,
+     * its access list where it has only that (Windows); none when there is no such file (or only a dangling link), or it is no plain file.
      */
     private fun keptAccess(old: FilePath): Outcome<OldFile<Access>> {
         val p = path(old)
-        if (!p.fileSystem.supportedFileAttributeViews().contains("posix")) return Outcome.ok(OldFile.Absent)
-        val attributes =
-            try {
-                Files.readAttributes(p, PosixFileAttributes::class.java)
-            } catch (e: NoSuchFileException) {
-                return Outcome.ok(OldFile.Absent)
+        val views = p.fileSystem.supportedFileAttributeViews()
+        if (views.contains("posix")) {
+            val attributes =
+                try {
+                    Files.readAttributes(p, PosixFileAttributes::class.java)
+                } catch (e: NoSuchFileException) {
+                    return Outcome.ok(OldFile.Absent)
+                }
+            return if (attributes.isRegularFile) {
+                Outcome.ok(OldFile.Kept(Access.Posix(attributes.permissions(), whoOwns(p, follow = true))))
+            } else {
+                Outcome.ok(OldFile.Absent)
             }
-        return if (attributes.isRegularFile) {
-            Outcome.ok(OldFile.Kept(Access(attributes.permissions(), attributes.owner(), attributes.group())))
-        } else {
+        }
+        if (!views.contains("acl")) return Outcome.ok(OldFile.Absent)
+        return try {
+            val view = Files.getFileAttributeView(p, AclFileAttributeView::class.java)
+            val plain = Files.readAttributes(p, BasicFileAttributes::class.java).isRegularFile
+            if (plain && view != null) Outcome.ok(OldFile.Kept(Access.Acl(view.acl))) else Outcome.ok(OldFile.Absent)
+        } catch (e: NoSuchFileException) {
             Outcome.ok(OldFile.Absent)
+        } catch (e: IOException) {
+            // The list cannot be read: nothing is written, and nothing is made wider by guessing.
+            Outcome.failed(FileFailure.AccessDenied(old))
         }
     }
 
@@ -240,13 +225,6 @@ internal class JvmFileEngine(
     /** What tells the file at [at] from any other, where the system has such a thing. */
     private fun keyOf(at: Path): String = "${Files.readAttributes(at, BasicFileAttributes::class.java).fileKey()}"
 
-    private fun Create.options(): Array<StandardOpenOption> =
-        when (this) {
-            Create.IfMissing -> arrayOf(StandardOpenOption.CREATE)
-            Create.New -> arrayOf(StandardOpenOption.CREATE_NEW)
-            Create.Existing -> emptyArray()
-        }
-
     override suspend fun metadata(path: FilePath): Outcome<FileMetadata> =
         lane.run {
             guard(path) {
@@ -275,28 +253,41 @@ internal class JvmFileEngine(
     override suspend fun delete(
         path: FilePath,
         missing: Missing,
+    ): Outcome<Unit> = lane.run { deleted(path, missing) }
+
+    private fun deleted(
+        path: FilePath,
+        missing: Missing,
     ): Outcome<Unit> =
-        lane.run {
-            guard(path) {
-                val gone = Files.deleteIfExists(path(path))
-                if (!gone && missing == Missing.Fail) Outcome.failed(FileFailure.NotFound(path)) else Outcome.Ok
-            }
+        guard(path) {
+            val gone = Files.deleteIfExists(path(path))
+            if (!gone && missing == Missing.Fail) Outcome.failed(FileFailure.NotFound(path)) else Outcome.Ok
         }
+
+    override suspend fun discardReplacement(path: FilePath): Outcome<Unit> = lane.always { deleted(path, Missing.Ignore) }
 
     override suspend fun move(
         from: FilePath,
         to: FilePath,
+    ): Outcome<Unit> = lane.run { moved(from, to) }
+
+    private fun moved(
+        from: FilePath,
+        to: FilePath,
     ): Outcome<Unit> =
-        lane.run {
-            try {
-                Files.move(path(from), path(to), StandardCopyOption.ATOMIC_MOVE)
-                Outcome.Ok
-            } catch (_: AtomicMoveNotSupportedException) {
-                Outcome.failed(FileFailure.CrossDevice(from, to))
-            } catch (e: Exception) {
-                Outcome.failed(e.toFailure(from).ofMoveTo(to))
-            }
+        try {
+            Files.move(path(from), path(to), StandardCopyOption.ATOMIC_MOVE)
+            Outcome.Ok
+        } catch (_: AtomicMoveNotSupportedException) {
+            Outcome.failed(FileFailure.CrossDevice(from, to))
+        } catch (e: Exception) {
+            Outcome.failed(e.toFailure(from).ofMoveTo(to))
         }
+
+    override suspend fun moveReplacement(
+        from: FilePath,
+        to: FilePath,
+    ): Outcome<Unit> = lane.always { moved(from, to) }
 
     override suspend fun listEach(
         dir: FilePath,
@@ -403,10 +394,15 @@ internal class JvmFileEngine(
         }
     }
 
-    private val locks = JvmLocks(lane.oneAtATime())
-
-    override suspend fun lock(path: FilePath): Outcome<LockAnswer> = locks.lock(path)
+    override suspend fun lock(path: FilePath): Outcome<FileLock> = locks.lock(path)
 }
+
+internal fun Create.options(): Array<StandardOpenOption> =
+    when (this) {
+        Create.IfMissing -> arrayOf(StandardOpenOption.CREATE)
+        Create.New -> arrayOf(StandardOpenOption.CREATE_NEW)
+        Create.Existing -> emptyArray()
+    }
 
 /**
  * What `FileChannel.force` reaches at [path] when it does not throw. On a Mac the JDK falls back to a plain `fsync` where the volume
@@ -452,18 +448,24 @@ internal open class JvmHandle(
     /** Called once, as the handle closes, before the descriptor is released. */
     protected open fun closing() {}
 
+    /** Called once on the lane, after the channel is closed: lets go of what else has the file open. */
+    protected open fun letGo(): Outcome<Unit> = Outcome.Ok
+
     suspend fun close(): Outcome<Unit> {
         if (!closed.compareAndSet(false, true)) return Outcome.Ok
         closing()
         // On the lane's threads, since a network volume or shared storage takes what was written now. A read in flight answers Closed.
         return lane.always {
-            try {
-                channel.close()
-                Outcome.Ok
-            } catch (e: IOException) {
-                // The descriptor is released either way.
-                Outcome.failed(e.toFailure(path))
-            }
+            val closed =
+                try {
+                    channel.close()
+                    Outcome.Ok
+                } catch (e: IOException) {
+                    // The descriptor is released either way.
+                    Outcome.failed(e.toFailure(path))
+                }
+            val rest = letGo()
+            closed.fold({ rest }, { closed })
         }
     }
 
@@ -488,7 +490,7 @@ internal open class JvmHandle(
                     }
                     Outcome.ok(reached)
                 }
-            syncs.settle(answer)
+            syncs.settle(durability, answer)
         }, { Outcome.failed(it) })
 }
 
@@ -496,20 +498,37 @@ internal open class JvmReadScope(
     path: FilePath,
     channel: FileChannel,
     lane: FileLane,
-    protected val memory: BufferFactory,
+    final override val bufferFactory: BufferFactory,
+    private val cache: FileCache = FileCache.None,
 ) : JvmHandle(path, channel, lane),
     ReadScope {
     override suspend fun size(): Outcome<ByteCount> = lane.run { openOr { Outcome.ok(channel.size().bytes) } }
 
+    private val onLane =
+        Reads { at, into ->
+            lane.run {
+                openOr {
+                    val got = intoMemory(into, bufferFactory) { channel.read(it.jvmBytes(), at.fromStart) }
+                    Outcome.ok(if (got <= 0) ReadAt.End else ReadAt.got(got))
+                }
+            }
+        }
+
+    private val reads: Reads =
+        when (cache) {
+            FileCache.None -> onLane
+            is FileCache.Of -> CacheFirst(cache.reads, onLane, MOST_IN_PLACE)
+        }
+
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt> =
-        lane.run {
-            openOr {
-                val got = intoMemory(into, memory) { channel.read(it.jvmBytes(), at.fromStart) }
-                Outcome.ok(if (got <= 0) ReadAt.End else ReadAt.got(got))
-            }
+    ): Outcome<ReadAt> = if (into.hasRemaining()) reads.read(at, into) else Outcome.ok(ReadAt.NoRoom)
+
+    override fun letGo(): Outcome<Unit> =
+        when (cache) {
+            FileCache.None -> Outcome.Ok
+            is FileCache.Of -> cache.reads.close()
         }
 
     // Read-ahead: after two reads in sequence the next chunk is read on the lane while the caller uses this one. The handle owns
@@ -557,7 +576,12 @@ internal open class JvmReadScope(
         at: Long,
         want: Int,
         memory: BufferFactory,
-    ): Outcome<PlatformBuffer> = lane.make({ it.freeIfNeeded() }) { openOr { fetch(at, want, memory) } }
+    ): Outcome<PlatformBuffer> =
+        when (cache) {
+            // The chunk may be in memory as a whole or in part, which the read finds out.
+            is FileCache.Of if want <= MOST_IN_PLACE -> plainChunk(this, FilePosition.endOf(at.bytes), want, memory)
+            else -> lane.make({ it.freeIfNeeded() }) { openOr { fetch(at, want, memory) } }
+        }
 
     /** Notes where the stream stands after [answer]; after two reads in sequence that came back full, starts the next one ahead. */
     private fun followUp(
@@ -609,7 +633,7 @@ internal open class JvmReadScope(
                     return Outcome.failed(fault)
                 }
             }
-            val got = intoMemory(chunk, this.memory) { channel.read(it.jvmBytes(), at) }
+            val got = intoMemory(chunk, bufferFactory) { channel.read(it.jvmBytes(), at) }
             if (got <= 0) {
                 chunk.freeIfNeeded()
                 return Outcome.failed(End.PeerFinished)
@@ -652,7 +676,8 @@ internal class JvmWriteScope(
     channel: FileChannel,
     lane: FileLane,
     memory: BufferFactory,
-) : JvmReadScope(path, channel, lane, memory),
+    cache: FileCache = FileCache.None,
+) : JvmReadScope(path, channel, lane, memory, cache),
     WriteScope {
     override suspend fun write(
         at: FilePosition,
@@ -663,7 +688,7 @@ internal class JvmWriteScope(
             try {
                 if (openOrClosed()) return@run Outcome.failed(FileFailure.Closed)
                 syncs.soFar().fold({ }, { return@run Outcome.failed(it) })
-                fromMemory(from, memory) {
+                fromMemory(from, bufferFactory) {
                     val bytes = it.jvmBytes()
                     while (bytes.hasRemaining()) done += channel.write(bytes, at.fromStart + done)
                 }
@@ -814,7 +839,6 @@ internal class JvmAppendScope(
             end = landed + done
             val at = FilePosition.endOf(landed.bytes)
             return syncNow(durability)
-                .atLeast(durability)
                 .fold({ Outcome.ok(at) }, { Outcome.failed(appendFailure(at, done.bytes, it)) })
         } catch (e: Exception) {
             val f = e.toFailure(path)
@@ -836,15 +860,20 @@ internal class JvmAppendScope(
     }
 }
 
-/** The lane the process's [FileSystem.System] uses: `min(cores, 8)` platform threads, 256 calls queued or running. */
+/** How many file calls run at once. */
+internal val LANE_WIDTH: Int = minOf(Runtime.getRuntime().availableProcessors(), 8).coerceAtLeast(1)
+
+/** How many are running or queued at once. */
+internal const val LANE_CAPACITY = 256
+
+/** A lane of platform threads of its own, [LANE_WIDTH] of them. */
 internal fun newJvmLane(): FileLane {
-    val threads = minOf(Runtime.getRuntime().availableProcessors(), 8).coerceAtLeast(1)
     val count = AtomicInteger()
     val factory =
         ThreadFactory { r ->
             Thread(r, "file-lane-${count.incrementAndGet()}").apply { isDaemon = true }
         }
-    val pool = ThreadPoolExecutor(threads, threads, 30, TimeUnit.SECONDS, ArrayBlockingQueue(256), factory)
+    val pool = ThreadPoolExecutor(LANE_WIDTH, LANE_WIDTH, 30, TimeUnit.SECONDS, ArrayBlockingQueue(LANE_CAPACITY), factory)
     pool.allowCoreThreadTimeOut(true)
-    return FileLane(pool.asCoroutineDispatcher(), capacity = 256)
+    return FileLane(pool.asCoroutineDispatcher(), capacity = LANE_CAPACITY)
 }

@@ -6,6 +6,15 @@ package = com.ditchoom.file.native
 #include <sys/uio.h>
 #ifdef __linux__
 #include <unistd.h>
+#include <stdlib.h>
+#include <sys/xattr.h>
+#endif
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#if TARGET_OS_OSX
+#include <stdlib.h>
+#include <sys/acl.h>
+#endif
 #endif
 
 // writev(2), which platform.posix does not carry: what it stored, or the negative errno.
@@ -38,3 +47,31 @@ static inline long long ditchoom_file_read_cached(int fd, void *into, long long 
     return got < 0 ? -(long long)errno : (long long)got;
 }
 #endif
+
+// The access list of the file at `from` (the POSIX access ACL on Linux, the extended ACL on macOS), copied to the open file `to`:
+// 0 when `from` has none, 1 when it has one (and, with `to` >= 0, it was set on `to`), or the negative errno when it could not be read
+// or set. With `to` < 0 it only asks. Other Apple systems and other platforms have none that can be read: 0.
+static inline int ditchoom_file_access_list(const char *from, int to) {
+#if defined(__linux__)
+    static const char *name = "system.posix_acl_access";
+    ssize_t size = getxattr(from, name, NULL, 0);
+    if (size < 0) return (errno == ENODATA || errno == ENOTSUP) ? 0 : -errno;
+    if (to < 0) return 1;
+    char *raw = (char *)malloc((size_t)size + 1);
+    if (raw == NULL) return -ENOMEM;
+    ssize_t got = getxattr(from, name, raw, (size_t)size);
+    int answer = 1;
+    if (got < 0 || fsetxattr(to, name, raw, (size_t)got, 0) != 0) answer = -errno;
+    free(raw);
+    return answer;
+#elif defined(__APPLE__) && TARGET_OS_OSX
+    acl_t list = acl_get_file(from, ACL_TYPE_EXTENDED);
+    if (list == NULL) return (errno == ENOENT || errno == ENOTSUP || errno == EINVAL) ? 0 : -errno;
+    int answer = 1;
+    if (to >= 0 && acl_set_fd_np(to, list, ACL_TYPE_EXTENDED) != 0) answer = -errno;
+    acl_free(list);
+    return answer;
+#else
+    return 0;
+#endif
+}

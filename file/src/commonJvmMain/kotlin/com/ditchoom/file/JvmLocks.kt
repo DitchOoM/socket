@@ -40,8 +40,8 @@ internal class JvmLocks(
         ) : Slot
     }
 
-    suspend fun lock(path: FilePath): Outcome<LockAnswer> =
-        lane.make(::letGo) {
+    suspend fun lock(path: FilePath): Outcome<FileLock> =
+        lane.make({ it.release() }) {
             guard(path) {
                 val real = Paths.get(path.text).toRealPath()
                 val kind = if (Files.isDirectory(real)) FileKind.Directory else FileKind.File
@@ -51,13 +51,13 @@ internal class JvmLocks(
                     if (answer is Attempt.Done) return@guard answer.outcome
                 }
                 @Suppress("UNREACHABLE_CODE")
-                Outcome.ok(LockAnswer.HeldByAnother)
+                Outcome.failed(FileFailure.Locked(path))
             }
         }
 
     private sealed interface Attempt {
         class Done(
-            val outcome: Outcome<LockAnswer>,
+            val outcome: Outcome<FileLock>,
         ) : Attempt
 
         /** Somebody deleted the lock file while it was being locked: the lock is on a file no one else will find. */
@@ -77,7 +77,7 @@ internal class JvmLocks(
             }
         val channel =
             when (val slot = slots[key]) {
-                is Slot.Held -> return Attempt.Done(Outcome.ok(LockAnswer.HeldByAnother))
+                is Slot.Held -> return Attempt.Done(Outcome.failed(FileFailure.Locked(path)))
                 is Slot.Parked -> slot.channel
                 null ->
                     try {
@@ -91,15 +91,15 @@ internal class JvmLocks(
                 channel.tryLock()
             } catch (_: OverlappingFileLockException) {
                 slots[key] = Slot.Parked(channel)
-                return Attempt.Done(Outcome.ok(LockAnswer.HeldByAnother))
+                return Attempt.Done(Outcome.failed(FileFailure.Locked(path)))
             } catch (e: IOException) {
                 drop(key, channel)
-                return Attempt.Done(if (e.saysNoLocks()) Outcome.ok(LockAnswer.Unsupported(LockProblem.Volume)) else throw e)
+                return Attempt.Done(if (e.saysNoLocks()) Outcome.failed(FileFailure.Unsupported(FileFeature.VolumeLocks)) else throw e)
             }
         if (lock == null) {
             // Another process has it, so nothing in this one does, and closing the file ends no lock.
             drop(key, channel)
-            return Attempt.Done(Outcome.ok(LockAnswer.HeldByAnother))
+            return Attempt.Done(Outcome.failed(FileFailure.Locked(path)))
         }
         val now =
             try {
@@ -112,7 +112,7 @@ internal class JvmLocks(
             return Attempt.FileWentAway
         }
         slots[key] = Slot.Held(lock)
-        return Attempt.Done(Outcome.ok(LockAnswer.Held(FileLock(path) { lane.always { Outcome.ok(drop(key, channel)) }.fold({ }, { }) })))
+        return Attempt.Done(Outcome.ok(FileLock(path) { lane.always { Outcome.ok(drop(key, channel)) }.fold({ }, { }) }))
     }
 
     /** Closes [channel], which ends its lock, and then forgets it: in between, a caller here is told that the lock is held. */

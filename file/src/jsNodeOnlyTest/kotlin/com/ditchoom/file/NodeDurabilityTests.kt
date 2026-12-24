@@ -17,14 +17,16 @@ import kotlin.coroutines.suspendCoroutine
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertSame
 import kotlin.time.Instant
 
 private val environment: dynamic get() = js("process.env")
 
 private fun path(text: String): FilePath = FilePath.of(text).fold({ it }, { error("$it") })
 
-private suspend fun ask(dir: String): LockAnswer = FileSystem.System.lock(path(dir)).fold({ it }, { error("$it") })
+private suspend fun ask(dir: String): Any =
+    FileSystem.System.engine
+        .lock(path(dir))
+        .fold<Any>({ it }, { it })
 
 private fun freshDir(): String = js("require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'file-durable-'))") as String
 
@@ -83,17 +85,20 @@ class NodeDurabilityTests {
             val dir = freshDir()
             val first = child(dir)
             try {
-                assertEquals("LockAnswer.Held(FileLock(path=$dir)) / LockAnswer.HeldByAnother", first.said)
-                assertSame(LockAnswer.HeldByAnother, ask(dir))
+                assertEquals("FileLock(path=$dir) / Failure/Unavailable/FileFailure.Locked(path=$dir)", first.said)
+                assertIs<FileFailure.Locked>(ask(dir))
             } finally {
                 first.kill()
             }
-            val mine = assertIs<LockAnswer.Held>(ask(dir)).lock
+            val mine = assertIs<FileLock>(ask(dir))
             val refused = child(dir)
             refused.kill()
-            assertEquals("LockAnswer.HeldByAnother / LockAnswer.HeldByAnother", refused.said)
+            assertEquals(
+                "Failure/Unavailable/FileFailure.Locked(path=$dir) / Failure/Unavailable/FileFailure.Locked(path=$dir)",
+                refused.said,
+            )
             mine.release()
-            assertIs<LockAnswer.Held>(ask(dir)).lock.release()
+            assertIs<FileLock>(ask(dir)).release()
         }
 
     /** Holds the first call of `fs`'s [name] that [picks] its first arguments, before it runs, until the answer is completed. */
@@ -128,7 +133,7 @@ class NodeDurabilityTests {
             // The numbered sockets are the Linux way; a Mac has a lock of its own.
             if (platformName() != "linux") return@runTest
             val dir = freshDir()
-            assertIs<LockAnswer.Held>(ask(dir)).lock.release()
+            assertIs<FileLock>(ask(dir)).release()
             holding("link", { (it as String).endsWith("/2") }) { arrived, go ->
                 // It saw number 1 dead and is about to become number 2.
                 val late = async { ask(dir) }
@@ -137,17 +142,17 @@ class NodeDurabilityTests {
                 val fresh = (fs.readdirSync(home) as Array<String>).single { it.startsWith(".new-") }
                 fs.linkSync("$home/$fresh", "$home/kept")
                 // Meanwhile somebody is number 2 and leaves, and the next, number 3, clears 1 and 2 away.
-                assertIs<LockAnswer.Held>(ask(dir)).lock.release()
-                val owner = assertIs<LockAnswer.Held>(ask(dir)).lock
+                assertIs<FileLock>(ask(dir)).release()
+                val owner = assertIs<FileLock>(ask(dir))
                 assertEquals(listOf("3"), (fs.readdirSync("$dir/.lock.node") as Array<String>).filter { it.toIntOrNull() != null })
                 // Number 3 cleared the late one's socket too. Put back, it is one the late one made only after that, and its link will succeed.
                 fs.renameSync("$home/kept", "$home/$fresh")
                 go.complete(Unit)
-                assertSame(LockAnswer.HeldByAnother, late.await(), "it must see number 3 and give up number 2")
-                assertSame(LockAnswer.HeldByAnother, ask(dir))
+                assertIs<FileFailure.Locked>(late.await(), "it must see number 3 and give up number 2")
+                assertIs<FileFailure.Locked>(ask(dir))
                 owner.release()
             }
-            assertIs<LockAnswer.Held>(ask(dir)).lock.release()
+            assertIs<FileLock>(ask(dir)).release()
         }
 
     @Test
@@ -162,8 +167,8 @@ class NodeDurabilityTests {
                 fs.unlinkSync("$dir/.lock")
                 fs.writeFileSync("$dir/.lock", "")
                 go.complete(Unit)
-                val lock = assertIs<LockAnswer.Held>(first.await()).lock
-                assertSame(LockAnswer.HeldByAnother, ask(dir))
+                val lock = assertIs<FileLock>(first.await())
+                assertIs<FileFailure.Locked>(ask(dir))
                 lock.release()
             }
         }
@@ -178,7 +183,7 @@ class NodeDurabilityTests {
             fs.writeFileSync("$dir/.lock.node/.new-1-0", "")
             fs.writeFileSync("$dir/.lock.node/7", "")
             fs.writeFileSync("$dir/.lock.node/notes", "")
-            val lock = assertIs<LockAnswer.Held>(ask(dir)).lock
+            val lock = assertIs<FileLock>(ask(dir))
             assertEquals(listOf("8", "notes"), (fs.readdirSync("$dir/.lock.node") as Array<String>).sorted())
             lock.release()
         }
@@ -190,7 +195,7 @@ class NodeDurabilityTests {
             val real = fs.statfs
             fs.statfs = { at: dynamic, cb: dynamic -> real.call(fs, at) { why: dynamic, said: dynamic -> cb(why, js("({type: 0x6969})")) } }
             try {
-                assertEquals(LockProblem.Volume, assertIs<LockAnswer.Unsupported>(ask(freshDir())).why)
+                assertEquals(FileFeature.VolumeLocks, assertIs<FileFailure.Unsupported>(ask(freshDir())).what)
             } finally {
                 fs.statfs = real
             }

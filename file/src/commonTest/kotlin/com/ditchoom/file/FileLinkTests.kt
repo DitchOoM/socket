@@ -11,16 +11,21 @@ import com.ditchoom.io.Extent
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
+import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.FakeFileSystem
 import com.ditchoom.io.testkit.FileCall
 import com.ditchoom.io.writeAll
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.LossCause
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** What a link over a file does that a link over a socket does not: it has only the directions its handle was opened for. */
@@ -101,7 +106,9 @@ class FileLinkTests {
             val link = file.link(writeAt = FilePosition.Start)
             val report = Report()
             link.writeAll(listOf("toolong".toReadBuffer()), report)
-            assertEquals(FileLoss.WriteFailed, assertIs<End.Lost>(report.end).why)
+            val end = assertIs<End.Lost>(report.end)
+            assertEquals(FileLoss.WriteFailed, end.why)
+            assertEquals(2.bytes, assertIs<FileFailure.NoSpace>(assertIs<LossCause.Failed>(end.cause).failure).written)
             link.close()
         }
 
@@ -110,12 +117,44 @@ class FileLinkTests {
         runTest {
             val fake = FakeFileSystem()
             fake.put("/a", "abc")
-            fake.failNext(FileCall.Read, FileFailure.Os(com.ditchoom.io.OsCode(5)))
+            val why = FileFailure.Os(com.ditchoom.io.OsCode(5))
+            fake.failNext(FileCall.Read, why)
             val link = fake.openRead(path("/a")).fold({ it }, { error("$it") }).link()
             val report = Report()
             link.read(BufferFactory.Default.allocate(8.bytes), report)
-            assertEquals(FileLoss.ReadFailed, assertIs<End.Lost>(report.end).why)
+            val end = assertIs<End.Lost>(report.end)
+            assertEquals(FileLoss.ReadFailed, end.why)
+            assertSame(why, assertIs<LossCause.Failed>(end.cause).failure)
             link.abort(EndCode.None)
+        }
+
+    @Test
+    fun aSyncThatFailsAtTheLinksFinishIsTheCauseOfItsEnd() =
+        runTest {
+            val fake = FakeFileSystem()
+            fake.keeps = Durability.None
+            val log = fake.openAppend(path("/log")).fold({ it }, { error("$it") })
+            val report = Report()
+            log.link(Durability.Flushed).finish(report)
+            val why = assertIs<LossCause.Failed>(assertIs<End.Lost>(report.end).cause).failure
+            assertEquals(Durability.None, assertIs<FileFailure.NotDurable>(why).reached)
+            log.close().fold({ }, { error("$it") })
+        }
+
+    @Test
+    fun aReadLoopOverAFileThatFailsSaysWhyAndNotThatItWaited() =
+        runTest {
+            val fake = FakeFileSystem()
+            fake.put("/a", "abc")
+            val why = FileFailure.Os(com.ditchoom.io.OsCode(5))
+            fake.failNext(FileCall.Read, why)
+            fake.system
+                .read(path("/a")) {
+                    val end = assertIs<End.Lost>(reader().readEach { skip() })
+                    assertNotEquals(LossKind.IdleTimeout, end.why)
+                    assertSame(why, assertIs<LossCause.Failed>(end.cause).failure)
+                    Outcome.Ok
+                }.fold({ }, { error("$it") })
         }
 
     @Test

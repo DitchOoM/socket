@@ -1,8 +1,10 @@
 package com.ditchoom.file
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.readEach
 import com.ditchoom.outcome.Outcome
@@ -69,6 +71,7 @@ class CancelledCallerTests {
         }
 
     private class NeverAnswers : ReadScope {
+        override val bufferFactory: BufferFactory get() = BufferPool.io
         override val path: FilePath = FilePath.of("/x").fold({ it }, { error("$it") })
 
         override suspend fun size(): Outcome<ByteCount> = Outcome.ok(1.bytes)

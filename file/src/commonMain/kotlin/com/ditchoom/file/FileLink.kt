@@ -15,9 +15,12 @@ import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.Portion
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LinkInfo
+import com.ditchoom.sansio.asEnd
 
 /**
  * A link that reads [from] on and does not write: for replaying what a file holds. The link's reads end after [extent]. It is
@@ -54,7 +57,7 @@ fun WriteScope.link(
                 }, { Outcome.failed(it) })
             }
 
-            override suspend fun settle(): Outcome<Unit> = file.sync(durability).atLeast(durability)
+            override suspend fun settle(): Outcome<Unit> = file.sync(durability).fold({ Outcome.Ok }, { Outcome.failed(it) })
         }
     return FileLink(Reach(this, from, extent), from, extent, sink)
 }
@@ -68,7 +71,7 @@ fun AppendScope.link(durability: Durability = Durability.None): ByteLink {
         object : Sink {
             override suspend fun put(bytes: ReadBuffer): Outcome<Unit> = file.append(bytes).fold({ Outcome.Ok }, { Outcome.failed(it) })
 
-            override suspend fun settle(): Outcome<Unit> = file.sync(durability).atLeast(durability)
+            override suspend fun settle(): Outcome<Unit> = file.sync(durability).fold({ Outcome.Ok }, { Outcome.failed(it) })
         }
     return FileLink(null, FilePosition.Start, Extent.Bytes(ByteCount.ZERO), sink)
 }
@@ -90,7 +93,7 @@ private interface Sink {
  * A direction the handle was not opened for is closed from the start, as a socket's after a half-close: a link over a
  * [ReadScope] has no send direction (a write ends it as [End.WeClosed], its finish has nothing to end), and one over an
  * [AppendScope] has nothing to read (its read is [LinkReads.finished] at once). A failed read or write, and a file cut while it is
- * read, end the link as [End.Lost] with a [FileLoss] kind.
+ * read, end the link as [End.Lost] with a [FileLoss] kind, and the failure as its [cause][End.Lost.cause].
  */
 private class FileLink(
     private val source: Reach?,
@@ -130,7 +133,7 @@ private class FileLink(
                     to.bytes(got.count)
                 }
             },
-            { to.ended(if (it === FileFailure.Closed) End.WeClosed(EndCode.None) else End.Lost(FileLoss.ReadFailed)) },
+            { to.ended(endOf(it, FileLoss.ReadFailed)) },
         )
     }
 
@@ -141,17 +144,21 @@ private class FileLink(
         val out = sink ?: return to.ended(End.WeClosed(EndCode.None))
         for (segment in portion.segments) {
             if (!segment.hasRemaining()) continue
-            val put = out.put(segment).fold({ null }, { it })
-            if (put != null) return to.ended(if (put === FileFailure.Closed) End.WeClosed(EndCode.None) else End.Lost(FileLoss.WriteFailed))
+            out.put(segment).fold({ }, { return to.ended(endOf(it, FileLoss.WriteFailed)) })
         }
         to.written()
     }
 
     override suspend fun finish(to: LinkWrites) {
         val out = sink ?: return to.written()
-        if (out.settle().fold({ false }, { true })) return to.ended(End.Lost(FileLoss.WriteFailed))
-        to.written()
+        out.settle().fold({ to.written() }, { to.ended(endOf(it, FileLoss.WriteFailed)) })
     }
+
+    /** The end a call that failed with [why] makes: ours after the scope's block, else a loss that has the failure as its cause. */
+    private fun endOf(
+        why: Failure,
+        kind: LossKind,
+    ): End = if (why === FileFailure.Closed) End.WeClosed(EndCode.None) else why.asEnd(kind)
 
     /** A file cannot be told to stop. */
     override fun stop(code: EndCode) = Unit

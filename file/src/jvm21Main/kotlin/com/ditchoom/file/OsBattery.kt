@@ -104,7 +104,7 @@ internal object OsBattery {
     /** `SYSTEM_POWER_STATUS` (`winbase.h`): AC line, battery flag, percentage and a reserved byte, then two 32-bit times. */
     private fun windows(arena: Arena): Int {
         val status = arena.allocate(SYSTEM_POWER_STATUS_SIZE, JAVA_INT.byteSize())
-        if (Kernel.getSystemPowerStatus.invokeWithArguments(status) as Int == 0) return UNKNOWN
+        if (Kernel.getSystemPowerStatus.invokeExact(status) as Int == 0) return UNKNOWN
         val flag = status.get(JAVA_BYTE, 1L).toInt() and 0xFF
         val percent = status.get(JAVA_BYTE, 2L).toInt() and 0xFF
         return when {
@@ -118,11 +118,6 @@ internal object OsBattery {
     private class Mac(
         private val arena: Arena,
     ) {
-        private fun call(
-            function: MethodHandle,
-            vararg arguments: Any,
-        ): MemorySegment = function.invokeWithArguments(*arguments) as MemorySegment
-
         /** [value], which is ASCII, and a NUL. JDK 21 and 22 name the call that would do it differently. */
         private fun terminated(value: String): MemorySegment {
             val room = arena.allocate(value.length + 1L)
@@ -130,7 +125,8 @@ internal object OsBattery {
             return room
         }
 
-        private fun text(value: String): MemorySegment = call(Frameworks.stringOf, MemorySegment.NULL, terminated(value), UTF8)
+        private fun text(value: String): MemorySegment =
+            Frameworks.stringOf.invokeExact(MemorySegment.NULL, terminated(value), UTF8) as MemorySegment
 
         private inline fun <T> using(
             owned: MemorySegment,
@@ -139,13 +135,13 @@ internal object OsBattery {
             try {
                 block(owned)
             } finally {
-                if (owned != MemorySegment.NULL) Frameworks.release.invokeWithArguments(owned)
+                if (owned != MemorySegment.NULL) Frameworks.release.invokeExact(owned)
             }
 
         fun percent(): Int =
-            using(call(Frameworks.sourcesInfo)) { info ->
+            using(Frameworks.sourcesInfo.invokeExact() as MemorySegment) { info ->
                 if (info == MemorySegment.NULL) return UNKNOWN
-                using(call(Frameworks.sourcesList, info)) { sources ->
+                using(Frameworks.sourcesList.invokeExact(info) as MemorySegment) { sources ->
                     if (sources == MemorySegment.NULL) UNKNOWN else among(sources, info)
                 }
             }
@@ -154,10 +150,14 @@ internal object OsBattery {
             sources: MemorySegment,
             info: MemorySegment,
         ): Int {
-            val count = Frameworks.arrayCount.invokeWithArguments(sources) as Long
+            val count = Frameworks.arrayCount.invokeExact(sources) as Long
             for (i in 0 until count) {
                 // Neither is ours to release: both belong to `info`.
-                val source = call(Frameworks.sourceDescription, info, call(Frameworks.arrayValue, sources, i))
+                val source =
+                    Frameworks.sourceDescription.invokeExact(
+                        info,
+                        Frameworks.arrayValue.invokeExact(sources, i) as MemorySegment,
+                    ) as MemorySegment
                 if (source != MemorySegment.NULL && isBattery(source)) return percentOf(source)
             }
             return NONE
@@ -166,13 +166,13 @@ internal object OsBattery {
         private fun value(
             source: MemorySegment,
             key: String,
-        ): MemorySegment = using(text(key)) { call(Frameworks.dictionaryValue, source, it) }
+        ): MemorySegment = using(text(key)) { Frameworks.dictionaryValue.invokeExact(source, it) as MemorySegment }
 
         /** The others are what hangs on the Mac: a UPS. */
         private fun isBattery(source: MemorySegment): Boolean {
             val type = value(source, "Type")
             if (type == MemorySegment.NULL) return false
-            return using(text("InternalBattery")) { Frameworks.equal.invokeWithArguments(type, it) as Boolean }
+            return using(text("InternalBattery")) { Frameworks.equal.invokeExact(type, it) as Boolean }
         }
 
         private fun percentOf(source: MemorySegment): Int {
@@ -184,7 +184,7 @@ internal object OsBattery {
         private fun number(value: MemorySegment): Int {
             if (value == MemorySegment.NULL) return UNKNOWN
             val into = arena.allocate(JAVA_INT)
-            return if (Frameworks.numberValue.invokeWithArguments(value, INT, into) as Boolean) into.get(JAVA_INT, 0L) else UNKNOWN
+            return if (Frameworks.numberValue.invokeExact(value, INT, into) as Boolean) into.get(JAVA_INT, 0L) else UNKNOWN
         }
 
         private companion object {
