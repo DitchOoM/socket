@@ -7,6 +7,7 @@ import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.core.path.Need
 import com.ditchoom.quic.quiche.core.time.RttPrior
+import com.ditchoom.testkit.search.SearchBreadth
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -26,7 +27,7 @@ class MovesGiveIdsBackVirtualTests {
     fun onceAllIsQuietBothEndsHoldTheIdsTheyStartedWith() {
         var moves = 0
         val short = ArrayList<String>()
-        for (seed in 1L..SEEDS) {
+        for (seed in SEEDS.seeds) {
             val server = SpareIds()
             val standby = ScriptedStandby()
             VirtualPair.with(OPTIONS, standby = standby.source, serverApi = server::over, linkSeed = seed) { pair ->
@@ -57,7 +58,7 @@ class MovesGiveIdsBackVirtualTests {
             }
         }
         assertEquals(emptyList(), short)
-        assertTrue(moves > SEEDS * EPISODES / 2, "only $moves moves were asked for")
+        assertTrue(moves > SEEDS.count * EPISODES / 2, "only $moves moves were asked for")
     }
 
     /** One stop of a route, with the other radio there after a while or not at all, or a move the platform asks for. */
@@ -102,7 +103,8 @@ class MovesGiveIdsBackVirtualTests {
     }
 
     private companion object {
-        const val SEEDS = 24L
+        /** The loss, delay and move draws of 24 seeds on the desktop; an emulator runs the first 4 of them (a seeded search of common code). */
+        val SEEDS = SearchBreadth.of(onDesktop = 24, onEmulator = 4)
         const val EPISODES = 12
         const val LOSS = 0.05
 

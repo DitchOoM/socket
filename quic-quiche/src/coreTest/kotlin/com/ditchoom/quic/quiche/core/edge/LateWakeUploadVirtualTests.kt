@@ -19,6 +19,7 @@ import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.read
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.FlowControl
+import com.ditchoom.testkit.search.SearchBreadth
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -40,7 +41,7 @@ import kotlin.time.Duration.Companion.seconds
 class LateWakeUploadVirtualTests {
     @Test
     fun aSenderWhoseTimersWakeLateFillsALinkThatOpened() {
-        for (roundTrip in listOf(8.milliseconds, 20.milliseconds)) {
+        for (roundTrip in ROUND_TRIPS.of(listOf(8.milliseconds, 20.milliseconds))) {
             val onTime = share(CongestionControl.Bbr2, roundTrip, late = ZERO)
             for (late in listOf(500.microseconds, 1200.microseconds, 5.milliseconds)) {
                 val share = share(CongestionControl.Bbr2, roundTrip, late)
@@ -53,7 +54,7 @@ class LateWakeUploadVirtualTests {
     /** What the test above holds the late sender to is what the same upload reaches with exact timers, or with CUBIC, which quiche does not pace. */
     @Test
     fun theSameUploadFillsTheLinkWithExactTimersAndWithoutPacing() {
-        for (roundTrip in listOf(8.milliseconds, 20.milliseconds)) {
+        for (roundTrip in ROUND_TRIPS.of(listOf(8.milliseconds, 20.milliseconds))) {
             val exact = share(CongestionControl.Bbr2, roundTrip, late = ZERO)
             assertTrue(exact >= FILLS, "exact timers, $roundTrip round trip: ${percent(exact)}")
             val unpaced = share(CongestionControl.Cubic(), roundTrip, late = 1200.microseconds)
@@ -196,6 +197,9 @@ class LateWakeUploadVirtualTests {
     private fun percent(share: Double) = "${(share * 100).toInt()} %"
 
     private companion object {
+        /** The two round trips of the uploads: the first on an emulator. */
+        val ROUND_TRIPS = SearchBreadth.of(onDesktop = 2, onEmulator = 1)
+
         const val TOTAL = 5_000_000
         const val HELD_TOTAL = 16_000_000
 

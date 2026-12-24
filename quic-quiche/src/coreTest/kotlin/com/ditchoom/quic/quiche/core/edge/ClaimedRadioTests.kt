@@ -7,6 +7,7 @@ import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.StandbyLinkChange
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.testkit.search.SearchBreadth
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -110,10 +111,12 @@ class ClaimedRadioTests {
      */
     @Test
     fun claimsInAnHourOnABadWifi() {
-        for ((stall, every, most) in listOf(
-            Triple(1.seconds, 30.seconds, 6),
-            Triple(3.seconds, 120.seconds, 30),
-            Triple(5.seconds, 60.seconds, 60),
+        for ((stall, every, most) in HOURS.of(
+            listOf(
+                Triple(1.seconds, 30.seconds, 6),
+                Triple(3.seconds, 120.seconds, 30),
+                Triple(5.seconds, 60.seconds, 60),
+            ),
         )) {
             claimed(StandbyLink.OnDemand, answersAtOnce = true) { run ->
                 run.pair.runFor(3.seconds)
@@ -168,6 +171,9 @@ class ClaimedRadioTests {
     }
 
     private companion object {
+        /** The three bad Wi-Fis of the hour, each an hour of virtual time: the first on an emulator. */
+        val HOURS = SearchBreadth.of(onDesktop = 3, onEmulator = 1)
+
         /** A path monitor's first word. */
         val SYSTEM_ANSWERS = 10.milliseconds
         val STEP = 500.milliseconds

@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.trace
 
 import com.ditchoom.io.Clocks
 import com.ditchoom.quic.trace.RecordingWrites
+import com.ditchoom.testshared.ChildJvm
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import kotlinx.coroutines.CoroutineScope
@@ -10,7 +11,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.future.future
-import java.io.File
 import java.lang.management.ManagementFactory
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -31,9 +31,11 @@ class RecordingLoadTests {
     fun aThousandConnectionsWithASinkEach() = measured(sinks = RecordingLoad.CONNECTIONS)
 
     private fun measured(sinks: Int) {
-        val java = File(System.getProperty("java.home"), "bin/java").path
         val child =
-            ProcessBuilder(java, "-cp", System.getProperty("java.class.path"), RecordingLoad::class.java.name, "$sinks")
+            ChildJvm
+                .of(RecordingLoad::class.java, ChildJvm.nativeAccess())
+                .apply { command().add("$sinks") }
+                .redirectErrorStream(false)
                 .redirectError(ProcessBuilder.Redirect.INHERIT)
                 .start()
         child.inputStream.bufferedReader().forEachLine { println("[recording load] $it") }

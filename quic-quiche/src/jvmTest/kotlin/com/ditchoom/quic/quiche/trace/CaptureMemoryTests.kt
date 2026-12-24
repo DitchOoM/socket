@@ -26,6 +26,7 @@ import com.ditchoom.quic.quiche.traceRecorderFor
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trace.RecordingWrites
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.ChildJvm
 import com.ditchoom.trace.TraceDirection
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
@@ -232,29 +233,25 @@ class CaptureMemoryTests {
     }
 
     @Test
-    fun aSinkWhoseEventsWereAllEvictedIsToldAlthoughItNeverRecordsAgain(): Unit =
-        recordedBlocking {
-            val entered = CountDownLatch(1)
-            val release = CountDownLatch(1)
-            val queue = TraceDeliveryQueue(Dispatchers.IO, Clocks.System, nativeBytes(MEMORY), capacity = 4)
-            val busy =
-                OffLoopTraceSink({
-                    entered.countDown()
-                    release.await()
-                }, queue)
-            val quiet = Collections.synchronizedList(mutableListOf<TraceEvent>())
-            val ended = OffLoopTraceSink({ quiet.add(it) }, queue)
-            busy.emit(event(0))
-            entered.await()
-            repeat(2) { ended.emit(event(10 + it)) }
-            repeat(8) { busy.emit(event(20 + it)) }
-            release.countDown()
-            assertTrue(ended.flush(HANG_GUARD))
-            val told = assertIs<TraceEvent.Drop>(quiet.single(), "the connection that ended hears of its loss")
-            assertEquals(Losses.OVERFLOW_TYPE, told.type)
-            assertEquals(11.nanoseconds, told.at, "at the time of the last event lost")
-            assertTrue(told.message.startsWith("2 "), told.message)
-        }
+    fun aSinkWhoseEventsWereAllEvictedIsToldAlthoughItNeverRecordsAgain() {
+        val held = Held()
+        val queue = TraceDeliveryQueue(held, HandClock().clocks(), nativeBytes(MEMORY), capacity = 4)
+        val quiet = ArrayList<TraceEvent>()
+        val ended = OffLoopTraceSink({ quiet += it }, queue)
+        val loud = OffLoopTraceSink({ }, queue)
+        // Nothing is sorted while its sink is called, so the later eight push the two out.
+        val busy =
+            OffLoopTraceSink({
+                repeat(2) { ended.emit(event(10 + it)) }
+                repeat(8) { loud.emit(event(20 + it)) }
+            }, queue)
+        busy.emit(event(0))
+        held.run()
+        val told = assertIs<TraceEvent.Drop>(quiet.single(), "the connection that ended hears of its loss")
+        assertEquals(Losses.OVERFLOW_TYPE, told.type)
+        assertEquals(11.nanoseconds, told.at, "at the time of the last event lost")
+        assertTrue(told.message.startsWith("2 "), told.message)
+    }
 
     /** The event of [quiet] is evicted while another sink is being called: gone from the queue, and not told of yet. */
     @Test
@@ -444,10 +441,11 @@ class CaptureMemoryTests {
     /** The child ends its main with thousands of events still queued; every one is on its output, in order. */
     @Test
     fun aProcessThatEndsHandsOnWhatItRecorded() {
-        val java = File(System.getProperty("java.home"), "bin/java").path
         val child =
-            ProcessBuilder(java, "-cp", System.getProperty("java.class.path"), RecordingChild::class.java.name)
-                .redirectError(ProcessBuilder.Redirect.DISCARD)
+            ChildJvm
+                .of(RecordingChild::class.java, ChildJvm.nativeAccess())
+                .redirectErrorStream(false)
+                .redirectError(ProcessBuilder.Redirect.INHERIT)
                 .start()
         val lines = child.inputStream.bufferedReader().readLines()
         assertEquals(0, child.waitFor())

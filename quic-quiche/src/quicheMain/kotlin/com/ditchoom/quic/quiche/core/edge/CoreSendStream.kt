@@ -12,6 +12,8 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.buffer.pool.segmentsRunSlice
+import com.ditchoom.buffer.pool.segmentsRunTotal
+import com.ditchoom.buffer.pool.segmentsRunWindow
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.Published
 import com.ditchoom.outcome.Busy
@@ -108,11 +110,64 @@ internal class CoreSendStream(
         bytes: ReadBuffer,
         policy: Deadline,
     ): Any {
-        if (bytes.remaining() >= ADOPT_FROM_BYTES && bytes.nativeMemoryAccess != null && adopted(segments, run, bytes)) {
+        if (bytes.remaining() >= ADOPT_FROM_BYTES && adopted(segments, run, bytes)) {
             bytes.position(bytes.limit())
             return Unit
         }
         return sendNow(bytes, SendEnd.More)
+    }
+
+    /**
+     * The runs of one message, as the sender from the first to the last: no other call's bytes, and no FIN, come between them. A caller that
+     * leaves with a part queued has the rest queued on its way out, as a write of one buffer does ([awaitRoomOrFinish]); a deadline that
+     * passes resets the direction ([cut]).
+     */
+    override suspend fun sendRunsWaiting(
+        now: Any,
+        segments: ByteSegments,
+        policy: Deadline,
+    ): Any {
+        if (!gate.awaitTurn(policy)) return DEADLINE_PASSED
+        val handle = handleOf(segments)
+        val runs = segmentsRunTotal(handle)
+        val start = outbox.queuedEver()
+        var run = 0
+        var answered = false
+        try {
+            while (run < runs) {
+                val bytes = segmentsRunWindow(handle, run, 0)
+                if (!adoptedInTurn(segments, run, bytes)) {
+                    val written = queued(bytes, bytes.position() - taken(start), start, WriteEnd.More, policy)
+                    if (written is StreamWrite.NotWritten) {
+                        answered = true
+                        return failureOf(written)
+                    }
+                }
+                run++
+            }
+            answered = true
+            return valueSettled()
+        } finally {
+            // Its caller left with a part out: the rest still goes. The run it stopped in is queued by now.
+            if (!answered && taken(start) > 0) {
+                while (++run < runs) segmentsRunWindow(handle, run, 0).let { outbox.queueRest(it, it.position(), WriteEnd.More) }
+            }
+            gate.release()
+        }
+    }
+
+    private fun adoptedInTurn(
+        segments: ByteSegments,
+        run: Int,
+        bytes: ReadBuffer,
+    ): Boolean {
+        val length = bytes.remaining()
+        if (length < ADOPT_FROM_BYTES || bytes.nativeMemoryAccess == null || verdict.load() is Verdict.Failed) return false
+        // The slice holds the run's memory out of its pool and answers the run's own native address and size.
+        val kept = segmentsRunSlice(handleOf(segments), run, 0, length)
+        if (outbox.adopt(kept) === Queued.All) return true
+        kept.freeIfNeeded()
+        return false
     }
 
     /** Whether the stream's queue took run [run] of [segments], viewed by [bytes], without a copy. */
@@ -121,15 +176,9 @@ internal class CoreSendStream(
         run: Int,
         bytes: ReadBuffer,
     ): Boolean {
-        val length = bytes.remaining()
-        if (length == 0 || gate.claim() == SenderClaim.Busy) return false
+        if (!bytes.hasRemaining() || gate.claim() == SenderClaim.Busy) return false
         return outbox.sendingNow({ kept -> kept && outbox.settled(Queued.All, WriteEnd.More) === Queued.All }) {
-            if (verdict.load() is Verdict.Failed) return@sendingNow false
-            // The slice holds the run's memory out of its pool and answers the run's own native address and size.
-            val kept = segmentsRunSlice(handleOf(segments), run, 0, length)
-            if (outbox.adopt(kept) === Queued.All) return@sendingNow true
-            kept.freeIfNeeded()
-            false
+            adoptedInTurn(segments, run, bytes)
         }
     }
 

@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.testkit.search.SearchBreadth
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -15,17 +16,20 @@ class AbandonedMoveIdsVirtualTests {
      * A Wi-Fi that stops for a second, again and again: each time mobile is asked for, answers just after Wi-Fi does, and is given up.
      * Every id comes back, and the Wi-Fi that then dies for good is left as fast as the first time.
      */
+    private val moreThanTheIds = IDS.count + 1
+
     @Test
     fun movesGivenUpAsTheirPathAnswersLeaveEveryIdForTheNext() =
         standbyRun(
             STANDBY_OPTIONS
+                .withActiveConnectionIdLimit(IDS.count.toLong())
                 .withStandbyLink(StandbyLink.OnDemand)
                 .withIdleTimeout((IdleTimeout.After.of(120.seconds) as IdleTimeout.After.Made.Ok).timeout),
             attached = false,
         ) { run ->
             run.pair.runFor(3.seconds)
             val spare = run.pair.clientSpareIds()
-            repeat(MORE_THAN_THE_IDS) {
+            repeat(moreThanTheIds) {
                 run.pair.defaultDark = true
                 run.pair.runFor(1.seconds)
                 run.pair.defaultDark = false
@@ -36,14 +40,15 @@ class AbandonedMoveIdsVirtualTests {
                 run.pair.runFor(PAST_THE_LONGEST_PAUSE)
                 assertEquals(spare, run.pair.clientSpareIds(), "ids left after stop $it")
             }
-            assertTrue(run.pinned >= MORE_THAN_THE_IDS, "only ${run.pinned} moves were asked for")
+            assertTrue(run.pinned >= moreThanTheIds, "only ${run.pinned} moves were asked for")
             run.standby.attach()
             run.pair.defaultDark = true
             run.pair.runUntil(within = 3.seconds) { run.carried.pin is SocketPin.Network }
         }
 
     private companion object {
-        const val MORE_THAN_THE_IDS = 9
+        /** The ids the client may hold of its peer: quiche's default 8 on the desktop, 3 on an emulator, where each round costs the same and the claim is the same. */
+        val IDS = SearchBreadth.of(onDesktop = 8, onEmulator = 3)
 
         /** Mobile comes when Wi-Fi carries again and its first answer is still on its way. */
         val AS_WIFI_ANSWERS = 15.milliseconds

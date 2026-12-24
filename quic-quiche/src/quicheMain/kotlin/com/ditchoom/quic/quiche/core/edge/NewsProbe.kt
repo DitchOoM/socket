@@ -1,16 +1,8 @@
-@file:OptIn(ExperimentalCoroutinesApi::class)
-
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.loop.CallerSide
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.SingleOwner
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 
 /** Where a feed stands with the probes it sends into a silent path for the platform's news. */
 @SingleOwner(owner = "edge/NewsProbe.kt")
@@ -42,28 +34,22 @@ internal enum class NewsAsks { Probe, Nothing }
 internal class NewsProbe(
     private val timer: FeedTimer,
 ) {
-    private val pace = MutableStateFlow<NewsPace>(NewsPace.Ready)
+    private var pace: NewsPace = NewsPace.Ready
 
-    /** Each probe owed falling due, the state that owed it with it. */
-    fun dues(): Flow<NewsPace> =
-        pace.flatMapLatest { armed ->
-            when (armed) {
-                is NewsPace.Ready, is NewsPace.Resting -> emptyFlow()
-                is NewsPace.Owed ->
-                    flow {
-                        timer.until(armed.at)
-                        emit(armed)
-                    }
-            }
+    /** When the probe owed falls due. */
+    fun dueAt(): DueAt<NewsPace> =
+        when (val now = pace) {
+            is NewsPace.Ready, is NewsPace.Resting -> DueAt.Never
+            is NewsPace.Owed -> DueAt.Time(now, now.at)
         }
 
     /** The platform said something while the path is silent. */
     fun news(): NewsAsks =
-        when (val was = pace.value) {
+        when (val was = pace) {
             is NewsPace.Ready -> probed()
             is NewsPace.Resting ->
                 if (timer.now() < was.until) {
-                    pace.value = NewsPace.Owed(was.until)
+                    pace = NewsPace.Owed(was.until)
                     NewsAsks.Nothing
                 } else {
                     probed()
@@ -72,18 +58,18 @@ internal class NewsProbe(
         }
 
     /** The wake [armed] set fell due; one of a state no longer standing asks nothing. */
-    fun due(armed: NewsPace): NewsAsks = if (armed === pace.value) probed() else NewsAsks.Nothing
+    fun due(armed: NewsPace): NewsAsks = if (armed === pace) probed() else NewsAsks.Nothing
 
     /** The path answers: nothing is owed for what was said of it while it was silent. */
     fun answered() {
-        when (val was = pace.value) {
+        when (val was = pace) {
             is NewsPace.Ready, is NewsPace.Resting -> Unit
-            is NewsPace.Owed -> pace.value = NewsPace.Resting(was.at)
+            is NewsPace.Owed -> pace = NewsPace.Resting(was.at)
         }
     }
 
     private fun probed(): NewsAsks {
-        pace.value = NewsPace.Resting(timer.now() + NEWS_PROBE_APART_NANOS)
+        pace = NewsPace.Resting(timer.now() + NEWS_PROBE_APART_NANOS)
         return NewsAsks.Probe
     }
 }

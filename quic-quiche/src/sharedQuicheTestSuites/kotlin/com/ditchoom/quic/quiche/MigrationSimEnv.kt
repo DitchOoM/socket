@@ -91,13 +91,20 @@ internal class MigrationSimEnv(
     val privKeyPath: String,
     val codec: SocketAddressCodec,
     val draws: SimDraws,
-    val skips: SkipTeller = SkipTeller {},
+    val skips: PacketSkips = PacketSkips.Untold,
 )
 
 /** Whether an end's quiche skips a packet number before a packet: as it draws, or as a recording says. */
 internal enum class PacketNumber { AsDrawn, Kept, Skipped }
 
-/** Tells quiche on this thread whether it skips a packet number before the next packet. */
-internal fun interface SkipTeller {
-    fun tell(next: PacketNumber)
+/** Who decides where quiche skips a packet number. */
+internal sealed interface PacketSkips {
+    /** quiche alone, by its own draws. A recording that says where its quiche skipped cannot be replayed so. */
+    data object Untold : PacketSkips
+
+    /** Its caller: only the simulation library can be told. */
+    fun interface Told : PacketSkips {
+        /** Says whether quiche on this thread skips a packet number before the next packet. */
+        fun tell(next: PacketNumber)
+    }
 }

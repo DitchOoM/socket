@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.testkit.search.SearchBreadth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -39,10 +40,12 @@ class WifiThatStopsTests {
 
     @Test
     fun aWifiThatStopsNowAndThenCostsLittleMobileData() {
-        for (case in listOf(
-            Case(1.seconds, 30.seconds, 10.milliseconds),
-            Case(3.seconds, 2.minutes, 300.milliseconds),
-            Case(5.seconds, 1.minutes, 300.milliseconds),
+        for (case in CASES.of(
+            listOf(
+                Case(1.seconds, 30.seconds, 10.milliseconds),
+                Case(3.seconds, 2.minutes, 300.milliseconds),
+                Case(5.seconds, 1.minutes, 300.milliseconds),
+            ),
         )) {
             val hour = hourOf(case)
             println(
@@ -146,6 +149,9 @@ class WifiThatStopsTests {
     }
 
     private companion object {
+        /** The three Wi-Fis that stop, each an hour of virtual time: the first on an emulator. */
+        val CASES = SearchBreadth.of(onDesktop = 3, onEmulator = 1)
+
         val STEP = 100.milliseconds
 
         /** Past the ten minutes a short stop is remembered, the longest way back before them included. */

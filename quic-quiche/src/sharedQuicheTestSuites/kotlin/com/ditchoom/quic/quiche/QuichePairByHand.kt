@@ -512,11 +512,17 @@ internal class QuichePairByHand private constructor(
         write: () -> T,
     ): T {
         if (number == PacketNumber.AsDrawn) return write()
-        skips.tell(number)
+        val told =
+            when (skips) {
+                PacketSkips.Untold ->
+                    error("this quiche cannot be told where the recording skipped a packet number: run in jvmSimTest, with jvmSimSkips()")
+                is PacketSkips.Told -> skips
+            }
+        told.tell(number)
         try {
             return write()
         } finally {
-            skips.tell(PacketNumber.AsDrawn)
+            told.tell(PacketNumber.AsDrawn)
         }
     }
 

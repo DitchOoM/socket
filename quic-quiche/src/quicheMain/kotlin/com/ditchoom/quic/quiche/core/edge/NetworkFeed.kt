@@ -189,11 +189,16 @@ internal fun CoroutineScope.feedNetwork(
         var judged = opened
         var heard = heardFirst
         val readings = combine(monitor.state, monitor.linkAddresses, ::MonitorReading).dropWhile { it == opened }
+        val poke: () -> Unit = { target.news.wake.poke() }
+        val returnDue = DueWait<StandbyReturn>(this, timer, poke)
+        val probeDue = DueWait<NewsPace>(this, timer, poke)
         val woken =
             flow {
                 while (true) {
                     val wake = target.news.wake
                     wake.pending.receive()
+                    returnDue.taken { emit(FeedInput.Due(it)) }
+                    probeDue.taken { emit(FeedInput.ProbeDue(it)) }
                     emit(FeedInput.Woken)
                 }
             }
@@ -202,16 +207,9 @@ internal fun CoroutineScope.feedNetwork(
             monitor.observationCount
                 .filter { target.news.read() is PathNews.Silent }
                 .map(FeedInput::Said)
-        val poke: () -> Unit = { target.news.wake.poke() }
         try {
             standby.take(defaultRouteOf(judged.state), this, target, poke)
-            merge(
-                readings.map(FeedInput::Reading),
-                said,
-                woken,
-                standby.returns.dues().map(FeedInput::Due),
-                probe.dues().map(FeedInput::ProbeDue),
-            ).collect { input ->
+            merge(readings.map(FeedInput::Reading), said, woken).collect { input ->
                 val was = judged.state
                 judged =
                     when (input) {
@@ -283,6 +281,8 @@ internal fun CoroutineScope.feedNetwork(
                 standby.settle(after.carried)
                 standby.relax(after.told, after.carried, route, target)
                 standby.returns.reconcile(judged.state, after.carried)
+                returnDue.follow(standby.returns.dueAt())
+                probeDue.follow(probe.dueAt())
             }
         } finally {
             standby.release()

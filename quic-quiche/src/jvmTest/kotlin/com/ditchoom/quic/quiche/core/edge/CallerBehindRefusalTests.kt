@@ -48,6 +48,8 @@ class CallerBehindRefusalTests {
      * The socket refuses the loop's batch as full; the loop sends it again once the socket is writable. Until then the
      * connection is the loop's: a caller arriving between the refusal and the retry leaves its work for the loop rather
      * than sending a later packet number first.
+     *
+     * The two writes are on two streams: the first may still be in its call when the loop already sends its bytes, and a stream has one sender.
      */
     @Test
     fun aCallerNeverSendsAheadOfDatagramsTheSocketRefusedTheLoop() =
@@ -61,13 +63,14 @@ class CallerBehindRefusalTests {
                     val payload = Random(7).nextBytes(ECHO_BYTES)
                     withContext(Dispatchers.Default) {
                         val stream = client.connection.openStream()
+                        val another = client.connection.openStream()
                         assertContentEquals(payload, echoOver(stream, payload), "the first echo")
                         io.refuseNextLoopSend()
                         // A main-thread caller hands its write to the loop; the socket refuses the loop's send of it.
                         val handed = async { withContext(MainCaller) { stream.writeFully(bytes(payload), 10.seconds) } }
                         assertTrue(io.retrying.await(10, TimeUnit.SECONDS), "the loop sends the refused datagrams again, held")
                         val placedBefore = counts.enteredInPlace + counts.leftForHolder + counts.handedToLoop
-                        val written = async { stream.writeFully(bytes(payload), 10.seconds) }
+                        val written = async { another.writeFully(bytes(payload), 10.seconds) }
                         withTimeout(10.seconds) {
                             while (counts.enteredInPlace + counts.leftForHolder + counts.handedToLoop == placedBefore) delay(1)
                         }

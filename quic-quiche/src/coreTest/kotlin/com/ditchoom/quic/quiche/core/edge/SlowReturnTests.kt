@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.testkit.search.SearchBreadth
 import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -18,7 +19,7 @@ class SlowReturnTests {
     /** Wi-Fi answers after 620 ms, where 615 ms is late for mobile's 60 ms: the connection stays on mobile, and goes back once Wi-Fi is quick again. */
     @Test
     fun aDefaultRouteThatAnswersLateIsNotReturnedTo() {
-        for (link in listOf(StandbyLink.OnDemand, StandbyLink.KeepCellularReady)) {
+        for (link in LINKS.of(listOf(StandbyLink.OnDemand, StandbyLink.KeepCellularReady))) {
             standbyRun(STANDBY_OPTIONS.withStandbyLink(link)) { run ->
                 run.onStandby()
                 run.pair.defaultSlower = 280.milliseconds
@@ -58,6 +59,9 @@ class SlowReturnTests {
         }
 
     private companion object {
+        /** The two standby links of the slow route, ten virtual minutes each: the first on an emulator. */
+        val LINKS = SearchBreadth.of(onDesktop = 2, onEmulator = 1)
+
         const val SECONDS_IN_TEN_MINUTES = 600
         val MINUTE_AND_MORE = 65.seconds
         val DEAD = 20.seconds

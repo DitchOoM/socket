@@ -132,6 +132,9 @@ internal class SimTurns(
         return withContext(mine.thread) { wait() }
     }
 
+    /** Whether a coroutine of [run], other than the caller, could go on now. */
+    suspend fun othersReady(): Boolean = (currentCoroutineContext()[ContinuationInterceptor] as? TurnDispatcher)?.othersReady() ?: false
+
     private fun here(what: String): Boolean {
         val caller = currentThreadId()
         if (caller == owner) return true

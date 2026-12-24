@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalCoroutinesApi::class)
-
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.loop.CallerSide
@@ -12,13 +10,7 @@ import com.ditchoom.quic.quiche.core.conn.Carried
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.sleeplessNanos
 import com.ditchoom.quic.quiche.core.udp.SocketPin
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlin.time.Duration.Companion.nanoseconds
 
 /** The time the network feed reads, and its waits: the monotonic clock, or a test's virtual one. */
@@ -100,38 +92,27 @@ internal enum class Due { Ask, Stale }
 internal class ReturnSchedule(
     private val timer: FeedTimer,
 ) {
-    private val schedule = MutableStateFlow<StandbyReturn>(StandbyReturn.Idle)
+    private var schedule: StandbyReturn = StandbyReturn.Idle
 
     /** The state standing now. */
-    fun now(): StandbyReturn = schedule.value
+    fun now(): StandbyReturn = schedule
 
     /**
      * How long the network [on] was away when the connection last left it, if it returned there within [RETURN_HOLD_DOWN_NANOS]; [Stop.Long]
      * of one that was not left.
      */
     fun lastStop(on: NetworkId): Stop =
-        when (val now = schedule.value) {
+        when (val now = schedule) {
             is StandbyReturn.Returned -> if (now.on == on) now.came else Stop.Long
             is StandbyReturn.Idle, is StandbyReturn.Parked -> Stop.Long
         }
 
-    /** Each due of the schedule, the state that armed it with it. */
-    fun dues(): Flow<StandbyReturn> =
-        schedule.flatMapLatest { armed ->
-            when (armed) {
-                is StandbyReturn.Idle -> emptyFlow()
-                is StandbyReturn.Parked -> after(armed.due, armed)
-                is StandbyReturn.Returned -> after(armed.until, armed)
-            }
-        }
-
-    private fun after(
-        at: Nanos,
-        armed: StandbyReturn,
-    ): Flow<StandbyReturn> =
-        flow {
-            timer.until(at)
-            emit(armed)
+    /** When the state standing now falls due. */
+    fun dueAt(): DueAt<StandbyReturn> =
+        when (val now = schedule) {
+            is StandbyReturn.Idle -> DueAt.Never
+            is StandbyReturn.Parked -> DueAt.Time(now, now.due)
+            is StandbyReturn.Returned -> DueAt.Time(now, now.until)
         }
 
     /** The schedule for the platform's [state] while [carried] carries. */
@@ -146,7 +127,7 @@ internal class ReturnSchedule(
                 is SocketPin.Default -> false
             }
         val next =
-            when (val was = schedule.value) {
+            when (val was = schedule) {
                 is StandbyReturn.Idle -> if (onStandby) parked(0, state, now) else was
                 is StandbyReturn.Parked ->
                     when (carried.pin) {
@@ -179,7 +160,7 @@ internal class ReturnSchedule(
                         else -> was
                     }
             }
-        if (next !== schedule.value) schedule.value = next
+        if (next !== schedule) schedule = next
     }
 
     /**
@@ -187,15 +168,15 @@ internal class ReturnSchedule(
      * next; a hold-down ends. A wake for a state no longer standing does nothing.
      */
     fun due(armed: StandbyReturn): Due {
-        if (armed !== schedule.value) return Due.Stale
+        if (armed !== schedule) return Due.Stale
         return when (armed) {
             is StandbyReturn.Idle -> Due.Stale
             is StandbyReturn.Parked ->
                 Due.Ask.also {
                     val step = asked(armed.step)
-                    schedule.value = StandbyReturn.Parked(step, timer.now() + returnWait(step), armed.state, armed.left)
+                    schedule = StandbyReturn.Parked(step, timer.now() + returnWait(step), armed.state, armed.left)
                 }
-            is StandbyReturn.Returned -> Due.Stale.also { schedule.value = StandbyReturn.Idle }
+            is StandbyReturn.Returned -> Due.Stale.also { schedule = StandbyReturn.Idle }
         }
     }
 

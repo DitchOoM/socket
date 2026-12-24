@@ -54,6 +54,7 @@ import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.toPathKey
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv
+import com.ditchoom.quic.quiche.jvmSimSkips
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.quiche.trace.Losses
@@ -566,8 +567,8 @@ class CoreRecordingReplayTests {
 
     /** Replays [run] twice and holds the replay to the recording: both ends followed whole, ended as recorded, identical. */
     private suspend fun assertFollowedWholeTwice(run: RecordedRun): RunReplayReport {
-        val first = replayRecording(jvmMigrationSimEnv(), run)
-        val second = replayRecording(jvmMigrationSimEnv(), run)
+        val first = replayRecording(jvmMigrationSimEnv(jvmSimSkips()), run)
+        val second = replayRecording(jvmMigrationSimEnv(jvmSimSkips()), run)
         assertEquals(RunCourse.FollowedRecording, first.course, "the replay follows both recordings to their ends\n${first.describe()}")
         assertEquals(QuichePairByHand.Ending.ClosedLocally, first.client.ending, "the client closed, as recorded\n${first.describe()}")
         assertEquals(

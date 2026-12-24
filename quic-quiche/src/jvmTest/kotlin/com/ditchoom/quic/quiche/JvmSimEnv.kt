@@ -14,13 +14,13 @@ import com.ditchoom.udp.hostOsSockAddrLayout
  * `-PquicheJvmBackend`), the certificate fixtures off the test classpath, the running host OS's
  * `sockaddr` layout, and quiche's draws seeded through [SeededQuicheApi]. Its tests run in `jvmSimTest`.
  *
- * [skips] are quiche's own unless a test says otherwise: only the simulation library can be told them ([jvmSimSkips]), and a
- * replay without them follows the same course with acknowledgements of other lengths.
+ * [skips] are quiche's own unless a test says otherwise: only the simulation library can be told them ([jvmSimSkips]). A
+ * recording that holds its skips is replayed with them told, or not at all.
  *
  * Shared by every JVM sim test so the classpath probe lives in one place — the Kotlin/Native members
  * find their fixtures by filesystem instead, which is the whole reason this is not in the sim itself.
  */
-internal fun jvmMigrationSimEnv(skips: SkipTeller = SkipTeller {}): MigrationSimEnv =
+internal fun jvmMigrationSimEnv(skips: PacketSkips = PacketSkips.Untold): MigrationSimEnv =
     MigrationSimEnv(
         api = loadQuicheApi(),
         certChainPath = jvmSimCertPath("cert.crt"),
@@ -31,10 +31,10 @@ internal fun jvmMigrationSimEnv(skips: SkipTeller = SkipTeller {}): MigrationSim
     )
 
 /** Skips packet numbers where a recording says, through the simulation library's pin: for the tests of `jvmSimTest`. */
-internal fun jvmSimSkips(): SkipTeller {
+internal fun jvmSimSkips(): PacketSkips {
     loadQuicheApi()
     val pin = QuicheSimLibrary.skipPin()
-    return SkipTeller { next ->
+    return PacketSkips.Told { next ->
         when (next) {
             PacketNumber.AsDrawn -> pin.tellSkip(QuicheSkip.Drawn)
             PacketNumber.Kept -> pin.tellSkip(QuicheSkip.Kept)

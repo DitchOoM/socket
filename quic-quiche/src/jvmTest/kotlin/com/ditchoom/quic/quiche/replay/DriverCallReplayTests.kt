@@ -33,6 +33,7 @@ import com.ditchoom.quic.quiche.core.edge.writeFullyFreeing
 import com.ditchoom.quic.quiche.core.observe.DriverCall
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv
+import com.ditchoom.quic.quiche.jvmSimSkips
 import com.ditchoom.quic.read
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -347,9 +348,9 @@ class DriverCallReplayTests {
     private companion object {
         /** quiche with the certificate the virtual server has: the size of its flight is part of the course. */
         fun environment(): MigrationSimEnv {
-            val base = jvmMigrationSimEnv()
+            val base = jvmMigrationSimEnv(jvmSimSkips())
             val tls = coreTlsConfig(TestCertificate.Rsa2048)
-            return MigrationSimEnv(base.api, tls.certChainPath, tls.privKeyPath, base.codec, base.draws)
+            return MigrationSimEnv(base.api, tls.certChainPath, tls.privKeyPath, base.codec, base.draws, base.skips)
         }
 
         const val ALPN = "test"

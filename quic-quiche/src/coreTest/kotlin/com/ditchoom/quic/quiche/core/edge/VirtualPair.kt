@@ -496,12 +496,18 @@ internal class VirtualPair private constructor(
         from: Long = 0L,
     ): List<Sent> = sent.filter { it.from == end && it.at >= from }
 
+    /** What [runUntil] does with a coroutine that is still ready when both loops have settled. */
+    enum class ReadyCoroutines { WaitForTheNextStop, GoFirst }
+
     /**
      * Passes both loops, delivering what is due, until [done] holds; fails past [within] of virtual time, and at once when
-     * the loops pass more than [PassAllowance.PAIR] allows, as when a wake stays due and time creeps forward by [MIN_STEP].
+     * the loops pass more than [PassAllowance.PAIR] allows, as when a wake stays due and time creeps forward by [MIN_STEP]. A coroutine
+     * still ready after a settle waits for the next stop, which may be a keep-alive a minute off; with [ReadyCoroutines.GoFirst] the stop is
+     * [MIN_STEP] on instead, for a test whose readers hop through their dispatcher more often than a settle runs them.
      */
     suspend fun runUntil(
         within: Duration = 10.seconds,
+        ready: ReadyCoroutines = ReadyCoroutines.WaitForTheNextStop,
         done: () -> Boolean,
     ) {
         val limit = clock.at.value + within.inWholeNanoseconds
@@ -512,7 +518,12 @@ internal class VirtualPair private constructor(
                 window.check(due)
                 if (done()) return
                 check(clock.at.value < limit) { "not done within $within of virtual time" }
-                advanceTo(nextStop(due))
+                val next =
+                    when (ready) {
+                        ReadyCoroutines.WaitForTheNextStop -> nextStop(due)
+                        ReadyCoroutines.GoFirst -> if (turns.othersReady()) clock.at.value + MIN_STEP else nextStop(due)
+                    }
+                advanceTo(next)
             }
         }
     }
