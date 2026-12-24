@@ -9,7 +9,10 @@ import kotlin.time.Duration
  * it and no deadline is inherited from a default parameter.
  */
 sealed interface Deadline {
-    /** Each call waits at most [duration]. */
+    /**
+     * Each call waits at most [duration], in all. A write on a QUIC stream is the exception: once a part of it is queued, [duration] counts
+     * from the last bytes the connection took, so a slow reader that keeps taking does not end it.
+     */
     @Value
     class Within(
         val duration: Duration,

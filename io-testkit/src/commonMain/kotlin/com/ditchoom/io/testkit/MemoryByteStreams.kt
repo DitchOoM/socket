@@ -106,7 +106,7 @@ class MemoryByteOut(
 
     @InternalIoApi
     override val scopedSends: ScopedSends =
-        ScopedSends { bytes, _ ->
+        memorySends(cut = { }) { bytes ->
             val taking = minOf(bytes.remaining().toLong(), budget).toInt()
             if (taking > 0) {
                 val copy = BufferFactory.managed().allocate(taking.bytes)

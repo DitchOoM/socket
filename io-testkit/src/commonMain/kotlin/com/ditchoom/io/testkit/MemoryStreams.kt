@@ -100,7 +100,7 @@ class MemorySendStream internal constructor(
 
     @InternalIoApi
     override val scopedSends: ScopedSends =
-        ScopedSends { bytes, _ ->
+        memorySends(cut = { reset(LEFT_BY_ITS_BLOCK) }) { bytes ->
             when (val ended = pipe.writerEnd) {
                 is Ending.Ended -> Outcome.failed(ended.end)
                 Ending.Open -> {

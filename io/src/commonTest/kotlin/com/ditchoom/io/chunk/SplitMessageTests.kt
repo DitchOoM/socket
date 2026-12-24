@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -280,13 +281,15 @@ class SplitMessageTests {
             }
         }
 
-    private fun everyCut(case: suspend TestScope.(Shape, Int) -> Unit) {
-        for (shape in Shape.entries) {
-            for (out in 0..5) {
-                socket = HeldSocket()
-                writer = writerOf(socket)
-                runTest { case(shape, out) }
+    /** One test for them all: what [runTest] answers must be returned, or JS and Wasm run its body after the test. */
+    private fun everyCut(case: suspend TestScope.(Shape, Int) -> Unit): TestResult =
+        runTest {
+            for (shape in Shape.entries) {
+                for (out in 0..5) {
+                    socket = HeldSocket()
+                    writer = writerOf(socket)
+                    case(shape, out)
+                }
             }
         }
-    }
 }
