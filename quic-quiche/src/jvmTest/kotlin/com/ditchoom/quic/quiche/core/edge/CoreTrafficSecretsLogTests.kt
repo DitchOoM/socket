@@ -25,6 +25,7 @@ import com.ditchoom.quic.quiche.hexToBytes
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.quic.trace.RecordingWrites
 import com.ditchoom.quic.trace.TrafficSecretsLog
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -77,7 +78,15 @@ class CoreTrafficSecretsLogTests {
             ) {
                 coreTestOptions
             } else {
-                coreTestOptions.withTrace(Tracing.Captured(QuicTraceCapture.minting({ capture }, QlogDeclaration.NotBudgeted)))
+                coreTestOptions.withTrace(
+                    Tracing.Captured(
+                        QuicTraceCapture
+                            .minting({
+                                capture
+                            }, QlogDeclaration.NotBudgeted)
+                            .withWrites(RecordingWrites.Through),
+                    ),
+                )
             }
         val accepted = CompletableDeferred<CoreConnection>()
         var session = ""
@@ -165,7 +174,15 @@ class CoreTrafficSecretsLogTests {
                 val sink = Recording()
                 val capture = QuicConnectionCapture(sink, trafficSecrets = TrafficSecretsLog.File("$dir/conn-0001.keys"))
                 val options =
-                    coreTestOptions.withTrace(Tracing.Captured(QuicTraceCapture.minting({ capture }, QlogDeclaration.NotBudgeted)))
+                    coreTestOptions.withTrace(
+                        Tracing.Captured(
+                            QuicTraceCapture
+                                .minting({
+                                    capture
+                                }, QlogDeclaration.NotBudgeted)
+                                .withWrites(RecordingWrites.Through),
+                        ),
+                    )
                 val key = ResetKey.Shared.drawn()
                 val muted = AtomicReference(Muting.Speaking)
                 lateinit var client: CoreClient

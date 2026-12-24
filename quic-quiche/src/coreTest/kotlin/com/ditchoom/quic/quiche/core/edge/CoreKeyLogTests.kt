@@ -13,6 +13,7 @@ import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.quic.trace.RecordingWrites
 import com.ditchoom.quic.trace.TrafficSecretsLog
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.TraceEvent
@@ -56,7 +57,15 @@ class CoreKeyLogTests {
     /** One client connection to a core server that echoes [PAYLOAD]; both connections are freed when this returns. */
     private suspend fun echoOnce(capture: QuicConnectionCapture): String {
         val options =
-            coreTestOptions.withTrace(Tracing.Captured(QuicTraceCapture.minting({ capture }, QlogDeclaration.NotBudgeted)))
+            coreTestOptions.withTrace(
+                Tracing.Captured(
+                    QuicTraceCapture
+                        .minting({
+                            capture
+                        }, QlogDeclaration.NotBudgeted)
+                        .withWrites(RecordingWrites.Through),
+                ),
+            )
         val accepted = CompletableDeferred<CoreConnection>()
         var reply = ""
         withCoreEchoServer(realClock, onAccepted = { accepted.complete(it) }) { server ->

@@ -28,6 +28,7 @@ import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.quic.trace.RecordingWrites
 import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -96,7 +97,11 @@ class CoreResumedResetTokenTests {
                         .withEarlyData(if (zeroRtt) ServerEarlyData.Accepted else ServerEarlyData.Refused)
                         .withTrace(
                             Tracing.Captured(
-                                QuicTraceCapture.minting({ QuicConnectionCapture(sink) }, QlogDeclaration.NotBudgeted),
+                                QuicTraceCapture
+                                    .minting(
+                                        { QuicConnectionCapture(sink) },
+                                        QlogDeclaration.NotBudgeted,
+                                    ).withWrites(RecordingWrites.Through),
                             ),
                         )
                 var port = 0
