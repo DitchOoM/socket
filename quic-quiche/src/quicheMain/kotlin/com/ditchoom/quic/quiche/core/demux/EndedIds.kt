@@ -4,7 +4,10 @@ import com.ditchoom.io.loop.LoopOnly
 
 /** What an ended connection's first destination id routes to. */
 internal sealed interface EndedId {
-    /** The connection completed its handshake, or was closed: a late Initial of its client is stale and starts nothing. */
+    /**
+     * The connection completed its handshake, or was closed, or its client left this id for the one a Retry gave it: a late
+     * Initial that names it is stale and starts nothing.
+     */
     data object Stale : EndedId
 
     /**
@@ -22,7 +25,8 @@ internal sealed interface EndedId {
 /**
  * The first destination ids of connections that ended lately. A client's Initial read after its connection ended (a
  * retransmit sent before the server answered, read late) is stale: it finds the id here and starts no connection; one
- * whose connection's handshake timed out unanswered starts it again ([EndedId.HandshakeTimedOut]). A client picks a fresh
+ * whose connection's handshake timed out unanswered starts it again ([EndedId.HandshakeTimedOut]). A connection that came
+ * by a Retry has two: the id the Retry gave its client, and the one the client left for it. A client picks a fresh
  * random id for each connection it makes (RFC 9000 section 7.2), so no new one is refused. The oldest is forgotten once
  * [capacity] are kept.
  */
@@ -52,6 +56,6 @@ internal class EndedIds(
     /** The ended connection's id [cid] names, or [RouteLink.End]. */
     fun find(cid: CidRead): RouteLink<EndedId> = table.find(cid)
 
-    /** [route]'s connection started again: its id routes to the new one. Its place in the order is left to age out. */
+    /** [route]'s id is a living connection's again. Its place in the order is left to age out. */
     fun forget(route: Route<EndedId>) = table.remove(route)
 }

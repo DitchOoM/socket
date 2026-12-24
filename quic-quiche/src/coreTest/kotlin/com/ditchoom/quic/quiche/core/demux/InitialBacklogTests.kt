@@ -131,6 +131,26 @@ class InitialBacklogTests {
     }
 
     @Test
+    fun aWithdrawnInitialKeepsItsPlaceUntilItsTurnAndIsKnownNoLonger() {
+        val backlog = InitialBacklog(capacity = 8, CountingChunks())
+        repeat(2) {
+            backlog.holdNumbered(0)
+            backlog.hold(cid(7), datagram, 1200, from(1), ArrivedOn.Unreported, SocketTicket.FIRST)
+            backlog.hold(cid(7), datagram, 1200, from(2), ArrivedOn.Unreported, SocketTicket.FIRST)
+            backlog.withdraw(cid(7), from(1))
+            backlog.withdraw(cid(7), from(1))
+            assertEquals(3, backlog.size)
+            assertEquals(0, backlog.heldOf(cid(7), from(1)))
+            assertEquals(1, backlog.heldOf(cid(7), from(2)), "another client's of the same id waits on")
+            backlog.hold(cid(7), datagram, 1200, from(1), ArrivedOn.Unreported, SocketTicket.FIRST)
+            assertEquals(1, backlog.heldOf(cid(7), from(1)), "one held after it is judged for itself")
+            val turns = List(4) { backlog.oldestStanding().also { backlog.dropOldest() } }
+            assertEquals(listOf(Standing.Waiting, Standing.Withdrawn, Standing.Waiting, Standing.Waiting), turns)
+            assertEquals(0, backlog.heldOf(cid(7), from(1)), "the second wave starts from nothing")
+        }
+    }
+
+    @Test
     fun anIdThatSharesAnotherIdsCounterIsNotTakenForIt() {
         val backlog = InitialBacklog(capacity = 8, CountingChunks())
         // Sixteen counters for a capacity of eight: a few hundred ids land on every one of them.

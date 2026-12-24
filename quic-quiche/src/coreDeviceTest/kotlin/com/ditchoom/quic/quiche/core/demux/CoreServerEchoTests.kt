@@ -135,7 +135,8 @@ internal fun echoHerd(
                         }
                     }.awaitAll()
             echoed.forEachIndexed { n, (sent, back) -> assertContentEquals(sent, back, "connection $n") }
-            assertEquals(connections.toLong(), server.counts.accepted)
+            // One a copy of a first Initial started before its client came with a Retry's token was accepted and given up.
+            assertEquals(connections.toLong(), server.counts.accepted - server.counts.leftForRetry)
             assertEquals(0L, server.counts.droppedAdmission, "Initials dropped at the in-progress bound")
             assertEquals(0L, server.counts.droppedBacklog, "Initials dropped at a full backlog")
             // Passing runs too, so the per-connection cost compares across runtimes (CI greps CORE-CPU).
@@ -157,7 +158,8 @@ internal fun echoHerd(
                 "$connections connections, ${times.size} connected after ${times.lastOrNull()} ms (median ${times.getOrNull(
                     times.size / 2,
                 )}): " +
-                    "accepted=${counts.accepted} routed=${counts.routed} droppedAdmission=${counts.droppedAdmission} " +
+                    "accepted=${counts.accepted} leftForRetry=${counts.leftForRetry} retries=${counts.retriesSent} " +
+                    "routed=${counts.routed} droppedAdmission=${counts.droppedAdmission} " +
                     "droppedBacklog=${counts.droppedBacklog} backlogged=${counts.backlogged} " +
                     "droppedUnknown=${counts.droppedUnknown} loopPasses=${server.loop.counts.passes} " +
                     "datagramsIn=${server.loop.counts.datagramsIn} datagramsOut=${server.loop.counts.datagramsOut} " +

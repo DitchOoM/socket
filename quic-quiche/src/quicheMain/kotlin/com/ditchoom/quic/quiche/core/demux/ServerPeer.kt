@@ -192,6 +192,27 @@ internal fun ConnLocal.free() =
         is ConnLocal.Arrived -> sockAddr.free()
     }
 
+/** The routes of the ids an accepted connection has from its start. */
+internal sealed interface FirstRoutes {
+    /** Not routed yet, or no longer. */
+    data object None : FirstRoutes
+
+    /** The connection's [own] id, and the id its client [chose]: Initials that name either are for it. */
+    class Chosen(
+        val own: Route<ServerPeer>,
+        val chose: Route<ServerPeer>,
+    ) : FirstRoutes
+
+    /**
+     * The connection's [own] id, which a Retry gave its client, and the id the client [left] for it: an Initial that names
+     * that one is a copy sent before the Retry was read, and for nobody.
+     */
+    class Retried(
+        val own: Route<ServerPeer>,
+        val left: Route<ServerPeer>,
+    ) : FirstRoutes
+}
+
 /** Whether a peer is in its demux's list. */
 internal enum class Listing { Listed, Unlisted }
 
@@ -214,9 +235,7 @@ internal class ServerPeer(
 ) {
     /** What arrives for it while it waits for an accept. */
     val arrivals: WaitingBytes = opened.arrivals
-    var scidRoute: RouteLink<ServerPeer> = RouteLink.End
-        private set
-    var originalRoute: RouteLink<ServerPeer> = RouteLink.End
+    var routes: FirstRoutes = FirstRoutes.None
         private set
     private val spares = ArrayList<Route<ServerPeer>>(0)
     var listing = Listing.Unlisted
@@ -236,12 +255,8 @@ internal class ServerPeer(
             claim.release()
         }
 
-    fun routed(
-        scid: RouteLink<ServerPeer>,
-        original: RouteLink<ServerPeer>,
-    ) {
-        scidRoute = scid
-        originalRoute = original
+    fun routed(by: FirstRoutes) {
+        routes = by
     }
 
     /** A spare id handed to this peer's connection routes here until it ends. */
@@ -265,8 +280,7 @@ internal class ServerPeer(
 
     fun unlisted() {
         listing = Listing.Unlisted
-        scidRoute = RouteLink.End
-        originalRoute = RouteLink.End
+        routes = FirstRoutes.None
     }
 }
 

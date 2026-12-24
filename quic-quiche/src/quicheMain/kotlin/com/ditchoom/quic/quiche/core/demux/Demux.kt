@@ -20,6 +20,9 @@ import com.ditchoom.quic.quiche.core.udp.Room
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 
+/** Whether a client may start a connection as it came. */
+private enum class Claim { Granted, Taken }
+
 /**
  * A server's routing: each datagram, whichever socket it arrived on, goes to the connection its destination id names;
  * an unsupported version is answered with Version Negotiation, an Initial without a token that proves its address
@@ -43,6 +46,9 @@ internal class Demux(
     /** The socket the datagram being routed arrived on, as [header] is its header: its replies leave by that socket. */
     private var arrival = SocketTicket.FIRST
     private val table = RouteTable<ServerPeer>()
+
+    /** The ids clients left for the one a Retry gave them, while their connections live: an Initial that names one is for nobody. */
+    private val left = RouteTable<ServerPeer>()
     private val spares = SpareRoutes(table, admission)
     private val peers = ArrayList<ServerPeer>()
     private val ended = EndedIds(ENDED_IDS)
@@ -53,8 +59,8 @@ internal class Demux(
     /** The connections routed to: read it on the loop, or once the server is quiet. */
     val connections: Int get() = peers.size
 
-    /** The connection ids routed, spare ids included: read it on the loop, or once the server is quiet. */
-    val routes: Int get() = table.size
+    /** The connection ids kept for living connections, spare and left ids included: read it on the loop, or once the server is quiet. */
+    val routes: Int get() = table.size + left.size
 
     /** Once the server is quiet: where each connection still routed stands, for evidence when one stays. */
     fun routedViews(): List<LingerView> = peers.map { it.conn.lingerView() }
@@ -90,8 +96,14 @@ internal class Demux(
         val at = clock.now()
         while (admission.mayTakeMore()) {
             arrival = backlog.oldestOn()
-            routeOne(backlog.oldest(), backlog.oldestLength(), backlog.oldestFrom(), backlog.oldestTo(), out, at)
-            admission.settled(header.cid) // The header still reads the Initial just routed.
+            when (backlog.oldestStanding()) {
+                Standing.Waiting -> routeOne(backlog.oldest(), backlog.oldestLength(), backlog.oldestFrom(), backlog.oldestTo(), out, at)
+                Standing.Withdrawn -> {
+                    header.read(backlog.oldest(), backlog.oldestLength())
+                    counts.unknownDropped()
+                }
+            }
+            admission.settled(header.cid) // The header still reads the oldest Initial.
             backlog.dropOldest()
         }
         mode = DemuxMode.Receiving
@@ -219,20 +231,32 @@ internal class Demux(
             Wire.InitialV1 ->
                 when (val route = table.find(header.cid)) {
                     is Route<ServerPeer> -> deliverTo(route.owner, datagram, length, from, at)
-                    is RouteLink.End ->
-                        when (val gone = ended.find(header.cid)) {
-                            is Route<EndedId> ->
-                                when (val was = gone.owner) {
-                                    is EndedId.Stale -> counts.unknownDropped(DropReason.AfterConnectionEnded)
-                                    is EndedId.HandshakeTimedOut ->
-                                        start(datagram, length, from, to, out, at, ServerId.Again(gone, was.c0, was.c1))
-                                }
-                            is RouteLink.End -> start(datagram, length, from, to, out, at, ServerId.Drawn)
-                        }
+                    is RouteLink.End -> routeUnrouted(datagram, length, from, to, out, at)
                 }
             Wire.UnsupportedVersion ->
                 if (length < MIN_INITIAL) counts.runtDropped() else stateless.negotiate(header, datagram, from, to, arrival, out, at)
             Wire.Unroutable -> counts.unknownDropped()
+        }
+    }
+
+    /** The Initial read into [header] names no connection: a late one of a client that has or had one, or one that may start one. */
+    private fun routeUnrouted(
+        datagram: NativeBytes,
+        length: Int,
+        from: PathKey,
+        to: ArrivedOn,
+        out: SendBatch,
+        at: Nanos,
+    ) {
+        // Not handed to the connection: its Initial keys come from the id the Retry gave (RFC 9001 section 5.2), so it could not read it.
+        if (left.find(header.cid) is Route<ServerPeer>) return counts.unknownDropped()
+        when (val gone = ended.find(header.cid)) {
+            is Route<EndedId> ->
+                when (val was = gone.owner) {
+                    is EndedId.Stale -> counts.unknownDropped(DropReason.AfterConnectionEnded)
+                    is EndedId.HandshakeTimedOut -> start(datagram, length, from, to, out, at, ServerId.Again(gone, was.c0, was.c1))
+                }
+            is RouteLink.End -> start(datagram, length, from, to, out, at, ServerId.Drawn)
         }
     }
 
@@ -304,9 +328,43 @@ internal class Demux(
                             levelOf(mode),
                         )
                 ) {
-                    is Screened.Start -> admit(screened.how, id, datagram, length, from, to, at)
+                    is Screened.Start ->
+                        when (claim(screened.how, from)) {
+                            Claim.Granted -> admit(screened.how, id, datagram, length, from, to, at)
+                            Claim.Taken -> counts.unknownDropped()
+                        }
                     is Screened.Answered -> Unit
                 }
+        }
+    }
+
+    /**
+     * Whether the client at [from] may start a connection [how]. One that comes with a Retry's token has left the id it chose:
+     * a client that heard anything from a connection under that id ignores the Retry (RFC 9000 section 17.2.5.2), so what copies
+     * of its first Initial started, or would start, is given up. The id is not granted while it is another client's, one whose
+     * handshake completed, or one that was left for another Retry already: a client takes one Retry for one attempt.
+     */
+    private fun claim(
+        how: Admit,
+        from: PathKey,
+    ): Claim {
+        when (how) {
+            is Admit.Fresh, is Admit.Proven -> return Claim.Granted
+            is Admit.Redeemed -> {
+                if (left.find(how.original) is Route<ServerPeer>) return Claim.Taken
+                when (val route = table.find(how.original)) {
+                    is Route<ServerPeer> -> {
+                        val peer = route.owner
+                        if (peer.from != from || peer.handshake.completed()) return Claim.Taken
+                        counts.leftForRetry()
+                        peer.conn.endWithLoop(ConnEnd.Released)
+                        unroute(peer)
+                    }
+                    is RouteLink.End -> Unit
+                }
+                admission.backlog.withdraw(how.original, from)
+                return Claim.Granted
+            }
         }
     }
 
@@ -345,12 +403,19 @@ internal class Demux(
         }
         val peer = accepted.peer
         stateless.accepted(accepted.handle, how, from, scratch, clock.now())
-        val original =
+        val own = table.add(admission.newCid, peer)
+        peer.routed(
             when (how) {
-                is Admit.Fresh, is Admit.Proven -> table.add(header.cid, peer)
-                is Admit.Redeemed -> RouteLink.End
-            }
-        peer.routed(table.add(admission.newCid, peer), original)
+                is Admit.Fresh, is Admit.Proven -> FirstRoutes.Chosen(own, table.add(header.cid, peer))
+                is Admit.Redeemed -> {
+                    when (val before = ended.find(how.original)) {
+                        is Route<EndedId> -> ended.forget(before)
+                        is RouteLink.End -> Unit
+                    }
+                    FirstRoutes.Retried(own, left.add(how.original, peer))
+                }
+            },
+        )
         peers.list(peer)
         peer.conn.received(datagram, length, from, at, arrival)
         val early = admission.early
@@ -386,20 +451,19 @@ internal class Demux(
 
     /** [peer] ended: its routes go, and its memory is released once nobody is inside it. */
     private fun unroute(peer: ServerPeer) {
-        val endedAs = endedAs(peer)
-        // The id its client's Initials name: the one the client chose, or, after a Retry, the connection's own.
-        val first =
-            when (val route = peer.originalRoute) {
-                is Route<ServerPeer> -> route.also { table.remove(it) }
-                is RouteLink.End -> peer.scidRoute
+        when (val routes = peer.routes) {
+            is FirstRoutes.None -> Unit
+            is FirstRoutes.Chosen -> {
+                table.remove(routes.own)
+                table.remove(routes.chose)
+                ended.remember(routes.chose, endedAs(peer, routes.own))
             }
-        when (val route = peer.scidRoute) {
-            is Route<ServerPeer> -> table.remove(route)
-            is RouteLink.End -> Unit
-        }
-        when (first) {
-            is Route<ServerPeer> -> ended.remember(first, endedAs)
-            is RouteLink.End -> Unit
+            is FirstRoutes.Retried -> {
+                table.remove(routes.own)
+                left.remove(routes.left)
+                ended.remember(routes.own, endedAs(peer, routes.own))
+                ended.remember(routes.left, EndedId.Stale)
+            }
         }
         peer.spareRoutes { table.remove(it) }
         peers.unlist(peer)
@@ -407,13 +471,15 @@ internal class Demux(
     }
 
     /**
-     * What [peer]'s first destination id routes to once it ended: the connection again, under its own id, when quiche timed
-     * it out before its handshake completed; nothing otherwise.
+     * What the id [peer]'s client sent its Initials to routes to once it ended: the connection again, under its [own] id, when
+     * quiche timed it out before its handshake completed; nothing otherwise.
      */
-    private fun endedAs(peer: ServerPeer): EndedId {
-        val own = peer.scidRoute
+    private fun endedAs(
+        peer: ServerPeer,
+        own: Route<ServerPeer>,
+    ): EndedId {
         val life = peer.conn.life()
-        if (own !is Route<ServerPeer> || life !is Life.Ended || peer.handshake.completed()) return EndedId.Stale
+        if (life !is Life.Ended || peer.handshake.completed()) return EndedId.Stale
         return if (life.end is ConnEnd.IdleTimeout) EndedId.HandshakeTimedOut(own.c0, own.c1) else EndedId.Stale
     }
 
@@ -421,7 +487,7 @@ internal class Demux(
         /** RFC 9000 section 14.1: a client's first datagram is at least this large. */
         const val MIN_INITIAL = 1200
 
-        /** Ended connections whose first destination id a stale Initial still finds: the default backlog's size. */
-        const val ENDED_IDS = AdmissionBounds.DEFAULT_BACKLOG
+        /** First destination ids a stale Initial still finds: those of as many ended connections as the default backlog holds, two each. */
+        const val ENDED_IDS = 2 * AdmissionBounds.DEFAULT_BACKLOG
     }
 }

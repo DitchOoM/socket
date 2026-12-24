@@ -24,6 +24,7 @@ internal class ServerCounts(
 ) {
     private val routedCount = Counter()
     private val acceptedCount = Counter()
+    private val left = Counter()
     private val unknown = Counter()
     private val admission = Counter()
     private val backlogFull = Counter()
@@ -54,6 +55,12 @@ internal class ServerCounts(
     val routed: Long get() = routedCount.value()
 
     val accepted: Long get() = acceptedCount.value()
+
+    /**
+     * Connections a copy of a client's first Initial started and the client then left, as it had taken a Retry: each is one of
+     * [accepted], and ended when the client came with the Retry's token.
+     */
+    val leftForRetry: Long get() = left.value()
 
     /** Datagrams that named no connection and were not an Initial able to start one. */
     val droppedUnknown: Long get() = unknown.value()
@@ -126,6 +133,8 @@ internal class ServerCounts(
     fun routedOne() = routedCount.increment()
 
     fun acceptedOne() = acceptedCount.increment()
+
+    fun leftForRetry() = left.increment()
 
     fun unknownDropped(why: DropReason = DropReason.UnknownConnection) {
         unknown.increment()

@@ -195,7 +195,7 @@ internal class Stateless(
             TokenRead.Present -> {
                 val checked = tokens.tokens.check(scratch.token.owner, scratch.tokenLength, now.value, header.cid, from)
                 when (checked) {
-                    is TokenCheck.Valid -> return Screened.Start(Admit.Redeemed(checked))
+                    is TokenCheck.Valid -> return Screened.Start(Admit.Redeemed(checked, originalOf(checked, scratch)))
                     is TokenCheck.Proven -> return Screened.Start(Admit.Proven)
                     is TokenCheck.Unproven -> return unproven(tokens, header, datagram, from, to, on, scratch, now, out, level)
                     is TokenCheck.Malformed, is TokenCheck.Forged, is TokenCheck.Expired -> counts.tokenDropped(from)
@@ -204,6 +204,12 @@ internal class Stateless(
         }
         return Screened.Answered
     }
+
+    /** The id the client chose, out of the token in [scratch] that [checked] says is good. */
+    private fun originalOf(
+        checked: TokenCheck.Valid,
+        scratch: DemuxScratch,
+    ) = CidRead().apply { read(scratch.token, checked.originalDcidOffset, checked.originalDcidLength) }
 
     /** An Initial with no token that proves its address (RFC 9000 §8.1.3): a Retry if the server validates, else in. */
     private fun unproven(

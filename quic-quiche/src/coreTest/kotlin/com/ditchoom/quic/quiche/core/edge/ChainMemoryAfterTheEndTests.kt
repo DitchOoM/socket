@@ -8,6 +8,7 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.NativeMemoryAccess
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
@@ -34,8 +35,13 @@ import kotlin.time.Duration.Companion.seconds
  * back: the write itself, or the queue that took a run of it without a copy. The pool would keep them for good.
  */
 class ChainMemoryAfterTheEndTests {
-    /** A plain factory, so the connection makes a pool of its own over it; [counted] are the buffers made while [counting]. */
-    private class CountingFactory : BufferFactory by BufferFactory.Default {
+    /**
+     * A plain factory of native memory, so the connection makes a pool of its own over it; [out] are the buffers made while [counting] and
+     * not freed. The default factory's buffers have no address on Linux native.
+     */
+    private class CountingFactory(
+        private val memory: BufferFactory = BufferFactory.deterministic(),
+    ) : BufferFactory by memory {
         var counting = false
         var made = 0
         var out = 0
@@ -44,7 +50,7 @@ class ChainMemoryAfterTheEndTests {
             size: ByteCount,
             byteOrder: ByteOrder,
         ): PlatformBuffer {
-            val buffer = BufferFactory.Default.allocate(size, byteOrder)
+            val buffer = memory.allocate(size, byteOrder)
             if (!counting) return buffer
             made++
             out++

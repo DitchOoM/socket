@@ -6,6 +6,15 @@ import com.ditchoom.quic.quiche.core.udp.ArrivedOn
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 
+/** What a held Initial is still for. */
+internal enum class Standing {
+    /** It waits for its turn to start a connection, or to reach the one a copy of it started. */
+    Waiting,
+
+    /** Its client went on under another id: at its turn it is dropped. */
+    Withdrawn,
+}
+
 /** Whether the backlog took a datagram. */
 internal enum class Held { Yes, Full }
 
@@ -36,6 +45,7 @@ private class Chunk(
     private val c2 = LongArray(InitialBacklog.SLOTS_PER_CHUNK)
     private val cidLengths = IntArray(InitialBacklog.SLOTS_PER_CHUNK)
     private val hashes = LongArray(InitialBacklog.SLOTS_PER_CHUNK)
+    private val standings = Array(InitialBacklog.SLOTS_PER_CHUNK) { Standing.Waiting }
     private var read = 0
     private var written = 0
 
@@ -47,11 +57,30 @@ private class Chunk(
         from: PathKey,
     ): Int {
         var count = 0
+        for (i in read until written) if (isOf(i, cid, from)) count++
+        return count
+    }
+
+    /** Withdraws the waiting Initials here that name [cid] and came [from]; answers how many. */
+    fun withdraw(
+        cid: CidRead,
+        from: PathKey,
+    ): Int {
+        var count = 0
         for (i in read until written) {
-            if (hashes[i] == cid.hash && names(i, cid) && froms[i] == from) count++
+            if (isOf(i, cid, from)) {
+                standings[i] = Standing.Withdrawn
+                count++
+            }
         }
         return count
     }
+
+    private fun isOf(
+        slot: Int,
+        cid: CidRead,
+        from: PathKey,
+    ): Boolean = hashes[slot] == cid.hash && standings[slot] == Standing.Waiting && names(slot, cid) && froms[slot] == from
 
     private fun names(
         slot: Int,
@@ -59,6 +88,8 @@ private class Chunk(
     ): Boolean = cidLengths[slot] == cid.length && c0[slot] == cid.c0 && c1[slot] == cid.c1 && c2[slot] == cid.c2
 
     fun oldestHash(): Long = hashes[read]
+
+    fun oldestStanding(): Standing = standings[read]
 
     fun put(
         cid: CidRead,
@@ -78,6 +109,7 @@ private class Chunk(
         c2[written] = cid.c2
         cidLengths[written] = cid.length
         hashes[written] = cid.hash
+        standings[written] = Standing.Waiting
         written++
     }
 
@@ -126,7 +158,7 @@ internal class InitialBacklog(
     private var made = 0
 
     /**
-     * How many held Initials' ids fall on each of a power of two of counters, at least two for each slot of [capacity]: an id
+     * How many waiting Initials' ids fall on each of a power of two of counters, at least two for each slot of [capacity]: an id
      * whose counter is zero names no held Initial, and is told so without looking at one.
      */
     private val named = IntArray(maxOf(MIN_COUNTERS, (2 * minOf(capacity, MAX_COUNTED) - 1).takeHighestOneBit() shl 1))
@@ -142,7 +174,7 @@ internal class InitialBacklog(
     var size = 0
         private set
 
-    /** How many of the Initials held name [cid] and came [from]: the copies and the other parts of one client's first flight. */
+    /** How many of the waiting Initials name [cid] and came [from]: the copies and the other parts of one client's first flight. */
     fun heldOf(
         cid: CidRead,
         from: PathKey,
@@ -151,6 +183,16 @@ internal class InitialBacklog(
         var count = 0
         for (i in filling.indices) count += filling[i].heldOf(cid, from)
         return count
+    }
+
+    /** The client at [from] left the id [cid]: the Initials held that name it start nothing, and hold their slots until their turn. */
+    fun withdraw(
+        cid: CidRead,
+        from: PathKey,
+    ) {
+        val counter = counterOf(cid.hash)
+        if (named[counter] == 0) return
+        for (i in filling.indices) named[counter] -= filling[i].withdraw(cid, from)
     }
 
     private fun counterOf(hash: Long): Int = hash.toInt() and (named.size - 1)
@@ -179,6 +221,8 @@ internal class InitialBacklog(
 
     fun oldestLength(): Int = filling[0].oldestLength()
 
+    fun oldestStanding(): Standing = filling[0].oldestStanding()
+
     fun oldestFrom(): PathKey = filling[0].oldestFrom()
 
     fun oldestTo(): ArrivedOn = filling[0].oldestTo()
@@ -187,7 +231,10 @@ internal class InitialBacklog(
 
     fun dropOldest() {
         val head = filling[0]
-        named[counterOf(head.oldestHash())]--
+        when (head.oldestStanding()) {
+            Standing.Waiting -> named[counterOf(head.oldestHash())]--
+            Standing.Withdrawn -> Unit
+        }
         size--
         when (head.dropOldest()) {
             Emptied.No -> Unit

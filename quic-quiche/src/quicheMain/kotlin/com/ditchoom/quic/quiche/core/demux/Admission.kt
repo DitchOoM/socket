@@ -34,9 +34,13 @@ internal sealed interface Admit {
     /** A valid NEW_TOKEN token: as [Fresh], and the client's address counts as validated (RFC 9000 §8.1.3). */
     data object Proven : Admit
 
-    /** A valid Retry token: the client already uses the id the server picked, in the packet's destination id. */
+    /**
+     * A valid Retry token: the client already uses the id the server picked, in the packet's destination id, and has left
+     * [original], the id it chose, for good (RFC 9000 section 17.2.5.2).
+     */
     class Redeemed(
         val token: TokenCheck.Valid,
+        val original: CidRead,
     ) : Admit
 }
 
