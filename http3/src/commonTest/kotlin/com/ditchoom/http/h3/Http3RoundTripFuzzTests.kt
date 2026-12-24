@@ -135,7 +135,7 @@ class Http3RoundTripFuzzTests {
                 val fields = listOf(QpackHeaderField(":method", "GET"), QpackHeaderField("x-block-$i", "value-$i"))
                 val streamId = (i * 4).toLong()
 
-                val section = pair.encoder.encodeSection(fields, Http3StreamId(streamId), pool)
+                val section = pair.encoder.encodeSection(fields, Http3StreamId(streamId), pool).payload
                 // Deliberately do NOT pump: the encoder's insert is queued but not yet applied to the decoder.
                 val decodeJob = async { pair.decoder.decodeSection(section, Http3StreamId(streamId), scratchPool = null) }
                 runCurrent()
@@ -159,7 +159,7 @@ class Http3RoundTripFuzzTests {
                 pair.encoder.setCapacity(4096.bytes)
                 pair.pump()
 
-                val section = pair.encoder.encodeSection(fields, streamId = Http3StreamId(0L), pool = pool)
+                val section = pair.encoder.encodeSection(fields, streamId = Http3StreamId(0L), pool = pool).payload
                 pair.pump()
                 val frame = Http3Frame.Headers(encodedFieldSection = section)
                 val wire = Http3FrameCodec.encode(frame, EncodeContext.Empty, FixtureBuffers)

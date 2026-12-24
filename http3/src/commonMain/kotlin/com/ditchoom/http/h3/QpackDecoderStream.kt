@@ -1,9 +1,42 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
 package com.ditchoom.http.h3
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.decrementAndFetch
+import kotlin.concurrent.atomics.fetchAndIncrement
+
+/**
+ * One request stream's field sections as the peer's encoder counts them. They are acknowledged (RFC 9204 §4.4.1) until the stream
+ * is abandoned, then cancelled, once (§4.4.2), and never acknowledged again: to acknowledge what a cancellation let go is a
+ * connection error. [QpackDecoderStream] is the one that asks, as it writes, so what it says is in the order it says it.
+ */
+internal class StreamSections(
+    val streamId: Http3StreamId,
+) {
+    private val state = AtomicInt(ACKNOWLEDGED)
+
+    /** Whether the stream was abandoned: its cancellation is written or owed, and an acknowledgment is no longer true. */
+    val abandoned: Boolean get() = state.load() == CANCELLED
+
+    /** True once: the caller owes the stream's cancellation. */
+    fun abandon(): Boolean = state.compareAndSet(ACKNOWLEDGED, CANCELLED)
+
+    private companion object {
+        const val ACKNOWLEDGED = 0
+        const val CANCELLED = 1
+    }
+}
 
 /**
  * The QPACK decoder stream (RFC 9204 §4.4): the one thing that writes it, holding both its write lock
@@ -33,9 +66,22 @@ import kotlinx.coroutines.sync.withLock
  * [write] is `protected abstract` rather than a constructor lambda so the accounting above lives in
  * exactly one place: a test double overrides [write] to record and therefore exercises the *real*
  * rule, instead of reimplementing it and agreeing with itself.
+ *
+ * ## Cancellations are owed, never waited for
+ *
+ * A stream is abandoned from places that do not suspend, and the peer decides when there is credit to say so. [abandoned]
+ * therefore only notes the stream; one coroutine of [scope], alive only while something is owed, writes them all.
  */
-internal abstract class QpackDecoderStream {
+internal abstract class QpackDecoderStream(
+    private val scope: CoroutineScope,
+) : ReceiveAbandoned {
     private val lock = Mutex()
+
+    // The abandoned streams whose cancellation is not written yet: one small entry a stream, whatever the peer's credit.
+    private val owed = Channel<StreamSections>(Channel.UNLIMITED)
+
+    // How many of them the writer still has to write; whoever raises it from zero starts the writer.
+    private val owing = AtomicInt(0)
 
     /**
      * What the peer's encoder has been told of. Only ever advanced after a write actually reached the wire, which is what
@@ -58,14 +104,22 @@ internal abstract class QpackDecoderStream {
     protected abstract suspend fun write(instruction: QpackDecoderInstruction): DecoderStreamWrite
 
     /**
-     * Acknowledge [streamId]'s field section, recording the insertions its [requiredInsertCount]
-     * implicitly covers.
+     * Our own code threw [bug] as a cancellation was written, which is no end of the connection's: fails [scope] with it. A role
+     * that has its connection at hand closes that first.
+     */
+    protected open suspend fun broke(bug: Throwable): Nothing = throw bug
+
+    /**
+     * Acknowledge a field section of [sections]' stream, recording the insertions its [requiredInsertCount] implicitly covers.
+     * Writes nothing for a stream that was abandoned: asked under the lock its cancellation is written under, so an
+     * acknowledgment never follows one. The insertions are then told by [reportInsertsUpTo].
      */
     suspend fun acknowledgeSection(
-        streamId: Http3StreamId,
+        sections: StreamSections,
         requiredInsertCount: InsertCount,
     ) = withOwnedLock {
-        if (write(QpackDecoderInstruction.SectionAck(streamId)) is DecoderStreamWrite.NotSent) return@withOwnedLock
+        if (sections.abandoned) return@withOwnedLock
+        if (write(QpackDecoderInstruction.SectionAck(sections.streamId)) is DecoderStreamWrite.NotSent) return@withOwnedLock
         acknowledgments.sent(requiredInsertCount)
     }
 
@@ -83,14 +137,28 @@ internal abstract class QpackDecoderStream {
             acknowledgments.sent(upTo)
         }
 
-    /** Tell the peer's encoder that [streamId]'s outstanding section references are abandoned (§4.4.2). */
-    suspend fun cancelStream(streamId: Http3StreamId) =
-        withOwnedLock {
-            // Carries no count, but still takes the lock: it is a write on the same single-writer stream,
-            // and interleaving its bytes with an acknowledgment's would corrupt both.
-            write(QpackDecoderInstruction.StreamCancellation(streamId))
-            Unit
-        }
+    /** Tells the peer's encoder, once a stream, that what [sections] referenced is let go (§4.4.2). Never suspends. */
+    final override fun abandoned(sections: StreamSections) {
+        if (!sections.abandon()) return
+        owed.trySend(sections)
+        if (owing.fetchAndIncrement() == 0) scope.launch(start = CoroutineStart.UNDISPATCHED) { writeOwed() }
+    }
+
+    private suspend fun writeOwed() {
+        do {
+            val sections = owed.receive()
+            try {
+                // Carries no count, but still takes the lock: it is a write on the same single-writer stream,
+                // and interleaving its bytes with an acknowledgment's would corrupt both.
+                withOwnedLock { write(QpackDecoderInstruction.StreamCancellation(sections.streamId)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // The decoder stream may be gone, with the connection or alone: there is no encoder left to tell.
+                if (!alreadyGone(e)) broke(e)
+            }
+        } while (owing.decrementAndFetch() > 0)
+    }
 
     /**
      * Hold the lock, naming the current coroutine as its **owner**.

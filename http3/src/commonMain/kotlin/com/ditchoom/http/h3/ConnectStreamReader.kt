@@ -102,6 +102,7 @@ internal class ConnectStreamReader(
 
     private fun ended(why: ScopedRead.NoData): ConnectRead =
         when (why) {
+            is ScopedRead.EndedShort -> ended(why.end)
             ScopedRead.End.PeerFinished -> finished()
             is ScopedRead.End.PeerReset -> ConnectRead.Over(WebTransportSessionEnd.AbortedByPeer(why.code))
             is ScopedRead.End.ConnectionEnded -> ConnectRead.Over(WebTransportSessionEnd.ConnectionEnded(why.end))

@@ -315,6 +315,17 @@ sealed interface com.ditchoom.http.testkit/AnswerEnd { // com.ditchoom.http.test
         final fun toString(): kotlin/String // com.ditchoom.http.testkit/AnswerEnd.Lost.toString|toString(){}[0]
     }
 
+    final class LostForGood : com.ditchoom.http.testkit/AnswerEnd.Cut { // com.ditchoom.http.testkit/AnswerEnd.LostForGood|null[0]
+        constructor <init>(com.ditchoom.outcome/LossKind) // com.ditchoom.http.testkit/AnswerEnd.LostForGood.<init>|<init>(com.ditchoom.outcome.LossKind){}[0]
+
+        final val why // com.ditchoom.http.testkit/AnswerEnd.LostForGood.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.outcome/LossKind // com.ditchoom.http.testkit/AnswerEnd.LostForGood.why.<get-why>|<get-why>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit/AnswerEnd.LostForGood.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit/AnswerEnd.LostForGood.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.testkit/AnswerEnd.LostForGood.toString|toString(){}[0]
+    }
+
     final object Closed : com.ditchoom.http.testkit/AnswerEnd.Cut { // com.ditchoom.http.testkit/AnswerEnd.Closed|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit/AnswerEnd.Closed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit/AnswerEnd.Closed.hashCode|hashCode(){}[0]

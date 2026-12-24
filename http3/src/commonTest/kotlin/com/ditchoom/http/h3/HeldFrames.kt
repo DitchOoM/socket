@@ -13,6 +13,7 @@ import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.buffer.stream.UnscopedPeekApi
 import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicFrameFailure
@@ -111,10 +112,12 @@ internal class HeldView(
 
     override fun peekLong(offset: Int): Long = bytes.getLong(bytes.position() + offset)
 
+    @UnscopedPeekApi
     override fun peekBuffer(
         offset: Int,
         maxBytes: Int,
-    ): ReadBuffer {
+    ): ReadBuffer? {
+        if (offset >= available()) return null
         val at = offset.coerceIn(0, bytes.remaining())
         val view = bytes.slice()
         view.setLimit(at + minOf(maxBytes, bytes.remaining() - at))

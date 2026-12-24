@@ -76,11 +76,10 @@ internal class Http3StreamReader(
                                         over = Over.Finished
                                         return null
                                     }
-                                    is ScopedRead.End.ConnectionEnded -> {
-                                        drain(got, timeout)
+                                    is ScopedRead.NoData -> {
+                                        drainOrFail(got, timeout)
                                         continue
                                     }
-                                    is ScopedRead.NoData -> notRead(got, timeout)
                                     is ReceivedFrame -> received(got.value)
                                 }
                             }
@@ -145,8 +144,7 @@ internal class Http3StreamReader(
                             throw Http3StreamException(Http3Violation.VarIntTruncatedAtEnd)
                         }
                         is ScopedRead.Broken -> fail(Http3StreamException(Http3Violation.VarIntTruncatedAtEnd))
-                        is ScopedRead.End.ConnectionEnded -> drain(got, timeout)
-                        is ScopedRead.NoData -> notRead(got, timeout)
+                        is ScopedRead.NoData -> drainOrFail(got, timeout)
                         is ReceivedFrame -> {
                             val value = got.value
                             stream.receiveDone()
@@ -182,15 +180,16 @@ internal class Http3StreamReader(
                             if (value != QuicVarInt.NEEDS_MORE) return value
                             atLeast = ReadAtLeast.of(size.bytes)
                         }
-                        ScopedRead.End.PeerFinished ->
-                            if (atLeast == ReadAtLeast.Any) {
-                                over = Over.Finished
-                                return null
-                            } else {
-                                fail(Http3StreamException(Http3Violation.VarIntTruncatedAtEnd))
+                        ScopedRead.End.PeerFinished -> {
+                            over = Over.Finished
+                            return null
+                        }
+                        is ScopedRead.EndedShort ->
+                            when (got.end) {
+                                ScopedRead.End.PeerFinished -> fail(Http3StreamException(Http3Violation.VarIntTruncatedAtEnd))
+                                is ScopedRead.End.PeerReset, is ScopedRead.End.ConnectionEnded -> drainOrFail(got.end, timeout)
                             }
-                        is ScopedRead.End.ConnectionEnded -> drain(got, timeout)
-                        is ScopedRead.NoData -> notRead(got, timeout)
+                        is ScopedRead.NoData -> drainOrFail(got, timeout)
                         else -> error("a read answers bytes or why there are none") // unreachable: readNextKeeping's contract
                     }
             }
@@ -214,6 +213,8 @@ internal class Http3StreamReader(
             }
         }
 
+    override fun sectionsOf(streamId: Http3StreamId): StreamSections = stream.sections
+
     /**
      * Suspends until the peer resets the stream or the connection ends under it, and returns that failure; a stream the
      * peer finished is not abandoned, a section can still be completed, so that suspends on. Each wait is for more bytes
@@ -231,14 +232,22 @@ internal class Http3StreamReader(
                     held = got.remaining()
                     stream.readKept(got)
                 }
-                is ScopedRead.End.PeerReset -> return Http3StreamException(Http3Violation.StreamResetByPeer(got.code.value))
-                is ScopedRead.End.ConnectionEnded -> return Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(got.end))
-                // Finished, or a read that gave up: nothing more will be learned from the stream.
+                is ScopedRead.End -> return abandonedBy(got)
+                is ScopedRead.EndedShort -> return abandonedBy(got.end)
+                // A read that gave up: nothing more will be learned from the stream.
                 else -> break
             }
         }
         awaitCancellation()
     }
+
+    /** The failure a section's stream that ended with [end] leaves; a finished one leaves none, so that suspends on. */
+    private suspend fun abandonedBy(end: ScopedRead.End): Throwable =
+        when (end) {
+            ScopedRead.End.PeerFinished -> awaitCancellation()
+            is ScopedRead.End.PeerReset -> Http3StreamException(Http3Violation.StreamResetByPeer(end.code.value))
+            is ScopedRead.End.ConnectionEnded -> Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(end.end))
+        }
 
     /** Ends the borrow, gives back what the reader holds and lets the stream go. Reads after it find no frames. */
     fun release() {
@@ -283,12 +292,22 @@ internal class Http3StreamReader(
         timeout: Duration,
     ): Nothing =
         when (why) {
+            is ScopedRead.EndedShort -> notRead(why.end, timeout)
             is ScopedRead.End.PeerReset -> fail(Http3StreamException(Http3Violation.StreamResetByPeer(why.code.value)))
             is ScopedRead.Broken -> fail(Http3StreamException(violationOf(why.failure)))
             ScopedRead.DeadlinePassed -> throw stream.readDeadlinePassed(timeout)
             ScopedRead.End.PeerFinished -> fail(Http3StreamException(Http3Violation.FrameTruncatedAtEnd(0.bytes)))
             is ScopedRead.End.ConnectionEnded -> fail(Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(why.end)))
         }
+
+    // The connection's end leaves what it held to be read ([drain]); any other answer without bytes ends the reading.
+    private suspend fun drainOrFail(
+        why: ScopedRead.NoData,
+        timeout: Duration,
+    ) {
+        val end = if (why is ScopedRead.EndedShort) why.end else why
+        if (end is ScopedRead.End.ConnectionEnded) drain(end, timeout) else notRead(end, timeout)
+    }
 
     // The connection ended with part of a frame kept: what it held for the stream is lent a piece at a time and not
     // joined, so it is joined here and read from as the stream's last bytes.

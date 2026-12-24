@@ -26,6 +26,14 @@ public final class com/ditchoom/http/testkit/AnswerEnd$Lost : com/ditchoom/http/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/testkit/AnswerEnd$LostForGood : com/ditchoom/http/testkit/AnswerEnd$Cut {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy-0OPBoro ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/testkit/AnswerEnd$Reset : com/ditchoom/http/testkit/AnswerEnd$Cut {
 	public static final field INSTANCE Lcom/ditchoom/http/testkit/AnswerEnd$Reset;
 	public fun equals (Ljava/lang/Object;)Z

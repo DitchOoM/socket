@@ -35,13 +35,22 @@ internal class QpackInstructionReader<T> private constructor(
                 value
             }
             ScopedRead.End.PeerFinished -> null
-            // A QPACK encoder/decoder stream is critical; the peer resetting it is fatal (§4.2).
-            is ScopedRead.End.PeerReset -> throw Http3StreamException(Http3Violation.QpackStreamReset(got.code.value))
-            is ScopedRead.End.ConnectionEnded -> throw Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(got.end))
+            is ScopedRead.End -> throw cutOff(got)
+            // Part of an instruction came before the end.
+            is ScopedRead.EndedShort -> throw cutOff(got.end)
             ScopedRead.DeadlinePassed -> throw stream.readDeadlinePassed(timeout)
             is ScopedRead.Broken -> throw Http3StreamException(broken(got.failure))
         }
     }
+
+    /** What [end] makes of a stream it met inside an instruction, or that may not end so anywhere. */
+    private fun cutOff(end: ScopedRead.End): Exception =
+        when (end) {
+            ScopedRead.End.PeerFinished -> Http3StreamException(Http3Violation.QpackInstructionTruncated(qpackStream))
+            // A QPACK encoder/decoder stream is critical; the peer resetting it is fatal (§4.2).
+            is ScopedRead.End.PeerReset -> Http3StreamException(Http3Violation.QpackStreamReset(end.code.value))
+            is ScopedRead.End.ConnectionEnded -> Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(end.end))
+        }
 
     private fun broken(failure: QuicFrameFailure): Http3Violation =
         when (failure) {

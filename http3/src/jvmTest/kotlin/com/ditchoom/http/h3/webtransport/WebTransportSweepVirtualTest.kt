@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class)
+@file:OptIn(InternalSocketApi::class, InternalIoApi::class)
 
 package com.ditchoom.http.h3.webtransport
 
@@ -14,6 +14,7 @@ import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.serveHttp3
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification

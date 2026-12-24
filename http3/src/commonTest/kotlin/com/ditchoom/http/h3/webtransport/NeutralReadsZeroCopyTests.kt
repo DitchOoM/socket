@@ -12,8 +12,10 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.read
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.LossCause
 import com.ditchoom.quic.NextFrame
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.ReadAtLeast
@@ -24,6 +26,7 @@ import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -70,6 +73,17 @@ class NeutralReadsZeroCopyTests {
             assertEquals(listOf(0, 1, 2, 3, 4), left)
         }
 
+    @Test
+    fun aFrameThatBrokeItsRuleEndsTheReadsAsALossThatKeepsTheFailureAsItsCause() =
+        recordedTest {
+            val broke = QuicFrameFailure.Truncated(3.bytes)
+            val reads = neutral(HoldsOneBuffer(FixtureBuffers.allocate(1.bytes), atEnd = ScopedRead.Broken(broke)))
+            val ended: Any? = reads.read(atLeast = 16) { skip() }.fold({ null }, { it })
+            val end = assertIs<End.Lost>(ended)
+            val cause: Any = assertIs<LossCause.Failed>(end.cause).failure
+            assertSame<Any>(broke, cause)
+        }
+
     private fun End.asRead(): ScopedRead.NoData = ScopedRead.End.PeerFinished
 
     private fun neutral(stream: HoldsOneBuffer): com.ditchoom.webtransport.WebTransportReceiveStream {
@@ -104,7 +118,7 @@ class NeutralReadsZeroCopyTests {
                 lent++
                 held
             } else {
-                atEnd
+                if (held.hasRemaining() && atEnd is ScopedRead.End) ScopedRead.EndedShort(atEnd) else atEnd
             }
 
         override fun readKept(bytes: ReadBuffer) = Unit

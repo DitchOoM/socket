@@ -9,7 +9,6 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.StreamResetByPeer
 import com.ditchoom.http.h3.StreamResetByUs
@@ -89,9 +88,21 @@ internal class LiveStream(
             val next = now and side.inv()
             if (open.compareAndSet(now, next)) {
                 if (now and side and SEND != 0) sendOver()
-                if (next == 0) session.streams.forget(this)
+                if (next and (SEND or RECEIVE) == 0) session.streams.forget(this)
                 return
             }
+        }
+    }
+
+    /** Whether a stop now reaches the peer: the receiving direction is open and the peer did not reset it. */
+    fun asksPeerToStop(): Boolean = open.load() and (RECEIVE or RESET_MET) == RECEIVE
+
+    /** Whether the peer's reset of the receiving direction, still open, is met now for the first time. */
+    fun resetMet(): Boolean {
+        while (true) {
+            val now = open.load()
+            if (now and RECEIVE == 0 || now and RESET_MET != 0) return false
+            if (open.compareAndSet(now, now or RESET_MET)) return true
         }
     }
 
@@ -137,10 +148,36 @@ internal class LiveStream(
         }
     }
 
-    /** The sending direction, when it is still open, is reset with `H3_INTERNAL_ERROR`: what was written on it did not all leave. */
-    internal fun cutSend() {
+    /**
+     * The block that had the stream threw: each direction still open is reset or stopped with the HTTP/3 [code]. One that this side
+     * left already keeps its end, as [sessionEnded] says.
+     */
+    internal fun cut(code: Long) {
+        cutSend(code)
+        stopUnread(code)
+    }
+
+    /**
+     * The block that had the stream was cancelled: what it did not finish is reset with the HTTP/3 [code] as QUIC does it for a stream of its own
+     * ([QuicSendSeam.resetUnfinished]: a finish under way stays, and what was written arrives first), and what it did not read is stopped.
+     */
+    internal fun abandonUnfinished(code: Long) {
+        if (isOpen(SEND)) {
+            val quic = QuicAppErrorCode(code)
+            when (raw) {
+                is RawStream.Both -> raw.send.seam.resetUnfinished(quic)
+                is RawStream.SendOnly -> raw.send.seam.resetUnfinished(quic)
+                is RawStream.ReceiveOnly -> Unit
+            }
+            left(SEND)
+        }
+        stopUnread(code)
+    }
+
+    /** The sending direction, when it is still open, is reset with the HTTP/3 [code]: what was to be written on it did not all leave. */
+    internal fun cutSend(code: Long) {
         if (!isOpen(SEND)) return
-        val quic = QuicAppErrorCode(Http3ErrorCode.INTERNAL_ERROR)
+        val quic = QuicAppErrorCode(code)
         when (raw) {
             is RawStream.Both -> raw.send.reset(quic)
             is RawStream.SendOnly -> raw.send.reset(quic)
@@ -173,7 +210,7 @@ internal class LiveStream(
     }
 
     /**
-     * The app is done with the session: what this stream still holds that nobody can read now is stopped with [code] and given
+     * Nobody reads this stream any more (the app is done with the session, or with the stream): what it still holds is stopped with [code] and given
      * back. Answers whether it was: false for a stream whose receiving direction was already left.
      */
     fun stopUnread(code: Long): Boolean {
@@ -207,6 +244,9 @@ internal class LiveStream(
     companion object {
         const val SEND = 1
         const val RECEIVE = 2
+
+        // Beside the open directions: a read met the peer's reset, with bytes kept from before it.
+        private const val RESET_MET = 4
     }
 }
 
@@ -583,7 +623,7 @@ class WebTransportReceiveStream internal constructor(
 
     /** Reads no more and asks the peer to stop sending, with the application's [code] (STOP_SENDING). */
     fun stop(code: WebTransportAppErrorCode) {
-        if (live.isOpen(LiveStream.RECEIVE)) live.tell { StreamStoppedByUs(it, code.toQuic(), ResetWhy.ByApplication) }
+        if (live.asksPeerToStop()) live.tell { StreamStoppedByUs(it, code.toQuic(), ResetWhy.ByApplication) }
         quic.stop(code.toQuic())
         live.left(LiveStream.RECEIVE)
     }
@@ -598,20 +638,26 @@ class WebTransportReceiveStream internal constructor(
     internal fun noData(why: ScopedRead.NoData): WebTransportRead.NoData =
         when (why) {
             ScopedRead.DeadlinePassed -> WebTransportRead.DeadlinePassed
-            is ScopedRead.End -> {
-                if (why is ScopedRead.End.PeerReset && live.isOpen(LiveStream.RECEIVE)) live.tell { StreamResetByPeer(it, why.code) }
-                live.left(LiveStream.RECEIVE)
-                when (why) {
-                    ScopedRead.End.PeerFinished -> WebTransportRead.End.PeerFinished
-                    is ScopedRead.End.PeerReset -> WebTransportRead.End.PeerReset(WebTransportWire.decodeStreamCode(why.code.value))
-                    is ScopedRead.End.ConnectionEnded ->
-                        WebTransportRead.End.SessionEnded(live.session.endOr { WebTransportSessionEnd.ConnectionEnded(why.end) })
-                }
-            }
+            // The peer sends no more, and the stream keeps bytes for a smaller read: the direction stays open, so that whoever is done with
+            // it (a stop, its handler's return, the session's end) stops the stream, which lets them go.
+            is ScopedRead.EndedShort -> endAs(why.end)
+            is ScopedRead.End -> endAs(why).also { live.left(LiveStream.RECEIVE) }
             is ScopedRead.Broken -> {
                 live.left(LiveStream.RECEIVE)
                 WebTransportRead.Broken(why.failure)
             }
+        }
+
+    /** The peer's [end] of the stream as the session's reader is told it; a reset is told to the observer the first time it is met. */
+    private fun endAs(end: ScopedRead.End): WebTransportRead.End =
+        when (end) {
+            ScopedRead.End.PeerFinished -> WebTransportRead.End.PeerFinished
+            is ScopedRead.End.PeerReset -> {
+                if (live.resetMet()) live.tell { StreamResetByPeer(it, end.code) }
+                WebTransportRead.End.PeerReset(WebTransportWire.decodeStreamCode(end.code.value))
+            }
+            is ScopedRead.End.ConnectionEnded ->
+                WebTransportRead.End.SessionEnded(live.session.endOr { WebTransportSessionEnd.ConnectionEnded(end.end) })
         }
 }
 

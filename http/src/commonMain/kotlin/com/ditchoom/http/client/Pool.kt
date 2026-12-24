@@ -10,7 +10,7 @@ package com.ditchoom.http.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.RequestUnfinished
-import com.ditchoom.http.h1.H1Client
+import com.ditchoom.http.h1.H1Calls
 import com.ditchoom.http.h1.H1Lent
 import com.ditchoom.http.h1.H1Retired
 import com.ditchoom.http.h1.H1RetiredWhy
@@ -26,13 +26,10 @@ import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
-import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Nanos
-import com.ditchoom.sansio.Op
-import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
@@ -123,7 +120,7 @@ internal class Conn(
 ) : Carrier {
     val hiding = settings.replay.hidingPlain(memory)
     private val protocol = Http1Session(settings.h1, memory, watch, hiding)
-    val machine: H1Client = protocol.client
+    val machine: H1Calls = protocol.client
 
     /** Made with its recorder, when it has one, so a call made before the link is up is kept too. */
     val session: Session = Session(protocol, replaying)
@@ -156,13 +153,8 @@ internal class Conn(
         within: Duration,
         by: CloseAsker,
     ) {
-        val goodbye = Goodbye(this, by)
-        val placed =
-            session.reserve(goodbye, full = { false }, ended = { false }) { seq ->
-                goodbye.seq = seq
-                true
-            }
-        if (placed) session.submit(goodbye.seq).let { }
+        val goodbye = protocol.goodbye(session, by)
+        session.reserve(goodbye, full = { }, ended = { }) { seq -> goodbye.submitted(seq) }
         session.close(within, EndCode.None)
     }
 
@@ -175,29 +167,6 @@ internal class Conn(
         fun isIdle(word: Long): Boolean = word >= 0 && word and 1L == 0L
 
         fun isLent(word: Long): Boolean = word > 0 && word and 1L == 1L
-    }
-}
-
-/** The goodbye of one connection, run on its lane: the machine closes in order, then the place is free. */
-internal class Goodbye(
-    private val conn: Conn,
-    private val by: CloseAsker,
-) : Op() {
-    var seq = Seq(0)
-
-    override fun run(now: Nanos) {
-        conn.machine.close(by)
-        conn.session.settle(seq, DONE).let { }
-    }
-
-    override fun settled(outcome: OpResult) = Unit
-
-    override fun ended(end: Failure) = Unit
-
-    override fun save(into: CallBuilder) = Unit
-
-    private companion object {
-        val DONE = OpResult(0)
     }
 }
 

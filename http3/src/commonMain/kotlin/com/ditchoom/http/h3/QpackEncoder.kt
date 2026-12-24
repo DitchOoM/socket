@@ -44,7 +44,10 @@ import com.ditchoom.http.InternalHttpApi
  * Acknowledgments the decoder sends, and a peer that sends none is one whose table we may not evict from.
  * [entryRefCount] counts, per absolute index, the emitted-but-unacked sections that reference it (plus the
  * section being built); a Section Acknowledgment releases its section's references and a Stream
- * Cancellation the stream's. Draining (§2.1.1.1) is a preference, not a rule: it keeps room in the table, and
+ * Cancellation the stream's. A peer that acknowledges and cancels nothing would have this side remember every section it was sent:
+ * past [MAX_OUTSTANDING_SECTIONS] a section references nothing dynamic and is not remembered, until the peer lets some go. Nor does a
+ * section for a stream the peer has cancelled: it cancels a stream once, so nothing would let go of what comes after.
+ * Draining (§2.1.1.1) is a preference, not a rule: it keeps room in the table, and
  * nothing here depends on it.
  *
  * [peerMaxCapacity] is the peer's `SETTINGS_QPACK_MAX_TABLE_CAPACITY`; [peerMaxBlockedStreams] is its
@@ -66,6 +69,12 @@ public class QpackEncoder(
     // (to release their entry reference counts on ack/cancel). Sections that reference no dynamic
     // entry (RIC 0) are never recorded — the decoder never acks them.
     private val outstandingSections = mutableMapOf<Http3StreamId, StreamSections>()
+
+    // The sections in it, over all streams.
+    private var outstandingCount = 0
+
+    // The streams the peer cancelled that a section may still be encoded for.
+    private val cancelled = CancelledStreams()
 
     // The streams with a section above the Known Received Count, which the peer's decoder may have to wait on (§2.1.2), counted
     // as the sections come and go and as the count rises, so that asking costs nothing by how many streams are outstanding.
@@ -97,6 +106,12 @@ public class QpackEncoder(
 
     /** How many streams have a section the peer has not acknowledged. */
     public val outstandingStreams: Int get() = outstandingSections.size
+
+    /** Whether [MAX_OUTSTANDING_SECTIONS] wait for the peer, so that the next section references the static table alone. */
+    internal val remembersNoMore: Boolean get() = outstandingCount >= MAX_OUTSTANDING_SECTIONS
+
+    /** How many streams the peer cancelled are noted, for a section still to come. */
+    internal val cancelledStreams: Int get() = cancelled.count
 
     /** How many streams have a section the peer's decoder may have to wait on (§2.1.2): its Required Insert Count is above the Known Received Count. */
     internal val blockedStreams: Int get() = blockedStreamCount
@@ -160,8 +175,9 @@ public class QpackEncoder(
         // section block on the peer's decoder, but every such reference still costs only this one
         // stream against the peer's blocked-stream budget.
         val canBlock = canBlockStream(streamId)
+        val mayReference = !remembersNoMore && streamId !in cancelled
         for (field in fields) {
-            val op = planField(field, sectionRefs, canBlock)
+            val op = if (mayReference) planField(field, sectionRefs, canBlock) else staticFor(field)
             if (op is Op.DynamicIndexed) maxReferencedAbsolute = maxOf(maxReferencedAbsolute, op.absoluteIndex)
             ops += op
         }
@@ -184,19 +200,23 @@ public class QpackEncoder(
     }
 
     /**
-     * [section], the last one encoded, will not be sent, so the peer will never acknowledge it: releases what it
-     * references, and frees its payload. What it inserted stays, and stays to be sent.
+     * [section] will not be sent, so the peer will never acknowledge it: releases what it references, and frees its payload. What
+     * it inserted stays, and stays to be sent.
      */
     public fun abandon(section: QpackEncodedSection) {
-        val outstanding = section.outstanding
-        if (outstanding.requiredInsertCount > InsertCount.ZERO) {
-            val stream = outstandingSections.getValue(section.streamId)
-            check(stream.sections.removeLast() === outstanding) { "a section was encoded on ${section.streamId} since" }
-            sectionLeft(stream, outstanding)
-            if (stream.sections.isEmpty()) streamDone(section.streamId, stream)
-            for (absolute in outstanding.referencedAbsolutes) releaseRef(absolute)
-        }
+        letGo(section)
         section.payload.freeIfNeeded()
+    }
+
+    /** [abandon], the payload aside. Nothing happens when a Stream Cancellation let the section go already. */
+    internal fun letGo(section: QpackEncodedSection) {
+        val outstanding = section.outstanding
+        val stream = outstandingSections[section.streamId] ?: return
+        if (!stream.sections.remove(outstanding)) return
+        outstandingCount--
+        sectionLeft(stream, outstanding)
+        if (stream.sections.isEmpty()) streamDone(section.streamId, stream)
+        for (absolute in outstanding.referencedAbsolutes) releaseRef(absolute)
     }
 
     /**
@@ -250,6 +270,10 @@ public class QpackEncoder(
         return literalFor(field)
     }
 
+    /** [field] with no reference to the dynamic table and no change of it. */
+    private fun staticFor(field: QpackHeaderField): Op =
+        QpackStaticTable.findExact(field.name, field.value)?.let { Op.StaticIndexed(it.toLong()) } ?: literalFor(field)
+
     /** The literal representation of [field] — name-reference when the static table has the name, else fully literal. */
     private fun literalFor(field: QpackHeaderField): Op {
         val staticName = QpackStaticTable.findName(field.name)
@@ -280,6 +304,7 @@ public class QpackEncoder(
     ) {
         val stream = outstandingSections.getOrPut(streamId) { spare.removeLastOrNull() ?: StreamSections() }
         stream.sections.addLast(section)
+        outstandingCount++
         val required = section.requiredInsertCount.value
         if (required <= knownReceivedCount.value) return
         if (stream.blockingRequired > knownReceivedCount.value) {
@@ -436,23 +461,34 @@ public class QpackEncoder(
                         ?: throw Http3StreamException(
                             Http3Violation.QpackSectionAckWithoutOutstanding(instruction.streamId),
                         )
+                outstandingCount--
                 sectionLeft(stream, section)
                 // A stream with nothing outstanding keeps no entry, or every stream ever used would.
                 if (stream.sections.isEmpty()) streamDone(instruction.streamId, stream)
                 for (absolute in section.referencedAbsolutes) releaseRef(absolute)
                 if (section.requiredInsertCount > knownReceivedCount) knownReceived(section.requiredInsertCount)
             }
-            is QpackDecoderInstruction.StreamCancellation ->
-                outstandingSections.remove(instruction.streamId)?.let { stream ->
-                    if (stream.blockingRequired > knownReceivedCount.value) {
-                        blockedAt[slot(stream.blockingRequired)]--
-                        blockedStreamCount--
-                    }
-                    stream.sections.forEach { section -> section.referencedAbsolutes.forEach { releaseRef(it) } }
-                    recycle(stream)
-                }
+            is QpackDecoderInstruction.StreamCancellation -> {
+                cancelled.add(instruction.streamId)
+                letGoOf(instruction.streamId)
+            }
         }
     }
+
+    /** Lets go of every section on [streamId]: the peer cancelled it, or will never hear of it. */
+    internal fun letGoOf(streamId: Http3StreamId) {
+        val stream = outstandingSections.remove(streamId) ?: return
+        if (stream.blockingRequired > knownReceivedCount.value) {
+            blockedAt[slot(stream.blockingRequired)]--
+            blockedStreamCount--
+        }
+        outstandingCount -= stream.sections.size
+        stream.sections.forEach { section -> section.referencedAbsolutes.forEach { releaseRef(it) } }
+        recycle(stream)
+    }
+
+    /** No section is encoded for [streamId] any more: a note that the peer cancelled it goes. */
+    internal fun streamOver(streamId: Http3StreamId) = cancelled.remove(streamId)
 
     /** Drop one reference to the entry at [absolute]; once the count hits 0 it becomes evictable. */
     private fun releaseRef(absolute: Long) {
@@ -460,9 +496,12 @@ public class QpackEncoder(
         if (count <= 1) entryRefCount.remove(absolute) else entryRefCount[absolute] = count - 1
     }
 
-    private companion object {
-        const val INITIAL_BLOCKED_RING = 16 // a power of two
-        const val MAX_SPARE_STREAMS = 16
+    internal companion object {
+        /** The most sections remembered as sent and not acknowledged: far more than a peer that reads its answers leaves waiting. */
+        internal const val MAX_OUTSTANDING_SECTIONS = 512
+
+        private const val INITIAL_BLOCKED_RING = 16 // a power of two
+        private const val MAX_SPARE_STREAMS = 16
     }
 
     // Prefix upper bound: RIC (≤ ~9 bytes for a 63-bit varint at an 8-bit prefix) + Base (≤ ~9).
@@ -543,4 +582,50 @@ public class QpackEncodedSection internal constructor(
     public val payload: ReadBuffer,
     internal val streamId: Http3StreamId,
     internal val outstanding: QpackEncoder.OutstandingSection,
-)
+) {
+    /** Whether the peer's decoder has something to acknowledge or cancel for it. */
+    internal val referencesTable: Boolean get() = outstanding.requiredInsertCount > InsertCount.ZERO
+}
+
+/**
+ * The streams a peer cancelled for which a section may still be encoded (a handler that has not answered yet), so that it references
+ * nothing the peer will not let go of again. A stream's note goes when the stream is over. One that comes after that, or names a stream there never
+ * was, is indistinguishable here and stays until newer ones push it out: at most [MOST] are held, and an id is never used twice, so an
+ * old one does no harm.
+ */
+private class CancelledStreams {
+    private var ids = NOTHING
+    var count = 0
+        private set
+
+    operator fun contains(stream: Http3StreamId): Boolean = count != 0 && at(stream) >= 0
+
+    fun add(stream: Http3StreamId) {
+        if (stream in this) return
+        if (count == ids.size) {
+            if (count == MOST) removeAt(0) else ids = ids.copyOf(if (count == 0) FIRST else count * 2)
+        }
+        ids[count++] = stream.id
+    }
+
+    fun remove(stream: Http3StreamId) {
+        val at = at(stream)
+        if (at >= 0) removeAt(at)
+    }
+
+    private fun at(stream: Http3StreamId): Int {
+        for (i in 0 until count) if (ids[i] == stream.id) return i
+        return -1
+    }
+
+    private fun removeAt(at: Int) {
+        ids.copyInto(ids, at, at + 1, count)
+        count--
+    }
+
+    private companion object {
+        val NOTHING = LongArray(0)
+        const val FIRST = 8 // doubles to MOST
+        const val MOST = 256
+    }
+}

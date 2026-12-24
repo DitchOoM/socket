@@ -137,7 +137,7 @@ class QpackConformanceCodecTest {
                             }
                         assertEquals(fields, got, "list $i at capacity $capacity, $blocked blocked, immediate $immediate")
                         if (read.requiredInsertCount > InsertCount.ZERO) {
-                            immediate { toEncoder.acknowledgeSection(Http3StreamId(4L * i), read.requiredInsertCount) }
+                            immediate { toEncoder.acknowledgeSection(StreamSections(Http3StreamId(4L * i)), read.requiredInsertCount) }
                         }
                         if (immediate) deliverDecoderStream()
                     }

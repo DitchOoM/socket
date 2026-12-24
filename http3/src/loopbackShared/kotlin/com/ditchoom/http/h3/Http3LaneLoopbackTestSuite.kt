@@ -15,6 +15,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.buffer.readText
 import com.ditchoom.http.CallEvents
 import com.ditchoom.http.ConnectionStanding
@@ -98,7 +99,7 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
         }
 
         override fun piece(content: ByteSegments) {
-            content.forEachRun { run -> body.append(run.readText(run.remaining())) }
+            content.forEachRunInPlace { run -> body.append(run.readText(run.remaining())) }
             content.close()
         }
 

@@ -19,9 +19,11 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.concurrent.Volatile
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * A minimal in-process HTTP/3 **server** responder, hand-rolled from the same RFC 9114 codecs the
@@ -91,7 +93,7 @@ internal class Http3LoopbackServer(
     // the tests, so per-instance state is fine. The decoder decodes requests; the encoder (created once
     // the client's SETTINGS reveal its table capacity) compresses responses.
     private val decoderAcks =
-        object : QpackDecoderStream() {
+        object : QpackDecoderStream(CoroutineScope(EmptyCoroutineContext)) {
             override suspend fun write(instruction: QpackDecoderInstruction) = writeQpackDecoderInstruction(instruction)
         }
 
@@ -119,7 +121,7 @@ internal class Http3LoopbackServer(
             qpackEncoderStream = link.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_ENCODER) }
             qpackDecoderStream = link.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_DECODER) }
         }
-        link.handleStreams { stream -> serveStream(link, stream) }
+        link.handleStreams(serverDecoder?.abandonments ?: ReceiveAbandoned.Nobody) { stream -> serveStream(link, stream) }
     }
 
     private val control = CompletableDeferred<H3Stream>()
@@ -291,7 +293,7 @@ internal class Http3LoopbackServer(
         val encoder = serverEncoder
         val sectionBuffer =
             if (encoder != null) {
-                encoder.encodeSection(fields, Http3StreamId(stream.streamId.id), pool)
+                encoder.encodeSection(fields, Http3StreamId(stream.streamId.id), pool).payload
             } else {
                 val sectionSize = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
                 pool.allocate(sectionSize).also {

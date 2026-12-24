@@ -174,9 +174,21 @@ class ReplayClientTest {
         return true
     }
 
+    // Four tests, each every fourth row (a browser run gives a test 2 s; all rows took more).
     @Test
-    fun everyConformanceRowReplaysTheSameWhole_andCutInTwo() {
-        val rows = ClientTable().rows
+    fun everyConformanceRowReplaysTheSameWhole_andCutInTwo0() = conformanceRowsReplay(0)
+
+    @Test
+    fun everyConformanceRowReplaysTheSameWhole_andCutInTwo1() = conformanceRowsReplay(1)
+
+    @Test
+    fun everyConformanceRowReplaysTheSameWhole_andCutInTwo2() = conformanceRowsReplay(2)
+
+    @Test
+    fun everyConformanceRowReplaysTheSameWhole_andCutInTwo3() = conformanceRowsReplay(3)
+
+    private fun conformanceRowsReplay(remainder: Int) {
+        val rows = ClientTable().rows.filterIndexed { index, _ -> index % 4 == remainder }
         assertTrue(rows.isNotEmpty())
         var replayed = 0
         for (row in rows) {

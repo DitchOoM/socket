@@ -3,7 +3,6 @@
 package com.ditchoom.http.h3.server
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.H3Stream
@@ -12,6 +11,7 @@ import com.ditchoom.http.h3.Http3StreamReader
 import com.ditchoom.http.h3.PROTOCOL_WAIT
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.ResetWhy
+import com.ditchoom.http.h3.SectionToSend
 import com.ditchoom.http.h3.Waiting
 import com.ditchoom.http.h3.WaitingFor
 import com.ditchoom.http.h3.client.Http3Settings
@@ -75,7 +75,7 @@ internal class WebTransportServing(
         reader: Http3StreamReader,
         fields: List<QpackHeaderField>,
         protocol: String,
-        encode: suspend (List<QpackHeaderField>) -> ReadBuffer,
+        encode: suspend (List<QpackHeaderField>) -> SectionToSend,
     ): ConnectServed {
         if (protocol != LEGACY_TOKEN && protocol != DRAFT17_TOKEN) return ConnectServed.NotWebTransport
         val settings =

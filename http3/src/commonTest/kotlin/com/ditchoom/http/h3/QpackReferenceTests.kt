@@ -115,6 +115,9 @@ class QpackReferenceTests {
                                     described(e)
                                 }
                             assertEquals(expected, refusal { encoder.receive(step.instruction) }, where)
+                            // The traffic goes on with a stream it cancelled, as if it were a new one; no stream is used twice on a connection.
+                            val instruction = step.instruction
+                            if (instruction is QpackDecoderInstruction.StreamCancellation) encoder.streamOver(instruction.streamId)
                             met("${step.instruction::class.simpleName} ${if (expected == "taken") "taken" else "refused"}")
                         }
                     }

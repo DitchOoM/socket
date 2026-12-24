@@ -200,10 +200,47 @@ class Http2SecretsTest {
         for (cut in listOf(1, 2, 7, 64, 4096)) check(cut) { responses(it) }
     }
 
-    @Test
-    fun responsesThatEndAtEachByte() {
-        for (length in 0..responses(secrets).size) check(23) { responses(it).copyOf(length) }
+    // Twelve tests, each the lengths that leave one remainder: one test over every length took 3 s in Node and more in a browser run, which
+    // gives a test 2 s (that limit stays).
+    private fun responsesThatEndAtEveryTwelfthByte(from: Int) {
+        for (length in from..responses(secrets).size step 12) check(23) { responses(it).copyOf(length) }
     }
+
+    @Test
+    fun responsesThatEndAtEachByte0() = responsesThatEndAtEveryTwelfthByte(0)
+
+    @Test
+    fun responsesThatEndAtEachByte1() = responsesThatEndAtEveryTwelfthByte(1)
+
+    @Test
+    fun responsesThatEndAtEachByte2() = responsesThatEndAtEveryTwelfthByte(2)
+
+    @Test
+    fun responsesThatEndAtEachByte3() = responsesThatEndAtEveryTwelfthByte(3)
+
+    @Test
+    fun responsesThatEndAtEachByte4() = responsesThatEndAtEveryTwelfthByte(4)
+
+    @Test
+    fun responsesThatEndAtEachByte5() = responsesThatEndAtEveryTwelfthByte(5)
+
+    @Test
+    fun responsesThatEndAtEachByte6() = responsesThatEndAtEveryTwelfthByte(6)
+
+    @Test
+    fun responsesThatEndAtEachByte7() = responsesThatEndAtEveryTwelfthByte(7)
+
+    @Test
+    fun responsesThatEndAtEachByte8() = responsesThatEndAtEveryTwelfthByte(8)
+
+    @Test
+    fun responsesThatEndAtEachByte9() = responsesThatEndAtEveryTwelfthByte(9)
+
+    @Test
+    fun responsesThatEndAtEachByte10() = responsesThatEndAtEveryTwelfthByte(10)
+
+    @Test
+    fun responsesThatEndAtEachByte11() = responsesThatEndAtEveryTwelfthByte(11)
 
     @Test
     fun blocksThatCannotBeDecodedOrAreMalformed() {

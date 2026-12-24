@@ -33,6 +33,9 @@ internal class QpackDecoder(
     private val table = QpackDynamicTable(maxCapacity)
     private val blocked = QpackBlockedStreams()
 
+    /** Whether the peer's encoder may use a dynamic table at all: a decoder of capacity zero has no references to cancel (RFC 9204 §2.2.2.2). */
+    val hasDynamicTable: Boolean get() = table.maxCapacity > 0
+
     /** Insertions into the table so far (RFC 9204 §3.2.4). */
     public val insertCount: InsertCount get() = table.insertCount
 

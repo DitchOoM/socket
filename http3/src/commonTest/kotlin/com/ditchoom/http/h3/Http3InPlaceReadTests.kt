@@ -269,7 +269,7 @@ class Http3InPlaceReadTests {
             kept = emptyList()
             if (next.remaining() >= atLeast.bytes.toIntClamped()) return next
             kept = listOf(next)
-            return end
+            return ScopedRead.EndedShort(end)
         }
 
         override fun readKept(bytes: ReadBuffer) {
@@ -291,7 +291,7 @@ class Http3InPlaceReadTests {
                 }
                 is HeldFrame.Partial -> {
                     kept = listOf(next)
-                    end
+                    ScopedRead.EndedShort(end)
                 }
                 is HeldFrame.Refused -> {
                     kept = listOf(next)

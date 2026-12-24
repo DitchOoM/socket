@@ -80,6 +80,12 @@ sealed interface AnswerEnd {
         val why: LossKind,
     ) : Cut
 
+    /** The path was lost for [why], and the same dial fails again: the peer said that it will refuse, or this side refused what it was asked. */
+    @Value
+    class LostForGood(
+        val why: LossKind,
+    ) : Cut
+
     /** The path was reset. */
     data object Reset : Cut
 

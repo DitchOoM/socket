@@ -10,7 +10,6 @@ package com.ditchoom.http.h3.server
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.Authority
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
@@ -23,6 +22,7 @@ import com.ditchoom.http.h3.CriticalStreamGuard
 import com.ditchoom.http.h3.CriticalStreamType
 import com.ditchoom.http.h3.DEFAULT_MAX_FIELD_SECTION_SIZE
 import com.ditchoom.http.h3.DecoderStreamWrite
+import com.ditchoom.http.h3.FieldSectionsUnanswered
 import com.ditchoom.http.h3.GoAwayId
 import com.ditchoom.http.h3.GoAwayReceived
 import com.ditchoom.http.h3.H3Origin
@@ -58,9 +58,11 @@ import com.ditchoom.http.h3.QpackInstructionReader
 import com.ditchoom.http.h3.QpackSectionRead
 import com.ditchoom.http.h3.QpackStream
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.http.h3.ReceiveAbandoned
 import com.ditchoom.http.h3.ReceivedSection
 import com.ditchoom.http.h3.RequestsInFlight
 import com.ditchoom.http.h3.ResetWhy
+import com.ditchoom.http.h3.SectionToSend
 import com.ditchoom.http.h3.SettingsReceived
 import com.ditchoom.http.h3.StreamFrames
 import com.ditchoom.http.h3.Waiting
@@ -152,8 +154,10 @@ class Http3ServerConnection internal constructor(
     // (assigned later, when the uni stream opens) only inside `write`, which cannot run until the
     // connection is bootstrapped.
     private val decoderAcks =
-        object : QpackDecoderStream() {
+        object : QpackDecoderStream(scope) {
             override suspend fun write(instruction: QpackDecoderInstruction) = writeQpackDecoderInstruction(instruction)
+
+            override suspend fun broke(bug: Throwable): Nothing = link.endOnOurBug(scope, bug)
         }
 
     private val serverDecoder: QpackDecoderDriver? =
@@ -267,7 +271,7 @@ class Http3ServerConnection internal constructor(
             }
         }
         link.connection.layerAbove(layer)
-        return link.handleStreams { stream -> serveStream(stream) }
+        return link.handleStreams(serverDecoder?.abandonments ?: ReceiveAbandoned.Nobody) { stream -> serveStream(stream) }
     }
 
     /**
@@ -583,7 +587,11 @@ class Http3ServerConnection internal constructor(
                         val clientMax = clientSettings.qpackMaxTableCapacity
                         if (clientMax > 0.bytes) {
                             serverEncoder =
-                                QpackEncoderDriver(clientMax, clientSettings.qpackBlockedStreams) { writeQpackEncoderInstruction(it) }
+                                QpackEncoderDriver(
+                                    clientMax,
+                                    clientSettings.qpackBlockedStreams,
+                                    remembersNoMore = { n -> link.watch.tell { FieldSectionsUnanswered(it, H3Role.Server, n) } },
+                                ) { writeQpackEncoderInstruction(it) }
                                     .also { it.setCapacity(minOf(qpackCapacity, clientMax)) }
                         }
                     }
@@ -833,6 +841,7 @@ class Http3ServerConnection internal constructor(
         } finally {
             reader.release()
             stream.leaveFlightToHandler()
+            serverEncoder?.streamOver(stream.streamId.toHttp3StreamId())
         }
     }
 
@@ -913,12 +922,8 @@ class Http3ServerConnection internal constructor(
 
     /** Answers a CONNECT with `501` and ends the stream's sending direction with the response. */
     private suspend fun refuseConnect(stream: H3Stream) {
-        val section = encodeSection(listOf(QpackHeaderField(":status", "501")), Fields.Empty, stream.streamId.toHttp3StreamId())
-        try {
-            Http3StreamWriter.writeFrame(stream, Http3Frame.Headers(section), SendEnd.Finish)
-        } finally {
-            section.freeIfNeeded()
-        }
+        encodeSection(listOf(QpackHeaderField(":status", "501")), Fields.Empty, stream.streamId.toHttp3StreamId())
+            .sendOn(stream, SendEnd.Finish)
         stream.watch.requestAnswered(H3Role.Server, stream, 501)
     }
 
@@ -957,7 +962,7 @@ class Http3ServerConnection internal constructor(
         head: List<QpackHeaderField>,
         fields: Fields,
         streamId: Http3StreamId,
-    ): ReadBuffer {
+    ): SectionToSend {
         // A section the client would refuse, for what it holds (§10.3) or for its size (§4.2.2), is not sent.
         Http3MessageRules.checkSendable(head, fields, request = false)
         checkFieldSectionSendable(head, fields, clientFieldSectionLimit)
@@ -972,10 +977,12 @@ class Http3ServerConnection internal constructor(
             encoder.encodeSection(all, streamId, pool)
         } else {
             val size = QpackFieldSectionCodec.wireSizeOf(head, fields)
-            pool.allocate(size.bytes).also {
-                QpackFieldSectionCodec.encodeWith(it, head, fields)
-                it.resetForRead()
-            }
+            SectionToSend(
+                pool.allocate(size.bytes).also {
+                    QpackFieldSectionCodec.encodeWith(it, head, fields)
+                    it.resetForRead()
+                },
+            )
         }
     }
 

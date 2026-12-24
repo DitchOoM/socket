@@ -1,3 +1,5 @@
+@file:OptIn(InternalIoApi::class)
+
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
@@ -12,6 +14,7 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.serveHttp3
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.readAll
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Limit

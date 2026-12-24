@@ -188,6 +188,45 @@ class Http3BlockedSectionTests {
             assertEquals("hello", body)
         }
 
+    /**
+     * The wait read the peer's FIN with the body behind it still unread, which is no end of reading: a caller that closes the
+     * response without it stops the stream, which lets the kept bytes go, and the encoder is told that no later section is read.
+     */
+    @Test
+    fun aResponseClosedUnreadAfterItsWaitStopsTheStreamAndCancels() =
+        recordedTest {
+            val insert = encoderBytes(QpackEncoderInstruction.InsertWithLiteralName(":status", "200"))
+            val response = ScriptedPeer(listOf(blockedHeaders() + H3Wire.data("hello") + H3Wire.headers("x-trailer" to "1")))
+            val decoderSink = ScriptedPeer(emptyList())
+            client(
+                response,
+                listOf(peerEncoder(silence = 1.seconds, afterSilence = insert)),
+                liveFor = 5.seconds,
+                decoderSink = decoderSink,
+            ) { c -> c.request(get).close() }
+            assertTrue(response.finDelivered, "the wait saw the FIN")
+            assertEquals(Http3ErrorCode.REQUEST_CANCELLED, response.stopCode, "the stream was stopped")
+            val told = decoderInstructions(decoderSink.written)
+            assertEquals(1, told.count { it == QpackDecoderInstruction.StreamCancellation(Http3StreamId(0)) }, "$told")
+        }
+
+    /** The same for a reset met with bytes kept: it is told once, and the bytes are let go with the request. */
+    @Test
+    fun aResponseResetDuringItsWaitLetsGoOfTheBytesBehindIt() =
+        recordedTest {
+            val response = ScriptedPeer(listOf(blockedHeaders() + H3Wire.data("hello")), PeerEnd.Reset(0x10c))
+            val decoderSink = ScriptedPeer(emptyList())
+            client(
+                response,
+                listOf(peerEncoder(silence = 10.seconds, afterSilence = emptyList())),
+                liveFor = 5.seconds,
+                decoderSink = decoderSink,
+            ) { c -> assertFailsWith<Http3StreamException> { c.request(get) } }
+            assertEquals(Http3ErrorCode.REQUEST_CANCELLED, response.stopCode, "the stream was stopped")
+            val told = decoderInstructions(decoderSink.written)
+            assertEquals(1, told.count { it == QpackDecoderInstruction.StreamCancellation(Http3StreamId(0)) }, "$told")
+        }
+
     // --- the server role ---------------------------------------------------------------------------------------------
 
     @Test

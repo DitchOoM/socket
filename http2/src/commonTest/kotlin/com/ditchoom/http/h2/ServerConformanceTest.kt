@@ -526,13 +526,18 @@ internal fun reusedRows(rows: List<Row>): List<ServedRow> =
  * its bytes: the verdict is what a client sees the server write (a GOAWAY and its code, a RST_STREAM and its code) and what the
  * handler saw. A row that expects [Connection] also holds the violation the server named.
  */
-internal class ServerConformanceTest : ConformanceTable<Outcome>("h2-served") {
+internal abstract class ServerConformanceTest(
+    /** Which of the [SERVED_SLICES] tests that together run every row this one is: it has the rows whose place leaves [slice]. */
+    private val slice: Int,
+) : ConformanceTable<Outcome>("h2-served-$slice") {
     override val workBudget get() = WorkBudget(base = 96, perByte = 60)
 
     internal val rows: List<ServedRow> = servedRows + reusedRows(ConformanceTest().rows)
 
     override val cases: List<Case<Outcome>> =
-        rows.map { row -> Case(row.id, script { for (p in row.phases) peer(buffer(p)) }, row.outcome) }
+        rows
+            .filterIndexed { index, _ -> index % SERVED_SLICES == slice }
+            .map { row -> Case(row.id, script { for (p in row.phases) peer(buffer(p)) }, row.outcome) }
 
     private val byId = rows.associateBy { it.id }
 
@@ -598,6 +603,22 @@ internal class ServerConformanceTest : ConformanceTable<Outcome>("h2-served") {
     }
 }
 
+// A browser run gives a test 2 s, and the whole table at every split took more: six tests of a sixth of its rows each. The ledger below
+// finds every case in one of them, so a slice that is missing is red there.
+internal class ServerConformanceSlice0 : ServerConformanceTest(0)
+
+internal class ServerConformanceSlice1 : ServerConformanceTest(1)
+
+internal class ServerConformanceSlice2 : ServerConformanceTest(2)
+
+internal class ServerConformanceSlice3 : ServerConformanceTest(3)
+
+internal class ServerConformanceSlice4 : ServerConformanceTest(4)
+
+internal class ServerConformanceSlice5 : ServerConformanceTest(5)
+
+private const val SERVED_SLICES = 6
+
 private fun ByteArray.toHex(): String = joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
 
 /**
@@ -605,7 +626,19 @@ private fun ByteArray.toHex(): String = joinToString("") { (it.toInt() and 0xFF)
  * id, bytes and answer, each green, two of them a fingerprinted deviation (RFC 9113 §5.3 retired the priority tree).
  */
 internal class H2SpecServedLedgerTest : LedgerSuite() {
-    override val tables: List<ConformanceTable<*>> = listOf(ServerConformanceTest())
+    // Named classes: Kotlin/Native's compiler fails on an anonymous object of a class with tests.
+    override val tables: List<ConformanceTable<*>> =
+        listOf(
+            ServerConformanceSlice0(),
+            ServerConformanceSlice1(),
+            ServerConformanceSlice2(),
+            ServerConformanceSlice3(),
+            ServerConformanceSlice4(),
+            ServerConformanceSlice5(),
+        )
+
+    /** The slice that runs [case]; a case no slice runs is named by the ledger's own check. */
+    private fun tableOf(case: CaseId): String = tables.firstOrNull { table -> table.cases.any { it.id == case } }?.name ?: "h2-served"
 
     private fun selfDependence(observed: Outcome) =
         Deviation(
@@ -619,9 +652,9 @@ internal class H2SpecServedLedgerTest : LedgerSuite() {
             for (id in h2specServerPinned) {
                 val case = id as CaseId.H2Spec
                 if (case.group == H2SpecGroup.Http2 && case.section == "5.3.1") {
-                    deviates("h2-served", case, selfDependence(servedRows.first { it.id == case }.outcome))
+                    deviates(tableOf(case), case, selfDependence(servedRows.first { it.id == case }.outcome))
                 } else {
-                    inProcess("h2-served", case)
+                    inProcess(tableOf(case), case)
                 }
             }
         }

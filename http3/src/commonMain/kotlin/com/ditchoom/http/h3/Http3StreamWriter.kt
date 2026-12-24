@@ -22,6 +22,13 @@ internal object Http3StreamWriter {
         end: SendEnd = SendEnd.More,
     ) = stream.send(frame, Http3FrameEncoder, end)
 
+    /** Sends [section] as a HEADERS frame, for [SectionToSend.sendOn], which ends the section too. */
+    suspend fun writeSection(
+        stream: H3Stream,
+        section: SectionToSend,
+        end: SendEnd,
+    ) = stream.send(section, SectionFrameEncoder, end)
+
     /**
      * Sends [body]'s remaining bytes as DATA frames of at most [MAX_DATA_PIECE] bytes, each encoded by [piece] from the
      * body's own memory, which is never moved. With [SendEnd.Finish] the FIN leaves with the last frame; an empty body

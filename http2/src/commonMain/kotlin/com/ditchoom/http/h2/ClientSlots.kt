@@ -1,9 +1,10 @@
-@file:OptIn(InternalHttpApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(InternalHttpApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.buffer.InternalBufferApi::class)
 
 package com.ditchoom.http.h2
 
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.http.BodyBound
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.InternalHttpApi
@@ -119,12 +120,12 @@ internal fun copyRange(
 ) {
     var skip = from
     var left = count
-    segments.forEachRun { run ->
-        if (left == 0) return@forEachRun
+    segments.forEachRunInPlace { run ->
+        if (left == 0) return@forEachRunInPlace
         val size = run.remaining()
         if (skip >= size) {
             skip -= size
-            return@forEachRun
+            return@forEachRunInPlace
         }
         val start = run.position() + skip
         val take = minOf(size - skip, left)

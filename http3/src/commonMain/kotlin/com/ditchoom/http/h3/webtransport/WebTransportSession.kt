@@ -134,7 +134,7 @@ class WebTransportSession internal constructor(
             try {
                 block(stream)
             } catch (cancelled: CancellationException) {
-                live.abandon(Http3ErrorCode.REQUEST_CANCELLED)
+                live.abandonUnfinished(Http3ErrorCode.REQUEST_CANCELLED)
                 throw cancelled
             } catch (thrown: Throwable) {
                 live.abandon(Http3ErrorCode.INTERNAL_ERROR)

@@ -26,7 +26,7 @@ class QpackDecoderStreamTests {
             // The section required all three insertions, so acknowledging it tells the peer's encoder
             // its Known Received Count is 3 — reporting those same three afterwards would double-count,
             // which is the QPACK_DECODER_STREAM_ERROR the peer is required to kill the connection over.
-            stream.acknowledgeSection(streamId, InsertCount(3))
+            stream.acknowledgeSection(StreamSections(streamId), InsertCount(3))
             stream.reportInsertsUpTo(InsertCount(3))
 
             assertEquals(listOf<QpackDecoderInstruction>(QpackDecoderInstruction.SectionAck(streamId)), stream.written)
@@ -38,7 +38,7 @@ class QpackDecoderStreamTests {
             val stream = RecordingQpackDecoderStream()
 
             stream.reportInsertsUpTo(InsertCount(2)) // nothing acked yet → the full 2
-            stream.acknowledgeSection(streamId, InsertCount(5)) // jumps the count to 5
+            stream.acknowledgeSection(StreamSections(streamId), InsertCount(5)) // jumps the count to 5
             stream.reportInsertsUpTo(InsertCount(5)) // already covered → silent
             stream.reportInsertsUpTo(InsertCount(7)) // only the 2 beyond the ack
 
@@ -57,11 +57,11 @@ class QpackDecoderStreamTests {
         recordedTest {
             val stream = RecordingQpackDecoderStream()
 
-            stream.acknowledgeSection(streamId, InsertCount(5))
+            stream.acknowledgeSection(StreamSections(streamId), InsertCount(5))
             // Sections are acknowledged in decode order, not Required-Insert-Count order, so a later
             // ack can carry a SMALLER count. Taking it would re-report insertions the peer already
             // knows about on the next increment.
-            stream.acknowledgeSection(Http3StreamId(4), InsertCount(2))
+            stream.acknowledgeSection(StreamSections(Http3StreamId(4)), InsertCount(2))
             stream.reportInsertsUpTo(InsertCount(5))
 
             assertEquals(
@@ -79,7 +79,7 @@ class QpackDecoderStreamTests {
             var failNext = true
             val written = mutableListOf<QpackDecoderInstruction>()
             val stream =
-                object : QpackDecoderStream() {
+                object : QpackDecoderStream(this) {
                     override suspend fun write(instruction: QpackDecoderInstruction): DecoderStreamWrite {
                         if (failNext) {
                             failNext = false
@@ -103,7 +103,7 @@ class QpackDecoderStreamTests {
     fun aReportBehindTheAcknowledgedCountWritesNothingRatherThanThrowing() =
         recordedTest {
             val stream = RecordingQpackDecoderStream()
-            stream.acknowledgeSection(streamId, InsertCount(7))
+            stream.acknowledgeSection(StreamSections(streamId), InsertCount(7))
 
             // The decoder captures the count it reports under the table lock and reports it under this
             // one, so an acknowledgment on another coroutine can move the acknowledged count past it in
@@ -125,7 +125,7 @@ class QpackDecoderStreamTests {
             val written = mutableListOf<QpackDecoderInstruction>()
             var sendNothing = true
             val stream =
-                object : QpackDecoderStream() {
+                object : QpackDecoderStream(this) {
                     override suspend fun write(instruction: QpackDecoderInstruction): DecoderStreamWrite {
                         if (sendNothing) {
                             sendNothing = false
@@ -148,7 +148,7 @@ class QpackDecoderStreamTests {
             val written = mutableListOf<QpackDecoderInstruction>()
             var sendNothing = true
             val stream =
-                object : QpackDecoderStream() {
+                object : QpackDecoderStream(this) {
                     override suspend fun write(instruction: QpackDecoderInstruction): DecoderStreamWrite {
                         if (sendNothing) {
                             sendNothing = false
@@ -159,7 +159,7 @@ class QpackDecoderStreamTests {
                     }
                 }
 
-            stream.acknowledgeSection(streamId, InsertCount(4))
+            stream.acknowledgeSection(StreamSections(streamId), InsertCount(4))
             // The acknowledgment never left, so its implicit coverage never happened: the increment that
             // follows must still carry all four insertions.
             stream.reportInsertsUpTo(InsertCount(4))
@@ -175,9 +175,9 @@ class QpackDecoderStreamTests {
             // IllegalStateException. Nothing re-enters today; this is what keeps that true loudly.
             lateinit var stream: QpackDecoderStream
             stream =
-                object : QpackDecoderStream() {
+                object : QpackDecoderStream(this) {
                     override suspend fun write(instruction: QpackDecoderInstruction): DecoderStreamWrite {
-                        stream.cancelStream(streamId)
+                        stream.acknowledgeSection(StreamSections(streamId), InsertCount(1))
                         return DecoderStreamWrite.Sent
                     }
                 }
@@ -191,7 +191,7 @@ class QpackDecoderStreamTests {
             val stream = RecordingQpackDecoderStream()
 
             stream.reportInsertsUpTo(InsertCount(4))
-            stream.cancelStream(streamId)
+            stream.abandoned(StreamSections(streamId))
             stream.reportInsertsUpTo(InsertCount(4))
 
             assertEquals(

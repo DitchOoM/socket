@@ -29,6 +29,7 @@ import com.ditchoom.http.h3.CriticalStreamGuard
 import com.ditchoom.http.h3.CriticalStreamType
 import com.ditchoom.http.h3.DEFAULT_MAX_FIELD_SECTION_SIZE
 import com.ditchoom.http.h3.DecoderStreamWrite
+import com.ditchoom.http.h3.FieldSectionsUnanswered
 import com.ditchoom.http.h3.GoAwayId
 import com.ditchoom.http.h3.GoAwayReceived
 import com.ditchoom.http.h3.H3Fields
@@ -63,10 +64,12 @@ import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.QpackInstructionReader
 import com.ditchoom.http.h3.QpackStream
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.http.h3.ReceiveAbandoned
 import com.ditchoom.http.h3.ReceivedSection
 import com.ditchoom.http.h3.RequestNotSent
 import com.ditchoom.http.h3.RequestsInFlight
 import com.ditchoom.http.h3.ResetWhy
+import com.ditchoom.http.h3.SectionToSend
 import com.ditchoom.http.h3.SettingsReceived
 import com.ditchoom.http.h3.StreamFrames
 import com.ditchoom.http.h3.Waiting
@@ -287,8 +290,10 @@ class Http3Connection private constructor(
     // statically. The write mutexes serialize bytes on each single-writer QPACK uni stream, since
     // multiple coroutines (the router + per-request encodes/decodes) emit on them concurrently.
     private val decoderAcks =
-        object : QpackDecoderStream() {
+        object : QpackDecoderStream(scope) {
             override suspend fun write(instruction: QpackDecoderInstruction) = writeDecoderInstruction(instruction)
+
+            override suspend fun broke(bug: Throwable): Nothing = link.endOnOurBug(scope, bug)
         }
     private val decoder =
         QpackDecoderDriver(
@@ -818,7 +823,7 @@ class Http3Connection private constructor(
         end: SendEnd = SendEnd.More,
     ) {
         val activeEncoder = encoder
-        val sectionBuffer =
+        val section =
             if (activeEncoder != null) {
                 val all =
                     ArrayList<QpackHeaderField>(head.size + fields.size).also {
@@ -828,16 +833,14 @@ class Http3Connection private constructor(
                 activeEncoder.encodeSection(all, stream.streamId.toHttp3StreamId(), pool)
             } else {
                 val sectionSize = QpackFieldSectionCodec.wireSizeOf(head, fields)
-                pool.allocate(sectionSize.bytes).also {
-                    QpackFieldSectionCodec.encodeWith(it, head, fields)
-                    it.resetForRead()
-                }
+                SectionToSend(
+                    pool.allocate(sectionSize.bytes).also {
+                        QpackFieldSectionCodec.encodeWith(it, head, fields)
+                        it.resetForRead()
+                    },
+                )
             }
-        try {
-            Http3StreamWriter.writeFrame(stream, Http3Frame.Headers(sectionBuffer), end)
-        } finally {
-            sectionBuffer.freeIfNeeded()
-        }
+        section.sendOn(stream, end)
     }
 
     /** Open a client bidi stream and write the request HEADERS frame (pseudo-headers first). */
@@ -860,7 +863,7 @@ class Http3Connection private constructor(
         // No stream is opened for a request the peer would refuse.
         checkSendable(head, headers)
         if (!flights.accepting) throw closing()
-        val stream = link.openStream()
+        val stream = openRequestStream()
         if (!stream.joinFlight(flights)) {
             // This connection began to end between the check and the open: nothing of the request went out.
             stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
@@ -881,6 +884,9 @@ class Http3Connection private constructor(
         }
         return stream
     }
+
+    /** Opens a stream for a request or a CONNECT, which tells the peer's encoder when its reading ends early (RFC 9204 §2.2.2.2). */
+    internal suspend fun openRequestStream(): H3Stream = link.openStream(decoder.abandonments)
 
     /** Whether a request may still start: the connection is not ending and no protocol error was recorded. */
     internal val acceptsRequests: Boolean get() = flights.accepting && connectionErrorOrNull == null
@@ -1155,7 +1161,12 @@ class Http3Connection private constructor(
             val peerMax = settings.qpackMaxTableCapacity
             if (peerMax <= 0.bytes) return@launch
             val capacity = minOf(QPACK_MAX_TABLE_CAPACITY.bytes, peerMax)
-            val newEncoder = QpackEncoderDriver(peerMax, settings.qpackBlockedStreams) { writeEncoderInstruction(it) }
+            val newEncoder =
+                QpackEncoderDriver(
+                    peerMax,
+                    settings.qpackBlockedStreams,
+                    remembersNoMore = { sections -> link.watch.tell { FieldSectionsUnanswered(it, H3Role.Client, sections) } },
+                ) { writeEncoderInstruction(it) }
             try {
                 newEncoder.setCapacity(capacity)
             } catch (_: Http3TransportException) {
@@ -1195,7 +1206,7 @@ class Http3Connection private constructor(
      * also when the connection's scope was over before the router began.
      */
     private fun startRouter() {
-        scope.startOwed(begins = Begins.Always, work = { link.handleStreams { stream -> route(stream) } }) {
+        scope.startOwed(begins = Begins.Always, work = { link.handleStreams(ReceiveAbandoned.Nobody) { stream -> route(stream) } }) {
             if (!peerSettingsDeferred.isCompleted) {
                 peerSettingsDeferred.completeExceptionally(Http3StreamException(Http3Violation.ConnectionClosedBeforeSettings))
             }

@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 @file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 
 package com.ditchoom.http.testkit
@@ -7,6 +9,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.buffer.readText
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
@@ -25,6 +28,7 @@ import com.ditchoom.http.h2.Http2Protocol
 import com.ditchoom.http.h2.Http2Session
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.sansio.BytesEncoding
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.CallParts
@@ -243,7 +247,8 @@ private sealed interface AnswerKind {
 private fun answerEnd(end: End): AnswerKind =
     when (end) {
         is End.PeerFinished -> AnswerKind.Served(AnswerEnd.Whole)
-        is End.Lost -> AnswerKind.Served(AnswerEnd.Lost(end.why))
+        is End.Lost ->
+            AnswerKind.Served(if (end.retry === FailureFacts.Retry.NotAsIs) AnswerEnd.LostForGood(end.why) else AnswerEnd.Lost(end.why))
         is End.PeerReset -> AnswerKind.Served(AnswerEnd.Reset)
         is End.PeerClosed, is End.Truncated -> AnswerKind.Served(AnswerEnd.Closed)
         is End.ByUs -> AnswerKind.Served(AnswerEnd.GivenUp)
@@ -318,7 +323,7 @@ private fun copyOf(
                 .coerceAtLeast(1)
                 .bytes,
         )
-    segments.forEachRun { copy.write(it, it.position(), it.remaining()) }
+    segments.forEachRunInPlace { copy.write(it, it.position(), it.remaining()) }
     copy.resetForRead()
     return copy
 }

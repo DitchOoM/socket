@@ -515,7 +515,7 @@ internal class Exchange(
             // A failure whose own facts say the same call fails the same way (a peer's alert about our certificate, say) is not tried again.
             is Unavailable -> if (why is FailureFacts && why.retry === FailureFacts.Retry.NotAsIs) Repeat.Never else Repeat.WhenSafe
             is End.ByUs -> Repeat.Never
-            is End.Lost -> if (why.retry === FailureFacts.Retry.NotAsIs) Repeat.Never else Repeat.WhenSafe
+            is End.Lost -> if (why.retry === FailureFacts.Retry.Transient) Repeat.WhenSafe else Repeat.Never
             is End.ByPeer, is End.Broke -> Repeat.WhenSafe
             is Rejected -> Repeat.Never
         }

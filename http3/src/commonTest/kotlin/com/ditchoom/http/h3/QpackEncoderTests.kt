@@ -95,7 +95,7 @@ class QpackEncoderTests {
         fields: List<QpackHeaderField>,
         streamId: Long,
     ): List<QpackHeaderField> {
-        val section = p.encoder.encodeSection(fields, Http3StreamId(streamId), pool)
+        val section = p.encoder.encodeSection(fields, Http3StreamId(streamId), pool).payload
         p.pump() // deliver the encoder's inserts to the decoder (and the increments back) before decoding
         val decoded = p.decoder.decodeSection(section, Http3StreamId(streamId), scratchPool = null)
         section.freeIfNeeded()
@@ -189,7 +189,7 @@ class QpackEncoderTests {
             encoder.setCapacity(4096.bytes)
             // Blocked streams are permitted, so this section may reference the insert it just made —
             // giving it a Required Insert Count that covers a not-yet-acknowledged insertion.
-            val section = encoder.encodeSection(listOf(QpackHeaderField("x-custom", "v")), streamId = Http3StreamId(0L), pool)
+            val section = encoder.encodeSection(listOf(QpackHeaderField("x-custom", "v")), streamId = Http3StreamId(0L), pool).payload
 
             decode = launch { decoder.decodeSection(section, streamId = Http3StreamId(0L), scratchPool = null) }
             runCurrent() // the decode is now parked awaiting the insertion its Required Insert Count names
@@ -256,7 +256,7 @@ class QpackEncoderTests {
                 val sections =
                     (0 until sectionCount).map { i ->
                         val id = Http3StreamId((i * 4).toLong())
-                        id to encoder.encodeSection(listOf(QpackHeaderField("x-$seed-$i", "v$i")), id, pool)
+                        id to encoder.encodeSection(listOf(QpackHeaderField("x-$seed-$i", "v$i")), id, pool).payload
                     }
 
                 // Park every decode on the insertions it needs, then drain the encoder stream underneath
@@ -340,14 +340,14 @@ class QpackEncoderTests {
 
             // Emit a section on stream 8 that references A (abs 0) and deliver it to the decoder, but
             // HOLD the decoder's Section Acknowledgment — A is now pinned by an in-flight reference.
-            val pinning = p.encoder.encodeSection(listOf(a), streamId = Http3StreamId(8L), pool)
+            val pinning = p.encoder.encodeSection(listOf(a), streamId = Http3StreamId(8L), pool).payload
             p.flushEncoderStream()
             assertEquals(listOf(a), p.decoder.decodeSection(pinning, streamId = Http3StreamId(8L), scratchPool = null))
             // NOTE: deliberately not flushing the decoder stream — the ack stays in flight.
 
             // C is new and the table is full, but evicting A (the only candidate) is unsafe while the
             // stream-8 section still references it ⇒ the encoder must NOT insert (encodes C literally).
-            val held = p.encoder.encodeSection(listOf(c), streamId = Http3StreamId(12L), pool)
+            val held = p.encoder.encodeSection(listOf(c), streamId = Http3StreamId(12L), pool).payload
             p.flushEncoderStream()
             assertEquals(InsertCount(2), p.encoder.insertCountValue, "pinned entry blocks eviction → no insert")
             assertEquals(listOf(c), p.decoder.decodeSection(held, streamId = Http3StreamId(12L), scratchPool = null))
@@ -371,9 +371,9 @@ class QpackEncoderTests {
             assertEquals(listOf(b), roundTrip(p, listOf(b), streamId = 4))
 
             // Pin A via an in-flight section on stream 8 (held, unacked).
-            p.encoder.encodeSection(listOf(a), streamId = Http3StreamId(8L), pool)
+            p.encoder.encodeSection(listOf(a), streamId = Http3StreamId(8L), pool).payload
             p.flushEncoderStream()
-            val blocked = p.encoder.encodeSection(listOf(c), streamId = Http3StreamId(12L), pool)
+            val blocked = p.encoder.encodeSection(listOf(c), streamId = Http3StreamId(12L), pool).payload
             p.flushEncoderStream()
             assertEquals(InsertCount(2), p.encoder.insertCountValue, "pinned → eviction blocked")
             // Consume the literally-encoded section so the decoder table stays consistent.
@@ -381,7 +381,7 @@ class QpackEncoderTests {
             p.flushDecoderStream() // ack for stream 12 (no pin to release)
 
             // The peer abandons stream 8 → Stream Cancellation releases A's reference.
-            p.decoder.cancelStream(Http3StreamId(8L))
+            p.decoder.abandonments.abandoned(StreamSections(Http3StreamId(8L)))
             p.flushDecoderStream()
 
             assertEquals(listOf(c), roundTrip(p, listOf(c), streamId = 16)) // now free to evict A, insert C
@@ -398,7 +398,7 @@ class QpackEncoderTests {
             p.encoder.setCapacity(4096.bytes)
             val fields = listOf(QpackHeaderField(":method", "GET"), QpackHeaderField("x-custom", "v1"))
 
-            val section = p.encoder.encodeSection(fields, streamId = Http3StreamId(0L), pool)
+            val section = p.encoder.encodeSection(fields, streamId = Http3StreamId(0L), pool).payload
             assertEquals(InsertCount(1), p.encoder.insertCountValue, "the new field was inserted")
 
             val decoding = async { p.decoder.decodeSection(section, streamId = Http3StreamId(0L), scratchPool = null) }
@@ -420,12 +420,12 @@ class QpackEncoderTests {
 
             // Stream 0: insert + reference x-c (abs 0); deliver the insert and decode, but hold the ack
             // so x-c stays unacknowledged (Known Received Count = 0).
-            val s0 = p.encoder.encodeSection(listOf(field), streamId = Http3StreamId(0L), pool)
+            val s0 = p.encoder.encodeSection(listOf(field), streamId = Http3StreamId(0L), pool).payload
             p.flushEncoderStream()
             assertEquals(listOf(field), p.decoder.decodeSection(s0, streamId = Http3StreamId(0L), scratchPool = null))
 
             // Stream 4 reuses x-c while it is unacknowledged → referenced, no second insert.
-            val s4 = p.encoder.encodeSection(listOf(field), streamId = Http3StreamId(4L), pool)
+            val s4 = p.encoder.encodeSection(listOf(field), streamId = Http3StreamId(4L), pool).payload
             assertEquals(InsertCount(1), p.encoder.insertCountValue, "referenced the existing entry — no duplicate insert")
             assertEquals(listOf(field), p.decoder.decodeSection(s4, streamId = Http3StreamId(4L), scratchPool = null))
         }
@@ -438,8 +438,8 @@ class QpackEncoderTests {
             val p = wired(maxBlockedStreams = 1)
             p.encoder.setCapacity(4096.bytes)
 
-            val s0 = p.encoder.encodeSection(listOf(QpackHeaderField("x-a", "1")), streamId = Http3StreamId(0L), pool)
-            val s4 = p.encoder.encodeSection(listOf(QpackHeaderField("x-b", "2")), streamId = Http3StreamId(4L), pool)
+            val s0 = p.encoder.encodeSection(listOf(QpackHeaderField("x-a", "1")), streamId = Http3StreamId(0L), pool).payload
+            val s4 = p.encoder.encodeSection(listOf(QpackHeaderField("x-b", "2")), streamId = Http3StreamId(4L), pool).payload
             assertEquals(InsertCount(2), p.encoder.insertCountValue, "both headers inserted for future reuse")
 
             // s4 was forced literal (budget spent on stream 0): it decodes immediately with NO inserts

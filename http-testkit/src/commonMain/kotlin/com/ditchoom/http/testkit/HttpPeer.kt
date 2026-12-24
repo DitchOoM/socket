@@ -264,6 +264,7 @@ private fun AppReplay.cut(
 ) {
     when (how) {
         is AnswerEnd.Lost -> loseAfterDelivery(connection, how.why)
+        is AnswerEnd.LostForGood -> loseAfterDelivery(connection, how.why)
         AnswerEnd.Reset -> resetAfterDelivery(connection)
         AnswerEnd.Closed -> {
             @Suppress("LAUNCH_WITHOUT_END") // the test is over when this scope is, and ends its network with every connection

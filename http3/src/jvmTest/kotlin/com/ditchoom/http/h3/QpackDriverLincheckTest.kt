@@ -95,7 +95,7 @@ class EncoderDriverModel : EncoderStreamModel() {
     override suspend fun encode(
         fields: List<QpackHeaderField>,
         streamId: Http3StreamId,
-    ): ReadBuffer = driver.encodeSection(fields, streamId, pool)
+    ): ReadBuffer = driver.encodeSection(fields, streamId, pool).payload
 }
 
 /** Control: encoded one at a time, sent after the lock is let go, so two sections' inserts can leave in the other order. */
@@ -131,6 +131,99 @@ class QpackEncoderDriverLincheckTest {
     @Test
     fun theControlSendsInsertsOutOfOrderAndIsCaught() {
         assertFailsWith<LincheckAssertionError> { named(twoRequests).check(SendsUnlockedModel::class.java) }
+    }
+}
+
+// --- the encoder: a section no peer will let go of -----------------------------------------------------------------------
+
+private val oneField = listOf(QpackHeaderField("x", "1"))
+
+private fun encoderDriver(): QpackEncoderDriver =
+    QpackEncoderDriver(4096.bytes, 100) { }.also { driver -> runBlocking { driver.setCapacity(4096.bytes) } }
+
+// A few slots: the checker takes the loop that makes the default pool's for one that never ends.
+private fun managedPool() = BufferPool(ThreadingMode.MultiThreaded, maxPoolSize = 4, factory = BufferFactory.managed())
+
+/** The next request's section, given up unsent: what ended while another had the lock is let go before it is encoded. */
+private fun QpackEncoderDriver.nextIsEncoded(pool: BufferPool) = runBlocking { encodeSection(oneField, Http3StreamId(400), pool).release() }
+
+/** Stream 0's head is in its queue when the stream is reset with nothing of it handed to QUIC, [told] to the driver, as another request encodes. */
+private fun neverReachedRun(told: (QpackEncoderDriver) -> Unit) {
+    val driver = encoderDriver()
+    val pool = managedPool()
+    runBlocking {
+        val head = driver.encodeSection(oneField, Http3StreamId(0), pool)
+        head.queued()
+        head.release()
+    }
+    val other = thread { runBlocking { driver.encodeSection(oneField, Http3StreamId(4), pool).release() } }
+    val loop = thread { told(driver) }
+    other.join()
+    loop.join()
+    driver.nextIsEncoded(pool)
+    check(driver.outstandingStreams() == 0) { "${driver.outstandingStreams()} streams pinned for good" }
+}
+
+/** The peer cancels stream 0, once, as its head is encoded and sent: whichever is first, nothing of it stays. */
+private fun cancelledRun(
+    encode: (BufferPool) -> Unit,
+    cancel: () -> Unit,
+    outstanding: () -> Int,
+) {
+    val pool = managedPool()
+    val handler = thread { encode(pool) }
+    val reader = thread { cancel() }
+    handler.join()
+    reader.join()
+    check(outstanding() == 0) { "${outstanding()} streams pinned for good" }
+}
+
+class QpackLetGoLincheckTest {
+    private fun checked(run: () -> Unit) = Lincheck.runConcurrentTest(1_000, LincheckSettings { modelChecking() }) { run() }
+
+    @Test
+    fun aStreamThatNeverReachedThePeerIsLetGoWhoeverHasTheLock() = checked { neverReachedRun { it.neverReached(Http3StreamId(0)) } }
+
+    @Test
+    fun theControlThatIsNotToldPinsItsEntriesAndIsCaught() {
+        assertFailsWith<LincheckAssertionError> { checked { neverReachedRun { } } }
+    }
+
+    @Test
+    fun aCancellationAndItsStreamsHeadLeaveNothingInEitherOrder() =
+        checked {
+            val driver = encoderDriver()
+            cancelledRun(
+                encode = { pool ->
+                    runBlocking {
+                        val head = driver.encodeSection(oneField, Http3StreamId(0), pool)
+                        head.queued()
+                        head.release()
+                    }
+                },
+                cancel = { runBlocking { driver.processDecoderInstruction(QpackDecoderInstruction.StreamCancellation(Http3StreamId(0))) } },
+                outstanding = driver::outstandingStreams,
+            )
+        }
+
+    @Test
+    fun theControlThatForgetsAnEarlyCancellationIsCaught() {
+        assertFailsWith<LincheckAssertionError> {
+            checked {
+                val encoder = QpackEncoder(4096.bytes, 100).also { it.setCapacity(4096.bytes) }
+                encoder.sendInstructions { }
+                cancelledRun(
+                    encode = { pool ->
+                        synchronized(encoder) {
+                            encoder.encodeSection(oneField, Http3StreamId(0), pool)
+                            encoder.sendInstructions { }
+                        }
+                    },
+                    cancel = { synchronized(encoder) { encoder.letGoOf(Http3StreamId(0)) } },
+                    outstanding = { encoder.outstandingStreams },
+                )
+            }
+        }
     }
 }
 
@@ -203,6 +296,46 @@ class QpackDecoderDriverLincheckTest {
                     thread { actor(MissedInsertModel::insert) }
                 }
             }.check(MissedInsertModel::class.java)
+        }
+    }
+}
+
+// --- the decoder stream: no acknowledgment after the cancellation ------------------------------------------------------------
+
+/**
+ * A section of [acknowledged] is acknowledged as its stream, [abandoned], is abandoned from two places at once: one cancellation
+ * goes out, and no acknowledgment after it. The two are the same stream's; a control has them not know of each other.
+ */
+private fun acknowledgeOrCancelRun(
+    acknowledged: StreamSections,
+    abandoned: StreamSections,
+) {
+    val stream = RecordingQpackDecoderStream()
+    val reader = thread { runBlocking { stream.acknowledgeSection(acknowledged, InsertCount(1)) } }
+    val caller = thread { stream.abandoned(abandoned) }
+    stream.abandoned(abandoned)
+    reader.join()
+    caller.join()
+    check(stream.written.count { it is QpackDecoderInstruction.StreamCancellation } == 1) { "cancelled once: ${stream.written}" }
+    check(stream.written.last() is QpackDecoderInstruction.StreamCancellation) { "acknowledged after its cancellation: ${stream.written}" }
+}
+
+class QpackAcknowledgeOrCancelLincheckTest {
+    private val id = Http3StreamId(0)
+
+    @Test
+    fun noAcknowledgmentFollowsItsStreamsCancellation() =
+        Lincheck.runConcurrentTest(1_000, LincheckSettings { modelChecking() }) {
+            val sections = StreamSections(id)
+            acknowledgeOrCancelRun(sections, sections)
+        }
+
+    @Test
+    fun theControlAcknowledgesAfterTheCancellationAndIsCaught() {
+        assertFailsWith<LincheckAssertionError> {
+            Lincheck.runConcurrentTest(1_000, LincheckSettings { modelChecking() }) {
+                acknowledgeOrCancelRun(StreamSections(id), StreamSections(id))
+            }
         }
     }
 }

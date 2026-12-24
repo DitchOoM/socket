@@ -3,15 +3,21 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.Begins
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.FinishAsked
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.SendAfterBlock
 import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.Unclaimed
+import com.ditchoom.io.WorkEnd
 import com.ditchoom.io.datagram.Datagrams
+import com.ditchoom.io.sendAfter
 import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
@@ -39,7 +45,6 @@ import com.ditchoom.webtransport.end
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicReference
@@ -65,11 +70,49 @@ internal class NeutralWebTransportSession(
 ) : WebTransportSession {
     private class Held<S>(
         val stream: S,
-        val done: CompletableDeferred<Unit>,
+        val done: CompletableDeferred<HoldEnd>,
     )
 
-    private val bidi = Channel<Held<WebTransportStream>>(Channel.UNLIMITED)
-    private val uni = Channel<Held<WebTransportReceiveStream>>(Channel.UNLIMITED)
+    /** Why a held stream is held no longer. */
+    private sealed interface HoldEnd {
+        /** Its block ended, as [how] says. */
+        class Block(
+            val how: WorkEnd,
+        ) : HoldEnd
+
+        /** The session ended, which reset the stream, whether a block has it or none ever took it. */
+        data object Session : HoldEnd
+    }
+
+    /** What a held stream sends. */
+    private sealed interface Sending {
+        /** Whether its block asked for the end of it. */
+        fun finishAsked(): FinishAsked
+
+        /** What a codec write still owes leaves, however slow the peer, as closeWrite does; what cannot leave cuts the direction. The session's end ends the wait. */
+        suspend fun flush()
+
+        /** The peer opened it to send only. */
+        data object Nothing : Sending {
+            override fun finishAsked() = FinishAsked.No
+
+            override suspend fun flush() = Unit
+        }
+
+        class By(
+            private val send: NeutralSendStream,
+            private val live: LiveStream,
+        ) : Sending {
+            override fun finishAsked() = send.finishAsked()
+
+            override suspend fun flush() {
+                if (send.scopedSends.flushed(Deadline.UntilClosed) is Failure) live.cutSend(Http3ErrorCode.INTERNAL_ERROR)
+            }
+        }
+    }
+
+    private val bidi = Unclaimed<Held<WebTransportStream>>()
+    private val uni = Unclaimed<Held<WebTransportReceiveStream>>()
 
     // Hosts the one call that hands the peer's streams over; it ends with the session, which ends with its connection at the latest.
     private val scope = CoroutineScope(SupervisorJob())
@@ -82,30 +125,48 @@ internal class NeutralWebTransportSession(
     }
 
     private suspend fun hold(incoming: WebTransportIncomingStream) {
-        val done = CompletableDeferred<Unit>()
-        // The stream ends as this returns, finished if its direction is still open: what a codec write still owes leaves first, however slow
-        // the peer, as closeWrite does (the session's end resets the stream, which ends the wait). What cannot leave cuts the stream: a finish
-        // after a dropped value would tell the peer that it read all of it.
-        val flush: suspend () -> Unit =
+        val done = CompletableDeferred<HoldEnd>()
+        val live =
+            when (incoming) {
+                is RichBidi -> incoming.send.live
+                is RichReceive -> incoming.live
+            }
+        val sending: Sending =
             when (incoming) {
                 is RichBidi -> {
                     val stream = NeutralStream(incoming, session)
-                    bidi.send(Held(stream, done))
-                    suspend { if (stream.send.scopedSends.flushed(Deadline.UntilClosed) is Failure) incoming.send.live.cutSend() }
+                    bidi.offer(Held(stream, done))
+                    Sending.By(stream.send, live)
                 }
                 is RichReceive -> {
-                    uni.send(Held(NeutralReceiveStream(incoming), done))
-                    suspend { }
+                    uni.offer(Held(NeutralReceiveStream(incoming), done))
+                    Sending.Nothing
                 }
             }
         coroutineScope {
             val ended =
                 launch {
                     session.awaitEnd()
-                    done.complete(Unit)
+                    done.complete(HoldEnd.Session)
                 }
-            done.await()
-            flush()
+            // The stream ends as this returns, finished if its direction is still open.
+            when (val end = done.await()) {
+                HoldEnd.Session -> sending.flush()
+                is HoldEnd.Block ->
+                    when (end.how.sendAfter(sending.finishAsked())) {
+                        SendAfterBlock.Finish -> {
+                            // A block that returned has its peer's direction stopped as this returns, with no error.
+                            when (end.how) {
+                                WorkEnd.Returned -> Unit
+                                is WorkEnd.Cancelled, WorkEnd.NeverRan -> live.stopUnread(Http3ErrorCode.REQUEST_CANCELLED)
+                                is WorkEnd.Threw -> live.stopUnread(Http3ErrorCode.INTERNAL_ERROR)
+                            }
+                            sending.flush()
+                        }
+                        SendAfterBlock.Reset -> live.abandonUnfinished(Http3ErrorCode.REQUEST_CANCELLED)
+                        SendAfterBlock.Cut -> live.cut(Http3ErrorCode.INTERNAL_ERROR)
+                    }
+            }
             ended.cancel()
         }
     }
@@ -139,19 +200,17 @@ internal class NeutralWebTransportSession(
 
     override suspend fun acceptUniEach(each: suspend (Arrival<WebTransportReceiveStream>) -> Unit): End = accepting(uni, each)
 
-    // Each stream's block runs on its own coroutine; the stream is released when it returns. The loop ends with the session.
+    // Each stream's block runs on its own coroutine; the stream is released when it ends, and [hold] does it by how it ended. The loop ends with the session. A stream stays in
+    // the queue until this takes it, and from then on its block begins, also when this is cancelled meanwhile: so it is always released.
     private suspend fun <S> accepting(
-        from: Channel<Held<S>>,
+        from: Unclaimed<Held<S>>,
         each: suspend (Arrival<S>) -> Unit,
     ): End {
         coroutineScope {
-            for (held in from) {
-                launch {
-                    try {
-                        each(Arrival.Confirmed(held.stream))
-                    } finally {
-                        held.done.complete(Unit)
-                    }
+            while (true) {
+                val held = from.next(got = { it }, over = { return@coroutineScope })
+                startOwed(begins = Begins.Always, work = { each(Arrival.Confirmed(held.stream)) }) { how ->
+                    held.done.complete(HoldEnd.Block(how))
                 }
             }
         }
@@ -223,12 +282,25 @@ internal sealed interface Direction {
     ) : Direction
 }
 
+/** The sending direction of a stream. */
+private sealed interface SendDirection {
+    data object Open : SendDirection
+
+    /** Its finish was asked for and has not come back: what is owed still leaves in front of it. */
+    data object Finishing : SendDirection
+
+    /** Over as [end] says, which every later call answers. */
+    class Over(
+        val end: End,
+    ) : SendDirection
+}
+
 /** The sending half of a stream: its direction's state beside the rich stream's own. */
 private class NeutralSendStream(
     private val rich: RichSend,
     private val session: Http3Session,
 ) : WebTransportSendStream {
-    private val direction = AtomicReference<Direction>(Direction.Open)
+    private val direction = AtomicReference<SendDirection>(SendDirection.Open)
 
     override val writePolicy: Deadline get() = rich.writePolicy
 
@@ -240,8 +312,8 @@ private class NeutralSendStream(
     private fun over(end: End): End {
         while (true) {
             val now = direction.load()
-            if (now is Direction.Over) return now.end
-            if (direction.compareAndSet(now, Direction.Over(end))) return end
+            if (now is SendDirection.Over) return now.end
+            if (direction.compareAndSet(now, SendDirection.Over(end))) return end
         }
     }
 
@@ -250,8 +322,8 @@ private class NeutralSendStream(
         wait: Duration,
     ): Outcome<Unit> {
         when (val now = direction.load()) {
-            is Direction.Over -> return Outcome.failed(now.end)
-            Direction.Open -> Unit
+            is SendDirection.Over -> return Outcome.failed(now.end)
+            SendDirection.Open, SendDirection.Finishing -> Unit
         }
         val length = buffer.remaining()
         return when (val written = rich.write(buffer, policy = policyOf(wait))) {
@@ -279,22 +351,42 @@ private class NeutralSendStream(
                 )
         }
 
+    /** Whether [closeWrite] was called, and was not told that it failed. */
+    fun finishAsked(): FinishAsked =
+        when (val now = direction.load()) {
+            SendDirection.Open -> FinishAsked.No
+            SendDirection.Finishing -> FinishAsked.Yes
+            is SendDirection.Over -> if (now.end === End.WeFinished) FinishAsked.Yes else FinishAsked.No
+        }
+
     override suspend fun closeWrite(): Outcome<Unit> {
+        // A call that is cancelled leaves it so: the stream's owner finishes what was asked for.
+        val asked = direction.compareAndSet(SendDirection.Open, SendDirection.Finishing)
+        val finished = finished()
+        if (finished is Failure) {
+            if (asked) direction.compareAndSet(SendDirection.Finishing, SendDirection.Open)
+            return Outcome.failed(finished)
+        }
+        return Outcome.ok(Unit)
+    }
+
+    /** [Unit] once our direction ended, or the [Failure] why not. */
+    private suspend fun finished(): Any {
         // What a codec write still owes leaves before our direction ends, as every stream's closeWrite does.
         val owed = scopedSends.flushed(Deadline.UntilClosed)
-        if (owed is Failure) return Outcome.failed(owed)
+        if (owed is Failure) return owed
         when (val now = direction.load()) {
-            is Direction.Over -> return if (now.end === End.WeFinished) Outcome.ok(Unit) else Outcome.failed(now.end)
-            Direction.Open -> Unit
+            is SendDirection.Over -> return if (now.end === End.WeFinished) Unit else now.end
+            SendDirection.Open, SendDirection.Finishing -> Unit
         }
-        return when (val finished = rich.finish()) {
+        return when (val written = rich.finish()) {
             WebTransportWrite.Written -> {
                 over(End.WeFinished)
-                Outcome.ok(Unit)
+                Unit
             }
             is WebTransportWrite.NotWritten -> {
-                val why = refused(finished)
-                if (why === End.WeFinished) Outcome.ok(Unit) else Outcome.failed(why)
+                val why = refused(written)
+                if (why === End.WeFinished) Unit else why
             }
         }
     }
@@ -324,7 +416,7 @@ private class NeutralStream(
     rich: RichBidi,
     session: Http3Session,
 ) : WebTransportStream {
-    override val send: WebTransportSendStream = NeutralSendStream(rich.send, session)
+    override val send: NeutralSendStream = NeutralSendStream(rich.send, session)
     override val receive: WebTransportReceiveStream = NeutralReceiveStream(rich.receive)
 }
 

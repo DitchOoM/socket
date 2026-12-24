@@ -5,6 +5,7 @@ package com.ditchoom.http.h3.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.buffer.readText
 import com.ditchoom.http.Authority
 import com.ditchoom.http.BegunCall
@@ -476,11 +477,11 @@ internal class Http3Lane(
                             // The piece is the connection's from here: closed once written, or by the clear below.
                             outlet.staged = Staged.Nothing
                             try {
-                                staged.segments.forEachRun { run ->
+                                staged.segments.forEachRunInPlace { run ->
                                     offered += run.remaining()
                                     if (bound.fitAfter(offered) == BodyFit.Exceeds) throw bound.mismatch(offered)
                                 }
-                                staged.segments.forEachRun { run -> Http3StreamWriter.writeBody(stream, run, piece, SendEnd.More) }
+                                staged.segments.forEachRunInPlace { run -> Http3StreamWriter.writeBody(stream, run, piece, SendEnd.More) }
                             } finally {
                                 staged.segments.close()
                             }
@@ -639,7 +640,7 @@ internal class Http3Lane(
             is End.PeerClosed -> Refusal.Certain(NotProcessed(end.code))
             is End.WeClosed -> Refusal.Certain(NotProcessed(end.code))
             // A peer that refused us for good refuses the next connection too: told as it is, so the request is not sent again.
-            is End.Lost -> Refusal.Certain(if (end.retry === FailureFacts.Retry.NotAsIs) end else NotProcessed(EndCode.None))
+            is End.Lost -> Refusal.Certain(if (end.retry === FailureFacts.Retry.Transient) NotProcessed(EndCode.None) else end)
             is End.Threw ->
                 when (val cause = end.cause) {
                     is Http3StreamException -> Refusal.Certain(cause.violation.asRejection())

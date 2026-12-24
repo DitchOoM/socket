@@ -95,7 +95,8 @@ public class H1Client(
     /** What a recording of this connection has in the place of secret fields: [FieldHiding.Off] unless it is recorded. */
     private val hiding: FieldHiding = FieldHiding.Off,
 ) : Machine,
-    ClientLane {
+    ClientLane,
+    H1Calls {
     private val parser = ResponseParser(settings.headLimits)
     private val chunks = ChunkedDecoder(settings.headLimits)
     private val continueWait = settings.continueWait
@@ -152,7 +153,7 @@ public class H1Client(
      * @throws UpgradeMismatch when [request] may switch protocols (CONNECT, or an Upgrade field): use [upgrade].
      * @throws ContentFramingMismatch when [request]'s framing fields and [content] disagree.
      */
-    public fun send(
+    override fun send(
         request: RequestHead,
         content: MessageContent,
         events: ResponseEvents<ReceivedResponse>,
@@ -191,7 +192,7 @@ public class H1Client(
      * [Begun.Started] when the connection may carry the next exchange (the response was read to its framing end and
      * neither side asked to close), [Begun.Closed] when it may not.
      */
-    public fun readiness(): Begun =
+    override fun readiness(): Begun =
         when {
             conn != C_OPEN -> Begun.Closed
             responsePhase != S_NONE -> Begun.Busy
@@ -199,13 +200,13 @@ public class H1Client(
         }
 
     /** Whether the head of the last exchange's request went to the link: read on the lane, valid from [send] until the next [send]. */
-    public fun requestHeadSent(): Boolean = headOut
+    override fun requestHeadSent(): Boolean = headOut
 
     /** Whether any byte of a response to the last exchange came, an interim head's or half a head's too: read on the lane, valid from [send] until the next [send]. */
-    public fun responseBegan(): Boolean = heard == SOME_BYTES
+    override fun responseBegan(): Boolean = heard == SOME_BYTES
 
     /** How many request content bytes the connection took for the last exchange: read on the lane, valid from [send] until the next [send]. */
-    public fun requestContentSent(): Long = offered
+    override fun requestContentSent(): Long = offered
 
     /** Closes the connection in order: now when idle, else once the exchange in flight ends. */
     public fun close(by: CloseAsker = CloseAsker.App) {
@@ -219,7 +220,7 @@ public class H1Client(
      * How the connection ended, given [link], the end its link reported: a failure this side recorded (a violation, a
      * truncation, a bound passed) when there was one, else [link] itself. What a session's `verdict` answers.
      */
-    public fun verdict(link: Failure): Failure = if (conn == C_FAILED || conn == C_ENDED_FAILED) failure else link
+    override fun verdict(link: Failure): Failure = if (conn == C_FAILED || conn == C_ENDED_FAILED) failure else link
 
     override fun onBytes(
         input: Inlet,

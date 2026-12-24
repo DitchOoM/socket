@@ -12,6 +12,7 @@ import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.http.h3.PeerSees
 import com.ditchoom.http.h3.QpackFieldSectionCodec
+import com.ditchoom.http.h3.SectionToSend
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.leakkit.leaked
@@ -82,10 +83,12 @@ class Http3ServerResponseSendTests {
             H3Stream.both(FakeStream(0, stream), FixtureBuffers, TransportConfig.Default.leaked()),
         ) { head, fields ->
             val size = QpackFieldSectionCodec.wireSizeOf(head, fields)
-            FixtureBuffers.allocate(size.bytes).also {
-                QpackFieldSectionCodec.encodeWith(it, head, fields)
-                it.resetForRead()
-            }
+            SectionToSend(
+                FixtureBuffers.allocate(size.bytes).also {
+                    QpackFieldSectionCodec.encodeWith(it, head, fields)
+                    it.resetForRead()
+                },
+            )
         }
 
     @Test

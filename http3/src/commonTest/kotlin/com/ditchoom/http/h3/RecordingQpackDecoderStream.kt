@@ -1,5 +1,8 @@
 package com.ditchoom.http.h3
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+
 /**
  * Test double for [QpackDecoderStream] that records what would have reached the wire.
  *
@@ -12,8 +15,9 @@ package com.ditchoom.http.h3
  * interleaving a real, suspending stream write produces.
  */
 internal class RecordingQpackDecoderStream(
+    scope: CoroutineScope = CoroutineScope(Dispatchers.Unconfined),
     private val onWrite: suspend (QpackDecoderInstruction) -> Unit = {},
-) : QpackDecoderStream() {
+) : QpackDecoderStream(scope) {
     val written = mutableListOf<QpackDecoderInstruction>()
 
     override suspend fun write(instruction: QpackDecoderInstruction): DecoderStreamWrite {

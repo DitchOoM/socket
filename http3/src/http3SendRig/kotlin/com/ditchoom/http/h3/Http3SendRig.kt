@@ -32,7 +32,7 @@ internal enum class Through { Addressed, NoAddress }
 internal fun responseOver(send: QuicSendStream): Http3ServerResponse {
     val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
     return Http3ServerResponse(H3Stream.sendOnly(send, pool, TransportConfig.Default)) { _, _ ->
-        BufferFactory.Default.allocate(0.bytes).also { it.resetForRead() }
+        SectionToSend(BufferFactory.Default.allocate(0.bytes).also { it.resetForRead() })
     }
 }
 

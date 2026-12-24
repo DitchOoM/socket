@@ -1,0 +1,186 @@
+@file:OptIn(InternalIoApi::class, ExperimentalIoApi::class)
+
+package com.ditchoom.webtransport
+
+import com.ditchoom.address.Port
+import com.ditchoom.io.Arrival
+import com.ditchoom.io.Begins
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.WorkEnd
+import com.ditchoom.io.datagram.Datagrams
+import com.ditchoom.io.startOwed
+import com.ditchoom.io.toldItsEnd
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.PeerReason
+import com.ditchoom.outcome.RawCode
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * A [WebTransportSession] backed by the browser `WebTransport` object, its [page]. The browser does HTTP/3 itself, so this source set pulls
+ * neither http3 nor quic. Within-session multiplexing (many streams and datagrams over one session) is fully present; the browser pools
+ * connections transparently ([WebTransportOptions.allowPooling]) and exposes none to hold.
+ *
+ * The browser opens the session only after `ready`, and its datagram streams are then always there: always negotiated.
+ */
+internal class BrowserWebTransportSession(
+    private val page: BrowserPage,
+    override val datagrams: Datagrams.OnePeer,
+) : WebTransportSession {
+    // JavaScript runs on one event loop, so plain vars are safe here.
+    private val scope = CoroutineScope(SupervisorJob())
+
+    /** Where the page makes streams: it goes on when the caller of an open leaves, and is over with the page's answer. */
+    private val making = CoroutineScope(SupervisorJob())
+    private val closedSignal = CompletableDeferred<WebTransportCloseInfo>()
+    private var _closeInfo: WebTransportCloseInfo? = null
+    private val ended = CompletableDeferred<End>()
+
+    init {
+        // Watch the peer/transport close so isClosed/closeInfo reflect it even without an awaitClosed caller.
+        scope.launch {
+            try {
+                val closed = page.closed()
+                finish(closed, End.PeerClosed(RawCode(closed.code.toLong()), PeerReason.of(closed.reason)))
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                finish(WebTransportCloseInfo(0u, t.message ?: "session error"), End.Lost(LossKind.Other))
+            }
+        }
+    }
+
+    override val isClosed: Boolean get() = _closeInfo != null
+    override val closeInfo: WebTransportCloseInfo? get() = _closeInfo
+
+    override suspend fun awaitClosed(): WebTransportCloseInfo = closedSignal.await()
+
+    override suspend fun awaitEnd(): End = ended.await()
+
+    override suspend fun open(wait: Deadline): StreamOpen<WebTransportStream> =
+        opened(wait, { it.unwanted() }) { BrowserBidiStream(page.openBidi(), ended) }
+
+    override suspend fun openUni(wait: Deadline): StreamOpen<WebTransportSendStream> =
+        opened(wait, { it.unwanted() }) { BrowserSendStream(page.openUni(), ended) }
+
+    // The browser creates a stream once the peer's stream limit has room; a session that ended answers the open with its end. An open whose
+    // caller left, or ran out of time, cannot be taken back: the stream the page makes for it is [unwanted].
+    private suspend fun <S : Any> opened(
+        wait: Deadline,
+        unwanted: (S) -> Unit,
+        create: suspend () -> S,
+    ): StreamOpen<S> {
+        val made = making.async(start = CoroutineStart.UNDISPATCHED) { create() }
+        return try {
+            when (val stream = withTimeoutOrNull(wait.toDuration()) { made.await() }) {
+                null -> StreamOpen.NotOpened.DeadlinePassed.also { made.givenUp(unwanted) }
+                else -> StreamOpen.Opened(stream)
+            }
+        } catch (c: CancellationException) {
+            made.givenUp(unwanted)
+            throw c
+        } catch (_: Throwable) {
+            when (val end = withTimeoutOrNull(wait.toDuration()) { ended.await() }) {
+                null -> StreamOpen.NotOpened.DeadlinePassed
+                else -> StreamOpen.NotOpened.ConnectionEnded(end)
+            }
+        }
+    }
+
+    /** Nobody waits for this stream any more: once the page made it, now or later, [unwanted] ends it. */
+    private fun <S : Any> Deferred<S>.givenUp(unwanted: (S) -> Unit) {
+        making.launch(start = CoroutineStart.UNDISPATCHED) {
+            val stream =
+                try {
+                    await()
+                } catch (_: Throwable) {
+                    return@launch // The page made none.
+                }
+            unwanted(stream)
+        }
+    }
+
+    override suspend fun acceptEach(each: suspend (Arrival<WebTransportStream>) -> Unit): End =
+        accepting(page.bidi, each, { BrowserBidiStream(it, ended) }) { stream, how -> stream.leave(how) }
+
+    override suspend fun acceptUniEach(each: suspend (Arrival<WebTransportReceiveStream>) -> Unit): End =
+        accepting(page.uni, each, { BrowserReceiveStream(it, ended) }) { stream, _ -> stream.leave() }
+
+    /**
+     * Hands every stream the peer opens to [each], each in a child coroutine, in the order they arrive; [leave] ends the stream as its block
+     * ended. Answers the session's end once the browser has no more streams and every block is over.
+     */
+    private suspend fun <P, S : Any> accepting(
+        from: BrowserIncoming<P>,
+        each: suspend (Arrival<S>) -> Unit,
+        made: (P) -> S,
+        leave: suspend (S, WorkEnd) -> Unit,
+    ): End {
+        coroutineScope {
+            while (true) {
+                val stream =
+                    when (val came = next(from)) {
+                        is BrowserArrival.Stream -> made(came.stream)
+                        BrowserArrival.NoMore -> break
+                    }
+                // Always: the stream is out of the browser's hands, and only its block's end ends it.
+                startOwed(begins = Begins.Always, work = { toldItsEnd({ leave(stream, it) }) { each(Arrival.Confirmed(stream)) } }) { }
+            }
+        }
+        return ended.await()
+    }
+
+    /** The peer's next stream; none when the session ended under the wait: its end says how. */
+    private suspend fun <P> next(from: BrowserIncoming<P>): BrowserArrival<P> =
+        try {
+            from.next()
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            BrowserArrival.NoMore
+        }
+
+    override suspend fun close(
+        code: UInt,
+        reason: String,
+    ) {
+        if (isClosed) return
+        try {
+            page.close(code, reason)
+        } catch (_: Throwable) {
+            // Already gone — fall through to local teardown.
+        }
+        finish(WebTransportCloseInfo(code, reason), End.WeClosed(RawCode(code.toLong())))
+    }
+
+    private fun finish(
+        info: WebTransportCloseInfo,
+        end: End,
+    ) {
+        if (_closeInfo != null) return
+        _closeInfo = info
+        ended.complete(end)
+        closedSignal.complete(info)
+        scope.cancel()
+    }
+}
+
+/** The port [url] names, or the one `https` defaults to. */
+internal fun urlPort(url: String): Port {
+    val authority = url.substringAfter("://").substringBefore('/').substringBefore('?')
+    val named = authority.substringAfterLast(':', "").takeIf { it.all(Char::isDigit) }
+    return named?.toIntOrNull()?.takeIf { it in 1..65535 }?.let { Port(it) } ?: Port(443)
+}

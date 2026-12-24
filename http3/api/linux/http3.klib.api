@@ -2561,10 +2561,12 @@ final class com.ditchoom.http.h3.webtransport/LiveStream { // com.ditchoom.http.
         final fun <get-session>(): com.ditchoom.http.h3.webtransport/WebTransportSessionCore // com.ditchoom.http.h3.webtransport/LiveStream.session.<get-session>|<get-session>(){}[0]
 
     final fun abandon(kotlin/Long) // com.ditchoom.http.h3.webtransport/LiveStream.abandon|abandon(kotlin.Long){}[0]
+    final fun asksPeerToStop(): kotlin/Boolean // com.ditchoom.http.h3.webtransport/LiveStream.asksPeerToStop|asksPeerToStop(){}[0]
     final fun isOpen(kotlin/Int): kotlin/Boolean // com.ditchoom.http.h3.webtransport/LiveStream.isOpen|isOpen(kotlin.Int){}[0]
     final fun left(kotlin/Int) // com.ditchoom.http.h3.webtransport/LiveStream.left|left(kotlin.Int){}[0]
     final fun readBegan() // com.ditchoom.http.h3.webtransport/LiveStream.readBegan|readBegan(){}[0]
     final fun readEnded() // com.ditchoom.http.h3.webtransport/LiveStream.readEnded|readEnded(){}[0]
+    final fun resetMet(): kotlin/Boolean // com.ditchoom.http.h3.webtransport/LiveStream.resetMet|resetMet(){}[0]
     final fun sessionEnded(kotlin/Long) // com.ditchoom.http.h3.webtransport/LiveStream.sessionEnded|sessionEnded(kotlin.Long){}[0]
     final fun stopUnread(kotlin/Long): kotlin/Boolean // com.ditchoom.http.h3.webtransport/LiveStream.stopUnread|stopUnread(kotlin.Long){}[0]
 
@@ -2999,6 +3001,21 @@ final class com.ditchoom.http.h3/DatagramQueueBound { // com.ditchoom.http.h3/Da
 
         final fun of(kotlin/Int): com.ditchoom.http.h3/DatagramQueueBoundOf // com.ditchoom.http.h3/DatagramQueueBound.Companion.of|of(kotlin.Int){}[0]
     }
+}
+
+final class com.ditchoom.http.h3/FieldSectionsUnanswered : com.ditchoom.http.h3/Http3Observed, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3/FieldSectionsUnanswered|null[0]
+    final val at // com.ditchoom.http.h3/FieldSectionsUnanswered.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3/FieldSectionsUnanswered.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.http.h3/FieldSectionsUnanswered.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3/FieldSectionsUnanswered.level.<get-level>|<get-level>(){}[0]
+    final val role // com.ditchoom.http.h3/FieldSectionsUnanswered.role|{}role[0]
+        final fun <get-role>(): com.ditchoom.http.h3/H3Role // com.ditchoom.http.h3/FieldSectionsUnanswered.role.<get-role>|<get-role>(){}[0]
+    final val sections // com.ditchoom.http.h3/FieldSectionsUnanswered.sections|{}sections[0]
+        final fun <get-sections>(): kotlin/Int // com.ditchoom.http.h3/FieldSectionsUnanswered.sections.<get-sections>|<get-sections>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/FieldSectionsUnanswered.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/FieldSectionsUnanswered.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3/FieldSectionsUnanswered.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.http.h3/GoAwayReceived : com.ditchoom.http.h3/Http3Observed, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3/GoAwayReceived|null[0]

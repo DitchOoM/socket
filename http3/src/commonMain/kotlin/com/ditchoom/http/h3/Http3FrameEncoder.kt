@@ -86,6 +86,38 @@ internal object Http3FrameEncoder : SizedEncoder<Http3Frame> {
 }
 
 /**
+ * A [SectionToSend] as its HEADERS frame. A send queue encodes a value only into room it has, so a frame encoded to its end is queued: it is
+ * in the stream's own queue, which hands it to QUIC later or, when the stream is reset first, never.
+ */
+internal object SectionFrameEncoder : SizedEncoder<SectionToSend> {
+    override fun encode(
+        buffer: WriteBuffer,
+        value: SectionToSend,
+        context: EncodeContext,
+    ) {
+        VarIntCodec.encode(buffer, Http3FrameType.HEADERS, context)
+        VarIntCodec.encode(buffer, value.payload.remaining().toLong(), context)
+        buffer.writeRemaining(value.payload)
+        value.queued()
+    }
+
+    override fun encodedBytes(
+        value: SectionToSend,
+        context: EncodeContext,
+    ): Int = frameBytes(value)
+
+    override fun sizeHint(
+        value: SectionToSend,
+        context: EncodeContext,
+    ): Int = frameBytes(value)
+
+    private fun frameBytes(section: SectionToSend): Int {
+        val payload = section.payload.remaining()
+        return VarIntCodec.encodedLength(Http3FrameType.HEADERS) + VarIntCodec.encodedLength(payload.toLong()) + payload
+    }
+}
+
+/**
  * One DATA frame of a body: the [length] bytes [offset] past the body's position, read in place and never moved. A body
  * writer keeps one and aims it at each piece in turn, so a body of any size is sent with no frame object and no staging
  * buffer. Its fields are its writer's alone: they must not change while a send that uses it is under way.

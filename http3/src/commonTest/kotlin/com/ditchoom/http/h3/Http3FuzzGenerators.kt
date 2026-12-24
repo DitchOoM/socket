@@ -276,7 +276,7 @@ object Http3FuzzGenerators {
             streamId: Long,
             pool: BufferPool,
         ): List<QpackHeaderField> {
-            val section = encoder.encodeSection(fields, Http3StreamId(streamId), pool)
+            val section = encoder.encodeSection(fields, Http3StreamId(streamId), pool).payload
             pump()
             val decoded = decoder.decodeSection(section, Http3StreamId(streamId), scratchPool = null)
             pump()

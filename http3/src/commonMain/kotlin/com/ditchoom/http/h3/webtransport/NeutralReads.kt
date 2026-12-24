@@ -14,6 +14,7 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.asEnd
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.end
 import kotlin.concurrent.atomics.AtomicReference
@@ -71,7 +72,7 @@ internal class NeutralReads(
             is WebTransportRead.End.PeerReset -> ended(End.PeerReset(asked.code.end))
             is WebTransportRead.End.SessionEnded -> ended(asked.end.toEnd())
             WebTransportRead.DeadlinePassed -> DEADLINE_PASSED
-            is WebTransportRead.Broken -> ended(End.Lost(LossKind.Other))
+            is WebTransportRead.Broken -> ended(asked.failure.asEnd())
             // A stream's read answers bytes or why there are none: nothing else is its answer.
             else -> ended(End.Lost(LossKind.Other))
         }

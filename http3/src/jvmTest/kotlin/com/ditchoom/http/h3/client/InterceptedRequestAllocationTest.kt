@@ -86,13 +86,14 @@ class InterceptedRequestAllocationTest {
         const val WINDOWS = 200
         const val REQUESTS = WARM_UP + WINDOWS
 
-        // JDK 17's compiler removes less of the frames.
+        // C1 removes no object, so its figure is one for every JDK. C2 removes some, and each JDK's more.
         val INTERCEPTED =
             when {
+                onlyC1 -> 424L
+                // JDK 17's C2 removes the StringBuilder that makes the call's name (24 B) and the answer's RequestAnswer.Sent (16 B).
                 Runtime.version().feature() == 17 -> 384L
                 // JDK 21's C2 keeps the 24 B StringBuilder that makes the call's name; JDK 25's folds it into the string.
-                Runtime.version().feature() < 25 && !onlyC1 -> 272L
-                onlyC1 -> 424L // C1 only, JDK 25
+                Runtime.version().feature() < 25 -> 272L
                 else -> 248L
             }
     }

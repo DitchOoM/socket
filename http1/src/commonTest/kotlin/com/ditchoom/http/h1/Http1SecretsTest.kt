@@ -135,10 +135,29 @@ class Http1SecretsTest {
         for (cut in listOf(1, 2, 7, 64, 4096)) check(cut) { response(it) }
     }
 
-    @Test
-    fun aResponseThatEndsAtEachByte() {
-        for (length in 0..response(secrets).length) check(19) { response(it).substring(0, length) }
+    // Six tests, each the lengths that leave this remainder: one test over every length took more than a browser run's 2 s per test
+    // (the loop of a browser run is slower than Node's by the timer's 4 ms floor at each suspension), and the limit stays where it is.
+    private fun aResponseThatEndsAtEachSixthByte(from: Int) {
+        for (length in from..response(secrets).length step 6) check(19) { response(it).substring(0, length) }
     }
+
+    @Test
+    fun aResponseThatEndsAtEachByte0() = aResponseThatEndsAtEachSixthByte(0)
+
+    @Test
+    fun aResponseThatEndsAtEachByte1() = aResponseThatEndsAtEachSixthByte(1)
+
+    @Test
+    fun aResponseThatEndsAtEachByte2() = aResponseThatEndsAtEachSixthByte(2)
+
+    @Test
+    fun aResponseThatEndsAtEachByte3() = aResponseThatEndsAtEachSixthByte(3)
+
+    @Test
+    fun aResponseThatEndsAtEachByte4() = aResponseThatEndsAtEachSixthByte(4)
+
+    @Test
+    fun aResponseThatEndsAtEachByte5() = aResponseThatEndsAtEachSixthByte(5)
 
     @Test
     fun headsAConnectionRefuses() {

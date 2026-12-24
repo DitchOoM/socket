@@ -2,18 +2,17 @@ package com.ditchoom.http.h3.server
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.Responded
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusNotAllowedHere
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3DataPiece
-import com.ditchoom.http.h3.Http3Frame
 import com.ditchoom.http.h3.Http3StreamWriter
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.ResetWhy
+import com.ditchoom.http.h3.SectionToSend
 import com.ditchoom.http.h3.requestAnswered
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
@@ -31,7 +30,7 @@ import com.ditchoom.sansio.Fields
 internal class Http3ServerResponse(
     private val stream: H3Stream,
     // Encodes a field section through the server's QPACK (dynamic when capacity > 0, else static).
-    private val encodeSection: suspend (head: List<QpackHeaderField>, fields: Fields) -> ReadBuffer,
+    private val encodeSection: suspend (head: List<QpackHeaderField>, fields: Fields) -> SectionToSend,
 ) {
     private val piece = Http3DataPiece()
 
@@ -53,12 +52,7 @@ internal class Http3ServerResponse(
     ) {
         check(!headersSent) { "response HEADERS already sent" }
         check(answer === Answer.Open) { "response already finished" }
-        val section = encodeSection(listOf(QpackHeaderField(":status", status.code.toString())), headers)
-        try {
-            Http3StreamWriter.writeFrame(stream, Http3Frame.Headers(section), end)
-        } finally {
-            section.freeIfNeeded()
-        }
+        encodeSection(listOf(QpackHeaderField(":status", status.code.toString())), headers).sendOn(stream, end)
         headersSent = true
         stream.flightSent()
         stream.watch.requestAnswered(H3Role.Server, stream, status.code)
@@ -85,12 +79,7 @@ internal class Http3ServerResponse(
         check(headersSent) { "call sendHeaders before finish" }
         return answering {
             if (trailers.size > 0) {
-                val section = encodeSection(emptyList(), trailers)
-                try {
-                    Http3StreamWriter.writeFrame(stream, Http3Frame.Headers(section))
-                } finally {
-                    section.freeIfNeeded()
-                }
+                encodeSection(emptyList(), trailers).sendOn(stream)
             }
             stream.finish()
         }
@@ -142,12 +131,7 @@ internal class Http3ServerResponse(
         if (status.code !in 100..199 || status.code == 101) return Outcome.failed(StatusNotAllowedHere(status))
         if (headersSent || answer !== Answer.Open) return Outcome.failed(End.Lost(LossKind.Other))
         return try {
-            val section = encodeSection(listOf(QpackHeaderField(":status", status.code.toString())), fields)
-            try {
-                Http3StreamWriter.writeFrame(stream, Http3Frame.Headers(section), SendEnd.More)
-            } finally {
-                section.freeIfNeeded()
-            }
+            encodeSection(listOf(QpackHeaderField(":status", status.code.toString())), fields).sendOn(stream)
             Outcome.Ok
         } catch (e: Http3TransportException) {
             Outcome.failed(End.Threw(e))

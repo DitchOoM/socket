@@ -1,37 +1,14 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class, ExperimentalWasmJsInterop::class, com.ditchoom.io.ExperimentalIoApi::class)
+@file:OptIn(ExperimentalWasmJsInterop::class)
 
 package com.ditchoom.webtransport
 
-import com.ditchoom.address.Port
-import com.ditchoom.io.Arrival
-import com.ditchoom.io.Begins
-import com.ditchoom.io.Deadline
-import com.ditchoom.io.StreamOpen
-import com.ditchoom.io.datagram.Datagrams
-import com.ditchoom.io.startOwed
-import com.ditchoom.io.takeOnce
-import com.ditchoom.outcome.End
-import com.ditchoom.outcome.LossKind
-import com.ditchoom.outcome.PeerReason
-import com.ditchoom.outcome.RawCode
 import com.ditchoom.transport.PlatformDetail
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.await
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.JsAny
 
-/**
- * The browser WebTransport session (wasmJs): the platform's own `WebTransport` object, which does HTTP/3 itself, so this source set pulls
- * neither http3 nor quic. Within-session multiplexing (many streams and datagrams over one session) is fully present, through the
- * neutral [WebTransportSession]; the browser pools connections transparently ([WebTransportOptions.allowPooling]) and exposes none to hold.
- */
+/** The browser WebTransport session, over the platform's own `WebTransport` object: see [BrowserWebTransportSession]. */
 internal actual suspend fun openBrowserSession(
     url: String,
     options: WebTransportOptions,
@@ -54,150 +31,48 @@ internal actual suspend fun openBrowserSession(
     return BrowserWebTransportSession(wt, url)
 }
 
-/**
- * A [WebTransportSession] backed by the browser `WebTransport` object. Streams/datagrams bridge the
- * WHATWG streams onto the WebTransport stream types (see [BrowserBidiStream]/[BrowserSendStream]/[BrowserReceiveStream]);
- * the `Uint8Array` ↔ native-buffer copy is the sanctioned wasm/JS boundary copy (§9).
- */
-internal class BrowserWebTransportSession(
-    private val wt: WebTransportJs,
+internal fun BrowserWebTransportSession(
+    wt: WebTransportJs,
     url: String,
-) : WebTransportSession {
-    // wasmJs runs on the single JS event loop, so plain vars are safe here.
-    private val scope = CoroutineScope(SupervisorJob())
-    private val closedSignal = CompletableDeferred<WebTransportCloseInfo>()
-    private var _closeInfo: WebTransportCloseInfo? = null
-    private val ended = CompletableDeferred<End>()
+) = BrowserWebTransportSession(WasmPage(wt), BrowserDatagrams(wt, urlPort(url)))
 
-    // The browser opens the session only after `ready`, and its datagram streams are then always there: always negotiated.
-    override val datagrams: Datagrams.OnePeer = BrowserDatagrams(wt, urlPort(url))
+/** The page's own `WebTransport` object. */
+private class WasmPage(
+    private val wt: WebTransportJs,
+) : BrowserPage {
+    override val bidi = incoming({ wt.incomingBidirectionalStreams }) { it.unsafeCast<WebTransportBidirectionalStreamJs>().asBidi() }
 
-    init {
-        // Watch the peer/transport close so isClosed/closeInfo reflect it even without an awaitClosed caller.
-        scope.launch {
-            try {
-                val closed = wt.closed.await()
-                finish(
-                    WebTransportCloseInfo(closed.closeCode.toUInt(), closed.reason),
-                    End.PeerClosed(RawCode(closed.closeCode.toUInt().toLong()), PeerReason.of(closed.reason)),
-                )
-            } catch (c: CancellationException) {
-                throw c
-            } catch (t: Throwable) {
-                finish(WebTransportCloseInfo(0u, t.message ?: "session error"), End.Lost(LossKind.Other))
-            }
-        }
+    override val uni = incoming({ wt.incomingUnidirectionalStreams }) { WasmReader(it.unsafeCast<ReadableStreamJs>().getReader()) }
+
+    override suspend fun closed(): WebTransportCloseInfo {
+        val closed = wt.closed.await<WebTransportCloseInfoJs>()
+        return WebTransportCloseInfo(closed.closeCode.toUInt(), closed.reason)
     }
 
-    override val isClosed: Boolean get() = _closeInfo != null
-    override val closeInfo: WebTransportCloseInfo? get() = _closeInfo
+    override suspend fun openBidi(): BrowserBidi = wt.createBidirectionalStream().await<WebTransportBidirectionalStreamJs>().asBidi()
 
-    override suspend fun awaitClosed(): WebTransportCloseInfo = closedSignal.await()
+    override suspend fun openUni(): BrowserWriter = WasmWriter(wt.createUnidirectionalStream().await<WritableStreamJs>().getWriter())
 
-    override suspend fun awaitEnd(): End = ended.await()
-
-    override suspend fun open(wait: Deadline): StreamOpen<WebTransportStream> =
-        opened(wait) { BrowserBidiStream(wt.createBidirectionalStream().await(), ended) }
-
-    override suspend fun openUni(wait: Deadline): StreamOpen<WebTransportSendStream> =
-        opened(wait) { BrowserSendStream(wt.createUnidirectionalStream().await().getWriter(), ended) }
-
-    // The browser creates a stream once the peer's stream limit has room; a session that ended answers the open with its end.
-    private suspend fun <S : Any> opened(
-        wait: Deadline,
-        create: suspend () -> S,
-    ): StreamOpen<S> =
-        try {
-            when (val stream = withTimeoutOrNull(wait.toDuration()) { create() }) {
-                null -> StreamOpen.NotOpened.DeadlinePassed
-                else -> StreamOpen.Opened(stream)
-            }
-        } catch (c: CancellationException) {
-            throw c
-        } catch (_: Throwable) {
-            when (val end = withTimeoutOrNull(wait.toDuration()) { ended.await() }) {
-                null -> StreamOpen.NotOpened.DeadlinePassed
-                else -> StreamOpen.NotOpened.ConnectionEnded(end)
-            }
-        }
-
-    // One reader per kind of peer-opened stream (getReader locks the stream): a session has one accept loop of each kind.
-    private val incomingBidi by lazy { wt.incomingBidirectionalStreams.getReader() }
-    private val incomingUni by lazy { wt.incomingUnidirectionalStreams.getReader() }
-
-    override suspend fun acceptEach(each: suspend (Arrival<WebTransportStream>) -> Unit): End =
-        accepting(incomingBidi, each) { BrowserBidiStream(it.unsafeCast<WebTransportBidirectionalStreamJs>(), ended) }
-
-    override suspend fun acceptUniEach(each: suspend (Arrival<WebTransportReceiveStream>) -> Unit): End =
-        accepting(incomingUni, each) { BrowserReceiveStream(it.unsafeCast<ReadableStreamJs>().getReader(), ended) }
-
-    /**
-     * Hands every stream the peer opens to [each], each in a child coroutine, in the order they arrive; the stream ends when its
-     * block returns. Answers the session's end once the browser has no more streams and every block returned.
-     */
-    private suspend fun <S : Any> accepting(
-        reader: ReadableStreamDefaultReaderJs,
-        each: suspend (Arrival<S>) -> Unit,
-        make: (JsAny) -> S,
-    ): End {
-        coroutineScope {
-            try {
-                while (true) {
-                    val chunk = reader.read().await()
-                    if (chunk.done) break
-                    val stream = make(chunk.value!!)
-                    startOwed(takeOnce(stream) { release(it) }, begins = Begins.WhileActive, work = { each(Arrival.Confirmed(stream)) }) { }
-                }
-            } catch (c: CancellationException) {
-                throw c
-            } catch (_: Throwable) {
-                // The session ended under the reader: the end below says how.
-            }
-        }
-        return ended.await()
-    }
-
-    // The stream's block returned: a sending direction still open is finished, a receiving one not read to its end is stopped.
-    private suspend fun release(stream: Any) {
-        when (stream) {
-            is BrowserBidiStream -> {
-                stream.send.closeWrite().fold({ }, { })
-                stream.receive.stop(WebTransportAppErrorCode(0u))
-            }
-            is BrowserReceiveStream -> stream.stop(WebTransportAppErrorCode(0u))
-        }
-    }
-
-    override suspend fun close(
+    override fun close(
         code: UInt,
         reason: String,
     ) {
-        if (isClosed) return
-        try {
-            // WebIDL coerces closeCode to `unsigned long` (ToUint32), so the signed Int bit pattern of a
-            // 32-bit-unsigned code round-trips to the correct unsigned value.
-            wt.close(makeCloseInfo(code.toInt(), reason))
-        } catch (_: Throwable) {
-            // Already gone — fall through to local teardown.
+        // WebIDL coerces closeCode to `unsigned long` (ToUint32), so the signed Int bit pattern of a
+        // 32-bit-unsigned code round-trips to the correct unsigned value.
+        wt.close(makeCloseInfo(code.toInt(), reason))
+    }
+
+    /** The streams [from] brings, each as [made] makes it. Its reader is made by the first accept, as it locks the stream for good. */
+    private fun <S> incoming(
+        from: () -> ReadableStreamJs,
+        made: (JsAny) -> S,
+    ) = object : BrowserIncoming<S> {
+        private val reader by lazy { from().getReader() }
+        private val pending = PendingRead { reader.read() }
+
+        override suspend fun next(): BrowserArrival<S> {
+            val chunk = pending.taken { it.await<ReadChunkJs>() }
+            return if (chunk.done) BrowserArrival.NoMore else BrowserArrival.Stream(made(chunk.value!!))
         }
-        finish(WebTransportCloseInfo(code, reason), End.WeClosed(RawCode(code.toLong())))
     }
-
-    private fun finish(
-        info: WebTransportCloseInfo,
-        end: End,
-    ) {
-        if (_closeInfo != null) return
-        _closeInfo = info
-        ended.complete(end)
-        closedSignal.complete(info)
-        scope.cancel()
-    }
-}
-
-/** The port [url] names, or the one `https` defaults to. */
-internal fun urlPort(url: String): Port {
-    val authority = url.substringAfter("://").substringBefore('/').substringBefore('?')
-    val named = authority.substringAfterLast(':', "").takeIf { it.all(Char::isDigit) }
-    return named?.toIntOrNull()?.takeIf { it in 1..65535 }?.let { Port(it) } ?: Port(443)
 }

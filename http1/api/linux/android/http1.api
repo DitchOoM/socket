@@ -108,7 +108,16 @@ public final class com/ditchoom/http/h1/FramingConflict : java/lang/IllegalArgum
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/h1/H1Client : com/ditchoom/http/ClientLane, com/ditchoom/sansio/Machine {
+public abstract interface class com/ditchoom/http/h1/H1Calls {
+	public abstract fun readiness-qCaBI1g ()I
+	public abstract fun requestContentSent ()J
+	public abstract fun requestHeadSent ()Z
+	public abstract fun responseBegan ()Z
+	public abstract fun send-emRLoKk (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;)I
+	public abstract fun verdict (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/Failure;
+}
+
+public final class com/ditchoom/http/h1/H1Client : com/ditchoom/http/ClientLane, com/ditchoom/http/h1/H1Calls, com/ditchoom/sansio/Machine {
 	public fun <init> (Lcom/ditchoom/http/h1/H1Settings;Lcom/ditchoom/http/HttpWatch;Lcom/ditchoom/http/FieldHiding;)V
 	public synthetic fun <init> (Lcom/ditchoom/http/h1/H1Settings;Lcom/ditchoom/http/HttpWatch;Lcom/ditchoom/http/FieldHiding;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun close (Lcom/ditchoom/sansio/CloseAsker;)V
@@ -117,15 +126,15 @@ public final class com/ditchoom/http/h1/H1Client : com/ditchoom/http/ClientLane,
 	public fun onBytes-130YBSw (Lcom/ditchoom/sansio/Inlet;IJ)J
 	public fun onEnd-K7UplKY (Lcom/ditchoom/outcome/Failure;J)V
 	public fun onFlush-Qtm7MI8 (Lcom/ditchoom/sansio/Outlet;J)J
-	public final fun readiness-qCaBI1g ()I
-	public final fun requestContentSent ()J
-	public final fun requestHeadSent ()Z
-	public final fun responseBegan ()Z
-	public final fun send-emRLoKk (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;)I
+	public fun readiness-qCaBI1g ()I
+	public fun requestContentSent ()J
+	public fun requestHeadSent ()Z
+	public fun responseBegan ()Z
+	public fun send-emRLoKk (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;)I
 	public fun start (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;)Lcom/ditchoom/http/LaneStart;
 	public fun toString ()Ljava/lang/String;
 	public final fun upgrade-zPo1xTo (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;Lcom/ditchoom/sansio/Machine;)I
-	public final fun verdict (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/Failure;
+	public fun verdict (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/Failure;
 }
 
 public final class com/ditchoom/http/h1/H1CloseAsked : com/ditchoom/sansio/Fact, com/ditchoom/http/h1/Http1Observed {
@@ -600,6 +609,14 @@ public final class com/ditchoom/http/h1/Http1 : com/ditchoom/sansio/Layer {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/Http1;
 }
 
+public final class com/ditchoom/http/h1/Http1Goodbye : com/ditchoom/sansio/Op {
+	public fun ended (Lcom/ditchoom/outcome/Failure;)V
+	public fun run-H1eA7l0 (J)V
+	public fun save (Lcom/ditchoom/sansio/CallBuilder;)V
+	public fun settled-MN6cuvs (J)V
+	public final fun submitted-KmzA5Kg (J)V
+}
+
 public abstract interface class com/ditchoom/http/h1/Http1Observed : com/ditchoom/sansio/Observed {
 }
 
@@ -618,11 +635,12 @@ public final class com/ditchoom/http/h1/Http1Protocol$Companion {
 public final class com/ditchoom/http/h1/Http1Session : com/ditchoom/sansio/ProtocolSession {
 	public fun <init> (Lcom/ditchoom/http/h1/H1Settings;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;Lcom/ditchoom/http/FieldHiding;)V
 	public synthetic fun <init> (Lcom/ditchoom/http/h1/H1Settings;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;Lcom/ditchoom/http/FieldHiding;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getClient ()Lcom/ditchoom/http/h1/H1Client;
+	public final fun getClient ()Lcom/ditchoom/http/h1/H1Calls;
 	public final fun getHiding ()Lcom/ditchoom/http/FieldHiding;
 	public fun getLimits ()Lcom/ditchoom/sansio/Limits;
 	public fun getReconnect ()Lcom/ditchoom/sansio/Reconnect;
 	public fun getStore ()Lcom/ditchoom/sansio/SessionStore;
+	public final fun goodbye (Lcom/ditchoom/sansio/Session;Lcom/ditchoom/sansio/CloseAsker;)Lcom/ditchoom/http/h1/Http1Goodbye;
 	public fun handled-nWT6wp8 (Lcom/ditchoom/sansio/Session;IJI)I
 	public fun machine (Lcom/ditchoom/sansio/Session;Lcom/ditchoom/sansio/LinkAttempt;)Lcom/ditchoom/sansio/Machine;
 	public fun replay (Lcom/ditchoom/sansio/CallParts;Lcom/ditchoom/sansio/Reply;)Lcom/ditchoom/sansio/Op;

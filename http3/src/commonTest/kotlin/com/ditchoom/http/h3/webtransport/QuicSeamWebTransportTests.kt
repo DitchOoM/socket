@@ -9,6 +9,7 @@ import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3StreamReader
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.http.h3.ReceiveAbandoned
 import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.carried
 import com.ditchoom.http.h3.h3StreamOf
@@ -178,7 +179,7 @@ class QuicSeamWebTransportTests {
             val link = QuicLink(connection, config)
             var id = -1L
             var firstRead: Any? = null
-            link.handleStreams { stream ->
+            link.handleStreams(ReceiveAbandoned.Nobody) { stream ->
                 id = stream.streamId.id
                 firstRead = stream.readNextKeeping(ReadAtLeast.Any, 5.seconds).also { (it as? ReadBuffer)?.let(stream::readKept) }
                 stream.send(chunk(1), Bytes, SendEnd.Finish)

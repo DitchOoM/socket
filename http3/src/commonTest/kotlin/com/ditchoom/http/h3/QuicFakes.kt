@@ -195,7 +195,7 @@ internal class FakeReceive(
                 return have.bytes
             }
             when (val ended = over) {
-                is Over.With -> return ended.end
+                is Over.With -> return if (have is Kept.Bytes) ScopedRead.EndedShort(ended.end) else ended.end
                 Over.No -> Unit
             }
             when (val more = fromDouble(policy)) {
@@ -286,15 +286,16 @@ internal class FakeReceive(
         while (true) {
             val got = keptAtLeast(policy, need)
             if (got !is ReadBuffer) {
-                val held =
-                    when (val have = kept) {
-                        Kept.Nothing -> 0
-                        is Kept.Bytes -> have.bytes.remaining()
-                    }
-                return if (got == ScopedRead.End.PeerFinished &&
-                    held > 0
-                ) {
-                    ScopedRead.Broken(QuicFrameFailure.Truncated(held.toLong().bytes))
+                val have = kept
+                return if (got is ScopedRead.EndedShort && got.end == ScopedRead.End.PeerFinished && have is Kept.Bytes) {
+                    ScopedRead.Broken(
+                        QuicFrameFailure.Truncated(
+                            have.bytes
+                                .remaining()
+                                .toLong()
+                                .bytes,
+                        ),
+                    )
                 } else {
                     got as ScopedRead.NoData
                 }

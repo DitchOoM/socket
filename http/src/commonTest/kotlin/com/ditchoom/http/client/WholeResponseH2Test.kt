@@ -1,9 +1,12 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.MessageContent
@@ -306,7 +309,7 @@ private class H2Rig : WholeResponseRig {
         }
 
         private fun ByteSegments.takeInto(to: StringBuilder) {
-            forEachRun { to.append(it.ascii()) }
+            forEachRunInPlace { to.append(it.ascii()) }
             close()
         }
 

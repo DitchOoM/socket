@@ -1,3 +1,5 @@
+@file:OptIn(InternalIoApi::class)
+
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
@@ -26,6 +28,7 @@ import com.ditchoom.http.testkit.server.Heard
 import com.ditchoom.http.testkit.server.HttpServerContract
 import com.ditchoom.http.testkit.server.ServerClient
 import com.ditchoom.http.testkit.server.ServerRig
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout

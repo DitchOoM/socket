@@ -2,19 +2,16 @@
 
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
-import com.ditchoom.http.h3.Http3Frame
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamReader
-import com.ditchoom.http.h3.Http3StreamWriter
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.Http3TransportFailure
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.QpackHeaderField
+import com.ditchoom.http.h3.SectionToSend
 import com.ditchoom.http.h3.toQpack
 import com.ditchoom.http.tell
 import com.ditchoom.io.IoDsl
@@ -155,7 +152,7 @@ class WebTransportOffer internal constructor(
                 return WebTransportAccept.AnswerUnsendable(unsendable.violation)
             }
         if (!answered.compareAndSet(OPEN, ANSWERED)) {
-            section.freeIfNeeded()
+            section.release()
             return WebTransportAccept.AlreadyAnswered
         }
         // Registered before the 2xx goes out: a datagram the client sends on receiving it is already routed to the session.
@@ -176,7 +173,7 @@ class WebTransportOffer internal constructor(
         if (status.code !in 400..599) return WebTransportReject.NotAnErrorStatus(status)
         val section = connect.encode(listOf(QpackHeaderField(":status", status.code.toString())))
         if (!answered.compareAndSet(OPEN, ANSWERED)) {
-            section.freeIfNeeded()
+            section.release()
             return WebTransportReject.AlreadyAnswered
         }
         return when (val written = connect.write(section, SendEnd.Finish)) {
@@ -208,21 +205,19 @@ internal class ServedConnect(
     private val carried: LinkDatagrams.Negotiated,
     private val config: TransportConfig,
     /** Encodes a response field section for [stream], or raises the violation that makes it unsendable. */
-    val encode: suspend (List<QpackHeaderField>) -> ReadBuffer,
+    val encode: suspend (List<QpackHeaderField>) -> SectionToSend,
 ) {
-    /** Writes [section] as the response's HEADERS and frees it; a write that did not go leaves the session never established. */
+    /** Writes [section] as the response's HEADERS and ends it; a write that did not go leaves the session never established. */
     suspend fun write(
-        section: ReadBuffer,
+        section: SectionToSend,
         end: SendEnd,
     ): HeadWrite =
         try {
-            Http3StreamWriter.writeFrame(stream, Http3Frame.Headers(section), end)
+            section.sendOn(stream, end)
             HeadWrite.Written
         } catch (gone: Http3TransportException) {
             notEstablished()
             HeadWrite.Refused(gone.failure)
-        } finally {
-            section.freeIfNeeded()
         }
 
     /** The CONNECT was refused or could not be answered: the session never was. */

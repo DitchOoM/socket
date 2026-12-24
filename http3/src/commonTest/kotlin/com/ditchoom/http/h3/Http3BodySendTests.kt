@@ -169,10 +169,12 @@ class Http3BodySendTests {
             ),
         ) { head, fields ->
             val size = QpackFieldSectionCodec.wireSizeOf(head, fields)
-            FixtureBuffers.allocate(size.bytes).also {
-                QpackFieldSectionCodec.encodeWith(it, head, fields)
-                it.resetForRead()
-            }
+            SectionToSend(
+                FixtureBuffers.allocate(size.bytes).also {
+                    QpackFieldSectionCodec.encodeWith(it, head, fields)
+                    it.resetForRead()
+                },
+            )
         }
 
     private fun bodyOf(size: Int): PlatformBuffer {

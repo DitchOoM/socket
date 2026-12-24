@@ -51,6 +51,15 @@ abstract fun interface com.ditchoom.http.h2/H2Requests { // com.ditchoom.http.h2
     abstract fun request(com.ditchoom.http.h2/H2ReceivedRequest, com.ditchoom.http.h2/H2Stream): com.ditchoom.http/RequestEvents // com.ditchoom.http.h2/H2Requests.request|request(com.ditchoom.http.h2.H2ReceivedRequest;com.ditchoom.http.h2.H2Stream){}[0]
 }
 
+abstract interface com.ditchoom.http.h2/H2Calls { // com.ditchoom.http.h2/H2Calls|null[0]
+    abstract fun readiness(): com.ditchoom.http/LaneStart // com.ditchoom.http.h2/H2Calls.readiness|readiness(){}[0]
+    abstract fun send(com.ditchoom.http/RequestHead, com.ditchoom.http/MessageContent, com.ditchoom.http/ResponseEvents<com.ditchoom.http/ReceivedHead>): com.ditchoom.http.h2/H2Open // com.ditchoom.http.h2/H2Calls.send|send(com.ditchoom.http.RequestHead;com.ditchoom.http.MessageContent;com.ditchoom.http.ResponseEvents<com.ditchoom.http.ReceivedHead>){}[0]
+    abstract fun send(com.ditchoom.http/RequestHead, com.ditchoom.http/MessageContent, com.ditchoom.http/ResponseEvents<com.ditchoom.http/ReceivedHead>, com.ditchoom.sansio/TransferMeter): com.ditchoom.http.h2/H2Open // com.ditchoom.http.h2/H2Calls.send|send(com.ditchoom.http.RequestHead;com.ditchoom.http.MessageContent;com.ditchoom.http.ResponseEvents<com.ditchoom.http.ReceivedHead>;com.ditchoom.sansio.TransferMeter){}[0]
+    abstract fun unfinished(): kotlin.collections/List<com.ditchoom.http/RequestUnfinished> // com.ditchoom.http.h2/H2Calls.unfinished|unfinished(){}[0]
+    abstract fun verdict(com.ditchoom.outcome/Failure): com.ditchoom.outcome/Failure // com.ditchoom.http.h2/H2Calls.verdict|verdict(com.ditchoom.outcome.Failure){}[0]
+    abstract fun waitForSign(kotlin.time/Duration): kotlin.time/Duration // com.ditchoom.http.h2/H2Calls.waitForSign|waitForSign(kotlin.time.Duration){}[0]
+}
+
 abstract interface com.ditchoom.http.h2/H2ReceivedRequest { // com.ditchoom.http.h2/H2ReceivedRequest|null[0]
     abstract val fields // com.ditchoom.http.h2/H2ReceivedRequest.fields|{}fields[0]
         abstract fun <get-fields>(): com.ditchoom.http/NamedFields // com.ditchoom.http.h2/H2ReceivedRequest.fields.<get-fields>|<get-fields>(){}[0]
@@ -432,7 +441,7 @@ final class com.ditchoom.http.h2/H2AbuseLimits { // com.ditchoom.http.h2/H2Abuse
     }
 }
 
-final class com.ditchoom.http.h2/H2Client : com.ditchoom.http/ClientLane, com.ditchoom.sansio/Machine, com.ditchoom.sansio/Probe { // com.ditchoom.http.h2/H2Client|null[0]
+final class com.ditchoom.http.h2/H2Client : com.ditchoom.http.h2/H2Calls, com.ditchoom.http/ClientLane, com.ditchoom.sansio/Machine, com.ditchoom.sansio/Probe { // com.ditchoom.http.h2/H2Client|null[0]
     constructor <init>(com.ditchoom.http.h2/H2Settings, com.ditchoom.http/Scheme, com.ditchoom.buffer/BufferFactory, com.ditchoom.http/HttpWatch = ..., com.ditchoom.http/FieldHiding = ...) // com.ditchoom.http.h2/H2Client.<init>|<init>(com.ditchoom.http.h2.H2Settings;com.ditchoom.http.Scheme;com.ditchoom.buffer.BufferFactory;com.ditchoom.http.HttpWatch;com.ditchoom.http.FieldHiding){}[0]
 
     final val version // com.ditchoom.http.h2/H2Client.version|{}version[0]
@@ -763,12 +772,19 @@ final class com.ditchoom.http.h2/Http2Session : com.ditchoom.sansio/ProtocolSess
     constructor <init>(com.ditchoom.http.h2/H2Settings, com.ditchoom.http/Scheme, com.ditchoom.buffer/BufferFactory, com.ditchoom.http/HttpWatch = ..., com.ditchoom.http/FieldHiding = ...) // com.ditchoom.http.h2/Http2Session.<init>|<init>(com.ditchoom.http.h2.H2Settings;com.ditchoom.http.Scheme;com.ditchoom.buffer.BufferFactory;com.ditchoom.http.HttpWatch;com.ditchoom.http.FieldHiding){}[0]
 
     final val client // com.ditchoom.http.h2/Http2Session.client|{}client[0]
-        final fun <get-client>(): com.ditchoom.http.h2/H2Client // com.ditchoom.http.h2/Http2Session.client.<get-client>|<get-client>(){}[0]
+        final fun <get-client>(): com.ditchoom.http.h2/H2Calls // com.ditchoom.http.h2/Http2Session.client.<get-client>|<get-client>(){}[0]
     final val hiding // com.ditchoom.http.h2/Http2Session.hiding|{}hiding[0]
         final fun <get-hiding>(): com.ditchoom.http/FieldHiding // com.ditchoom.http.h2/Http2Session.hiding.<get-hiding>|<get-hiding>(){}[0]
 
+    final fun cancel(com.ditchoom.sansio/Session, com.ditchoom.http.h2/H2Stream) // com.ditchoom.http.h2/Http2Session.cancel|cancel(com.ditchoom.sansio.Session;com.ditchoom.http.h2.H2Stream){}[0]
+    final fun goodbye(com.ditchoom.sansio/Session) // com.ditchoom.http.h2/Http2Session.goodbye|goodbye(com.ditchoom.sansio.Session){}[0]
     final fun machine(com.ditchoom.sansio/Session, com.ditchoom.sansio/LinkAttempt): com.ditchoom.sansio/Machine // com.ditchoom.http.h2/Http2Session.machine|machine(com.ditchoom.sansio.Session;com.ditchoom.sansio.LinkAttempt){}[0]
+    final fun neverRan(com.ditchoom.outcome/Failure, com.ditchoom.sansio/Nanos) // com.ditchoom.http.h2/Http2Session.neverRan|neverRan(com.ditchoom.outcome.Failure;com.ditchoom.sansio.Nanos){}[0]
+    final fun noLaterThan(com.ditchoom.sansio/Session, com.ditchoom.sansio/Next, com.ditchoom.sansio/Nanos, com.ditchoom.sansio/Nanos): com.ditchoom.sansio/Next // com.ditchoom.http.h2/Http2Session.noLaterThan|noLaterThan(com.ditchoom.sansio.Session;com.ditchoom.sansio.Next;com.ditchoom.sansio.Nanos;com.ditchoom.sansio.Nanos){}[0]
+    final fun probe(com.ditchoom.sansio/Session, com.ditchoom.sansio/Nanos) // com.ditchoom.http.h2/Http2Session.probe|probe(com.ditchoom.sansio.Session;com.ditchoom.sansio.Nanos){}[0]
     final fun replay(com.ditchoom.sansio/CallParts, com.ditchoom.sansio/Reply<kotlin/Any>): com.ditchoom.sansio/Op // com.ditchoom.http.h2/Http2Session.replay|replay(com.ditchoom.sansio.CallParts;com.ditchoom.sansio.Reply<kotlin.Any>){}[0]
+    final fun replayedIn(com.ditchoom.sansio/Session) // com.ditchoom.http.h2/Http2Session.replayedIn|replayedIn(com.ditchoom.sansio.Session){}[0]
+    final fun told(com.ditchoom.sansio/CallParts) // com.ditchoom.http.h2/Http2Session.told|told(com.ditchoom.sansio.CallParts){}[0]
     final fun verdict(com.ditchoom.outcome/Failure): com.ditchoom.outcome/Failure // com.ditchoom.http.h2/Http2Session.verdict|verdict(com.ditchoom.outcome.Failure){}[0]
 }
 

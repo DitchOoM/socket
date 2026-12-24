@@ -2,6 +2,7 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
@@ -67,9 +68,12 @@ class QpackEncoderDriverTests {
     }
 
     /** A connection's start: the capacity raised, with room on the stream, which then has none. */
-    private suspend fun started(stream: EncoderStream): QpackEncoderDriver {
+    private suspend fun started(
+        stream: EncoderStream,
+        remembersNoMore: (Int) -> Unit = {},
+    ): QpackEncoderDriver {
         stream.room.complete(Unit)
-        val driver = QpackEncoderDriver(4096.bytes, 100, stream::send)
+        val driver = QpackEncoderDriver(4096.bytes, 100, remembersNoMore, stream::send)
         driver.setCapacity(4096.bytes)
         stream.room = CompletableDeferred()
         stream.sending = 0
@@ -78,7 +82,7 @@ class QpackEncoderDriverTests {
 
     private suspend fun right(stream: EncoderStream): EncodeSection {
         val driver = started(stream)
-        return { fields, id, pool -> driver.encodeSection(fields, id, pool) }
+        return { fields, id, pool -> driver.encodeSection(fields, id, pool).payload }
     }
 
     private suspend fun broken(
@@ -223,7 +227,146 @@ class QpackEncoderDriverTests {
             assertEquals(0, buffers.live.size, buffers.describeLive())
 
             stream.room.complete(Unit)
-            driver.encodeSection(a, Http3StreamId(4), tracked).freeIfNeeded()
+            val section = driver.encodeSection(a, Http3StreamId(4), tracked)
             assertEquals(1, driver.outstandingStreams())
+            section.release()
+            assertEquals(0, driver.outstandingStreams())
+            assertEquals(0, buffers.live.size, buffers.describeLive())
+        }
+
+    @Test
+    fun aSectionGivenUpWhileAnotherWaitsForRoomIsLetGoBeforeTheNext() =
+        recordedTest {
+            val stream = EncoderStream()
+            val driver = started(stream)
+            stream.room.complete(Unit)
+            val section = driver.encodeSection(a, Http3StreamId(0), pool)
+            stream.room = CompletableDeferred()
+            stream.sending = 0
+            val waits = async(start = CoroutineStart.UNDISPATCHED) { driver.encodeSection(b, Http3StreamId(4), pool) }
+            // Never waits for the lock: whoever gives a section up may be cancelled already.
+            section.release()
+            assertEquals(2, driver.outstandingStreams(), "the lock is taken")
+            stream.room.complete(Unit)
+            waits.await().release()
+            assertEquals(0, driver.outstandingStreams())
+        }
+
+    @Test
+    fun aSectionInTheSendQueueIsThePeersToLetGo() =
+        recordedTest {
+            val stream = EncoderStream()
+            val driver = started(stream)
+            stream.room.complete(Unit)
+            val section = driver.encodeSection(a, Http3StreamId(0), pool)
+            val queue = FixtureBuffers.allocate(256.bytes)
+            SectionFrameEncoder.encode(queue, section, EncodeContext.Empty)
+            section.release()
+            assertEquals(1, driver.outstandingStreams(), "it may arrive, whatever its write came to")
+            // The acknowledgement of a section let go would be the peer's error.
+            driver.processDecoderInstruction(QpackDecoderInstruction.SectionAck(Http3StreamId(0)))
+            assertEquals(0, driver.outstandingStreams())
+        }
+
+    @Test
+    fun aSectionThePeerCancelledFirstIsLetGoOnce() =
+        recordedTest {
+            val stream = EncoderStream()
+            val driver = started(stream)
+            stream.room.complete(Unit)
+            val section = driver.encodeSection(a, Http3StreamId(0), pool)
+            driver.processDecoderInstruction(QpackDecoderInstruction.StreamCancellation(Http3StreamId(0)))
+            section.release()
+            assertEquals(0, driver.outstandingStreams())
+        }
+
+    /** The peer stopped reading and said so before the slow handler answered: it cancels a stream once, so nobody would let go of this one. */
+    @Test
+    fun aSectionForAStreamThePeerCancelledBeforeReferencesNothing() =
+        recordedTest {
+            val stream = EncoderStream()
+            val driver = started(stream)
+            stream.room.complete(Unit)
+            driver.processDecoderInstruction(QpackDecoderInstruction.StreamCancellation(Http3StreamId(0)))
+            driver.encodeSection(a, Http3StreamId(0), pool).payload.freeIfNeeded()
+            assertEquals(0, driver.outstandingStreams(), "the head")
+            driver.encodeSection(b, Http3StreamId(0), pool).payload.freeIfNeeded()
+            assertEquals(0, driver.outstandingStreams(), "the trailers")
+            driver.encodeSection(a, Http3StreamId(4), pool).payload.freeIfNeeded()
+            assertEquals(1, driver.outstandingStreams(), "another stream's goes on as before")
+        }
+
+    @Test
+    fun aCancelledStreamIsNotedUntilItIsOver() =
+        recordedTest {
+            val stream = EncoderStream()
+            val driver = started(stream)
+            stream.room.complete(Unit)
+            driver.processDecoderInstruction(QpackDecoderInstruction.StreamCancellation(Http3StreamId(0)))
+            driver.processDecoderInstruction(QpackDecoderInstruction.StreamCancellation(Http3StreamId(4)))
+            driver.streamOver(Http3StreamId(4))
+            assertEquals(1, driver.cancelledStreams())
+            driver.encodeSection(a, Http3StreamId(0), pool).payload.freeIfNeeded()
+            assertEquals(0, driver.outstandingStreams(), "the other's note stays")
+            driver.streamOver(Http3StreamId(0))
+            assertEquals(0, driver.cancelledStreams())
+        }
+
+    /** A peer may name any stream, also ones it never opened: what is kept of that has an end, and the latest are what is kept. */
+    @Test
+    fun cancellationsOfStreamsThatNeverComeAreNotedUpToALimit() =
+        recordedTest {
+            val stream = EncoderStream()
+            val driver = started(stream)
+            stream.room.complete(Unit)
+            for (n in 0L until 1000) driver.processDecoderInstruction(QpackDecoderInstruction.StreamCancellation(Http3StreamId(4 * n)))
+            assertEquals(256, driver.cancelledStreams())
+            driver.encodeSection(a, Http3StreamId(4 * 999), pool).payload.freeIfNeeded()
+            assertEquals(0, driver.outstandingStreams())
+        }
+
+    /** The stream ended unsent while another request waits for room with the lock: every section it queued is let go before the next is encoded. */
+    @Test
+    fun aStreamThatNeverReachedThePeerWhileAnotherWaitsForRoomIsLetGoBeforeTheNext() =
+        recordedTest {
+            val stream = EncoderStream()
+            val driver = started(stream)
+            stream.room.complete(Unit)
+            val sections = listOf(a, b).map { driver.encodeSection(it, Http3StreamId(0), pool) }
+            for (section in sections) {
+                section.queued()
+                section.release()
+            }
+            stream.room = CompletableDeferred()
+            stream.sending = 0
+            val c = listOf(QpackHeaderField("x-c", "3"))
+            val waits = async(start = CoroutineStart.UNDISPATCHED) { driver.encodeSection(c, Http3StreamId(4), pool) }
+            driver.neverReached(Http3StreamId(0))
+            assertEquals(2, driver.outstandingStreams(), "the lock is taken")
+            stream.room.complete(Unit)
+            waits.await().release()
+            assertEquals(0, driver.outstandingStreams())
+        }
+
+    /** A peer that answers no section: what this side remembers of them has an end, and what it sends then needs no answer. */
+    @Test
+    fun sectionsNobodyAcknowledgesAreRememberedUpToALimit() =
+        recordedTest {
+            val stream = EncoderStream()
+            val told = mutableListOf<Int>()
+            val driver = started(stream, told::add)
+            stream.room.complete(Unit)
+            driver.encodeSection(a, Http3StreamId(0), pool).payload.freeIfNeeded()
+            driver.processDecoderInstruction(QpackDecoderInstruction.SectionAck(Http3StreamId(0)))
+            val limit = QpackEncoder.MAX_OUTSTANDING_SECTIONS
+            for (n in 1..limit) driver.encodeSection(a, Http3StreamId(4L * n), pool).payload.freeIfNeeded()
+            assertEquals(emptyList(), told, "every section so far is remembered")
+            for (n in 1..10) driver.encodeSection(a, Http3StreamId(4L * (limit + n)), pool).payload.freeIfNeeded()
+            assertEquals(limit, driver.outstandingStreams())
+            driver.processDecoderInstruction(QpackDecoderInstruction.StreamCancellation(Http3StreamId(4)))
+            driver.encodeSection(a, Http3StreamId(8000), pool).payload.freeIfNeeded()
+            assertEquals(limit, driver.outstandingStreams(), "the next one is remembered again")
+            driver.encodeSection(a, Http3StreamId(8004), pool).payload.freeIfNeeded()
+            assertEquals(listOf(limit), told, "told once")
         }
 }

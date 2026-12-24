@@ -307,6 +307,26 @@ class HeadersBlocked internal constructor(
 }
 
 /**
+ * The peer has neither acknowledged nor cancelled [sections] field sections [role] sent that reference the QPACK dynamic table (RFC 9204
+ * §2.1.1), as many as this end remembers: until it lets some go, headers are sent with the static table alone, which costs bytes and is no
+ * error. Told once a connection, when that first happens.
+ */
+@Value
+class FieldSectionsUnanswered internal constructor(
+    override val at: Where.Link,
+    val role: H3Role,
+    val sections: Int,
+) : Fact(),
+    Http3Observed {
+    override val level: Level get() = Level.Warning
+
+    override fun write(out: FactWriter) {
+        out.put("role", Shown(role.name))
+        out.put("sections", sections)
+    }
+}
+
+/**
  * What a GOAWAY names (RFC 9114 §5.2): the first request stream a server will not process, or a push id a client will not
  * accept. A varint, kept apart from the other numbers a fact carries.
  */

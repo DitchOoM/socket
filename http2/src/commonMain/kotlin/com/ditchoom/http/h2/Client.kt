@@ -109,7 +109,8 @@ public class H2Client(
     hiding: FieldHiding = FieldHiding.Off,
 ) : Machine,
     Probe,
-    ClientLane {
+    ClientLane,
+    H2Calls {
     // The connection's rules (framing, SETTINGS, PING, GOAWAY, the connection window, HPACK) are the link's; this table is the
     // client's stream rules, which the link asks as it reads and writes.
     internal val rules =
@@ -225,7 +226,7 @@ public class H2Client(
      * @throws ConnectNotSupported for CONNECT.
      * @throws ContentLengthMismatch when [request] declares content and [content] is [MessageContent.None].
      */
-    public fun send(
+    override fun send(
         request: RequestHead,
         content: MessageContent,
         events: ResponseEvents<ReceivedHead>,
@@ -236,7 +237,7 @@ public class H2Client(
      * back are not counted until they are written.
      */
     @com.ditchoom.sansio.InternalSansIoApi
-    public fun send(
+    override fun send(
         request: RequestHead,
         content: MessageContent,
         events: ResponseEvents<ReceivedHead>,
@@ -380,7 +381,7 @@ public class H2Client(
 
     /** What [start] would answer a request now, starting nothing: a pool asks it on the lane before it gives a waiting request a stream. */
     @InternalHttpApi
-    public fun readiness(): LaneStart =
+    override fun readiness(): LaneStart =
         when {
             link.conn != Conn.Preface && link.conn != Conn.Open -> LaneStart.Closed
             nextId > MAX_STREAM_ID -> LaneStart.Closed
@@ -393,7 +394,7 @@ public class H2Client(
      * when that was longer. Before any probe was answered nothing was measured and it is [floor].
      */
     @InternalHttpApi
-    public fun waitForSign(floor: Duration): Duration = maxOf(floor, (link.roundTrip * 2).nanoseconds)
+    override fun waitForSign(floor: Duration): Duration = maxOf(floor, (link.roundTrip * 2).nanoseconds)
 
     /** Closes the connection in order: GOAWAY now, no new streams, the link finished once the streams in flight end. */
     public fun close(by: CloseAsker = CloseAsker.App): Unit = link.close(by)
@@ -403,14 +404,14 @@ public class H2Client(
      * bound passed, a deadline) when there was one; the server's GOAWAY when it sent one ([End.PeerClosed] with its
      * code, the debug data as the reason); else [link] itself.
      */
-    public fun verdict(link: Failure): Failure = this.link.verdict(link)
+    override fun verdict(link: Failure): Failure = this.link.verdict(link)
 
     /**
      * The requests in flight that no response head has answered, in the words of [RequestUnfinished]: [RequestUnfinished.NotSent] while
      * the request's own HEADERS never left, else [RequestUnfinished.SentNoAck] with the content bytes handed to the link. What a stream's
      * end already told its events (a GOAWAY's refused streams, a reset) is not listed again. Read on the lane, when the connection ends.
      */
-    public fun unfinished(): List<RequestUnfinished> {
+    override fun unfinished(): List<RequestUnfinished> {
         if (active == 0) return emptyList()
         val found = ArrayList<RequestUnfinished>()
         for (slot in slots) {

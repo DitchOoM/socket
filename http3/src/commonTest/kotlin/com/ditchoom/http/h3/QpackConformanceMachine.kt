@@ -322,12 +322,12 @@ internal class QpackDecoderMachine(
                 val lines = read.fields.map { it.line() }
                 events += if (resumed) QpackEvent.Resumed(stream, lines) else QpackEvent.Fields(stream, lines)
                 if (read.requiredInsertCount > InsertCount.ZERO) {
-                    immediate { decoderStream.acknowledgeSection(id, read.requiredInsertCount) }
+                    immediate { decoderStream.acknowledgeSection(StreamSections(id), read.requiredInsertCount) }
                     known = maxOf(known, read.requiredInsertCount.value)
                 }
             }
             is QpackSectionRead.TooLarge -> {
-                if (read.requiredInsertCount > InsertCount.ZERO) immediate { decoderStream.cancelStream(id) }
+                if (read.requiredInsertCount > InsertCount.ZERO) decoderStream.abandoned(StreamSections(id))
                 throw Http3StreamException(read.violation)
             }
         }
@@ -365,7 +365,7 @@ internal class QpackDecoderMachine(
             parked.remove(it)
             decoder.unblocked()
         }
-        immediate { decoderStream.cancelStream(Http3StreamId(stream)) }
+        decoderStream.abandoned(StreamSections(Http3StreamId(stream)))
         drainTold()
     }
 

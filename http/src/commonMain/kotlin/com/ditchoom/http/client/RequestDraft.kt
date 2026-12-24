@@ -118,7 +118,10 @@ internal class EncoderMemory(
     /** [content] is sent by nobody: it is freed when it was made here. */
     fun giveBack(content: ReadBuffer) {
         when (val from = origin(content)) {
-            is Made.Here -> from.buffer.freeIfNeeded()
+            is Made.Here -> {
+                made.remove(from.buffer)
+                from.buffer.freeIfNeeded()
+            }
             Made.Not -> Unit
         }
     }

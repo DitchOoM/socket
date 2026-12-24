@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.ConnectStreamPeer
 import com.ditchoom.http.h3.EndpointDid
 import com.ditchoom.http.h3.FakeDatagrams
@@ -12,8 +13,10 @@ import com.ditchoom.http.h3.Http3SettingId
 import com.ditchoom.http.h3.Http3StreamType
 import com.ditchoom.http.h3.OpenCriticalStream
 import com.ditchoom.http.h3.peerStream
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.InternalSocketApi
@@ -59,6 +62,45 @@ class WebTransportSweepTests {
                 )
             session.end.await()
             assertEquals(onceGone, stopped(unread))
+            rig.end()
+        }
+
+    /**
+     * The peer reset the stream and QUIC keeps bytes from before it, fewer than the read asked for: they are still the app's to read, and
+     * go back with the session when it does not.
+     */
+    @Test
+    fun aStreamThatEndedShortOfAReadIsStoppedWithItsSession() =
+        recordedTest {
+            fun short() =
+                ConnectStreamPeer().apply {
+                    send(listOf(1, 2))
+                    resetWith(WebTransportWire.toHttp3ErrorCode(7))
+                }
+            val unread = short()
+            val read = short()
+            val rig = serverRig(bidi = listOf(FakeStream(1, unread), FakeStream(5, read)))
+            val answers = mutableListOf<Any>()
+            val session =
+                open(
+                    rig.admitted(0),
+                    Runs { control ->
+                        repeat(2) { n ->
+                            val stream = assertIs<WebTransportStreamOpen.Opened<WebTransportStream>>(control.openStream()).stream.receive
+                            assertIs<WebTransportRead.End.PeerReset>(stream.readNextKeeping(Deadline.UntilClosed, ReadAtLeast.of(8.bytes)))
+                            if (n == 1) {
+                                stream.read { answers.add(taken(this)) }
+                                answers.add(stream.read { }.fold({ "bytes" }, { it }))
+                            }
+                        }
+                        throw IllegalStateException("the application is done")
+                    },
+                )
+            session.end.await()
+            assertEquals(listOf(1, 2), answers.first(), "the rest is read")
+            assertIs<WebTransportRead.End.PeerReset>(answers.last())
+            assertEquals(onceGone, stopped(unread))
+            assertEquals(emptyList(), stopped(read), "read to its end")
             rig.end()
         }
 

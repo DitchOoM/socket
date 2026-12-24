@@ -200,7 +200,7 @@ internal sealed interface WebTransportClient {
             connection.checkRequestSendable(fields)
             val stream =
                 try {
-                    connection.link.openStream()
+                    connection.openRequestStream()
                 } catch (gone: Http3TransportException) {
                     return refuse(endedBy(gone.failure))
                 }

@@ -7,6 +7,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicReadSeam
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendSeam
@@ -38,6 +39,11 @@ internal abstract class SeamSendStream :
     override fun tryFinish(): Outcome<Unit> = throw UnsupportedOperationException()
 
     override fun reprioritize(priority: StreamPriority) = Unit
+
+    override fun resetUnfinished(code: QuicAppErrorCode) = reset(code)
+
+    /** What this stream takes, it takes for the peer: nothing waits in a queue of its own. */
+    override fun whenNothingWent(then: () -> Unit) = Unit
 }
 
 /** A fake receiving direction that HTTP/3 reaches through its seam alone. */

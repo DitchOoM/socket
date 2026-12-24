@@ -914,11 +914,12 @@ class Http3ServerConnectionTests {
             val clientEncoder = QpackEncoderDriver(peerMaxCapacity = 4096.bytes, peerMaxBlockedStreams = 100) { clientInstructions += it }
             clientEncoder.setCapacity(4096.bytes)
             val section =
-                clientEncoder.encodeSection(
-                    getPseudoFields + QpackHeaderField("x-after-silence", "applied"),
-                    Http3StreamId(0),
-                    BufferPool(factory = FixtureBuffers),
-                )
+                clientEncoder
+                    .encodeSection(
+                        getPseudoFields + QpackHeaderField("x-after-silence", "applied"),
+                        Http3StreamId(0),
+                        BufferPool(factory = FixtureBuffers),
+                    ).payload
             val setCapacity = clientInstructions.first()
             val inserts = clientInstructions.drop(1)
             assertTrue(setCapacity is QpackEncoderInstruction.SetCapacity, "sanity: the encoder announces its capacity first")
@@ -1396,11 +1397,12 @@ class Http3ServerConnectionTests {
             val clientEncoder = QpackEncoderDriver(peerMaxCapacity = 4096.bytes, peerMaxBlockedStreams = 100) { clientInstructions += it }
             clientEncoder.setCapacity(4096.bytes)
             val section =
-                clientEncoder.encodeSection(
-                    getPseudoFields + QpackHeaderField("x-dynamic", "referenced"),
-                    Http3StreamId(0),
-                    BufferPool(factory = FixtureBuffers),
-                )
+                clientEncoder
+                    .encodeSection(
+                        getPseudoFields + QpackHeaderField("x-dynamic", "referenced"),
+                        Http3StreamId(0),
+                        BufferPool(factory = FixtureBuffers),
+                    ).payload
             assertTrue(
                 clientInstructions.drop(1).isNotEmpty(),
                 "sanity: the section must reference dynamic-table inserts, or its decode would not block",

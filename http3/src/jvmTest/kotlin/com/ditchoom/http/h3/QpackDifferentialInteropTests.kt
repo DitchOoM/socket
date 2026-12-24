@@ -149,7 +149,7 @@ class QpackDifferentialInteropTests {
         val instructions = mutableListOf<QpackEncoderInstruction>()
         val encoder = QpackEncoderDriver(capacity.bytes, blocked) { instructions += it }
         if (capacity > 0) encoder.setCapacity(capacity.bytes)
-        val section = encoder.encodeSection(fields, Http3StreamId(streamId), pool())
+        val section = encoder.encodeSection(fields, Http3StreamId(streamId), pool()).payload
 
         // Serialize the encoder-stream instructions (Set Capacity + inserts) into ls-qpack's wire format.
         val encStream = BufferFactory.Default.allocate(65_536.bytes)

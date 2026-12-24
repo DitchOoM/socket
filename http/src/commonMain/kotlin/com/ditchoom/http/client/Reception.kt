@@ -10,6 +10,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.buffer.pool.runCountOf
 import com.ditchoom.http.BodyBound
@@ -537,7 +538,7 @@ internal class Reception(
                     holding = true
                 } else {
                     ensureAssembled(received.toInt())
-                    content.forEachRun { assembled.write(it) }
+                    content.forEachRunInPlace { assembled.write(it) }
                     content.close()
                 }
             }
@@ -547,7 +548,7 @@ internal class Reception(
                     assembled.write(byteSegmentsOf(held).onlyRun())
                     releaseHeld()
                 }
-                content.forEachRun { assembled.write(it) }
+                content.forEachRunInPlace { assembled.write(it) }
                 content.close()
             }
         }

@@ -196,7 +196,7 @@ internal class Http2Shared(
 
     private fun over(end: Failure) {
         // A link that reached the machine ended it, and the machine gave its memory back then. No link did: it is given back here.
-        if (machined.load() === Machined.Never) client.onEnd(end, transport.clock.now())
+        if (machined.load() === Machined.Never) protocol.neverRan(end, transport.clock.now())
         stands(ConnectionStanding.Ended(end))
         up.complete(Outcome.failed(end))
         asks.close()
@@ -277,7 +277,7 @@ internal class Http2Shared(
             ConnectionStanding.Open -> {
                 asking = Asking.Asked(at)
                 stands(ConnectionStanding.Suspect(at.after(client.waitForSign(WORTH_WAITING))))
-                client.probe(at)
+                protocol.probe(session, at)
             }
             is ConnectionStanding.Suspect, ConnectionStanding.Draining, is ConnectionStanding.Ended -> Unit
         }
@@ -301,7 +301,18 @@ internal class Http2Shared(
             when (val ask = asks.tryReceive().getOrNull() ?: return) {
                 is Ask.Waits -> waiting.addLast(ask.call)
                 is Ask.Leaves -> ask.call.givenUp(at)
-                Ask.Goodbye -> client.close()
+                Ask.Goodbye -> protocol.goodbye(session)
+            }
+        }
+    }
+
+    /** The link is over, and its machine: nothing is asked of that any more. */
+    private fun dropAsks() {
+        while (true) {
+            when (val ask = asks.tryReceive().getOrNull() ?: return) {
+                is Ask.Waits -> waiting.addLast(ask.call)
+                is Ask.Leaves -> ask.call.refused(NOT_PROCESSED)
+                Ask.Goodbye -> Unit
             }
         }
     }
@@ -328,8 +339,7 @@ internal class Http2Shared(
     private fun orUntilTheyLeave(next: Next): Next {
         val stands = now.load()
         if (stands !is ConnectionStanding.Suspect || waiting.isEmpty()) return next
-        val leave = stands.worthWaiting
-        return next.fold({ Next.wakeAt(leave) }, { if (it.raw <= leave.raw) next else Next.wakeAt(leave) }, { next }, { next })
+        return protocol.noLaterThan(session, next, turnAt, stands.worthWaiting)
     }
 
     private fun refuseWaiting() {
@@ -430,7 +440,7 @@ internal class Http2Shared(
             turnAt = now
             if (!up.isCompleted) up.complete(Outcome.Ok)
             takeAsks(now)
-            while (halfDone.isNotEmpty()) client.cancel(halfDone.removeAt(halfDone.lastIndex))
+            while (halfDone.isNotEmpty()) protocol.cancel(session, halfDone.removeAt(halfDone.lastIndex))
             admit(now)
             val next = inner.onFlush(out, now)
             stand()
@@ -445,11 +455,11 @@ internal class Http2Shared(
             takesNoMore()
             unsent = client.unfinished().filterIsInstance<RequestUnfinished.NotSent>()
             inner.onEnd(end, now)
-            takeAsks(now)
+            dropAsks()
             refuseWaiting()
         }
 
-        override fun probe(now: Nanos): Unit = client.probe(now)
+        override fun probe(now: Nanos): Unit = protocol.probe(session, now)
     }
 
     /** Where one call is. Lane only. */
@@ -528,7 +538,7 @@ internal class Http2Shared(
                 Phase.Running -> {
                     // Before the caller hears its end: its next call must not find this connection open.
                     gaveUp(at)
-                    client.cancel(stream)
+                    protocol.cancel(session, stream)
                 }
                 // Waiting for a stream, or its place is taken and not run yet: [run] then only gives the place back.
                 Phase.Placing, Phase.Admitted -> {
@@ -551,7 +561,7 @@ internal class Http2Shared(
             HttpCalls.describe(into, Http2Protocol.SEND, request, content !== MessageContent.None, hiding)
 
         override fun run(now: Nanos) {
-            if (phase == Phase.Over) return giveBackPlace()
+            if (phase == Phase.Over) return passOver()
             // Only a call the line gave a place goes back to its head: one that came by itself is the newest and goes to the end.
             val fromHead = phase == Phase.Admitted
             phase = Phase.Placing
@@ -559,13 +569,13 @@ internal class Http2Shared(
                 ConnectionStanding.Open, ConnectionStanding.Draining, is ConnectionStanding.Ended -> Unit
                 is ConnectionStanding.Suspect -> {
                     // It became so since this call took its place: it waits with the others for what comes of it.
-                    giveBackPlace()
+                    passOver()
                     return line(fromHead)
                 }
             }
             if (!fromHead && waiting.isNotEmpty()) {
                 // A stream freed since the line last looked is the line's, not the newcomer's.
-                giveBackPlace()
+                passOver()
                 waiting.addLast(this)
                 return session.laneWake.wake()
             }
@@ -580,7 +590,7 @@ internal class Http2Shared(
                         },
                         {
                             // Lost the stream to another call since it was free: a call from the head is first in line for the next.
-                            giveBackPlace()
+                            passOver()
                             return line(fromHead)
                         },
                         { NOT_PROCESSED },
@@ -592,11 +602,14 @@ internal class Http2Shared(
                 } catch (e: ContentLengthMismatch) {
                     lengthFailure(e)
                 }
-            giveBackPlace()
+            passOver()
             refused(why)
         }
 
         private fun giveBackPlace() = session.settle(seq, DONE).let { }
+
+        /** The place of a call that asked nothing of the machine goes back: a replay asks nothing for it either. */
+        private fun passOver() = session.giveBack(seq).let { }
 
         private fun line(fromHead: Boolean) = if (fromHead) waiting.addFirst(this) else waiting.addLast(this)
 

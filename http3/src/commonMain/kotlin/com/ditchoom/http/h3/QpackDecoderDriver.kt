@@ -8,7 +8,6 @@ import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.tell
 import com.ditchoom.sansio.Where
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelChildren
@@ -58,8 +57,9 @@ internal class QpackDecoderDriver(
 
     /**
      * Decodes the field section in [buffer], which arrived on [streamId], once the insertions it needs are in; if it
-     * referenced the table, the peer's encoder is told it was read (RFC 9204 §4.4.1). A wait ends, with the failure, when
-     * [stream] is abandoned or the connection ends.
+     * referenced the table, the peer's encoder is told it was read (RFC 9204 §4.4.1), or, when [stream] was abandoned or the
+     * section is not read to its end here, that it is let go (§4.4.2). A wait ends, with the failure, when [stream] is
+     * abandoned or the connection ends.
      */
     suspend fun decodeSection(
         buffer: ReadBuffer,
@@ -68,18 +68,21 @@ internal class QpackDecoderDriver(
         memory: BufferFactory,
         stream: BlockedSection = BlockedSection.Unwatched,
     ): ReceivedSection {
+        val sections = stream.sectionsOf(streamId)
         val read =
             when (val first = mutex.withLock { decoder.read(buffer, scratchPool, memory) }) {
                 is QpackSectionRead.Read -> first
-                is QpackSectionRead.Blocked -> unblock(first, buffer, streamId, scratchPool, memory, stream)
+                is QpackSectionRead.Blocked -> unblock(first, buffer, sections, scratchPool, memory, stream)
             }
         val referencesTable = read.requiredInsertCount > InsertCount.ZERO
         when (read) {
             is QpackSectionRead.Fields -> {
                 if (referencesTable) {
                     try {
-                        decoderStream.acknowledgeSection(streamId, read.requiredInsertCount)
+                        decoderStream.acknowledgeSection(sections, read.requiredInsertCount)
                     } catch (t: Throwable) {
+                        // Cut as it waited to be said: nothing else says it once the peer's FIN is read.
+                        decoderStream.abandoned(sections)
                         read.section.release()
                         throw t
                     }
@@ -87,7 +90,8 @@ internal class QpackDecoderDriver(
                 return read.section
             }
             is QpackSectionRead.TooLarge -> {
-                if (referencesTable) decoderStream.cancelStream(streamId)
+                // The stream is reset after this, which cancels nothing a second time.
+                if (referencesTable) decoderStream.abandoned(sections)
                 throw Http3StreamException(read.violation)
             }
         }
@@ -96,25 +100,29 @@ internal class QpackDecoderDriver(
     private suspend fun unblock(
         blocked: QpackSectionRead.Blocked,
         buffer: ReadBuffer,
-        streamId: Http3StreamId,
+        sections: StreamSections,
         scratchPool: BufferPool?,
         memory: BufferFactory,
         stream: BlockedSection,
     ): QpackSectionRead.Read {
         var section = buffer
-        watch.tell { HeadersBlocked(Where.Stream(it, streamId.id), blocked.requiredInsertCount.value) }
+        watch.tell { HeadersBlocked(Where.Stream(it, sections.streamId.id), blocked.requiredInsertCount.value) }
         try {
             val wait =
                 try {
                     section = stream.detach(buffer)
                     awaitInserts(blocked.requiredInsertCount, stream)
+                } catch (t: Throwable) {
+                    // Its request was cancelled: a stream whose FIN was read by now tells nobody else.
+                    decoderStream.abandoned(sections)
+                    throw t
                 } finally {
                     decoder.unblocked()
                 }
             when (wait) {
                 SectionWait.Inserted -> return mutex.withLock { decoder.resume(blocked, section, scratchPool, memory) }
                 is SectionWait.Abandoned -> {
-                    cancelAbandoned(streamId)
+                    decoderStream.abandoned(sections)
                     throw wait.why
                 }
             }
@@ -149,20 +157,11 @@ internal class QpackDecoderDriver(
             wait
         }
 
-    // So the peer's encoder can release what the section referenced (RFC 9204 §4.4.2).
-    private suspend fun cancelAbandoned(streamId: Http3StreamId) {
-        try {
-            decoderStream.cancelStream(streamId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            if (!alreadyGone(e)) throw e
-            // The decoder stream is gone with the connection: there is no encoder left to tell.
-        }
-    }
-
-    /** Notify the peer's encoder that [streamId]'s outstanding section references are abandoned (§4.4.2). */
-    suspend fun cancelStream(streamId: Http3StreamId) = decoderStream.cancelStream(streamId)
+    /**
+     * Who a request stream tells, from its opening on, that its reading ended before its end (reset by the peer, reset or stopped
+     * by this side for any reason), so the peer's encoder is told once (RFC 9204 §2.2.2.2). Nobody for a decoder with no table.
+     */
+    val abandonments: ReceiveAbandoned get() = if (decoder.hasDynamicTable) decoderStream else ReceiveAbandoned.Nobody
 }
 
 /**
@@ -181,6 +180,9 @@ internal interface BlockedSection {
      * nothing the stream holds: what a later read needs is still there when this is cancelled.
      */
     suspend fun awaitAbandoned(): Throwable
+
+    /** What the peer's encoder is told of this stream, [streamId], in one place however its sections and its reading end. */
+    fun sectionsOf(streamId: Http3StreamId): StreamSections = StreamSections(streamId)
 
     /** A section nothing watches: [detach] keeps [section], and nothing ends the wait but the inserts. */
     object Unwatched : BlockedSection {

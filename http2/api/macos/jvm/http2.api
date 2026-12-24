@@ -106,7 +106,16 @@ public final class com/ditchoom/http/h2/H2Answer$WrongStatus : com/ditchoom/http
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/h2/H2Client : com/ditchoom/http/ClientLane, com/ditchoom/sansio/Machine, com/ditchoom/sansio/Probe {
+public abstract interface class com/ditchoom/http/h2/H2Calls {
+	public abstract fun readiness ()Lcom/ditchoom/http/LaneStart;
+	public abstract fun send-JWzSC_U (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;Lcom/ditchoom/sansio/TransferMeter;)I
+	public abstract fun send-hfqGVj4 (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;)I
+	public abstract fun unfinished ()Ljava/util/List;
+	public abstract fun verdict (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/Failure;
+	public abstract fun waitForSign-wmV0flA (J)J
+}
+
+public final class com/ditchoom/http/h2/H2Client : com/ditchoom/http/ClientLane, com/ditchoom/http/h2/H2Calls, com/ditchoom/sansio/Machine, com/ditchoom/sansio/Probe {
 	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Settings;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;Lcom/ditchoom/http/FieldHiding;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Settings;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;Lcom/ditchoom/http/FieldHiding;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun cancel-RS0E2_c (I)V
@@ -118,16 +127,16 @@ public final class com/ditchoom/http/h2/H2Client : com/ditchoom/http/ClientLane,
 	public fun onEnd-K7UplKY (Lcom/ditchoom/outcome/Failure;J)V
 	public fun onFlush-Qtm7MI8 (Lcom/ditchoom/sansio/Outlet;J)J
 	public fun probe-H1eA7l0 (J)V
-	public final fun readiness ()Lcom/ditchoom/http/LaneStart;
+	public fun readiness ()Lcom/ditchoom/http/LaneStart;
 	public final fun reset-JnodIo8 (ILcom/ditchoom/http/h2/H2Code;)V
-	public final fun send-JWzSC_U (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;Lcom/ditchoom/sansio/TransferMeter;)I
-	public final fun send-hfqGVj4 (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;)I
+	public fun send-JWzSC_U (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;Lcom/ditchoom/sansio/TransferMeter;)I
+	public fun send-hfqGVj4 (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;)I
 	public fun start (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;)Lcom/ditchoom/http/LaneStart;
 	public fun toString ()Ljava/lang/String;
 	public final fun tunnel (Lcom/ditchoom/http/h2/ExtendedConnect;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;)Lcom/ditchoom/http/h2/H2TunnelOpen;
-	public final fun unfinished ()Ljava/util/List;
-	public final fun verdict (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/Failure;
-	public final fun waitForSign-wmV0flA (J)J
+	public fun unfinished ()Ljava/util/List;
+	public fun verdict (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/Failure;
+	public fun waitForSign-wmV0flA (J)J
 }
 
 public final class com/ditchoom/http/h2/H2CloseAsked : com/ditchoom/sansio/Fact, com/ditchoom/http/h2/Http2Observed {
@@ -844,13 +853,18 @@ public final class com/ditchoom/http/h2/Http2Protocol$Companion {
 public final class com/ditchoom/http/h2/Http2Session : com/ditchoom/sansio/ProtocolSession {
 	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Settings;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;Lcom/ditchoom/http/FieldHiding;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Settings;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;Lcom/ditchoom/http/FieldHiding;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getClient ()Lcom/ditchoom/http/h2/H2Client;
+	public final fun cancel-ai35kXE (Lcom/ditchoom/sansio/Session;I)V
+	public final fun getClient ()Lcom/ditchoom/http/h2/H2Calls;
 	public final fun getHiding ()Lcom/ditchoom/http/FieldHiding;
 	public fun getLimits ()Lcom/ditchoom/sansio/Limits;
 	public fun getReconnect ()Lcom/ditchoom/sansio/Reconnect;
 	public fun getStore ()Lcom/ditchoom/sansio/SessionStore;
+	public final fun goodbye (Lcom/ditchoom/sansio/Session;)V
 	public fun handled-nWT6wp8 (Lcom/ditchoom/sansio/Session;IJI)I
 	public fun machine (Lcom/ditchoom/sansio/Session;Lcom/ditchoom/sansio/LinkAttempt;)Lcom/ditchoom/sansio/Machine;
+	public final fun neverRan-K7UplKY (Lcom/ditchoom/outcome/Failure;J)V
+	public final fun noLaterThan-pXuYZxQ (Lcom/ditchoom/sansio/Session;JJJ)J
+	public final fun probe-K7UplKY (Lcom/ditchoom/sansio/Session;J)V
 	public fun replay (Lcom/ditchoom/sansio/CallParts;Lcom/ditchoom/sansio/Reply;)Lcom/ditchoom/sansio/Op;
 	public fun replayedIn (Lcom/ditchoom/sansio/Session;)V
 	public fun told (Lcom/ditchoom/sansio/CallParts;)V
