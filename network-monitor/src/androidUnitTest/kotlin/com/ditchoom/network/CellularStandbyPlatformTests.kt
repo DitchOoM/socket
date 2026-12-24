@@ -1,3 +1,5 @@
+@file:OptIn(InternalStandbyApi::class)
+
 package com.ditchoom.network
 
 import android.content.Context
@@ -20,6 +22,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * [CellularStandby] against Robolectric's `ConnectivityManager`: the request it registers, that the
@@ -41,7 +44,7 @@ class CellularStandbyPlatformTests {
 
     @Test
     fun theRequestAsksForCellularWithInternet() {
-        val request = cellularStandbyRequest()
+        val request = ConnectivityManagerRegistrar(connectivityManager, NetworkKind.Cellular).request
         assertTrue(request.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))
         assertTrue(request.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET))
         assertTrue(!request.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
@@ -50,7 +53,7 @@ class CellularStandbyPlatformTests {
     @Test
     fun aHoldRegistersWithTheConnectivityManagerAndItsReleaseUnregisters() {
         val before = shadowOf(connectivityManager).networkCallbacks.toSet()
-        val standby = CellularStandby(ConnectivityManagerRegistrar(connectivityManager))
+        val standby = CellularStandby(ConnectivityManagerRegistrar(connectivityManager, NetworkKind.Cellular))
 
         val hold = standby.hold()
         val added = shadowOf(connectivityManager).networkCallbacks - before
@@ -58,6 +61,28 @@ class CellularStandbyPlatformTests {
 
         hold.close()
         assertEquals(before, shadowOf(connectivityManager).networkCallbacks, "the request must be withdrawn")
+    }
+
+    /** The bound is the platform's to keep: it is handed to `requestNetwork`, so a frozen process leaves nothing on. */
+    @Test
+    @Config(shadows = [TimedConnectivityManager::class])
+    fun aBoundedHoldHandsItsBoundToThePlatform() {
+        CellularStandby(
+            ConnectivityManagerRegistrar(connectivityManager, NetworkKind.Cellular),
+        ).hold(StandbyWait.AtMost(30.seconds)).close()
+        assertEquals(listOf(30_000), (shadowOf(connectivityManager) as TimedConnectivityManager).timeouts)
+    }
+
+    /** Android allows an app 100 requests: connections that hold Wi-Fi share one, apart from cellular's. */
+    @Test
+    fun holdsOnWifiShareOneRequestOfTheirOwn() {
+        NetworkMonitor.installAndroidApplicationContext(context)
+        val before = shadowOf(connectivityManager).networkCallbacks.toSet()
+        val holds = List(120) { CellularStandby.processDefault(NetworkKind.Wifi).hold(StandbyWait.AtMost(30.seconds)) }
+        assertEquals(1, (shadowOf(connectivityManager).networkCallbacks - before).size)
+        assertSame(CellularStandbyState.Released, CellularStandby.processDefault().state.value)
+        holds.forEach { it.close() }
+        assertEquals(before, shadowOf(connectivityManager).networkCallbacks)
     }
 
     @Test
@@ -81,7 +106,7 @@ class CellularStandbyPermissionTests {
     fun aMissingPermissionIsATypedRefusalCarryingThePlatformsException() {
         val context: Context = RuntimeEnvironment.getApplication()
         val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val standby = CellularStandby(ConnectivityManagerRegistrar(connectivityManager))
+        val standby = CellularStandby(ConnectivityManagerRegistrar(connectivityManager, NetworkKind.Cellular))
 
         val hold = standby.hold()
         val refused = assertIs<CellularStandbyState.Refused>(standby.state.value)
@@ -105,4 +130,20 @@ class RequestDeniedConnectivityManager : ShadowConnectivityManager() {
         request: NetworkRequest?,
         networkCallback: ConnectivityManager.NetworkCallback?,
     ): Unit = throw SecurityException("com.example does not have android.permission.CHANGE_NETWORK_STATE.")
+}
+
+/** Keeps the timeouts requests were made with. */
+@Implements(ConnectivityManager::class)
+class TimedConnectivityManager : ShadowConnectivityManager() {
+    val timeouts = mutableListOf<Int>()
+
+    @Implementation
+    override fun requestNetwork(
+        request: NetworkRequest?,
+        networkCallback: ConnectivityManager.NetworkCallback?,
+        timeoutMs: Int,
+    ) {
+        timeouts += timeoutMs
+        super.requestNetwork(request, networkCallback, timeoutMs)
+    }
 }

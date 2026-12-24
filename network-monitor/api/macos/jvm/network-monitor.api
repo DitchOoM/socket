@@ -442,6 +442,30 @@ public final class com/ditchoom/network/NetworkStateKt {
 	public static final fun permits (Lcom/ditchoom/network/ReachResolution;Lcom/ditchoom/network/NetworkState;)Z
 }
 
+public abstract interface class com/ditchoom/network/NetworkUse {
+}
+
+public final class com/ditchoom/network/NetworkUse$Forbidden : com/ditchoom/network/NetworkUse {
+	public static final field INSTANCE Lcom/ditchoom/network/NetworkUse$Forbidden;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/network/NetworkUse$Home : com/ditchoom/network/NetworkUse {
+	public static final field INSTANCE Lcom/ditchoom/network/NetworkUse$Home;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/network/NetworkUse$Roaming : com/ditchoom/network/NetworkUse {
+	public static final field INSTANCE Lcom/ditchoom/network/NetworkUse$Roaming;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/network/ObservationRelay {
 	public static final field Companion Lcom/ditchoom/network/ObservationRelay$Companion;
 	public static final field OBSERVATION_BUFFER I

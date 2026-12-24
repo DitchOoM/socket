@@ -342,6 +342,26 @@ sealed interface com.ditchoom.network/NetworkState { // com.ditchoom.network/Net
     }
 }
 
+sealed interface com.ditchoom.network/NetworkUse { // com.ditchoom.network/NetworkUse|null[0]
+    final object Forbidden : com.ditchoom.network/NetworkUse { // com.ditchoom.network/NetworkUse.Forbidden|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/NetworkUse.Forbidden.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.network/NetworkUse.Forbidden.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.network/NetworkUse.Forbidden.toString|toString(){}[0]
+    }
+
+    final object Home : com.ditchoom.network/NetworkUse { // com.ditchoom.network/NetworkUse.Home|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/NetworkUse.Home.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.network/NetworkUse.Home.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.network/NetworkUse.Home.toString|toString(){}[0]
+    }
+
+    final object Roaming : com.ditchoom.network/NetworkUse { // com.ditchoom.network/NetworkUse.Roaming|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/NetworkUse.Roaming.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.network/NetworkUse.Roaming.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.network/NetworkUse.Roaming.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.network/ReachResolution { // com.ditchoom.network/ReachResolution|null[0]
     final object Asserted : com.ditchoom.network/ReachResolution { // com.ditchoom.network/ReachResolution.Asserted|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/ReachResolution.Asserted.equals|equals(kotlin.Any?){}[0]

@@ -277,19 +277,25 @@ class LinuxNetworkMonitor : NetworkMonitor {
             override val route: DefaultRoute,
         ) : ChunkScan
 
-        /** The dump terminated (`NLMSG_DONE` / `NLMSG_ERROR`) — stop reading. */
+        /** The answer ended (a lookup's route, `NLMSG_DONE`, `NLMSG_ERROR`) — stop reading. */
         data class End(
             override val route: DefaultRoute,
         ) : ChunkScan
     }
 
     /** Which question a route message answers: a dump lists every table, and only one table of a host is what its traffic uses. */
-    internal enum class RouteQuestion {
-        /** The kernel's own choice for one address, by its rules and tables: a default route of any table is the one in use. */
-        Lookup,
+    internal enum class RouteQuestion(
+        /** What the request carries as its `nlmsg_seq` and the kernel repeats in every message of the answer. Each is asked once on a socket. */
+        val sequence: UInt,
+    ) {
+        /** The kernel's own choice for one IPv4 address, by its rules and tables: a default route of any table is the one in use. */
+        LookupV4(1u),
+
+        /** [LookupV4] for an IPv6 address. */
+        LookupV6(2u),
 
         /** Every route there is: only the main table's say what traffic without a rule of its own uses. */
-        Dump,
+        Dump(3u),
     }
 
     /** What a wait for the netlink socket, or for [close]'s wake-up, came to. */
@@ -660,7 +666,8 @@ class LinuxNetworkMonitor : NetworkMonitor {
             memScoped {
                 val addressLen = address.size * UInt.SIZE_BYTES
                 val len = NLMSGHDR_SIZE + RTMSG_SIZE + RTATTR_SIZE + addressLen
-                val req = routeRequest(len, NLM_F_REQUEST, family)
+                val asked = if (family == AF_INET) RouteQuestion.LookupV4 else RouteQuestion.LookupV6
+                val req = routeRequest(len, NLM_F_REQUEST, family, asked)
                 req[NLMSGHDR_SIZE + 1] = (addressLen * 8).toByte() // rtm_dst_len
                 putU32(req, NLMSGHDR_SIZE + 8, RTM_F_FIB_MATCH) // rtm_flags
                 val attr = NLMSGHDR_SIZE + RTMSG_SIZE
@@ -668,53 +675,75 @@ class LinuxNetworkMonitor : NetworkMonitor {
                 putU16(req, attr + 2, RTA_DST.toUShort())
                 address.forEachIndexed { i, word -> putU32(req, attr + RTATTR_SIZE + i * UInt.SIZE_BYTES, htonl(word)) }
                 if (send(fd, req, len.convert(), MSG_NOSIGNAL) < 0) return DefaultRoute.None
-                val resp = allocArray<ByteVar>(REPLY_BYTES)
-                // One message: the route, or the error that there is none.
-                val n = recv(fd, resp, REPLY_BYTES.convert(), 0).toInt()
-                if (n <= 0) DefaultRoute.None else scanDefaultRoutes(resp, n, RouteQuestion.Lookup).route
+                answerOf(fd, asked)
             }
 
         /**
-         * The lowest-metric default route of the main table, IPv4 or IPv6, from a dump (`AF_UNSPEC`). The reply is parsed by the pure
-         * [scanDefaultRoutes] (unit-tested); a dump can span several `recv`s, so the per-chunk winners are folded until it ends.
+         * The lowest-metric default route of the main table, IPv4 or IPv6, from a dump (`AF_UNSPEC`).
          */
         private fun mainTableDefaultRoute(fd: Int): DefaultRoute =
             memScoped {
                 val reqLen = NLMSGHDR_SIZE + RTMSG_SIZE
-                val req = routeRequest(reqLen, NLM_F_REQUEST or NLM_F_DUMP, AF_UNSPEC)
+                val req = routeRequest(reqLen, NLM_F_REQUEST or NLM_F_DUMP, AF_UNSPEC, RouteQuestion.Dump)
                 if (send(fd, req, reqLen.convert(), MSG_NOSIGNAL) < 0) return DefaultRoute.None
-
-                val resp = allocArray<ByteVar>(REPLY_BYTES)
-                var best: DefaultRoute = DefaultRoute.None
-                var iterations = 0
-                while (iterations++ < MAX_RECV_ITERATIONS) {
-                    val n = recv(fd, resp, REPLY_BYTES.convert(), 0).toInt()
-                    if (n <= 0) break // timeout (EAGAIN), peer EOF, or error — stop, use what we have
-                    val scan = scanDefaultRoutes(resp, n, RouteQuestion.Dump)
-                    best = lowerMetric(best, scan.route)
-                    if (scan is ChunkScan.End) break
-                }
-                best
+                answerOf(fd, RouteQuestion.Dump)
             }
+
+        /** What the kernel answers on [fd] to [question], which was sent there. */
+        private fun answerOf(
+            fd: Int,
+            question: RouteQuestion,
+        ): DefaultRoute =
+            memScoped {
+                val reply = allocArray<ByteVar>(REPLY_BYTES)
+                val sender = alloc<UIntVar>()
+                foldAnswer(question, reply, { nm_netlink_recv(fd, reply, REPLY_BYTES, sender.ptr) }, { sender.value })
+            }
+
+        /**
+         * The lowest-metric default route in the answer to [question]. An answer can span several datagrams, so their winners are folded
+         * until it ends: [receive] puts the next one in [reply] and says its length, and [sender] who sent it. The kernel's port id is
+         * [KERNEL]; what any other process sent says nothing of the routes, nor does the late answer to a question asked before
+         * ([scanDefaultRoutes] passes over it). A function of its calls so that a test scripts the socket.
+         */
+        internal inline fun foldAnswer(
+            question: RouteQuestion,
+            reply: CPointer<ByteVar>,
+            receive: () -> Int,
+            sender: () -> UInt,
+        ): DefaultRoute {
+            var best: DefaultRoute = DefaultRoute.None
+            var iterations = 0
+            while (iterations++ < MAX_RECV_ITERATIONS) {
+                val n = receive()
+                if (n <= 0) break // timeout (EAGAIN), peer EOF, or error — stop, use what we have
+                if (sender() != KERNEL) continue
+                val scan = scanDefaultRoutes(reply, n, question)
+                best = lowerMetric(best, scan.route)
+                if (scan is ChunkScan.End) break
+            }
+            return best
+        }
 
         /** An `RTM_GETROUTE` of [len] bytes for [family] with [flags], zero after its headers' set fields. */
         private fun MemScope.routeRequest(
             len: Int,
             flags: Int,
             family: Int,
+            question: RouteQuestion,
         ): CPointer<ByteVar> {
             val req = allocArray<ByteVar>(len)
             for (i in 0 until len) req[i] = 0
             putU32(req, 0, len.toUInt()) // nlmsg_len
             putU16(req, 4, RTM_GETROUTE.toUShort()) // nlmsg_type
             putU16(req, 6, flags.toUShort()) // nlmsg_flags
-            putU32(req, 8, 1u) // nlmsg_seq
+            putU32(req, 8, question.sequence) // nlmsg_seq
             req[NLMSGHDR_SIZE] = family.toByte() // rtm_family
             return req
         }
 
         /** The lower-metric of two [DefaultRoute]s ([DefaultRoute.None] acts as "no route" / +∞ metric). */
-        private fun lowerMetric(
+        internal fun lowerMetric(
             a: DefaultRoute,
             b: DefaultRoute,
         ): DefaultRoute =
@@ -726,8 +755,9 @@ class LinuxNetworkMonitor : NetworkMonitor {
 
         /**
          * Pure walk of a netlink `RTM_GETROUTE` reply buffer (unit-tested): the lowest-metric default
-         * route (unicast; of the main table when [question] is a dump) in this chunk, wrapped in [ChunkScan.End] when an
-         * `NLMSG_DONE`/`NLMSG_ERROR` terminator was seen, else [ChunkScan.More]. Manual struct offsets
+         * route (unicast; of the main table when [question] is a dump) in this chunk, wrapped in [ChunkScan.End] when the answer's
+         * last message was seen (a lookup's one route, an `NLMSG_DONE`, an `NLMSG_ERROR`), else [ChunkScan.More]. A message that carries
+         * another sequence than [question]'s answers another request and is passed over. Manual struct offsets
          * because cinterop does not expose the `NLMSG_*`/`RTA_*` macros: `nlmsghdr` is 16 bytes, `rtmsg`
          * 12, each `rtattr` a 4-byte header, all `NLMSG_ALIGNTO`/`RTA_ALIGNTO`-aligned to 4. Fields are
          * host byte order (netlink), read directly through the pointer.
@@ -743,6 +773,10 @@ class LinuxNetworkMonitor : NetworkMonitor {
                 val nlmsgLen = getU32(buf, offset).toInt()
                 val nlmsgType = getU16(buf, offset + 4).toInt()
                 if (nlmsgLen < NLMSGHDR_SIZE || offset + nlmsgLen > len) break
+                if (getU32(buf, offset + 8) != question.sequence) {
+                    offset += align4(nlmsgLen)
+                    continue
+                }
                 if (nlmsgType == NLMSG_DONE || nlmsgType == NLMSG_ERROR) return ChunkScan.End(best)
                 if (nlmsgType == RTM_NEWROUTE.toInt()) {
                     val rtmOff = offset + NLMSGHDR_SIZE
@@ -753,12 +787,13 @@ class LinuxNetworkMonitor : NetworkMonitor {
                     val inUse =
                         when (question) {
                             // Some VPNs lay two halves (0.0.0.0/1 and 128.0.0.0/1) over the default route instead of replacing it.
-                            RouteQuestion.Lookup -> dstLen <= 1
+                            RouteQuestion.LookupV4, RouteQuestion.LookupV6 -> dstLen <= 1
                             RouteQuestion.Dump -> dstLen == 0 && table == RT_TABLE_MAIN
                         }
                     if (inUse && rtmType == RTN_UNICAST.toInt()) {
                         best = lowerMetric(best, parseRouteAttrs(buf, rtmOff + RTMSG_SIZE, offset + nlmsgLen))
                     }
+                    if (question != RouteQuestion.Dump) return ChunkScan.End(best)
                 }
                 offset += align4(nlmsgLen)
             }
@@ -845,7 +880,10 @@ class LinuxNetworkMonitor : NetworkMonitor {
         // so 250ms is generous; the iteration cap bounds even a pathological stream of non-terminating
         // messages. Both exist only to make a restricted/misbehaving netlink socket non-hanging.
         private const val RECV_TIMEOUT_USEC = 250_000
-        private const val MAX_RECV_ITERATIONS = 64
+        internal const val MAX_RECV_ITERATIONS = 64
+
+        /** The kernel's own netlink port id (netlink(7)). */
+        internal const val KERNEL = 0u
 
         // Frozen Linux UAPI attribute types (enum rtattr_type_t in <linux/rtnetlink.h>). cinterop turns
         // that *named* enum into a Kotlin enum class, so the entries aren't usable as `when` constants;

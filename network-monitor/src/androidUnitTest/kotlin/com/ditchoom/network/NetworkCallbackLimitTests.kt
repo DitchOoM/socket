@@ -47,7 +47,7 @@ class NetworkCallbackLimitTests {
     @Test
     fun aStandbyHoldIsRefusedAndTheNextAsksAgain() {
         val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val standby = CellularStandby(ConnectivityManagerRegistrar(manager))
+        val standby = CellularStandby(ConnectivityManagerRegistrar(manager, NetworkKind.Cellular))
         repeat(2) {
             val hold = standby.hold()
             val refused = assertIs<CellularStandbyState.Refused>(standby.state.value)

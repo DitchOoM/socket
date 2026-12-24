@@ -34,6 +34,17 @@ static inline int nm_netlink_bind(int fd, const struct sockaddr_nl *addr) {
     return bind(fd, (const struct sockaddr *)addr, sizeof(struct sockaddr_nl));
 }
 
+// recvmsg(2) on a netlink socket: one datagram into `buf`, its sender's port id into `sender` (0 is the kernel; any other is a process).
+// Returns how many bytes of it `buf` holds, 0 for an empty one, or -1 with errno set. A datagram larger than `cap` leaves its last
+// message cut, which its own nlmsg_len says.
+static inline int nm_netlink_recv(int fd, void *buf, int cap, unsigned int *sender) {
+    struct sockaddr_nl from = {0};
+    socklen_t from_len = sizeof(from);
+    ssize_t n = recvfrom(fd, buf, (size_t)cap, 0, (struct sockaddr *)&from, &from_len);
+    *sender = from.nl_pid;
+    return (int)n;
+}
+
 // pipe2(2) with O_CLOEXEC: the reader's wake pipe is not for a program this process starts. Kotlin/Native's platform.posix has no pipe2.
 static inline int nm_pipe_cloexec(int *ends) {
     return pipe2(ends, O_CLOEXEC);

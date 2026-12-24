@@ -36,15 +36,17 @@ class LinuxNetworkIdTest {
         nlmsgType: Int = 24, // RTM_NEWROUTE
         rtnType: Int = 1, // RTN_UNICAST
         table: Int = 254, // RT_TABLE_MAIN
+        answers: LinuxNetworkMonitor.RouteQuestion = LinuxNetworkMonitor.RouteQuestion.Dump,
     ): ByteArray {
         val rtmsg = byteArrayOf(2, dstLen.toByte(), 0, 0, table.toByte(), 0, 0, rtnType.toByte()) + le32(0)
         val payload = rtmsg + rtattr(4, oif) + rtattr(6, metric) // RTA_OIF=4, RTA_PRIORITY=6
         val len = 16 + payload.size
-        val hdr = le32(len) + le16(nlmsgType) + le16(0) + le32(0) + le32(0)
+        val hdr = le32(len) + le16(nlmsgType) + le16(0) + le32(answers.sequence.toInt()) + le32(0)
         return hdr + payload
     }
 
-    private fun doneMsg() = le32(16) + le16(3) + le16(0) + le32(0) + le32(0) // NLMSG_DONE
+    private fun doneMsg(answers: LinuxNetworkMonitor.RouteQuestion = LinuxNetworkMonitor.RouteQuestion.Dump) =
+        le32(16) + le16(3) + le16(0) + le32(answers.sequence.toInt()) + le32(0) // NLMSG_DONE
 
     private fun scan(
         bytes: ByteArray,
@@ -66,11 +68,96 @@ class LinuxNetworkIdTest {
 
     @Test
     fun whatTheKernelPickedCountsInAnyTableWhenItIsADefaultRoute() {
-        val lookup = LinuxNetworkMonitor.RouteQuestion.Lookup
+        val lookup = LinuxNetworkMonitor.RouteQuestion.LookupV4
         val vpn = LinuxNetworkMonitor.DefaultRoute.Via(InterfaceIndex(9), 0)
-        assertEquals(vpn, scan(routeMsg(dstLen = 0, oif = 9, metric = 0, table = 252), lookup).route)
-        assertEquals(vpn, scan(routeMsg(dstLen = 1, oif = 9, metric = 0), lookup).route)
-        assertEquals(LinuxNetworkMonitor.DefaultRoute.None, scan(routeMsg(dstLen = 24, oif = 9, metric = 0), lookup).route)
+        assertEquals(vpn, scan(routeMsg(dstLen = 0, oif = 9, metric = 0, table = 252, answers = lookup), lookup).route)
+        assertEquals(vpn, scan(routeMsg(dstLen = 1, oif = 9, metric = 0, answers = lookup), lookup).route)
+        val narrow = routeMsg(dstLen = 24, oif = 9, metric = 0, answers = lookup)
+        assertEquals(LinuxNetworkMonitor.DefaultRoute.None, scan(narrow, lookup).route)
+    }
+
+    /**
+     * What waits on the socket in front of the answer: the IPv4 lookup's, which came after its question was given up, and a message another
+     * process sent under the right number. Neither is the answer to the IPv6 lookup, and neither ends the wait for it.
+     */
+    @Test
+    fun onlyTheKernelsAnswerToThisQuestionIsRead() {
+        val asked = LinuxNetworkMonitor.RouteQuestion.LookupV6
+        val late = LinuxNetworkMonitor.RouteQuestion.LookupV4
+        val waiting =
+            listOf(
+                Arrived(from = 0u, routeMsg(dstLen = 0, oif = 7, metric = 0, answers = late)),
+                Arrived(from = 4242u, routeMsg(dstLen = 0, oif = 8, metric = 0, answers = asked)),
+                Arrived(from = 0u, routeMsg(dstLen = 0, oif = 3, metric = 100, answers = asked)),
+            )
+        assertEquals(LinuxNetworkMonitor.DefaultRoute.Via(InterfaceIndex(3), 100), answer(asked, waiting))
+    }
+
+    /** A late answer that ends (an error, or the end of its own dump) ends nothing here. */
+    @Test
+    fun theEndOfAnotherAnswerIsNotTheEndOfADump() {
+        val late = LinuxNetworkMonitor.RouteQuestion.LookupV6
+        val waiting =
+            listOf(
+                Arrived(from = 0u, doneMsg(late)),
+                Arrived(from = 0u, routeMsg(dstLen = 0, oif = 3, metric = 100)),
+                Arrived(from = 0u, routeMsg(dstLen = 0, oif = 5, metric = 25) + doneMsg()),
+            )
+        assertEquals(
+            LinuxNetworkMonitor.DefaultRoute.Via(InterfaceIndex(5), 25),
+            answer(LinuxNetworkMonitor.RouteQuestion.Dump, waiting),
+        )
+    }
+
+    /** A process that never stops writing holds the look up for a bounded number of reads. */
+    @Test
+    fun messagesOfAnotherProcessAreReadABoundedNumberOfTimes() {
+        var reads = 0
+        val route =
+            ByteArray(REPLY_ROOM).usePinned { reply ->
+                LinuxNetworkMonitor.foldAnswer(
+                    LinuxNetworkMonitor.RouteQuestion.Dump,
+                    reply.addressOf(0),
+                    receive = {
+                        reads++
+                        REPLY_ROOM
+                    },
+                    sender = { 4242u },
+                )
+            }
+        assertEquals(LinuxNetworkMonitor.DefaultRoute.None, route)
+        assertEquals(LinuxNetworkMonitor.MAX_RECV_ITERATIONS, reads)
+    }
+
+    /** One datagram on the socket: who sent it, by its netlink port id, and what it holds. */
+    private class Arrived(
+        val from: UInt,
+        val bytes: ByteArray,
+    )
+
+    /** What [question] is answered on a socket that holds [waiting] and then times out. */
+    private fun answer(
+        question: LinuxNetworkMonitor.RouteQuestion,
+        waiting: List<Arrived>,
+    ): LinuxNetworkMonitor.DefaultRoute {
+        val reply = ByteArray(REPLY_ROOM)
+        var read = 0
+        return reply.usePinned { pinned ->
+            LinuxNetworkMonitor.foldAnswer(
+                question,
+                pinned.addressOf(0),
+                receive = {
+                    if (read == waiting.size) {
+                        -1
+                    } else {
+                        val arrived = waiting[read++].bytes
+                        arrived.copyInto(reply)
+                        arrived.size
+                    }
+                },
+                sender = { waiting[read - 1].from },
+            )
+        }
     }
 
     @Test
@@ -318,3 +405,6 @@ class LinuxNetworkStateMappingTests {
         )
     }
 }
+
+/** Room for every datagram these tests script. */
+private const val REPLY_ROOM = 256

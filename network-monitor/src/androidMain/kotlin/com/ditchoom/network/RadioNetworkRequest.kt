@@ -140,7 +140,7 @@ internal fun internetRequestOn(transport: Int): NetworkRequest =
         .addCapability(AndroidNetworkCapabilities.NET_CAPABILITY_INTERNET)
         .build()
 
-private val NetworkKind.Radio.androidTransport: Int
+internal val NetworkKind.Radio.androidTransport: Int
     get() =
         when (this) {
             NetworkKind.Wifi -> AndroidNetworkCapabilities.TRANSPORT_WIFI
