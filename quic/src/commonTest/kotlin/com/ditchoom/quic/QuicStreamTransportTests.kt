@@ -8,6 +8,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
@@ -297,6 +298,12 @@ internal class ScriptedStream : QuicStream {
                 now: Any,
                 bytes: ReadBuffer,
                 end: SendEnd,
+                policy: Deadline,
+            ): Any = throw UnsupportedOperationException()
+
+            override suspend fun sendRunsWaiting(
+                now: Any,
+                segments: ByteSegments,
                 policy: Deadline,
             ): Any = throw UnsupportedOperationException()
 
