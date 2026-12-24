@@ -31,6 +31,11 @@ unwraps com/ditchoom/outcome/orReturn
 unwraps com/ditchoom/outcome/getOrElse
 timer kotlinx/coroutines/delay
 launch test/Allowed.start
+arrival kotlinx/coroutines/channels/ReceiveChannel.receive
+arrival kotlinx/coroutines/channels/ReceiveChannel.tryReceive
+arrival kotlinx/coroutines/channels/ReceiveChannel.iterator
+arrival kotlinx/coroutines/flow/emitAll
+arrival test/Arrived.take
 """
 
 /** What the tests' sources share: owned types, and calls that make, lend and take them. */
@@ -42,6 +47,7 @@ open class Link { suspend fun close() {}; suspend fun send(x: Int) {}; suspend f
 class Once { suspend fun drop() {} }
 class Now { fun end() {} }
 class Answer(val link: Link)
+class Arrived<E> { suspend fun take(): E = TODO() }
 class Keeper(val link: Link)
 suspend fun dial(): Link = Link()
 suspend fun tryDial(): Outcome<Link> = Outcome(Link())
@@ -64,6 +70,16 @@ class Outcome<out R>(val held: Any?) {
 }
 """
 
+private const val UNCLAIMED = """
+package com.ditchoom.io
+class Unclaimed<E : Any> {
+    fun offer(element: E) {}
+    inline fun <R> poll(got: (E) -> R, none: () -> R): R = none()
+    suspend inline fun <R> next(got: (E) -> R, over: () -> R): R = over()
+    suspend fun take(): E = TODO()
+}
+"""
+
 /**
  * Compiles [marked] with the checkers and compares what they report with its marks: `<!NAME!>` stands on the line of a report, as in the
  * Kotlin repository's own checker tests. A source without marks has to compile.
@@ -75,6 +91,7 @@ internal fun check(marked: String) {
         val source = "package test\nimport kotlinx.coroutines.*\n" + marked
         dir.resolve("World.kt").writeText(WORLD)
         dir.resolve("Outcome.kt").writeText(OUTCOME)
+        dir.resolve("Unclaimed.kt").writeText(UNCLAIMED)
         dir.resolve("Test.kt").writeText(source.replace(MARK, ""))
         val expected = source.lines().flatMapIndexed { at, line -> MARK.findAll(line).map { "${at + 1} ${it.groupValues[1]}" } }
         val found = ArrayList<String>()
@@ -109,7 +126,7 @@ internal fun check(marked: String) {
                 noReflect = true
                 classpath = path.filter { "kotlin-stdlib" in it || "kotlinx-coroutines" in it }.joinToString(File.pathSeparator)
                 pluginClasspaths = arrayOf(System.getProperty("ownership.jar"))
-                warningLevels = arrayOf("LAUNCH_WITHOUT_END:error", "LOST_ON_CANCEL:error", "SHIELD_RAISES:error", "NOT_GIVEN_BACK:error", "UNDELIVERED_ELEMENT:error", "ATOMIC_START:error")
+                warningLevels = arrayOf("LAUNCH_WITHOUT_END:error", "LOST_ON_CANCEL:error", "SHIELD_RAISES:error", "NOT_GIVEN_BACK:error", "UNDELIVERED_ELEMENT:error", "ATOMIC_START:error", "FLOW_OF_TAKEN:error", "UNDRAINED:error")
                 pluginOptions = arrayOf("plugin:$PLUGIN_ID:rules=${rules.path}")
             }
         val exit = K2JVMCompiler().exec(messages, Services.EMPTY, arguments)

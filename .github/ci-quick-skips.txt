@@ -26,6 +26,10 @@ build-linux.yaml|quiche-jvm|JDK 17 / JNI|JDK 17 leg: full run only
 build-linux.yaml|quiche-jvm|JDK 21 / JNI / gates|the JNI backend's allocation and timing gates, simulation and diagnostic tests on JDK 21: full run only
 build-linux.yaml|quiche-jvm|JDK 21 / FFM / gates|the same for FFM on JDK 21: full run only
 build-linux.yaml|quiche-jvm|JDK 17 / JNI / gates|the same on JDK 17, and every module's allocation gates on JDK 17: full run only
+build-linux.yaml|slow-jvm-modules|jdk17 udp|:udp:jvmTest on a JDK 17 launcher, in a network namespace: full run only
+build-linux.yaml|slow-jvm-modules|jdk17 file and network-monitor|:file and :network-monitor jvmTest on a JDK 17 launcher: full run only
+build-linux.yaml|slow-jvm-modules|retained tcp|:tcp:retainedMemoryTest (about 260 s of test): full run only
+build-linux.yaml|slow-jvm-modules|retained quic|:quic-quiche:retainedMemoryTest (about 400 s of test): full run only
 build-linux.yaml|jvm-jdk21|*|JVM tests on JDK 21: full run only
 build-apple.yaml|kn-tests|* unless wide|Apple ABI: compiles every Apple target of every module (26 min cold); the Linux ABI job checks the common, JVM, Android, JS, Wasm and Linux API in every run
 build-apple.yaml|publish|* unless wide|publish Apple targets to Maven Local: only the validation reads it

@@ -17,10 +17,24 @@ owned com/ditchoom/tcp/PlatformTcpListener          close
 owned com/ditchoom/http/h2/client/Http2Core         closeAlone
 owned com/ditchoom/http/h3/client/Http3Connection   close
 owned com/ditchoom/http/h3/Http3StreamReader        release
+owned com/ditchoom/http/h3/SectionToSend            release sendOn
 owned com/ditchoom/quic/quiche/core/edge/CoreQuicConnection close
 
 # carries <class that holds something owned: it has no end of its own>
-carries com/ditchoom/file/LockAnswer
+# What arrives from a peer and waits for a taker: a stream (its credit too), a datagram, a piece of a message.
+carries com/ditchoom/quic/quiche/core/edge/PeerStream
+carries com/ditchoom/http/h3/webtransport/NeutralWebTransportSession.Held
+carries com/ditchoom/udp/NodeDatagramChannelCore.Arrival
+carries com/ditchoom/tcp/SocketDataRead
+carries com/ditchoom/tcp/MemoryLink.Step
+carries com/ditchoom/io/testkit/MemoryByteLink.Step
+carries com/ditchoom/io/testkit/MemoryByteIn.Step
+carries com/ditchoom/io/testkit/MemoryPipe.Step
+carries com/ditchoom/io/testkit/MemoryStreamHost.Incoming
+carries com/ditchoom/io/testkit/message/MessagePipe.Step
+carries com/ditchoom/http/tunnel/testkit/ScriptedLink.Arrival
+carries com/ditchoom/testkit/net/FakeDatagram
+carries com/ditchoom/testkit/net/Crossing
 
 # Types that have an end and brought no report when they were added, on any target: what is listed here is for the mistakes to come.
 # Tried and left out, 17 false alarms and no bug: Conn, Exchange, Http2Connection, Http2Tunnel, H3Stream, ReceiveChunkPool, NetworkMonitor,
@@ -31,7 +45,7 @@ owned com/ditchoom/file/NodeAppendScope close
 owned com/ditchoom/file/NodeHandle release
 owned com/ditchoom/file/NodeReadScope close
 owned com/ditchoom/file/PosixAppendScope close
-owned com/ditchoom/file/PosixHandle leave
+owned com/ditchoom/file/PosixHandle closeHandle
 owned com/ditchoom/file/PosixReadScope close
 owned com/ditchoom/http/BegunCall leave
 owned com/ditchoom/http/ClientConnection abort
@@ -151,7 +165,6 @@ owned com/ditchoom/quic/quiche/core/conn/DatagramSender close
 owned com/ditchoom/quic/quiche/core/conn/Inside close
 owned com/ditchoom/quic/quiche/core/conn/LoopMemory close
 owned com/ditchoom/quic/quiche/core/edge/BatchReceives close
-owned com/ditchoom/quic/quiche/core/edge/CellularHold release
 owned com/ditchoom/quic/quiche/core/edge/CoreConnection close closeNow
 owned com/ditchoom/quic/quiche/core/edge/CoreDatagramChannel close
 owned com/ditchoom/quic/quiche/core/edge/CoreServer close
@@ -192,7 +205,6 @@ owned com/ditchoom/quic/quiche/core/udp/DatagramBatchIo close
 owned com/ditchoom/quic/quiche/core/udp/ReceiveBatch release
 owned com/ditchoom/quic/quiche/link/Held close
 owned com/ditchoom/quic/quiche/link/LinkBatchIo close
-owned com/ditchoom/quic/quiche/trace/QuicTraceRecorder drop
 owned com/ditchoom/quic/trace/QlogDirectory close
 owned com/ditchoom/quic/trace/QlogRecord close
 owned com/ditchoom/quic/trust/PeerCertificate close
@@ -307,5 +319,16 @@ unwraps com/ditchoom/outcome/getOrElse
 # timer <function: nobody waits for work that begins with one and never ran>
 timer kotlinx/coroutines/delay
 timer com/ditchoom/sansio/Clock.sleepUntil
+
+# arrival <function that takes what arrived out of what it is called on, which then has it no more>
+arrival kotlinx/coroutines/channels/ReceiveChannel.receive
+arrival kotlinx/coroutines/channels/ReceiveChannel.receiveCatching
+arrival kotlinx/coroutines/channels/ReceiveChannel.tryReceive
+arrival kotlinx/coroutines/channels/ReceiveChannel.iterator
+arrival kotlinx/coroutines/channels/consumeEach
+arrival kotlinx/coroutines/flow/emitAll
+arrival com/ditchoom/io/Unclaimed.poll
+arrival com/ditchoom/io/Unclaimed.next
+arrival com/ditchoom/io/Unclaimed.take
 
 launch com/ditchoom/io/startOwed

@@ -561,6 +561,11 @@ jobs:
         run: |
           floor=$(sed -n 's/^val minCompileSdkOfApps = \([0-9][0-9]*\).*/\1/p' build.gradle.kts)
           java scripts/AarMetadataCheck.java --repo /tmp/maven-local-merged --expect "$floor"
+      # An AAR with a native library keeps the classes its functions are bound to by name: an app that shrinks without AGP's default rules
+      # (which keep native methods) would otherwise have R8 rename them, and its first native call fails with UnsatisfiedLinkError.
+      - name: Every AAR with a native library carries the rule that keeps its native methods
+        if: ${{ !cancelled() && env.RESOLVED_VERSION != '' }}
+        run: java scripts/AarJniRulesCheck.java --repo /tmp/maven-local-merged
       # The repo's wrapper with -p: the standalone build gets the same Gradle the library build uses,
       # and its AGP version comes from gradle/libs.versions.toml (see its settings.gradle.kts). The app compiles with exactly that
       # compileSdk, shrinks with R8 and lints.

@@ -17,6 +17,8 @@ internal object OwnershipErrors : KtDiagnosticsContainer() {
     val NOT_GIVEN_BACK by warning2<PsiElement, String, String>()
     val ATOMIC_START by warning0<PsiElement>()
     val UNDELIVERED_ELEMENT by warning1<PsiElement, String>()
+    val FLOW_OF_TAKEN by warning1<PsiElement, String>()
+    val UNDRAINED by warning1<PsiElement, String>()
 
     override fun getRendererFactory(): BaseDiagnosticRendererFactory = OwnershipMessages
 }
@@ -53,7 +55,19 @@ internal object OwnershipMessages : BaseDiagnosticRendererFactory() {
         map.put(
             OwnershipErrors.UNDELIVERED_ELEMENT,
             "[UNDELIVERED_ELEMENT] Nobody ends a {0} left in this channel, or handed to a receiver that was cancelled. " +
-                "Give the channel an onUndeliveredElement that ends it.",
+                "Give the channel an onUndeliveredElement that ends it, or keep what arrives in an Unclaimed.",
+            STRING,
+        )
+        map.put(
+            OwnershipErrors.FLOW_OF_TAKEN,
+            "[FLOW_OF_TAKEN] A collector that is cancelled as this flow emits a {0} never sees it, and it is out of the channel already. " +
+                "Give each one to a block, or let receiveAsFlow or consumeAsFlow emit them.",
+            STRING,
+        )
+        map.put(
+            OwnershipErrors.UNDRAINED,
+            "[UNDRAINED] Nobody ends a {0} that still waits in this Unclaimed when its last taker is gone. " +
+                "Close it at the end, poll what is left, and end each one.",
             STRING,
         )
     }

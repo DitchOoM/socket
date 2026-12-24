@@ -5,7 +5,7 @@ name: QUIC interop gate
 # test-harness/quic-interop/expectations.json by .github/scripts/quic-interop-gate.py.
 #
 # Directions: our-client (our client, their server), our-server (their client, our server),
-# our-client-migrating (our client's transfer with six active migrations, QuicInteropEndpoint.kt
+# our-client-migrating (our client's transfer with ten active migrations, QuicInteropEndpoint.kt
 # ClientMode.ActiveMigration; the runner has no test in which the client moves its own path) and
 # our-server-raised-streams (multiplexing against our server advertising 128 bidirectional streams instead of
 # 100, InteropStreamLimit.Raised).

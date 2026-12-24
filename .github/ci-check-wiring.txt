@@ -13,6 +13,13 @@ Ownership checks, Apple: the shard that carries them | build-apple.yaml | kn-tes
 Ownership checks, Apple: the flag on that shard | build-apple.yaml | kn-tests | ownershipApple: "1"
 Test tasks all run or named (test-coverage.py), Linux | build-linux.yaml | linux-native-tests | scripts/test-coverage.py
 Test tasks all run or named (test-coverage.py), Apple | build-apple.yaml | kn-tests | scripts/test-coverage.py
+Every AAR with a native library keeps its native methods (AarJniRulesCheck) | review.yaml | android-minsdk-consumer | scripts/AarJniRulesCheck.java --repo
+:udp:jvmTest on a JDK 17 launcher, in a namespace of its own | build-linux.yaml | slow-jvm-modules | .github/scripts/netns-run.sh
+:udp:jvmTest on a JDK 17 launcher | build-linux.yaml | slow-jvm-modules | tasks: ":udp:jvmTest"
+:file and :network-monitor jvmTest on a JDK 17 launcher | build-linux.yaml | slow-jvm-modules | tasks: ":file:jvmTest :network-monitor:jvmTest"
+Retained memory per idle connection, TCP | build-linux.yaml | slow-jvm-modules | tasks: ":tcp:retainedMemoryTest"
+Retained memory per idle connection, QUIC | build-linux.yaml | slow-jvm-modules | tasks: ":quic-quiche:retainedMemoryTest"
+The browser lane counts: validate waits for its success | alpha.yaml | validate | needs.browser-tests.result == 'success'
 Multi-release tier links (LinkCheck) | build-linux.yaml | publish | scripts/LinkCheck.java
 Multi-release tier of the :file jar required | build-linux.yaml | publish | --require=file-jvm
 Every published class links (ClassLinkCheck) | validate-artifacts.yaml | validate | scripts/ClassLinkCheck.java --repo

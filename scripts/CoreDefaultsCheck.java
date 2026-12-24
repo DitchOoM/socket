@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -367,6 +368,8 @@ public class CoreDefaultsCheck {
             if (text.contains("expect")) return "a test switch: a platform divergence the common test works around; make the divergence a contract or fix it";
             return "a bare early return per platform: make it a typed skip (recordSkip) or remove the divergence";
         }
+        if (rule.equals("TC")) return "burn-down: convert to a clock of the test's own, or open the one door (RealClock) with its reason";
+        if (rule.equals("DC")) return "burn-down: a default that hides the system's clock; the parent or the configuration passes it";
         if (rule.equals("B")) return "burn-down: a loop over buffer memory one byte a turn, listed when rule B was added; becomes a bulk call (moveWithin, write(source, offset, length), validateUtf8, indexOf, mismatch) or gets a `// per-byte: <reason>` line";
         if (rule.equals("Z:bare-exception")) return "burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields";
         return "burn-down: predates the rule, not a measured performance exception";
@@ -411,17 +414,23 @@ public class CoreDefaultsCheck {
         names.add("U");
         names.add("N");
         names.add("RT");
+        names.add("TC");
+        names.add("DC");
         names.add("X");
         names.add("BW");
         names.add("Reflect");
         names.add("B");
+        names.add("CE");
         for (Rule rule : LINE_RULES) names.add("Z:" + rule.name());
         names.add("Z:bare-exception");
         names.add("Z:buffer-hides-memory");
         names.add("Z:interrupted-caller");
         names.add("Z:inherited-descriptor");
+        names.add("Z:nw-context-per-call");
+        names.add("Z:nw-data-unchecked");
         names.add("Z:sigpipe-socket");
         names.add("Z:ring-cancel");
+        names.add("Z:memory-not-injected");
         ALLOWLISTED_RULES = names;
     }
 
@@ -603,7 +612,7 @@ public class CoreDefaultsCheck {
     //
     // RT: a test runs on virtual time unless it is a real integration test (owner, 2026-12-22). A real-clock wait in test source
     //     is a `Thread.sleep(..)`, a latch or `TimeUnit` await with a number, a `runTestNoTimeSkipping`, or a `delay(..)` in a file
-    //     that has no virtual-time test (`runTest`, a test dispatcher or scope, VirtualPair, HandClock, VirtualClock,
+    //     that has no virtual-time test (`runTest`, `recordedTest`, a test dispatcher or scope, VirtualPair, HandClock, VirtualClock,
     //     VirtualTransport). Each file that waits is listed in scripts/rule-allowlist.txt with its reason (a real socket, the
     //     operating system, a foreign peer, a real crypto library or a measurement; or "burn-down: convert" for one that should
     //     move), and the list only shrinks, so a new wait, or a wait in a new file, fails the build.
@@ -616,7 +625,24 @@ public class CoreDefaultsCheck {
     static final Pattern RT_NO_SKIP = Pattern.compile("\\brunTestNoTimeSkipping\\b");
     static final Pattern RT_DELAY = Pattern.compile("(?<![\\w.])delay\\s*\\(");
     static final Pattern RT_VIRTUAL = Pattern.compile(
-        "\\brunTest\\b|\\bTestScope\\b|\\bTestDispatcher\\b|\\bVirtualPair\\b|\\bVirtualClock\\b|\\bVirtualTransport\\b|\\bHandClock\\b");
+        "\\brunTest\\b|\\brecordedTest\\b|\\bTestScope\\b|\\b(?:Standard|Unconfined)?TestDispatcher\\b|\\bVirtualPair\\b|\\bVirtualClock\\b|\\bVirtualTransport\\b|\\bHandClock\\b");
+
+    /** A fault schedule's step that delays what it carries, on the clock of whoever runs the schedule: no wait of the test's. */
+    static final Pattern RT_SCHEDULE = Pattern.compile("(?:\\bFaultSchedule|\\bimpair\\s*\\([^(){}]*\\))\\s*$");
+
+    /** Whether the code at [at] sits in a block that a fault schedule is written in. */
+    static boolean inFaultSchedule(String code, int at) {
+        int depth = 0;
+        for (int i = at - 1; i >= 0; i--) {
+            char c = code.charAt(i);
+            if (c == '}') depth++;
+            else if (c == '{' && depth-- == 0) {
+                if (RT_SCHEDULE.matcher(code.substring(Math.max(0, i - 200), i)).find()) return true;
+                depth = 0;
+            }
+        }
+        return false;
+    }
 
     static boolean inRealTimeScope(String path) {
         if (path.contains("/build/") || path.startsWith("benchmarks/")) return false;
@@ -629,13 +655,65 @@ public class CoreDefaultsCheck {
         String code = strip(source);
         String[] lines = code.split("\n", -1);
         boolean virtual = RT_VIRTUAL.matcher(code).find();
+        int start = 0;
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i];
+            int at = start;
+            start += line.length() + 1;
             String why = null;
             if (RT_SLEEP.matcher(line).find()) why = "a real sleep or timed await";
             else if (RT_NO_SKIP.matcher(line).find()) why = "runTestNoTimeSkipping waits on the real clock";
-            else if (!virtual && RT_DELAY.matcher(line).find()) why = "a delay in a file with no virtual-time test";
+            else if (!virtual && RT_DELAY.matcher(line).results().anyMatch(d -> !inFaultSchedule(code, at + d.start()))) why = "a delay in a file with no virtual-time test";
             if (why != null) out.add(new Finding(path, i + 1, "RT", why + ": " + raw[i].strip()));
+        }
+        return out;
+    }
+
+    // ── TC, DC ──
+    //
+    // TC: a test gets the system's clock through one door, `RealClock(RealTime.<why>)`, or not at all. RT sees a test that WAITS on the
+    //     real clock; it cannot see one that never waits while the library under it reads that clock and takes another way on a slow
+    //     machine (a caller held inside a connection left it after 2 ms, so a slow host made two suites red). So a rig takes its clock
+    //     as a parameter without a default, which the compiler checks, and a test source that names the system's clock itself
+    //     (`Clocks.System`, `MonotonicClock`, `TimeSource.Monotonic`, `System.nanoTime`, a loop's own clock ..) is a finding.
+    //     A door is a finding too: every file on the real clock is on scripts/rule-allowlist.txt with its reason, and the list only
+    //     shrinks.
+    // DC: a production declaration does not default to the system's clock (`clock: Clock = MonotonicClock`): whoever forgets to pass
+    //     its own gets the real one in silence. `TransportConfig` and the entry an application calls are where the default belongs.
+    //
+    //     What they cannot see: a clock that comes inside another value, above all `TransportConfig.Default`, whose clocks are the
+    //     system's; a default that calls a function which reads the clock; and a test that hands a virtual clock to one half of a rig
+    //     whose other half has none to take.
+
+    static final String SYSTEM_CLOCKS =
+        "\\bClocks\\.System\\b|\\bMonotonicClock\\b|\\bLoopClock\\.System\\b|\\bTimeSource\\.Monotonic\\b|\\bClock\\.System\\b|\\bKitClock\\b"
+            + "|\\bSystem\\s*(?:\\.|::)\\s*(?:nanoTime|currentTimeMillis)\\b|\\bSystemClock\\s*(?:\\.|::)\\s*(?:elapsedRealtime|uptimeMillis)\\w*"
+            + "|\\bclock_gettime\\w*|\\bmach_absolute_time\\b|\\bsystemUptime\\b|\\bmeasure(?:Time|TimedValue|NanoTime|TimeMillis)\\b|\\bDate\\.now\\b|\\bperformance\\.now\\b";
+    static final Pattern TC_CLOCK = Pattern.compile(SYSTEM_CLOCKS + "|\\bLoops\\.Shared\\b|\\bRealClock\\s*\\(");
+    static final Pattern DC_DEFAULT = Pattern.compile("\\b\\w+\\s*:\\s*[A-Z][^=(){}]*=(?!=).*?(?:" + SYSTEM_CLOCKS + ")");
+    /** The door itself, and the one file that names the system's clocks for production (rule T). */
+    static final String REAL_CLOCK_DOOR = "/core/testing/RealClock.kt";
+    static final String SYSTEM_CLOCKS_FILE = "io/src/commonMain/kotlin/com/ditchoom/io/SystemClocks.kt";
+
+    static List<Finding> ruleTestClock(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (path.endsWith(REAL_CLOCK_DOOR)) return out;
+        String[] raw = source.split("\n", -1);
+        String[] lines = strip(source).split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            if (lines[i].startsWith("import ") || !TC_CLOCK.matcher(lines[i]).find()) continue;
+            out.add(new Finding(path, i + 1, "TC", "a test on the system's clock: " + raw[i].strip()));
+        }
+        return out;
+    }
+
+    static List<Finding> ruleDefaultClock(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (path.equals(SYSTEM_CLOCKS_FILE)) return out;
+        String[] raw = source.split("\n", -1);
+        String[] lines = strip(source).split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            if (DC_DEFAULT.matcher(lines[i]).find()) out.add(new Finding(path, i + 1, "DC", "a clock nobody has to pass: " + raw[i].strip()));
         }
         return out;
     }
@@ -673,6 +751,55 @@ public class CoreDefaultsCheck {
             Matcher m = BLOCKING_WAIT.matcher(code[i]);
             while (m.find()) out.add(new Finding(path, i + 1, "BW", raw[i].strip()));
         }
+        return out;
+    }
+
+    // ─── Rule CE: a failure turned into an end that does not have it ─────────────────────────────────────────────────────────────
+    //
+    // `if (why is End) why else <some End>` tells whoever reads the end something the code did not know: a file's failed read was told as an idle
+    // timeout, and another as a peer that finished. `Failure.asEnd()` (sans-io) is the one place that makes an end of a failure; it keeps it as the
+    // end's cause.
+    //
+    // A text rule, so a guess, but over a whole function and not a line: a function that TESTS a value against End (`is End`, `!is End`, `as? End`,
+    // in a `when` or an `if`, in parentheses or not, whatever sits between) and also MAKES an end by hand (`End.Lost(..)`, `End.PeerFinished`) is a
+    // finding, since the end it makes tells the reader something the code did not know. These four shapes, which an earlier line rule missed, are
+    // all that:
+    //   1. the negated test:        `if (why !is End) End.Lost(LossKind.Other) else why`
+    //   2. the cast in parentheses: `(why as? End) ?: End.PeerFinished`
+    //   3. a `when` with a branch between `is End ->` and `else ->`
+    //   4. the test and the new end in two statements: `if (why is End) return why` and, further down, `return End.PeerFinished`
+    // The two right forms make no end by hand and are never hit: `if (why is End) why else why.asEnd()` and a `when` whose `else` is `why.asEnd()`.
+    // `Failure.asEnd(kind)` (sans-io) is the one place that makes an end of a failure; it keeps the failure as the end's cause. A function that has
+    // a reason to make an end by hand next to such a test says so in scripts/rule-allowlist.txt.
+    static final Pattern CAUSE_DROPPED =
+        Pattern.compile("\\bis\\s+End\\s*\\)\\s*(?:return\\s+)?[\\w.]+\\s+else\\s+(?![\\w.]*\\basEnd\\b)[A-Za-z]|\\bas\\?\\s*End\\s*\\?:");
+    static final Pattern END_TESTED = Pattern.compile("(?:\\bis|!is|\\bas\\?)\\s+End\\b(?!\\.)");
+    // An end made as a value: not tested (`is End.Lost`), not compared (`== End.PeerFinished`) and not the condition of a `when` branch (`End.PeerFinished ->`).
+    static final Pattern END_MADE = Pattern.compile("(?<![\\w.])(?<!\\bis\\s)(?<![!=]=\\s)(?<![!=]==\\s)End\\.(?:Lost\\s*\\(|PeerFinished\\b(?!\\s*(?:->|,\\s*End\\.)))");
+    static final Pattern FUNCTION_HEAD = Pattern.compile("^\\s*(?:[a-z]+\\s+)*fun\\b");
+
+    static List<Finding> ruleCauseDropped(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        String code = strip(source);
+        String[] raw = source.split("\n", -1);
+        String[] lines = code.split("\n", -1);
+        Matcher m = CAUSE_DROPPED.matcher(code);
+        Set<Integer> hit = new TreeSet<>();
+        while (m.find()) hit.add((int) code.substring(0, m.start()).chars().filter(c -> c == '\n').count());
+        // Per function: from one `fun` line up to the next. A function that tests against End and makes one by hand is hit at the made end.
+        int start = 0;
+        for (int i = 0; i <= lines.length; i++) {
+            if (i < lines.length && (i == start || !FUNCTION_HEAD.matcher(lines[i]).find())) continue;
+            boolean tested = false;
+            List<Integer> made = new ArrayList<>();
+            for (int j = start; j < i; j++) {
+                if (END_TESTED.matcher(lines[j]).find()) tested = true;
+                if (END_MADE.matcher(lines[j]).find()) made.add(j);
+            }
+            if (tested) hit.addAll(made);
+            start = i;
+        }
+        for (int line : hit) out.add(new Finding(path, line + 1, "CE", raw[line].strip()));
         return out;
     }
 
@@ -784,6 +911,28 @@ public class CoreDefaultsCheck {
             }
         }
         out.addAll(ruleStringExceptionCtor(path, source));
+        return out;
+    }
+
+    // ── Z:memory-not-injected ──
+    /**
+     * Memory a connection, a server or a recording uses comes from the buffer factory its config injected, so that its owner sees it, bounds
+     * it and gets it back. A production source that calls `BufferFactory.deterministic()` takes native memory nobody handed it: 8 MiB for
+     * traces belonged to the process that way. Scratch freed in the same call, where no factory reaches, is on the allow-list with that reason.
+     */
+    static final Pattern OWN_NATIVE_MEMORY = Pattern.compile("\\bBufferFactory\\s*\\.\\s*(?:Companion\\s*\\.\\s*)?deterministic\\s*\\(");
+
+    static List<Finding> ruleMemoryNotInjected(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        // The published suites are tests that ship in a main source set: the test is the caller, and the memory it sends is its own.
+        if (path.startsWith("testsuite/")) return out;
+        String code = strip(source);
+        String[] raw = source.split("\n", -1);
+        Matcher m = OWN_NATIVE_MEMORY.matcher(code);
+        while (m.find()) {
+            int line = (int) code.substring(0, m.start()).chars().filter(ch -> ch == '\n').count();
+            out.add(new Finding(path, line + 1, "Z:memory-not-injected", raw[line].strip()));
+        }
         return out;
     }
 
@@ -965,6 +1114,42 @@ public class CoreDefaultsCheck {
         return out;
     }
 
+    // ── Z:nw-context-per-call, Z:nw-data-unchecked ──
+
+    static final Pattern MAKES_CONTEXT = Pattern.compile("\\bnw_privacy_context_create\\s*\\(");
+    static final Pattern MAKES_DATA = Pattern.compile("(?:\\b(\\w+)\\s*=\\s*)?\\bdispatch_data_create\\s*\\(");
+
+    /**
+     * Two things Network.framework does not say. It keeps every privacy context it is given for as long as the process runs (9.4 KB each), so
+     * our C makes one inside a `dispatch_once` only. And it takes a send of NULL and answers it as sent, so the data a send copies its bytes into
+     * is asked whether it is NULL by the statement after the one that makes it.
+     */
+    static List<Finding> ruleNetworkFrameworkInC(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        String code = strip(source);
+        String[] raw = source.split("\n", -1);
+        Matcher context = MAKES_CONTEXT.matcher(code);
+        while (context.find()) {
+            String statement = code.substring(Math.max(code.lastIndexOf(';', context.start()), 0), context.start());
+            if (!statement.contains("dispatch_once")) out.add(findingAt(path, code, raw, context.start(), "Z:nw-context-per-call"));
+        }
+        Matcher data = MAKES_DATA.matcher(code);
+        while (data.find()) {
+            int closed = balancedEnd(code, data.end() - 1, '(', ')');
+            int end = closed < 0 ? -1 : code.indexOf(';', closed);
+            String next = end < 0 ? "" : code.substring(end + 1).stripLeading();
+            String name = data.group(1);
+            boolean asked = name != null && next.matches("(?s)if\\s*\\(\\s*(" + name + "\\s*==\\s*(NULL|nil)|!\\s*" + name + ")\\s*\\).*");
+            if (!asked) out.add(findingAt(path, code, raw, data.start(), "Z:nw-data-unchecked"));
+        }
+        return out;
+    }
+
+    static Finding findingAt(String path, String code, String[] raw, int at, String rule) {
+        int line = (int) code.substring(0, at).chars().filter(c -> c == '\n').count();
+        return new Finding(path, line + 1, rule, raw[line].strip());
+    }
+
     /** The C the published modules are built from: cinterop definitions and the natives' sources, without their tests and without what others wrote. */
     static List<Path> ownNativeSources(Path root) throws IOException {
         List<Path> out = new ArrayList<>();
@@ -1113,15 +1298,18 @@ public class CoreDefaultsCheck {
                 hits.addAll(ruleOneImplementation(path, text));
                 hits.addAll(ruleReflection(path, text));
                 hits.addAll(ruleByteLoop(path, text));
+                hits.addAll(ruleDefaultClock(path, text));
                 hits.addAll(ruleNonCancellable(path, text));
                 hits.addAll(ruleFoldReturn(path, text));
                 hits.addAll(ruleBlockingWait(path, text));
+                hits.addAll(ruleCauseDropped(path, text));
                 // Everywhere, the engines and the test kits too: a kit that hides memory tests another machine than the real lane runs.
                 hits.addAll(ruleBufferHidesMemory(path, text));
                 hits.addAll(ruleInterruptedCaller(path, text));
                 hits.addAll(ruleInheritedDescriptor(path, text));
                 hits.addAll(ruleSigpipeSocket(path, text));
                 hits.addAll(ruleRingCancel(path, text));
+                hits.addAll(ruleMemoryNotInjected(path, text));
                 if (!zCovered(path)) {
                     for (Finding hit : ruleStrict(path, text)) {
                         hits.add(hit);
@@ -1132,6 +1320,7 @@ public class CoreDefaultsCheck {
         }
         for (Path file : ownNativeSources(root)) {
             hits.addAll(ruleInheritedDescriptorInC(root.relativize(file).toString().replace('\\', '/'), Files.readString(file)));
+            hits.addAll(ruleNetworkFrameworkInC(root.relativize(file).toString().replace('\\', '/'), Files.readString(file)));
         }
         for (Path file : sigpipeNativeSources(root)) {
             hits.addAll(ruleSigpipeSocket(root.relativize(file).toString().replace('\\', '/'), Files.readString(file)));
@@ -1170,6 +1359,7 @@ public class CoreDefaultsCheck {
             if (!inRealTimeScope(path)) continue;
             rtScanned++;
             hits.addAll(ruleRealTimeWait(path, Files.readString(file)));
+            hits.addAll(ruleTestClock(path, Files.readString(file)));
         }
         if (rtScanned == 0) {
             System.err.println("CoreDefaultsCheck: rule RT found no test source under " + root + "; refusing to pass an empty scan");
@@ -1192,7 +1382,7 @@ public class CoreDefaultsCheck {
             }
             List<String> lines = new ArrayList<>();
             lines.add("# One line per file and rule: file|rule|count|reason. A file holds at most `count` hits of the rule and fewer fails too (lower it),");
-            lines.add("# so the list only shrinks. Rules: N (an uncancellable block with no bound helper in its function), S (a test skipped per platform), RT (a real-clock wait in a test), U (a platform UDP/TCP call outside its engine),");
+            lines.add("# so the list only shrinks. Rules: N (an uncancellable block with no bound helper in its function), S (a test skipped per platform), RT (a real-clock wait in a test), TC (a test on the system's clock), DC (a production declaration that defaults to it), U (a platform UDP/TCP call outside its engine),");
             lines.add("# Z:<name> (a strict text rule of CoreDefaultsCheck.LINE_RULES in a published module). Every line needs a written reason.");
             for (var e : byKey.entrySet()) {
                 Finding first = e.getValue().get(0);
@@ -1247,6 +1437,19 @@ public class CoreDefaultsCheck {
         for (String[] one : hidden) {
             if (ruleBufferHidesMemory("io/src/commonMain/kotlin/A.kt", one[0]).size() != Integer.parseInt(one[1])) {
                 System.err.println("SELFTEST: Z:buffer-hides-memory must answer " + one[1] + " for " + one[0]);
+                failures++;
+            }
+        }
+        String[][] ownMemory = {
+            {"private val shared = BufferFactory.deterministic().allocate(8.MiB)\n", "1"},
+            {"val a =\n    BufferFactory\n        .deterministic()\n        .allocate(1.bytes)\n", "1"},
+            {"class A(private val factory: BufferFactory = BufferFactory.deterministic())\n", "1"},
+            {"/** `BufferFactory.deterministic()` made it. */\nval a = factory.allocate(1.bytes)\n", "0"},
+            {"val a = BufferFactory.managed().allocate(1.bytes)\n", "0"},
+        };
+        for (String[] one : ownMemory) {
+            if (ruleMemoryNotInjected("io/src/commonMain/kotlin/A.kt", one[0]).size() != Integer.parseInt(one[1])) {
+                System.err.println("SELFTEST: Z:memory-not-injected must answer " + one[1] + " for " + one[0]);
                 failures++;
             }
         }
@@ -1394,6 +1597,25 @@ public class CoreDefaultsCheck {
                 failures++;
             }
         }
+        String[][] frameworkInC = {
+            {"nw_parameters_set_privacy_context(p, nw_privacy_context_create(\"one\"));\n", "1"},
+            {"dispatch_once(&once, ^{ a = 1; });\nc = nw_privacy_context_create(\"one\");\n", "1"},
+            {"dispatch_once(&once, ^{ c = nw_privacy_context_create(\"one\"); });\n", "0"},
+            {"dispatch_once(&once, ^{\n    c = nw_privacy_context_create(\"one\");\n});\n", "0"},
+            {"// nw_privacy_context_create(\"one\") is for good\nint x;\n", "0"},
+            {"dispatch_data_t d = dispatch_data_create(b, n, q,\n    DISPATCH_DATA_DESTRUCTOR_FREE);\nnw_connection_send(c, d, x, true, h);\n", "1"},
+            {"nw_connection_send(c, dispatch_data_create(b, n, q, f), x, true, h);\n", "1"},
+            {"d = dispatch_data_create(b, n, q, f);\nif (e == NULL) return;\n", "1"},
+            {"d = dispatch_data_create(b, n, q, f);\nsend(d);\nif (d == NULL) return;\n", "1"},
+            {"dispatch_data_t d = dispatch_data_create(b, n, q,\n    f);\n// no memory\nif (d == NULL) {\n    free(b);\n    return -1;\n}\n", "0"},
+            {"d = dispatch_data_create(b, n, q, f);\nif (!d) return;\n", "0"},
+        };
+        for (String[] one : frameworkInC) {
+            if (ruleNetworkFrameworkInC("tcp/src/nativeInterop/cinterop/a.def", one[0]).size() != Integer.parseInt(one[1])) {
+                System.err.println("SELFTEST: Z:nw-context-per-call and Z:nw-data-unchecked must answer " + one[1] + " for " + one[0]);
+                failures++;
+            }
+        }
         String applePosix = "import platform.posix.socket\n";
         String[][] sockets = {
             {"udp/src/appleNativeImpl/kotlin/A.kt", applePosix + "val fd = socket(AF_INET, SOCK_DGRAM, 0)\n", "1"},
@@ -1458,6 +1680,34 @@ public class CoreDefaultsCheck {
             System.err.println("SELFTEST: R missed a literal require('tls') in js source, or flagged nodeModule or a non-literal require(name)");
             failures++;
         }
+        if (ruleCauseDropped(prod, "fun a(f: Failure) = if (f is End) f else End.PeerFinished\nfun b(f: Failure) = f as? End ?: IDLE\nval c = when (f) {\n    is End -> f\n    else -> End.Lost(LossKind.Other)\n}\n").size() != 3) {
+            System.err.println("SELFTEST: rule CE misses an end that drops its failure");
+            failures++;
+        }
+        if (!ruleCauseDropped(prod, "val a = f.asEnd()\nif (f is End) stop(f)\nval b = when (f) {\n    is End -> f\n    else -> f.asEnd()\n}\nfun c(why: Failure): End = if (why is End) why else why.asEnd()\n").isEmpty()) {
+            System.err.println("SELFTEST: rule CE hits an end that has its failure");
+            failures++;
+        }
+        // The four shapes the line rule missed (one function each), and the two right forms, which must stay accepted.
+        for (String missed : List.of(
+                "fun a(why: Failure): End = if (why !is End) End.Lost(LossKind.Other) else why\n",
+                "fun b(why: Failure): End = (why as? End) ?: End.PeerFinished\n",
+                "fun c(why: Failure): End =\n    when (why) {\n        is End -> why\n        is DeadlinePassed -> LinkFailures.idle\n        else -> End.Lost(LossKind.Other)\n    }\n",
+                "fun d(why: Failure): End {\n    if (why is End) return why\n    return End.PeerFinished\n}\n")) {
+            if (ruleCauseDropped(prod, missed).size() != 1) {
+                System.err.println("SELFTEST: rule CE misses a shape: " + missed.strip());
+                failures++;
+            }
+        }
+        for (String right : List.of(
+                "fun e(why: Failure): End = if (why is End) why else why.asEnd()\n",
+                "fun f(why: Failure): End =\n    when (why) {\n        is End -> why\n        is DeadlinePassed -> LinkFailures.idle\n        else -> why.asEnd(LossKind.Other)\n    }\n",
+                "fun g(): End = End.Lost(LossKind.Other)\nfun h(why: Failure): Boolean = why is End\n")) {
+            if (!ruleCauseDropped(prod, right).isEmpty()) {
+                System.err.println("SELFTEST: rule CE hits a right form: " + right.strip());
+                failures++;
+            }
+        }
         if (ruleBlockingWait(prod, "fun close() {\n    if (runBlocking { answer.await() } == Released) { kotlinx.coroutines.runBlocking(ctx) { ended.await() } }\n}\n").size() != 2) {
             System.err.println("SELFTEST: rule BW misses a blocking wait");
             failures++;
@@ -1510,9 +1760,45 @@ public class CoreDefaultsCheck {
                 failures++;
             }
         }
+        for (String virtual : List.of("fun t() = recordedTest { delay(50.milliseconds) }", "val d = StandardTestDispatcher()\nfun t() = d.run { delay(5) }",
+            "fun t() {\n    val s = FaultSchedule {\n        delay(20.milliseconds, jitter = 5.milliseconds)\n    }\n}", "fun t() { link.impair(End.Server) { delay(probability = 1.0, by = 25.milliseconds) } }")) {
+            if (!ruleRealTimeWait(t, virtual + "\n").isEmpty()) {
+                System.err.println("SELFTEST: RT flagged virtual time or a fault schedule's step: " + virtual);
+                failures++;
+            }
+        }
+        if (ruleRealTimeWait(t, "fun t() = runBlocking {\n    val s = FaultSchedule { dropEvery(4) }\n    delay(5)\n}\n").size() != 1) {
+            System.err.println("SELFTEST: RT missed a wait after a fault schedule");
+            failures++;
+        }
         if (!ruleRealTimeWait(t, "fun t() = runTest { delay(50.milliseconds) }\n").isEmpty()
             || !ruleRealTimeWait(t, "// Thread.sleep(5)\nval s = \"delay(1)\"\nfun t() = clock.delay(1)\n").isEmpty()) {
             System.err.println("SELFTEST: RT flagged a virtual-time delay, a comment, a string or a method delay");
+            failures++;
+        }
+        // The planted rigs: each takes the system's clock without saying so, in a way a compiler does not refuse.
+        for (String rig : List.of("private val loops = LoopSet(1, clock = MonotonicClock, stack = testNetStack)", "val deadline = ConnectDeadline.after(1.seconds, Clocks.System)",
+            "suspend fun rig(clock: LoopClock = MonotonicClock) = Unit", "val rig = Rig(System::nanoTime)", "val mark = TimeSource.Monotonic.markNow()",
+            "val client = connectCore(held, port, loops = Loops.Shared)", "private val realClock = RealClock(RealTime.LoopbackSocket)")) {
+            if (ruleTestClock(t, rig + "\n").size() != 1) {
+                System.err.println("SELFTEST: TC missed a rig on the system's clock: " + rig);
+                failures++;
+            }
+        }
+        if (!ruleTestClock(t, "import com.ditchoom.io.MonotonicClock\n// Clocks.System\nval s = \"System.nanoTime\"\nval loops = LoopSet(1, clock = held, stack = testNetStack)\nval at = clock.now()\n").isEmpty()
+            || !ruleTestClock("quic-quiche/src/quicheTest/kotlin/com/ditchoom/quic/quiche/core/testing/RealClock.kt", "val c = Clocks.System\n").isEmpty()) {
+            System.err.println("SELFTEST: TC flagged an import, a comment, a string, a held clock or the door itself");
+            failures++;
+        }
+        for (String quiet : List.of("    private val clock: LoopClock = MonotonicClock,", "    clocks: Clocks = Clocks.System,", "    timer: FeedTimer = FeedTimer.OnClock(clock = MonotonicClock),",
+            "    clock: LoopClock = LoopClock.System,")) {
+            if (ruleDefaultClock(prod, quiet + "\n").size() != 1) {
+                System.err.println("SELFTEST: DC missed a default that hides the system's clock: " + quiet);
+                failures++;
+            }
+        }
+        if (!ruleDefaultClock(prod, "    private val clock: LoopClock,\n    clocks = Clocks.System,\n    ProcessEndHook { handOnAll(Clocks.System) }\n").isEmpty()) {
+            System.err.println("SELFTEST: DC flagged a clock that is passed");
             failures++;
         }
         if (!inRealTimeScope("tcp/src/jvmTest/kotlin/A.kt") || !inRealTimeScope("quic-quiche/src/coreDeviceTest/kotlin/A.kt") || inRealTimeScope("tcp/src/commonMain/kotlin/A.kt")) {
@@ -1869,6 +2155,9 @@ public class CoreDefaultsCheck {
         SEAMS.put("FeedTarget", "edge");
         // A platform's standby link (Android's cellular standby), and the feed's clock, which a test drives on virtual time.
         SEAMS.put("StandbyHold", "edge");
+        // The platform's radios themselves, whose claim answers a hold of the radio asked: a function with a type parameter of its own.
+        SEAMS.put("Claimable", "edge");
+        SEAMS.put("Holdable", "edge");
         SEAMS.put("FeedTimer", "edge");
         // Who has a stream's read buffer: its moves, which a test drives in a chosen order and under a model checker.
         SEAMS.put("ReadHoldCell", "edge");
@@ -1909,6 +2198,8 @@ public class CoreDefaultsCheck {
         SEAMS.put("SeatReport", "sched");
         // Where the seats of a connection's streams write their handlers' moves and holds: the connection's trail (one for all its streams), nothing in the seat's tests.
         SEAMS.put("SeatLog", "sched");
+        // Whether the line of connections waiting for an accept has a place, which the demux asks and the edge knows; a test's rig has no line.
+        SEAMS.put("AcceptRoom", "demux");
     }
 
     /** Value classes that live outside core (QuicheHandles.kt, StreamRecvStep.kt, DeadlineQueue.kt). */
@@ -1972,9 +2263,10 @@ public class CoreDefaultsCheck {
         QUICHE_OWNERS.put("accept", List.of("demux/Admission"));
         QUICHE_OWNERS.put("negotiateVersion", List.of("demux/Stateless"));
         QUICHE_OWNERS.put("retry", List.of("demux/Stateless"));
+        QUICHE_OWNERS.put("refuse", List.of("demux/Stateless"));
     }
 
-    static final Set<String> GENERIC_QUICHE_NAMES = Set.of("accept", "retry");
+    static final Set<String> GENERIC_QUICHE_NAMES = Set.of("accept", "retry", "refuse");
 
     static final Pattern CORE_REF = Pattern.compile("com\\.ditchoom\\.quic\\.quiche\\.core\\.([a-z]\\w*)\\.");
     static final Pattern DECL_WORD = Pattern.compile("\\b(var|val|fun)\\b");
@@ -2522,12 +2814,14 @@ public class CoreDefaultsCheck {
 
     /** Q: a quiche call outside the one file that decides it. */
     static void ruleQuicheOwnership(Parsed p, List<Finding> out) {
+        // It decides no call: it stands before the api of a traced connection and passes each owner's call on, recorded.
+        if (p.pkg.equals("conn") && p.base.equals("RecordedCalls.kt")) return;
         for (Map.Entry<String, List<String>> owner : QUICHE_OWNERS.entrySet()) {
             boolean allowed = false;
             String here = p.pkg + "/" + p.base;
             for (String prefix : owner.getValue()) allowed |= here.startsWith(prefix);
             if (allowed) continue;
-            // `accept` and `retry` are ordinary words (Consumer.accept): only a call on the quiche api counts.
+            // `accept`, `retry` and `refuse` are ordinary words (Consumer.accept): only a call on the quiche api counts.
             String receiver = GENERIC_QUICHE_NAMES.contains(owner.getKey()) ? "(?i:api|quiche)" : "";
             Matcher m = Pattern.compile(receiver + "\\.(?:" + owner.getKey() + ")\\s*\\(").matcher(p.code);
             while (m.find()) add(out, p, p.lineAt(m.start()), "Q");
@@ -3830,6 +4124,8 @@ public class CoreDefaultsCheck {
         clean("Q", "loop/Loop.kt", "fun f() { onReady.accept(key) }");
         clean("Q", "life/ConnLife.kt", "fun f() { api.connClose(handle, e) }");
         clean("Q", "conn/Ingress.kt", "fun f() { api.connRecv(q, a) }");
+        clean("Q", "conn/RecordedCalls.kt", "fun f() { api.connRecv(q, a) }");
+        planted("Q", "conn/RecordedOther.kt", "fun f() { api.connRecv(q, a) }");
         // T ownership kind
         planted("T", "conn/A.kt", "class A { private var x = 0 }");
         planted("T", "conn/A.kt", "@Published class P { private var x = 0 }");

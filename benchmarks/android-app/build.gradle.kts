@@ -120,6 +120,7 @@ baselineProfile {
 dependencies {
     implementation(project(":"))
     implementation(project(":tcp"))
+    implementation(project(":file"))
     implementation(project(":quic-quiche"))
     implementation(libs.buffer)
     implementation(libs.kotlinx.coroutines.core)
@@ -143,6 +144,7 @@ val libraryModules =
     listOf(
         ":",
         ":io",
+        ":file",
         ":network-monitor",
         ":transport-network",
         ":quic-quiche",
@@ -199,6 +201,9 @@ tasks.register("distributeBaselineProfile") {
             if (lines.isEmpty()) {
                 out.delete()
                 continue
+            }
+            check("baselineProfiles" in project(path).buildFile.readText()) {
+                "$path ships no profile: add src/androidMain/baselineProfiles to its baselineProfiles source set, as :io does"
             }
             out.parentFile.mkdirs()
             out.writeText(

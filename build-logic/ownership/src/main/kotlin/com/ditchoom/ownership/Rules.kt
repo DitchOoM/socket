@@ -15,6 +15,7 @@ import java.io.File
  * - `cancellable <function>`: a call whose caller, cancelled meanwhile, never sees what it answered;
  * - `unwraps <function>`: answers what its receiver holds;
  * - `timer <function>`: waits for a time, so that nobody waits for the work behind it;
+ * - `arrival <function>`: takes what arrived out of what it is called on, which then has it no more;
  * - `launch <function or class>`: may start a coroutine whose end nobody is told.
  */
 internal class Rules(
@@ -27,10 +28,11 @@ internal class Rules(
     val cancellable: Set<String>,
     val unwraps: Set<String>,
     val timers: Set<String>,
+    val arrivals: Set<String>,
     val launches: Set<String>,
 ) {
     companion object {
-        private val KINDS = setOf("owned", "carries", "makes", "collected", "takes", "guard", "cancellable", "unwraps", "timer", "launch")
+        private val KINDS = setOf("owned", "carries", "makes", "collected", "takes", "guard", "cancellable", "unwraps", "timer", "arrival", "launch")
 
         fun read(file: File): Rules {
             val facts =
@@ -54,6 +56,7 @@ internal class Rules(
                 ids("cancellable"),
                 ids("unwraps"),
                 ids("timer"),
+                ids("arrival"),
                 ids("launch"),
             )
         }

@@ -18,7 +18,8 @@ import java.util.regex.Pattern;
  *   java scripts/OwnershipNamesCheck.java [root]      java scripts/OwnershipNamesCheck.java --selftest
  */
 public class OwnershipNamesCheck {
-    record Type(String pkg, String body, Set<String> supers) {}
+    /** [from] to [to]: where its body stands in [source]; a type without a body ends where it begins. */
+    record Type(String pkg, String body, Set<String> supers, String source, int from, int to) {}
 
     /** What the platform declares: ends that our types inherit. */
     static final Map<String, Set<String>> PLATFORM = Map.of("AutoCloseable", Set.of("close"), "Closeable", Set.of("close"));
@@ -50,13 +51,15 @@ public class OwnershipNamesCheck {
                 else if (depth == 0 && c == '\n' && !code.substring(0, at).stripTrailing().matches("(?s).*[,:(<]") && !nextIs(code, at, ":,{)")) break;
             }
             String body = "";
+            int to = at;
             if (at < code.length() && code.charAt(at) == '{') {
                 int open = 0, end = at;
                 for (; end < code.length(); end++) {
                     if (code.charAt(end) == '{') open++;
                     else if (code.charAt(end) == '}' && --open == 0) break;
                 }
-                body = code.substring(at, Math.min(end, code.length()));
+                to = Math.min(end, code.length());
+                body = code.substring(at, to);
             }
             Set<String> supers = new HashSet<>();
             if (colon >= 0) {
@@ -64,7 +67,7 @@ public class OwnershipNamesCheck {
                 while (s.find()) supers.add(s.group(1));
             }
             // `val` parameters of the header are no ends; the functions of the body and of the types above it are.
-            types.computeIfAbsent(t.group(1), k -> new ArrayList<>()).add(new Type(pkg, body, supers));
+            types.computeIfAbsent(t.group(1), k -> new ArrayList<>()).add(new Type(pkg, body, supers, code, t.start(), to));
         }
     }
 
@@ -87,7 +90,11 @@ public class OwnershipNamesCheck {
     List<Type> declared(String id) {
         int slash = id.lastIndexOf('/');
         String name = id.substring(slash + 1);
-        return types.getOrDefault(name.substring(name.lastIndexOf('.') + 1), List.of()).stream().filter(t -> t.pkg.equals(id.substring(0, slash))).toList();
+        List<Type> found = types.getOrDefault(name.substring(name.lastIndexOf('.') + 1), List.of()).stream().filter(t -> t.pkg.equals(id.substring(0, slash))).toList();
+        if (name.indexOf('.') < 0) return found;
+        // A nested one is the one inside the class it is named with, not another of the same name in the package.
+        List<Type> outer = declared(id.substring(0, id.lastIndexOf('.')));
+        return found.stream().filter(t -> outer.stream().anyMatch(o -> o.source == t.source && o.from < t.from && t.from < o.to)).toList();
     }
 
     List<String> problems(List<String> rules) {
@@ -123,12 +130,12 @@ public class OwnershipNamesCheck {
 
     static void selftest() {
         var c = new OwnershipNamesCheck();
-        c.read("package com.ditchoom.a\ninterface Up<T> : AutoCloseable { fun drop() }\nclass Link(\n    val x: () -> Int,\n) : Up<Int>,\n    Other {\n    suspend fun end() { if (true) { } }\n}\nclass Bare\nclass Kept\n    @Internal\n    internal constructor(val x: Int) {\n    fun gone() {}\n}\nfun <T> held(x: T) {}\nfun Link.sent() {}\n// class Gone { fun end() }\n");
-        var good = List.of("# x", "owned com/ditchoom/a/Link end drop close", "makes com/ditchoom/a/held", "takes com/ditchoom/a/sent", "takes com/ditchoom/a/Link.drop", "owned com/ditchoom/a/Kept gone", "carries com/ditchoom/a/Bare",
+        c.read("package com.ditchoom.a\ninterface Up<T> : AutoCloseable { fun drop() }\nclass Link(\n    val x: () -> Int,\n) : Up<Int>,\n    Other {\n    suspend fun end() { if (true) { } }\n}\nclass Bare\nclass Kept\n    @Internal\n    internal constructor(val x: Int) {\n    fun gone() {}\n}\nfun <T> held(x: T) {}\nfun Link.sent() {}\nclass Outer {\n    private class Step(val x: Int)\n    fun a() {}\n}\nclass Other2 { class Move }\nclass Later { fun step() {} }\n// class Gone { fun end() }\n");
+        var good = List.of("# x", "owned com/ditchoom/a/Link end drop close", "makes com/ditchoom/a/held", "takes com/ditchoom/a/sent", "takes com/ditchoom/a/Link.drop", "owned com/ditchoom/a/Kept gone", "carries com/ditchoom/a/Bare", "carries com/ditchoom/a/Outer.Step",
             "owned com/ditchoom/buffer/Any x", "cancellable kotlinx/coroutines/withContext");
         if (!c.problems(good).isEmpty()) throw new AssertionError(c.problems(good));
         for (String bad : List.of("owned com/ditchoom/a/Lnk end", "owned com/ditchoom/a/Gone end", "owned com/ditchoom/b/Link end", "owned com/ditchoom/a/Link endd", "owned com/ditchoom/a/Link",
-            "owned com/ditchoom/a/Bare end", "carries com/ditchoom/a/Bar", "makes com/ditchoom/a/helt", "takes com/ditchoom/a/Link.dropp"))
+            "owned com/ditchoom/a/Bare end", "carries com/ditchoom/a/Bar", "carries com/ditchoom/a/Outer.Move", "carries com/ditchoom/a/Outr.Step", "makes com/ditchoom/a/helt", "takes com/ditchoom/a/Link.dropp"))
             if (c.problems(List.of(bad)).size() != 1) throw new AssertionError("not caught: " + bad + " " + c.problems(List.of(bad)));
         System.out.println("OwnershipNamesCheck selftest: ok");
     }

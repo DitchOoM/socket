@@ -64,7 +64,7 @@ rc=0
 cd "$root"
 ./gradlew --init-script "$checkers/check.init.gradle" "-Pownership.home=$folder" "-Pownership.notes=$work/notes" \
   --no-build-cache --no-configuration-cache --no-scan --no-watch-fs -Pkotlin.incremental=false --continue "$@" >"$log" 2>&1 || rc=$?
-grep -E '\[(LAUNCH_WITHOUT_END|LOST_ON_CANCEL|SHIELD_RAISES|NOT_GIVEN_BACK|UNDELIVERED_ELEMENT|ATOMIC_START)\]' "$log" | grep '^[ew]: ' | sort -u || true
+grep -E '\[(LAUNCH_WITHOUT_END|LOST_ON_CANCEL|SHIELD_RAISES|NOT_GIVEN_BACK|UNDELIVERED_ELEMENT|ATOMIC_START|FLOW_OF_TAKEN|UNDRAINED)\]' "$log" | grep '^[ew]: ' | sort -u || true
 if [ "$rc" -ne 0 ]; then
   grep -A 12 'went wrong' "$log" | head -60 || true
   echo "ownership-checks: FAILED"

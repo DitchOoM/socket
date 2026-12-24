@@ -62,6 +62,7 @@ POST = {
     "connReadSourceIds": [("OUT", "out", "(if (r > 0) r * RETIRED_SCID_SLOT_BYTES else 0)", None, None)],
     "negotiateVersion": [("OUT", "outAddr", "(if (r > 0) r else 0)", None, None)],
     "retry": [("OUT", "outAddr", "(if (r > 0) r else 0)", None, None)],
+    "refuse": [("OUT", "outAddr", "(if (r > 0) r else 0)", None, None)],
     "headerInfo": [
         ("OUT", "versionOut", "4", None, "r >= 0"),
         ("OUT", "typeOut", "1", None, "r >= 0"),

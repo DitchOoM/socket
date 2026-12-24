@@ -30,7 +30,7 @@
 #
 # What the container needs from the host, and why
 #   * Default mode runs with --network host. The harness (docker compose) publishes its servers on the HOST's
-#     127.0.0.1 (echo 14000, tls 14443.., toxiproxy 8474, udp-echo, quic-echo, controller ...) and the blackhole
+#     127.0.0.1 (echo 14000, tls 14443..14503 (14503 is the SNI-strict vhost: only `localhost` is served), toxiproxy 8474, udp-echo, quic-echo, controller ...) and the blackhole
 #     endpoint lives on the compose bridge at 172.30.0.99; neither is reachable from a bridged container. The
 #     host's own trust store is still untouched: the CA lives only in the image.
 #   * Outbound network is needed by the tests that talk to PUBLIC endpoints (they skip themselves when unreachable):

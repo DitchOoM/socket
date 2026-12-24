@@ -44,3 +44,4 @@ com.ditchoom.quic.quiche.core.loop.QuicLoopOnSpinPollerContractTests
 com.ditchoom.quic.quiche.core.edge.LoopCallbackTests
 com.ditchoom.quic.quiche.core.udp.LinkBatchIoSlabTests
 com.ditchoom.io.AllocationWindowsTest
+com.ditchoom.quic.quiche.core.conn.TracedDatagramCostTests

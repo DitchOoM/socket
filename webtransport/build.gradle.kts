@@ -306,6 +306,10 @@ val generateWebTransportPinnedCert =
 for (smokeTestSourceSet in listOf("jsTest", "wasmJsTest")) {
     kotlin.sourceSets.named(smokeTestSourceSet) {
         kotlin.srcDir("src/browserSmoke/kotlin")
+        dependencies {
+            // the stream contracts every engine answers
+            implementation(project(":io-testkit"))
+        }
     }
 }
 

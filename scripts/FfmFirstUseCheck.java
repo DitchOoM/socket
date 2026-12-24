@@ -38,6 +38,9 @@ import javax.tools.ToolProvider;
  * 2. A segment is read and written only through a `ValueLayout` constant whose accessor some static initialiser has built.
  * 3. A class that builds such things in its static initialiser is initialised by a load: reachable from one of [LOADS].
  *
+ * A call on a handle that adapts it (`invoke`, `asType`, `bindTo`, ...) counts as a build: only `invokeExact` and a `VarHandle` access are
+ * free of a first use.
+ *
  * A lambda made by a static initialiser runs later, so what it does does not count as the initialiser's. The root build's
  * `checkFfmFirstUse` task builds the published jars and runs this on them.
  */
@@ -50,6 +53,7 @@ public final class FfmFirstUseCheck {
             TIER + "udp/natives/FfmQnet.load", "openFfmQnet, the loader of the qnet binding",
             TIER + "tcp/natives/TcpNatTier.best", "TcpNatLibrary's load, which takes an OffCaller proof",
             TIER + "network/FfmRoutingSocketNetworkMonitor.start", "a monitor's constructor; its reader has a thread of its own",
+            TIER + "file/AccessLists.of", "the replace path in JvmReplacementAccess, on the file engine's lane; `give` only follows a call of `of`",
             TIER + "file/SystemWords.of", "the file engine's lane, after a file call failed",
             TIER + "file/OsBattery.percent", "PowerSource.read, on Dispatchers.IO");
 
@@ -63,6 +67,16 @@ public final class FfmFirstUseCheck {
             "byteOffsetHandle", "sliceHandle", "arrayElementVarHandle", "scaleHandle", "structLayout", "sequenceLayout", "unionLayout",
             "paddingLayout", "withOrder", "withByteAlignment", "withName", "withTargetLayout", "withoutTargetLayout");
     private static final Set<String> BUILDER_OWNERS = Set.of("Linker", "SymbolLookup", "FunctionDescriptor");
+    /**
+     * What a call on an existing handle does that has a first-use cost of its own: `invoke` adapts the handle's type to the call site's on
+     * the way (a lambda form per shape), the others build a new handle. `invokeExact`, a `VarHandle` access and `MethodHandle.type` do none
+     * of that. `invokeWithArguments` boxes its arguments and adapts the handle to a generic shape: the file engine's 14 call sites were made
+     * exact calls, so it is named here with the rest and a new one fails the build.
+     */
+    private static final Map<String, Set<String>> HANDLE_ADAPTERS = Map.of(
+            "java/lang/invoke/MethodHandle", Set.of("invoke", "bindTo", "asType", "asSpreader", "asCollector",
+                    "asVarargsCollector", "asFixedArity", "withVarargs", "invokeWithArguments"),
+            "java/lang/invoke/VarHandle", Set.of("withInvokeExactBehavior", "withInvokeBehavior", "toMethodHandle"));
     private static final Set<String> ACCESSES = Set.of("get", "set", "getAtIndex", "setAtIndex");
 
     /** One method: what it calls, what it makes a lambda of, whose initialiser it runs, and what it does itself. */
@@ -278,6 +292,7 @@ public final class FfmFirstUseCheck {
 
     private static boolean builds(String owner, String name) {
         if (owner.equals("java/lang/invoke/MethodHandles")) return true;
+        if (HANDLE_ADAPTERS.getOrDefault(owner, Set.of()).contains(name)) return true;
         if (!owner.startsWith("java/lang/foreign/")) return false;
         String simple = owner.substring("java/lang/foreign/".length());
         return (BUILDER_OWNERS.contains(simple) || simple.contains("Layout")) && BUILDERS.contains(name);
@@ -320,6 +335,17 @@ public final class FfmFirstUseCheck {
                 new Case("handles the load does not initialise", head + calls + accessors
                         + "class Api { static Api load() { Object a = Accessors.ON; return new Api(); }"
                         + " int abs(int v) throws Throwable { return (int) Calls.H.invokeExact(v); } }", "Calls builds handles when it is initialised"),
+                new Case("a handle invoked with an adapting call", head + calls + accessors + load
+                        + " int abs(int v) throws Throwable { return (int) Calls.H.invoke(v); } }", "Api.abs calls MethodHandle.invoke"),
+                new Case("a handle adapted on the way", head + calls + accessors + load
+                        + " MethodHandle h() { return Calls.H.asType(MethodType.methodType(long.class, long.class)); } }",
+                        "Api.h calls MethodHandle.asType"),
+                new Case("a handle invoked with its arguments in a list", head + calls + accessors + load
+                        + " Object abs(int v) throws Throwable { return Calls.H.invokeWithArguments(v); } }",
+                        "Api.abs calls MethodHandle.invokeWithArguments"),
+                new Case("a handle adapted by an initialiser, called exactly", head + calls + accessors + load
+                        + " static final MethodHandle WIDE = Calls.H.asType(MethodType.methodType(long.class, long.class));"
+                        + " long abs(long v) throws Throwable { return (long) WIDE.invokeExact(v); } }", ""),
                 new Case("a lambda an initialiser made", head + calls + accessors + load
                         + " static final java.util.function.Supplier<MethodHandle> LATER = () -> MethodHandles.constant(int.class, 1); }",
                         "MethodHandles.constant each time"),

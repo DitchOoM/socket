@@ -3,9 +3,10 @@ name: Browser tests
 # The JS and Wasm browser tests (Karma, headless Chrome) of the modules we publish for browsers: 28 and 30 modules declare them and no
 # other workflow runs one. Linux only, the runner's own Chrome, never a Mac.
 #
-# Where it runs: every night, on demand (workflow_dispatch), and on each full alpha run (alpha.yaml calls it as a job that may fail
-# without failing the run). It REPORTS: it is not a required check until its first run has been read and the modules that need sockets
-# have a browser-safe contract. First the modules that open no socket (listed below); the others follow.
+# Where it runs: every night, on demand (workflow_dispatch), and on each full alpha run (alpha.yaml calls it, and `validate` needs it:
+# a red browser run stops the alpha before it is staged). A test that needs Node (files, processes, resources read from disk) is not
+# a browser test: it sits under src/jsNodeOnlyTest of its module, which jsBrowserTest leaves out (build.gradle.kts). First the
+# modules that open no socket (listed below); the others follow.
 #
 # Nothing here publishes, deploys or writes a cache that another lane reads.
 
@@ -30,6 +31,9 @@ env:
   ORG_GRADLE_PROJECT_version: ${{ inputs.version || '0.0.0-browser-tests' }}
   # JVM + JS/Wasm only: no Linux Kotlin/Native target, so no native toolchain is wanted.
   ORG_GRADLE_PROJECT_linuxTargets: "false"
+  # The browser tasks of the modules we publish for browsers; the guard step reads the same list.
+  BROWSER_TASKS: >-
+    :address:jsBrowserTest :address:wasmJsBrowserTest :file:jsBrowserTest :file:wasmJsBrowserTest :io:jsBrowserTest :io:wasmJsBrowserTest :io-testkit:jsBrowserTest :io-testkit:wasmJsBrowserTest :outcome:jsBrowserTest :outcome:wasmJsBrowserTest :sans-io:jsBrowserTest :sans-io:wasmJsBrowserTest :sans-io-call:jsBrowserTest :sans-io-call:wasmJsBrowserTest :sans-io-testkit:jsBrowserTest :sans-io-testkit:wasmJsBrowserTest :trace:jsBrowserTest :trace:wasmJsBrowserTest :http-core:jsBrowserTest :http-core:wasmJsBrowserTest :http-json:jsBrowserTest :http-json:wasmJsBrowserTest :http1:jsBrowserTest :http1:wasmJsBrowserTest :http2:jsBrowserTest :http2:wasmJsBrowserTest
 
 concurrency:
   group: browser-tests-${{ github.ref }}
@@ -40,9 +44,7 @@ jobs:
     name: "Browser tests (headless Chrome, JS and Wasm)"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    # Called from alpha.yaml (which hands over its version) the job reports and does not fail the run: reusable-workflow call jobs take
-    # no continue-on-error, so it is set here. The nightly and a manual start keep their red.
-    continue-on-error: ${{ inputs.version != '' }}
+    # No continue-on-error: a red here is red in every caller, and alpha.yaml's `validate` waits for this job's success.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -73,16 +75,17 @@ jobs:
         timeout-minutes: 45
         env:
           CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
-        run: >-
-          .github/scripts/gradle-retry.sh
-          :address:jsBrowserTest :address:wasmJsBrowserTest :file:jsBrowserTest :file:wasmJsBrowserTest :io:jsBrowserTest :io:wasmJsBrowserTest :io-testkit:jsBrowserTest :io-testkit:wasmJsBrowserTest :outcome:jsBrowserTest :outcome:wasmJsBrowserTest :sans-io:jsBrowserTest :sans-io:wasmJsBrowserTest :sans-io-call:jsBrowserTest :sans-io-call:wasmJsBrowserTest :sans-io-testkit:jsBrowserTest :sans-io-testkit:wasmJsBrowserTest :trace:jsBrowserTest :trace:wasmJsBrowserTest :http-core:jsBrowserTest :http-core:wasmJsBrowserTest :http-json:jsBrowserTest :http-json:wasmJsBrowserTest :http1:jsBrowserTest :http1:wasmJsBrowserTest :http2:jsBrowserTest :http2:wasmJsBrowserTest
-          --continue --no-configuration-cache
+        run: .github/scripts/gradle-retry.sh $BROWSER_TASKS --continue --no-configuration-cache
+      # A task that ran no test is green in Gradle: a filter, a source set or a runner that left nothing is red here.
+      - name: Every browser task ran tests
+        if: ${{ !cancelled() }}
+        run: python3 -I .github/scripts/browser-ran-tests.py $BROWSER_TASKS
       - name: Say what the lane found
         if: ${{ always() }}
         run: |
           {
             echo "### Browser tests"
-            echo "Result of the browser run: \`${{ job.status }}\` (a lane that reports, not a required check yet; read the test step above)."
+            echo "Result of the browser run: \`${{ job.status }}\` (a lane that counts: its red fails the run; read the test step above)."
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload browser test reports (on failure)
         if: ${{ failure() || cancelled() }}

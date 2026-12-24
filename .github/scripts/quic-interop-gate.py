@@ -5,7 +5,7 @@ A cell is one direction, one peer and one test. A direction may carry a lane pre
 for the native lanes that run without the runner (test-harness/quic-interop/native-pair.py):
   our-client            our client against the peer's server
   our-server            the peer's client against our server
-  our-client-migrating  our client's `transfer` with six active migrations (QuicInteropEndpoint.kt), plus the
+  our-client-migrating  our client's `transfer` with ten active migrations (QuicInteropEndpoint.kt), plus the
                         pseudo-test `active-migration`: every move the client made succeeded
 
   our-server-raised-streams  `multiplexing` against our server advertising 128 bidirectional streams

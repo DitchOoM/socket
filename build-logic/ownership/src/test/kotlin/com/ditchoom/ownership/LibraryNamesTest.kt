@@ -41,7 +41,7 @@ class LibraryNamesTest {
     @Test
     fun everyLibraryNameIsThere() {
         val rules = Rules.read(File(System.getProperty("ownership.rules")))
-        val functions = with(rules) { listOf(makers, collected, takers, guards, cancellable, unwraps, timers, launches, STARTS, SAYS_AN_END) }.flatten()
+        val functions = with(rules) { listOf(makers, collected, takers, guards, cancellable, unwraps, timers, arrivals, launches, STARTS, SAYS_AN_END, setOf(FLOW), EMITS) }.flatten()
         val missing = functions.filter { isALibrarys(it) && !isThere(it) }
         val ends =
             rules.owned.filterKeys(::isALibrarys).flatMap { (type, ends) ->

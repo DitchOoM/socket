@@ -747,6 +747,55 @@ allprojects {
     }
 }
 
+// The browser test runs of every module (jsBrowserTest, wasmJsBrowserTest), one mechanism for all modules.
+//  * Mocha's own 2 s default applies in the browser (the Node tasks run under 30 s, `nodejs { testTask { useMocha { timeout = "30s" } } }`),
+//    so the Karma config directory of the repository root (karma.config.d) is the one every module's Karma run reads. Kotlin reads it per
+//    project, so without this a module that has no copy of its own runs under the 2 s default (run 51425569612: the replay and conformance
+//    tests of :http1, :http2 and :sans-io-testkit timed out on it, not on a byte).
+//  * A test that needs Node (its file system, its processes, a resource read from disk) lives under src/jsNodeOnlyTest/kotlin of its module:
+//    that folder is a source directory of jsTest, so jsNodeTest runs it, and the jsBrowserTest task excludes every class declared in it.
+//    A module with no such folder runs all its JS tests in the browser. (The Wasm targets run Node-only tests in wasmJsNodeTest alone.)
+val karmaConfigDir = layout.projectDirectory.dir("karma.config.d").asFile
+allprojects {
+    val nodeOnlyDir = layout.projectDirectory.dir("src/jsNodeOnlyTest/kotlin").asFile
+    pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+        if (nodeOnlyDir.isDirectory) {
+            extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
+                sourceSets.matching { it.name == "jsTest" }.configureEach { kotlin.srcDir(nodeOnlyDir) }
+            }
+        }
+        afterEvaluate {
+            val nodeOnlyClasses =
+                if (!nodeOnlyDir.isDirectory) {
+                    emptyList()
+                } else {
+                    nodeOnlyDir
+                        .walkTopDown()
+                        .filter { it.isFile && it.extension == "kt" }
+                        .flatMap { source ->
+                            val text = source.readText()
+                            val pkg = Regex("^package\\s+([\\w.]+)", RegexOption.MULTILINE).find(text)?.groupValues?.get(1)
+                            Regex("^(?:(?:internal|private|open|abstract)\\s+)*(?:class|object)\\s+(\\w+)", RegexOption.MULTILINE)
+                                .findAll(text)
+                                .map { (if (pkg == null) "" else "$pkg.") + it.groupValues[1] }
+                        }.toList()
+                }
+            tasks.withType<org.jetbrains.kotlin.gradle.targets.js.testing.KotlinJsTest>().configureEach {
+                if (!name.endsWith("BrowserTest")) return@configureEach
+                // At run time: the plugin sets the Karma framework after this configuration has run (it is null here).
+                doFirst("karmaConfigDirectory") {
+                    val karma = testFramework
+                    check(karma is org.jetbrains.kotlin.gradle.targets.js.testing.karma.KotlinKarma) {
+                        "$path is not run by Karma: ${karma?.javaClass}"
+                    }
+                    karma.useConfigDirectory(karmaConfigDir)
+                }
+                if (name == "jsBrowserTest") nodeOnlyClasses.forEach { filter.excludeTestsMatching(it) }
+            }
+        }
+    }
+}
+
 // The buffers a test fixture takes, remembered so the test gives them back (see FixtureBuffers); compiled into the tests of
 // the modules whose wasmJs fixtures allocate.
 allprojects {
@@ -1765,6 +1814,10 @@ project(":quic-quiche") {
             "com.ditchoom.quic.quiche.SimLibrarySeedsQuicheTests",
             "com.ditchoom.quic.quiche.SimKeyUpdateTests",
             "com.ditchoom.quic.quiche.SimKeyUpdateEngineTests",
+            // Plays a recording with quiche told where the recorded connection skipped a packet number.
+            "com.ditchoom.quic.quiche.replay.RecordedMovesReplayTests",
+            // Plays the traces of a folder outside the repository (TRIP_RECORDINGS), skips told as above; skipped without one.
+            "com.ditchoom.quic.quiche.replay.TripTracesReplayTests",
             "com.ditchoom.quic.quiche.replay.conditions.*",
         )
     // The seeded sweeps: hundreds of seeded replays of one configuration each (HandshakeLossSweepTests: 10 tests x 200 seeds, about
@@ -2351,6 +2404,7 @@ val generateHarnessConfig by tasks.registering {
                 append("    const val tlsWrongHostPort: Int = ${req("TLS_WRONG_HOST_PORT")}\n")
                 append("    const val tlsUntrustedPort: Int = ${req("TLS_UNTRUSTED_PORT")}\n")
                 append("    const val tlsTls13Port: Int = ${req("TLS_TLS13_PORT")}\n")
+                append("    const val tlsSniStrictPort: Int = ${req("TLS_SNI_STRICT_PORT")}\n")
                 append("    const val netemBlackholeHost: String = \"${req("NETEM_BLACKHOLE_HOST")}\"\n")
                 append("    const val netemBlackholePort: Int = ${req("NETEM_BLACKHOLE_PORT")}\n")
                 append("    const val toxiproxyApiPort: Int = ${req("TOXIPROXY_API_PORT")}\n")

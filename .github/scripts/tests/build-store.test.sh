@@ -114,7 +114,7 @@ for f in ("build-linux.yaml", "build-apple.yaml", "review.yaml"):
         if not c or f"id: {c[1]}\n" not in t:
             bad.append(f"{f}: {lane} is saved without its compile step's success")
         if "shard.slug" in lane: saved |= {"linux-checks-jvm", "linux-checks-jvm-http", "linux-checks-js", "linux-checks-android"}
-        elif "slug" in lane: saved |= {"linux-slow-http3", "linux-slow-http-tunnel"}
+        elif "slug" in lane: saved |= {"linux-slow-http3", "linux-slow-http-tunnel", "linux-slow-jdk17-udp", "linux-slow-jdk17-file-nm", "linux-slow-retained-tcp", "linux-slow-retained-quic"}
         elif "storeLane" in lane: saved |= set(re.findall(r'storeLane: "([^"]+)"', t))
         else: saved.add(lane)
 if saved != set(bs.LANES):

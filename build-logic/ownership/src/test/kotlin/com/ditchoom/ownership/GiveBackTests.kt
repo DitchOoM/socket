@@ -299,4 +299,61 @@ class GiveBackTests {
             fun ofNothingOwned() = kotlinx.coroutines.channels.Channel<Int>(8)
             """,
         )
+
+    @Test
+    fun aFlowDoesNotEmitWhatItTookFromAChannel() =
+        check(
+            """
+            fun looped(links: kotlinx.coroutines.channels.Channel<Link>) = kotlinx.coroutines.flow.<!FLOW_OF_TAKEN!>flow { for (link in links) emit(link) }
+            fun received(links: kotlinx.coroutines.channels.ReceiveChannel<Link>) = kotlinx.coroutines.flow.<!FLOW_OF_TAKEN!>flow { while (true) emit(Answer(links.receive())) }
+            fun tried(links: kotlinx.coroutines.channels.Channel<Link>) = kotlinx.coroutines.flow.<!FLOW_OF_TAKEN!>flow { links.tryReceive().getOrNull()?.let { emit(it) } }
+            fun ours(links: Arrived<Link>) = kotlinx.coroutines.flow.<!FLOW_OF_TAKEN!>flow { emit(links.take()) }
+            suspend fun kotlinx.coroutines.flow.FlowCollector<Link>.handOn(link: Link) = try { emit(link) } catch (e: Throwable) { link.close(); throw e }
+            fun handedOn(links: kotlinx.coroutines.channels.Channel<Link>) = kotlinx.coroutines.flow.flow<Link> { for (link in links) handOn(link) }
+            suspend fun next(links: Arrived<Link>): Link { note(); return links.take() }
+            suspend fun nextButOne(links: Arrived<Link>): Answer = Answer(next(links))
+            fun byItsOwnFunction(links: Arrived<Link>) = kotlinx.coroutines.flow.<!FLOW_OF_TAKEN!>flow { while (true) emit(next(links)) }
+            fun twoFunctionsDown(links: Arrived<Link>) = kotlinx.coroutines.flow.<!FLOW_OF_TAKEN!>flow { while (true) emit(nextButOne(links)) }
+            suspend fun renewed(links: Arrived<Link>): Link { val old = links.take(); try { old.send(1) } finally { old.close() }; return dial() }
+            suspend fun closedIfItFails(links: Arrived<Link>): Link { val link = links.take(); try { link.send(1) } catch (e: Throwable) { link.close(); throw e }; return link }
+            suspend fun firstOf(links: kotlinx.coroutines.channels.Channel<Link>): Link { for (link in links) return link; return dial() }
+            suspend fun wrapped(links: Arrived<Link>): Answer { val link = links.take(); val answer = Answer(link); return answer }
+            fun ofSomethingNew(links: Arrived<Link>) = kotlinx.coroutines.flow.flow { while (true) emit(renewed(links)) }
+            fun ofOneThatPassed(links: Arrived<Link>) = kotlinx.coroutines.flow.<!FLOW_OF_TAKEN!>flow { while (true) emit(closedIfItFails(links)) }
+            fun ofTheFirst(links: kotlinx.coroutines.channels.Channel<Link>) = kotlinx.coroutines.flow.<!FLOW_OF_TAKEN!>flow { emit(firstOf(links)) }
+            fun ofAWrappedOne(links: Arrived<Link>) = kotlinx.coroutines.flow.<!FLOW_OF_TAKEN!>flow { emit(wrapped(links)) }
+            suspend fun again(times: Int): Link = if (times == 0) dial() else again(times - 1)
+            fun ofAFunctionThatCallsItself() = kotlinx.coroutines.flow.flow { emit(again(3)) }
+            fun ofNothingOwned(numbers: kotlinx.coroutines.channels.Channel<Int>) = kotlinx.coroutines.flow.flow { for (number in numbers) emit(number) }
+            fun made() = kotlinx.coroutines.flow.flow { emit(dial()) }
+            fun toldWhen(news: kotlinx.coroutines.channels.Channel<Unit>) = kotlinx.coroutines.flow.flow { for (one in news) emit(dial()) }
+            """,
+        )
+
+    @Test
+    fun whoeverMakesAnUnclaimedEmptiesIt() =
+        check(
+            """
+            class Left { val links = com.ditchoom.io.<!UNDRAINED!>Unclaimed<Link>(); suspend fun next() = links.take() }
+            fun leftInAFunction() { val links = com.ditchoom.io.<!UNDRAINED!>Unclaimed<Link>(); links.offer(Link()) }
+            class Emptied { private val links = com.ditchoom.io.Unclaimed<Now>(); fun end() { while (links.poll({ it.end(); true }, { false })) Unit } }
+            fun emptiedLater(): () -> Unit { val links = com.ditchoom.io.Unclaimed<Now>(); return { while (links.poll({ it.end(); true }, { false })) Unit } }
+            class EmptiedByNext { private val links = com.ditchoom.io.Unclaimed<Now>(); suspend fun end() { while (true) links.next({ it.end() }, { return }) } }
+            class EmptiedByABreak { private val links = com.ditchoom.io.Unclaimed<Now>(); suspend fun end() { while (true) links.next({ it.end() }) { break } } }
+            class OnlyOneByNext { private val links = com.ditchoom.io.<!UNDRAINED!>Unclaimed<Now>(); suspend fun end() = links.next({ it.end() }, { }) }
+            fun com.ditchoom.io.Unclaimed<Now>.endAll() { while (poll({ it.end(); true }, { false })) Unit }
+            fun endThem(links: com.ditchoom.io.Unclaimed<Now>) = links.endAll()
+            fun countThem(links: com.ditchoom.io.Unclaimed<Now>) = links.hashCode()
+            class EmptiedByAnExtension { private val links = com.ditchoom.io.Unclaimed<Now>(); fun end() = links.endAll() }
+            class EmptiedTwoFunctionsDown { private val links = com.ditchoom.io.Unclaimed<Now>(); fun end() = endThem(links) }
+            class OnlyCounted { private val links = com.ditchoom.io.<!UNDRAINED!>Unclaimed<Now>(); fun end() = countThem(links) }
+            class OneOfTwo {
+                private val links = com.ditchoom.io.Unclaimed<Now>()
+                private val others = com.ditchoom.io.<!UNDRAINED!>Unclaimed<Now>()
+                fun end() = links.endAll()
+            }
+            class OfWhatOnlyCarries { val answers = com.ditchoom.io.Unclaimed<Answer>() }
+            class OfNothingOwned { val numbers = com.ditchoom.io.Unclaimed<Int>() }
+            """,
+        )
 }

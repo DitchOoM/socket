@@ -65,7 +65,7 @@ private class OwnershipCheckers(
     override val expressionCheckers =
         object : ExpressionCheckers() {
             override val functionCallCheckers: Set<FirFunctionCallChecker> = 
-                setOf(LaunchChecker(known), LostOnCancelChecker(known), ChannelChecker(known))
+                setOf(LaunchChecker(known), LostOnCancelChecker(known), ChannelChecker(known), FlowChecker(known), UnclaimedChecker(known))
             override val propertyAccessExpressionCheckers: Set<FirPropertyAccessExpressionChecker> = setOf(AtomicStartChecker(known))
         }
     override val declarationCheckers =

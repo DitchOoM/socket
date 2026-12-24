@@ -1213,6 +1213,7 @@ jobs:
       # The foreign bindings build their handles when the library is loaded, never inside a call on a loop's thread
       # (scripts/FfmFirstUseCheck.java, read from the built jars).
       - name: No foreign handle is built inside a call
+        if: ${{ matrix.shard.slug == 'android' }}
         id: pre_ffm
         continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: ./gradlew checkFfmFirstUse --no-scan
@@ -1857,6 +1858,12 @@ jobs:
   # Gradle call of checks-tests they ran after everything else and held the job for 24 of its 43 test minutes; as their own jobs they
   # run beside it. TEMPORARY: when the leak waits are fixed (list in leak-waits-run-51030633430.txt) and these take minutes, they go
   # back into checks-tests: two jobs cost two runners.
+  #
+  # The same job holds the lanes that were missing and each want a runner of their own (2026-12-23). A leg says what differs: `launcher` (a
+  # second JDK for the Test task: 17), `args` (Gradle flags), `wrap` (a command the Gradle call runs under) and `netns` (the wrap is
+  # .github/scripts/netns-run.sh: the call and its test JVMs run in a network namespace of their own, so a test that counts datagrams or
+  # their order sees nothing from the runner's other traffic). The four new legs are left out of a quick run (build-linux.yaml|slow-jvm-modules
+  # in .github/ci-quick-skips.txt); linux-slow-extra-lanes.test.sh holds their shape and that each of them can fail.
   slow-jvm-modules:
     name: "Linux / JVM / slow modules (${{ matrix.leg.name }})"
     if: ${{ !inputs.natives-only }}
@@ -1865,6 +1872,8 @@ jobs:
     env:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
       RUST_BACKTRACE: "1"
+      # A leg with `netns: "true"` runs under netns-run.sh, so :udp:jvmTest's small-MTU tests must find namespaces: a refusal fails them.
+      UDP_NETNS_EXPECTED: ${{ matrix.leg.netns == 'true' && '1' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -1874,11 +1883,72 @@ jobs:
             tasks: ":http3:jvmTest"
             compile: ":http3:jvmTestClasses"
             interop: "true"
+            launcher: ""
+            args: "-PquicEchoAllArches=true -PjfrEvidence"
+            wrap: ""
+            netns: "false"
           - name: "http-tunnel"
             slug: "http-tunnel"
             tasks: ":http-tunnel:jvmTest"
             compile: ":http-tunnel:jvmTestClasses"
             interop: "false"
+            launcher: ""
+            args: "-PquicEchoAllArches=true -PjfrEvidence"
+            wrap: ""
+            netns: "false"
+          # :udp:jvmTest on a JDK 17 launcher, what an Android or legacy-JVM consumer runs. Inside a network namespace of its own (the
+          # tests count datagrams and their order); it has no network, so the call is --offline: the compile step before it fetched
+          # everything the tests need.
+          - name: "jdk17 udp"
+            slug: "jdk17-udp"
+            tasks: ":udp:jvmTest"
+            compile: ":udp:jvmTestClasses"
+            interop: "false"
+            launcher: "17"
+            args: "-PjfrEvidence -PjvmTestLauncher=17 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64 --offline"
+            wrap: ".github/scripts/netns-run.sh"
+            netns: "true"
+          # :file and :network-monitor keep their Java 21 classes as plain directories on the test classpath, so a 17 launcher runs them.
+          - name: "jdk17 file and network-monitor"
+            slug: "jdk17-file-nm"
+            tasks: ":file:jvmTest :network-monitor:jvmTest"
+            compile: ":file:jvmTestClasses :network-monitor:jvmTestClasses"
+            interop: "false"
+            launcher: "17"
+            args: "-PjfrEvidence -PjvmTestLauncher=17 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64"
+            wrap: ""
+            netns: "false"
+          # What an idle connection retains, gated (heap and direct bytes by the slope between 1,000 and 10,000 connections). One per
+          # runner: the two tasks share a machine-wide lock file, and the TCP run leaves ten thousand ports in TIME_WAIT. Measured by
+          # hand: 260 s for TCP, 397 s for QUIC. No JFR (it would move the heap the test reads).
+          - name: "retained tcp"
+            slug: "retained-tcp"
+            tasks: ":tcp:retainedMemoryTest"
+            compile: ":tcp:compileTestKotlinJvm"
+            interop: "false"
+            launcher: ""
+            args: "--max-workers=1"
+            wrap: ""
+            netns: "false"
+          - name: "retained quic"
+            slug: "retained-quic"
+            tasks: ":quic-quiche:retainedMemoryTest"
+            compile: ":quic-quiche:compileTestKotlinJvm"
+            interop: "false"
+            launcher: ""
+            args: "--max-workers=1"
+            wrap: ""
+            netns: "false"
+        # Quick run: the four lanes above that no test of the quick run needs (.github/ci-quick-skips.txt).
+        exclude:
+          - leg:
+              name: "${{ inputs.mode == 'quick' && 'jdk17 udp' || 'none' }}"
+          - leg:
+              name: "${{ inputs.mode == 'quick' && 'jdk17 file and network-monitor' || 'none' }}"
+          - leg:
+              name: "${{ inputs.mode == 'quick' && 'retained tcp' || 'none' }}"
+          - leg:
+              name: "${{ inputs.mode == 'quick' && 'retained quic' || 'none' }}"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1889,6 +1959,7 @@ jobs:
         with:
           await-natives-producer: "quiche natives (Linux/Android/Windows)"
           github-token: ${{ github.token }}
+          test-launcher-jdk: ${{ matrix.leg.launcher }}
 
       - name: Take compile outputs of an earlier run
         continue-on-error: true # the store never decides the job
@@ -1951,15 +2022,21 @@ jobs:
           mode: save
           lane: linux-slow-${{ matrix.leg.slug }}
 
+      # A leg that runs in a network namespace needs the runner to allow user namespaces (Ubuntu 24.04's AppArmor refuses them).
+      - uses: ./.github/actions/allow-user-namespaces
+        if: ${{ matrix.leg.netns == 'true' }}
+
       - name: Run ${{ matrix.leg.tasks }}
         id: checks
         timeout-minutes: 55
         env:
           SOCKET_REQUIRE_ALL_TESTS: "1"
           TASKS: ${{ matrix.leg.tasks }}
+          ARGS: ${{ matrix.leg.args }}
+          WRAP: ${{ matrix.leg.wrap }}
         run: >-
-          .github/scripts/gradle-retry.sh ${TASKS}
-          -PquicEchoAllArches=true -PjfrEvidence
+          ${WRAP} .github/scripts/gradle-retry.sh ${TASKS}
+          ${ARGS}
           --continue --no-configuration-cache ${{ inputs.gradle-args }}
 
       - name: Stop HTTP/3 QPACK interop server

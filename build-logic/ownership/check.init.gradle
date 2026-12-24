@@ -14,7 +14,7 @@ if (!given['ownership.home']) throw new GradleException('check.init.gradle needs
 def jar = new File(given['ownership.home'], 'ownership.jar')
 def rules = new File(given['ownership.home'], 'ownership.txt')
 if (!jar.exists() || !rules.exists()) throw new GradleException("No checkers in ${jar.parentFile}: scripts/ownership-checks.sh --prepare")
-def names = ['LAUNCH_WITHOUT_END', 'LOST_ON_CANCEL', 'SHIELD_RAISES', 'NOT_GIVEN_BACK', 'UNDELIVERED_ELEMENT', 'ATOMIC_START']
+def names = ['LAUNCH_WITHOUT_END', 'LOST_ON_CANCEL', 'SHIELD_RAISES', 'NOT_GIVEN_BACK', 'UNDELIVERED_ELEMENT', 'ATOMIC_START', 'FLOW_OF_TAKEN', 'UNDRAINED']
 
 allprojects {
     if (name.startsWith('benchmark') || name == 'docs-samples') return

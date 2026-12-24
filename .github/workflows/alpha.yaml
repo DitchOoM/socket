@@ -176,7 +176,8 @@ jobs:
       version: ${{ needs.plan.outputs.version }}
       carry: ${{ needs.reuse.outputs.carry }}
 
-  # Reports only: the browser lane is read, not required, until its first run has been read. A failure here does not fail the alpha run.
+  # Counts: a red browser lane fails the run, and `validate` below waits for its success. About 7 minutes beside build-linux and build-apple,
+  # so it adds nothing to the longest path.
   browser-tests:
     needs: [plan, reuse]
     if: ${{ !cancelled() && needs.plan.result == 'success' && inputs.dry_run }}
@@ -201,8 +202,8 @@ jobs:
   # `reuse` is skipped in every full dry run, and a plain `if` skips a job as soon as ANY job before it, however far back, was
   # skipped. So the jobs from here to `stage` name the results they need.
   validate:
-    needs: [plan, build-linux, build-apple]
-    if: ${{ !cancelled() && inputs.dry_run && needs.plan.result == 'success' && needs.build-linux.result == 'success' && needs.build-apple.result == 'success' }}
+    needs: [plan, build-linux, build-apple, browser-tests]
+    if: ${{ !cancelled() && inputs.dry_run && needs.plan.result == 'success' && needs.build-linux.result == 'success' && needs.build-apple.result == 'success' && needs.browser-tests.result == 'success' }}
     uses: ./.github/workflows/validate-artifacts.yaml
     with:
       version: ${{ needs.plan.outputs.version }}

@@ -24,7 +24,7 @@ WORKFLOW = ".github/workflows/review.yaml"
 EVENTS = ("push", "workflow_dispatch", "pull_request")
 # Every lane that saves (build-store.test.sh compares this list with the workflows).
 LANES = (
-    "linux-checks-jvm", "linux-checks-jvm-http", "linux-checks-js", "linux-checks-android", "linux-gates", "linux-slow-http3", "linux-slow-http-tunnel", "linux-quiche-jvm", "linux-native", "linux-link", "linux-link-arm64", "linux-abi",
+    "linux-checks-jvm", "linux-checks-jvm-http", "linux-checks-js", "linux-checks-android", "linux-gates", "linux-slow-http3", "linux-slow-http-tunnel", "linux-slow-jdk17-udp", "linux-slow-jdk17-file-nm", "linux-slow-retained-tcp", "linux-slow-retained-quic", "linux-quiche-jvm", "linux-native", "linux-link", "linux-link-arm64", "linux-abi",
     "linux-publish", "apple-ios-sim", "apple-ios-sim-quiche", "apple-ios-sim-http", "apple-tvos-sim", "apple-watchos-sim", "apple-abi", "apple-ilp32",
     "apple-link", "apple-publish", "windows-jvm",
 )

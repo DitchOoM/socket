@@ -19,16 +19,11 @@ quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/CoreConnect
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/LentPump.kt|delay(DRAIN_BOUND)
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/StandbyReturn.kt|override suspend fun until(at: Nanos) = delay((at - now()).coerceAtLeast(0L).nanoseconds)
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/sched/LoopStepWatch.kt|CoroutineScope(Dispatchers.Default).launch { do delay(bound) while (looked() == Look.Again) }
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/trace/OffLoopTraceSink.kt|return withTimeoutOrNull(bound) { settled.first { it >= target } } != null
 src/commonMain/kotlin/com/ditchoom/transport/ConnectRace.kt|withTimeoutOrNull(attemptDelay) {
 src/commonMain/kotlin/com/ditchoom/transport/StallReport.kt|delay(STALL_REPORT_AFTER)
 tcp/src/appleDelayTimer/kotlin/com/ditchoom/tcp/AppleDeadlineTimer.kt|delay(delayNanos.nanoseconds)
 webtransport/src/browserMain/kotlin/com/ditchoom/webtransport/BrowserEnds.kt|withTimeout(deadline) { sessionEnd.await() }
-webtransport/src/jsMain/kotlin/com/ditchoom/webtransport/BrowserWebTransportStreams.kt|withTimeout(deadline) { promise.await() }.also { pending = PendingRead.None }
-webtransport/src/jsMain/kotlin/com/ditchoom/webtransport/BrowserWebTransportStreams.kt|withTimeout(deadline) { writer.write(chunk).await() }
-webtransport/src/jsMain/kotlin/com/ditchoom/webtransport/WebTransportSupportBrowser.js.kt|when (val end = withTimeoutOrNull(wait.toDuration()) { ended.await() }) {
-webtransport/src/jsMain/kotlin/com/ditchoom/webtransport/WebTransportSupportBrowser.js.kt|when (val stream = withTimeoutOrNull(wait.toDuration()) { create() }) {
-webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/BrowserWebTransportStreams.kt|withTimeout(deadline) { promise.awaitOrThrowRejection() }.also { pending = PendingRead.None }
-webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/BrowserWebTransportStreams.kt|withTimeout(deadline) { writer.write(chunk).awaitOrThrowRejection() }
-webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/WebTransportSupportBrowser.wasmJs.kt|when (val end = withTimeoutOrNull(wait.toDuration()) { ended.await() }) {
-webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/WebTransportSupportBrowser.wasmJs.kt|when (val stream = withTimeoutOrNull(wait.toDuration()) { create() }) {
+webtransport/src/browserMain/kotlin/com/ditchoom/webtransport/BrowserSession.kt|when (val end = withTimeoutOrNull(wait.toDuration()) { ended.await() }) {
+webtransport/src/browserMain/kotlin/com/ditchoom/webtransport/BrowserSession.kt|when (val stream = withTimeoutOrNull(wait.toDuration()) { made.await() }) {
+webtransport/src/browserMain/kotlin/com/ditchoom/webtransport/BrowserStreams.kt|if (withTimeoutOrNull(deadline) { writer.write(buffer) } == null) {
+webtransport/src/browserMain/kotlin/com/ditchoom/webtransport/BrowserStreams.kt|when (val chunk = withTimeoutOrNull(deadline) { reader.read() }) {

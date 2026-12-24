@@ -84,6 +84,8 @@ if [ "${SKIP_PUBLISHED:-0}" != "1" ]; then
       step "every published AAR asks apps for the same compileSdk"
       floor=$(sed -n 's/^val minCompileSdkOfApps = \([0-9][0-9]*\).*/\1/p' build.gradle.kts)
       run "AarMetadataCheck" java scripts/AarMetadataCheck.java --repo "$repo" --expect "$floor"
+      step "every published AAR with a native library keeps its native methods"
+      run "AarJniRulesCheck" java scripts/AarJniRulesCheck.java --repo "$repo"
       step ".ci/android-minsdk-consumer"
       run ".ci/android-minsdk-consumer" ./gradlew -p .ci/android-minsdk-consumer compileDebugKotlin compileReleaseKotlin "${consumer[@]}"
       for probe in tcp http quic h3; do
