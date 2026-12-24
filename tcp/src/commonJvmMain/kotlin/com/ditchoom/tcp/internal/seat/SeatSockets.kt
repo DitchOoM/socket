@@ -140,6 +140,7 @@ internal class SeatAcceptedTcpConnection(
                 partials = tlsPartials(),
                 ciphertextBytes = readChunk,
                 answerWithin = writePolicy.toDuration(),
+                onCut = ::cutLink,
                 clock = config.clocks.monotonic,
             )
         try {

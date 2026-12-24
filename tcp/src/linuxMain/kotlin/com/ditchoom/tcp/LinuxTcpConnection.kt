@@ -1192,27 +1192,24 @@ class LinuxTcpConnection internal constructor(
      * The goodbye: after everything written (and the TLS close_notify, sent as the descriptor is released) the FIN, then what the
      * peer still sends is read and dropped on the ring until its end or [goodbyeLimit] on the config's clock, and only then the
      * descriptor closes. A close with bytes the peer sent unread would otherwise reset the connection, and a reset lets the
-     * peer's stack throw away what it has not read: our data and our close_notify. Nothing waits here; [abort] still resets.
+     * peer's stack throw away what it has not read: our data and our close_notify. A message with a part out goes first, whole, or the
+     * connection is reset ([finishWithin]); [abort] still resets.
      */
     private suspend fun closeNow() {
         scopedSends.close()
         // One moment for the whole goodbye, fixed here: the alert and the drain share what [goodbyeLimit] gives, so
         // the goodbye takes that limit once at the most, not twice. What the peer sent before that is dropped even when the alert took
         // it all ([dropWhatComes]): left unread, it would turn this close into a reset.
-        val until = expiryAfter(goodbyeLimit(writePolicy), config.clocks.marks)
+        val limit = goodbyeLimit(writePolicy)
+        val until = expiryAfter(limit, config.clocks.marks)
         // Under TLS, our close_notify goes out as part of the goodbye, properly (every WANT_WRITE awaited), not the one SSL_shutdown
         // the descriptor's teardown makes as a fallback: a graceful close owes the peer the alert before the FIN. Skipped when our
         // direction already ended (closeWrite sent it). An alert that cannot be flushed is given up, not thrown: a close does not fail on it.
         try {
-            if (ssl != null && !resetAsked && ourDirection.end()) {
-                try {
-                    descriptor.withOpen { fd -> sslSendCloseNotify(fd, until) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // swallowed-cause-ok: an alert that could not be sent (a reset, a failed shutdown) leaves a close that still closes
-                    Unit
-                }
+            if (packer.isInitialized()) packer.value.finishWithin(limit, config.clocks.monotonic, ::cutLink)
+            // Behind the message under way, as any write: the alert after a part of it would tell the peer that the part is all.
+            if (ssl != null && !resetAsked) {
+                if (tlsWrites.take(limit, config.clocks.monotonic) == MessageTurn.PASSED) cutLink() else goodbyeInTurn(until)
             }
         } finally {
             // Whatever ended the alert, a cancellation included, the descriptor goes: a close finishes under a cancel.
@@ -1222,6 +1219,20 @@ class LinuxTcpConnection internal constructor(
             // Told last: the end, then what the connection still holds once its pools gave their memory back.
             scopedReads.close()
             if (packer.isInitialized()) packer.value.close(TransportException(ClosedFault.Closed))
+        }
+    }
+
+    /** close_notify at a close, with [tlsWrites]'s turn, which it gives back. */
+    private suspend fun goodbyeInTurn(until: Expiry) {
+        try {
+            if (!resetAsked && ourDirection.end()) descriptor.withOpen { fd -> sslSendCloseNotify(fd, until) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // swallowed-cause-ok: an alert that could not be sent (a reset, a failed shutdown) leaves a close that still closes
+            Unit
+        } finally {
+            tlsWrites.give()
         }
     }
 

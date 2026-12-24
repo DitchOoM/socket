@@ -559,9 +559,8 @@ internal open class NWSocketWrapper(
         connectionReady = false
         // The connection stays up for the goodbye, so nothing cancels the receive a parked read waits on: this side's close ends it.
         inFlightRead?.completeExceptionally(TransportException(ClosedFault.ClosedDuring(SocketOperation.Read)))
-        sending?.writer?.close(TransportException(ClosedFault.Closed))
         held.release.closeGracefully(
-            owed = sending?.sink?.whenSent(held.release::progressed),
+            owed = sending?.let { allSent(it, held.release::progressed) },
             goodbye =
                 Goodbye(
                     sendFinal = !underTls,
@@ -571,6 +570,23 @@ internal open class NWSocketWrapper(
                     told = if (endsLater) ::tlsEnded else { _ -> },
                 ),
         )
+    }
+
+    /**
+     * Completes once Network.framework answered every send, those of a message in several gathers that go on after this close included; the
+     * writes with nothing out fail now. [progress] runs at every answer.
+     */
+    private fun allSent(
+        sending: Sending,
+        progress: () -> Unit,
+    ): CompletableDeferred<Unit> {
+        val owed = CompletableDeferred<Unit>()
+        sending.sink.whenSent(progress)
+        // Asked again once the last gather is a send: the answers until then were not all of them.
+        sending.writer.finish(TransportException(ClosedFault.Closed)) {
+            sending.sink.whenSent(progress).invokeOnCompletion { owed.complete(Unit) }
+        }
+        return owed
     }
 
     /** The close under TLS is over: how it went is told, then the link's end. */

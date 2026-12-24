@@ -101,6 +101,8 @@ internal class JvmTlsHandler(
     private val engineFor: (SSLEngine) -> SSLEngine = { it },
     /** How long the answer to the peer's KeyUpdate may take to leave ([TlsRecords]): the connection's write policy. */
     private val answerWithin: Duration,
+    /** Ends the connection when a write was cut ([TlsRecords]). */
+    private val onCut: () -> Unit = { },
     /** Seam for tests: the seats handshakes take, the process's unless a test brings its own. */
     private val lanes: HandshakeLanes = HandshakeLanes.Process,
 ) {
@@ -259,7 +261,8 @@ internal class JvmTlsHandler(
             )
         // Builds the ClientHello (random, session id, key share).
         engine.beginHandshake()
-        records = TlsRecords(engine, rawRead, rawWrite, clock, bufferFactory, plaintexts, ciphertextBytes, partials, answerWithin)
+        records =
+            TlsRecords(engine, rawRead, rawWrite, clock, bufferFactory, plaintexts, ciphertextBytes, partials, answerWithin, onCut = onCut)
     }
 
     /** What the peer presented: reported only to a server, which asked for it. */

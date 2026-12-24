@@ -315,18 +315,24 @@ open class LinuxSocketWrapper(
     }
 
     /**
-     * The goodbye: after everything written (and the TLS close_notify, sent as the descriptor is released) the FIN, then what the
+     * The goodbye: after everything written, and all of a message with a part out ([finishWithin]), the FIN, then what the
      * peer still sends is read and dropped on the ring until its end or [goodbyeLimit] on the config's clock, and only then the
      * descriptor closes. A close with bytes the peer sent unread would otherwise reset the connection, and a reset lets the
-     * peer's stack throw away what it has not read: our data and our close_notify. Nothing waits here; [abort] still resets.
+     * peer's stack throw away what it has not read. [abort] still resets.
      */
     private suspend fun closeNow() {
         scopedSends.close()
-        descriptor.closeGracefully(expiryAfter(goodbyeLimit(writePolicy), config.clocks.marks))
-        releaseBuffers()
-        // Told last: the end, then what the connection still holds once its pools gave their memory back.
-        scopedReads.close()
-        if (packer.isInitialized()) packer.value.close(TransportException(ClosedFault.Closed))
+        val limit = goodbyeLimit(writePolicy)
+        val until = expiryAfter(limit, config.clocks.marks)
+        try {
+            if (packer.isInitialized()) packer.value.finishWithin(limit, config.clocks.monotonic, ::cutLink)
+        } finally {
+            descriptor.closeGracefully(until)
+            releaseBuffers()
+            // Told last: the end, then what the connection still holds once its pools gave their memory back.
+            scopedReads.close()
+            if (packer.isInitialized()) packer.value.close(TransportException(ClosedFault.Closed))
+        }
     }
 
     /** A write stopped with a part of its message out: the connection is reset, since a FIN would tell the peer that the part is all. */

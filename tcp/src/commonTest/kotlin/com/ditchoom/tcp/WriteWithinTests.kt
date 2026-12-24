@@ -61,6 +61,7 @@ private class Sink(
             Mode.Fails -> writer.gatherFailed(TransportException(ClosedFault.Closed))
             Mode.Holds -> {
                 heldBytes = total
+                writer.gatherCopied()
                 held.complete(Unit)
             }
         }

@@ -7,16 +7,21 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkLoss
 import com.ditchoom.io.chunk.PackingWriter
+import com.ditchoom.io.within
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.linkEnd
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlin.time.Duration
 
 /**
  * The body of every engine's `closeWrite()`: waits until every write already made has left ([writesLeft]), then runs [block], which ends our direction
@@ -49,6 +54,26 @@ internal suspend inline fun TcpConnection.endingOurDirection(
 /** The end of this link's plain writes, for `closeWrite`: once the ones before are over it takes no more, so the FIN follows whole messages only. */
 @OptIn(InternalIoApi::class)
 internal suspend fun PackingWriter.endWrites() = endAfterWrites(TransportException(ClosedFault.WriteFinished))
+
+/**
+ * For a graceful close: the link takes no more plain writes, those with nothing out fail, and this waits until the message with a part out is
+ * out whole. One that is not within [limit] (the goodbye's, on [clock]), or whose wait is cancelled, is cut: [cut] resets the connection,
+ * since a FIN would tell the peer that the part is all.
+ */
+@OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
+internal suspend fun PackingWriter.finishWithin(
+    limit: Duration,
+    clock: Clock,
+    cut: () -> Unit,
+) {
+    val gone = CompletableDeferred<Unit>()
+    finish(TransportException(ClosedFault.Closed)) { gone.complete(Unit) }
+    try {
+        if (!gone.isCompleted) clock.within(limit, { }) { gone.await() }
+    } finally {
+        if (!gone.isCompleted) cut()
+    }
+}
 
 /**
  * What a throw from the half-close came to. A closed connection is ours ([End.WeClosed]) only when this side closed it: one the

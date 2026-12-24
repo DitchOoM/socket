@@ -492,6 +492,12 @@ internal abstract class SeatTcpConnection(
     @Volatile
     private var reset = false
 
+    /** The seat's reads and writes are told why before the connection is aborted. */
+    internal override fun cutLink() {
+        if (::seat.isInitialized) seat.abort(TransportException(ClosedFault.WriteCancelledInFlight))
+        super.cutLink()
+    }
+
     override fun resetNow() {
         if (::seat.isInitialized) {
             reset = true
@@ -540,7 +546,8 @@ internal abstract class SeatTcpConnection(
         if (reset) return
         drainLimit = limit
         try {
-            sayGoodbye(limit)
+            // The limit is spent: what is part out is not waited for again, and a FIN would follow a part.
+            sayGoodbye(limit, gaveUp = ::resetNow)
         } finally {
             // A caller already cancelled (a close in its finally) still closes the channel.
             withContext(NonCancellable) { offTheAndroidMainThread { super.close() } }
@@ -549,6 +556,8 @@ internal abstract class SeatTcpConnection(
 
     /** The seat's own close, which seats the channel's last turn on its loop: the channel is closed there, within [drainLimit]. */
     internal override suspend fun closeChannel() {
+        // The reset command owns the channel (see [closeNow]).
+        if (reset) return
         if (::seat.isInitialized) {
             val clock = config.clocks.monotonic
             lateinit var timer: Job

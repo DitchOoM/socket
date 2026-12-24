@@ -223,6 +223,7 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
                 partials = tlsPartials(),
                 ciphertextBytes = readChunk,
                 answerWithin = writePolicy.toDuration(),
+                onCut = ::cutLink,
                 clock = this.config.clocks.monotonic,
             )
         try {
@@ -334,9 +335,12 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     /**
      * Our TLS goodbye at a close: close_notify after every byte already written, given up at [limit] on the config's clock
      * (never waiting for the peer's own), and the outcome told to the observer. Nothing for a connection without TLS, and
-     * once for one.
+     * once for one. [gaveUp] runs when the limit came first: a message, or the alert, is part out.
      */
-    protected suspend fun sayGoodbye(limit: Duration) {
+    protected suspend fun sayGoodbye(
+        limit: Duration,
+        gaveUp: () -> Unit,
+    ) {
         val handler = tlsHandler ?: return
         if (!goodbyeDecided.compareAndSet(false, true)) return withContext(NonCancellable) { goodbyeOver.await() }
         val clock = config.clocks.monotonic
@@ -364,6 +368,7 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
                 }
             }
         try {
+            if (outcome == GoodbyeOutcome.LimitReached) gaveUp()
             (scopedReads as? TcpReads)?.goodbye(outcome)
         } finally {
             goodbyeOver.complete(Unit)
@@ -402,9 +407,12 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
      * Resets the connection now (see [TcpConnection.abort]): closed to callers at once, the reset itself a command the owning
      * loop runs on its next turn. Nothing is staged for a read or a write; they pay nothing for this being here.
      */
-    override fun abort() {
+    override fun abort() = resetWith(GoodbyeOutcome.Aborted)
+
+    /** The reset, with what became of our TLS goodbye when none was decided. */
+    private fun resetWith(goodbye: GoodbyeOutcome) {
         if (tlsHandler != null && goodbyeDecided.compareAndSet(false, true)) {
-            (scopedReads as? TcpReads)?.goodbye(GoodbyeOutcome.Aborted)
+            (scopedReads as? TcpReads)?.goodbye(goodbye)
             goodbyeOver.complete(Unit)
         }
         scopedReads.askedClose(CloseWaits.Immediate)
@@ -414,6 +422,9 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
         scopedReads.close()
         closeState.set(CloseState.Closed)
     }
+
+    /** A message was cut under TLS: the connection is reset, since nothing can follow a part. As [abort], which the seat tells its reason. */
+    internal open fun cutLink() = resetWith(GoodbyeOutcome.Cut)
 
     /** Ends the channel with a reset, whatever its owner is: the seat queues it for its loop. */
     protected abstract fun resetNow()

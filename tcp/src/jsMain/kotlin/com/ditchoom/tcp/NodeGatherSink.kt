@@ -79,6 +79,8 @@ internal class NodeGatherSink(
                 node.write(chunk, flushed)
             }
         }
+        // A flush comes in a later turn of Node's: the gather is still this one.
+        writer.gatherCopied()
         if (count > 1) node.uncork()
     }
 

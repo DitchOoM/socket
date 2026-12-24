@@ -68,7 +68,10 @@ internal open class EarlySendSink(
      */
     private val lateSeq = AtomicLong(0L)
 
-    /** The number of the last late gather the platform has copied: only from then on may [linkFailed] end its writers, whose buffers are theirs again. */
+    /**
+     * The number of the last late gather the platform has copied. Only from then on may anyone else end it, its own completion included:
+     * until then the thread that sends it owns it, and says the copy is made ([PackingWriter.gatherCopied]).
+     */
     private val lateCopied = AtomicLong(0L)
 
     /** What the platform said of the link itself, apart from any send ([linkFailed]). */
@@ -191,14 +194,18 @@ internal open class EarlySendSink(
                 writer.gatherFailed(TransportException(IoFault.SendAllocationFailed(total.bytes)))
                 return
             }
-            // A late gather's writers are answered by its completion, which may already have run, or by the link's failure.
+            // A late gather's writers are answered by its completion, or by the link's failure. A caller of theirs that gave up may leave now.
             if (!early) {
+                writer.gatherCopied()
                 copied(seq)
                 when (val now = link.load()) {
                     is Link.Failed -> failLate(seq, now.cause)
                     Link.Up -> Unit
                 }
-                return
+                // A completion that came before the copy was told left the gather to this thread; one that comes from here on ends it itself.
+                if (completions.load() < seq || !lateSeq.compareAndSet(seq, 0L)) return
+                val ended = failed.load()
+                if (ended != null) return writer.gatherFailed(ended)
             }
             // The platform holds the bytes now: these writes are over, and what queued meanwhile goes next.
             if (!writer.advance(total)) return
@@ -222,7 +229,8 @@ internal open class EarlySendSink(
             // No gather's writers wait on an early send: the next write answers it, and queued ones now.
             writer.close(cause)
         }
-        if (number == lateSeq.load() && lateSeq.compareAndSet(number, 0L)) {
+        // Counted before this is read, and the sender stores its copy before it reads the count: one of the two sees the other.
+        if (number <= lateCopied.load() && number == lateSeq.load() && lateSeq.compareAndSet(number, 0L)) {
             val ended = failed.load()
             if (ended != null) writer.gatherFailed(ended) else writer.gatherDone(lateBytes)
         }

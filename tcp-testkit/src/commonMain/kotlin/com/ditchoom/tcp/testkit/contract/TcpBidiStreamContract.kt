@@ -28,8 +28,8 @@ import kotlin.test.assertSame
 abstract class TcpBidiStreamContract(
     private val pairs: ContractFactory<TcpPair>,
 ) : BidiStreamContract(pairs.map { it.bidi() }) {
-    /** The kernel's buffers grow to several MiB on each side. */
-    override val longMessage: ByteCount get() = 32.MiB
+    /** The kernel's buffers grow to several MiB on each side; four pairs of a test, with a cancelled message's copy each, fit a phone's heap. */
+    override val longMessage: ByteCount get() = 12.MiB
 
     @Test
     fun aGracefulCloseDropsNoByteWrittenBeforeIt() =

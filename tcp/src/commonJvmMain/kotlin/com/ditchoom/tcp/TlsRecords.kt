@@ -76,6 +76,8 @@ internal class TlsRecords(
      * as a close's goodbye runs: it ends when the answers are out, or fails (a closed link, [answerWithin]); nobody joins it.
      */
     private val startAnswer: (suspend () -> Unit) -> Unit = { send -> CoroutineScope(Dispatchers.IO).launch { send() } },
+    /** Ends the connection with a reset: a message was cut, and the connection cannot go on without it. */
+    private val onCut: () -> Unit = { },
 ) : CiphertextRoom {
     private val owed = OwedAnswers()
     private val steps = TlsEngineSteps(engine, owed)
@@ -165,7 +167,7 @@ internal class TlsRecords(
             }
             return sealed(plaintextConsumed, plainText)
         } catch (e: Throwable) {
-            outbound = Outbound.Cut
+            cutBy(e)
             throw e
         } finally {
             turn.give()
@@ -185,11 +187,22 @@ internal class TlsRecords(
             refuseAfterACut()
             pieces { sealPiece(it, left) }
         } catch (e: Throwable) {
-            outbound = Outbound.Cut
+            cutBy(e)
             throw e
         } finally {
             turn.give()
         }
+    }
+
+    /**
+     * A message stopped with [e], and nothing can follow it: our direction has no clean end any more. On a connection that stands (its caller
+     * left, or its bound passed) the peer would wait for the rest until the app closes, so the connection ends now ([onCut]). One the socket
+     * already ended keeps what arrived before, and an engine that is done with our direction has nothing to cut.
+     */
+    private fun cutBy(e: Throwable) {
+        outbound = Outbound.Cut
+        val theSocketEnded = e is TransportException && e.failure !is TransportFailure.Timeout.Write
+        if (!theSocketEnded && !engine.isOutboundDone) onCut()
     }
 
     /** Waits for the turn: what is left of [timeout]. A bound that passed first sent nothing, and the connection goes on. */
@@ -439,7 +452,7 @@ internal class TlsRecords(
                 answering.compareAndSet(Answering.SendingAndOwed, Answering.Sending)
             }
         } catch (e: Throwable) {
-            outbound = Outbound.Cut
+            cutBy(e)
             answering.set(Answering.Idle)
             owed.noneLeft()
             if (e is CancellationException) throw e

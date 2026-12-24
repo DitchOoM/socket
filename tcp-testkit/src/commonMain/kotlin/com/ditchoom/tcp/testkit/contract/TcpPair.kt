@@ -1,6 +1,7 @@
 package com.ditchoom.tcp.testkit.contract
 
 import com.ditchoom.io.testkit.contract.BidiPair
+import com.ditchoom.io.testkit.contract.PairClose
 import com.ditchoom.tcp.TcpConnection
 
 /**
@@ -13,5 +14,5 @@ class TcpPair(
     val accepted: TcpConnection,
 ) {
     /** The same two ends as the io [BidiPair] the generic stream contracts take: [client] is `left`, [accepted] is `right`. */
-    fun bidi(): BidiPair = BidiPair(client, accepted)
+    fun bidi(): BidiPair = BidiPair(client, accepted, PairClose({ client.close() }, { client.abort() }))
 }

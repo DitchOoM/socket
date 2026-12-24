@@ -185,6 +185,9 @@ internal fun Socket.resetOrDestroy() {
     }
 }
 
+/** Whether a message or our end is still to go: `end()` was not called, or not all before it left. */
+private fun Socket.owesBytes(): Boolean = asDynamic().writableEnded != true || asDynamic().writableLength > 0
+
 /** The goodbye timers of the connections that are ending: one child each while it runs, none once the connection is gone. */
 internal val closeTimers = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -473,19 +476,27 @@ internal open class NodeSocket(
         // Whatever the open socket listened for is replaced: reads have their end, and what arrives now is dropped, not kept.
         socket.removeAllListeners()
         socket.on("data") { _ -> }
-        socket.on("end") { _ -> release(socket, reset = false) }
+        // The peer's end while ours is still to come ends reads only: Node closes the socket by itself once ours is out.
+        socket.on("end") { _ -> if (!socket.owesBytes()) release(socket, reset = false) }
         socket.on("error") { _ -> release(socket, reset = false) }
         socket.on("close") { _ -> release(socket, reset = false) }
         ending =
             Ending.Draining(
                 closeTimers.launch {
                     clock.sleepUntil(until)
-                    release(socket, reset = false)
+                    // An end now would tell the peer that what it has is all.
+                    release(socket, reset = socket.owesBytes())
                 },
             )
         // A draining socket does not hold the process open (its timer is Node's own and does, for at most the limit).
         socket.unref()
-        socket.end {}
+        // Our direction ends behind the message with a part out, which goes on; writes with nothing out fail.
+        val writer = packer
+        if (writer == null) {
+            socket.end {}
+        } else {
+            writer.finish(TransportException(ClosedFault.Closed)) { if (ending is Ending.Draining) socket.end {} }
+        }
         // A paused stream never ends: reading goes on, and the bytes go nowhere.
         socket.resume()
     }
@@ -509,8 +520,10 @@ internal open class NodeSocket(
         // A reset asked while our `end()` is still being sent is refused by libuv and leaves the handle open for good (the process
         // then never exits), so that one window only destroys: the FIN is on its way already.
         val node = socket.asDynamic()
-        val shutdownInFlight = node.writableEnded == true && node.writableFinished != true
+        val shutdownInFlight = node.writableEnded == true && node.writableFinished != true && node.writableLength == 0
         if (reset && !shutdownInFlight) socket.resetOrDestroy() else socket.destroy()
+        // Nothing goes any more: a message that was still on its way fails. Only now, since a close of the writer ends the wait for it.
+        packer?.close(TransportException(ClosedFault.Closed))
         gatherSinks.removeAll { sink -> (sink.socket === socket).also { mine -> if (mine) sink.release() } }
         onReleased?.invoke()
         onReleased = null
@@ -526,7 +539,6 @@ internal open class NodeSocket(
         scopedSends.close()
         val socket = netSocket ?: return
         endGracefully(socket)
-        packer?.close(TransportException(ClosedFault.Closed))
     }
 
     /**
@@ -548,7 +560,6 @@ internal open class NodeSocket(
         scopedReads.askedClose(CloseWaits.Immediate)
         scopedReads.close()
         scopedSends.close()
-        if (socket != null) packer?.close(TransportException(ClosedFault.Closed))
     }
 }
 

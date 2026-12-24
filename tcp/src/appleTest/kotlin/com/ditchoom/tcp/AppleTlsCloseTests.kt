@@ -128,7 +128,8 @@ class AppleTlsCloseTests {
             clock.advance(STALLED_CLOSE_LIMIT - 1.milliseconds)
             assertEquals(emptyList(), wire.asked, "given up before the limit")
             clock.advance(1.milliseconds)
-            assertEquals(listOf("cancel", "force"), wire.asked)
+            // A reset alone: a cancel would end our direction, and the peer would take what it has for all.
+            assertEquals(listOf("force"), wire.asked)
             assertEquals(listOf<GoodbyeOutcome>(GoodbyeOutcome.LimitReached), told)
         }
 

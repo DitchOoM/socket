@@ -4,6 +4,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult.HandshakeStatus
@@ -153,6 +154,17 @@ internal class RawTlsPeer : AutoCloseable {
         socket.getOutputStream().flush()
     }
 
+    /**
+     * From now on a read that waits sends a byte beside the engine now and then: for a connection that is gone, whose system answers with a
+     * reset. macOS drops a reset it sends within 200 ms of the last one or of data, so the bytes are further apart than that.
+     */
+    fun asksWhileItWaits() {
+        socket.soTimeout = ASK_AGAIN_MS
+        asks = ASKS
+    }
+
+    private var asks = 0
+
     /** Ends the connection with a reset. */
     fun reset() {
         socket.setSoLinger(true, 0)
@@ -170,20 +182,34 @@ internal class RawTlsPeer : AutoCloseable {
     /** The bytes read into [inbox] (it ends in read mode), -1 at the connection's end, -2 for a reset. */
     private fun fill(): Int {
         inbox.compact()
-        val n =
-            try {
-                socket.getInputStream().read(inbox.array(), inbox.position(), inbox.remaining())
-            } catch (_: SocketException) {
-                -2
-            }
+        val n = read()
         if (n > 0) inbox.position(inbox.position() + n)
         inbox.flip()
         return n
+    }
+
+    private fun read(): Int {
+        while (true) {
+            try {
+                return socket.getInputStream().read(inbox.array(), inbox.position(), inbox.remaining())
+            } catch (_: SocketException) {
+                return -2
+            } catch (nothing: SocketTimeoutException) {
+                if (asks-- == 0) throw nothing
+                // swallowed-cause-ok: a send that fails says the reset is here, which the next read sees
+                runCatching { socket.getOutputStream().write(0) }
+            }
+        }
     }
 
     override fun close() {
         // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
         runCatching { socket.close() }
         listener.close()
+    }
+
+    private companion object {
+        const val ASK_AGAIN_MS = 250
+        const val ASKS = 100
     }
 }

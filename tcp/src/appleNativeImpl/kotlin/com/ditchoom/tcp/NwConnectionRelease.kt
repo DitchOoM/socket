@@ -238,7 +238,7 @@ internal class NwConnectionRelease(
                 is OwedBound.Within ->
                     timers.launch {
                         clock.sleepUntil(from.after(bound.limit))
-                        cancel(GoodbyeOutcome.LimitReached)
+                        abort(GoodbyeOutcome.LimitReached)
                     }
                 is OwedBound.WithoutProgress ->
                     timers.launch {
@@ -251,7 +251,7 @@ internal class NwConnectionRelease(
                             seen = last
                             until = last.at.after(bound.limit)
                         }
-                        cancel(GoodbyeOutcome.LimitReached)
+                        abort(GoodbyeOutcome.LimitReached)
                     }
             }
         armed(DisposableHandle { waiting.cancel() })
@@ -316,15 +316,19 @@ internal class NwConnectionRelease(
         if (current is Ending.Owing) answers.value = Answer(current.goodbye.clock.now())
     }
 
-    /** Cancels the connection with a reset: `nw_connection_force_cancel` alone, which drops what is unsent and unread. Works on a drain and on a graceful cancel. */
-    fun abort() {
+    /**
+     * Cancels the connection with a reset: `nw_connection_force_cancel` alone, which drops what is unsent and unread. Works on a drain and on
+     * a graceful cancel. Also the end of a close whose writes did not leave in time: an end of our direction would tell the peer that what it
+     * has is all. A graceful close that still owed writes hears [cutBy].
+     */
+    fun abort(cutBy: GoodbyeOutcome = GoodbyeOutcome.Aborted) {
         while (true) {
             when (val current = ending.value) {
                 Ending.Open, is Ending.Failed, is Ending.Owing, Ending.Draining ->
                     if (ending.compareAndSet(current, Ending.Reset)) {
                         left()
                         wire.forceCancel()
-                        current.cut(GoodbyeOutcome.Aborted)
+                        current.cut(cutBy)
                         return
                     }
                 Ending.GracefulCancel ->

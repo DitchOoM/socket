@@ -1183,7 +1183,7 @@ public abstract class com/ditchoom/tcp/nio/ByteBufferTcpConnection : com/ditchoo
 	public abstract fun read-8Mi8wO0 (Lcom/ditchoom/buffer/BaseJvmBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	protected final fun releaseBuffers ()V
 	protected abstract fun resetNow ()V
-	protected final fun sayGoodbye-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	protected final fun sayGoodbye-KLykuaI (JLkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	protected final fun setSocket (Ljava/nio/channels/NetworkChannel;)V
 	public fun stats ()Lcom/ditchoom/tcp/LinkStats;
 	protected final fun tlsPlaintexts ()Lcom/ditchoom/tcp/ReadBufferSource;

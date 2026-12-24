@@ -56,6 +56,9 @@ internal class SeatGathers(
     @Volatile
     private var parked = Parked.No
 
+    /** Loop thread: whether a gather waits for the loop, so a message may be part out. */
+    val owes: Boolean get() = parked != Parked.No
+
     /** The queue's owner's: handed from one owner to the next by the queue's compare-and-set, like the batch. */
     private var contention = Contention.Quiet
 

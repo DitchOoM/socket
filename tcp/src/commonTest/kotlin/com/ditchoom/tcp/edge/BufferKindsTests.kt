@@ -9,6 +9,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.testkit.contract.BidiPair
 import com.ditchoom.io.testkit.contract.BufferKindsContract
 import com.ditchoom.io.testkit.contract.ContractFactory
+import com.ditchoom.io.testkit.contract.PairClose
 import com.ditchoom.io.testkit.contract.map
 import com.ditchoom.tcp.LoopbackPairs
 import com.ditchoom.tcp.TcpConnection
@@ -59,7 +60,7 @@ private class FakePairs(
             val client = net.connect(Dial("server.test", 7000), config).fold({ it }, { error("not connected: $it") })
             val server = arrivals.receive()
             made += listOf(client, server)
-            BidiPair(client, server)
+            BidiPair(client, server, PairClose({ client.close() }, { client.abort() }))
         }
     }
 

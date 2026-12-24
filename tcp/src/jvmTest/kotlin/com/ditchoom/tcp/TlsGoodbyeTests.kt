@@ -186,9 +186,22 @@ class TlsGoodbyeTests {
             withContext(Dispatchers.IO) { s.peer.awaitBytes() }
             writing.cancelAndJoin()
             s.client.close()
+            assertEquals(listOf(GoodbyeOutcome.Cut), goodbyes(s.facts()).map { it.outcome })
+            s.peer.asksWhileItWaits()
             val seen = s.peerSees()
             assertTrue(Seen.CloseNotify !in seen && seen.last() != Seen.Fin, "a cut write ended as a normal end: $seen")
+        }
+
+    /** TLS cannot take a cut record back, so nothing can follow it: the peer hears that at once, and not when the app closes. */
+    @Test
+    fun aWriteCancelledHalfWayEndsTheConnectionWithoutAClose() =
+        withSession { s ->
+            val writing = async(Dispatchers.Default) { s.client.writeAll(big()) }
+            withContext(Dispatchers.IO) { s.peer.awaitBytes() }
+            writing.cancelAndJoin()
+            // The end is told with no close of ours: this waits for it.
             assertEquals(listOf(GoodbyeOutcome.Cut), goodbyes(s.facts()).map { it.outcome })
+            assertTrue(!s.client.isOpen)
         }
 
     @Test
