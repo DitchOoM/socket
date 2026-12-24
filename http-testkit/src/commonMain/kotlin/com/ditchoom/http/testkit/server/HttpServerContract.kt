@@ -422,7 +422,10 @@ public class HttpServerContract(
             }
         }
 
-    /** A write cancelled while it waits behind another one, so with nothing of it out: the other goes whole, and the answer ends clean. */
+    /**
+     * A write cancelled behind another one, wherever it was by then: on a slow machine the other one is out before it begins, so a part of it
+     * may be out. A clean end follows whole writes only, the other one's always among them; a part ends with a cut.
+     */
     public suspend fun aWriteCancelledBehindAnotherLeavesNothingOfItself() =
         eachShape({ shape ->
             coroutineScope {
@@ -430,7 +433,12 @@ public class HttpServerContract(
                 launch(start = CoroutineStart.UNDISPATCHED) { long('b', shape).fold({ }, { }) }.cancelAndJoin()
                 before.await().value()
             }
-        }) { assertWhole(listOf('a'), it.answer()) }
+        }) {
+            when (it) {
+                is Heard.Answer -> assertWhole(if ('b' in it.body) listOf('a', 'b') else listOf('a'), it)
+                is Heard.Cut -> Unit
+            }
+        }
 
     /** Two coroutines write the answer at once: neither write is cut in two by the other. */
     public suspend fun twoLongWritesDoNotMix() =

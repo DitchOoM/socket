@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h2.server
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
@@ -9,18 +10,23 @@ import com.ditchoom.http.h2.H2ServerSettings
 import com.ditchoom.http.h2.client.Http2Peer
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.readEach
+import com.ditchoom.io.testkit.contract.MessageShape
+import com.ditchoom.io.testkit.contract.writeMessage
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -113,6 +119,111 @@ class Http2ServerHandlerTest {
             peer.frames()
         }
         assertEquals(5, calls)
+    }
+
+    private enum class AnswerEnd { NotYet, Clean, Cut }
+
+    /** How many bytes of an answer the client got, and how its stream ended. */
+    private class Got(
+        val bytes: Int,
+        val end: AnswerEnd,
+    )
+
+    /**
+     * An answer's last write, of [writes], is cancelled when the client has as much of it as its [window] lets out, and the block returns; then the client
+     * takes whatever still comes.
+     */
+    private fun cancelledWith(
+        window: Int,
+        shape: MessageShape,
+        writes: Int = 1,
+    ): Got {
+        val net = VirtualTransport(VirtualClock())
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+        val cancel = CompletableDeferred<Unit>()
+        owner.serving(net, onePlace) {
+            respond(ok) {
+                coroutineScope {
+                    repeat(
+                        writes - 1,
+                    ) { launch(start = CoroutineStart.UNDISPATCHED) { writeMessage('a', LONG.bytes, shape).fold({ }, { }) } }
+                    val writing = launch(start = CoroutineStart.UNDISPATCHED) { writeMessage('b', LONG.bytes, shape).fold({ }, { }) }
+                    cancel.await()
+                    writing.cancelAndJoin()
+                }
+            }
+        }
+        val peer = Http2ClientPeer(net.open())
+        peer.hello(INITIAL_WINDOW to window.toLong())
+        // Only the stream's window holds the answer back.
+        peer.windowUpdate(0, 2 * LONG)
+        peer.request(1, end = true)
+        var bytes = 0
+        var end = AnswerEnd.NotYet
+
+        fun take() {
+            for (frame in peer.frames().filter { it.stream == 1 }) {
+                if (frame.type == Http2Peer.DATA) bytes += frame.payload.size
+                if (frame.type == Http2Peer.RST_STREAM) {
+                    end = AnswerEnd.Cut
+                } else if (frame.type in listOf(Http2Peer.DATA, Http2Peer.HEADERS) && frame.endStream) {
+                    end = AnswerEnd.Clean
+                }
+            }
+        }
+        var turns = 0
+        // As many turns as the server needs for what the window lets out; the last one shows that no more comes.
+        do {
+            val had = bytes
+            take()
+        } while (bytes > had)
+        assertEquals(window, bytes, "$shape: what is out when the write is cancelled")
+        cancel.complete(Unit)
+        take()
+        while (end == AnswerEnd.NotYet) {
+            check(turns++ < TURNS) { "$shape: no end after $bytes bytes" }
+            peer.windowUpdate(0, LONG / 8)
+            peer.windowUpdate(1, LONG / 8)
+            take()
+        }
+        return Got(bytes, end)
+    }
+
+    /** The order a real connection cannot be held to: a part of the answer is with the client when its write is cancelled. */
+    @Test
+    fun anAnswerWhoseWriteWasCancelledWithAPartOutGoesWholeOrIsCut() {
+        for (shape in MessageShape.entries) {
+            val got = cancelledWith(window = 1000, shape)
+            if (got.end == AnswerEnd.Clean) assertEquals(LONG, got.bytes, "$shape: a clean end after a part")
+        }
+    }
+
+    /** The other order: no byte of it is out. The client gets nothing of it, or all, and an answer without it may end clean. */
+    @Test
+    fun anAnswerWhoseWriteWasCancelledWithNothingOutNeverEndsAPart() {
+        for (shape in MessageShape.entries) {
+            val got = cancelledWith(window = 0, shape)
+            if (got.end == AnswerEnd.Clean) assertTrue(got.bytes == 0 || got.bytes == LONG, "$shape: a clean end after ${got.bytes} bytes")
+        }
+    }
+
+    /** Cancelled while it waits behind another write, a part of which is out: the other one goes whole, and the answer ends clean. */
+    @Test
+    fun aWriteCancelledBehindAnotherLeavesNothingOfItself() {
+        for (shape in MessageShape.entries) {
+            val got = cancelledWith(window = 1000, shape, writes = 2)
+            assertEquals(AnswerEnd.Clean, got.end, "$shape")
+            assertEquals(LONG, got.bytes, "$shape")
+        }
+    }
+
+    /** Cancelled with a part of its own out, the write before it whole: no clean end but after all of both. */
+    @Test
+    fun aWriteCancelledWithAPartOutBehindAWholeOneGoesWholeOrIsCut() {
+        for (shape in MessageShape.entries) {
+            val got = cancelledWith(window = LONG + 1000, shape, writes = 2)
+            if (got.end == AnswerEnd.Clean) assertEquals(2 * LONG, got.bytes, "$shape: a clean end after a part")
+        }
     }
 
     @Test
@@ -360,5 +471,12 @@ class Http2ServerHandlerTest {
         assertEquals(listOf(103, 102, 103), answered, "the interim heads answered")
         assertEquals(4, heads.size, "three interim heads and the final one: $heads")
         assertTrue(heads.last().says("200"), "the final head is last: $heads")
+    }
+
+    private companion object {
+        /** SETTINGS_INITIAL_WINDOW_SIZE (RFC 9113 section 6.5.2). */
+        const val INITIAL_WINDOW = 4
+        const val LONG = 256 * 1024
+        const val TURNS = 1000
     }
 }
