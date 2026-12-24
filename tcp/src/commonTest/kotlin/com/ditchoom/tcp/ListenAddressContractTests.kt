@@ -42,10 +42,27 @@ class ListenAddressContractTests {
         assertEquals(exactly, reported.toSet(), "asked $asked, the system reports $reported")
     }
 
+    /** [readBack] of what [asked] makes of [port]'s port, with another one when somebody took it before our bind did. */
+    private suspend fun readBack(
+        asked: (LocalPort) -> BindTo,
+        port: (Int) -> LocalPort,
+        tls: Boolean,
+        check: suspend (asked: BindTo, reported: List<String>) -> Unit,
+    ) {
+        repeat(PORTS_TRIED - 1) {
+            try {
+                return readBack(asked(port(freePort())), tls, check)
+            } catch (e: TransportException) {
+                if (e.failure !is TransportFailure.Listen.AddressInUse) throw e
+            }
+        }
+        readBack(asked(port(freePort())), tls, check)
+    }
+
     private suspend fun readBack(
         asked: BindTo,
         tls: Boolean,
-        check: suspend (port: Int, reported: List<String>) -> Unit,
+        check: suspend (asked: BindTo, reported: List<String>) -> Unit,
     ) {
         val server =
             PlatformTcpListener.allocate(
@@ -56,7 +73,7 @@ class ListenAddressContractTests {
             server.bind(asked)
             val port = server.port().number
             val reported = listeningLocalAddresses(port) ?: return
-            check(port, reported)
+            check(asked, reported)
         } finally {
             server.close()
         }
@@ -65,36 +82,33 @@ class ListenAddressContractTests {
     private suspend fun allCases(tls: Boolean) {
         val loopbackV4 = setOf("127.0.0.1")
         for (port in listOf<(Int) -> LocalPort>({ LocalPort.Ephemeral }, { LocalPort.At(Port(it)) })) {
-            // a named port is the one a first bind was given
-            val named = namedPort()
-            val where = port(named)
-            readBack(BindTo.loopback(where, IpFamily.V4), tls) { _, got -> assertListensOn(BindTo.loopback(where), got, loopbackV4) }
-            readBack(BindTo.at(IpAddress("127.0.0.1"), where), tls) { _, got ->
-                assertListensOn(BindTo.at(IpAddress("127.0.0.1"), where), got, loopbackV4)
+            readBack({ where -> BindTo.loopback(where, IpFamily.V4) }, port, tls) { asked, got -> assertListensOn(asked, got, loopbackV4) }
+            readBack({ where -> BindTo.at(IpAddress("127.0.0.1"), where) }, port, tls) { asked, got ->
+                assertListensOn(asked, got, loopbackV4)
             }
-            readBack(BindTo.anyAddress(where, Stack.V4Only), tls) { _, got ->
+            readBack({ where -> BindTo.anyAddress(where, Stack.V4Only) }, port, tls) { asked, got ->
                 assertTrue(got.isNotEmpty() && got.all { wildcard(it) }, "asked every IPv4 address, the system reports $got")
             }
-            readBack(BindTo.anyAddress(where, Stack.Dual), tls) { _, got ->
+            readBack({ where -> BindTo.anyAddress(where, Stack.Dual) }, port, tls) { asked, got ->
                 assertTrue(got.isNotEmpty() && got.all { wildcard(it) }, "asked every address, the system reports $got")
             }
             if (ipv6Loopback()) {
-                readBack(BindTo.loopback(where, IpFamily.V6), tls) { _, got ->
-                    assertListensOn(BindTo.loopback(where, IpFamily.V6), got, setOf("[::1]"))
+                readBack({ where -> BindTo.loopback(where, IpFamily.V6) }, port, tls) { asked, got ->
+                    assertListensOn(asked, got, setOf("[::1]"))
                 }
             }
             val lan = lanAddress()
             if (lan != null) {
                 val address = IpAddress(lan)
-                readBack(BindTo.at(address, where), tls) { _, got ->
-                    assertListensOn(BindTo.at(address, where), got, setOf(lan))
+                readBack({ where -> BindTo.at(address, where) }, port, tls) { asked, got ->
+                    assertListensOn(asked, got, setOf(lan))
                 }
             }
         }
     }
 
-    /** A port that was free a moment ago: the system's own pick, released. */
-    private suspend fun namedPort(): Int {
+    /** A port that was free a moment ago: the system's own pick, released. Another process may take it before we bind it. */
+    private suspend fun freePort(): Int {
         val probe = PlatformTcpListener.allocate(TcpConfig.server(TransportConfig.Default.leaked()))
         return try {
             probe.bind(loopbackAt(0))
@@ -203,4 +217,8 @@ class ListenAddressContractTests {
                 server.close()
             }
         }
+
+    private companion object {
+        const val PORTS_TRIED = 10
+    }
 }

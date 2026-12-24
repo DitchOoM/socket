@@ -494,11 +494,8 @@ internal class TcpSeat(
 
         override fun readySince(now: Long): Long = loop.readySince(now)
 
-        /** A writer gave up with its bytes in a gather: the seat closes (so a waiting reader learns it), then the channel. */
-        override fun closeLink() {
-            close(TransportException(ClosedFault.WriteCancelledInFlight))
-            closeChannelFromCaller()
-        }
+        /** A writer gave up with a part of its message out: the connection is reset, since a FIN would tell the peer that the part is all. */
+        override fun closeLink() = abort(TransportException(ClosedFault.WriteCancelledInFlight))
     }
 
     companion object {

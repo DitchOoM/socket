@@ -164,6 +164,8 @@ internal object RetainedPeer {
         val loopback = InetAddress.getLoopbackAddress()
         repeat(total) {
             val socket = if (tls) trustAll.socketFactory.createSocket(loopback, port) else Socket(loopback, port)
+            // The byte follows the client's Finished: with Nagle's algorithm it waits for the server's delayed ACK, 40 ms a connection on Linux.
+            socket.tcpNoDelay = true
             socket.getOutputStream().write(1)
             socket.getOutputStream().flush()
             check(socket.getInputStream().read() == 1) { "no echo" }

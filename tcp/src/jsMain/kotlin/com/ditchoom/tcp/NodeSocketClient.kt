@@ -313,7 +313,7 @@ internal open class NodeSocket(
         packer?.takeIf { packedSocket === socket }?.let { return it }
         val sink =
             NodeGatherSink(socket, config.bufferFactory) {
-                cleanSocket(socket)
+                cutSocket(socket)
                 if (netSocket === socket) netSocket = null
             }
         return PackingWriter(sink, WriteCounting.tally("node")) { cont, result -> cont.resumeWith(result) }.also {
@@ -338,7 +338,7 @@ internal open class NodeSocket(
         val written = packerFor(socket).writeGroupWithin(buffers, deadline, config.clocks.monotonic)
         if (written < 0) {
             if (written == WRITE_EXPIRED) {
-                cleanSocket(socket)
+                cutSocket(socket)
                 netSocket = null
             }
             throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
@@ -367,7 +367,7 @@ internal open class NodeSocket(
                 when (val waited = withinDeadline(config.clocks.monotonic, deadline) { packer.write(buffer) }) {
                     is WithinDeadline.Completed -> waited.value
                     WithinDeadline.Expired -> {
-                        cleanSocket(socket)
+                        cutSocket(socket)
                         netSocket = null
                         throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
                     }
@@ -402,7 +402,7 @@ internal open class NodeSocket(
 
     /** Ends our direction (`end()`: close_notify under TLS, then a FIN) after what was written; reads go on. */
     override suspend fun closeWrite(): Outcome<Unit> =
-        endingOurDirection(writesLeft = { packerNow()?.awaitWritesBefore() }) {
+        endingOurDirection(writesLeft = { packerNow()?.endWrites() }) {
             val socket = netSocket
             if (socket == null || !isOpen) {
                 // A connection the peer reset ended with that reset, whether or not a read saw it: not with a close of ours.
@@ -446,6 +446,12 @@ internal open class NodeSocket(
     fun cleanSocket(socket: Socket) {
         endIncoming(TransportException(ClosedFault.ClosedDuring(SocketOperation.Read)))
         release(socket, reset = false)
+    }
+
+    /** A write stopped with a part of its message out: [socket] is reset, since a FIN would tell the peer that the part is all. */
+    private fun cutSocket(socket: Socket) {
+        endIncoming(TransportException(ClosedFault.ClosedDuring(SocketOperation.Read)))
+        release(socket, reset = true)
     }
 
     /**

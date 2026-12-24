@@ -15,6 +15,7 @@ import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkLoss
 import com.ditchoom.io.LocalStall
+import com.ditchoom.io.chunk.StagedPieces
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.after
@@ -142,12 +143,11 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
         timeout: Duration,
     ): Int
 
-    /** Suspends until every plain write made before is over. Under TLS the handler keeps the order itself, and this returns. */
-    internal abstract suspend fun awaitWritesBefore()
+    /** Suspends until every plain write made before is over, and takes no more ([endWrites]). Under TLS the handler keeps the order itself, and this returns. */
+    internal abstract suspend fun endPlainWrites()
 
-    /** Pooled direct staging for the buffers [writeAny] cannot hand to the channel as they are. */
+    /** Pooled direct staging for the buffers the channel cannot take as they are. */
     private val stagings = lazy { ReadBufferSource(config) }
-    private val writeStaging: ReadBufferSource by stagings
 
     /** [bytes] of a write were copied because the channel cannot take the memory they are in: for the engine's write tally. */
     internal open fun staged(bytes: Int) = Unit
@@ -164,28 +164,46 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     ): BytesWritten {
         val jvm = buffer.unwrapFully()
         if (jvm is BaseJvmBuffer) return send(jvm)
+        val pieces = Staging(buffer.remaining())
         var total = 0
-        while (buffer.hasRemaining()) {
-            val chunk = minOf(buffer.remaining(), WRITE_STAGING_CHUNK)
-            val room = writeStaging.acquire(chunk.bytes)
-            val taken =
-                try {
-                    val target = room.unwrapFully() as BaseJvmBuffer
-                    val from = buffer.position()
-                    val into = target.byteBuffer
-                    into.clear()
-                    target.set(0, buffer, from, chunk)
-                    staged(chunk)
-                    into.limit(chunk)
-                    send(target).count
-                } finally {
-                    room.freeNativeMemory()
-                }
-            buffer.position(buffer.position() + taken)
-            total += taken
-            if (taken < chunk) break
+        try {
+            while (buffer.hasRemaining()) {
+                val piece = minOf(buffer.remaining(), pieces.bytes)
+                val taken = send(pieces.put(buffer, buffer.position(), piece)).count
+                buffer.position(buffer.position() + taken)
+                total += taken
+                if (taken < piece) break
+            }
+        } finally {
+            pieces.free()
         }
         return BytesWritten(total)
+    }
+
+    /** One pooled buffer, big enough for a piece of a message of [most] bytes, that memory the channel cannot take is copied into. */
+    internal inner class Staging(
+        most: Int,
+    ) : StagedPieces {
+        private val room = stagings.value.acquire(minOf(most, WRITE_STAGING_CHUNK).bytes)
+
+        override val bytes: Int get() = WRITE_STAGING_CHUNK
+
+        override fun takes(buffer: ReadBuffer): Boolean = buffer !is BaseJvmBuffer
+
+        override fun put(
+            source: ReadBuffer,
+            from: Int,
+            length: Int,
+        ): BaseJvmBuffer {
+            val target = room.unwrapFully() as BaseJvmBuffer
+            target.byteBuffer.clear()
+            target.set(0, source, from, length)
+            staged(length)
+            target.byteBuffer.limit(length)
+            return target
+        }
+
+        fun free() = room.freeNativeMemory()
     }
 
     protected suspend fun initTls(
@@ -267,7 +285,7 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
 
     /** Ends our direction after every byte written: close_notify first under TLS, then a FIN. Reads go on. */
     final override suspend fun closeWrite(): Outcome<Unit> =
-        endingOurDirection(writesLeft = { awaitWritesBefore() }) {
+        endingOurDirection(writesLeft = { endPlainWrites() }) {
             offTheAndroidMainThread {
                 if (!isOpen) throw TransportException(ClosedFault.Closed)
                 // The JDK answers success to a shutdown of a socket the peer reset (it swallows ENOTCONN): ask the link first. Under TLS the
@@ -278,11 +296,10 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
                 }
                 // A goodbye that failed or was cancelled partway (a close_notify record half written) cannot be sent again, and a FIN after
                 // it would be read as truncation: the link is aborted, and a second call is not success. So is one the peer does not take
-                // within the goodbye's limit.
-                ourDirection.endWith(abort = ::abort) {
+                // within the goodbye's limit, which counts from its turn: a write before it has its own bound.
+                ourDirection.endWith(abort = ::abort) { begins ->
                     val limit = goodbyeLimit(writePolicy)
-                    // The limit counts from here, the wait behind a write that holds the connection included.
-                    when (tlsHandler?.sendCloseNotify(limit)) {
+                    when (tlsHandler?.sendCloseNotify(limit, begins)) {
                         null, CloseNotifyEnd.Sent, CloseNotifyEnd.AlreadySent -> Unit
                         CloseNotifyEnd.WriteCut ->
                             throw TransportException(
@@ -291,9 +308,10 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
                                     PlatformDetail.Text("an earlier write was cut, so our direction has no clean end"),
                                 ),
                             )
-                        CloseNotifyEnd.NothingSent, CloseNotifyEnd.AlertCut ->
+                        CloseNotifyEnd.AlertCut ->
                             throw TransportException(TransportFailure.Timeout.Write(limit, LocalStall.Unsupported))
                     }
+                    begins()
                     socket.shutdownOutputNow()
                 }
             }
@@ -401,7 +419,7 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     protected abstract fun resetNow()
 
     private companion object {
-        /** The most bytes [writeAny] stages at once, so a large foreign buffer never holds a large pooled buffer. */
+        /** The most bytes of a message staged at once, so a large foreign buffer never holds a large pooled buffer. */
         const val WRITE_STAGING_CHUNK = 64 * 1024
     }
 }

@@ -162,10 +162,13 @@ internal suspend fun assertNoSocketsOfEarlierTests() {
     IoUringManager.awaitClosesEnded()
     // One an earlier test was reported for may have closed since: the baseline follows it down.
     reportedOpen.value = minOf(reportedOpen.value, IoUringManager.activeSockets)
-    if (IoUringManager.activeSockets > reportedOpen.value) {
+    val open = IoUringManager.activeSockets
+    val told = reportedOpen.value
+    if (open > told) {
+        // Told here, once: the next test starts from them, so one leak fails one test.
+        reportedOpen.value = open
         throw AssertionError(
-            "an earlier test left ${IoUringManager.activeSockets - reportedOpen.value} more socket(s) counted open " +
-                "than the ${reportedOpen.value} it was reported for\n" +
+            "an earlier test left ${open - told} more socket(s) counted open than the $told it was reported for\n" +
                 "${openSocketsReport()}\n${TestStartMarker.describe()}\n" +
                 "The first leak of this run was ${FirstLeak.told()}",
         )

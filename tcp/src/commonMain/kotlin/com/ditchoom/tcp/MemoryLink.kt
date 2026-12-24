@@ -11,6 +11,7 @@ import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
+import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkFailures
@@ -304,7 +305,7 @@ class MemoryLink(
     }
 
     private inner class Writes : WriteRoute {
-        private val inOrder = OrderedWrites(::take)
+        private val inOrder = OrderedWrites(::take, ::takeAll)
 
         override fun now(bytes: ReadBuffer): Any {
             if (sends.load() !is Sends.Free) return NotNow
@@ -317,6 +318,24 @@ class MemoryLink(
             bytes: ReadBuffer,
             deadline: Duration,
         ) = inOrder.write(bytes, deadline)
+
+        override suspend fun writeGroup(
+            buffers: List<ReadBuffer>,
+            deadline: Duration,
+        ) = inOrder.writeGroup(buffers, deadline)
+
+        /** One message, so one buffer: what is sent of it while the sends stall is a part of it. */
+        private suspend fun takeAll(
+            buffers: List<ReadBuffer>,
+            deadline: Duration,
+        ): Outcome<BytesWritten> {
+            val whole = BufferFactory.managed().allocate(buffers.sumOf { it.remaining() }.bytes)
+            for (buffer in buffers) whole.write(buffer)
+            whole.resetForRead()
+            val count = whole.remaining()
+            take(whole, deadline)
+            return Outcome.ok(BytesWritten(count))
+        }
 
         suspend fun take(
             bytes: ReadBuffer,

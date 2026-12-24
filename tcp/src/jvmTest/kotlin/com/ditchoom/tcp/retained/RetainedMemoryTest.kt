@@ -28,6 +28,7 @@ import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.TlsServerConfig
 import com.ditchoom.tcp.bind
@@ -289,6 +290,8 @@ class RetainedMemoryTest {
                     config,
                     (Backlog.AtMost.of(4096) as Backlog.AtMost.Made.Ok).backlog,
                     serverTls,
+                    // The echo follows the TLS session ticket: with Nagle's algorithm it waits for the dialer's delayed ACK.
+                    options = TcpOptions.Default.withNoDelay(),
                 ).orReturn {
                     fail("not bound: $it")
                 }

@@ -437,6 +437,12 @@ internal class JvmTlsHandler(
         timeout: Duration,
     ): BytesWritten = records.wrap(plainText, timeout)
 
+    /** [wrap] for a message in several pieces ([TlsRecords.wrapAll]). */
+    suspend fun wrapAll(
+        timeout: Duration,
+        pieces: suspend (suspend (BaseJvmBuffer) -> BytesWritten) -> Unit,
+    ) = records.wrapAll(timeout, pieces)
+
     /** The next plaintext, lent: its reader hands it to [giveBack] once it is done with it ([TlsRecords.unwrap]). */
     suspend fun unwrap(timeout: Duration): ReadBuffer = records.unwrap(timeout)
 
@@ -459,7 +465,10 @@ internal class JvmTlsHandler(
     suspend fun sayGoodbye(): GoodbyeOutcome = records.sayGoodbye()
 
     /** Ends our direction: close_notify after every record already sealed ([TlsRecords.sendCloseNotify]). */
-    suspend fun sendCloseNotify(limit: Duration): CloseNotifyEnd = records.sendCloseNotify(limit)
+    suspend fun sendCloseNotify(
+        limit: Duration,
+        atItsTurn: () -> Unit = { },
+    ): CloseNotifyEnd = records.sendCloseNotify(limit, atItsTurn)
 
     private suspend fun doHandshake(timeout: Duration) {
         // One buffer holds the ciphertext of the handshake's reads (a record at a time, what a read brings past it kept for

@@ -1,5 +1,7 @@
 package com.ditchoom.tcp.testkit.contract
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.testkit.contract.BidiStreamContract
 import com.ditchoom.io.testkit.contract.ContractFactory
@@ -26,6 +28,9 @@ import kotlin.test.assertSame
 abstract class TcpBidiStreamContract(
     private val pairs: ContractFactory<TcpPair>,
 ) : BidiStreamContract(pairs.map { it.bidi() }) {
+    /** The kernel's buffers grow to several MiB on each side. */
+    override val longMessage: ByteCount get() = 32.MiB
+
     @Test
     fun aGracefulCloseDropsNoByteWrittenBeforeIt() =
         runTcpContract(pairs) {

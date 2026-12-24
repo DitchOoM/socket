@@ -800,14 +800,8 @@ final class com.ditchoom.tcp/NetworkCapabilities { // com.ditchoom.tcp/NetworkCa
     final fun toString(): kotlin/String // com.ditchoom.tcp/NetworkCapabilities.toString|toString(){}[0]
 }
 
-final class com.ditchoom.tcp/OneWriteAtATime : com.ditchoom.io.chunk/WriteRoute { // com.ditchoom.tcp/OneWriteAtATime|null[0]
-    constructor <init>(kotlin.coroutines/SuspendFunction2<com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration, com.ditchoom.io/WriteResult>) // com.ditchoom.tcp/OneWriteAtATime.<init>|<init>(kotlin.coroutines.SuspendFunction2<com.ditchoom.buffer.ReadBuffer,kotlin.time.Duration,com.ditchoom.io.WriteResult>){}[0]
-
-    final suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration) // com.ditchoom.tcp/OneWriteAtATime.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
-}
-
 final class com.ditchoom.tcp/OrderedWrites : com.ditchoom.io.chunk/WriteRoute { // com.ditchoom.tcp/OrderedWrites|null[0]
-    constructor <init>(kotlin.coroutines/SuspendFunction2<com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration, com.ditchoom.io/WriteResult>, kotlin.coroutines/SuspendFunction2<kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, kotlin.time/Duration, com.ditchoom.outcome/Outcome<com.ditchoom.io/BytesWritten>>? = ..., kotlin/Function0<com.ditchoom.io.chunk/PackingWriter?>? = ...) // com.ditchoom.tcp/OrderedWrites.<init>|<init>(kotlin.coroutines.SuspendFunction2<com.ditchoom.buffer.ReadBuffer,kotlin.time.Duration,com.ditchoom.io.WriteResult>;kotlin.coroutines.SuspendFunction2<kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>,kotlin.time.Duration,com.ditchoom.outcome.Outcome<com.ditchoom.io.BytesWritten>>?;kotlin.Function0<com.ditchoom.io.chunk.PackingWriter?>?){}[0]
+    constructor <init>(kotlin.coroutines/SuspendFunction2<com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration, com.ditchoom.io/WriteResult>, kotlin.coroutines/SuspendFunction2<kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, kotlin.time/Duration, com.ditchoom.outcome/Outcome<com.ditchoom.io/BytesWritten>>, kotlin/Function0<com.ditchoom.io.chunk/PackingWriter?>? = ...) // com.ditchoom.tcp/OrderedWrites.<init>|<init>(kotlin.coroutines.SuspendFunction2<com.ditchoom.buffer.ReadBuffer,kotlin.time.Duration,com.ditchoom.io.WriteResult>;kotlin.coroutines.SuspendFunction2<kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>,kotlin.time.Duration,com.ditchoom.outcome.Outcome<com.ditchoom.io.BytesWritten>>;kotlin.Function0<com.ditchoom.io.chunk.PackingWriter?>?){}[0]
 
     final fun nowRuns(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>): kotlin/Any // com.ditchoom.tcp/OrderedWrites.nowRuns|nowRuns(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>){}[0]
     final suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration) // com.ditchoom.tcp/OrderedWrites.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]

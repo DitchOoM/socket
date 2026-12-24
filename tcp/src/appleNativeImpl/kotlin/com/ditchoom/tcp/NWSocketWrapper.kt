@@ -450,7 +450,7 @@ internal open class NWSocketWrapper(
         val written = packer.writeWithin(buffer, deadline, config.clocks.monotonic)
         if (written < 0) {
             // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
-            if (written == WRITE_EXPIRED) closeInternal()
+            if (written == WRITE_EXPIRED) abort()
             throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
         }
         // Moved here, by the caller that owns the buffer again, only once its bytes were sent.
@@ -473,7 +473,7 @@ internal open class NWSocketWrapper(
         val written = packerFor(conn).writeGroupWithin(buffers, deadline, config.clocks.monotonic)
         if (written < 0) {
             // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
-            if (written == WRITE_EXPIRED) closeInternal()
+            if (written == WRITE_EXPIRED) abort()
             throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
         }
         buffers.movedPastWritten()
@@ -492,7 +492,7 @@ internal open class NWSocketWrapper(
      */
     override suspend fun closeWrite(): Outcome<Unit> {
         if (underTls) return Outcome.failed(HalfCloseNotOnTheWire)
-        return endingOurDirection(writesLeft = { packerNow()?.awaitWritesBefore() }) {
+        return endingOurDirection(writesLeft = { packerNow()?.endWrites() }) {
             // A connection a receive saw fail ended with that failure (a reset), not with a close of ours.
             if (closedLocally) throw endedByError ?: TransportException(ClosedFault.Closed)
             val conn = connection ?: throw TransportException(ClosedFault.Closed)

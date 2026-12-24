@@ -76,7 +76,7 @@ class MockTcpClientConnection(
 
     private val reads = TcpReads(OwnedChunks(::readOwned))
     override val scopedReads: ScopedReads get() = reads
-    override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::writeAvailable), reads)
+    override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::writeAvailable, ::writeGathered), reads)
 
     private suspend fun readOwned(deadline: Duration): Outcome<ReadBuffer> =
         translateRead {

@@ -6,6 +6,7 @@ import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkLoss
+import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -18,7 +19,7 @@ import com.ditchoom.transport.linkEnd
 import kotlinx.coroutines.CancellationException
 
 /**
- * The body of every engine's `closeWrite()`: waits until every write already made has left, then runs [block], which ends our direction
+ * The body of every engine's `closeWrite()`: waits until every write already made has left ([writesLeft]), then runs [block], which ends our direction
  * (close_notify first under TLS, then a FIN) and throws as a write does when the connection is gone, and answers the outcome. A write
  * may still wait after its caller is gone: a codec write is owed when `write` returns ([com.ditchoom.io.ScopedSends.flushed]), and one
  * that was cancelled with a part out goes on from a copy in the engine's own queue ([writesLeft]). A connection this side closed answers
@@ -44,6 +45,10 @@ internal suspend inline fun TcpConnection.endingOurDirection(
     }
     return Outcome.ok(Unit)
 }
+
+/** The end of this link's plain writes, for `closeWrite`: once the ones before are over it takes no more, so the FIN follows whole messages only. */
+@OptIn(InternalIoApi::class)
+internal suspend fun PackingWriter.endWrites() = endAfterWrites(TransportException(ClosedFault.WriteFinished))
 
 /**
  * What a throw from the half-close came to. A closed connection is ours ([End.WeClosed]) only when this side closed it: one the

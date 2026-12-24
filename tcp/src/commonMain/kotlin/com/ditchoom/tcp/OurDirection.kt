@@ -4,6 +4,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.TransportException
+import kotlinx.coroutines.Job
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -17,8 +18,13 @@ internal class OurDirection {
     private sealed interface State {
         data object Open : State
 
-        /** The FIN (and close_notify before it) is on its way: not yet sent, so not yet ended. */
-        data object Ending : State
+        /** The FIN (and close_notify before it) was asked for: not yet sent, so not yet ended. [over] once this call is, however it went. */
+        class Ending : State {
+            val over = Job()
+        }
+
+        /** The goodbye began and did not all go: the link was ended, and there is no clean end. */
+        data object Cut : State
 
         data object Ended : State
     }
@@ -30,25 +36,48 @@ internal class OurDirection {
 
     /**
      * Ends our direction with [send] (close_notify, then the FIN), which may wait and may be cancelled: the direction is Ended only once
-     * [send] returned. If it throws, or is cancelled, part of the goodbye may be out and none can be sent again, so [abort] ends the
-     * link and the failure goes on; a later call then answers a closed connection, never success. A second call after the first
-     * succeeded sends nothing.
+     * [send] returned. [send] says when its goodbye begins, once it has waited out the writes before it. If it throws, or is cancelled,
+     * after that, part of the goodbye may be out and none can be sent again, so [abort] ends the link and the failure goes on; a later call
+     * then answers a closed connection, never success. Before that nothing changed, and a later call starts over. A call that finds another
+     * one under way waits for it and answers as it went; one after it succeeded sends nothing.
      */
     suspend fun endWith(
         abort: () -> Unit,
-        send: suspend () -> Unit,
+        send: suspend (begins: () -> Unit) -> Unit,
     ) {
-        if (!state.compareAndSet(State.Open, State.Ending)) {
-            if (state.load() === State.Ending) throw TransportException(ClosedFault.Closed)
-            return
+        while (true) {
+            when (val now = state.load()) {
+                State.Ended -> return
+                State.Cut -> throw TransportException(ClosedFault.Closed)
+                is State.Ending -> now.over.join()
+                State.Open -> {
+                    val ending = State.Ending()
+                    if (state.compareAndSet(now, ending)) return endedBy(ending, abort, send)
+                }
+            }
         }
+    }
+
+    private suspend fun endedBy(
+        ending: State.Ending,
+        abort: () -> Unit,
+        send: suspend (begins: () -> Unit) -> Unit,
+    ) {
+        var begun = false
+        var after: State = State.Open
         try {
-            send()
+            send { begun = true }
+            after = State.Ended
         } catch (e: Throwable) {
-            abort()
+            if (begun) {
+                after = State.Cut
+                abort()
+            }
             throw e
+        } finally {
+            state.store(after)
+            ending.over.complete()
         }
-        state.store(State.Ended)
     }
 
     /** Whether our direction ended: [end] ran, or [endWith] sent the FIN. */

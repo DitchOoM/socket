@@ -110,7 +110,7 @@ class TlsRecordsOrderedModel : TlsRecordsModel() {
 
     /** All of `sendCloseNotify` but its limit, whose `Clock.within` Lincheck 3 cannot run; the limit's orders are TlsCloseNotifyLimitTests'. */
     override suspend fun closeNotify() {
-        records.closeNotifyInOrder { }
+        records.sendCloseNotify(Duration.INFINITE)
     }
 
     override suspend fun sayGoodbye() {

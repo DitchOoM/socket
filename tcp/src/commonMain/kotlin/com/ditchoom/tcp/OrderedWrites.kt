@@ -12,16 +12,14 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.asWriteException
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlin.time.Duration
 
 /** A link whose own [write] takes a buffer whole and orders its callers. */
 @InternalSocketApi
 class OrderedWrites(
     private val write: suspend (ReadBuffer, Duration) -> WriteResult,
-    /** The link's own gather (`writeGathered`): several buffers in one operating-system call; null writes them one after another. */
-    private val gather: (suspend (List<ReadBuffer>, Duration) -> Outcome<BytesWritten>)? = null,
+    /** The link's own gather (`writeGathered`): several buffers as one message. */
+    private val gather: suspend (List<ReadBuffer>, Duration) -> Outcome<BytesWritten>,
     /** The link's packing writer when it is open and can take bytes at once; null otherwise. Used for the runs of codec writes only: a plain send is unchanged. */
     private val packer: (() -> PackingWriter?)? = null,
 ) : WriteRoute {
@@ -34,9 +32,7 @@ class OrderedWrites(
         buffers: List<ReadBuffer>,
         deadline: Duration,
     ) {
-        val together = gather
-        if (together == null || buffers.size < 2) return super.writeGroup(buffers, deadline)
-        together.invoke(buffers, deadline).fold({}, { failure -> throw failure.asWriteException(deadline) })
+        gather.invoke(buffers, deadline).fold({}, { failure -> throw failure.asWriteException(deadline) })
     }
 
     override suspend fun write(
@@ -46,21 +42,6 @@ class OrderedWrites(
         if (!bytes.hasRemaining()) return
         write.invoke(bytes, deadline).settle(deadline)
         if (bytes.hasRemaining()) throw notTaken(deadline)
-    }
-}
-
-/** A link whose [write] may take part of a buffer, or must not be called twice at once: one caller at a time, to its end. */
-@InternalSocketApi
-class OneWriteAtATime(
-    private val write: suspend (ReadBuffer, Duration) -> WriteResult,
-) : WriteRoute {
-    private val order = Mutex()
-
-    override suspend fun write(
-        bytes: ReadBuffer,
-        deadline: Duration,
-    ) = order.withLock {
-        while (bytes.hasRemaining()) write.invoke(bytes, deadline).settle(deadline)
     }
 }
 

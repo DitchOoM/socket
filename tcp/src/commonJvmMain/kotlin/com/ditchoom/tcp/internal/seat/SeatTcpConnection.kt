@@ -43,14 +43,17 @@ import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpReads
 import com.ditchoom.tcp.TcpReceiving
 import com.ditchoom.tcp.WRITE_EXPIRED
+import com.ditchoom.tcp.endWrites
 import com.ditchoom.tcp.internal.nio.moveInto
 import com.ditchoom.tcp.internal.nio.util.remoteAddressOrNull
+import com.ditchoom.tcp.movedPastWritten
 import com.ditchoom.tcp.nio.ByteBufferTcpConnection
 import com.ditchoom.tcp.notTaken
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.onAndroidMainThread
 import com.ditchoom.tcp.translateRead
 import com.ditchoom.tcp.writeGroupWithin
+import com.ditchoom.tcp.writeStagedWithin
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedSends
@@ -188,7 +191,7 @@ internal abstract class SeatTcpConnection(
 
     /** Scoped sends: straight to the seat's writer when the link is free, else as any write. */
     private inner class SeatWrites : WriteRoute {
-        private val inOrder = OrderedWrites(this@SeatTcpConnection::writeAvailable)
+        private val inOrder = OrderedWrites(this@SeatTcpConnection::writeAvailable, this@SeatTcpConnection::writeGathered)
 
         override fun now(bytes: ReadBuffer): Any {
             if (!isOpen || tlsHandler != null || onAndroidMainThread()) return NotNow
@@ -198,36 +201,13 @@ internal abstract class SeatTcpConnection(
 
         override fun nowGroup(buffers: List<ReadBuffer>): Any {
             if (!isOpen || tlsHandler != null || onAndroidMainThread() || !::seat.isInitialized) return NotNow
-            val direct = jvmBuffersOf(buffers) ?: return NotNow
-            return seat.writer.writeGroupNow(direct)
+            return if (areDirect(buffers)) seat.writer.writeGroupNow(unwrapped(buffers)) else NotNow
         }
 
         override suspend fun writeGroup(
             buffers: List<ReadBuffer>,
             deadline: Duration,
-        ) {
-            val direct =
-                if (buffers.size < 2 ||
-                    tlsHandler != null ||
-                    onAndroidMainThread() ||
-                    !::seat.isInitialized
-                ) {
-                    null
-                } else {
-                    jvmBuffersOf(buffers)
-                }
-            if (direct == null) {
-                for (i in 0 until buffers.size) write(buffers[i], deadline)
-                return
-            }
-            if (!isOpen) throw TransportException(ClosedFault.Closed)
-            val written = seat.writer.writeGroupWithin(direct, deadline, config.clocks.monotonic)
-            if (written < 0) {
-                // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
-                if (written == WRITE_EXPIRED) close()
-                throw TransportException(TransportFailure.Timeout.Write(deadline, seat.loop.stallNow()))
-            }
-        }
+        ) = inOrder.writeGroup(buffers, deadline)
 
         override suspend fun write(
             bytes: ReadBuffer,
@@ -412,50 +392,85 @@ internal abstract class SeatTcpConnection(
     ): WriteResult =
         offTheAndroidMainThread {
             if (!isOpen) throw TransportException(ClosedFault.Closed)
-            val taken = writeAny(buffer) { jvm -> tlsHandler?.wrap(jvm, deadline) ?: BytesWritten(rawSocketWrite(jvm, deadline)) }
-            WriteResult.Wrote.of(taken.count, buffer.remaining())
+            val tls = tlsHandler
+            val jvm = buffer.unwrapFully()
+            val taken =
+                when {
+                    jvm !is BaseJvmBuffer -> writeMessage(listOf(buffer), deadline)
+                    tls != null -> tls.wrap(jvm, deadline).count
+                    else -> rawSocketWrite(jvm, deadline)
+                }
+            WriteResult.Wrote.of(taken, buffer.remaining())
         }
+
+    /** All of [buffers] as one message, whatever memory they are in: TLS seals them in one turn, and the seat's queue takes them together. */
+    private suspend fun writeMessage(
+        buffers: List<ReadBuffer>,
+        deadline: Duration,
+    ): Int {
+        val tls = tlsHandler
+        if (tls != null) {
+            var sealed = 0
+            tls.wrapAll(deadline) { seal -> for (buffer in buffers) sealed += writeAny(buffer, seal).count }
+            return sealed
+        }
+        val direct = areDirect(buffers)
+        val clock = config.clocks.monotonic
+        val written =
+            if (direct) {
+                seat.writer.writeGroupWithin(unwrapped(buffers), deadline, clock)
+            } else {
+                val pieces = Staging(buffers.maxOf { it.remaining() })
+                try {
+                    val taken = buffers.map { it.unwrapFully() as? BaseJvmBuffer ?: it }
+                    seat.writer.writeStagedWithin(taken, pieces, deadline, clock)
+                } finally {
+                    pieces.free()
+                }
+            }
+        if (written < 0) {
+            // Destructive when part of the write may be out (RFC_WRITE_TIMEOUT_CONTRACT §4): the write capacity is gone.
+            // Nothing of it left (WRITE_EXPIRED_UNSENT): the link goes on.
+            if (written == WRITE_EXPIRED) abort()
+            throw TransportException(TransportFailure.Timeout.Write(deadline, seat.loop.stallNow()))
+        }
+        if (!direct) buffers.movedPastWritten()
+        return written
+    }
 
     /**
      * The buffers go in one gather: they enter the seat's write queue together and leave in one `writev` of the channel
-     * (a short write resumes at the exact byte, across buffers). TLS wraps each buffer in turn, so it, a buffer the channel
-     * cannot take as it is, and the Android main thread write them one by one.
+     * (a short write resumes at the exact byte, across buffers). TLS wraps each buffer in turn, and a buffer the channel cannot
+     * take as it is goes a copied piece at a time: one message all the same.
      */
     override suspend fun writeGathered(
         buffers: List<ReadBuffer>,
         deadline: Duration,
     ): Outcome<BytesWritten> {
         if (buffers.size < 2) return super.writeGathered(buffers, deadline)
-        val direct = if (tlsHandler != null || onAndroidMainThread() || !::seat.isInitialized) null else jvmBuffersOf(buffers)
-        if (direct == null) {
-            if (::seat.isInitialized) seat.writer.tally.split()
-            return super.writeGathered(buffers, deadline)
-        }
-        if (!isOpen) throw TransportException(ClosedFault.Closed)
-        val written = seat.writer.writeGroupWithin(direct, deadline, config.clocks.monotonic)
-        if (written < 0) {
-            // Destructive when part of the write may be out (RFC_WRITE_TIMEOUT_CONTRACT §4): the write capacity is gone.
-            // Nothing of it left (WRITE_EXPIRED_UNSENT): the link goes on.
-            if (written == WRITE_EXPIRED) close()
-            throw TransportException(TransportFailure.Timeout.Write(deadline, seat.loop.stallNow()))
-        }
+        val written =
+            offTheAndroidMainThread {
+                if (!isOpen) throw TransportException(ClosedFault.Closed)
+                if (tlsHandler != null) seat.writer.tally.split()
+                writeMessage(buffers, deadline)
+            }
         return Outcome.ok(BytesWritten(written))
     }
 
-    /** [buffers] as the channel takes them (the JVM buffers under them), or null when one has none. [buffers] itself when they already are. */
-    private fun jvmBuffersOf(buffers: List<ReadBuffer>): List<ReadBuffer>? {
-        var same = true
-        for (i in 0 until buffers.size) {
-            val buffer = buffers[i]
-            val jvm = buffer.unwrapFully()
-            if (jvm !is BaseJvmBuffer) return null
-            if (jvm !== buffer) same = false
-        }
-        return if (same) buffers else buffers.map { it.unwrapFully() }
+    /** Whether the channel takes all of [buffers] as they are: each has a JVM buffer under it. */
+    private fun areDirect(buffers: List<ReadBuffer>): Boolean {
+        for (i in 0 until buffers.size) if (buffers[i].unwrapFully() !is BaseJvmBuffer) return false
+        return true
     }
 
-    internal override suspend fun awaitWritesBefore() {
-        if (tlsHandler == null && ::seat.isInitialized) seat.writer.awaitWritesBefore()
+    /** The JVM buffers under [buffers]; [buffers] itself when they already are. */
+    private fun unwrapped(buffers: List<ReadBuffer>): List<ReadBuffer> {
+        for (i in 0 until buffers.size) if (buffers[i].unwrapFully() !== buffers[i]) return buffers.map { it.unwrapFully() }
+        return buffers
+    }
+
+    internal override suspend fun endPlainWrites() {
+        if (tlsHandler == null && ::seat.isInitialized) seat.writer.endWrites()
     }
 
     internal override suspend fun rawSocketWrite(
@@ -468,7 +483,7 @@ internal abstract class SeatTcpConnection(
             seat.writeWithin(buffer, timeout)
         } catch (expired: WriteDeadlineExpired) {
             // Part of the write may be out: the link ends. Nothing of it left (it waited in the queue, or its gather withdrew it): it goes on.
-            if (expired.bytesMayBeOut) close()
+            if (expired.bytesMayBeOut) abort()
             throw TransportException(TransportFailure.Timeout.Write(timeout, expired.stall))
         }
     }

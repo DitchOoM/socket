@@ -236,7 +236,7 @@ open class LinuxSocketWrapper(
         val written = packer.value.writeGroupWithin(buffers, deadline, config.clocks.monotonic)
         if (written < 0) {
             // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
-            if (written == WRITE_EXPIRED) closeInternal()
+            if (written == WRITE_EXPIRED) cutLink()
             throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
         }
         buffers.movedPastWritten()
@@ -258,7 +258,7 @@ open class LinuxSocketWrapper(
                     copies = config.bufferFactory,
                     ourDirection = ourDirection,
                     ends = streamEnd.told,
-                    closeLink = ::closeInternal,
+                    closeLink = ::cutLink,
                 )
             PackingWriter(sink, WriteCounting.tally("linux-uring")) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }
         }
@@ -273,7 +273,7 @@ open class LinuxSocketWrapper(
         val written = packer.value.writeWithin(buffer, deadline, config.clocks.monotonic)
         if (written < 0) {
             // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
-            if (written == WRITE_EXPIRED) closeInternal()
+            if (written == WRITE_EXPIRED) cutLink()
             throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
         }
         // Moved by the caller that owns the buffer again, only once its bytes were sent.
@@ -283,8 +283,9 @@ open class LinuxSocketWrapper(
 
     /** Ends our direction with a FIN after every byte written; reads go on. */
     override suspend fun closeWrite(): Outcome<Unit> =
-        endingOurDirection(writesLeft = { packerNow()?.awaitWritesBefore() }) {
-            ourDirection.endWith(abort = ::closeInternal) {
+        endingOurDirection(writesLeft = { packerNow()?.endWrites() }) {
+            ourDirection.endWith(abort = ::closeInternal) { begins ->
+                begins()
                 descriptor.withOpen { fd ->
                     if (platform.posix.shutdown(fd, platform.posix.SHUT_WR) != 0) throwSocketException("shutdown")
                 }
@@ -327,6 +328,9 @@ open class LinuxSocketWrapper(
         scopedReads.close()
         if (packer.isInitialized()) packer.value.close(TransportException(ClosedFault.Closed))
     }
+
+    /** A write stopped with a part of its message out: the connection is reset, since a FIN would tell the peer that the part is all. */
+    private fun cutLink() = descriptor.abort()
 
     /** Resets the connection (see [TcpConnection.abort]): the descriptor lingers zero, then closes as [close] does. */
     override fun abort() {

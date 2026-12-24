@@ -54,6 +54,9 @@ sealed interface com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig { // com.ditc
 abstract class com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract : com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract|null[0]
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.tcp.testkit.contract/TcpPair>) // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.tcp.testkit.contract.TcpPair>){}[0]
 
+    open val longMessage // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.longMessage|{}longMessage[0]
+        open fun <get-longMessage>(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.longMessage.<get-longMessage>|<get-longMessage>(){}[0]
+
     // Targets: [js, wasmJs]
     final fun aGracefulCloseDropsNoByteWrittenBeforeIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.aGracefulCloseDropsNoByteWrittenBeforeIt|aGracefulCloseDropsNoByteWrittenBeforeIt(){}[0]
 

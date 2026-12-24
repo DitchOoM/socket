@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
@@ -49,6 +50,12 @@ class CloseGracefullyBoundTests {
         override suspend fun sendWaiting(
             now: Any,
             bytes: ReadBuffer,
+            policy: Deadline,
+        ): Any = error("unused")
+
+        override suspend fun sendRunsWaiting(
+            now: Any,
+            segments: ByteSegments,
             policy: Deadline,
         ): Any = error("unused")
 

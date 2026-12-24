@@ -22,6 +22,7 @@ import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.Leases
+import com.ditchoom.io.chunk.MessageTurn
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
@@ -736,7 +737,7 @@ class LinuxTcpConnection internal constructor(
     @InternalSocketApi
     override val scopedSends: ScopedSends =
         ScopedSends(
-            LinuxWrites(::writeAvailable, ::writeGathered, ::packerNow) { if (ssl == null) LinuxLink.Plain else LinuxLink.Tls },
+            OrderedWrites(::writeAvailable, ::writeGathered, ::packerNow),
             linkReads,
             { config.sendBudget },
         ) { config.bufferFactory }
@@ -907,7 +908,7 @@ class LinuxTcpConnection internal constructor(
             descriptor.withOpen { fd -> writeOpen(fd, buffer, deadline) }
         }
 
-    /** The buffers go in one gather: one `sendmsg` with an iovec each, and a short send resumes at the exact byte. TLS writes them one by one. */
+    /** The buffers go in one gather: one `sendmsg` with an iovec each, and a short send resumes at the exact byte. TLS seals them one by one, in one turn. */
     override suspend fun writeGathered(
         buffers: List<ReadBuffer>,
         deadline: Duration,
@@ -915,13 +916,13 @@ class LinuxTcpConnection internal constructor(
         if (buffers.size < 2) return super.writeGathered(buffers, deadline)
         if (ssl != null) {
             packer.value.tally.split()
-            return super.writeGathered(buffers, deadline)
+            return Outcome.ok(BytesWritten(descriptor.withOpen { fd -> sslWriteAll(fd, buffers, deadline) }))
         }
         if (!descriptor.isOpen) throw TransportException(ClosedFault.Closed)
         val written = packer.value.writeGroupWithin(buffers, deadline, config.clocks.monotonic)
         if (written < 0) {
             // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
-            if (written == WRITE_EXPIRED) closeInternal()
+            if (written == WRITE_EXPIRED) cutLink()
             throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
         }
         buffers.movedPastWritten()
@@ -943,7 +944,7 @@ class LinuxTcpConnection internal constructor(
                     copies = config.bufferFactory,
                     ourDirection = ourDirection,
                     ends = streamEnd.told,
-                    closeLink = ::closeInternal,
+                    closeLink = ::cutLink,
                 )
             PackingWriter(sink, WriteCounting.tally("linux-uring")) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }
         }
@@ -958,7 +959,7 @@ class LinuxTcpConnection internal constructor(
         val written = packer.value.writeWithin(buffer, deadline, config.clocks.monotonic)
         if (written < 0) {
             // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
-            if (written == WRITE_EXPIRED) closeInternal()
+            if (written == WRITE_EXPIRED) cutLink()
             throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
         }
         // Moved by the caller that owns the buffer again, only once its bytes were sent.
@@ -971,41 +972,69 @@ class LinuxTcpConnection internal constructor(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult {
-        val remaining = buffer.remaining()
-        if (remaining == 0) return WriteResult.Wrote.of(0, 0)
+        if (buffer.remaining() == 0) return WriteResult.Wrote.of(0, 0)
+        val until = expiryAfter(deadline, config.clocks.marks)
+        takeTlsTurn(deadline)
+        val sent =
+            try {
+                sslWriteInTurn(fd, buffer, deadline, until)
+            } finally {
+                tlsWrites.give()
+            }
+        return WriteResult.Wrote.of(sent, buffer.remaining())
+    }
 
+    /** All of [buffers] as one message: the turn is held from the first to the last, and one that stops with a part out ends the link. */
+    private suspend fun sslWriteAll(
+        fd: Int,
+        buffers: List<ReadBuffer>,
+        deadline: Duration,
+    ): Int {
+        val until = expiryAfter(deadline, config.clocks.marks)
+        takeTlsTurn(deadline)
+        var sent = 0
+        try {
+            for (buffer in buffers) if (buffer.hasRemaining()) sent += sslWriteInTurn(fd, buffer, deadline, until)
+            return sent
+        } catch (e: Throwable) {
+            if (sent > 0) cutLink()
+            throw e
+        } finally {
+            tlsWrites.give()
+        }
+    }
+
+    /** Waits for the writes ahead no longer than [deadline]: past it nothing of this write went, and the link goes on. */
+    private suspend fun takeTlsTurn(deadline: Duration) {
+        if (!tlsWrites.tryTake() && tlsWrites.take(deadline, config.clocks.monotonic) == MessageTurn.PASSED) throw writeTimeout(deadline)
+    }
+
+    /** All of [buffer], with the turn. */
+    private suspend fun sslWriteInTurn(
+        fd: Int,
+        buffer: ReadBuffer,
+        deadline: Duration,
+        until: Expiry,
+    ): Int {
+        ourDirection.refuseWrite()
         // The readable window in native memory: zero-copy for native memory or a pinnable array, else a staged copy read
         // by index with the source unmoved, so a reader of it on another thread never sees a staged-but-unsent position;
         // its position is advanced once, by the bytes actually sent. The pin or the copy is held to
         // the end of the send, which waits the kernel out.
         return buffer.withNativeAddress { address, _ ->
             val ptr = address.toCPointer<ByteVar>()!!
-            val bytesSent = sslWrite(fd, ptr, remaining, deadline)
+            val bytesSent = sslWrite(fd, ptr, buffer.remaining(), deadline, until)
             buffer.position(buffer.position() + bytesSent)
-            WriteResult.Wrote.of(bytesSent, buffer.remaining())
+            bytesSent
         }
     }
 
     /**
      * SSL write with io_uring polling for non-blocking sockets: every byte of [size], or a throw. OpenSSL keeps what it
      * could not hand the socket as a half-sent record that only a retry with these same bytes finishes, so a write that
-     * ends (cancelled, timed out, failed) after OpenSSL asked to wait closes the link: no other write may follow it.
+     * ends (cancelled, timed out, failed) after OpenSSL asked to wait closes the link: no other write may follow it. Only with [tlsWrites].
      */
     private suspend fun sslWrite(
-        fd: Int,
-        ptr: CPointer<ByteVar>,
-        size: Int,
-        timeout: Duration,
-    ): Int {
-        val until = expiryAfter(timeout, config.clocks.marks)
-        return tlsWrites.withLock {
-            ourDirection.refuseWrite()
-            sslWriteInTurn(fd, ptr, size, timeout, until)
-        }
-    }
-
-    /** [sslWrite] with [tlsWrites] held. */
-    private suspend fun sslWriteInTurn(
         fd: Int,
         ptr: CPointer<ByteVar>,
         size: Int,
@@ -1035,15 +1064,15 @@ class LinuxTcpConnection internal constructor(
                 if (waitForPoll(fd, SocketDescriptor.Lane.Write, events, until, turns) == Waited.TimedOut) throw writeTimeout(timeout)
             }
         } catch (e: Throwable) {
-            if (recordHalfSent) closeInternal()
+            if (recordHalfSent) cutLink()
             throw e
         }
     }
 
     private fun writeTimeout(deadline: Duration) = TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
 
-    /** One `SSL_write` at a time, from its first record to its last: another write, or our close_notify, waits until it is over. */
-    private val tlsWrites = Mutex()
+    /** One message at a time, from its first record to its last: another write, or our close_notify, waits until it is over. */
+    private val tlsWrites = MessageTurn()
 
     /** How the peer's bytes ended, told by whichever of this socket's plain sends and receives learned it first. */
     private val streamEnd = LinuxStreamEnd()
@@ -1053,19 +1082,26 @@ class LinuxTcpConnection internal constructor(
 
     /** Ends our direction after every byte written: close_notify first under TLS, then a FIN. Reads go on. */
     override suspend fun closeWrite(): Outcome<Unit> =
-        endingOurDirection(writesLeft = { if (ssl == null) packerNow()?.awaitWritesBefore() else tlsWrites.withLock { } }) {
+        endingOurDirection(writesLeft = { packerNow()?.endWrites() }) {
             // A close that came while this waited ended the write it waited for: that is no end after every byte.
             if (!descriptor.isOpen) throw TransportException(ClosedFault.Closed)
             // The first call ends it; a second sends nothing (a second SSL_shutdown would wait for the peer's close_notify).
-            ourDirection.endWith(abort = ::closeInternal) {
+            ourDirection.endWith(abort = ::closeInternal) { begins ->
                 descriptor.withOpen { fd ->
                     // Bounded like the goodbye: an alert the peer will not take is a write that timed out, and the link ends (endWith),
-                    // never a FIN after half an alert that would read as a cut.
+                    // never a FIN after half an alert that would read as a cut. The limit counts from its turn: a write before it has its own.
                     if (ssl != null) {
                         val limit = goodbyeLimit(writePolicy)
-                        val sent = tlsWrites.withLock { sslSendCloseNotify(fd, expiryAfter(limit, config.clocks.marks)) }
+                        val sent =
+                            tlsWrites.holding {
+                                // A write ahead that did not go whole ended the link: that is no end after every byte.
+                                if (!descriptor.isOpen) throw TransportException(ClosedFault.Closed)
+                                begins()
+                                sslSendCloseNotify(fd, expiryAfter(limit, config.clocks.marks))
+                            }
                         if (sent == AlertOutcome.GaveUp) throw writeTimeout(limit)
                     }
+                    begins()
                     if (platform.posix.shutdown(fd, platform.posix.SHUT_WR) != 0) throwSocketException("shutdown")
                 }
             }
@@ -1187,6 +1223,13 @@ class LinuxTcpConnection internal constructor(
             scopedReads.close()
             if (packer.isInitialized()) packer.value.close(TransportException(ClosedFault.Closed))
         }
+    }
+
+    /** A write stopped with a part of its message out: the connection is reset, since a FIN would tell the peer that the part is all. */
+    private fun cutLink() {
+        resetAsked = true
+        descriptor.abort()
+        closeRequested.complete(Unit)
     }
 
     /** Resets the connection (see [TcpConnection.abort]): the descriptor lingers zero, then closes as [close] does. */

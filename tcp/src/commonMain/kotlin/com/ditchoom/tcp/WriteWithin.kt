@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.NowWrite
 import com.ditchoom.io.chunk.PackingWriter
+import com.ditchoom.io.chunk.StagedPieces
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import kotlin.time.Duration
@@ -91,6 +92,24 @@ internal suspend inline fun PackingWriter.writeGroupWithin(
     if (deadline.isInfinite()) return writeGroup(buffers)
     val before = giveUpsWithBytesOut
     return when (val waited = withinDeadline(clock, deadline) { writeGroup(buffers) }) {
+        is WithinDeadline.Completed -> waited.value
+        WithinDeadline.Expired -> expiredSince(before)
+    }
+}
+
+/**
+ * [PackingWriter.writeStaged] within [deadline], for buffers of which the link cannot take some where they lie; it copies those, so it has
+ * no way to take them at once. Answers as [writeGroupWithin].
+ */
+internal suspend fun PackingWriter.writeStagedWithin(
+    buffers: List<ReadBuffer>,
+    pieces: StagedPieces,
+    deadline: Duration,
+    clock: Clock,
+): Int {
+    if (deadline.isInfinite()) return writeStaged(buffers, pieces)
+    val before = giveUpsWithBytesOut
+    return when (val waited = withinDeadline(clock, deadline) { writeStaged(buffers, pieces) }) {
         is WithinDeadline.Completed -> waited.value
         WithinDeadline.Expired -> expiredSince(before)
     }

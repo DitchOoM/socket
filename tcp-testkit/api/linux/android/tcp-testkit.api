@@ -19,6 +19,7 @@ public abstract class com/ditchoom/tcp/testkit/contract/TcpBidiStreamContract : 
 	public final fun aGracefulCloseDropsNoByteWrittenBeforeIt ()V
 	public final fun aPeerThatAnswersOnlyAfterReadingOurEndIsAnswered ()V
 	public final fun anAcceptedSideThatEndedItsDirectionStillReadsWhatTheClientWritesAfterwards ()V
+	protected fun getLongMessage-6dmygjs ()J
 }
 
 public abstract class com/ditchoom/tcp/testkit/contract/TcpByteLinkContract : com/ditchoom/io/testkit/ByteLinkContract {

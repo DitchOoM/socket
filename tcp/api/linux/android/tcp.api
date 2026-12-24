@@ -504,15 +504,6 @@ public final class com/ditchoom/tcp/NoLimitReason$UnsupportedHost : com/ditchoom
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/tcp/OneWriteAtATime : com/ditchoom/io/chunk/WriteRoute {
-	public fun <init> (Lkotlin/jvm/functions/Function3;)V
-	public fun now (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
-	public fun nowGroup (Ljava/util/List;)Ljava/lang/Object;
-	public fun nowRuns (Ljava/util/List;)Ljava/lang/Object;
-	public fun write-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun writeGroup-8Mi8wO0 (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
 public final class com/ditchoom/tcp/OrderedWrites : com/ditchoom/io/chunk/WriteRoute {
 	public fun <init> (Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function0;)V
 	public synthetic fun <init> (Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
