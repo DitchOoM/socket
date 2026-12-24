@@ -13,6 +13,7 @@ import com.ditchoom.io.UniStreams
 import com.ditchoom.io.read
 import com.ditchoom.io.testkit.contract.BidiConnection
 import com.ditchoom.io.testkit.contract.BidiPair
+import com.ditchoom.io.testkit.contract.PairClose
 import com.ditchoom.io.testkit.contract.ResettablePair
 import com.ditchoom.io.testkit.contract.StoppablePair
 import com.ditchoom.io.testkit.contract.UniConnection
@@ -189,9 +190,18 @@ internal class QuicStreamContractRig(
     // ---- one stream, both ends --------------------------------------------------------------------------------
 
     /** One bidirectional stream: [left] opened by the client, [right] accepted by the server, primed and clean. */
-    suspend fun streamPair(): Pair<QuicStream, QuicStream> = withContext(Dispatchers.Default) { streamPairOnTheClock() }
+    suspend fun streamPair(): Pair<QuicStream, QuicStream> = withClient().let { it.left to it.right }
 
-    private suspend fun streamPairOnTheClock(): Pair<QuicStream, QuicStream> {
+    /** Both ends of a stream, and the connection that opened it. */
+    private class ClientPair(
+        val left: QuicStream,
+        val right: QuicStream,
+        val client: QuicConnection,
+    )
+
+    private suspend fun withClient(): ClientPair = withContext(Dispatchers.Default) { streamPairOnTheClock() }
+
+    private suspend fun streamPairOnTheClock(): ClientPair {
         val both = connected()
         val arrivals = kotlinx.coroutines.channels.Channel<QuicStream>(kotlinx.coroutines.channels.Channel.UNLIMITED)
         // The accepted end lives as long as the `each` block that was handed it. A pair is used by the whole contract case, so its
@@ -228,10 +238,15 @@ internal class QuicStreamContractRig(
         left.write(prime).fold({ }, { error("priming write failed: $it") })
         val right = withTimeout(WAIT) { arrivals.receive() }
         right.read<String> { readString(PRIME.length) }.fold({ }, { error("priming read failed: $it") })
-        return left to right
+        return ClientPair(left, right, both.client)
     }
 
-    suspend fun bidiPair(): BidiPair = streamPair().let { (left, right) -> BidiPair(left, right) }
+    /** [streamPair], whose [BidiPair.leftClose] closes the client's connection. */
+    suspend fun bidiPair(): BidiPair {
+        val pair = withClient()
+        val client = pair.client
+        return BidiPair(pair.left, pair.right, PairClose({ client.close(Shutdown.Graceful()) }, { client.close(Shutdown.Immediate) }))
+    }
 
     suspend fun resettablePair(): ResettablePair<QuicAppErrorCode, QuicStream> =
         streamPair().let { (left, right) -> ResettablePair(left, right, ::QuicAppErrorCode) }

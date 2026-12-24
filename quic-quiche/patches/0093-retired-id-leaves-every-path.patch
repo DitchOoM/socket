@@ -1,0 +1,31 @@
+Patch:  retired-id-leaves-every-path
+For:    Take an id the peer retired off every path it reached us on, so that a server gives back the id it answers with on each.
+Proof:  RetiredIdOnTwoPathsTests.aRetiredIdIsTakenOffEveryPathItReached
+Kind:   fix of quiche (completes server-releases-left-paths)
+Order:  Applied after 0092-unanswered-challenge-is-asked-again.patch; edits no text of another patch.
+
+Details:
+
+  The id table names one path for each of our ids: the first that used it. quiche took a retired id off that path alone. A
+  second path can hold it: a NAT rebinds the client's probe, so the new address arrives with the same id; or a path is
+  evicted and a late datagram makes it again, while the table still names the old slot, where another path may live now.
+  `server-releases-left-paths` reads a missing id as "the peer left", so such a path was never left: it kept one of the
+  client's ids for good, each of them one move less, seven in all.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -9868,9 +9868,10 @@ impl<F: BufFactory> Connection<F> {
+                     return Err(Error::InvalidState);
+                 }
+ 
+-                if let Some(pid) = self.ids.retire_scid(seq_num, &hdr.dcid)? {
+-                    let path = self.paths.get_mut(pid)?;
++                self.ids.retire_scid(seq_num, &hdr.dcid)?;
+ 
++                // socket-retired-id-leaves-every-path: the peer may have reached more than one path with it.
++                for (_, path) in self.paths.iter_mut() {
+                     // Maybe we already linked a new SCID to that path.
+                     if path.active_scid_seq == Some(seq_num) {
+                         // XXX: We do not remove unused paths now, we instead

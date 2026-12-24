@@ -1,0 +1,344 @@
+Patch:  unanswered-challenge-is-asked-again
+For:    Ask again when the peer acknowledged a PATH_CHALLENGE and its answer never came, so one lost datagram cannot leave
+        the path that carries the connection unvalidated.
+Proof:  ServerPathChallengeRetryTests (a lost answer to the server's question, to the client's, under a download, and every time)
+        and SlowPathAnswerTests (answers that are late and not lost)
+Kind:   fix of quiche (completes lost-challenge-is-asked-again)
+Order:  Applied after 0019-lost-challenge-is-asked-again.patch, 0080-path-choice.patch and
+        0091-client-releases-left-paths.patch, whose text it edits beside.
+
+Details:
+
+  quiche asks again for a challenge a loss timer passes, and since `lost-challenge-is-asked-again` for one that loss detection
+  declares lost. A challenge the peer acknowledged is neither. Its answer, a PATH_RESPONSE, is sent once and never repeated
+  (RFC 9000 sections 8.2.2 and 13.3): when that datagram is lost, no one asks any more, and a connection whose packets keep
+  being acknowledged never lets the loss timer fire. Seen in a simulated run of moves on a link that loses 5 %, about one run
+  in 900: a server's active path was `Validating`, one challenge in flight, from 446 s to the end at 879 s. All that time
+  - the server could send three times what it received and no more (section 8.1), and
+  - it kept the path the client had left, with one of the client's ids, as its way back.
+
+  - `Path::socket_challenge_acked`: the latest challenge is acknowledged and unanswered. Its answer counts as missed one probe
+    timeout after it was sent, twice that after one miss, and from the second miss on not before 1,024 ms, the probe timeout of a
+    path without a sample.
+  - `Path::socket_ask_again_timer` counts in `timeout`, `Path::socket_ask_again` runs in `on_timeout`: validation is requested
+    again, with new data. It counts towards `probing_lost`, as a challenge a loss timer passes does.
+  - `Path::socket_questions`: the data of the last eight challenges of a validation. An answer to any of them proves the path (RFC
+    9000 section 8.2.3), also when loss detection or a timer has passed the challenge, so asking again never makes a slow path
+    validate later. Eight, because the caller probes again too: five are the most this patch asks before it gives up.
+  - `Path::socket_unanswered_for_good`: a path fails after three misses and no sooner than three times the largest of its own probe
+    timeout, the carrying path's, and 1,024 ms, from its first challenge on (section 8.2.4). This holds for the misses of the loss
+    timer too. A path's own estimate is no measure of its answers: acknowledgements may come back over another path.
+  - A path a server's peer left is not asked again (`path-choice` ends its validation), nor one without a destination ID.
+
+  Section 8.2.1 says a new path should not be probed more often than an Initial would be sent. The first two repeats are timed
+  by the path's estimate where it has one, and so can come sooner than the second or so an Initial without an estimate would
+  wait. That is a choice, not a proof that the section is met: until the answer arrives a server is held to three times what it
+  receives. On a path that is slow and not lossy it costs two datagrams that were not needed. The later repeats keep to it.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -3847,6 +3847,10 @@ impl<F: BufFactory> Connection<F> {
+                         }
+                     },
+ 
++                    // socket-unanswered-challenge-asked-again
++                    frame::Frame::PathChallenge { data } =>
++                        p.socket_challenge_acked(data),
++
+                     frame::Frame::ACK { ranges, .. } => {
+                         // Stop acknowledging packets less than or equal to the
+                         // largest acknowledged in the sent ACK frame that, in
+@@ -7754,6 +7758,13 @@ impl<F: BufFactory> Connection<F> {
+                 None
+             };
+ 
++            // socket-unanswered-challenge-asked-again
++            let ask_again_timer = self
++                .paths
++                .iter()
++                .filter_map(|(_, p)| p.socket_ask_again_timer(self.is_server))
++                .min();
++
+             let key_update_timer = self.crypto_ctx[packet::Epoch::Application]
+                 .key_update
+                 .as_ref()
+@@ -7771,6 +7782,7 @@ impl<F: BufFactory> Connection<F> {
+                 self.idle_timer,
+                 path_timer,
+                 left_path_timer,
++                ask_again_timer,
+                 key_update_timer,
+                 size_search_timer,
+             ];
+@@ -7872,6 +7884,9 @@ impl<F: BufFactory> Connection<F> {
+ 
+         let handshake_status = self.handshake_status();
+ 
++        // socket-unanswered-challenge-asked-again
++        let carrying_pto = self.paths.socket_carrying_pto();
++
+         for (_, p) in self.paths.iter_mut() {
+             if let Some(timer) = p.recovery.loss_detection_timer() {
+                 if timer <= now {
+@@ -7885,6 +7900,7 @@ impl<F: BufFactory> Connection<F> {
+                         now,
+                         self.is_server,
+                         &self.trace_id,
++                        carrying_pto, // socket-unanswered-challenge-asked-again
+                     );
+ 
+                     self.lost_count += lost_packets;
+@@ -7928,6 +7944,11 @@ impl<F: BufFactory> Connection<F> {
+             self.paths.socket_fail_left_paths(now);
+         }
+ 
++        // socket-unanswered-challenge-asked-again
++        for (_, p) in self.paths.iter_mut() {
++            p.socket_ask_again(self.is_server, carrying_pto, now);
++        }
++
+         // Notify timeout events to the application.
+         self.paths.notify_failed_validations();
+ 
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -48,6 +48,17 @@ use crate::recovery::HandshakeStatus;
+ use crate::recovery::OnLossDetectionTimeoutOutcome;
+ use crate::recovery::RecoveryOps;
+ 
++/// socket-unanswered-challenge-asked-again: the probe timeout of a path without an RTT sample: kInitialRtt, four times
++/// half of it, and the peer's acknowledgement delay (RFC 9002 sections 6.2.1 and 6.2.2).
++const SOCKET_NEW_PATH_PTO: Duration = Duration::from_millis(1024);
++
++/// socket-unanswered-challenge-asked-again: how long a peer may hold an acknowledgement unless it says otherwise.
++const SOCKET_ACK_DELAY: Duration = Duration::from_millis(25);
++
++/// socket-unanswered-challenge-asked-again: the most challenges whose answer is still taken. A validation asks at most
++/// five times by itself; the rest is for the caller's own and for those loss detection asks again.
++const SOCKET_MOST_QUESTIONS: usize = 8;
++
+ /// The different states of the path validation.
+ #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
+ pub enum PathState {
+@@ -188,6 +199,13 @@ pub struct Path {
+     /// Last instant when a probing packet got lost.
+     last_probe_lost_time: Option<Instant>,
+ 
++    /// socket-unanswered-challenge-asked-again: the data and datagram size of the latest challenges of this validation,
++    /// kept when loss or time passes them: an answer to any of them proves the path.
++    socket_questions: VecDeque<([u8; 8], usize)>,
++
++    /// socket-unanswered-challenge-asked-again: when this validation sent its first challenge.
++    socket_asked_since: Option<Instant>,
++
+     /// Received challenge data.
+     received_challenges: VecDeque<[u8; 8]>,
+ 
+@@ -255,6 +273,9 @@ pub struct Path {
+     /// socket-client-releases-left-paths: the client left this path, its destination ID retired.
+     pub socket_let_go: bool,
+ 
++    /// socket-unanswered-challenge-asked-again: when the answer to a challenge the peer acknowledged is overdue.
++    socket_answer_missing: Option<Instant>,
++
+     /// Whether the connection tries to migrate to this path, but it still needs
+     /// to be validated.
+     migrating: bool,
+@@ -306,6 +327,8 @@ impl Path {
+             recovery: recovery::Recovery::new_with_config(recovery_config),
+             pmtud,
+             in_flight_challenges: VecDeque::new(),
++            socket_questions: VecDeque::new(), // socket-unanswered-challenge-asked-again
++            socket_asked_since: None, // socket-unanswered-challenge-asked-again
+             max_challenge_size: 0,
+             probing_lost: 0,
+             last_probe_lost_time: None,
+@@ -331,6 +354,7 @@ impl Path {
+             socket_last_recv: None,
+             socket_left_size: None, // socket-size-search-for-datagrams
+             socket_let_go: false,   // socket-client-releases-left-paths
++            socket_answer_missing: None, // socket-unanswered-challenge-asked-again
+             migrating: false,
+             needs_ack_eliciting: false,
+         }
+@@ -539,6 +563,7 @@ impl Path {
+     pub fn on_challenge_sent(&mut self) {
+         self.promote_to(PathState::Validating);
+         self.challenge_requested = false;
++        self.socket_answer_missing = None; // socket-unanswered-challenge-asked-again
+     }
+ 
+     /// Handles the sending of PATH_CHALLENGE.
+@@ -546,6 +571,12 @@ impl Path {
+         &mut self, data: [u8; 8], pkt_size: usize, sent_time: Instant,
+     ) {
+         self.on_challenge_sent();
++        // socket-unanswered-challenge-asked-again
++        self.socket_asked_since.get_or_insert(sent_time);
++        if self.socket_questions.len() == SOCKET_MOST_QUESTIONS {
++            self.socket_questions.pop_front();
++        }
++        self.socket_questions.push_back((data, pkt_size));
+         self.in_flight_challenges
+             .push_back((data, pkt_size, sent_time));
+     }
+@@ -563,6 +594,70 @@ impl Path {
+         }
+     }
+ 
++    // socket-unanswered-challenge-asked-again: the peer has this challenge, so neither loss detection nor a loss timer
++    // speaks for it any more. Its answer is missed a probe timeout after it was sent, twice that after one miss, and from
++    // the second miss on no sooner than an Initial would be repeated.
++    pub fn socket_challenge_acked(&mut self, data: [u8; 8]) {
++        let Some((latest, _, sent)) = self.in_flight_challenges.back() else {
++            return;
++        };
++        if *latest == data {
++            let wait = self.recovery.pto() * (1 << self.probing_lost.min(crate::MAX_PROBING_TIMEOUTS));
++            let least = if self.probing_lost < 2 { Duration::ZERO } else { SOCKET_NEW_PATH_PTO };
++            self.socket_answer_missing = Some(*sent + wait.max(least));
++        }
++    }
++
++    // socket-unanswered-challenge-asked-again: none for a path that wants no answer or can ask for none.
++    pub fn socket_ask_again_timer(&self, is_server: bool) -> Option<Instant> {
++        self.socket_answer_missing.filter(|_| {
++            self.under_validation() &&
++                !self.challenge_requested &&
++                !self.in_flight_challenges.is_empty() &&
++                self.active_dcid_seq.is_some() &&
++                !(is_server && self.socket_left_unvalidated())
++        })
++    }
++
++    // socket-unanswered-challenge-asked-again: counted and given up as one a loss timer passes.
++    pub fn socket_ask_again(&mut self, is_server: bool, carrying_pto: Duration, now: Instant) {
++        if !self.socket_ask_again_timer(is_server).is_some_and(|at| at <= now) {
++            return;
++        }
++        self.last_probe_lost_time =
++            self.in_flight_challenges.back().map(|(_, _, sent)| *sent);
++        self.in_flight_challenges.clear();
++        self.probing_lost += 1;
++        if self.socket_unanswered_for_good(carrying_pto, now) {
++            self.on_failed_validation();
++        } else {
++            self.request_validation();
++        }
++    }
++
++    // socket-unanswered-challenge-asked-again: before this the validation is not given up, however many answers are
++    // missed: three times the larger of the PTO in use and that of a path without a sample (RFC 9000 section 8.2.4). This
++    // path's own estimate may come from acknowledgements that took another way.
++    fn socket_validation_deadline(&self, carrying_pto: Duration) -> Option<Instant> {
++        let pto = self.recovery.pto().max(carrying_pto) + SOCKET_ACK_DELAY;
++        self.socket_asked_since
++            .map(|since| since + pto.max(SOCKET_NEW_PATH_PTO) * 3)
++    }
++
++    // socket-unanswered-challenge-asked-again: three answers missed, and the time for them over.
++    fn socket_unanswered_for_good(&self, carrying_pto: Duration, now: Instant) -> bool {
++        self.probing_lost >= crate::MAX_PROBING_TIMEOUTS &&
++            self.socket_validation_deadline(carrying_pto)
++                .is_some_and(|at| at <= now)
++    }
++
++    // socket-unanswered-challenge-asked-again: the next challenge begins a validation of its own.
++    fn socket_validation_over(&mut self) {
++        self.socket_questions.clear();
++        self.socket_asked_since = None;
++        self.socket_answer_missing = None;
++    }
++
+     pub fn on_challenge_received(&mut self, data: [u8; 8]) {
+         // Discard challenges that would cause us to queue more than we want.
+         if self.received_challenges.len() == self.received_challenges_max_len {
+@@ -574,7 +669,9 @@ impl Path {
+     }
+ 
+     pub fn has_pending_challenge(&self, data: [u8; 8]) -> bool {
+-        self.in_flight_challenges.iter().any(|(d, ..)| *d == data)
++        self.in_flight_challenges.iter().any(|(d, ..)| *d == data) ||
++            // socket-unanswered-challenge-asked-again
++            self.socket_questions.iter().any(|(d, _)| *d == data)
+     }
+ 
+     /// Returns whether the path is now validated.
+@@ -592,6 +689,14 @@ impl Path {
+             }
+         });
+ 
++        // socket-unanswered-challenge-asked-again
++        self.socket_questions.retain(|(d, s)| {
++            if *d == data {
++                challenge_size = *s;
++            }
++            *d != data
++        });
++
+         // The 4-tuple is reachable, but we didn't check Path MTU yet.
+         self.promote_to(PathState::ValidatingMTU);
+ 
+@@ -602,6 +707,7 @@ impl Path {
+             if self.max_challenge_size >= crate::MIN_CLIENT_INITIAL_LEN {
+                 // Path MTU is sufficient for QUIC traffic.
+                 self.promote_to(PathState::Validated);
++                self.socket_validation_over(); // socket-unanswered-challenge-asked-again
+                 return true;
+             }
+ 
+@@ -614,6 +720,9 @@ impl Path {
+ 
+     fn on_failed_validation(&mut self) {
+         self.state = PathState::Failed;
++        self.probing_lost = 0; // socket-unanswered-challenge-asked-again
++        self.last_probe_lost_time = None;
++        self.socket_validation_over();
+         self.socket_no_longer_active();
+     }
+ 
+@@ -635,6 +744,7 @@ impl Path {
+     pub fn on_loss_detection_timeout(
+         &mut self, handshake_status: HandshakeStatus, now: Instant,
+         is_server: bool, trace_id: &str,
++        carrying_pto: Duration, // socket-unanswered-challenge-asked-again
+     ) -> OnLossDetectionTimeoutOutcome {
+         let outcome = self.recovery.on_loss_detection_timeout(
+             handshake_status,
+@@ -680,7 +790,8 @@ impl Path {
+                 // that went unanswered is not evidence against it.
+                 self.probing_lost = 0;
+                 self.last_probe_lost_time = None;
+-            } else if self.probing_lost >= crate::MAX_PROBING_TIMEOUTS ||
++            // socket-unanswered-challenge-asked-again
++            } else if self.socket_unanswered_for_good(carrying_pto, now) ||
+                 (is_server && self.max_send_bytes < crate::MIN_PROBING_SIZE)
+             {
+                 self.on_failed_validation();
+@@ -1177,6 +1288,13 @@ impl PathMap {
+         Ok(())
+     }
+ 
++    /// socket-unanswered-challenge-asked-again: the probe timeout of the path that carries the connection.
++    pub fn socket_carrying_pto(&self) -> Duration {
++        self.get_active()
++            .map(|p| p.recovery.pto())
++            .unwrap_or_default()
++    }
++
+     /// Sets the path with identifier 'path_id' to be active.
+     ///
+     /// There can be exactly one active path on which non-probing packets can be
+@@ -1220,6 +1338,9 @@ impl PathMap {
+                     new_active_path.in_flight_challenges.clear();
+                 }
+ 
++                // socket-unanswered-challenge-asked-again: the time to answer starts with the next challenge.
++                new_active_path.socket_asked_since = None;
++
+                 // Requests path validation if needed.
+                 if !new_active_path.under_validation() {
+                     new_active_path.request_validation();

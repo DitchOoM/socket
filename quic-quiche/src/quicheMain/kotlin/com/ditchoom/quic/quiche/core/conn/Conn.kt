@@ -358,7 +358,10 @@ internal class Conn(
         }
         // Asked for once nobody is inside, so the loop's serve, or the caller that entered meanwhile, finds what was left.
         when (leaving) {
-            CallerLeaves.WorkToTheLoop -> handToLoop()
+            CallerLeaves.WorkToTheLoop -> {
+                counts.workLeftToLoop()
+                handToLoop()
+            }
             CallerLeaves.WithNothingLeft -> Unit
         }
     }

@@ -68,7 +68,7 @@ private val realClock = RealClock(RealTime.ToConvert)
  * loop lets leave, kept its socket addresses and ids for good.
  *
  * That the memory went back is asserted, and the wake the caller owes the loop too
- * ([com.ditchoom.quic.quiche.core.observe.ConnCounts.servesQueuedOnLoop]), since any other wake of the loop lets the endpoint leave. The test needs nothing the lanes without the leak kit lack.
+ * ([com.ditchoom.quic.quiche.core.observe.ConnCounts.endsLeftToLoop], or [com.ditchoom.quic.quiche.core.observe.ConnCounts.workLeftToLoop] at its bound), since any other wake of the loop lets the endpoint leave. The test needs nothing the lanes without the leak kit lack.
  *
  * Every step of the order is forced, on any host (the loops are built to send in place whatever the host's own rule):
  * the loop's pass is held before it reads, so the caller's write enters the connection and sends in place; the loop is let go
@@ -83,82 +83,86 @@ class StatelessResetEndedInPlaceTests {
     fun closeLoops() = loops.close()
 
     @Test
-    fun aResetTakenInByTheCallerStillLetsTheEndedClientGiveEverythingBack() = everythingGoesBack(sendTakes = 0L)
+    fun aResetTakenInByTheCallerStillLetsTheEndedClientGiveEverythingBack() = everythingGoesBack(sendTakes = 0L) { it.endsLeftToLoop }
 
     /** The caller's send took a long step, so it leaves at its bound with the reset queued, and the loop takes it in and ends the connection. */
     @Test
     fun aResetACallerLeftToTheLoopAtItsBoundLetsTheEndedClientGiveEverythingBack() =
-        everythingGoesBack(sendTakes = StreamSteer.LONG_STEP_NANOS)
+        everythingGoesBack(sendTakes = StreamSteer.LONG_STEP_NANOS) { it.workLeftToLoop }
 
     /** A caller is inside for [sendTakes] by the loop's clock, however long the host takes, as the reset comes. */
-    private fun everythingGoesBack(sendTakes: Long) =
-        recordedBlocking {
-            val key = ResetKey.Shared.drawn()
-            val muted = AtomicReference(Muting.Speaking)
-            val first = serve(ServerConfig(statelessReset = key, clocks = realClock.clocks), loopbackV4()) { MutedIo(it, muted) }
-            val gate = ResetHeldBack()
-            val client = connectCore(realClock, first.port, factory = leakedMemory(), loops = loops, wrapIo = { HeldBackIo(it, gate) })
-            muted.store(Muting.Muted)
-            first.close()
-            val second = serve(ServerConfig(statelessReset = key, clocks = realClock.clocks), loopbackV4(first.port)) { it }
-            try {
-                val stream = client.connection.openStream()
-                val payload =
-                    BufferFactory.deterministic().allocate(PAYLOAD.bytes).apply {
-                        writeBytes(ByteArray(PAYLOAD))
-                        resetForRead()
-                    }
-                // The loop's next pass is held where it begins, before it reads the socket: out of the connection, so the
-                // caller's work enters it and sends the stream's datagram itself.
-                var servesAsked = 0L
-                val loopHeld = CountDownLatch(1)
-                val loopGoes = CountDownLatch(1)
-                client.loop.port.arm(MonotonicClock.now()) {
-                    loopHeld.countDown()
-                    holdingALoopOnPurpose("the loop's pass is held where it begins, so the caller sends in place") {
-                        loopGoes.await(WAIT_SECONDS, TimeUnit.SECONDS)
-                    }
+    private fun everythingGoesBack(
+        sendTakes: Long,
+        callerAsks: (ConnCounts) -> Long,
+    ) = recordedBlocking {
+        val key = ResetKey.Shared.drawn()
+        val muted = AtomicReference(Muting.Speaking)
+        val first = serve(ServerConfig(statelessReset = key, clocks = realClock.clocks), loopbackV4()) { MutedIo(it, muted) }
+        val gate = ResetHeldBack()
+        val client = connectCore(realClock, first.port, factory = leakedMemory(), loops = loops, wrapIo = { HeldBackIo(it, gate) })
+        muted.store(Muting.Muted)
+        first.close()
+        val second = serve(ServerConfig(statelessReset = key, clocks = realClock.clocks), loopbackV4(first.port)) { it }
+        try {
+            val stream = client.connection.openStream()
+            val payload =
+                BufferFactory.deterministic().allocate(PAYLOAD.bytes).apply {
+                    writeBytes(ByteArray(PAYLOAD))
+                    resetForRead()
                 }
-                try {
-                    assertTrue(loopHeld.await(WAIT_SECONDS, TimeUnit.SECONDS), "the loop's pass is held before it reads")
-                    clock.hold()
-                    gate.arm(client.conn.counts, client.loop.port) { clock.moveOn(sendTakes) }
-                    servesAsked = client.conn.counts.servesQueuedOnLoop
-                    val write =
-                        async(Dispatchers.Default) { client.conn.submit(SendsFromInside(stream.streamId, payload), CallerPlace.MayEnter) }
-                    assertTrue(gate.sentByCaller.await(WAIT_SECONDS, TimeUnit.SECONDS), "the caller sent the stream's datagram in place")
-                    loopGoes.countDown()
-                    val closed =
-                        withTimeout(HANG) {
-                            client.connection.state
-                                .filterIsInstance<ConnectionPhase.Closed>()
-                                .first()
-                        }
-                    assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Network.NoErrorRecorded, closed.end, "the reset ended the client")
-                    write.cancel()
-                    // The caller's thread is still inside its send, or just past it, when the state turns Closed: what it did after
-                    // (the hold's result, its ask to the loop) is read only once it has left the connection.
-                    withTimeout(HANG) { write.join() }
-                } finally {
-                    clock.letGo()
-                    loopGoes.countDown()
+            // The loop's next pass is held where it begins, before it reads the socket: out of the connection, so the
+            // caller's work enters it and sends the stream's datagram itself.
+            var asked = 0L
+            val loopHeld = CountDownLatch(1)
+            val loopGoes = CountDownLatch(1)
+            client.loop.port.arm(MonotonicClock.now()) {
+                loopHeld.countDown()
+                holdingALoopOnPurpose("the loop's pass is held where it begins, so the caller sends in place") {
+                    loopGoes.await(WAIT_SECONDS, TimeUnit.SECONDS)
                 }
-                assertTrue(gate.held(), "the caller was still inside its send when the loop copied the reset for it")
-                // Nobody closed the client: its endpoint left the loop, and quiche's memory and its runs went back all the same.
-                val unreleased = client.connection.ledgers.liveConns
-                withTimeout(HANG) { unreleased.first { it == 0 } }
-                // Another wake of the loop would hide a missing one from the line above: the caller that left asked for it itself, once.
-                assertEquals(
-                    servesAsked + 1,
-                    client.conn.counts.servesQueuedOnLoop,
-                    "the caller that left asked the loop, once, to serve the connection " +
-                        "(copied for it: ${client.conn.counts.datagramsCopied}, in place ${client.conn.counts.enteredInPlace}, " +
-                        "handed to the loop ${client.conn.counts.handedToLoop}, ended by it ${client.conn.counts.endsLeftToLoop})",
-                )
-            } finally {
-                second.close()
             }
+            try {
+                assertTrue(loopHeld.await(WAIT_SECONDS, TimeUnit.SECONDS), "the loop's pass is held before it reads")
+                clock.hold()
+                gate.arm(client.conn.counts, client.loop.port) { clock.moveOn(sendTakes) }
+                asked = callerAsks(client.conn.counts)
+                val write =
+                    async(Dispatchers.Default) { client.conn.submit(SendsFromInside(stream.streamId, payload), CallerPlace.MayEnter) }
+                assertTrue(gate.sentByCaller.await(WAIT_SECONDS, TimeUnit.SECONDS), "the caller sent the stream's datagram in place")
+                loopGoes.countDown()
+                val closed =
+                    withTimeout(HANG) {
+                        client.connection.state
+                            .filterIsInstance<ConnectionPhase.Closed>()
+                            .first()
+                    }
+                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Network.NoErrorRecorded, closed.end, "the reset ended the client")
+                write.cancel()
+                // The caller's thread is still inside its send, or just past it, when the state turns Closed: what it did after
+                // (the hold's result, its ask to the loop) is read only once it has left the connection.
+                withTimeout(HANG) { write.join() }
+            } finally {
+                clock.letGo()
+                loopGoes.countDown()
+            }
+            assertTrue(gate.held(), "the caller was still inside its send when the loop copied the reset for it")
+            // Nobody closed the client: its endpoint left the loop, and quiche's memory and its runs went back all the same.
+            val unreleased = client.connection.ledgers.liveConns
+            withTimeout(HANG) { unreleased.first { it == 0 } }
+            // The loop's serve can be asked for by a timer or a datagram too, at any time of the window: that count would move with them.
+            // The caller's own ask is counted where it is made, so another wake neither adds to it nor hides a missing one.
+            assertEquals(
+                asked + 1,
+                callerAsks(client.conn.counts),
+                "the caller that left asked the loop, once, to serve the connection " +
+                    "(copied for it: ${client.conn.counts.datagramsCopied}, in place ${client.conn.counts.enteredInPlace}, " +
+                    "handed to the loop ${client.conn.counts.handedToLoop}, ended by it ${client.conn.counts.endsLeftToLoop}, " +
+                    "left with work ${client.conn.counts.workLeftToLoop})",
+            )
+        } finally {
+            second.close()
         }
+    }
 
     /**
      * The first send a caller makes after [arm] is held, with the caller inside the connection, until the reset that answers

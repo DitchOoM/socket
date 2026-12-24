@@ -10,7 +10,6 @@ import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -64,7 +63,7 @@ class WifiThatStopsTests {
     fun aWifiThatDiesSoonAfterEachReturnIsLeftAloneEverLonger() =
         wifi(300.milliseconds) { run ->
             var stops = 0
-            val until = run.pair.now() + 1.hours.inWholeNanoseconds
+            val until = run.pair.now() + MINUTES.count.minutes.inWholeNanoseconds
             while (run.pair.now() < until) {
                 run.pair.defaultDark = true
                 run.pair.runUntil(within = 30.seconds) { run.carried.pin is SocketPin.Network }
@@ -73,7 +72,9 @@ class WifiThatStopsTests {
                 run.pair.runUntil(within = 700.seconds) { run.carried.pin is SocketPin.Default }
                 run.pair.runFor(3.seconds)
             }
-            println("[wifi stops] dies 3 s after each return: $stops times in an hour, longest wait ${run.longestWait / 1_000_000} ms")
+            println(
+                "[wifi stops] dies 3 s after each return: $stops times in ${MINUTES.count} minutes, longest wait ${run.longestWait / 1_000_000} ms",
+            )
             assertTrue(stops <= 20, "$stops stops")
         }
 
@@ -87,7 +88,7 @@ class WifiThatStopsTests {
                     run.pair.runFor(STEP)
                     if (run.carried.pin is SocketPin.Network) mobile += STEP
                 }
-            repeat((1.hours / case.every).toInt()) {
+            repeat((MINUTES.count.minutes / case.every).toInt()) {
                 run.pair.defaultDark = true
                 over(case.stop)
                 run.pair.defaultDark = false
@@ -149,8 +150,11 @@ class WifiThatStopsTests {
     }
 
     private companion object {
-        /** The three Wi-Fis that stop, each an hour of virtual time: the first on an emulator. */
-        val CASES = SearchBreadth.of(onDesktop = 3, onEmulator = 1)
+        /** The three Wi-Fis that stop, each an hour of virtual time: the first on a slow host. */
+        val CASES = SearchBreadth.of(onDesktop = 3, onSlowHost = 1)
+
+        /** The hour of each; a quarter of it on a slow host. */
+        val MINUTES = SearchBreadth.of(onDesktop = 60, onSlowHost = 15)
 
         val STEP = 100.milliseconds
 

@@ -113,7 +113,7 @@ internal enum class SenderClaim { Taken, Busy }
 @Published
 internal class SenderGate(
     /** The clocks a call's wait for its turn is counted on: the connection's. */
-    private val clocks: Clocks,
+    val clocks: Clocks,
 ) {
     private val state = AtomicReference<OutboxSender>(OutboxSender.Free)
 
@@ -175,17 +175,21 @@ internal class SenderGate(
     /** Claims the sender after the calls in line for it; false when [policy]'s deadline passed first. Inline, so a free one costs no frame. */
     suspend inline fun awaitTurn(policy: Deadline): Boolean = claim() == SenderClaim.Taken || standInLine(policy)
 
+    /** [awaitTurn], within the bound of a call that goes on waiting after it. */
+    suspend inline fun awaitTurn(end: CallEnd): Boolean = claim() == SenderClaim.Taken || standInLine(end)
+
     /** [awaitTurn] of a sender that another call holds. */
-    suspend fun standInLine(policy: Deadline): Boolean {
-        val deadline = deadlineOf(policy)
-        if (deadline == Duration.INFINITE) {
+    suspend fun standInLine(policy: Deadline): Boolean = standInLine(CallEnd.of(policy, clocks))
+
+    suspend fun standInLine(end: CallEnd): Boolean {
+        if (end === CallEnd.Never) {
             turn()
             return true
         }
         var held = SenderClaim.Busy
         var answered = SenderClaim.Busy
         try {
-            boundedOn(Until.after(deadline, clocks)) {
+            boundedOn(end.on(clocks)) {
                 turn()
                 held = SenderClaim.Taken
             }
@@ -363,6 +367,12 @@ private fun linedOrHeld(
 
 /** As the sender: suspends until the queue has room, or its direction is over, or [policy]'s deadline passes. */
 internal suspend fun SendOutbox.awaitRoom(policy: Deadline): StreamRoom = awaitFor(OutboxWants.Room, deadlineOf(policy))
+
+/** [awaitRoom], within the bound of a call that waits more than once. */
+internal suspend fun SendOutbox.awaitRoom(end: CallEnd): StreamRoom = awaitFor(OutboxWants.Room, end.left(gate.clocks))
+
+/** [awaitFinTaken], within the bound of a call that waited before. */
+internal suspend fun SendOutbox.awaitFinTaken(end: CallEnd): StreamRoom = awaitFor(OutboxWants.FinTaken, end.left(gate.clocks))
 
 /** As the sender: suspends until quiche took our FIN, or the direction is over, or [policy]'s deadline passes. */
 internal suspend fun SendOutbox.awaitFinTaken(policy: Deadline): StreamRoom = awaitFor(OutboxWants.FinTaken, deadlineOf(policy))

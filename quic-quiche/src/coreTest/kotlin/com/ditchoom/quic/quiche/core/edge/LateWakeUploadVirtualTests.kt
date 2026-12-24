@@ -197,8 +197,8 @@ class LateWakeUploadVirtualTests {
     private fun percent(share: Double) = "${(share * 100).toInt()} %"
 
     private companion object {
-        /** The two round trips of the uploads: the first on an emulator. */
-        val ROUND_TRIPS = SearchBreadth.of(onDesktop = 2, onEmulator = 1)
+        /** The two round trips of the uploads: the first on a slow host. */
+        val ROUND_TRIPS = SearchBreadth.of(onDesktop = 2, onSlowHost = 1)
 
         const val TOTAL = 5_000_000
         const val HELD_TOTAL = 16_000_000

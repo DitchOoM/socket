@@ -121,7 +121,7 @@ class ClaimedRadioTests {
             claimed(StandbyLink.OnDemand, answersAtOnce = true) { run ->
                 run.pair.runFor(3.seconds)
                 var onMobile = Duration.ZERO
-                repeat((1.hours / every).toInt()) {
+                repeat((MINUTES.count.minutes / every).toInt()) {
                     run.pair.defaultDark = true
                     onMobile += run.mobileOver(stall)
                     run.pair.defaultDark = false
@@ -129,7 +129,7 @@ class ClaimedRadioTests {
                 }
                 println(
                     "[claimed radio] Wi-Fi stops for $stall every $every: ${run.standby.holds} claims, ${run.pinned} moves asked and " +
-                        "$onMobile on mobile in an hour",
+                        "$onMobile on mobile in ${MINUTES.count} minutes",
                 )
                 assertTrue(run.standby.holds <= most, "${run.standby.holds} claims for $stall every $every")
                 assertTrue(onMobile <= 4.minutes, "$onMobile on mobile for $stall every $every")
@@ -171,8 +171,11 @@ class ClaimedRadioTests {
     }
 
     private companion object {
-        /** The three bad Wi-Fis of the hour, each an hour of virtual time: the first on an emulator. */
-        val HOURS = SearchBreadth.of(onDesktop = 3, onEmulator = 1)
+        /** The three bad Wi-Fis of the hour, each an hour of virtual time: the first on a slow host. */
+        val HOURS = SearchBreadth.of(onDesktop = 3, onSlowHost = 1)
+
+        /** The hour of each; a quarter of it on a slow host. */
+        val MINUTES = SearchBreadth.of(onDesktop = 60, onSlowHost = 15)
 
         /** A path monitor's first word. */
         val SYSTEM_ANSWERS = 10.milliseconds

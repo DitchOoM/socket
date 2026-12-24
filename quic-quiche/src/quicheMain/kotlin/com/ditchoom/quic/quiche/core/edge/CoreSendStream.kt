@@ -119,15 +119,16 @@ internal class CoreSendStream(
 
     /**
      * The runs of one message, as the sender from the first to the last: no other call's bytes, and no FIN, come between them. A caller that
-     * leaves with a part queued has the rest queued on its way out, as a write of one buffer does ([awaitRoomOrFinish]); a deadline that
-     * passes resets the direction ([cut]).
+     * leaves with a part queued has the rest queued on its way out, as a write of one buffer does ([awaitRoomOrFinish]); a deadline, which
+     * is one for the call, resets the direction when it passes with a part queued ([passed]).
      */
     override suspend fun sendRunsWaiting(
         now: Any,
         segments: ByteSegments,
         policy: Deadline,
     ): Any {
-        if (!gate.awaitTurn(policy)) return DEADLINE_PASSED
+        val until = CallEnd.of(policy, gate.clocks)
+        if (!gate.awaitTurn(until)) return DEADLINE_PASSED
         val handle = handleOf(segments)
         val runs = segmentsRunTotal(handle)
         val start = outbox.queuedEver()
@@ -137,7 +138,7 @@ internal class CoreSendStream(
             while (run < runs) {
                 val bytes = segmentsRunWindow(handle, run, 0)
                 if (!adoptedInTurn(segments, run, bytes)) {
-                    val written = queued(bytes, bytes.position() - taken(start), start, WriteEnd.More, policy)
+                    val written = queued(bytes, bytes.position() - taken(start), start, WriteEnd.More, until)
                     if (written is StreamWrite.NotWritten) {
                         answered = true
                         return failureOf(written)
@@ -231,28 +232,28 @@ internal class CoreSendStream(
         policy: Deadline,
     ): Any =
         when {
-            now is Waits.Held -> sendHeld(bytes, now.start, end, policy)
-            now === Waits.HeldWhole -> sendHeld(bytes, outbox.queuedEver(), end, policy)
-            else -> sendInTurn(bytes, end, policy)
+            now is Waits.Held -> sendHeld(bytes, now.start, end, CallEnd.of(policy, gate.clocks))
+            now === Waits.HeldWhole -> sendHeld(bytes, outbox.queuedEver(), end, CallEnd.of(policy, gate.clocks))
+            else -> sendInTurn(bytes, end, CallEnd.of(policy, gate.clocks))
         }
 
     private suspend fun sendInTurn(
         bytes: ReadBuffer,
         end: SendEnd,
-        policy: Deadline,
-    ): Any = if (gate.awaitTurn(policy)) sendHeld(bytes, outbox.queuedEver(), end, policy) else DEADLINE_PASSED
+        until: CallEnd,
+    ): Any = if (gate.awaitTurn(until)) sendHeld(bytes, outbox.queuedEver(), end, until) else DEADLINE_PASSED
 
     /** As the sender, which it gives back: the rest of [bytes], for a send that began with the outbox's count at [start]. */
     private suspend fun sendHeld(
         bytes: ReadBuffer,
         start: Long,
         end: SendEnd,
-        policy: Deadline,
+        until: CallEnd,
     ): Any {
         val first = bytes.position()
         try {
-            return when (val written = queued(bytes, first, start, end.writeEnd(), policy)) {
-                is StreamWrite.Written -> if (end == SendEnd.Finish) answer(finished(policy)) else Unit
+            return when (val written = queued(bytes, first, start, end.writeEnd(), until)) {
+                is StreamWrite.Written -> if (end == SendEnd.Finish) answer(finished(until)) else Unit
                 is StreamWrite.NotWritten -> failureOf(written)
             }
         } finally {
@@ -293,9 +294,10 @@ internal class CoreSendStream(
         end: SendEnd,
         policy: Deadline,
     ): Any {
-        if (!gate.awaitTurn(policy)) return DEADLINE_PASSED
+        val until = CallEnd.of(policy, gate.clocks)
+        if (!gate.awaitTurn(until)) return DEADLINE_PASSED
         try {
-            return answer(placed(value, encoder, end, policy))
+            return answer(placed(value, encoder, end, until))
         } finally {
             gate.release()
         }
@@ -340,9 +342,10 @@ internal class CoreSendStream(
     }
 
     override suspend fun awaitRoom(policy: Deadline): Outcome<Unit> {
-        if (!gate.awaitTurn(policy)) return Outcome.failed(DEADLINE_PASSED)
+        val until = CallEnd.of(policy, gate.clocks)
+        if (!gate.awaitTurn(until)) return Outcome.failed(DEADLINE_PASSED)
         try {
-            return when (val room = outbox.awaitRoom(policy)) {
+            return when (val room = outbox.awaitRoom(until)) {
                 is StreamRoom.Room -> Outcome.Ok
                 is StreamRoom.DeadlinePassed -> Outcome.failed(DEADLINE_PASSED)
                 is Gone.Over -> Outcome.failed(failureOf(room))

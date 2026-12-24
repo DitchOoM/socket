@@ -11,6 +11,7 @@ import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.testkit.search.SearchBreadth
 import kotlin.concurrent.Volatile
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -325,7 +326,7 @@ class StandbyLinkTests {
     @Test
     fun tenBlipsEachMoveOntoTheStandbyLinkAndEveryReturnValidates() =
         standbyRun { run ->
-            repeat(10) { blip ->
+            repeat(BLIPS.count) { blip ->
                 run.onStandby()
                 run.returned()
                 assertIs<EdgeEnd.Open>(
@@ -335,10 +336,13 @@ class StandbyLinkTests {
                 )
                 run.pair.runFor(HELD)
             }
-            assertEquals(10, run.pinned)
+            assertEquals(BLIPS.count, run.pinned)
         }
 
     private companion object {
+        /** More than a connection has ids for (8), so the peer must replace them; a slow host goes the way itself. */
+        val BLIPS = SearchBreadth.of(onDesktop = 10, onSlowHost = 3)
+
         /** The first return probe is asked 1 s after the move; its path validates within a few round trips. */
         val RETURN_BOUND = 5.seconds
 

@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
@@ -53,12 +52,12 @@ internal inline fun Placed.answer(full: () -> NotNow.WindowFull): StreamSend =
         is Placed.TooLarge -> NeverThis.TooLarge(needed.bytes, VALUE_MAX_BYTES.bytes)
     }
 
-/** As the sender: [SendOutbox.place], waiting for room as [policy] allows; each try encodes the value again. */
+/** As the sender: [SendOutbox.place], waiting for room as [until] allows; each try encodes the value again. */
 internal suspend fun <T> SendOutbox.placeWaiting(
     value: T,
     encoder: Encoder<T>,
     end: WriteEnd,
-    policy: Deadline,
+    until: CallEnd,
 ): ValueWritten {
     while (true) {
         when (val placed = place(value, encoder, end)) {
@@ -67,7 +66,7 @@ internal suspend fun <T> SendOutbox.placeWaiting(
             is Queued.Ended -> return ValueWritten.Over(placed.why())
             is Queued.Part -> Unit
         }
-        when (val room = awaitRoom(policy)) {
+        when (val room = awaitRoom(until)) {
             is StreamRoom.Room -> Unit
             is StreamRoom.DeadlinePassed -> return ValueWritten.DeadlinePassed
             is Gone.Over -> return ValueWritten.Over(room)

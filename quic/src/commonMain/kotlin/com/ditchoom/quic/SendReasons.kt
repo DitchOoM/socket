@@ -47,8 +47,9 @@ sealed interface Gone {
     }
 
     /**
-     * The write's deadline passed after the QUIC stack took [bytesTaken] bytes of it. The direction was reset, so the
-     * peer never reads the part as the whole. Later writes answer the same; a try-send answers [Finished].
+     * The write's deadline passed after the QUIC stack took [bytesTaken] bytes of it. With some
+     * taken the direction was reset, so the peer never reads the part as the whole; later writes answer the same, and a try-send
+     * answers [Finished]. With none nothing of the message went, and the stream goes on.
      */
     @Value
     class DeadlinePassed(

@@ -93,3 +93,6 @@ sim/0081-path-state-ffi.patch  sim
 sim/0089-told-skips.patch  sim
 0090-refuse-ffi.patch
 0091-client-releases-left-paths.patch
+0092-unanswered-challenge-is-asked-again.patch
+0093-retired-id-leaves-every-path.patch
+0094-spent-allowance-waits.patch

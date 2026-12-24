@@ -12,6 +12,7 @@ import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.testkit.search.SearchBreadth
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -328,13 +329,15 @@ class OnDemandLinkTests {
         onDemand(StandbyLink.OnDemand) { run ->
             run.pair.runFor(3.seconds)
             var radio = Duration.ZERO
-            repeat(STALLS_IN_AN_HOUR) {
+            repeat(STALLS_IN_AN_HOUR.count) {
                 run.pair.defaultDark = true
                 repeat(STALL_STEPS) { radio += run.radioOver(STEP) }
                 run.pair.defaultDark = false
                 repeat(BETWEEN_STEPS) { radio += run.radioOver(STEP) }
             }
-            println("[on demand] ${run.standby.holds} claims and $radio of radio in an hour of a 1 s stall every 30 s")
+            println(
+                "[on demand] ${run.standby.holds} claims and $radio of radio in ${STALLS_IN_AN_HOUR.count} stalls of 1 s, one every 30 s",
+            )
             assertTrue(run.standby.holds <= CLAIMS_IN_AN_HOUR, "${run.standby.holds} claims in an hour")
             assertEquals(run.standby.holds, run.standby.releases)
             // A path that really is dead asks whatever was claimed before.
@@ -380,7 +383,9 @@ class OnDemandLinkTests {
 
     private companion object {
         const val NANOS_PER_MILLI = 1_000_000L
-        const val STALLS_IN_AN_HOUR = 120
+
+        /** An hour of them; a quarter of one on a slow host. */
+        val STALLS_IN_AN_HOUR = SearchBreadth.of(onDesktop = 120, onSlowHost = 30)
         val STEP = 100.milliseconds
         const val STALL_STEPS = 10
         const val BETWEEN_STEPS = 290

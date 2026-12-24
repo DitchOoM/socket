@@ -5,7 +5,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.TooLarge
@@ -44,16 +43,16 @@ internal suspend inline fun <T> CoreSendStream.placed(
     value: T,
     encoder: Encoder<T>,
     end: SendEnd,
-    policy: Deadline,
+    until: CallEnd,
 ): StreamWrite {
     when (val now = verdict()) {
         is Verdict.Failed -> return now.why
         is Verdict.Writing, is Verdict.Reset -> currentCoroutineContext().ensureActive()
     }
-    return when (val sent = outbox.placeWaiting(value, encoder, end.writeEnd(), policy)) {
-        is ValueWritten.Taken -> if (end == SendEnd.Finish) finished(policy) else StreamWrite.Written
+    return when (val sent = outbox.placeWaiting(value, encoder, end.writeEnd(), until)) {
+        is ValueWritten.Taken -> if (end == SendEnd.Finish) finished(until) else StreamWrite.Written
         is ValueWritten.TooLarge -> NeverThis.TooLarge(sent.needed.bytes, VALUE_MAX_BYTES.bytes)
-        is ValueWritten.DeadlinePassed -> cut(0)
+        is ValueWritten.DeadlinePassed -> passed(0)
         is ValueWritten.Over -> notWritten(sent.why, 0)
     }
 }
@@ -68,7 +67,7 @@ internal suspend inline fun CoreSendStream.queued(
     first: Int,
     start: Long,
     end: WriteEnd,
-    policy: Deadline,
+    until: CallEnd,
 ): StreamWrite {
     when (val now = verdict()) {
         is Verdict.Failed -> return now.why
@@ -79,9 +78,9 @@ internal suspend inline fun CoreSendStream.queued(
             is Queued.All -> return StreamWrite.Written
             is Queued.Ended -> return over(sent.why(), taken(start))
             is Queued.Part ->
-                when (val room = outbox.awaitRoomOrFinish(bytes, first + taken(start), taken(start), end, policy)) {
+                when (val room = outbox.awaitRoomOrFinish(bytes, first + taken(start), taken(start), end, until)) {
                     is StreamRoom.Room -> Unit
-                    is StreamRoom.DeadlinePassed -> return cut(taken(start))
+                    is StreamRoom.DeadlinePassed -> return passed(taken(start))
                     is Gone.Over -> return over(room, taken(start))
                 }
         }
@@ -99,11 +98,11 @@ internal suspend fun SendOutbox.awaitRoomOrFinish(
     at: Int,
     taken: Int,
     end: WriteEnd,
-    policy: Deadline,
+    until: CallEnd,
 ): StreamRoom {
     var answered = false
     try {
-        return awaitRoom(policy).also { answered = true }
+        return awaitRoom(until).also { answered = true }
     } finally {
         if (!answered && taken > 0) queueRest(bytes, at, end)
     }
@@ -120,9 +119,9 @@ internal fun CoreSendStream.endAsked(): StreamWrite =
     }
 
 /** As the sender: asks for our FIN, if it was not asked for, and waits until quiche took it; inline, so it runs in its caller's one frame. */
-internal suspend inline fun CoreSendStream.finished(policy: Deadline): StreamWrite {
+internal suspend inline fun CoreSendStream.finished(until: CallEnd): StreamWrite {
     val asked = finAsked()
-    return if (asked === StreamWrite.Written) finTaken(outbox.awaitFinTaken(policy)) else asked
+    return if (asked === StreamWrite.Written) finTaken(outbox.awaitFinTaken(until)) else asked
 }
 
 internal fun CoreSendStream.finAsked(): StreamWrite =
@@ -139,6 +138,9 @@ internal fun CoreSendStream.finTaken(taken: StreamRoom): StreamWrite =
         is Gone.Finished -> StreamWrite.Written
         is Gone.PeerStopped, is Gone.ConnectionEnded -> notWritten(taken, 0)
     }
+
+/** The deadline passed with [taken] bytes of the message queued: with none of it out the stream goes on, else it is [cut]. */
+internal fun CoreSendStream.passed(taken: Int): StreamWrite.NotWritten = if (taken == 0) Gone.DeadlinePassed(0L) else cut(taken)
 
 /** The deadline passed with [taken] bytes queued: the direction is reset, so the peer reads no part as the whole. */
 internal fun CoreSendStream.cut(taken: Int): StreamWrite.NotWritten {

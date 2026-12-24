@@ -48,7 +48,7 @@ internal class CoreSendSeam(
         policy: Deadline,
     ): StreamWrite =
         stream.gate.held({ WRITE_BUSY }) {
-            stream.placed(value, encoder, end, policy)
+            stream.placed(value, encoder, end, CallEnd.of(policy, stream.gate.clocks))
         }
 
     /**
@@ -78,7 +78,7 @@ internal class CoreSendSeam(
                 }
             SendEnd.Finish -> Unit
         }
-        return queuedReleasing(bytes, first, start, end, policy)
+        return queuedReleasing(bytes, first, start, end, CallEnd.of(policy, stream.gate.clocks))
     }
 
     /** [queued], then our FIN taken when [end] asks for it, as the sender, which it gives back on its way out. */
@@ -87,14 +87,14 @@ internal class CoreSendSeam(
         first: Int,
         start: Long,
         end: SendEnd,
-        policy: Deadline,
+        until: CallEnd,
     ): StreamWrite =
         try {
-            when (val written = stream.queued(bytes, first, start, end.writeEnd(), policy)) {
+            when (val written = stream.queued(bytes, first, start, end.writeEnd(), until)) {
                 is StreamWrite.Written ->
                     when (end) {
                         SendEnd.More -> written
-                        SendEnd.Finish -> stream.finished(policy)
+                        SendEnd.Finish -> stream.finished(until)
                     }
                 is StreamWrite.NotWritten -> written
             }

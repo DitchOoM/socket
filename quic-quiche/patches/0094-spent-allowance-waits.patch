@@ -1,0 +1,185 @@
+Patch:  spent-allowance-waits
+For:    Let a server whose allowance for an unproven address is spent wait for the client's next datagram, which brings more,
+        in place of ending the connection.
+Proof:  SpentAllowanceTests (a client that is there, one that went away, a copy sent from another address)
+        and ChangedAddressVirtualTests
+Kind:   fix of quiche (completes validated-path-survives-probe-loss and path-choice)
+Order:  Applied after 0092-unanswered-challenge-is-asked-again.patch, whose text it edits.
+
+Details:
+
+  A server may send an unproven address three times what it received from it (RFC 9000 section 8.1). quiche failed the path when a
+  loss timer passed a challenge and the allowance left could not pay for another. With no other path to use, that closed the
+  connection (NoViablePath) under a client that was there: seen in 8 of 9,006 seeded runs of moves on a link that loses 12 %.
+  A spent allowance says nothing about the client. Its next datagram brings more.
+
+  - `Path::socket_wait_for_allowance`: with no other usable path the server waits. The challenge goes out with the client's next
+    datagram and begins the count of misses and the time for the validation anew. A client that never speaks again is ended by
+    the idle timeout, which no such wait restarts. Loss timers keep doubling; no timer is armed for the wait itself.
+    Where it has one the server goes back to it at once, as before, so that a copy of a packet sent from another address holds it
+    no longer than it did. But the path that cannot ask is no longer failed for it: an answer still under way proves it.
+    quiche's own test resilience_against_migration_attack expects FailedValidation there; the way back it checks comes at the same
+    moment, that event with the end of the validation.
+  - A path the client had taken and left for another address is failed at once, as before: it would hold a place in the path table
+    and an id, and a client seen from eight addresses in a row found no place on the ninth (ChangedAddressVirtualTests).
+  - `Path::socket_answer_due`: such a path beside the active one ends unanswered after three times 1,024 ms or more (section 8.2.4).
+
+  The limit itself is untouched: what an address that proved nothing is sent stays within three times what came from it.
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -7887,9 +7887,15 @@ impl<F: BufFactory> Connection<F> {
+         // socket-unanswered-challenge-asked-again
+         let carrying_pto = self.paths.socket_carrying_pto();
+ 
++        // socket-spent-allowance-waits
++        let usable_paths = self.paths.socket_usable_paths();
++
+         for (_, p) in self.paths.iter_mut() {
+             if let Some(timer) = p.recovery.loss_detection_timer() {
+                 if timer <= now {
++                    // socket-spent-allowance-waits
++                    let elsewhere = usable_paths > p.usable() as usize;
++
+                     trace!("{} loss detection timeout expired", self.trace_id);
+ 
+                     let OnLossDetectionTimeoutOutcome {
+@@ -7901,6 +7907,7 @@ impl<F: BufFactory> Connection<F> {
+                         self.is_server,
+                         &self.trace_id,
+                         carrying_pto, // socket-unanswered-challenge-asked-again
++                        elsewhere, // socket-spent-allowance-waits
+                     );
+ 
+                     self.lost_count += lost_packets;
+@@ -7946,7 +7953,8 @@ impl<F: BufFactory> Connection<F> {
+ 
+         // socket-unanswered-challenge-asked-again
+         for (_, p) in self.paths.iter_mut() {
+-            p.socket_ask_again(self.is_server, carrying_pto, now);
++            let elsewhere = usable_paths > p.usable() as usize; // socket-spent-allowance-waits
++            p.socket_ask_again(self.is_server, elsewhere, carrying_pto, now);
+         }
+ 
+         // Notify timeout events to the application.
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -454,12 +454,18 @@ impl Path {
+     // socket-path-choice: three probe timeouts after the last challenge this path sent
+     // and has no answer to, or after the last packet received on it.
+     fn socket_answer_due(&self) -> Option<Instant> {
++        // socket-spent-allowance-waits: a path the peer still holds ids for is only out of allowance.
++        let least = if self.active_dcid_seq.is_some() && self.active_scid_seq.is_some() {
++            SOCKET_NEW_PATH_PTO
++        } else {
++            Duration::ZERO
++        };
+         self.in_flight_challenges
+             .iter()
+             .map(|(_, _, sent)| *sent)
+             .chain(self.socket_last_recv)
+             .max()
+-            .map(|last| last + self.recovery.pto() * 3)
++            .map(|last| last + self.recovery.pto().max(least) * 3)
+     }
+ 
+     /// Returns whether the path is unused.
+@@ -620,7 +626,9 @@ impl Path {
+     }
+ 
+     // socket-unanswered-challenge-asked-again: counted and given up as one a loss timer passes.
+-    pub fn socket_ask_again(&mut self, is_server: bool, carrying_pto: Duration, now: Instant) {
++    pub fn socket_ask_again(
++        &mut self, is_server: bool, elsewhere: bool, carrying_pto: Duration, now: Instant,
++    ) {
+         if !self.socket_ask_again_timer(is_server).is_some_and(|at| at <= now) {
+             return;
+         }
+@@ -628,13 +636,41 @@ impl Path {
+             self.in_flight_challenges.back().map(|(_, _, sent)| *sent);
+         self.in_flight_challenges.clear();
+         self.probing_lost += 1;
+-        if self.socket_unanswered_for_good(carrying_pto, now) {
++        // socket-spent-allowance-waits
++        if self.socket_starved(is_server) {
++            self.socket_wait_for_allowance(elsewhere);
++        } else if self.socket_unanswered_for_good(carrying_pto, now) {
+             self.on_failed_validation();
+         } else {
+             self.request_validation();
+         }
+     }
+ 
++    // socket-spent-allowance-waits: a server's path whose allowance pays for no challenge, so that it cannot ask.
++    fn socket_starved(&self, is_server: bool) -> bool {
++        self.under_validation() && !self.socket_may_probe(is_server)
++    }
++
++    // socket-spent-allowance-waits: an answer was missed and there is no allowance to ask again. The peer's next datagram
++    // brings some. Until then the path says nothing about the peer and is not given up: a server with another path goes back
++    // to that one, and one without waits, its idle timer running, and the next challenge begins the count anew.
++    // A path the peer took and left for another address gives its place and its id back: nothing would use its answer.
++    fn socket_wait_for_allowance(&mut self, elsewhere: bool) {
++        if self.migrating && !self.active {
++            return self.on_failed_validation();
++        }
++        if !elsewhere {
++            self.probing_lost = 0;
++            self.last_probe_lost_time = None;
++            self.socket_asked_since = None;
++        } else if self.active {
++            self.socket_no_longer_active();
++        }
++        if self.active_dcid_seq.is_some() {
++            self.request_validation();
++        }
++    }
++
+     // socket-unanswered-challenge-asked-again: before this the validation is not given up, however many answers are
+     // missed: three times the larger of the PTO in use and that of a path without a sample (RFC 9000 section 8.2.4). This
+     // path's own estimate may come from acknowledgements that took another way.
+@@ -745,6 +781,7 @@ impl Path {
+         &mut self, handshake_status: HandshakeStatus, now: Instant,
+         is_server: bool, trace_id: &str,
+         carrying_pto: Duration, // socket-unanswered-challenge-asked-again
++        elsewhere: bool, // socket-spent-allowance-waits
+     ) -> OnLossDetectionTimeoutOutcome {
+         let outcome = self.recovery.on_loss_detection_timeout(
+             handshake_status,
+@@ -782,18 +819,16 @@ impl Path {
+                     Some(lost_probe_time)
+                 },
+             };
+-            // As a server, if requesting a challenge is not
+-            // possible due to the amplification attack, declare the
+-            // validation as failed.
+             if self.validated() {
+                 // socket-validated-path-survives-probe-loss: the path's reachability is proven; a challenge
+                 // that went unanswered is not evidence against it.
+                 self.probing_lost = 0;
+                 self.last_probe_lost_time = None;
+             // socket-unanswered-challenge-asked-again
+-            } else if self.socket_unanswered_for_good(carrying_pto, now) ||
+-                (is_server && self.max_send_bytes < crate::MIN_PROBING_SIZE)
+-            {
++            } else if self.socket_starved(is_server) {
++                // socket-spent-allowance-waits
++                self.socket_wait_for_allowance(elsewhere);
++            } else if self.socket_unanswered_for_good(carrying_pto, now) {
+                 self.on_failed_validation();
+             } else if self.active_dcid_seq.is_some() {
+                 // socket-retire-dcid-no-relink v2: cannot probe without a dcid
+@@ -1295,6 +1330,11 @@ impl PathMap {
+             .unwrap_or_default()
+     }
+ 
++    /// socket-spent-allowance-waits: how many paths could carry the connection.
++    pub fn socket_usable_paths(&self) -> usize {
++        self.paths.iter().filter(|(_, p)| p.usable()).count()
++    }
++
+     /// Sets the path with identifier 'path_id' to be active.
+     ///
+     /// There can be exactly one active path on which non-probing packets can be

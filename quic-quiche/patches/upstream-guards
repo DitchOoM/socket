@@ -112,3 +112,6 @@ sim/0081-path-state-ffi.patch	-	KEEP		the tests in the Proof: line of the patch 
 sim/0089-told-skips.patch	quiche/src/lib.rs	PRESENT	        if pkt_num_manager.should_skip_pn(self.handshake_completed) {	RecordedMovesReplayTests (jvmSimTest)
 0090-refuse-ffi.patch	quiche/src/ffi.rs	ABSENT	fn quiche_refuse(	RefusedAtFirstPacketTests
 0091-client-releases-left-paths.patch	-	KEEP		AbandonedMoveIdsVirtualTests, MovesGiveIdsBackVirtualTests and CoreMoveBackVirtualTests
+0092-unanswered-challenge-is-asked-again.patch	-	KEEP		ServerPathChallengeRetryTests, SlowPathAnswerTests and MovesGiveIdsBackVirtualTests
+0093-retired-id-leaves-every-path.patch	-	KEEP		RetiredIdOnTwoPathsTests
+0094-spent-allowance-waits.patch	-	KEEP		SpentAllowanceTests and ChangedAddressVirtualTests

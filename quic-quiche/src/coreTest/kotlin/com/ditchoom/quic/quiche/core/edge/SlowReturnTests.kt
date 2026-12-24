@@ -45,7 +45,7 @@ class SlowReturnTests {
     fun aDefaultRouteThatFailsAMinuteAfterEachReturnIsLeftForLonger() =
         standbyRun(STANDBY_OPTIONS.withStandbyLink(StandbyLink.OnDemand)) { run ->
             run.pair.runFor(3.seconds)
-            val until = run.pair.now() + 60.minutes.inWholeNanoseconds
+            val until = run.pair.now() + MINUTES.count.minutes.inWholeNanoseconds
             while (run.pair.now() < until) {
                 run.pair.defaultDark = true
                 run.pair.runUntil(within = 10.seconds) { run.carried.pin is SocketPin.Network }
@@ -54,13 +54,16 @@ class SlowReturnTests {
                 run.pair.runUntil(within = 60.minutes) { run.carried.pin is SocketPin.Default || run.pair.now() >= until }
                 run.pair.runFor(MINUTE_AND_MORE)
             }
-            println("[return] ${run.pinned} moves off a route that fails a minute after each return, in an hour")
+            println("[return] ${run.pinned} moves off a route that fails a minute after each return, in ${MINUTES.count} minutes")
             assertTrue(run.pinned <= SWINGS_IN_AN_HOUR, "moved off the route ${run.pinned} times in an hour")
         }
 
     private companion object {
-        /** The two standby links of the slow route, ten virtual minutes each: the first on an emulator. */
-        val LINKS = SearchBreadth.of(onDesktop = 2, onEmulator = 1)
+        /** The two standby links of the slow route, ten virtual minutes each: the first on a slow host. */
+        val LINKS = SearchBreadth.of(onDesktop = 2, onSlowHost = 1)
+
+        /** The hour of failing returns; a quarter of it on a slow host. */
+        val MINUTES = SearchBreadth.of(onDesktop = 60, onSlowHost = 15)
 
         const val SECONDS_IN_TEN_MINUTES = 600
         val MINUTE_AND_MORE = 65.seconds

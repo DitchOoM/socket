@@ -47,8 +47,8 @@ class AbandonedMoveIdsVirtualTests {
         }
 
     private companion object {
-        /** The ids the client may hold of its peer: quiche's default 8 on the desktop, 3 on an emulator, where each round costs the same and the claim is the same. */
-        val IDS = SearchBreadth.of(onDesktop = 8, onEmulator = 3)
+        /** The ids the client may hold of its peer: quiche's default 8 on the desktop, 3 (the fewest that leave one for a move) on a slow host, where each round costs the same and the claim is the same. */
+        val IDS = SearchBreadth.of(onDesktop = 8, onSlowHost = 3)
 
         /** Mobile comes when Wi-Fi carries again and its first answer is still on its way. */
         val AS_WIFI_ANSWERS = 15.milliseconds

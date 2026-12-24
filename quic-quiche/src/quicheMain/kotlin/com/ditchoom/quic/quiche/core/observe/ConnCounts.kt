@@ -21,6 +21,7 @@ internal class ConnCounts(
     private val handed = Counter()
     private val servesQueued = Counter()
     private val endsLeft = Counter()
+    private val workLeft = Counter()
     private val copied = Counter()
     private val dropped = Counter()
     private val late = Counter()
@@ -62,6 +63,9 @@ internal class ConnCounts(
 
     /** Times a caller that left a connection it had ended (or that lingers) asked the loop to serve it, so its endpoint can leave. */
     val endsLeftToLoop: Long get() = endsLeft.value()
+
+    /** Times a caller that left at its bound with work still queued asked the loop to serve it: its own ask, which a timer's or a datagram's wake of the loop neither makes nor hides. */
+    val workLeftToLoop: Long get() = workLeft.value()
 
     /** Datagrams that arrived while a caller was inside and were copied into the connection's work. */
     val datagramsCopied: Long get() = copied.value()
@@ -174,6 +178,8 @@ internal class ConnCounts(
     fun serveQueued() = servesQueued.increment()
 
     fun endLeftToLoop() = endsLeft.increment()
+
+    fun workLeftToLoop() = workLeft.increment()
 
     fun datagramCopied() = copied.increment()
 
