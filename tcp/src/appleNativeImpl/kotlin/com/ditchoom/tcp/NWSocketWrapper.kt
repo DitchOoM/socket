@@ -164,6 +164,13 @@ internal open class NWSocketWrapper(
     @Volatile
     private var holding: Holding = Holding.Unset
 
+    /** Hands the open connection's release to [use]: it outlives this socket's close, and tells of what that left to the background. */
+    internal fun withRelease(use: (NwConnectionRelease) -> Unit) =
+        when (val held = holding) {
+            is Holding.Connection -> use(held.release)
+            Holding.Unset -> Unit
+        }
+
     private sealed interface Holding {
         data object Unset : Holding
 

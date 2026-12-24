@@ -48,12 +48,16 @@ class SeatDrainParkedWriteTests {
         listener.close()
     }
 
+    /** What ending our direction finds: the connection there, or reset by the peer before. */
+    private enum class EndFinds { TheConnection, Nothing }
+
     /**
      * A channel whose writes, once the kernel took their bytes, say so ([began]) and wait for [proceed] before they return: the caller is
      * inside its gather, with its count in hand and nothing parked yet, while the test moves the loop.
      */
     private class HeldWrites(
         private val inner: NioSeatChannel,
+        private val finds: EndFinds,
     ) : SeatChannel by inner {
         val began = CountDownLatch(1)
         val proceed = CountDownLatch(1)
@@ -61,13 +65,9 @@ class SeatDrainParkedWriteTests {
         /** How the seat ended our direction, in order. */
         val ends = java.util.concurrent.CopyOnWriteArrayList<String>()
 
-        /** What ending our direction finds: the connection there, or reset by the peer before. */
-        @Volatile
-        var gone = false
-
         override fun endOutput() {
             ends += "fin"
-            if (gone) throw TransportException(ClosedFault.Closed)
+            if (finds == EndFinds.Nothing) throw TransportException(ClosedFault.Closed)
             inner.endOutput()
         }
 
@@ -145,20 +145,22 @@ class SeatDrainParkedWriteTests {
     @Test
     fun anEndThatFindsTheConnectionGoneEndsTheSeatAndNotTheLoop(): Unit =
         runBlocking(Dispatchers.Default) {
-            client.configureBlocking(false)
-            val held = HeldWrites(NioSeatChannel(client)).also { it.gone = true }
-            val seat = TcpSeat(held, TcpSeat.loops.next(), CountingChunks())
             val over = CompletableDeferred<Unit>()
-            check(seat.finish { over.complete(Unit) }) { "the seat was closed already" }
+            val (seat, held, writing) = writeUnderADrain(EndFinds.Nothing) { over.complete(Unit) }
+            assertEquals(BIG.toLong(), peerReadsAll())
+            writing.await()
             withTimeout(10.seconds) { over.await() }
             seat.loop.barrier()
             assertEquals(listOf("fin", "closed"), held.ends)
         }
 
     /** A seat whose graceful close began while its caller's write was inside the channel, and that write, which has a part out and parks. */
-    private suspend fun writeUnderADrain(): Triple<TcpSeat, HeldWrites, Deferred<Result<Int>>> {
+    private suspend fun writeUnderADrain(
+        finds: EndFinds = EndFinds.TheConnection,
+        ended: Runnable = Runnable { },
+    ): Triple<TcpSeat, HeldWrites, Deferred<Result<Int>>> {
         client.configureBlocking(false)
-        val held = HeldWrites(NioSeatChannel(client))
+        val held = HeldWrites(NioSeatChannel(client), finds)
         val seat = TcpSeat(held, TcpSeat.loops.next(), CountingChunks())
         // More than the send and receive buffers hold, with the peer not reading: the write is partial and parks.
         val big =
@@ -170,7 +172,7 @@ class SeatDrainParkedWriteTests {
         val writing = CoroutineScope(Dispatchers.Default).async { runCatching { seat.writer.write(big) } }
         check(held.began.await(10, TimeUnit.SECONDS)) { "the write never reached the channel" }
         // The drain runs on the loop now: nothing is parked yet.
-        check(seat.finish { }) { "the seat was closed already" }
+        check(seat.finish(ended)) { "the seat was closed already" }
         seat.loop.barrier()
         held.proceed.countDown()
         return Triple(seat, held, writing)

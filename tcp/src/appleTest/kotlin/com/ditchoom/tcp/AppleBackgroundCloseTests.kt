@@ -38,7 +38,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * `close()` on Network.framework returns at once; the sends it had in flight drain in the background, and the connection is
  * cancelled when they are answered, when a bounded write policy's deadline passes, or when the connection fails. Each test
- * counts the connections not yet cancelled ([NwConnectionRelease.unreleased]) to see the drain from outside.
+ * asks the connection's own release ([NwConnectionRelease.hold]), or counts those not yet cancelled, to see the drain from outside.
  */
 @OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
 class AppleBackgroundCloseTests {
@@ -93,6 +93,22 @@ class AppleBackgroundCloseTests {
             true
         } == true
 
+    /** The client's own: the count of all holds the peer's connections and those of the tests before too, which go in the background. */
+    private fun releaseOf(client: TcpConnection): NwConnectionRelease {
+        lateinit var own: NwConnectionRelease
+        (client as NWSocketWrapper).withRelease { own = it }
+        return own
+    }
+
+    private suspend fun awaitLeft(
+        own: NwConnectionRelease,
+        within: Duration,
+    ): Boolean =
+        withTimeoutOrNull(within) {
+            while (own.hold == NwConnectionRelease.Hold.Ours) delay(20.milliseconds)
+            true
+        } == true
+
     private suspend fun connect(
         peer: NonDrainingPeer,
         policy: Deadline,
@@ -111,10 +127,10 @@ class AppleBackgroundCloseTests {
             val peer = NonDrainingPeer.start()
             val client = connect(peer, Deadline.UntilClosed)
             fillUntilParked(client)
-            val own = NwConnectionRelease.unreleased.value - 1
+            val own = releaseOf(client)
             // The peer reads nothing, so a close that waited for the drain would never return: the test's own timeout fails it.
             client.close()
-            assertTrue(!awaitUnreleased(own, 1.seconds), "the drain cancelled the connection while the peer had read nothing")
+            assertTrue(!awaitLeft(own, 1.seconds), "the drain cancelled the connection while the peer had read nothing")
             assertFailsWithFailure<TransportFailure.Closed> { client.writeAvailable(chunk(16), Duration.INFINITE) }
             peer.close()
             assertTrue(awaitUnreleased(base, 10.seconds), "the connection was not released after the peer went")
@@ -126,15 +142,15 @@ class AppleBackgroundCloseTests {
             val clock = HandClock()
             val peer = NonDrainingPeer.start()
             val client = connect(peer, Deadline.Within(1.seconds), clock)
-            val base = NwConnectionRelease.unreleased.value - 1 // the client's own, which the drain releases
+            val own = releaseOf(client)
             fillUntilParked(client)
             client.close()
             // The drain's deadline is the policy's one second on the connection's clock: it waits for exactly that instant.
             while (withTimeout(10.seconds) { clock.sleeps.receive() } != Nanos(1_000_000_000L)) Unit
             // The clock has not moved: the drain cannot have ended, whatever the machine's speed.
-            assertTrue(NwConnectionRelease.unreleased.value > base, "cancelled before the deadline")
+            assertEquals(NwConnectionRelease.Hold.Ours, own.hold, "cancelled before the deadline")
             clock.advance(1.seconds)
-            assertTrue(awaitUnreleased(base, 10.seconds), "the bounded drain outlived its deadline with the peer still silent")
+            assertTrue(awaitLeft(own, 10.seconds), "the bounded drain outlived its deadline with the peer still silent")
             peer.close()
         }
 
@@ -145,9 +161,9 @@ class AppleBackgroundCloseTests {
             val peer = NonDrainingPeer.start()
             val client = connect(peer, Deadline.UntilClosed)
             fillUntilParked(client)
-            val own = NwConnectionRelease.unreleased.value - 1
+            val own = releaseOf(client)
             client.close()
-            assertTrue(!awaitUnreleased(own, 2.seconds), "an unbounded drain ended with the peer silent")
+            assertTrue(!awaitLeft(own, 2.seconds), "an unbounded drain ended with the peer silent")
             peer.close()
             assertTrue(awaitUnreleased(base, 10.seconds), "the connection failing did not end the drain")
         }
@@ -158,11 +174,11 @@ class AppleBackgroundCloseTests {
             val peer = NonDrainingPeer.start()
             val client = connect(peer, Deadline.UntilClosed)
             fillUntilParked(client)
-            val own = NwConnectionRelease.unreleased.value - 1
+            val own = releaseOf(client)
             client.close()
-            assertTrue(!awaitUnreleased(own, 1.seconds), "the drain ended with the peer silent")
+            assertTrue(!awaitLeft(own, 1.seconds), "the drain ended with the peer silent")
             client.abort()
-            assertTrue(awaitUnreleased(own, 3.seconds), "the abort did not end the drain")
+            assertTrue(awaitLeft(own, 3.seconds), "the abort did not end the drain")
             peer.close()
         }
 
@@ -173,7 +189,7 @@ class AppleBackgroundCloseTests {
             val peer = NonDrainingPeer.start()
             val client = connect(peer, Deadline.UntilClosed)
             val server = peer.awaitAccepted()
-            val own = NwConnectionRelease.unreleased.value - 1
+            val own = releaseOf(client)
             val total = 4 * 1024 * 1024
             var got = 0L
             val reader =
@@ -192,7 +208,7 @@ class AppleBackgroundCloseTests {
             client.close()
             reader.join()
             assertEquals(total.toLong(), got)
-            assertTrue(awaitUnreleased(own, 10.seconds), "the drain did not end once the peer had read everything")
+            assertTrue(awaitLeft(own, 10.seconds), "the drain did not end once the peer had read everything")
             peer.close()
         }
 

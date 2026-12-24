@@ -362,6 +362,22 @@ internal class NwConnectionRelease(
         if (this is Ending.Owing) goodbye.told(outcome)
     }
 
+    /** Whose the connection is. */
+    enum class Hold {
+        /** Ours: open, or a close still drains it. */
+        Ours,
+
+        /** Let go: cancelled or reset. */
+        LetGo,
+    }
+
+    val hold: Hold
+        get() =
+            when (ending.value) {
+                Ending.Open, is Ending.Failed, is Ending.Owing, Ending.Draining -> Hold.Ours
+                Ending.GracefulCancel, Ending.Reset, Ending.Ended -> Hold.LetGo
+            }
+
     /** The connection is no longer ours to hold: uncounts it and lets go of the timer. */
     private fun left() {
         unreleased.addAndGet(-1)
