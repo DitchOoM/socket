@@ -10,7 +10,6 @@ import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.TransportConfig
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +20,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
@@ -34,31 +33,26 @@ import kotlin.test.fail
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class Http2OtherThreadTest {
-    /** A dispatcher on a real thread that says when everything dispatched to it has run: the owner's ending work, off the test's thread. */
-    private class RealThreadUntilQuiet : CoroutineDispatcher() {
-        private val running = AtomicInteger(0)
-        val quiet = CompletableDeferred<Unit>()
+    /** Keeps what is dispatched to it until the test runs it, on the thread the test chooses: the owner's ending work, off the test's thread. */
+    private class HeldWork : CoroutineDispatcher() {
+        private val held = ConcurrentLinkedQueue<Runnable>()
 
         override fun dispatch(
             context: CoroutineContext,
             block: Runnable,
         ) {
-            running.incrementAndGet()
-            Dispatchers.Default.dispatch(
-                context,
-                Runnable {
-                    block.run()
-                    if (running.decrementAndGet() == 0) quiet.complete(Unit)
-                },
-            )
+            held.add(block)
         }
+
+        /** Runs what is held, and what that dispatches, on this thread; answers how many. */
+        fun runAll(): Int = generateSequence { held.poll() }.onEach { it.run() }.count()
     }
 
     @Test
     fun anOwnerEndingOnAnotherThreadIsRefusedByTheLinkNotShownAsAContractViolation() =
         runTest {
-            val realThread = RealThreadUntilQuiet()
-            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(realThread))
+            val ending = HeldWork()
+            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(ending))
             val net = VirtualTransport(VirtualClock(), LinkInfo.ByteStream, 8 * 1024 * 1024, BufferFactory.managed())
             val options = Http2Options.Default.withDispatcher(Dispatchers.Unconfined)
             val connecting = async { owner.connectHttp2(net, Origin.Https("example.test"), options) }
@@ -66,12 +60,12 @@ class Http2OtherThreadTest {
             val peer = Http2Peer(net.open())
             peer.hello()
             connecting.await().fold({ it }, { fail("connect failed: $it") })
-            val ending = async { owner.shutdown() }
+            val shutdown = async { owner.shutdown() }
             runCurrent()
-            // The owner's ending work woke the connection from its own thread and has nothing left to run: the order is forced, not timed.
-            withContext(Dispatchers.Default) { realThread.quiet.await() }
+            // The shutdown's timer and its end both run here, whole, while the test's thread waits: no two threads run at once.
+            assertTrue(withContext(Dispatchers.Default) { ending.runAll() } > 0, "the owner's end has work")
             val refused = assertFailsWith<IllegalStateException> { peer.finish() }
             assertTrue("second thread" in refused.message.orEmpty(), refused.message)
-            ending.cancel()
+            shutdown.cancel()
         }
 }
