@@ -81,6 +81,23 @@ A problem occurred configuring project ':http-json'.
 BUILD FAILED in 45s
 EOF
 
+cat >"$fixtures/jar-missing" <<'EOF'
+FAILURE: Build failed with an exception.
+* What went wrong:
+Error resolving plugin [id: 'org.gradle.toolchains.foojay-resolver-convention', version: '1.0.0', artifact: 'org.gradle.toolchains:foojay-resolver:1.0.0']
+> A problem occurred configuring project ':conventions'.
+   > Could not resolve all artifacts for configuration 'classpath'.
+      > Could not find kotlinx-coroutines-core-jvm-1.8.0.jar (org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.0).
+        Searched in the following locations:
+            https://plugins.gradle.org/m2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.0/kotlinx-coroutines-core-jvm-1.8.0.jar
+EOF
+cat >"$fixtures/version-missing" <<'EOF'
+FAILURE: Build failed with an exception.
+* What went wrong:
+> Could not find org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.99.
+  Searched in the following locations:
+    - https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.99/kotlinx-coroutines-core-jvm-1.8.99.pom
+EOF
 cat >"$fixtures/central-429" <<'EOF'
             > Could not HEAD 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.4.0/kotlin-stdlib-2.4.0.pom'. Received status code 429 from server: Too Many Requests
 EOF
@@ -245,6 +262,11 @@ EOF2
 run_args "$fixtures/plugin-unresolved"
 check "the retry after a plugin failure adds only --stacktrace" 0 2 "$RC" "$N" "$OUT" "GRADLE-ARGS[2]: help --stacktrace"
 if grep -qF -- "--refresh-dependencies" <<<"$OUT"; then echo "FAIL: an attempt refreshed dependencies"; indent "$OUT"; fail=$((fail + 1)); else echo "ok: no attempt refreshes dependencies"; pass=$((pass + 1)); fi
+
+run_args "$fixtures/jar-missing"
+check "a jar its repository denies after serving the metadata is retried, past Gradle's memory of it" 0 2 "$RC" "$N" "$OUT" "GRADLE-ARGS[2]: help --refresh-dependencies"
+run "$fixtures/version-missing" 1
+check "a version that does not exist is not retried" 1 1 "$RC" "$N" "$OUT" "non-transient"
 
 # A transient failure whose log is far larger than a pipe buffer still classifies as transient: the
 # match sits on the first line, so a reader that stops there must not turn the rest into a failure.

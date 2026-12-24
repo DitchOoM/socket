@@ -148,7 +148,6 @@ io/src/commonMain/kotlin/com/ditchoom/io/chunk/Leases.kt|Z:message-exception|1|b
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/NowWrite.kt|N|1|(b) memory safety: the caller leaves only once the gather no longer reads its memory; the gather owner settles the deferred (released/over) on completion or failure, and the driver ending fails the write in flight. Bounding it would free memory under the kernel
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/NowWrite.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/PackingWriter.kt|N|2|(b) same wait as NowWrite: watchOver completes when the taken write is over (written/failed) or withdrawn, and the link ending fails it; bounding it would free the caller memory early; the second is the same wait of a cancelled group, told once for all its buffers
-io/src/commonMain/kotlin/com/ditchoom/io/chunk/PackingWriter.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/PackingWriter.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/PackingWriter.kt|Z:nullable|25|burn-down: predates the rule, not a measured performance exception; the links of its pre-allocated chains, where a wrapper would allocate on each write
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/PendingRuns.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception

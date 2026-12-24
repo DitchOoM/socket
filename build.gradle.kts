@@ -1820,6 +1820,8 @@ project(":quic-quiche") {
             "com.ditchoom.quic.quiche.replay.CoreRecordingReplayTests",
             // Plays the traces of a folder outside the repository (TRIP_RECORDINGS), skips told as above; skipped without one.
             "com.ditchoom.quic.quiche.replay.TripTracesReplayTests",
+            // Searches the seeds MOVES_SEARCH names, quiche's draws seeded; skipped without it.
+            "com.ditchoom.quic.quiche.core.edge.MovesLossSearchTests",
             "com.ditchoom.quic.quiche.replay.conditions.*",
         )
     // The seeded sweeps: hundreds of seeded replays of one configuration each (HandshakeLossSweepTests: 10 tests x 200 seeds, about

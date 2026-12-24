@@ -61,6 +61,12 @@ transient+="|Got socket exception during request"
 # is probed so the failure names its status.
 plugin_failure="Plugin Repositories \(could not resolve plugin artifact '"
 transient+="|${plugin_failure}"
+# A repository that served a module's metadata and then says its jar is not there ("Could not find kotlinx-coroutines-core-jvm-1.8.0.jar
+# (org.jetbrains.kotlinx:...)", run 51500283284, the plugin portal, minutes after it lost whole plugins). A version that does not exist is
+# worded without a file name ("Could not find group:name:1.2.") and fails first time. Gradle keeps such a "not there" for a day, so this
+# one retry refreshes dependencies.
+jar_missing="Could not find [^ ]+\.jar \([^ ]+:[^ ]+:[^ ]+\)\."
+transient+="|${jar_missing}"
 # Prints what the plugin portal answers for each plugin marker the failed build could not resolve:
 # status, remote address and timings, or curl's own error (timeout, DNS, TLS). Failure path only.
 # The portal answers 303 and sends Gradle on to Maven Central, which is where a refusal (403, 429) happens, and
@@ -137,6 +143,9 @@ for i in $(seq 1 "$attempts"); do
     probe_plugin_portal
     show_cached_plugin_entries
     extra=(--stacktrace)
+  fi
+  if grep -qE "$jar_missing" <<<"$folded"; then
+    extra+=(--refresh-dependencies)
   fi
   if [ "$i" -lt "$attempts" ]; then
     backoff=$((i * backoff_unit))

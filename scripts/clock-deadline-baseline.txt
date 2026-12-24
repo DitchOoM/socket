@@ -7,7 +7,6 @@ io/src/commonMain/kotlin/com/ditchoom/io/chunk/PendingRuns.kt|return withTimeout
 io/src/commonMain/kotlin/com/ditchoom/io/pipe/PieceInbox.kt|return withTimeoutOrNull(bound) { said.said.await() } != null || peer.load() is Peer.Over
 io/src/commonMain/kotlin/com/ditchoom/io/pipe/PieceInbox.kt|} else if (withTimeoutOrNull(deadline) { inbox.arrived.await() } == null) {
 io/src/commonMain/kotlin/com/ditchoom/io/pipe/TunnelPipe.kt|withContext(NonCancellable) { withTimeoutOrNull(CUT_WAIT) { letGo.await() } }
-io/src/commonMain/kotlin/com/ditchoom/io/pipe/TunnelPipe.kt|} else if (withTimeoutOrNull(wait) { letGo.await() } == null) {
 network-monitor/src/commonJvmMain/kotlin/com/ditchoom/network/PollingNetworkMonitor.kt|delay(interval)
 network-monitor/src/commonMain/kotlin/com/ditchoom/network/ScriptedNetworkMonitor.kt|if (wait > Duration.ZERO) delay(wait)
 network-monitor/src/jsMain/kotlin/com/ditchoom/network/JsNetworkMonitor.kt|delay(interval)
