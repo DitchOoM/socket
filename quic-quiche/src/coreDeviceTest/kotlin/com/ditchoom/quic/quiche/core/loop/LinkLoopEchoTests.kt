@@ -17,7 +17,8 @@ class LinkLoopEchoTests {
     fun aLoopThreadEchoesEveryDatagramByteExactAndClosesItsSocket() {
         val client = DatagramChannel.open()
         val echo = LinkEcho("core-loop-test", EchoStack.Jdk)
-        client.connect(echo.address)
+        // Bound to the echo's address first: an unbound connect may take the echo's own port and answer itself (macOS, 1 pair in 20,000).
+        client.bind(InetSocketAddress(echo.address.address, 0)).connect(echo.address)
         echo.start(client.localAddress as InetSocketAddress)
 
         val reply = ByteBuffer.allocate(1500)

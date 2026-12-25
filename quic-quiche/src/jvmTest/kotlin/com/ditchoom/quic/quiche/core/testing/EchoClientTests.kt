@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.testing
 
+import java.net.BindException
+import java.net.InetSocketAddress
 import java.nio.channels.DatagramChannel
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
@@ -7,6 +9,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -41,13 +45,37 @@ class EchoClientTests {
             assertEquals(0, client.received)
         }
 
+    /** The state of run 51832315917, made by hand: a channel connected to its own address answers itself. */
+    @Test
+    fun aClientWhoseAddressIsItsEchosIsRefusedBeforeItsDatagramsAnswerThemselves() {
+        DatagramChannel.open().bind(InetSocketAddress("127.0.0.1", 0)).use { own ->
+            own.connect(own.localAddress)
+            val refused = assertFailsWith<IllegalStateException> { EchoClient(own) }
+            assertTrue(refused.message.orEmpty().contains("its echo's"), refused.message)
+        }
+    }
+
+    @Test
+    fun aClientMadeBesideAnEchoHoldsAnotherPortOnTheEchosAddress() {
+        DatagramChannel.open().bind(InetSocketAddress("127.0.0.1", 0)).use { echo ->
+            val address = echo.localAddress as InetSocketAddress
+            EchoClient.connectedTo(DatagramChannel.open(), address).use { channel ->
+                val own = channel.localAddress as InetSocketAddress
+                assertEquals(address.address, own.address)
+                assertNotEquals(address.port, own.port)
+                // The kernel's rule the factory leans on: the echo's address is in use for a socket bound to it.
+                assertFailsWith<BindException> { DatagramChannel.open().use { it.bind(address) } }
+            }
+        }
+    }
+
     private fun against(
         script: Script,
         attempts: Int = 20,
         body: (EchoClient) -> Unit,
     ) {
         val echo = ScriptedEcho(script)
-        val channel = DatagramChannel.open().connect(echo.address)
+        val channel = EchoClient.connectedTo(DatagramChannel.open(), echo.address)
         val client = EchoClient(channel, bound = BOUND, attempts = attempts)
         try {
             CompletableFuture.runAsync { body(client) }.get(ScriptedEcho.RUN_LIMIT_SECONDS, TimeUnit.SECONDS)

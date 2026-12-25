@@ -97,7 +97,7 @@ class LoopAllocationTests {
     ): EchoWindow {
         val channel = DatagramChannel.open()
         val echo = LinkEcho(HELD_NAME, EchoStack.Native, stamp = stamp)
-        channel.connect(echo.address)
+        EchoClient.connectedTo(channel, echo.address)
         listedForFailures(channel, QuicRole.Client)
         echo.start(channel.localAddress as InetSocketAddress)
         val client = EchoClient(channel)
@@ -144,13 +144,13 @@ class LoopAllocationTests {
             when (stack) {
                 Stack.Jdk -> {
                     val jdk = LinkEcho(LOOP_NAME, EchoStack.Jdk)
-                    channel.connect(jdk.address)
+                    EchoClient.connectedTo(channel, jdk.address)
                     jdk.start(channel.localAddress as InetSocketAddress)
                     Running(jdk.loop, jdk.thread)
                 }
                 Stack.Native -> {
                     val native = nativeEchoAbove127()
-                    channel.connect(native.address)
+                    EchoClient.connectedTo(channel, native.address)
                     native.start(channel.localAddress as InetSocketAddress)
                     Running(native.loop, native.thread)
                 }

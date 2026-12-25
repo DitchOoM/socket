@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.testing
 
+import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel
 import java.nio.channels.SelectionKey
@@ -15,6 +16,10 @@ import kotlin.time.Duration.Companion.milliseconds
  * Each datagram carries its sequence number and attempt. An echo of an earlier sequence is late and dropped; an echo of
  * an earlier attempt of the awaited one ends the round trip but is printed as held: it was not lost, it came back at
  * least [bound] late, after the next attempt was sent.
+ *
+ * The channel is made by [connectedTo], never by an unbound `connect`: macOS takes the local port of an unbound client from a
+ * range that includes the echo's own (1 pair in 20,000 measured), and a client whose address is its echo's answers itself with
+ * no loop in the path (run 51832315917: 22,000 round trips, 0 datagrams received by the loop).
  */
 internal class EchoClient(
     private val channel: DatagramChannel,
@@ -48,6 +53,9 @@ internal class EchoClient(
 
     init {
         check(channel.isConnected) { "the echo client's channel is connected to the echo" }
+        check(channel.localAddress != channel.remoteAddress) {
+            "the echo client's own address ${channel.localAddress} is its echo's: every datagram it sends it receives itself, the loop sees none"
+        }
         channel.configureBlocking(false)
         channel.register(selector, SelectionKey.OP_READ)
     }
@@ -124,6 +132,16 @@ internal class EchoClient(
     }
 
     companion object {
+        /**
+         * [channel], connected to the echo at [echo] from a port the kernel gives only to a socket of that address that the echo does
+         * not hold: bound to the echo's own (loopback) address first, an address in use is refused, where an unbound connect picks
+         * from every port and may pick the echo's.
+         */
+        fun connectedTo(
+            channel: DatagramChannel,
+            echo: InetSocketAddress,
+        ): DatagramChannel = channel.bind(InetSocketAddress(echo.address, 0)).connect(echo)
+
         const val DATAGRAM_BYTES = 1200
         private const val MAX_DATAGRAM_BYTES = 1500
         private const val NANOS_PER_MILLI = 1_000_000L
