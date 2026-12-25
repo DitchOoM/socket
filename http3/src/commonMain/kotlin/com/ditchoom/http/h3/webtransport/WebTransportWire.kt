@@ -42,6 +42,9 @@ internal object WebTransportWire {
     /** WT_CLOSE_SESSION capsule type (draft-ietf-webtrans-http3 §6): graceful session close. */
     const val WT_CLOSE_SESSION: Long = 0x2843
 
+    /** The DATAGRAM capsule (RFC 9297 §3.5): a datagram on the stream itself, which a session over QUIC's own datagrams does not read. */
+    const val DATAGRAM_CAPSULE: Long = 0x00
+
     /** WT_DRAIN_SESSION capsule type (draft-ietf-webtrans-http3 §5): graceful drain request. */
     const val WT_DRAIN_SESSION: Long = 0x78ae
 

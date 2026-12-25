@@ -24,6 +24,7 @@ import com.ditchoom.io.ReplaySafe
 import com.ditchoom.io.Resettable
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.chunk.PoolBackedMemory
+import com.ditchoom.io.within
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NextFrame
@@ -47,11 +48,14 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.WaitEnd
 import com.ditchoom.quic.withoutInterceptors
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -108,6 +112,9 @@ internal class QuicLink(
     /** The clock the connection's config measures its waits on: a simulation's virtual time moves it. */
     @com.ditchoom.sansio.ExperimentalSansIoApi
     val clock: com.ditchoom.sansio.Clock get() = config.clock
+
+    /** The streams this side read no further because the peer sent too much to ignore on them. */
+    val givenUp = StreamsGivenUp(config.clock)
 
     /**
      * Opens a bidirectional stream, or raises the connection's end or the open's passed deadline. [abandoned] is told when its
@@ -216,8 +223,7 @@ internal class H3Stream private constructor(
     private val sending: Sending,
     private val receiving: Receiving,
     private val buffers: BufferFactory,
-    private val readPolicy: Deadline,
-    private val writePolicy: Deadline,
+    private val config: TransportConfig,
     internal val watch: HttpWatch,
     /** Whether the stream arrived in 0-RTT data, and the handle that waits for the handshake if so. */
     val origin: H3Origin,
@@ -225,6 +231,15 @@ internal class H3Stream private constructor(
     private val receiveAbandoned: ReceiveAbandoned,
 ) : Resettable,
     SectionStream {
+    private val writePolicy: Deadline get() = config.writePolicy
+
+    /** The clock of the connection's config. */
+    @com.ditchoom.sansio.ExperimentalSansIoApi
+    internal val clock: com.ditchoom.sansio.Clock get() = config.clock
+
+    /** When the wait of the read that brought the last field section is over: the section may need the peer's encoder stream, and waits no longer. */
+    var sectionWait = WaitEnd.Never
+        private set
     private val sendSide = AtomicInt(OPEN)
     private val receiveSide = AtomicInt(OPEN)
     private val handedOver = AtomicInt(OPEN)
@@ -348,7 +363,7 @@ internal class H3Stream private constructor(
         }
 
     /**
-     * [QuicReceiveStream.receiveNext] within [deadline], made inside [reading]: the value [decoder] made of the next frame,
+     * [QuicReceiveStream.receiveNext] until [until], made inside [reading]: the value [decoder] made of the next frame,
      * held until [receiveDone], or the [ScopedRead.NoData] that says why there is none. A stream with no receiving
      * direction is finished.
      */
@@ -356,10 +371,10 @@ internal class H3Stream private constructor(
         decoder: Decoder<T>,
         framing: FrameDetector,
         maxFrameBytes: ByteCount,
-        deadline: Duration,
+        until: WaitEnd,
     ): NextFrame<T> =
         when (receiving) {
-            is Receiving.From -> receiving.stream.seam.receiveNext(decoder, framing, maxFrameBytes, readPolicyFor(deadline))
+            is Receiving.From -> receiving.stream.seam.receiveNext(decoder, framing, maxFrameBytes, until)
             Receiving.Absent -> ScopedRead.End.PeerFinished
         }
 
@@ -372,15 +387,15 @@ internal class H3Stream private constructor(
     }
 
     /**
-     * [QuicReceiveStream.readNextKeeping] within [deadline], made inside [reading]: the stream's next bytes once it has [atLeast] of them in one
+     * [QuicReceiveStream.readNextKeeping] until [until], made inside [reading]: the stream's next bytes once it has [atLeast] of them in one
      * piece, held until [readKept], or the [ScopedRead.NoData] that says why there are none.
      */
     suspend fun readNextKeeping(
         atLeast: ReadAtLeast,
-        deadline: Duration,
+        until: WaitEnd,
     ): Any =
         when (receiving) {
-            is Receiving.From -> receiving.stream.seam.readNextKeeping(readPolicyFor(deadline), atLeast)
+            is Receiving.From -> receiving.stream.seam.readNextKeeping(until, atLeast)
             Receiving.Absent -> ScopedRead.End.PeerFinished
         }
 
@@ -455,20 +470,81 @@ internal class H3Stream private constructor(
         }
     }
 
-    /** Reads and drops the stream's bytes, none copied, until the peer finishes or resets it. */
-    suspend fun discardToEnd(deadline: Duration) {
-        while (true) {
-            when (val got = reading { readNextKeeping(ReadAtLeast.Any, deadline) }) {
+    /**
+     * Begins a wait of [wait] for all that one call asks of this stream: every receive made for the call is given the end answered here, so
+     * nothing that arrives meanwhile begins the wait again. Nothing else makes a [WaitEnd] of a duration for this stream. Its reads throw
+     * [WaitPassed], which [naming] turns into the failure the call raises.
+     */
+    fun begins(wait: Duration): WaitEnd =
+        when (receiving) {
+            is Receiving.From -> WaitEnd.of(wait, receiving.stream.seam.clock)
+            Receiving.Absent -> WaitEnd.Never
+        }
+
+    /** Whether [until] came. */
+    fun isOver(until: WaitEnd): Boolean = left(until) == Duration.ZERO
+
+    private fun left(until: WaitEnd): Duration =
+        when (receiving) {
+            is Receiving.From -> until.left(receiving.stream.seam.clock)
+            Receiving.Absent -> Duration.INFINITE
+        }
+
+    /** A field section came with a read that waits until [until]: see [sectionWait]. */
+    fun sectionWaits(until: WaitEnd) {
+        sectionWait = until
+    }
+
+    /** Suspends until [until] and says so; for ever when it is [WaitEnd.Never]. */
+    @OptIn(InternalIoApi::class)
+    suspend fun passed(until: WaitEnd): SectionOver.WaitPassed =
+        clock.within(left(until), { SectionOver.WaitPassed }) { awaitCancellation() }
+
+    /** A field section that was read will not be decoded, and nobody told the peer's encoder: it is told, once a stream (RFC 9204 §2.2.2.2). */
+    fun sectionLetGo() = receiveAbandoned.abandoned(sections)
+
+    /** Runs [read] as one wait of [wait], which it is given the end of: the failure of a wait that passed names [wait]. */
+    inline fun <T> waiting(
+        wait: () -> Duration,
+        read: (WaitEnd) -> T,
+    ): T = naming(wait) { read(begins(wait())) }
+
+    /** Runs [read], made for a call that began a wait of [wait] with [begins]: the failure of a wait that passed names [wait]. */
+    inline fun <T> naming(
+        wait: () -> Duration,
+        read: () -> T,
+    ): T =
+        try {
+            read()
+        } catch (passed: WaitPassed) {
+            throw readDeadlinePassed(wait())
+        }
+
+    /**
+     * Reads and drops the stream's bytes, none copied, until the peer finishes or resets it, or for [IgnoredInput.MOST] of them: a stream of a
+     * type this side does not know may be read no further then (RFC 9114 §6.2, §9), and the peer is told. **No deadline**: such a stream is
+     * idle by design, and the connection's idle timeout is its liveness.
+     */
+    @OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+    suspend fun discardToEnd(): Discarded {
+        val discarded = IgnoredInput(clock)
+        var left = IgnoredInput.MOST
+        while (left > 0) {
+            if (discarded.next() == BeforeReading.OthersTurn) yield()
+            when (val got = reading { readNextKeeping(ReadAtLeast.Any, WaitEnd.Never) }) {
                 is ReadBuffer -> {
+                    left -= got.remaining()
+                    discarded.discard(got.remaining())
                     got.position(got.limit())
                     readKept(got)
                 }
                 is ScopedRead.End.ConnectionEnded ->
                     throw Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(got.end))
-                ScopedRead.DeadlinePassed -> throw readDeadlinePassed(deadline)
-                else -> return
+                else -> return Discarded.ToItsEnd
             }
         }
+        stopReading(Http3ErrorCode.STREAM_CREATION_ERROR, ResetWhy.LeftUnread)
+        return Discarded.TooLong
     }
 
     /**
@@ -656,14 +732,6 @@ internal class H3Stream private constructor(
         }
     }
 
-    // The policy a read names most: the configured one, handed back as it is, so no call allocates one.
-    private fun readPolicyFor(deadline: Duration): Deadline =
-        when {
-            deadline == readPolicy.toDuration() -> readPolicy
-            deadline.isInfinite() -> Deadline.UntilClosed
-            else -> Deadline.Within(deadline)
-        }
-
     private sealed interface Sending {
         class To(
             val stream: QuicSendStream,
@@ -703,8 +771,7 @@ internal class H3Stream private constructor(
                 Sending.To(stream.send),
                 Receiving.From(stream.receive),
                 buffers,
-                config.readPolicy,
-                config.writePolicy,
+                config,
                 watch,
                 H3Origin.Confirmed,
                 abandoned,
@@ -721,8 +788,7 @@ internal class H3Stream private constructor(
                 Sending.To(stream),
                 Receiving.Absent,
                 buffers,
-                config.readPolicy,
-                config.writePolicy,
+                config,
                 watch,
                 H3Origin.Confirmed,
                 ReceiveAbandoned.Nobody,
@@ -749,8 +815,7 @@ internal class H3Stream private constructor(
                         Sending.To(stream.send),
                         Receiving.From(stream.receive),
                         buffers,
-                        config.readPolicy,
-                        config.writePolicy,
+                        config,
                         watch,
                         H3Origin.Early(arrival),
                         abandoned,
@@ -789,13 +854,21 @@ internal class H3Stream private constructor(
                 Sending.Absent,
                 Receiving.From(stream),
                 buffers,
-                config.readPolicy,
-                config.writePolicy,
+                config,
                 watch,
                 origin,
                 ReceiveAbandoned.Nobody,
             )
     }
+}
+
+/** How [H3Stream.discardToEnd] left a stream. */
+internal enum class Discarded {
+    /** The peer ended it. */
+    ToItsEnd,
+
+    /** It went on and on: this side stopped it. */
+    TooLong,
 }
 
 /** Whether a stream the peer opened arrived in 0-RTT data, which an attacker can replay (RFC 9001 section 4.1.1). */

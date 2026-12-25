@@ -107,7 +107,9 @@ class QpackBlockedStreamsOnQuicTests {
             return section
         }
 
-        override suspend fun awaitAbandoned(): Throwable = abandoned.await()
+        override suspend fun awaitOver(): SectionOver = SectionOver.Abandoned(abandoned.await())
+
+        override fun hold(section: ReadBuffer) = throw AssertionError("no wait passes here")
     }
 
     @Test

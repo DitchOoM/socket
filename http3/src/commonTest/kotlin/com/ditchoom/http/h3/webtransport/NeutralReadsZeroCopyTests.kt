@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.http.h3.SeamReceiveStream
+import com.ditchoom.http.h3.StillClock
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.read
@@ -21,14 +22,19 @@ import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamReceive
+import com.ditchoom.quic.WaitEnd
+import com.ditchoom.sansio.Clock
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testkit.virtualClocks
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.webtransport.WebTransportAppErrorCode
+import kotlinx.coroutines.delay
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -84,6 +90,18 @@ class NeutralReadsZeroCopyTests {
             assertSame<Any>(broke, cause)
         }
 
+    /** The stream says the session is gone after 4 seconds, and the session's end never comes: the read's 5 seconds count for both. */
+    @Test
+    fun aStreamsEndAndItsSessionsEndAreOneWait() =
+        recordedTest {
+            val clock = testScheduler.virtualClocks().monotonic
+            val gone = ScopedRead.End.PeerReset(QuicAppErrorCode(WebTransportWire.WT_SESSION_GONE))
+            val reads = neutral(HoldsOneBuffer(FixtureBuffers.allocate(1.bytes).apply { position(1) }, gone, 4.seconds, clock))
+            val end = reads.read(Deadline.Within(5.seconds)) { skip() }.fold({ null }, { it })
+            assertIs<End.PeerReset>(end)
+            assertEquals(5_000, testScheduler.currentTime)
+        }
+
     private fun End.asRead(): ScopedRead.NoData = ScopedRead.End.PeerFinished
 
     private fun neutral(stream: HoldsOneBuffer): com.ditchoom.webtransport.WebTransportReceiveStream {
@@ -105,25 +123,28 @@ class NeutralReadsZeroCopyTests {
     private class HoldsOneBuffer(
         private val held: ReadBuffer,
         private val atEnd: ScopedRead.NoData,
+        private val endsAfter: Duration = Duration.ZERO,
+        override val clock: Clock = StillClock,
     ) : SeamReceiveStream() {
         override val id = QuicStreamId(3)
         override val readPolicy: Deadline = Deadline.Within(1.seconds)
         var lent = 0
 
         override suspend fun readNextKeeping(
-            policy: Deadline,
+            until: WaitEnd,
             atLeast: ReadAtLeast,
         ): Any =
             if (held.hasRemaining() && held.remaining() >= atLeast.bytes.inWholeBytes) {
                 lent++
                 held
             } else {
+                delay(endsAfter)
                 if (held.hasRemaining() && atEnd is ScopedRead.End) ScopedRead.EndedShort(atEnd) else atEnd
             }
 
         override fun readKept(bytes: ReadBuffer) = Unit
 
-        override suspend fun readNext(policy: Deadline): Any = readNextKeeping(policy, ReadAtLeast.Any)
+        override suspend fun readNext(policy: Deadline): Any = readNextKeeping(WaitEnd.of(policy.toDuration(), clock), ReadAtLeast.Any)
 
         override fun readDone(bytes: ReadBuffer) = Unit
 
@@ -131,7 +152,7 @@ class NeutralReadsZeroCopyTests {
             decoder: Decoder<T>,
             framing: FrameDetector,
             maxFrameBytes: ByteCount,
-            policy: Deadline,
+            until: WaitEnd,
         ): NextFrame<T> = throw UnsupportedOperationException()
 
         override fun receiveDone() = Unit

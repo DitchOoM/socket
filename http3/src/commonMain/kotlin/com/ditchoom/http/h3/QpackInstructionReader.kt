@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ReadBuffer
@@ -11,6 +13,8 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.quic.ReceivedFrame
 import com.ditchoom.quic.ScopedRead
+import com.ditchoom.quic.WaitEnd
+import kotlinx.coroutines.yield
 import kotlin.time.Duration
 
 /**
@@ -25,20 +29,25 @@ internal class QpackInstructionReader<T> private constructor(
     private val qpackStream: QpackStream,
     private val instructions: Instructions<T>,
 ) {
+    /** An instruction gives nobody anything, and a peer may send any number of them. */
+    private val read = IgnoredInput(stream.clock)
+
     /** The next complete instruction, or null once the stream cleanly ends between instructions. */
-    suspend fun next(timeout: Duration = Duration.INFINITE): T? {
-        val got = stream.reading { stream.receiveNext(instructions, instructions, MAX_RECEIVED_FRAME_BYTES.bytes, timeout) }
+    suspend fun next(): T? {
+        if (read.next() == BeforeReading.OthersTurn) yield()
+        val got = stream.reading { stream.receiveNext(instructions, instructions, MAX_RECEIVED_FRAME_BYTES.bytes, WaitEnd.Never) }
         return when (got) {
             is ReceivedFrame -> {
                 val value = got.value
                 stream.receiveDone()
+                read.discard(INSTRUCTION_BYTES)
                 value
             }
             ScopedRead.End.PeerFinished -> null
             is ScopedRead.End -> throw cutOff(got)
             // Part of an instruction came before the end.
             is ScopedRead.EndedShort -> throw cutOff(got.end)
-            ScopedRead.DeadlinePassed -> throw stream.readDeadlinePassed(timeout)
+            ScopedRead.DeadlinePassed -> throw stream.readDeadlinePassed(Duration.INFINITE)
             is ScopedRead.Broken -> throw Http3StreamException(broken(got.failure))
         }
     }
@@ -84,6 +93,9 @@ internal class QpackInstructionReader<T> private constructor(
     }
 
     companion object {
+        /** What one instruction counts for: the work of it, more than its bytes, of which it has a few. */
+        private const val INSTRUCTION_BYTES = 48
+
         /**
          * Reader for the peer's QPACK **encoder** stream (its instructions drive our decoder); [scratchPool] backs
          * Huffman string decoding.

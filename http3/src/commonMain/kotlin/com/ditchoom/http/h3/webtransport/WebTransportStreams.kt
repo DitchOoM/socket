@@ -38,6 +38,7 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.WaitEnd
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.Where
@@ -49,6 +50,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
+import kotlin.time.Duration
 
 // A WebTransport session's data streams (draft-ietf-webtrans-http3-17 §4.2-§4.4) over the core's own directions: values
 // are encoded straight into the core's send queue and frames decoded where the core holds them. The wrappers translate
@@ -548,52 +550,45 @@ class WebTransportReceiveStream internal constructor(
      * A read that keeps what the block leaves: the next bytes once the stream has [atLeast] of them in one piece, held until
      * [readKept], or the [WebTransportRead.NoData] that says why none came. A reset with `WT_SESSION_GONE` says the session
      * ended and its end may still be on its way (the CONNECT stream's capsule): the read answers the session's end, waiting
-     * for it within [policy]; none by then, the reset itself.
+     * for it until [until] too; none by then, the reset itself.
      */
     internal suspend fun readNextKeeping(
-        policy: Deadline,
+        until: WaitEnd,
         atLeast: ReadAtLeast,
     ): Any {
-        val got = looking(policy) { quic.readNextKeeping(it, atLeast) }
-        return if (got is WebTransportRead.End.PeerReset && got.code === WebTransportStreamCode.SessionGone) {
-            sessionEndOr(got, policy)
+        // The steps of a read, here and in no function of their own: what an inlined one takes is spilled beside what it is given.
+        live.readBegan()
+        val none =
+            try {
+                val ended = live.session.state() as? SessionState.Ended
+                // After the session's end what QUIC already holds is still read: the stream's bytes and its end come before the session's.
+                val got =
+                    try {
+                        quic.readNextKeeping(if (ended == null) until else WaitEnd.of(Duration.ZERO, quic.clock), atLeast)
+                    } catch (closed: QuicStreamClosedException) {
+                        live.left(LiveStream.RECEIVE)
+                        return WebTransportRead.End.SessionEnded(live.session.endOr { throw closed })
+                    }
+                if (got is ReadBuffer) return got
+                if (ended != null && got === ScopedRead.DeadlinePassed) return goneWithNothingHeld(ended)
+                noData(got as ScopedRead.NoData)
+            } finally {
+                live.readEnded()
+            }
+        return if (none is WebTransportRead.End.PeerReset && none.code === WebTransportStreamCode.SessionGone) {
+            sessionEndOr(none, until)
         } else {
-            got
+            none
         }
     }
 
     private suspend fun sessionEndOr(
         reset: WebTransportRead.End.PeerReset,
-        policy: Deadline,
+        until: WaitEnd,
     ): WebTransportRead.NoData =
-        live.session.table.link.clock.within<WebTransportRead.NoData>(policy.toDuration(), { reset }) {
+        live.session.table.link.clock.within<WebTransportRead.NoData>(until.left(quic.clock), { reset }) {
             WebTransportRead.End.SessionEnded(live.session.awaitEnd())
         }
-
-    /** [read]'s steps around [next], the quic stream's read of the policy it is told. */
-    private suspend inline fun looking(
-        policy: Deadline,
-        next: (Deadline) -> Any,
-    ): Any {
-        live.readBegan()
-        try {
-            val ended = live.session.state() as? SessionState.Ended
-            // After the session's end what QUIC already holds is still read: the stream's bytes and its end come before the session's.
-            val got =
-                try {
-                    next(if (ended == null) policy else NOW)
-                } catch (closed: QuicStreamClosedException) {
-                    live.left(LiveStream.RECEIVE)
-                    return WebTransportRead.End.SessionEnded(live.session.endOr { throw closed })
-                }
-            if (got is ReadBuffer) return got
-            val none = got as ScopedRead.NoData
-            if (ended != null && none === ScopedRead.DeadlinePassed) return goneWithNothingHeld(ended)
-            return noData(none)
-        } finally {
-            live.readEnded()
-        }
-    }
 
     /** [readNextKeeping]'s block is done with [bytes]: the stream keeps what is left after their position. */
     internal fun readKept(bytes: ReadBuffer) = quic.readKept(bytes)
@@ -738,7 +733,12 @@ suspend inline fun <T, R> WebTransportReceiveStream.read(
         val ended = live.session.state() as? SessionState.Ended
         val got =
             try {
-                quic.receiveNext(decoder, framing, maxFrameBytes, if (ended == null) policy else WebTransportReceiveStream.NOW)
+                quic.receiveNext(
+                    decoder,
+                    framing,
+                    maxFrameBytes,
+                    WaitEnd.of(if (ended == null) policy.toDuration() else Duration.ZERO, quic.clock),
+                )
             } catch (stopped: QuicStreamClosedException) {
                 live.left(LiveStream.RECEIVE)
                 return WebTransportRead.noData(closed(stopped))

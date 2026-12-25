@@ -16,6 +16,7 @@ import com.ditchoom.http.tell
 import com.ditchoom.io.within
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.quic.WaitEnd
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Deferred
@@ -24,6 +25,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration
 
 /** Whether a connection routes WebTransport streams, and to which sessions. */
 internal sealed interface WebTransportRouting {
@@ -119,19 +121,20 @@ internal class WebTransportStreamRouter(
 ) {
     /**
      * Routes [stream], whose type or signal [frames] has read; returns once the session's handler has, or the stream was
-     * refused.
+     * refused. The rest of its header is waited for [until] the end of the wait of [headWait] that its first byte was waited for with.
      */
     suspend fun route(
         stream: H3Stream,
         frames: Http3StreamReader,
+        headWait: Duration,
+        until: WaitEnd,
     ): StreamRouted {
-        val deadline = PROTOCOL_WAIT
         val id =
             try {
-                frames.nextVarInt(deadline)
+                stream.naming({ headWait }) { frames.nextVarInt(until) }
             } catch (stalled: Http3TransportException) {
                 // A peer that opens a stream and stops inside its header is abandoned by name (RFC 9114 §4.1.1).
-                abandonIfStalled(stream, deadline, stalled)
+                abandonIfStalled(stream, headWait, stalled)
                 return StreamRouted.Done
             } catch (_: Http3StreamException) {
                 // The peer ended or reset the stream inside its header: our half goes too.

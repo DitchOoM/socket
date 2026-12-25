@@ -15,7 +15,6 @@ import com.ditchoom.transport.TransportConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Layer 0, draft-ietf-webtrans-http3-17 §4.3: `WT_STREAM` (0x41) has no length, so the frame reader refuses it on its type
@@ -32,7 +31,7 @@ class WebTransportStreamSignalTests {
                     FixtureBuffers,
                     TransportConfig.Default.leaked(),
                 )
-            val refused = assertFailsWith<Http3StreamException> { Http3StreamReader(stream).nextFrame(5.seconds) }
+            val refused = assertFailsWith<Http3StreamException> { Http3StreamReader(stream).nextFrame() }
 
             assertEquals(Http3Violation.WebTransportStreamSignalOutOfPlace, refused.violation)
             assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, refused.errorCode)
@@ -48,7 +47,7 @@ class WebTransportStreamSignalTests {
                     FixtureBuffers,
                     TransportConfig.Default.leaked(),
                 )
-            val refused = assertFailsWith<Http3StreamException> { Http3StreamReader(stream).nextFrame(5.seconds) }
+            val refused = assertFailsWith<Http3StreamException> { Http3StreamReader(stream).nextFrame() }
 
             assertEquals(Http3Violation.WebTransportStreamSignalOutOfPlace, refused.violation)
         }

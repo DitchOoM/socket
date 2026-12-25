@@ -67,7 +67,7 @@ class QuicSeamWebTransportTests {
     fun theHeaderIsReadOffTheCoreStreamAndTheNextReadIsShownTheSameBufferUncopied() =
         recordedTest {
             val (stream, _) = uniStream(0x40, 0x54, 0x04, 'h'.code, 'i'.code)
-            val lent = assertIs<ReadBuffer>(stream.readNextKeeping(ReadAtLeast.Any, 5.seconds))
+            val lent = assertIs<ReadBuffer>(stream.readNextKeeping(ReadAtLeast.Any, stream.begins(5.seconds)))
             lent.position(lent.position() + 3) // the 2-byte 0x54 type and the session id 4: the header
             stream.readKept(lent)
 
@@ -88,8 +88,8 @@ class QuicSeamWebTransportTests {
         recordedTest {
             val (stream, _) = uniStream(0x40, 0x54, 0x08, 1, 2, 3)
             val reader = Http3StreamReader(stream)
-            assertEquals(WebTransportWire.WT_UNI_STREAM_TYPE, reader.nextVarInt(5.seconds))
-            assertEquals(8L, reader.nextVarInt(5.seconds))
+            assertEquals(WebTransportWire.WT_UNI_STREAM_TYPE, reader.nextVarInt())
+            assertEquals(8L, reader.nextVarInt())
             val raw = assertIs<RawStream.ReceiveOnly>(assertIs<StreamHandOver.Handed>(stream.handOver()).stream)
             assertEquals(QuicStreamId(WT_UNI_ID), raw.receive.id)
             var payload = emptyList<Byte>()
@@ -103,8 +103,8 @@ class QuicSeamWebTransportTests {
             val peer = StalledStream(prefix = listOf(0x40, 0x41, 0x04, 9))
             val stream = h3StreamOf(peerStream(SERVER_BIDI_ID, peer) as QuicIncomingStream, FixtureBuffers, config)
             val reader = Http3StreamReader(stream)
-            reader.nextVarInt(5.seconds)
-            reader.nextVarInt(5.seconds)
+            reader.nextVarInt()
+            reader.nextVarInt()
             val raw = assertIs<RawStream.Both>(assertIs<StreamHandOver.Handed>(stream.handOver()).stream)
             assertEquals(QuicStreamId(SERVER_BIDI_ID), raw.id)
 
@@ -117,7 +117,7 @@ class QuicSeamWebTransportTests {
     fun aStreamCanBeHandedOverOnce() =
         recordedTest {
             val (stream, _) = uniStream(0x40, 0x54, 0x04)
-            Http3StreamReader(stream).also { it.nextVarInt(5.seconds) }
+            Http3StreamReader(stream).also { it.nextVarInt() }
             assertIs<StreamHandOver.Handed>(stream.handOver())
             assertEquals(StreamHandOver.AlreadyHandedOver, stream.handOver())
         }
@@ -181,7 +181,8 @@ class QuicSeamWebTransportTests {
             var firstRead: Any? = null
             link.handleStreams(ReceiveAbandoned.Nobody) { stream ->
                 id = stream.streamId.id
-                firstRead = stream.readNextKeeping(ReadAtLeast.Any, 5.seconds).also { (it as? ReadBuffer)?.let(stream::readKept) }
+                firstRead =
+                    stream.readNextKeeping(ReadAtLeast.Any, stream.begins(5.seconds)).also { (it as? ReadBuffer)?.let(stream::readKept) }
                 stream.send(chunk(1), Bytes, SendEnd.Finish)
             }
             assertEquals(SERVER_BIDI_ID, id)

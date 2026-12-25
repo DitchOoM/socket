@@ -23,12 +23,14 @@ import com.ditchoom.http.PseudoRules
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.Status
+import com.ditchoom.http.h3.AfterGivingUp
 import com.ditchoom.http.h3.BodyBound
 import com.ditchoom.http.h3.ConnectionAborted
 import com.ditchoom.http.h3.CriticalStreamGuard
 import com.ditchoom.http.h3.CriticalStreamType
 import com.ditchoom.http.h3.DEFAULT_MAX_FIELD_SECTION_SIZE
 import com.ditchoom.http.h3.DecoderStreamWrite
+import com.ditchoom.http.h3.Discarded
 import com.ditchoom.http.h3.FieldSectionsUnanswered
 import com.ditchoom.http.h3.GoAwayId
 import com.ditchoom.http.h3.GoAwayReceived
@@ -52,6 +54,7 @@ import com.ditchoom.http.h3.Http3StreamWriter
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.Http3TransportFailure
 import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.IgnoredInput
 import com.ditchoom.http.h3.PROTOCOL_WAIT
 import com.ditchoom.http.h3.PriorityField
 import com.ditchoom.http.h3.QpackDecoder
@@ -83,12 +86,12 @@ import com.ditchoom.http.h3.checkFieldSectionSendable
 import com.ditchoom.http.h3.endOnOurBug
 import com.ditchoom.http.h3.isMalformedInput
 import com.ditchoom.http.h3.loweringFrom
-import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
 import com.ditchoom.http.h3.requestAnswered
 import com.ditchoom.http.h3.requestStarted
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.toHttp3StreamId
+import com.ditchoom.http.h3.tooManyGivenUp
 import com.ditchoom.http.h3.webtransport.PeerTransport
 import com.ditchoom.http.h3.webtransport.ReliableReset
 import com.ditchoom.http.h3.webtransport.SettingsSender
@@ -118,6 +121,7 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamPriority
+import com.ditchoom.quic.WaitEnd
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
@@ -154,7 +158,6 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
-import kotlin.time.Duration
 
 /** These settings, sent by [sender], judged against the local and peer transport (see [WebTransportPeer.evaluate]). */
 internal fun Http3Settings.webTransport(
@@ -759,14 +762,20 @@ class Http3Connection private constructor(
 
     /**
      * Reads the final response head of a CONNECT on [stream] with [reader]: its status and fields other than pseudo-headers.
-     * Interim responses are skipped; a frame out of place or a field section HTTP/3 refuses raises its violation.
+     * Interim responses are skipped, and all of it is one wait; a frame out of place or a field section HTTP/3 refuses raises its violation.
      */
     internal suspend fun readConnectHead(
         stream: H3Stream,
         reader: Http3StreamReader,
+    ): ConnectHead = reader.waiting({ PROTOCOL_WAIT }) { until -> readConnectHead(stream, reader, until) }
+
+    private suspend fun readConnectHead(
+        stream: H3Stream,
+        reader: Http3StreamReader,
+        until: WaitEnd,
     ): ConnectHead {
         while (true) {
-            when (val frame = reader.nextFrame(PROTOCOL_WAIT)) {
+            when (val frame = reader.nextFrame(until)) {
                 null -> throw Http3StreamException(Http3Violation.StreamEndedBeforeHeaders(Http3FrameContext.BEFORE_RESPONSE_HEADERS))
                 is Http3Frame.Headers -> {
                     // A CONNECT's head is read as text (WebTransport's, rare): its arena is the heap's, and nothing holds it.
@@ -782,12 +791,13 @@ class Http3Connection private constructor(
                     Http3MessageRules.response(decoded, status, "CONNECT")
                     if (status in 100..199) {
                         decoded.release()
+                        reader.ignore(IgnoredInput.INTERIM_HEAD)
                         continue
                     }
                     link.watch.requestAnswered(H3Role.Client, stream, status)
                     return ConnectHead(status, decoded.regularAsList())
                 }
-                is Http3Frame.Unknown -> frame.rejectIfReservedHttp2Frame()
+                is Http3Frame.Unknown -> throw Http3StreamException(Http3Violation.ReservedHttp2Frame(frame.type))
                 else ->
                     throw Http3StreamException(Http3Violation.UnexpectedFrame(frame.wireType, Http3FrameContext.BEFORE_RESPONSE_HEADERS))
             }
@@ -924,7 +934,11 @@ class Http3Connection private constructor(
     ): Http3Response {
         val reader = Http3StreamReader(stream, StreamFrames.Message)
         try {
-            return readResponseHead(stream, reader, interim) { fields, status -> Http3MessageRules.response(fields, status, requestMethod) }
+            return reader.waiting({ config.readPolicy.toDuration() }) { until ->
+                readResponseHead(stream, reader, until, interim) { fields, status ->
+                    Http3MessageRules.response(fields, status, requestMethod)
+                }
+            }
         } catch (t: Throwable) {
             reader.release()
             if (t is Http3StreamException) reactToResponseError(stream, t)
@@ -940,11 +954,12 @@ class Http3Connection private constructor(
     private suspend fun readResponseHead(
         stream: H3Stream,
         reader: Http3StreamReader,
+        until: WaitEnd,
         interim: InterimHeads,
         boundOf: (ReceivedSection, Int) -> BodyBound,
     ): Http3Response {
         while (true) {
-            when (val frame = reader.nextFrame(config.readPolicy.toDuration())) {
+            when (val frame = reader.nextFrame(until)) {
                 // Stream ended before the response message began (RFC 9114 §4.1).
                 null ->
                     throw Http3StreamException(
@@ -962,6 +977,7 @@ class Http3Connection private constructor(
                         } finally {
                             decoded.release()
                         }
+                        reader.ignore(IgnoredInput.INTERIM_HEAD)
                         continue
                     }
                     link.watch.requestAnswered(H3Role.Client, stream, status)
@@ -983,7 +999,7 @@ class Http3Connection private constructor(
                 is Http3Frame.PushPromise -> throw Http3StreamException(Http3Violation.PushDisabled)
                 // GREASE/unknown frame types are ignored (RFC 9114 §9); a reserved HTTP/2 type is
                 // FRAME_UNEXPECTED.
-                is Http3Frame.Unknown -> frame.rejectIfReservedHttp2Frame()
+                is Http3Frame.Unknown -> throw Http3StreamException(Http3Violation.ReservedHttp2Frame(frame.type))
                 // Any other frame before the response's first HEADERS — DATA, SETTINGS, GOAWAY,
                 // … — is an invalid sequence on a request stream: H3_FRAME_UNEXPECTED (§4.1).
                 else ->
@@ -1015,8 +1031,19 @@ class Http3Connection private constructor(
             Http3ErrorCode.ID_ERROR,
             Http3ErrorCode.QPACK_DECOMPRESSION_FAILED,
             -> abortConnection(error)
-            Http3ErrorCode.MESSAGE_ERROR -> stream.resetQuietly(Http3ErrorCode.MESSAGE_ERROR, ResetWhy.MessageMalformed(error.violation))
+            Http3ErrorCode.MESSAGE_ERROR, Http3ErrorCode.EXCESSIVE_LOAD ->
+                if (error.violation is Http3Fault.NothingButIgnored) {
+                    stream.resetQuietly(error.errorCode, ResetWhy.LeftUnread)
+                    streamGivenUp()
+                } else {
+                    stream.resetQuietly(error.errorCode, ResetWhy.MessageMalformed(error.violation))
+                }
         }
+    }
+
+    /** This side read a stream no further because the server sent too much to ignore on it: past what [StreamsGivenUp] allows, the connection ends. */
+    private suspend fun streamGivenUp() {
+        if (link.givenUp.count() == AfterGivingUp.ConnectionEnds) abortConnection(Http3StreamException(tooManyGivenUp()))
     }
 
     /**
@@ -1251,7 +1278,8 @@ class Http3Connection private constructor(
             // both roles: without a bound, a peer that opens a unidirectional stream and never says what
             // it is would park this handler for the life of the connection. Its expiry lands in the
             // transport-failure arm below, which names it and tells the peer.
-            when (frames.nextVarInt(PROTOCOL_WAIT)) {
+            val until = stream.begins(PROTOCOL_WAIT)
+            when (stream.naming({ PROTOCOL_WAIT }) { frames.nextVarInt(until) }) {
                 Http3StreamType.CONTROL ->
                     claimCriticalStream(CriticalStreamType.CONTROL) {
                         handleControl(frames)
@@ -1271,7 +1299,7 @@ class Http3Connection private constructor(
                 WebTransportWire.WT_UNI_STREAM_TYPE ->
                     when (val wt = webTransport) {
                         WebTransportRouting.Off -> drain(stream)
-                        is WebTransportRouting.On -> routed(wt.router.route(stream, frames))
+                        is WebTransportRouting.On -> routed(wt.router.route(stream, frames, PROTOCOL_WAIT, until))
                     }
                 // Reserved/GREASE streams carry data we ignore; drain to keep flow control flowing.
                 else -> drain(stream)
@@ -1300,8 +1328,9 @@ class Http3Connection private constructor(
         frames: Http3StreamReader,
         router: WebTransportStreamRouter,
     ) {
-        when (val first = frames.nextVarInt(PROTOCOL_WAIT)) {
-            WebTransportWire.WT_BIDI_STREAM_SIGNAL -> routed(router.route(stream, frames))
+        val until = stream.begins(PROTOCOL_WAIT)
+        when (val first = stream.naming({ PROTOCOL_WAIT }) { frames.nextVarInt(until) }) {
+            WebTransportWire.WT_BIDI_STREAM_SIGNAL -> routed(router.route(stream, frames, PROTOCOL_WAIT, until))
             else -> abortConnection(Http3StreamException(Http3Violation.ServerBidiStreamNotWebTransport(first)))
         }
     }
@@ -1500,7 +1529,10 @@ class Http3Connection private constructor(
      */
     private suspend fun readControlFrames(reader: Http3StreamReader) {
         while (true) {
-            when (val frame = reader.nextFrame()) {
+            val frame = reader.reading(StreamFrames.Known).nextFrame()
+            // A peer that only repeats these is given up as one that sends only unknown frames.
+            if (frame != null) reader.ignore(frame)
+            when (frame) {
                 // The peer closed its control stream. RFC 9114 §6.2.1: "If either control stream is
                 // closed at any point, this MUST be treated as a connection error of type
                 // H3_CLOSED_CRITICAL_STREAM." Breaking here silently would leave the connection with no
@@ -1532,7 +1564,7 @@ class Http3Connection private constructor(
                 is Http3Frame.MaxPushId ->
                     throw Http3StreamException(Http3Violation.MaxPushIdFromServer)
                 // GREASE/unknown frames are ignored (RFC 9114 §9); a reserved HTTP/2 type is FRAME_UNEXPECTED.
-                is Http3Frame.Unknown -> frame.rejectIfReservedHttp2Frame()
+                is Http3Frame.Unknown -> throw Http3StreamException(Http3Violation.ReservedHttp2Frame(frame.type))
                 // PUSH_PROMISE is a request-stream frame and never valid on the control stream (§7.2.5).
                 is Http3Frame.PushPromise ->
                     throw Http3StreamException(Http3Violation.PushPromiseOnControlStream)
@@ -1574,20 +1606,19 @@ class Http3Connection private constructor(
     /**
      * Read and discard a peer unidirectional stream this client does not interpret — a reserved/GREASE
      * type (RFC 9114 §6.2/§9), a WebTransport stream with WebTransport disabled — until the peer ends or
-     * resets it, so its flow-control window stays open.
+     * resets it, so its flow-control window stays open, or until there was too much of it.
      *
      * **No deadline**, the mirror of [Http3ServerConnection.drain] and for the same reason: a stream
-     * that reaches here is idle by design, and the connection's idle timeout is its liveness. The
-     * deadline is passed explicitly because a QUIC stream carries the transport's `Deadline.Within`,
-     * under which an ordinary quiet GREASE stream would expire at 15s and [route]'s stalled-stream arm
-     * would report it as a stall.
+     * that reaches here is idle by design, and the connection's idle timeout is its liveness.
      *
      * No **critical** stream reaches here on this role, which is why — unlike
      * [Http3ServerConnection.drainCriticalStream] — there is nothing to escalate on end-of-stream:
      * [route] gives each of the three a reader unconditionally. The server's drain is the one that has to
      * care, because a static-only server has no pump for the QPACK streams to hand them to.
      */
-    private suspend fun drain(stream: H3Stream) = stream.discardToEnd(Duration.INFINITE)
+    private suspend fun drain(stream: H3Stream) {
+        if (stream.discardToEnd() == Discarded.TooLong) streamGivenUp()
+    }
 
     companion object {
         /** `:method`, `:scheme`, `:authority` and `:path`: the fields every request head starts with. */

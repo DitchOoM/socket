@@ -37,6 +37,7 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.StreamRoomWait
+import com.ditchoom.quic.WaitEnd
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
@@ -730,7 +731,7 @@ class WebTransportSessionStreamsTests {
         override fun readDone(bytes: ReadBuffer) = Unit
 
         override suspend fun readNextKeeping(
-            policy: Deadline,
+            until: WaitEnd,
             atLeast: ReadAtLeast,
         ): Any = answer
 
@@ -740,7 +741,7 @@ class WebTransportSessionStreamsTests {
             decoder: Decoder<T>,
             framing: FrameDetector,
             maxFrameBytes: ByteCount,
-            policy: Deadline,
+            until: WaitEnd,
         ): NextFrame<T> = throw UnsupportedOperationException()
 
         override fun receiveDone() = Unit

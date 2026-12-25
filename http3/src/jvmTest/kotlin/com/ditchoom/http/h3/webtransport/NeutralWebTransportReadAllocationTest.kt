@@ -32,6 +32,7 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.SizedEncoder
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.WaitEnd
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
@@ -154,10 +155,10 @@ class NeutralWebTransportReadAllocationTest {
         var buffers = 0
 
         override suspend fun readNextKeeping(
-            policy: Deadline,
+            until: WaitEnd,
             atLeast: com.ditchoom.quic.ReadAtLeast,
         ): Any =
-            inner.readNextKeeping(policy, atLeast).also {
+            inner.readNextKeeping(until, atLeast).also {
                 if (it is Buffer) {
                     answered = it
                     buffers++

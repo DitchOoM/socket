@@ -174,19 +174,6 @@ public sealed interface Http3Frame {
 }
 
 /**
- * Apply the unknown-frame rule (RFC 9114 §9 / §7.1) at a frame-consuming site: a GREASE or unknown
- * extension type is ignored, but a reserved HTTP/2 frame type ([Http3FrameType.isReservedHttp2]) is a
- * connection error of type H3_FRAME_UNEXPECTED. Call from each `is Http3Frame.Unknown ->` branch so the
- * distinction is enforced consistently rather than every consumer silently ignoring every unknown type.
- */
-@InternalHttpApi
-public fun Http3Frame.Unknown.rejectIfReservedHttp2Frame() {
-    if (Http3FrameType.isReservedHttp2(type)) {
-        throw Http3StreamException(Http3Violation.ReservedHttp2Frame(type))
-    }
-}
-
-/**
  * The HTTP/3 frame Type varint — the `@DispatchOn` discriminator of [Http3Frame].
  * The companion carries the type codes (RFC 9114 §11.2.1) the rest of the module
  * references as `Http3FrameType.DATA` etc.
@@ -221,6 +208,15 @@ public value class Http3FrameType(
 
         /** PRIORITY_UPDATE of a pushed response (RFC 9218 §7.1). */
         public const val PRIORITY_UPDATE_PUSH: Long = 0xF0701
+
+        /** Whether [Http3Frame] has a variant for [type]. A frame of any other type is an [Http3Frame.Unknown]. */
+        internal fun isKnown(type: Long): Boolean =
+            when (type) {
+                DATA, HEADERS, CANCEL_PUSH, SETTINGS, PUSH_PROMISE, GOAWAY, MAX_PUSH_ID,
+                PRIORITY_UPDATE_REQUEST, PRIORITY_UPDATE_PUSH,
+                -> true
+                else -> false
+            }
 
         /**
          * Reserved "GREASE" frame types of the form `0x1f * N + 0x21` for N ≥ 0

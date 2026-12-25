@@ -3803,6 +3803,20 @@ final object com.ditchoom.http.h3/Http3Fault { // com.ditchoom.http.h3/Http3Faul
         final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Fault.MissingPseudoHeader.toString|toString(){}[0]
     }
 
+    final class NothingButIgnored : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Fault.NothingButIgnored|null[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.http.h3/Http3Fault.NothingButIgnored.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
+
+        final val atLeast // com.ditchoom.http.h3/Http3Fault.NothingButIgnored.atLeast|{}atLeast[0]
+            final fun <get-atLeast>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3Fault.NothingButIgnored.atLeast.<get-atLeast>|<get-atLeast>(){}[0]
+        final val errorCode // com.ditchoom.http.h3/Http3Fault.NothingButIgnored.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.NothingButIgnored.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+
+        final fun describe(): kotlin/String // com.ditchoom.http.h3/Http3Fault.NothingButIgnored.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Fault.NothingButIgnored.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Fault.NothingButIgnored.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Fault.NothingButIgnored.toString|toString(){}[0]
+    }
+
     final class PriorityUpdateIdInvalid : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Fault.PriorityUpdateIdInvalid|null[0]
         constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.http.h3/Http3Fault.PriorityUpdateIdInvalid.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
 
@@ -3845,6 +3859,20 @@ final object com.ditchoom.http.h3/Http3Fault { // com.ditchoom.http.h3/Http3Faul
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Fault.QpackBlockedStreamsExceeded.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Fault.QpackBlockedStreamsExceeded.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Fault.QpackBlockedStreamsExceeded.toString|toString(){}[0]
+    }
+
+    final class TooManyStreamsGivenUp : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Fault.TooManyStreamsGivenUp|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.http.h3/Http3Fault.TooManyStreamsGivenUp.<init>|<init>(kotlin.Int){}[0]
+
+        final val atOnce // com.ditchoom.http.h3/Http3Fault.TooManyStreamsGivenUp.atOnce|{}atOnce[0]
+            final fun <get-atOnce>(): kotlin/Int // com.ditchoom.http.h3/Http3Fault.TooManyStreamsGivenUp.atOnce.<get-atOnce>|<get-atOnce>(){}[0]
+        final val errorCode // com.ditchoom.http.h3/Http3Fault.TooManyStreamsGivenUp.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.TooManyStreamsGivenUp.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+
+        final fun describe(): kotlin/String // com.ditchoom.http.h3/Http3Fault.TooManyStreamsGivenUp.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Fault.TooManyStreamsGivenUp.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Fault.TooManyStreamsGivenUp.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Fault.TooManyStreamsGivenUp.toString|toString(){}[0]
     }
 
     final class UnexpectedPseudoHeader : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Fault.UnexpectedPseudoHeader|null[0]
@@ -4081,7 +4109,6 @@ final val com.ditchoom.http.h3/wireType // com.ditchoom.http.h3/wireType|@com.di
 
 final fun (com.ditchoom.http.h3.webtransport/WebTransportSendStream).com.ditchoom.http.h3.webtransport/trySend(com.ditchoom.buffer/ReadBuffer, com.ditchoom.quic/SendEnd = ...): com.ditchoom.http.h3.webtransport/WebTransportSend // com.ditchoom.http.h3.webtransport/trySend|trySend@com.ditchoom.http.h3.webtransport.WebTransportSendStream(com.ditchoom.buffer.ReadBuffer;com.ditchoom.quic.SendEnd){}[0]
 final fun (com.ditchoom.http.h3.webtransport/WebTransportSession).com.ditchoom.http.h3.webtransport/neutral(): com.ditchoom.webtransport/WebTransportSession // com.ditchoom.http.h3.webtransport/neutral|neutral@com.ditchoom.http.h3.webtransport.WebTransportSession(){}[0]
-final fun (com.ditchoom.http.h3/Http3Frame.Unknown).com.ditchoom.http.h3/rejectIfReservedHttp2Frame() // com.ditchoom.http.h3/rejectIfReservedHttp2Frame|rejectIfReservedHttp2Frame@com.ditchoom.http.h3.Http3Frame.Unknown(){}[0]
 final fun (kotlin/Function1<kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3ServerExchange, com.ditchoom.http/Responded>, kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3ServerExchange, com.ditchoom.http/Responded>>).com.ditchoom.http.h3/then(kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3ServerExchange, com.ditchoom.http/Responded>): kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3ServerExchange, com.ditchoom.http/Responded> // com.ditchoom.http.h3/then|then@kotlin.Function1<kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.server.Http3ServerExchange,com.ditchoom.http.Responded>,kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.server.Http3ServerExchange,com.ditchoom.http.Responded>>(kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.server.Http3ServerExchange,com.ditchoom.http.Responded>){}[0]
 final fun (kotlin/Function1<kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3ServerExchange, com.ditchoom.http/Responded>, kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3ServerExchange, com.ditchoom.http/Responded>>).com.ditchoom.http.h3/then(kotlin/Function1<kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3ServerExchange, com.ditchoom.http/Responded>, kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3ServerExchange, com.ditchoom.http/Responded>>): kotlin/Function1<kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3ServerExchange, com.ditchoom.http/Responded>, kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3ServerExchange, com.ditchoom.http/Responded>> // com.ditchoom.http.h3/then|then@kotlin.Function1<kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.server.Http3ServerExchange,com.ditchoom.http.Responded>,kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.server.Http3ServerExchange,com.ditchoom.http.Responded>>(kotlin.Function1<kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.server.Http3ServerExchange,com.ditchoom.http.Responded>,kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.server.Http3ServerExchange,com.ditchoom.http.Responded>>){}[0]
 final fun <#A: kotlin/Any?> com.ditchoom.http.h3.webtransport/headerFirst(com.ditchoom.http.h3.webtransport/HeaderDue.Owed, com.ditchoom.buffer.codec/Encoder<#A>): com.ditchoom.buffer.codec/Encoder<#A> // com.ditchoom.http.h3.webtransport/headerFirst|headerFirst(com.ditchoom.http.h3.webtransport.HeaderDue.Owed;com.ditchoom.buffer.codec.Encoder<0:0>){0§<kotlin.Any?>}[0]

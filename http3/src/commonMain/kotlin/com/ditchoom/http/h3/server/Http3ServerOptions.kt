@@ -24,14 +24,15 @@ public class Http3ServerOptions private constructor(
     public val replaySafety: Http3ReplaySafety,
     public val webTransport: WebTransportUse,
     /**
-     * How long a request stream the client opened may stay silent before its first bytes and its HEADERS arrive (the slowloris shape):
-     * past it the stream is reset with H3_REQUEST_CANCELLED and the client is told; the connection goes on. Not a limit on the
-     * request as a whole. [Duration.INFINITE] never ends.
+     * How long a request stream the client opened may take until its HEADERS are here and can be read (a field section may need the client's
+     * encoder stream): one wait in all, which nothing restarts. Past it the stream is reset with H3_REQUEST_CANCELLED and the client is
+     * told; the connection goes on. Not a limit on the request as a whole. [Duration.INFINITE] never ends.
      */
     public val headWait: Duration,
     /**
      * How long a request's content may go without a byte arriving while it is owed: past it the request's read fails as a
-     * deadline passed. Every byte restarts it. [Duration.INFINITE] never ends.
+     * deadline passed. Every byte of content restarts it, and nothing else does. Content the handler left unread is taken for this long
+     * in all once it returned. [Duration.INFINITE] never ends.
      */
     public val contentWait: Duration,
     /**

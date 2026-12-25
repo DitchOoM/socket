@@ -26,7 +26,7 @@ sealed interface ResetWhy {
     /** The server answered with an error status while the request's content was going out: the content stops, the answer is read on. */
     data object AnsweredEarly : ResetWhy
 
-    /** The stream was closed with part of what the peer sent unread. */
+    /** The stream was closed with part of what the peer sent unread. It is also the reason when more was to be ignored than is allowed: the error code tells which. */
     data object LeftUnread : ResetWhy
 
     /** The peer sent nothing within [deadline] of what it owed: a head, a message, a type prefix. */

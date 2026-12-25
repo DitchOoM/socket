@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, InternalIoApi::class)
+@file:OptIn(InternalSocketApi::class, InternalIoApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.h3
 
@@ -15,8 +15,12 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicSends
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamPriority
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Nanos
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedReads
+import kotlinx.coroutines.awaitCancellation
 
 /** A fake sending direction that HTTP/3 reaches through its seam alone. */
 internal abstract class SeamSendStream :
@@ -53,4 +57,13 @@ internal abstract class SeamReceiveStream :
     override val seam: QuicReadSeam get() = this
 
     override val scopedReads: ScopedReads get() = throw UnsupportedOperationException()
+
+    override val clock: Clock get() = StillClock
+}
+
+/** A clock on which no time passes. */
+internal object StillClock : Clock {
+    override fun now(): Nanos = Nanos(1)
+
+    override suspend fun sleepUntil(time: Nanos) = awaitCancellation()
 }

@@ -9,6 +9,7 @@ import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.ScopedRead
+import com.ditchoom.quic.WaitEnd
 import com.ditchoom.testshared.FixtureBuffers
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
@@ -26,6 +27,7 @@ import kotlin.reflect.KFunction
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /*
@@ -92,9 +94,9 @@ internal class EndReadStream(
         suspendCoroutine { cont -> work.add { pending -> begin(cont, policy === WebTransportReceiveStream.NOW, pending) } }
 
     override suspend fun readNextKeeping(
-        policy: Deadline,
+        until: WaitEnd,
         atLeast: com.ditchoom.quic.ReadAtLeast,
-    ): Any = readNext(policy)
+    ): Any = readNext(if (until.left(clock) == Duration.ZERO) WebTransportReceiveStream.NOW else Deadline.UntilClosed)
 
     override fun receive(receiver: com.ditchoom.quic.QuicStreamReceiver): com.ditchoom.quic.StreamReceive =
         throw UnsupportedOperationException()
@@ -103,7 +105,7 @@ internal class EndReadStream(
         decoder: com.ditchoom.buffer.codec.Decoder<T>,
         framing: com.ditchoom.buffer.codec.FrameDetector,
         maxFrameBytes: com.ditchoom.buffer.ByteCount,
-        policy: Deadline,
+        until: WaitEnd,
     ): com.ditchoom.quic.NextFrame<T> = throw UnsupportedOperationException()
 
     override fun receiveDone() {}

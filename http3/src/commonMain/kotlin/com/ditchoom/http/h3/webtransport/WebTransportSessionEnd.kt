@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.Framing
 import com.ditchoom.http.h3.Http3ErrorCode
+import com.ditchoom.http.h3.Http3Fault
 import com.ditchoom.http.h3.Http3FrameContext
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.io.datagram.DatagramCloseReason
@@ -179,6 +180,10 @@ sealed interface WebTransportViolation {
         val violation: Http3Violation,
     ) : WebTransportViolation
 }
+
+/** Whether the peer sent nothing but what this side ignores, too much of it. */
+internal fun WebTransportViolation.isOnlyIgnored(): Boolean =
+    this is WebTransportViolation.Framing && violation is Http3Fault.NothingButIgnored
 
 /**
  * The connection error this violation is, if it is one (RFC 9114 §7.1, §7.2: a frame that is unexpected or malformed

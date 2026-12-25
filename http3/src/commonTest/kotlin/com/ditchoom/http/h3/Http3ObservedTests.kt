@@ -92,7 +92,7 @@ class Http3ObservedTests {
                     stream.reading {
                         stream.readNextKeeping(
                             com.ditchoom.quic.ReadAtLeast.Any,
-                            kotlin.time.Duration.parse("5s"),
+                            stream.begins(kotlin.time.Duration.parse("5s")),
                         )
                     }
                 }

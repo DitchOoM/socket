@@ -165,15 +165,22 @@ class QpackAcknowledgeOrCancelTests {
             assertEquals(listOf(acknowledged, cancelled), told)
         }
 
-    /** The peer's FIN was read as the section waited, so no reset follows the caller's cancel: the wait itself owes the cancellation. */
+    /**
+     * The peer's FIN was read as the section waited, so no reset follows the caller's cancel: the section is kept for the next read, and the
+     * cancellation is owed once the reader is released.
+     */
     @Test
     fun aBlockedSectionOfAFinishedStreamIsCancelledWithItsRequest() =
         recordedTest {
             val driver = driver(this)
             val stream = stream(driver, peer = FakeStream(streamId.id, ScriptedPeer(emptyList())))
-            val decoding = launch(start = CoroutineStart.UNDISPATCHED) { driver.decodeOn(stream, needs = 2) }
+            val reader = Http3StreamReader(stream, StreamFrames.Message)
+            val decoding = launch(start = CoroutineStart.UNDISPATCHED) { driver.decodeSection(section(2), streamId, null, stream = reader) }
             testScheduler.runCurrent()
             decoding.cancelAndJoin()
+            testScheduler.runCurrent()
+            assertEquals(listOf<QpackDecoderInstruction>(), told, "the section is kept for the next read")
+            reader.release()
             stream.endRequest(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
             testScheduler.runCurrent()
             assertEquals(listOf<QpackDecoderInstruction>(cancelled), told)

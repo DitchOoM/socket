@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ReadBuffer
@@ -21,6 +23,9 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readKeeping
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import kotlinx.coroutines.yield
 
 /**
  * Reads a session's CONNECT stream after the 2xx: HTTP/3 frames, whose DATA payloads carry RFC 9297 capsules. A frame's
@@ -32,6 +37,7 @@ import com.ditchoom.quic.readKeeping
 internal class ConnectStreamReader(
     private val receive: QuicReadSeam,
     private val pool: BufferPool,
+    clock: Clock,
 ) {
     private val capsules = StreamProcessor.create(pool)
     private var frame: Framing = Framing.Header
@@ -40,12 +46,23 @@ internal class ConnectStreamReader(
     /** Bytes that arrived after the last DATA piece in the read that brought it: after a capsule this side acts on. */
     private var after = 0
 
+    /**
+     * What the session has nothing of: unknown frames, empty DATA, unknown capsules and repeated drains. A capsule this side knows and does not
+     * use (a datagram, the flow-control ones) counts for the others' turn alone: a session may live on them.
+     */
+    private val ignored = IgnoredInput(clock)
+
     /** Reads until a capsule this side acts on, or the session's end. */
     suspend fun next(): ConnectRead {
         while (true) {
             when (val parsed = nextCapsule()) {
                 Parsed.NeedMore -> after = 0
                 is Parsed.Read -> return parsed.read
+            }
+            when (ignored.next()) {
+                BeforeReading.Nothing -> Unit
+                BeforeReading.OthersTurn -> yield()
+                BeforeReading.GiveUp -> return violated(WebTransportViolation.Framing(onlyIgnored()))
             }
             when (val at = frame) {
                 Framing.Header -> {
@@ -54,7 +71,10 @@ internal class ConnectStreamReader(
                             .read(Http3FrameHead, Http3FrameHead, MAX_HEAD_BYTES.bytes, Deadline.UntilClosed) { it }
                             .getOrElse { return ended(it) }
                     when (val next = framingFor(head)) {
-                        is Framed.Next -> frame = next.framing
+                        is Framed.Next -> {
+                            frame = next.framing
+                            if (next.framing is Framing.Data) ignored.discard(0) else ignored.ignore(0)
+                        }
                         is Framed.Refused -> return violated(next.violation)
                     }
                 }
@@ -76,6 +96,7 @@ internal class ConnectStreamReader(
         when (at) {
             is Framing.Data -> {
                 val piece = minOf(at.left, lent.remaining().toLong()).toInt()
+                ignored.discard(piece)
                 // What an unfinished capsule holds moves into the new buffer, so it stays in one: a pooled buffer is far larger
                 // than a piece can be, and a peer chooses the pieces. At most a close capsule is held, so the move is small.
                 val held = capsules.available()
@@ -92,6 +113,7 @@ internal class ConnectStreamReader(
             }
             is Framing.Skip -> {
                 val piece = minOf(at.left, lent.remaining().toLong()).toInt()
+                ignored.ignore(piece)
                 lent.position(lent.position() + piece)
                 frame = if (piece.toLong() == at.left) Framing.Header else Framing.Skip(at.left - piece, at.seen + piece)
             }
@@ -165,14 +187,15 @@ internal class ConnectStreamReader(
                 is Capsuling.Skip -> {
                     val piece = minOf(at.left, capsules.available().toLong()).toInt()
                     capsules.skip(piece)
+                    if (piece > 0 && at.what != Skipped.Known) ignored.ignore(piece)
                     if (piece.toLong() < at.left) {
-                        capsule = Capsuling.Skip(at.left - piece, at.seen + piece, at.then)
+                        capsule = Capsuling.Skip(at.left - piece, at.seen + piece, at.what)
                         return Parsed.NeedMore
                     }
                     capsule = Capsuling.Header
-                    when (at.then) {
-                        AfterSkip.Drain -> return Parsed.Read(ConnectRead.Drain)
-                        AfterSkip.Nothing -> Unit
+                    when (at.what) {
+                        Skipped.Drain -> return Parsed.Read(ConnectRead.Drain)
+                        Skipped.Known, Skipped.Unknown -> Unit
                     }
                 }
                 Capsuling.Header -> {
@@ -193,8 +216,14 @@ internal class ConnectStreamReader(
                         return Parsed.Read(violated(WebTransportViolation.DrainNotEmpty(length.bytes)))
                     }
                     capsules.skip(header)
-                    val then = if (type == WebTransportWire.WT_DRAIN_SESSION) AfterSkip.Drain else AfterSkip.Nothing
-                    capsule = Capsuling.Skip(length, header.toLong(), then)
+                    val what =
+                        when {
+                            type == WebTransportWire.WT_DRAIN_SESSION -> Skipped.Drain
+                            type == WebTransportWire.DATAGRAM_CAPSULE || WebTransportWire.isFlowControlCapsule(type) -> Skipped.Known
+                            else -> Skipped.Unknown
+                        }
+                    if (what != Skipped.Known) ignored.ignore(0)
+                    capsule = Capsuling.Skip(length, header.toLong(), what)
                 }
             }
         }
@@ -255,18 +284,27 @@ internal class ConnectStreamReader(
         ) : Framed
     }
 
-    /** Where the capsule walk is: at a header, or inside a capsule being skipped, [then] to be reported. */
+    /** Where the capsule walk is: at a header, or inside a capsule being skipped, which is [what]. */
     private sealed interface Capsuling {
         data object Header : Capsuling
 
         class Skip(
             val left: Long,
             val seen: Long,
-            val then: AfterSkip,
+            val what: Skipped,
         ) : Capsuling
     }
 
-    private enum class AfterSkip { Drain, Nothing }
+    /** What a skipped capsule is. */
+    private enum class Skipped {
+        /** WT_DRAIN_SESSION: reported once it is whole. */
+        Drain,
+
+        /** One this side knows and does not use. */
+        Known,
+
+        Unknown,
+    }
 
     private sealed interface Parsed {
         data object NeedMore : Parsed

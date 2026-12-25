@@ -8,12 +8,15 @@ import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.tell
 import com.ditchoom.sansio.Where
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -59,7 +62,8 @@ internal class QpackDecoderDriver(
      * Decodes the field section in [buffer], which arrived on [streamId], once the insertions it needs are in; if it
      * referenced the table, the peer's encoder is told it was read (RFC 9204 §4.4.1), or, when [stream] was abandoned or the
      * section is not read to its end here, that it is let go (§4.4.2). A wait ends, with the failure, when [stream] is
-     * abandoned or the connection ends.
+     * abandoned or the connection ends. It ends with [WaitPassed] when the wait of the read that brought the section passed: [stream] then
+     * holds the section, for the read that asks for it again.
      */
     suspend fun decodeSection(
         buffer: ReadBuffer,
@@ -69,10 +73,11 @@ internal class QpackDecoderDriver(
         stream: BlockedSection = BlockedSection.Unwatched,
     ): ReceivedSection {
         val sections = stream.sectionsOf(streamId)
+        val start = buffer.position()
         val read =
             when (val first = mutex.withLock { decoder.read(buffer, scratchPool, memory) }) {
                 is QpackSectionRead.Read -> first
-                is QpackSectionRead.Blocked -> unblock(first, buffer, sections, scratchPool, memory, stream)
+                is QpackSectionRead.Blocked -> unblock(first, buffer, start, sections, scratchPool, memory, stream)
             }
         val referencesTable = read.requiredInsertCount > InsertCount.ZERO
         when (read) {
@@ -100,20 +105,36 @@ internal class QpackDecoderDriver(
     private suspend fun unblock(
         blocked: QpackSectionRead.Blocked,
         buffer: ReadBuffer,
+        start: Int,
         sections: StreamSections,
         scratchPool: BufferPool?,
         memory: BufferFactory,
         stream: BlockedSection,
     ): QpackSectionRead.Read {
         var section = buffer
+        // The prefix was read: the copy has it too, for the read that may ask for the section again.
+        val prefix = buffer.position() - start
         watch.tell { HeadersBlocked(Where.Stream(it, sections.streamId.id), blocked.requiredInsertCount.value) }
         try {
             val wait =
                 try {
+                    buffer.position(start)
                     section = stream.detach(buffer)
+                    section.position(section.position() + prefix)
                     awaitInserts(blocked.requiredInsertCount, stream)
+                } catch (cancelled: CancellationException) {
+                    if (currentCoroutineContext().isActive) {
+                        // Not this read's cancel: something it waited on ended.
+                        decoderStream.abandoned(sections)
+                    } else {
+                        // The read was cancelled, and the section is no less wanted: the next read is given it, as after a wait that passed.
+                        section.position(section.position() - prefix)
+                        stream.hold(section)
+                        section = buffer
+                    }
+                    throw cancelled
                 } catch (t: Throwable) {
-                    // Its request was cancelled: a stream whose FIN was read by now tells nobody else.
+                    // Cut as it waited: a stream whose FIN was read by now tells nobody else.
                     decoderStream.abandoned(sections)
                     throw t
                 } finally {
@@ -121,22 +142,20 @@ internal class QpackDecoderDriver(
                 }
             when (wait) {
                 SectionWait.Inserted -> return mutex.withLock { decoder.resume(blocked, section, scratchPool, memory) }
-                is SectionWait.Abandoned -> {
+                is SectionOver.Abandoned -> {
                     decoderStream.abandoned(sections)
                     throw wait.why
+                }
+                SectionOver.WaitPassed -> {
+                    section.position(section.position() - prefix)
+                    stream.hold(section)
+                    section = buffer
+                    throw WaitPassed()
                 }
             }
         } finally {
             if (section !== buffer) section.freeIfNeeded()
         }
-    }
-
-    private sealed interface SectionWait {
-        data object Inserted : SectionWait
-
-        class Abandoned(
-            val why: Throwable,
-        ) : SectionWait
     }
 
     private suspend fun awaitInserts(
@@ -145,13 +164,13 @@ internal class QpackDecoderDriver(
     ): SectionWait =
         coroutineScope {
             val inserted = async { insertCount.first { it >= required } }
-            val streamGone = async { stream.awaitAbandoned() }
+            val streamOver = async { stream.awaitOver() }
             val connectionGone = async { connectionEnded() }
             val wait =
-                select {
+                select<SectionWait> {
                     inserted.onAwait { SectionWait.Inserted }
-                    streamGone.onAwait { SectionWait.Abandoned(it) }
-                    connectionGone.onAwait { SectionWait.Abandoned(it) }
+                    streamOver.onAwait { it }
+                    connectionGone.onAwait { SectionOver.Abandoned(it) }
                 }
             coroutineContext.cancelChildren()
             wait
@@ -176,10 +195,13 @@ internal interface BlockedSection {
     fun detach(section: ReadBuffer): ReadBuffer
 
     /**
-     * Suspends until the stream is reset by the peer, or the connection ends under it, and returns that failure. Reads
+     * Suspends until nobody waits for the section on this stream any longer, and says why. Reads
      * nothing the stream holds: what a later read needs is still there when this is cancelled.
      */
-    suspend fun awaitAbandoned(): Throwable
+    suspend fun awaitOver(): SectionOver
+
+    /** [section], which [detach] made, is whole again and this stream's to give to the next read, or to let go: [awaitOver] said [SectionOver.WaitPassed]. */
+    fun hold(section: ReadBuffer)
 
     /** What the peer's encoder is told of this stream, [streamId], in one place however its sections and its reading end. */
     fun sectionsOf(streamId: Http3StreamId): StreamSections = StreamSections(streamId)
@@ -188,6 +210,27 @@ internal interface BlockedSection {
     object Unwatched : BlockedSection {
         override fun detach(section: ReadBuffer): ReadBuffer = section
 
-        override suspend fun awaitAbandoned(): Throwable = awaitCancellation()
+        override suspend fun awaitOver(): SectionOver = awaitCancellation()
+
+        override fun hold(section: ReadBuffer) = Unit
     }
 }
+
+/** How a blocked section's wait ended: its insertions are in, or it is [SectionOver]. */
+internal sealed interface SectionWait {
+    data object Inserted : SectionWait
+}
+
+/** Why nobody waits for a blocked section any longer. */
+internal sealed interface SectionOver : SectionWait {
+    /** Its stream was reset by the peer, or the connection ended: [why]. */
+    class Abandoned(
+        val why: Throwable,
+    ) : SectionOver
+
+    /** The wait of the read that brought it passed. */
+    data object WaitPassed : SectionOver
+}
+
+/** The wait a read was given the end of is over: the call that began it says to its caller which one. Nothing is lost by it, and the stream can be read again. */
+internal class WaitPassed : Exception()

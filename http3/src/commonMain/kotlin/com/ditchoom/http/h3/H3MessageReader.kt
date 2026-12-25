@@ -7,7 +7,9 @@ import com.ditchoom.http.Trailers
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.chunk.ChunkReads
+import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
+import com.ditchoom.quic.WaitEnd
 import kotlin.time.Duration
 
 /**
@@ -43,7 +45,14 @@ internal class H3MessageReader(
     val body: ReceiveStream = H3Body(BodyChunks(), memory)
 
     private inner class BodyChunks : ChunkReads {
-        override suspend fun next(deadline: Duration): Any = pullChunk() ?: End.PeerFinished
+        // A read's own deadline when it is the nearer one: it passes for that read alone, and the body can be read again.
+        override suspend fun next(deadline: Duration): Any =
+            try {
+                pull(reader.begins(if (deadline < readTimeout) deadline else readTimeout))
+            } catch (passed: WaitPassed) {
+                if (deadline >= readTimeout) throw reader.readDeadlinePassed(readTimeout)
+                DeadlinePassed(0)
+            }
 
         // The payload is the reader's, not ours to free.
         override fun giveBack(bytes: ReadBuffer) = Unit
@@ -52,12 +61,21 @@ internal class H3MessageReader(
         override fun handOver(bytes: ReadBuffer): ByteSegments? = null
     }
 
-    /** The next piece of the body, or null at its end: the stream's own bytes (borrowed), valid until the next call. */
-    suspend fun pullChunk(): ReadBuffer? {
+    // Inline: a piece's read is one suspended frame above the reader's, whoever reads it.
+
+    /** The next piece of the body [until] the wait is over, or [End.PeerFinished]: the stream's own bytes (borrowed), valid until the next call. */
+    private suspend inline fun pull(until: WaitEnd): Any {
         failure?.let { throw it }
-        if (bodyDone) return null
-        try {
-            return readChunk()
+        if (bodyDone) return End.PeerFinished
+        reader.reading(StreamFrames.Content)
+        return try {
+            val frame = reader.nextFrame(until)
+            if (frame is Http3Frame.Data) {
+                bound.accept(frame.payload.remaining())
+                frame.payload
+            } else {
+                ended(frame)
+            }
         } catch (e: Http3StreamException) {
             bodyDone = true
             failure = e
@@ -66,58 +84,60 @@ internal class H3MessageReader(
         }
     }
 
-    private suspend fun readChunk(): ReadBuffer? {
-        while (true) {
-            when (val frame = reader.nextFrame(readTimeout)) {
-                null -> {
-                    bound.end()
-                    trailers = Trailers.None
-                    bodyDone = true
-                    return null
-                }
-                is Http3Frame.Data -> {
-                    bound.accept(frame.payload.remaining())
-                    return frame.payload
-                }
-                is Http3Frame.Headers -> {
-                    val section = decodeFields(frame.encodedFieldSection)
-                    Http3MessageRules.trailers(section)
-                    val received = section.fields
-                    try {
-                        bound.end()
-                    } catch (t: Throwable) {
-                        received.release()
-                        throw t
-                    }
-                    trailerFields = received
-                    trailers = Trailers.Received(received)
-                    bodyDone = true
-                    return null
-                }
-                // A PUSH_PROMISE names a push id above the maximum granted; none was (RFC 9114 §7.2.5).
-                is Http3Frame.PushPromise ->
-                    throw Http3StreamException(
-                        if (context == Http3FrameContext.RESPONSE_BODY) {
-                            Http3Violation.PushDisabled
-                        } else {
-                            Http3Violation.UnexpectedFrame(frame.wireType, context)
-                        },
-                    )
-                // GREASE/unknown extension frames MUST be ignored (RFC 9114 §9); a reserved HTTP/2 frame
-                // type (PRIORITY/PING/WINDOW_UPDATE/CONTINUATION) is H3_FRAME_UNEXPECTED (§7.1).
-                is Http3Frame.Unknown -> frame.rejectIfReservedHttp2Frame()
-                // Only DATA and a trailing HEADERS section are valid in a message body; anything else
-                // (SETTINGS, GOAWAY, a second leading HEADERS, …) on a request stream is H3_FRAME_UNEXPECTED (§4.1).
-                else -> throw Http3StreamException(Http3Violation.UnexpectedFrame(frame.wireType, context))
+    // The body's end is the stream's or a trailing HEADERS section; any other frame but DATA breaks a rule.
+    private suspend fun ended(by: Http3Frame?): End {
+        when (by) {
+            null -> {
+                bound.end()
+                trailers = Trailers.None
             }
+            is Http3Frame.Headers -> {
+                val section = decodeFields(by.encodedFieldSection)
+                Http3MessageRules.trailers(section)
+                val received = section.fields
+                try {
+                    bound.end()
+                } catch (t: Throwable) {
+                    received.release()
+                    throw t
+                }
+                trailerFields = received
+                trailers = Trailers.Received(received)
+            }
+            // A PUSH_PROMISE names a push id above the maximum granted; none was (RFC 9114 §7.2.5).
+            is Http3Frame.PushPromise ->
+                throw Http3StreamException(
+                    if (context == Http3FrameContext.RESPONSE_BODY) {
+                        Http3Violation.PushDisabled
+                    } else {
+                        Http3Violation.UnexpectedFrame(by.wireType, context)
+                    },
+                )
+            // The reader ignores GREASE and unknown extension frames (RFC 9114 §9): this one is of a reserved HTTP/2 type
+            // (PRIORITY/PING/WINDOW_UPDATE/CONTINUATION), which is H3_FRAME_UNEXPECTED (§7.1).
+            is Http3Frame.Unknown -> throw Http3StreamException(Http3Violation.ReservedHttp2Frame(by.type))
+            // Only DATA and a trailing HEADERS section are valid in a message body; anything else
+            // (SETTINGS, GOAWAY, a second leading HEADERS, …) on a request stream is H3_FRAME_UNEXPECTED (§4.1).
+            else -> throw Http3StreamException(Http3Violation.UnexpectedFrame(by.wireType, context))
         }
+        bodyDone = true
+        return End.PeerFinished
     }
 
     /** Gives the trailers' memory back. */
     fun release() = trailerFields.release()
 
-    /** Drains any unread body so the request stream reaches its end before the response FIN. */
-    suspend fun drain() {
-        while (pullChunk() != null) { /* discard borrowed chunks */ }
-    }
+    /**
+     * Drains any unread body so the request stream reaches its end before the response FIN. Nobody has anything of it, so all of it has the
+     * one wait a read has; what comes later is left to the stream's end.
+     */
+    suspend fun drain() =
+        reader.waiting({ readTimeout }) { until ->
+            while (true) {
+                val piece = pull(until)
+                if (piece !is ReadBuffer) break
+                reader.discarded(piece.remaining())
+                if (reader.isOver(until)) throw WaitPassed()
+            }
+        }
 }

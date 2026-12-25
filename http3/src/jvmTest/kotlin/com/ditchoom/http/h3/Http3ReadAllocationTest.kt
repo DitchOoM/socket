@@ -19,6 +19,7 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.StreamReceive
+import com.ditchoom.quic.WaitEnd
 import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.jit.settledRounds
@@ -97,7 +98,7 @@ class Http3ReadAllocationTest {
         override fun readDone(bytes: ReadBuffer) {}
 
         override suspend fun readNextKeeping(
-            policy: Deadline,
+            until: WaitEnd,
             atLeast: ReadAtLeast,
         ): Any = if (frame.remaining() > 0) frame else lend()
 
@@ -111,7 +112,7 @@ class Http3ReadAllocationTest {
             decoder: Decoder<T>,
             framing: FrameDetector,
             maxFrameBytes: ByteCount,
-            policy: Deadline,
+            until: WaitEnd,
         ): NextFrame<T> {
             if (frame.remaining() == 0) lend()
             val size = framing.frameSize(view).foldTotal({ it.toInt() }, { error("no size") }, { error("unframed") })

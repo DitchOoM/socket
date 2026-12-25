@@ -5,13 +5,13 @@ package com.ditchoom.http.h3.webtransport
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.io.Deadline
 import com.ditchoom.io.InPlaceReads
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.quic.ReadAtLeast
+import com.ditchoom.quic.WaitEnd
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.asEnd
@@ -38,10 +38,6 @@ internal class NeutralReads(
     /** How many bytes the read in flight asked for: an end that answers a read that asked for more than one may have bytes still held. */
     private var asking = 1
 
-    // The policy of the wait last asked: a stream's reads wait as long as each other's, so a bounded wait makes its policy once.
-    private var waited: Duration = Duration.INFINITE
-    private var policy: Deadline = Deadline.UntilClosed
-
     override val clock: Clock get() = rich.live.session.table.link.clock
 
     override val mostBytes: ByteCount get() = ReadAtLeast.MAX_BYTES
@@ -56,11 +52,7 @@ internal class NeutralReads(
             Direction.Open -> Unit
         }
         asking = atLeast
-        if (wait != waited) {
-            waited = wait
-            policy = policyOf(wait)
-        }
-        return rich.readNextKeeping(policy, ReadAtLeast.of(atLeast.bytes))
+        return rich.readNextKeeping(WaitEnd.of(wait, rich.quic.clock), ReadAtLeast.of(atLeast.bytes))
     }
 
     override fun settle(asked: Any): Any =

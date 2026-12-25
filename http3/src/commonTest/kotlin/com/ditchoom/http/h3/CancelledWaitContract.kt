@@ -9,6 +9,7 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.WaitEnd
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CopyableThrowable
@@ -33,7 +34,7 @@ internal object CancelledWaitContract {
         val forEver = Deadline.UntilClosed
         val reads = stream.receive.seam
         scope.endsAsItsJobWas("a read") { reads.readNext(forEver) }
-        scope.endsAsItsJobWas("a keeping read") { reads.readNextKeeping(forEver, ReadAtLeast.Any) }
+        scope.endsAsItsJobWas("a keeping read") { reads.readNextKeeping(WaitEnd.Never, ReadAtLeast.Any) }
         scope.endsAsItsJobWas("a write") {
             while (true) {
                 filler.position(0)

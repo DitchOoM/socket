@@ -23,6 +23,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -160,28 +161,28 @@ class Http3ConformanceCorpusTests {
     fun frame_greaseType_decodesToUnknown_andIsIgnored() =
         recordedTest {
             // GREASE frame type 0x21 (= 0x1f*0+0x21) with a 1-byte payload: decodes to Unknown and a
-            // consumer ignores it (RFC 9114 §9) — rejectIfReservedHttp2Frame() is a no-op for it.
+            // reader asked for the known frames goes past it (RFC 9114 §9).
             assertTrue(Http3FrameType.isReserved(0x21), "0x21 is a GREASE frame type")
             val frame = frameReaderOf(0x21, 0x01, 0xAA).nextFrame()
             assertIs<Http3Frame.Unknown>(frame)
             assertEquals(0x21L, frame.type)
-            frame.rejectIfReservedHttp2Frame() // must NOT throw
+            assertNull(frameReaderOf(0x21, 0x01, 0xAA).reading(StreamFrames.Known).nextFrame())
         }
 
     @Test
-    fun frame_reservedHttp2Types_areFrameUnexpected() {
-        // HTTP/2 frame types with no HTTP/3 meaning (PRIORITY/PING/WINDOW_UPDATE/CONTINUATION) MUST be
-        // H3_FRAME_UNEXPECTED on receipt (§7.1) — distinct from GREASE, which is ignored. The frame
-        // codec still decodes them to Unknown (the type is opaque there); the consumer rejects them.
-        for (reserved in listOf(0x02L, 0x06L, 0x08L, 0x09L)) {
-            assertTrue(Http3FrameType.isReservedHttp2(reserved))
-            val e =
-                assertFailsWith<Http3StreamException>("reserved H2 frame 0x${reserved.toString(16)} must be rejected") {
-                    Http3Frame.Unknown(reserved, ReadBuffer.EMPTY_BUFFER).rejectIfReservedHttp2Frame()
+    fun frame_reservedHttp2Types_areFrameUnexpected() =
+        recordedTest {
+            // HTTP/2 frame types with no HTTP/3 meaning (PRIORITY/PING/WINDOW_UPDATE/CONTINUATION) MUST be
+            // H3_FRAME_UNEXPECTED on receipt (§7.1) — distinct from GREASE, which is ignored. The frame
+            // codec still decodes them to Unknown (the type is opaque there), and no reader goes past one: its consumer rejects it.
+            for (reserved in listOf(0x02L, 0x06L, 0x08L, 0x09L)) {
+                assertTrue(Http3FrameType.isReservedHttp2(reserved))
+                for (reading in StreamFrames.entries) {
+                    val frame = assertIs<Http3Frame.Unknown>(frameReaderOf(reserved.toInt(), 0x00).reading(reading).nextFrame())
+                    assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, Http3Violation.ReservedHttp2Frame(frame.type).errorCode)
                 }
-            assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, e.errorCode, "reserved H2 frame 0x${reserved.toString(16)}")
+            }
         }
-    }
 
     // =====================================================================================
     // C. QPACK field-section decode (RFC 9204 §2.2) — every failure is QPACK_DECOMPRESSION_FAILED.

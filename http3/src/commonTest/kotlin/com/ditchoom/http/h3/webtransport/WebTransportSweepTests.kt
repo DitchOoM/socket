@@ -13,10 +13,10 @@ import com.ditchoom.http.h3.Http3SettingId
 import com.ditchoom.http.h3.Http3StreamType
 import com.ditchoom.http.h3.OpenCriticalStream
 import com.ditchoom.http.h3.peerStream
-import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.ReadAtLeast
+import com.ditchoom.quic.WaitEnd
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.InternalSocketApi
@@ -87,7 +87,7 @@ class WebTransportSweepTests {
                     Runs { control ->
                         repeat(2) { n ->
                             val stream = assertIs<WebTransportStreamOpen.Opened<WebTransportStream>>(control.openStream()).stream.receive
-                            assertIs<WebTransportRead.End.PeerReset>(stream.readNextKeeping(Deadline.UntilClosed, ReadAtLeast.of(8.bytes)))
+                            assertIs<WebTransportRead.End.PeerReset>(stream.readNextKeeping(WaitEnd.Never, ReadAtLeast.of(8.bytes)))
                             if (n == 1) {
                                 stream.read { answers.add(taken(this)) }
                                 answers.add(stream.read { }.fold({ "bytes" }, { it }))

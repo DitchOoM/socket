@@ -1,7 +1,9 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.http.h3.AfterGivingUp
 import com.ditchoom.http.h3.ConnectStreamReader
+import com.ditchoom.http.h3.tooManyGivenUp
 import com.ditchoom.io.Deadline
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
@@ -80,7 +82,7 @@ internal suspend fun WebTransportSessionCore.run(
     opened()
     try {
         return coroutineScope {
-            val reader = launch { readCapsules(ConnectStreamReader(connect.receive.seam, pool)) }
+            val reader = launch { readCapsules(ConnectStreamReader(connect.receive.seam, pool, config.clock)) }
             val app = launch { settle(blockEnd(block, WebTransportSessionControl(this@run))) }
             val end = writeUntilEnded(wire)
             reader.cancelAndJoin()
@@ -136,6 +138,9 @@ private suspend fun WebTransportSessionCore.readCapsules(reader: ConnectStreamRe
                     val end = read.end
                     if (settled == Settled.Won && end is WebTransportSessionEnd.PeerViolated) {
                         end.violation.connectionError()?.let { table.escalate(it) }
+                        if (end.violation.isOnlyIgnored() && table.link.givenUp.count() == AfterGivingUp.ConnectionEnds) {
+                            table.escalate(tooManyGivenUp())
+                        }
                     }
                     return
                 }

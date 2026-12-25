@@ -212,6 +212,26 @@ public object Http3Fault {
         override fun describe(): String = "CANCEL_PUSH for push id $pushId, though no push was granted"
     }
 
+    /** The peer sent [atLeast] bytes of what a reader must ignore (§9), one after the other and with nothing else between: more than is sent between two pieces of content (§10.5). */
+    @Value
+    public class NothingButIgnored(
+        val atLeast: ByteCount,
+    ) : Http3Violation {
+        override val errorCode: Long get() = Http3ErrorCode.EXCESSIVE_LOAD
+
+        override fun describe(): String = "$atLeast of frames or capsules to ignore, and nothing else between them"
+    }
+
+    /** More than [atOnce] streams of the connection were given up at once, or in a quick row, for [NothingButIgnored] or as unknown streams without an end (§10.5). */
+    @Value
+    public class TooManyStreamsGivenUp(
+        val atOnce: Int,
+    ) : Http3Violation {
+        override val errorCode: Long get() = Http3ErrorCode.EXCESSIVE_LOAD
+
+        override fun describe(): String = "more than $atOnce streams that went on with nothing but input to ignore"
+    }
+
     /** A client opened a push stream: only a server does (§6.2.2). */
     public data object PushStreamFromClient : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.STREAM_CREATION_ERROR

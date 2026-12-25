@@ -60,8 +60,10 @@ import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.StreamRoom
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.WaitEnd
 import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.session.QuicSessionId
+import com.ditchoom.sansio.Clock
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
@@ -142,6 +144,8 @@ internal class FakeReceive(
     private val double: OwnedStream,
     /** What a frame a receive refuses stops the stream with: the code HTTP/3 gives the connection. */
     private val brokenFrame: QuicAppErrorCode = QuicAppErrorCode(Http3ErrorCode.FRAME_ERROR),
+    /** What the waits of its reads are measured on: a test whose time moves gives its own. */
+    override val clock: Clock = StillClock,
 ) : SeamReceiveStream() {
     override val id: QuicStreamId = QuicStreamId(id)
     override val readPolicy: Deadline = Deadline.Within(15.seconds)
@@ -153,6 +157,10 @@ internal class FakeReceive(
 
     /** What a keeping read's block left unread: the start of what the next read is shown. */
     private var kept: Kept = Kept.Nothing
+
+    /** The most bytes kept for one read, or for one frame of a receive. */
+    var mostHeld = 0
+        private set
 
     /** The end the double gave, which every read after answers once nothing is kept. */
     private var over: Over = Over.No
@@ -173,16 +181,16 @@ internal class FakeReceive(
         ) : Over
     }
 
-    override suspend fun readNext(policy: Deadline): Any = readNextKeeping(policy, ReadAtLeast.Any)
+    override suspend fun readNext(policy: Deadline): Any = readNextKeeping(WaitEnd.of(policy.toDuration(), clock), ReadAtLeast.Any)
 
     /** As the core answers: the kept bytes and what came after in one buffer, or the end while fewer are kept. */
     override suspend fun readNextKeeping(
-        policy: Deadline,
+        until: WaitEnd,
         atLeast: ReadAtLeast,
-    ): Any = keptAtLeast(policy, atLeast.bytes.toIntClamped())
+    ): Any = keptAtLeast(until, atLeast.bytes.toIntClamped())
 
     private suspend fun keptAtLeast(
-        policy: Deadline,
+        until: WaitEnd,
         need: Int,
     ): Any {
         when (stopped) {
@@ -199,18 +207,18 @@ internal class FakeReceive(
                 is Over.With -> return if (have is Kept.Bytes) ScopedRead.EndedShort(ended.end) else ended.end
                 Over.No -> Unit
             }
-            when (val more = fromDouble(policy)) {
-                is ReadBuffer -> kept = Kept.Bytes(joined(have, more))
+            when (val more = fromDouble(until)) {
+                is ReadBuffer -> kept = Kept.Bytes(joined(have, more).also { mostHeld = maxOf(mostHeld, it.remaining()) })
                 is ScopedRead.End -> over = Over.With(more)
                 else -> return more
             }
         }
     }
 
-    private suspend fun fromDouble(policy: Deadline): Any {
+    private suspend fun fromDouble(until: WaitEnd): Any {
         val result =
             try {
-                double.read(policy.toDuration())
+                double.read(until.left(clock))
             } catch (e: TimeoutCancellationException) {
                 // A parent's deadline cancels this reader with its own timeout: that stays a cancellation.
                 currentCoroutineContext().ensureActive()
@@ -271,7 +279,7 @@ internal class FakeReceive(
         decoder: Decoder<T>,
         framing: FrameDetector,
         maxFrameBytes: ByteCount,
-        policy: Deadline,
+        until: WaitEnd,
     ): NextFrame<T> {
         // The core's bound: a frame is assembled in at most MAX_FRAME_BYTES; any other bound is refused, nothing read.
         if (maxFrameBytes < 1.bytes || maxFrameBytes > com.ditchoom.quic.QuicReadSeam.MAX_FRAME_BYTES.bytes) {
@@ -285,7 +293,7 @@ internal class FakeReceive(
         val bound = maxFrameBytes
         var need = 1
         while (true) {
-            val got = keptAtLeast(policy, need)
+            val got = keptAtLeast(until, need)
             if (got !is ReadBuffer) {
                 val have = kept
                 return if (got is ScopedRead.EndedShort && got.end == ScopedRead.End.PeerFinished && have is Kept.Bytes) {
@@ -487,17 +495,19 @@ internal class FakeSend(
 internal class FakeStream(
     id: Long,
     double: OwnedStream,
+    clock: Clock = StillClock,
 ) : QuicStream {
     override val id: QuicStreamId = QuicStreamId(id)
     override val send: FakeSend = FakeSend(id, double)
-    override val receive: FakeReceive = FakeReceive(id, double)
+    override val receive: FakeReceive = FakeReceive(id, double, clock = clock)
 }
 
 /** A stream the peer opened, shaped by its id as the core shapes it: both directions, or the receiving one alone. */
 internal fun peerStream(
     id: Long,
     double: OwnedStream,
-): QuicIncomingStream = if (QuicStreamId(id).isUnidirectional) FakeReceive(id, double) else FakeStream(id, double)
+    clock: Clock = StillClock,
+): QuicIncomingStream = if (QuicStreamId(id).isUnidirectional) FakeReceive(id, double, clock = clock) else FakeStream(id, double, clock)
 
 /**
  * A 5.0 [QuicConnection] whose streams are scripted: [openSendStream] hands out [outgoing] in order and [openStream]

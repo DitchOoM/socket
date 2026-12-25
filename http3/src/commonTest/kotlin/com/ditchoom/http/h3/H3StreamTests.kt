@@ -27,7 +27,15 @@ class H3StreamTests {
                     TransportConfig.Default.leaked(),
                 )
             stream.reset(Http3ErrorCode.REQUEST_CANCELLED)
-            val failure = assertFailsWith<Http3TransportException> { stream.reading { stream.readNextKeeping(ReadAtLeast.Any, 5.seconds) } }
+            val failure =
+                assertFailsWith<Http3TransportException> {
+                    stream.reading {
+                        stream.readNextKeeping(
+                            ReadAtLeast.Any,
+                            stream.begins(5.seconds),
+                        )
+                    }
+                }
             assertEquals(0L, assertIs<Http3TransportFailure.Gone.ReadingStopped>(failure.failure).streamId.id)
         }
 

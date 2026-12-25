@@ -62,6 +62,9 @@ class QpackDecoderDriverTests {
     ) : BlockedSection {
         val abandoned = CompletableDeferred<Throwable>()
 
+        /** What the driver gave the stream to keep for the next read. */
+        val held = mutableListOf<ReadBuffer>()
+
         override fun detach(section: ReadBuffer): ReadBuffer {
             val copy = buffers.allocate(section.remaining().bytes)
             copy.write(section)
@@ -70,7 +73,11 @@ class QpackDecoderDriverTests {
             return copy
         }
 
-        override suspend fun awaitAbandoned(): Throwable = abandoned.await()
+        override suspend fun awaitOver(): SectionOver = SectionOver.Abandoned(abandoned.await())
+
+        override fun hold(section: ReadBuffer) {
+            held += section
+        }
     }
 
     private suspend fun right(): DecodeSections {
@@ -196,12 +203,17 @@ class QpackDecoderDriverTests {
         assertEquals(0, buffers.live.size, buffers.describeLive())
     }
 
-    private suspend fun TestScope.cancelledHoldsNothing(driver: DecodeSections) {
+    /** A cancelled read gives the stream its copy to keep for the next read: the stream frees it, nobody else does. */
+    private suspend fun TestScope.cancelledHandsTheCopyOn(driver: DecodeSections) {
         val buffers = TrackingBuffers()
-        val decoding = launch(start = CoroutineStart.UNDISPATCHED) { driver.decode(waiting(), Http3StreamId(0), Stream(buffers)) }
+        val stream = Stream(buffers)
+        val decoding = launch(start = CoroutineStart.UNDISPATCHED) { driver.decode(waiting(), Http3StreamId(0), stream) }
         runCurrent()
         assertEquals(1, buffers.live.size, "the copy it waits with")
         decoding.cancelAndJoin()
+        assertEquals(1, stream.held.size, "the stream holds the section")
+        assertEquals(1, buffers.live.size, "the copy is the stream's now")
+        stream.held.single().freeIfNeeded()
         assertEquals(0, buffers.live.size, buffers.describeLive())
     }
 
@@ -209,12 +221,16 @@ class QpackDecoderDriverTests {
     fun aSectionWhoseStreamIsResetGivesItsCopyBack() = recordedTest { abandonedHoldsNothing(right()) }
 
     @Test
-    fun aSectionWhoseRequestIsCancelledGivesItsCopyBack() = recordedTest { cancelledHoldsNothing(right()) }
+    fun aSectionWhoseRequestIsCancelledGivesItsCopyToItsStream() = recordedTest { cancelledHandsTheCopyOn(right()) }
 
     @Test
     fun aDriverThatKeepsTheCopyFails() =
         recordedTest {
-            fails { abandonedHoldsNothing(broken(freeing = false, inserted = {}) { _, stream -> throw stream.awaitAbandoned() }) }
-            fails { cancelledHoldsNothing(broken(freeing = false, inserted = {}) { _, _ -> awaitCancellation() }) }
+            fails {
+                abandonedHoldsNothing(
+                    broken(freeing = false, inserted = {}) { _, stream -> throw (stream.awaitOver() as SectionOver.Abandoned).why },
+                )
+            }
+            fails { cancelledHandsTheCopyOn(broken(freeing = false, inserted = {}) { _, _ -> awaitCancellation() }) }
         }
 }

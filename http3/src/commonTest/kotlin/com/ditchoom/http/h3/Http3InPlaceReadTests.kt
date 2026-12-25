@@ -28,6 +28,7 @@ import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamReceive
+import com.ditchoom.quic.WaitEnd
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
@@ -257,12 +258,12 @@ class Http3InPlaceReadTests {
         override val id = QuicStreamId(3)
         override val readPolicy: Deadline = Deadline.Within(15.seconds)
 
-        override suspend fun readNext(policy: Deadline): Any = readNextKeeping(policy, ReadAtLeast.Any)
+        override suspend fun readNext(policy: Deadline): Any = readNextKeeping(WaitEnd.of(policy.toDuration(), clock), ReadAtLeast.Any)
 
         override fun readDone(bytes: ReadBuffer) {}
 
         override suspend fun readNextKeeping(
-            policy: Deadline,
+            until: WaitEnd,
             atLeast: ReadAtLeast,
         ): Any {
             val next = kept.firstOrNull() ?: held.removeFirstOrNull() ?: return end
@@ -281,9 +282,9 @@ class Http3InPlaceReadTests {
             decoder: Decoder<T>,
             framing: FrameDetector,
             maxFrameBytes: ByteCount,
-            policy: Deadline,
+            until: WaitEnd,
         ): NextFrame<T> {
-            val next = readNextKeeping(policy, ReadAtLeast.Any) as? ReadBuffer ?: return end
+            val next = readNextKeeping(until, ReadAtLeast.Any) as? ReadBuffer ?: return end
             return when (val frame = frameAt(next, decoder, framing, maxFrameBytes.toIntClamped())) {
                 is HeldFrame.Whole -> {
                     framed = listOf(next)
