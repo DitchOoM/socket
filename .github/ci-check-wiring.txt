@@ -7,6 +7,7 @@ Self-tests of the Java checks (--selftest) | source-checks.yaml | source-checks 
 Seven defaults again, beside the build | build-linux.yaml | checks-tests | scripts/CoreDefaultsCheck.java --rules=all
 No foreign handle built inside a call (checkFfmFirstUse) | build-linux.yaml | checks-tests | checkFfmFirstUse
 Every jar a module-path citizen (checkJarModules) | build-linux.yaml | checks-tests | checkJarModules
+quiche's own tests on the patched tree | build-linux.yaml | quiche-rust-tests | .github/scripts/quiche-rust-tests.sh
 Ownership checks, Linux, JVM, JS, Android sources | build-linux.yaml | ownership | scripts/ownership-checks.sh
 Ownership checks, Apple sources | build-apple.yaml | kn-tests | scripts/ownership-checks.sh compileKotlinMacosArm64 compileKotlinIosArm64
 Ownership checks, Apple: the shard that carries them | build-apple.yaml | kn-tests | matrix.shard.ownershipApple == '1'

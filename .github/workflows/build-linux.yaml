@@ -9,6 +9,7 @@ name: "Build & Test (Linux)"
 #             │          └── integration-linux-arm64
 #             ├── allocation-gates (every module's JVM allocation gates, one at a time; starts beside natives)
 #             ├── abi-linux      (checkKotlinAbi against the api/linux/ dumps)
+#             ├── quiche-rust-tests (quiche's own suite and the tests our patches add to it; needs nothing)
 #             ├── lint           (ktlint on every source set Linux sees; needs nothing, so it is red in minutes)
 #             ├── publish        (publishToMavenLocal + the JDK-25 MR-jar link-check)
 #             ├── malloc-check
@@ -2563,6 +2564,38 @@ jobs:
           artifact: test-reports-linux-allocation-gates
           status: ${{ job.status }}
           skip-inventory: "false"
+
+  # quiche's own Rust tests on the tree with our patches, and the tests our patches add beside the code they change. No Gradle, no native
+  # of an earlier job: it clones, patches and builds for itself (about a minute). What is red is held to an exact list with a reason for each.
+  quiche-rust-tests:
+    name: "quiche's own tests, patched"
+    if: ${{ !inputs.natives-only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-jdk # patches/tools/CheckGuards.java
+        with:
+          java-version: '25'
+      - uses: ./.github/actions/rust-toolchain
+      - name: Install what BoringSSL's build needs
+        uses: ./.github/actions/apt-install-cached
+        with:
+          purpose: "quiche's Rust tests: the boring crate builds BoringSSL"
+          packages: build-essential perl pkg-config cmake nasm libclang-dev
+      - name: Patch quiche and run its tests
+        run: .github/scripts/quiche-rust-tests.sh "$RUNNER_TEMP/quiche-rust-tests"
+      - name: Keep the output of a red run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: quiche-rust-tests
+          path: |
+            ${{ runner.temp }}/quiche-rust-tests/tests.log
+            ${{ runner.temp }}/quiche-rust-tests/apply.log
+          if-no-files-found: ignore
 
   # What is opened is closed, on every way out: build-logic/ownership compiled into the compiler, over the main sources of every target a
   # Linux machine compiles (the Apple ones: the ABI shard of build-apple.yaml). It compiles for itself, with no cache, so that a check which
