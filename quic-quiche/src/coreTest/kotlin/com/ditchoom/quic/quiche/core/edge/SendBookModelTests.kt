@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
@@ -363,7 +363,10 @@ class SendBookModelTests {
             size: Int,
             end: WriteEnd,
         ) {
-            val sent = outbox.queue(bytes(size), 0, end)
+            // The queue copies what it takes: the write's bytes stay the writer's.
+            val written = bytes(size)
+            val sent = outbox.queue(written, 0, end)
+            written.freeNativeMemory()
             if (sent is Queued.Ended) sawOver = true
             if (sent === Queued.All && end == WriteEnd.Finish) finished = true
         }
@@ -617,7 +620,7 @@ class SendBookModelTests {
         val END: ConnEnd = ConnEnd.NoErrorRecorded
         val GRACEFUL = CloseChoice.Graceful(1_000L, DrainUntil.Acknowledged)
 
-        fun bytes(size: Int): ReadBuffer =
+        fun bytes(size: Int): PlatformBuffer =
             BufferFactory.deterministic().allocate(maxOf(size, 1).bytes).apply {
                 setLimit(size)
             }

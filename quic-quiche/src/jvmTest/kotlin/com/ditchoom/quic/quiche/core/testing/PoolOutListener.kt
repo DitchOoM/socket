@@ -59,6 +59,11 @@ private val realClock = RealClock(RealTime.LoopbackSocket)
  * own connections is `EndingsGiveRunsBackTests`, which fails on one run kept per
  * connection.
  *
+ * Beside the pool's runs a class is asked for the native memory it leaves, at most [NATIVE_LIMIT] bytes: what its rigs made with
+ * [nativeBytes] and did not free ([RigNatives], on every JDK), and by how much the JVM's own count of direct memory grew. That count has the
+ * memory of a shared arena on JDK 21 only (since JDK 22 a leak of it fails nothing and only grows), so there it also sees what a test
+ * allocated by hand; what the collector frees is collected before a class is told off.
+ *
  * What the count leaves out: the bank of idle read buffers ([IdleReadBank]) and the copy slots the process's shared client loops made on use
  * ([PoolRuns.sharedLoopCopyRuns]). A loop keeps those for its life, at most [com.ditchoom.quic.quiche.core.conn.LoopMemory.COPY_CAP] of
  * them, so that a burst of datagrams never allocates twice: they are the loop's, not a connection's, and a class that makes a burst
@@ -82,6 +87,7 @@ class PoolOutListener : TestExecutionListener {
     private var threadsBefore = ""
     private var loopsBefore = ""
     private var runsBefore: Set<String> = emptySet()
+    private var directBefore = 0L
     private val methodLeaks = ArrayList<String>()
 
     private val peak = AtomicLong()
@@ -305,6 +311,8 @@ class PoolOutListener : TestExecutionListener {
             classBeforeByClass = PoolRuns.outByClass()
             if (sites) threadsBefore = aliveThreads()
             runsBefore = PoolOutEvidence.outRuns()
+            RigNatives.watch()
+            directBefore = directUsed()
             if (sites) loopsBefore = sharedLoops()
             methodLeaks.clear()
         } else if (sites && testIdentifier.isTest) {
@@ -341,6 +349,16 @@ class PoolOutListener : TestExecutionListener {
             "$name out=${after - classBefore} total=$after reserved=${reserved()} used=${directUsed()} by size class: $grew " +
                 "settled in ${settledMs}ms"
         report(line)
+        val rigs = RigNatives.left()
+        val direct = directLeft()
+        report("NATIVE $name left ${rigs.bytes} bytes in ${rigs.buffers} buffers of its rigs, direct memory grew by $direct bytes")
+        if (rigs.bytes > NATIVE_LIMIT || direct > NATIVE_LIMIT) {
+            violationsFile?.appendText(
+                "$name left native memory nobody frees, over $NATIVE_LIMIT bytes: " +
+                    "${rigs.bytes} bytes in ${rigs.buffers} buffers of its rigs " +
+                    "(nativeBytes), direct memory grew by $direct bytes\n",
+            )
+        }
         val grewBy = after - classBefore
         val sitesDetail =
             if (sites) "; methods: ${methodLeaks.joinToString()}; threads before: $threadsBefore; after: ${aliveThreads()}" else ""
@@ -405,6 +423,16 @@ class PoolOutListener : TestExecutionListener {
         return now
     }
 
+    /** By how much the class made the direct memory grow; over the limit the collector's own is given back first, waited for to a bound. */
+    private fun directLeft(): Long {
+        fun grewBy() = directUsed() - directBefore
+        if (grewBy() <= NATIVE_LIMIT) return grewBy()
+        return downTo(NATIVE_LIMIT, settleNanos) {
+            System.gc()
+            grewBy()
+        }
+    }
+
     /** The process's shared client loops, one entry per started loop: what a replaced or restarted loop changes between two reads. */
     private fun sharedLoops(): String =
         try {
@@ -421,12 +449,19 @@ class PoolOutListener : TestExecutionListener {
     private fun settleTo(
         allowed: Int,
         boundNanos: Long,
-    ): Int {
+    ): Int = downTo(allowed.toLong(), boundNanos) { reading().above.toLong() }.toInt()
+
+    /** Reads until no more than [allowed] is left or [boundNanos] have passed; answers the last reading. */
+    private fun downTo(
+        allowed: Long,
+        boundNanos: Long,
+        read: () -> Long,
+    ): Long {
         val bound = System.nanoTime() + boundNanos
-        var now = reading().above
+        var now = read()
         while (now > allowed && System.nanoTime() < bound) {
             Thread.sleep(25)
-            now = reading().above
+            now = read()
         }
         return now
     }
@@ -475,6 +510,9 @@ class PoolOutListener : TestExecutionListener {
         private const val END_GROUPS = 2000
         private const val END_CLASSES_SHOWN = 40
         const val CLASS_LIMIT = 256
+
+        /** The native bytes a class may leave: a test JVM on JDK 21 has 512 MiB for all its classes together. */
+        const val NATIVE_LIMIT = 32L * 1024 * 1024
 
         private val directPool: BufferPoolMXBean? =
             ManagementFactory.getPlatformMXBeans(BufferPoolMXBean::class.java).firstOrNull { it.name == "direct" }

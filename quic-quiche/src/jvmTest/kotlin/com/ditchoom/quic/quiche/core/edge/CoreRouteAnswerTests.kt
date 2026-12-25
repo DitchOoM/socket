@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
@@ -53,14 +55,30 @@ class CoreRouteAnswerTests {
                 val holder =
                     async(
                         Dispatchers.Default,
-                    ) { connectCore(realClock, server.port, timeout = HANG_GUARD, routeSource = holding, loops = realClock.loops) }
+                    ) {
+                        connectCore(
+                            realClock,
+                            server.port,
+                            timeout = HANG_GUARD,
+                            options = still,
+                            routeSource = holding,
+                            loops = realClock.loops,
+                        )
+                    }
                 val storm =
                     try {
                         laneHeld.await()
                         // Undispatched: each has asked, and waits for the lane, when its async returns.
                         List(STORM) {
                             async(Dispatchers.Default, CoroutineStart.UNDISPATCHED) {
-                                connectCore(realClock, server.port, timeout = HANG_GUARD, routeSource = probe, loops = realClock.loops)
+                                connectCore(
+                                    realClock,
+                                    server.port,
+                                    timeout = HANG_GUARD,
+                                    options = still,
+                                    routeSource = probe,
+                                    loops = realClock.loops,
+                                )
                             }
                         }
                     } finally {
@@ -80,15 +98,39 @@ class CoreRouteAnswerTests {
                     probes.incrementAndGet()
                     route.routeSourceAddress()
                 }
-                val first = withTimeout(HANG_GUARD) { connectCore(realClock, server.port, routeSource = probe, loops = realClock.loops) }
-                val second = withTimeout(HANG_GUARD) { connectCore(realClock, server.port, routeSource = probe, loops = realClock.loops) }
+                val first =
+                    withTimeout(
+                        HANG_GUARD,
+                    ) { connectCore(realClock, server.port, options = still, routeSource = probe, loops = realClock.loops) }
+                val second =
+                    withTimeout(
+                        HANG_GUARD,
+                    ) { connectCore(realClock, server.port, options = still, routeSource = probe, loops = realClock.loops) }
                 first.connection.closeNow(QuicError.NoError)
                 second.connection.closeNow(QuicError.NoError)
                 assertEquals(2, probes.get(), "a connect that asked after the last probe began was answered by it")
             }
         }
 
+    /** Over the host's own monitor, whatever it says and however often: the server is this host, so its route is asked for once. */
+    @Test
+    fun overTheHostsOwnMonitorAConnectToThisHostAsksForItsRouteOnce() =
+        recordedBlocking {
+            withCoreServer(realClock, onConnection = { awaitCancellation() }) { server ->
+                val probes = AtomicInteger()
+                val probe: suspend (UdpSocketChannelFactory) -> RouteSource = { route ->
+                    probes.incrementAndGet()
+                    route.routeSourceAddress()
+                }
+                val client = connectCore(realClock, server.port, timeout = HANG_GUARD, routeSource = probe, loops = realClock.loops)
+                client.connection.closeNow(QuicError.NoError)
+                assertEquals(1, probes.get())
+            }
+        }
+
     private companion object {
+        /** A network that says nothing: these tests are of who shares an answer, not of what this machine's network does meanwhile. */
+        val still = coreTestOptions.withNetworkMonitor(NetworkMonitorSource.Supplied(NetworkMonitor.AlwaysAvailable))
         const val STORM = 32
         val HANG_GUARD = 60.seconds
     }

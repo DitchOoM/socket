@@ -260,7 +260,11 @@ internal val Limits = BatchLimits(maxDatagrams = 8, maxDatagramSize = 1200)
 /** Native memory for exactly [bytes] bytes, zeroed (a pool answers a whole run, whose size is not the test's). */
 internal fun nativeBytes(bytes: Int): NativeBytes =
     when (val a = NativeBytes.of(BufferFactory.deterministic().allocate(bytes.bytes))) {
-        is Addressed.Native -> a.bytes.also { UnsafeMemory.setMemory(it.address, bytes.toLong(), 0) }
+        is Addressed.Native ->
+            a.bytes.also {
+                UnsafeMemory.setMemory(it.address, bytes.toLong(), 0)
+                RigNatives.made(it.owner)
+            }
         is Addressed.NotAddressable -> error("the deterministic factory makes native memory")
     }
 

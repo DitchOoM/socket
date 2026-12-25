@@ -16,7 +16,7 @@ internal class EchoQuiche(
     capacity: Int = 2048,
     private val slotBytes: Int = 1500,
 ) : QuicheApi by stub {
-    private val slots = nativeBytes(capacity * slotBytes)
+    private val slots = nativeBytes(capacity * slotBytes).also { FixtureGiveBack.register(it::free) }
     private val lengths = IntArray(capacity)
     private var head = 0
     private var tail = 0

@@ -19,6 +19,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicWireConnectionId
 import com.ditchoom.quic.quiche.LocalEndpointSupport
 import com.ditchoom.quic.quiche.NativeSocketRefusal
+import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
@@ -95,6 +96,8 @@ internal suspend fun OnSetupLane.connectOnLane(
     link: Where.Link,
     ledgers: Ledgers,
     hurry: Hurry,
+    /** Whether the peer is this host. */
+    reach: (PathKey) -> PeerReach,
 ): UnstartedClient {
     val memory = EdgeMemory(factory)
     val capture = connects.another().also { held -> memory.alsoReleases(held::letGo) }
@@ -138,6 +141,7 @@ internal suspend fun OnSetupLane.connectOnLane(
         setup = opened
         val local = socket.local()
         val after = monitor.heardSoFar()
+        val on = openedOn(reach(peerKey), pin, before, after, local)
         val ceiling = options.ceilingOn(datagramSize, mtus.clientCeiling(local, peerKey), set.datagrams)
         val sight = sightOf(pin, monitor, running.loop.clock)
         val handshake =
@@ -203,7 +207,7 @@ internal suspend fun OnSetupLane.connectOnLane(
                         clocks = deadline.clocks,
                         capture = capture,
                         silence = ride.silenceOn(options.migration, monitor),
-                        openedOn = openedOn(pin, before, after, local),
+                        openedOn = on,
                         standby = standbySourceOfThisRuntime,
                         pin = pin.socketPin(),
                         sight = sight,
@@ -238,10 +242,14 @@ internal suspend fun OnSetupLane.connectOnLane(
                 is FirstPin.Default -> {
                     scope.watchForEnd(monitor, sight)
                     ride.followsNetwork {
-                        scope.feedNetwork(
+                        scope.feedClient(
+                            on,
                             monitor,
                             ClientFeed(connection, built),
-                            { ask.probe(route) },
+                            // The feed runs on the lane, so it is there already: it waits for no setup it did not wait for.
+                            { question ->
+                                OnSetupLane.run { routes.routeFor(peerKey, route, RouteAsk(monitor, ask.probe, question.asked)) }
+                            },
                             onMoveOf(options.migration),
                             opened = before,
                             timer = FeedTimer.OnClock(running.loop.clock),

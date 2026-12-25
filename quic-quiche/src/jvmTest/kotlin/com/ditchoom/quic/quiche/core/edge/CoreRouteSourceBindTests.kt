@@ -4,6 +4,8 @@ import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.Deadline
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteProbeFailure
@@ -75,7 +77,8 @@ class CoreRouteSourceBindTests {
                 host = Host(LOOPBACK),
                 port = port,
                 identity = Host("localhost"),
-                options = coreTestOptions,
+                // The tests count what the connect asks, not what this machine's network says meanwhile.
+                options = coreTestOptions.withNetworkMonitor(NetworkMonitorSource.Supplied(NetworkMonitor.AlwaysAvailable)),
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
                 deadline = ConnectDeadline.after(WAIT, realClock.clocks),

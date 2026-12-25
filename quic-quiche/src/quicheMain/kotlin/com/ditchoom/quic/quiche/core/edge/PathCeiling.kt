@@ -114,7 +114,7 @@ internal class HostMtus(
 }
 
 /** An IPv4-mapped IPv6 address as the IPv4 address it maps; any other as it is, without its port. */
-private fun PathKey.unmapped(): PathKey =
+internal fun PathKey.unmapped(): PathKey =
     if (family == 6 && hi == 0L && (lo ushr 32) == V4_MAPPED) {
         PathKey(4, 0, 0L, lo and V4_MASK)
     } else {
@@ -123,7 +123,8 @@ private fun PathKey.unmapped(): PathKey =
 
 private fun PathKey.isWildcard(): Boolean = hi == 0L && lo == 0L
 
-private fun PathKey.isLoopback(): Boolean =
+/** Whether this address, [unmapped], is one of the host's own loopback. */
+internal fun PathKey.isLoopback(): Boolean =
     when (family) {
         4 -> (lo ushr 24) == 127L
         else -> hi == 0L && lo == 1L

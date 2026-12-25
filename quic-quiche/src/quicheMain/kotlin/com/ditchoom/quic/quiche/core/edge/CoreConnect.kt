@@ -14,6 +14,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPreSendHold.TraceFactory
+import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
@@ -44,7 +45,8 @@ import kotlinx.coroutines.currentCoroutineContext
  * owns its socket, bound to the address the route to the peer leaves from, and shares a loop thread, the one of [loops]
  * with the fewest connections; the socket ends with the connection.
  * [wrapIo] may wrap the socket's batch interface, which a test uses to see which thread sends and receives;
- * [routeSource] answers where the route to the peer leaves from, which a test uses to move it.
+ * [routeSource] answers where the route to the peer leaves from, which a test uses to move it; [reach] says whether the peer is this host,
+ * which a test whose loopback peer stands for one over a network answers itself.
  */
 internal suspend fun coreConnect(
     host: Host,
@@ -70,6 +72,7 @@ internal suspend fun coreConnect(
     radios: RadioSource = radioSourceOfThisRuntime,
     handlers: HandlerChoice = HandlerChoice.Auto,
     maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
+    reach: (PathKey) -> PeerReach = ::reachOf,
 ): CoreClient {
     // Before the setup lane, a socket or a file: a connect whose option values cannot be honoured opens nothing.
     clientVerdictOn(options, radios = radios).orRefuse()
@@ -135,6 +138,7 @@ internal suspend fun coreConnect(
                             linkName,
                             ledgers,
                             hurry,
+                            reach,
                         )
                     }
             ) {

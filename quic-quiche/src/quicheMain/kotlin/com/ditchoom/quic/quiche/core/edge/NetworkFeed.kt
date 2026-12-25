@@ -23,6 +23,7 @@ import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.sameNetwork
+import com.ditchoom.quic.quiche.hostLiteral
 import com.ditchoom.quic.quiche.pathKeyAt
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -176,7 +177,7 @@ internal class ClientFeed(
 /**
  * Feeds the network monitor's news, and the connection's own news of its path, into [target], off the loop, as
  * [HomeWatch] judges them. Every change of the monitor's state or of the link addresses it reports is read again, with
- * the route to the peer asked afresh: the same address on another network reopens the socket there
+ * the route to the peer asked afresh, once for each thing heard ([FeedRoute]): the same address on another network reopens the socket there
  * ([FeedTarget.rehome]) and the connection sends from it in that pass, no fresh port asked for a silence declared before
  * the reopen; a usable network back on the same one has it send at once; a route from another address asks the
  * connection to move there ([FeedTarget.migrate]), or has it probe its socket under [OnMove.Stay]; a route back on the socket that carries
@@ -201,16 +202,17 @@ internal class ClientFeed(
 internal fun CoroutineScope.feedNetwork(
     monitor: NetworkMonitor,
     target: FeedTarget,
-    routeSource: suspend () -> RouteSource,
+    routeSource: suspend (RouteQuestion) -> RouteSource,
     onMove: OnMove,
     /** What the monitor had said before the connection's socket was opened. */
     opened: Heard,
     context: CoroutineContext = setupLane,
     timer: FeedTimer,
-    bindKey: suspend (String) -> PathKey = { host -> IpAddress(host).pathKeyAt(0) },
+    bindKey: suspend (String) -> PathKey = ::hostBindKey,
 ): Job {
-    // What the monitor said from the socket's opening on is news, also where it says now what it said then; and so is a first reading that
-    // names another network than the one the socket is known to be on, as when there was no name for that one yet.
+    // What the monitor said from the socket's opening on is news, also where it says now what it said then, for it may stand for an address
+    // that changed; unless its links have the socket's address on the network it names: there is nothing to ask then. A first reading that
+    // names another network than the socket's is news, as when there was no name for that one yet.
     val heardFirst = monitor.observationCount.value
     // What its end releases, the standby link, is taken by its first turn: a feed that never ran holds none.
     @Suppress("LAUNCH_WITHOUT_END")
@@ -218,13 +220,15 @@ internal fun CoroutineScope.feedNetwork(
         val watch = HomeWatch(onMove)
         val standby = StandbyWatch(target.standby, timer)
         val probe = NewsProbe(timer)
+        val route = FeedRoute(monitor, routeSource)
         var judged = opened.reading
         var heard = heardFirst
         val readings =
             combine(monitor.state, monitor.linkAddresses, ::MonitorReading).dropWhile {
+                val carried = target.carried.read()
                 it == opened.reading &&
-                    monitor.observationCount.value == opened.observations &&
-                    it.state.networkId.sameNetwork(target.carried.read().network)
+                    it.state.networkId.sameNetwork(carried.network) &&
+                    (monitor.observationCount.value == opened.observations || carried.isHeldIn(it.links))
             }
         val poke: () -> Unit = { target.news.wake.poke() }
         val returnDue = DueWait<StandbyReturn>(this, timer, poke)
@@ -236,7 +240,7 @@ internal fun CoroutineScope.feedNetwork(
                     wake.pending.receive()
                     returnDue.taken { emit(FeedInput.Due(it)) }
                     probeDue.taken { emit(FeedInput.ProbeDue(it)) }
-                    emit(FeedInput.Woken)
+                    emit(FeedInput.Woken(RouteQuestion()))
                 }
             }
         // What the platform says without another reading only matters to a silent path, and the feed is not woken for it otherwise.
@@ -253,8 +257,8 @@ internal fun CoroutineScope.feedNetwork(
                         is FeedInput.Reading -> input.reading
                         is FeedInput.Woken, is FeedInput.Said, is FeedInput.Due, is FeedInput.ProbeDue -> judged
                     }
-                val route = defaultRouteOf(judged.state)
-                standby.take(route, this, target, poke)
+                val default = defaultRouteOf(judged.state)
+                standby.take(default, this, target, poke)
                 when (input) {
                     is FeedInput.Reading -> {
                         heard = monitor.observationCount.value
@@ -264,7 +268,7 @@ internal fun CoroutineScope.feedNetwork(
                             is NetworkState.Unknown -> Unit
                             is NetworkState.Offline -> if (watch.offline() == HomeStep.Gone) target.network(NetworkChange.Gone)
                             is NetworkState.Up -> {
-                                val now = Judged(judged, routeSource(), target.carried.read())
+                                val now = Judged(judged, route.asked(input.question), target.carried.read())
                                 // On the standby link, addresses that change under an unchanged state are the return
                                 // schedule's to weigh: they flap on their own, and each would ask the way back again.
                                 if (now.carried.pin is SocketPin.Default || state != was) {
@@ -292,7 +296,8 @@ internal fun CoroutineScope.feedNetwork(
                         if (target.news.read() !is PathNews.Silent) probe.answered()
                         val state = judged.state
                         if (state is NetworkState.Up && watch.unjudged(target.carried.read())) {
-                            val now = Judged(judged, routeSource(), target.carried.read())
+                            // The socket that landed is news, and the route is not: what the platform said last was asked about.
+                            val now = Judged(judged, route.standing(input.question), target.carried.read())
                             val step = watch.landed(state.id, now.source, now.carried, judged.links)
                             target.act(step, now, bindKey)
                             if (step == HomeStep.Rehome) standby.reopened(target.news.told().silences)
@@ -303,7 +308,7 @@ internal fun CoroutineScope.feedNetwork(
                             Due.Stale -> Unit
                             Due.Ask -> {
                                 watch.returning(target.carried.read())
-                                target.returnAsked(judged, routeSource, bindKey)
+                                target.returnAsked(judged, { route.asked(input.question) }, bindKey)
                             }
                         }
                 }
@@ -311,17 +316,17 @@ internal fun CoroutineScope.feedNetwork(
                 val told = look.told
                 val carried = look.carried
                 val on = networkOf(carried, judged.state.networkId)
-                standby.reach(told, route, on, this, target, poke)
-                when (val onto = standby.onto(told, carried, route, on, target)) {
+                standby.reach(told, default, on, this, target, poke)
+                when (val onto = standby.onto(told, carried, default, on, target)) {
                     is Onto.Standby -> {
-                        val then = defaultRung(Judged(judged, routeSource(), carried), bindKey)
+                        val then = defaultRung(Judged(judged, route.asked(input.question), carried), bindKey)
                         target.rebind(standbyBind(carried.local), priorOf(onto.pin.id), onto.pin.id, onto.pin, then)
                     }
                     is Onto.DefaultRoute -> {
                         // A silence the watch could not act on (no network, no route) is asked about again with each
                         // input, until the network it waits for is back or the path answers: the connection declares a
                         // run silent only once.
-                        val now = Judged(judged, routeSource(), carried)
+                        val now = Judged(judged, route.asked(input.question), carried)
                         val step = watch.silent(now.source)
                         if (step == HomeStep.Rebind) standby.rebound(told.silences)
                         target.act(step, now, bindKey)
@@ -330,7 +335,7 @@ internal fun CoroutineScope.feedNetwork(
                 }
                 val after = target.look()
                 standby.settle(after.carried)
-                standby.relax(after.told, after.carried, route, target)
+                standby.relax(after.told, after.carried, default, target)
                 standby.returns.reconcile(judged.state, after.carried)
                 returnDue.follow(standby.returns.dueAt())
                 probeDue.follow(probe.dueAt())
@@ -341,28 +346,39 @@ internal fun CoroutineScope.feedNetwork(
     }
 }
 
+/** Whether [links] say that the network of this socket has its address. */
+private fun Carried.isHeldIn(links: LinkAddresses): Boolean = links.holdersOf(local.hostLiteral()).any { it.sameNetwork(network) }
+
 /** What the feed reads next: the monitor, or the connection's cells once it is woken. */
-private sealed interface FeedInput {
+private sealed class FeedInput(
+    /**
+     * The one question of the route it may need, made as it is heard and not as it is acted on: a word of the platform that
+     * reaches many connections is heard by all of them before the first asks, and one answer serves them ([RouteAnswers]).
+     */
+    val question: RouteQuestion = RouteQuestion(),
+) {
     class Reading(
         val reading: MonitorReading,
-    ) : FeedInput
+    ) : FeedInput()
 
-    data object Woken : FeedInput
+    class Woken(
+        question: RouteQuestion,
+    ) : FeedInput(question)
 
     /** The platform reported its network for the [count]th time, whether or not anything it names changed. */
     class Said(
         val count: Long,
-    ) : FeedInput
+    ) : FeedInput()
 
     /** The probe [armed] owes fell due. */
     class ProbeDue(
         val armed: NewsPace,
-    ) : FeedInput
+    ) : FeedInput()
 
     /** The return schedule's wake that [armed] set fell due. */
     class Due(
         val armed: StandbyReturn,
-    ) : FeedInput
+    ) : FeedInput()
 }
 
 /** One reading of a network monitor: its state and the addresses its links carry. */
@@ -386,3 +402,6 @@ internal fun NetworkMonitor.heardSoFar(): Heard {
 
 /** What this monitor says now. */
 internal fun NetworkMonitor.reading(): MonitorReading = MonitorReading(state.value, linkAddresses.value)
+
+/** The key of the address [host], for a bind that names no port. */
+internal suspend fun hostBindKey(host: String): PathKey = IpAddress(host).pathKeyAt(0)

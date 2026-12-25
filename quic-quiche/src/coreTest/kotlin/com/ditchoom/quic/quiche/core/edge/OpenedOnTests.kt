@@ -50,11 +50,33 @@ class OpenedOnTests {
         assertEquals(NetworkId.Unidentified, on(says(WIFI, *both), says(CELL, *both)))
     }
 
+    /** The names of the networks are nothing to a socket whose peer is this host. */
+    @Test
+    fun aSocketToThisHostIsOnNoNetworkWhateverIsNamed() =
+        assertEquals(NetworkId.Unidentified, on(says(WIFI, WIFI to HERE), says(WIFI, WIFI to HERE), reach = PeerReach.ThisHost))
+
+    @Test
+    fun aLoopbackAddressIsThisHostInEverySpellingAndNoOtherIs() {
+        for (host in listOf(
+            "127.0.0.1",
+            "127.8.9.10",
+            "::1",
+            "::ffff:127.0.0.1",
+        )) {
+            assertEquals(PeerReach.ThisHost, reachOf(pathKeyOf(host, 443)), host)
+        }
+        for (host in listOf("192.0.2.1", "128.0.0.1", "::2", "2001:db8::1", "fe80::1", "::ffff:192.0.2.1")) {
+            assertEquals(PeerReach.OverANetwork, reachOf(pathKeyOf(host, 443)), host)
+        }
+    }
+
     private fun on(
         before: MonitorReading,
         after: MonitorReading,
         spokeBetween: Long = 0L,
-    ): NetworkId = openedOn(FirstPin.Default, Heard(before, 3L), Heard(after, 3L + spokeBetween), pathKeyOf(HERE, 50_000)).networkOrNone()
+        reach: PeerReach = PeerReach.OverANetwork,
+    ): NetworkId =
+        openedOn(reach, FirstPin.Default, Heard(before, 3L), Heard(after, 3L + spokeBetween), pathKeyOf(HERE, 50_000)).networkOrNone()
 
     private companion object {
         const val HERE = "192.0.2.10"

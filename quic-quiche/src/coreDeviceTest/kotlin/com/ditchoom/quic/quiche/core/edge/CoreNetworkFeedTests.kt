@@ -229,6 +229,8 @@ class CoreNetworkFeedTests {
                 wrapIo = wrapIo,
                 routeSource = routeSource,
                 loops = realClock.loops,
+                // The loopback server stands for one over the monitor's networks.
+                reach = { PeerReach.OverANetwork },
             )
         }
 

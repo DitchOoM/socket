@@ -99,6 +99,8 @@ internal suspend fun connectMoving(
         routeSource = { mover.routeSource() },
         flight = flight,
         loops = clock.loops,
+        // The loopback server stands for one over the mover's networks.
+        reach = { PeerReach.OverANetwork },
     )
 
 /**

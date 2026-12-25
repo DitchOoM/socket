@@ -10,6 +10,7 @@ import com.ditchoom.quic.quiche.ProbeOutcome
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuichePathEventType
+import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.StubPathEvent
 import com.ditchoom.quic.quiche.StubQuicheApi
@@ -56,6 +57,7 @@ import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testBindFailure
 import com.ditchoom.quic.quiche.core.testing.testConn
 import com.ditchoom.quic.quiche.core.testing.testLoopMemory
+import com.ditchoom.quic.quiche.core.testing.testSessions
 import com.ditchoom.quic.quiche.core.testing.unwatchedRest
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.BatchCapability
@@ -86,17 +88,25 @@ import kotlin.time.Duration.Companion.seconds
  * The core's own feed, connection and endpoint on one loop without a thread, over a quiche whose handshake and path validations are scripted:
  * a round trip of 60 ms and nothing on a wire. What decides where a socket goes is the core's; it runs one connect after another.
  */
-internal class NetworkOrdersRig {
-    private val turns = TurnQueue()
+internal class NetworkOrdersRig(
+    /** The lane the feeds run on: rigs that share one hear the platform together. */
+    private val turns: TurnQueue = TurnQueue(),
+    /** Answers a feed's question, made at the turn it is given. */
+    private val routeOf: suspend (WalkedDevice, RouteQuestion) -> RouteSource = { device, _ -> device.route() },
+) {
     private val scope = CoroutineScope(turns + SupervisorJob())
     private val clock = VirtualClock()
     private val loop = loopOver(FakePoller(), clock, maxDatagrams = 1)
     private val memory = ConnMemory(testLoopMemory(copies = 1, arenaBytes = 4096), leakedMemory(), nativeBytes(255))
     private val batch = SendBatch(nativeBytes(1500), BatchLimits(1, 1500))
+    private val sessions = testSessions()
 
-    fun connect(opened: Opened): Came {
-        val run = Run(opened)
-        run.start()
+    fun connect(opened: Opened): Came = finish(begin(opened))
+
+    /** The connection's feed is about to run: it runs once a rig of its lane goes on. */
+    fun begin(opened: Opened): Run = Run(opened).also { it.start() }
+
+    fun finish(run: Run): Came {
         run.runFor(5.milliseconds)
         run.sayAll(ConnectStep.InTheHandshake)
         run.runFor(55.milliseconds)
@@ -106,16 +116,16 @@ internal class NetworkOrdersRig {
         run.runFor(30.milliseconds)
         run.arrives { withholdConfirmation = false }
         run.runFor(60.milliseconds)
-        for (reading in opened.later.filter { it.at >= ConnectStep.SoonAfter }) {
+        for (reading in run.opened.later.filter { it.at >= ConnectStep.SoonAfter }) {
             run.runFor(if (reading.at == ConnectStep.SoonAfter) 10.milliseconds else 1.seconds)
-            opened.device.says(reading.says)
+            run.opened.device.says(reading.says)
         }
         run.runFor(3.seconds)
         return run.end()
     }
 
-    private inner class Run(
-        private val opened: Opened,
+    inner class Run(
+        val opened: Opened,
     ) {
         private val device = opened.device
         val api = ValidatingApi()
@@ -135,6 +145,7 @@ internal class NetworkOrdersRig {
                 ConnCounts(),
                 memory = memory,
                 ask = ::ask,
+                sessions = sessions,
             )
         private var left = false
         private val endpoint =
@@ -146,6 +157,7 @@ internal class NetworkOrdersRig {
                 Runnable { left = true },
             )
         private lateinit var feed: Job
+        private var questions = 0
 
         private fun ask(asked: SocketAsk) =
             when (asked) {
@@ -159,10 +171,11 @@ internal class NetworkOrdersRig {
             loop.attach(endpoint)
             conn.start()
             feed =
-                scope.feedNetwork(
+                scope.feedClient(
+                    opened.on,
                     device,
                     Target(),
-                    { device.route() },
+                    { question -> routeOf(device, question).also { questions++ } },
                     OnMove.Migrate,
                     opened.before,
                     turns,
@@ -201,7 +214,7 @@ internal class NetworkOrdersRig {
 
         fun end(): Came {
             check(feed.isActive) { "the feed ended" }
-            val came = Came(io.opened, io.promoted, 0, io.spots.getValue(io.carrying), Came.Then.NotAsked)
+            val came = Came(io.opened, io.promoted, 0, io.spots.getValue(io.carrying), Came.Then.NotAsked, questions)
             feed.cancel()
             conn.endWithLoop(ConnEnd.ByLocal(QuicError.NoError))
             var passes = 0
@@ -383,7 +396,7 @@ internal class NetworkOrdersRig {
 }
 
 /** Runs what is dispatched on it when it is told to, on the thread that tells it. */
-private class TurnQueue : CoroutineDispatcher() {
+internal class TurnQueue : CoroutineDispatcher() {
     private val waiting = ArrayDeque<Runnable>()
 
     override fun dispatch(

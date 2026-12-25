@@ -20,6 +20,7 @@ import com.ditchoom.quic.quiche.core.edge.EdgeEnd
 import com.ditchoom.quic.quiche.core.edge.FirstPin
 import com.ditchoom.quic.quiche.core.edge.PairTimer
 import com.ditchoom.quic.quiche.core.edge.PassAllowance
+import com.ditchoom.quic.quiche.core.edge.PeerReach
 import com.ditchoom.quic.quiche.core.edge.SimTurns
 import com.ditchoom.quic.quiche.core.edge.TurnOrder
 import com.ditchoom.quic.quiche.core.edge.accept
@@ -157,7 +158,7 @@ internal class ConditionReplay(
                 server.port,
                 seed,
                 linkClassOf(monitor.state.value.networkId),
-                openedOn(FirstPin.Default, monitor.heardSoFar(), monitor.heardSoFar(), pathKeyOf(LOCALHOST, 0)),
+                openedOn(PeerReach.OverANetwork, FirstPin.Default, monitor.heardSoFar(), monitor.heardSoFar(), pathKeyOf(LOCALHOST, 0)),
             )
         link.client = client.local
         client.parts.start()

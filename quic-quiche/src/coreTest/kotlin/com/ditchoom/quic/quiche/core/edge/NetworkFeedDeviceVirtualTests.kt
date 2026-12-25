@@ -84,7 +84,7 @@ class NetworkFeedDeviceVirtualTests {
         val device = Device(links)
         VirtualPair.with(
             scenarioOptions,
-            openedOn = openedOn(FirstPin.Default, device.heardSoFar(), device.heardSoFar(), pathKeyOf(FIRST, 0)),
+            openedOn = openedOn(PeerReach.OverANetwork, FirstPin.Default, device.heardSoFar(), device.heardSoFar(), pathKeyOf(FIRST, 0)),
         ) { pair ->
             try {
                 serveEchoes(pair)

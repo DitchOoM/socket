@@ -163,6 +163,53 @@ class NetworkFeedSilenceTests {
         }
     }
 
+    /**
+     * A connection to this host: nothing the platform says of its networks asks anything of it, and it is never told that they went. Its own
+     * silences are asked about as any connection's, offline too: a fresh port on the address it has, with no question of the route.
+     */
+    @Test
+    fun aConnectionToThisHostHearsNoNetworksAndIsGivenAFreshPortForEachSilence() {
+        var questions = 0
+        feeding(on = OpenedOn.ThisHost, asked = { questions++ }) { target ->
+            monitor.state.value = NetworkState.Routable(CELLULAR, InternetAccess.Unobserved)
+            settle()
+            monitor.state.value = NetworkState.Offline
+            settle()
+            assertEquals(0, target.rehomes + target.reopens + target.stays + target.migrates.size + target.rebinds.size)
+            target.news.tell(PathNews.Late, Leave.Possible)
+            settle()
+            assertEquals(0, target.rebinds.size, "an answer that is only late asked for a port")
+            repeat(2) {
+                target.news.tell(PathNews.Silent, Leave.Possible)
+                settle()
+                target.news.wake.poke()
+                settle()
+                target.news.tell(PathNews.Answering, Leave.Possible)
+                settle()
+            }
+            assertEquals(listOf(WIFI_KEY, WIFI_KEY), target.rebinds, "one fresh port for each silence, on the socket's address")
+            assertEquals(emptyList(), target.changes, "it was told of a network")
+        }
+        assertEquals(0, questions, "questions of the route")
+    }
+
+    /** A reading and the silence it finds are one question: the answer to the first is the answer to the second. */
+    @Test
+    fun aReadingThatFindsThePathSilentAsksForTheRouteOnce() {
+        var questions = 0
+        feeding(asked = { questions++ }) { target ->
+            monitor.state.value = NetworkState.Offline
+            settle()
+            target.news.tell(PathNews.Silent, Leave.Possible)
+            settle()
+            val before = questions
+            monitor.state.value = NetworkState.Routable(WIFI, InternetAccess.Unobserved)
+            settle()
+            assertEquals(1, target.rebinds.size)
+            assertEquals(before + 1, questions)
+        }
+    }
+
     /** What the monitor says as the feed starts is where the socket was opened: nothing is asked. */
     @Test
     fun aNetworkThatIsStillTheOneTheSocketWasOpenedOnAsksNothing() =
@@ -249,15 +296,18 @@ class NetworkFeedSilenceTests {
     private fun feeding(
         route: RouteSource = RouteSource.Resolved(WIFI_ADDRESS),
         openedOn: NetworkId = WIFI,
+        on: OpenedOn = OpenedOn.Unknown,
+        asked: () -> Unit = {},
         body: suspend Feeding.(Target) -> Unit,
     ) = recordedBlocking {
         val monitor = Monitor()
         val target = Target(openedOn)
         val scope = CoroutineScope(coroutineContext.minusKey(Job))
-        scope.feedNetwork(
+        scope.feedClient(
+            on,
             monitor,
             target,
-            { route },
+            { route.also { asked() } },
             OnMove.Migrate,
             monitor.heardSoFar(),
             coroutineContext.minusKey(Job),

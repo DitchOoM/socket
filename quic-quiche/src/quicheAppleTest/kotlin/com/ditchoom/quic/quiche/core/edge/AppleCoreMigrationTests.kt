@@ -78,6 +78,8 @@ class AppleCoreMigrationTests {
                         writePolicy = Deadline.Within(10.seconds),
                         loops = loops,
                         routeSource = { source },
+                        // The loopback server stands for one over the monitor's networks.
+                        reach = { PeerReach.OverANetwork },
                     )
                 try {
                     assertIs<Granted.NotReported>(client.socket.granted, "the client's datagrams ride Network.framework")

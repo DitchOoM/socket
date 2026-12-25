@@ -23,6 +23,13 @@ class NetworkOrdersVirtualTests {
         assertEquals(emptyList(), report.faults)
     }
 
+    /** The same for a peer that is this host: whatever the platform says, no question, no socket, no move. */
+    @Test
+    fun aConnectionToThisHostDoesNothingForAnythingThePlatformSays() {
+        val report = walkOrders(0..2, NetworkOrdersRig()::connect, { it.faultOnThisHost() }, Says.entries, PeerReach.ThisHost)
+        assertEquals(emptyList(), report.faults)
+    }
+
     @Test
     fun overARealPairEachReadingIsFollowedWithinItsMoves() = onAPair(PairConnect.Plain) { it.fault() }
 

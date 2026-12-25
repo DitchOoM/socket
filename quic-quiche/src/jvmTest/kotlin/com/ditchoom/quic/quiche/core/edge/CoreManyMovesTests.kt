@@ -99,6 +99,8 @@ class CoreManyMovesTests {
                                 readPolicy = Deadline.Within(30.seconds),
                                 writePolicy = Deadline.Within(30.seconds),
                                 routeSource = { source },
+                                // The loopback server stands for one over the monitor's networks.
+                                reach = { PeerReach.OverANetwork },
                                 loops = realClock.loops,
                             )
                         }

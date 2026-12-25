@@ -132,12 +132,13 @@ internal class RecordingSink : ConnSink {
     }
 }
 
-/** A loop of its own over [poller] and [clock], with no thread: tests call [Loop.pass]. */
+/** A loop of its own over [poller] and [clock], with no thread: tests call [Loop.pass]. It receives into memory of [rig]. */
 internal fun loopOver(
     poller: Poller,
     clock: LoopClock,
     maxDatagrams: Int = 64,
     time: QuicheTime = QuicheTime.Own,
+    rig: RigMemory = RigMemory(),
 ): Loop =
     Loop(
         id = 1,
@@ -146,25 +147,30 @@ internal fun loopOver(
         clock = clock,
         receive =
             ReceiveBatch(
-                FixedPool(maxDatagrams) { ReceiveBuffer(it, nativeBytes(1500)) },
+                FixedPool(maxDatagrams) { ReceiveBuffer(it, rig.native(1500)) },
                 BatchLimits(maxDatagrams = maxDatagrams, maxDatagramSize = 1500),
             ),
         freeOnStop = { },
         time = time,
     )
 
-/** A loop's shared memory for a test: [copies] copy slots made with it, more made on use, and an arena of [arenaBytes]. */
+/** A loop's shared memory for a test: [copies] copy slots made with it, more made on use, and an arena of [arenaBytes], all of [rig]. */
 internal fun testLoopMemory(
     copies: Int = 4,
     arenaBytes: Int = 64 * 1024,
+    rig: RigMemory = RigMemory(),
     more: () -> MadeMemory = { MadeMemory.Made(nativeBytes(1500)) },
 ): LoopMemory =
     LoopMemory(
-        List(copies) { nativeBytes(1500) },
-        List(LoopMemory.DRAIN_SLOTS) { nativeBytes(LoopMemory.DRAIN_BYTES) },
-        FlightArena(nativeBytes(arenaBytes)),
+        List(copies) { rig.native(1500) },
+        List(LoopMemory.DRAIN_SLOTS) { rig.native(LoopMemory.DRAIN_BYTES) },
+        FlightArena(rig.native(arenaBytes)),
         more,
     )
+
+/** What a loop's client connections copy a session ticket through: the loop's, shared by all of them, as in production. */
+internal fun testSessions(rig: RigMemory = RigMemory()): FixedPool<SessionScratch> =
+    FixedPool(1) { SessionScratch(it, rig.native(ClientSession.TICKET_BYTES)) }
 
 /** A connection built the way a connect builds one, on [loop], sending through [socket]. */
 internal fun testConn(
@@ -182,6 +188,7 @@ internal fun testConn(
     memory: ConnMemory = ConnMemory(testLoopMemory(), leakedMemory(), nativeBytes(255)),
     silence: SilenceRule = QUIET_RULE,
     ask: (SocketAsk) -> Unit = NO_MOVES,
+    sessions: FixedPool<SessionScratch> = testSessions(),
 ): Conn =
     buildConn(
         rules = rules,
@@ -191,9 +198,7 @@ internal fun testConn(
             ConnSide.Client(
                 SystemEntropy.shared,
                 Offer.NoTicket,
-                FixedPool(1) {
-                    SessionScratch(it, nativeBytes(ClientSession.TICKET_BYTES))
-                },
+                sessions,
                 KeptTicket.None,
                 TokenHome.NotKept,
                 ask,
@@ -250,7 +255,9 @@ internal class ConnRig(
     access: AccessGuard = AccessGuard.Unguarded,
     peer: PathKey = PathKey(4, 443, 0L, 0x7F000001L),
     lanes: CallerLanes = CallerLanes.None,
-    memory: ConnMemory = ConnMemory(testLoopMemory(), leakedMemory(), nativeBytes(255)),
+    /** What the rig makes for itself: freed when its connection is, at the end of the test. */
+    private val own: RigMemory = RigMemory(),
+    memory: ConnMemory = ConnMemory(testLoopMemory(rig = own), leakedMemory(), own.native(255)),
     silence: SilenceRule = QUIET_RULE,
     /** What the connection asks of its sockets; dropped unless a test watches. */
     ask: (SocketAsk) -> Unit = NO_MOVES,
@@ -260,9 +267,11 @@ internal class ConnRig(
 ) {
     val sink = RecordingSink()
     val counts = ConnCounts()
-    val loop = loopOver(poller, clock, maxDatagrams, time)
+    val loop = loopOver(poller, clock, maxDatagrams, time, own)
     val socket = SendPort(io, loop.port, lanes, RecordingWork(), loop.counts, loop.callerCounts)
-    val conn: Conn = testConn(api, rules, target, capture, loop, socket, clock, sink, counts, access, peer, memory, silence, ask)
+    private val sessions = testSessions(own)
+    val conn: Conn =
+        testConn(api, rules, target, capture, loop, socket, clock, sink, counts, access, peer, memory, silence, ask, sessions)
 
     /** Which socket the loop says carries. */
     val carried = unreadCarried()
@@ -274,7 +283,7 @@ internal class ConnRig(
             socket,
             Route.Fixed(
                 conn,
-                OwnBatch(SendBatch(nativeBytes(maxDatagrams * 1500), BatchLimits(maxDatagrams, 1500))),
+                OwnBatch(SendBatch(own.native(maxDatagrams * 1500), BatchLimits(maxDatagrams, 1500))),
                 carried,
                 unwatchedRest(loop),
             ),
@@ -289,7 +298,7 @@ internal class ConnRig(
         loop.attach(endpoint)
         conn.start()
         // The connection takes pooled runs (its path scratch, a close's linger copy) that its release gives back: the test ends it.
-        FixtureGiveBack.register { conn.release(Runnable { }) }
+        FixtureGiveBack.register { conn.release(Runnable { own.free() }) }
     }
 
     /** One pass at [at] nanoseconds. */

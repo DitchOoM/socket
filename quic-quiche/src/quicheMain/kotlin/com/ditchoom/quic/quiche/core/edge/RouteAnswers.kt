@@ -31,21 +31,21 @@ internal value class RouteTurn private constructor(
 }
 
 /**
- * A connect's question of where its route leaves from, made when it asks for the setup lane: [probe] answers it, and
- * [monitor] says which network it is asked on. The monitor is resolved before the lane, as the process's is built off
+ * A connect's question of where its route leaves from, made when it asks for the setup lane, or its feed's, made when what it is asked for
+ * was heard ([asked]): [probe] answers it, and [monitor] says which network it is asked on. The monitor is resolved before the lane, as the process's is built off
  * the caller's thread on its first use: a setup that waited for it on the lane would rejoin the lane behind its herd.
  */
 internal class RouteAsk(
     val monitor: NetworkMonitor,
     val probe: suspend (UdpSocketChannelFactory) -> RouteSource,
-) {
-    val asked: RouteTurn = RouteTurn.next()
-}
+    val asked: RouteTurn = RouteTurn.next(),
+)
 
 /**
  * The routes the setup lane probed, by peer, so a herd of connects to one peer probes once. A probe opens and binds a
  * socket on the one lane; where the system makes a bind slow (about 10 ms on WSL2's mirrored network) a herd of 1,024
- * that probes once each spends its deadlines in its probes, and its tail never sends.
+ * that probes once each spends its deadlines in its probes, and its tail never sends. Their feeds ask here too: a word of the platform that
+ * reaches a herd of connections is one question.
  *
  * An answer serves an ask made before its probe began, through the same probe, while the ask's monitor reads the
  * network the probe read: it is newer than anything that connect knew when it asked. A later ask, a network that

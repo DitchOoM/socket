@@ -21,7 +21,22 @@ internal sealed interface OpenedOn {
      * feed finds out: the socket is the named network's if the route leaves from its address, and moves otherwise.
      */
     data object Unknown : OpenedOn
+
+    /** The socket is on no network: its peer is this host, which it reaches whatever the networks do ([PeerReach.ThisHost]). */
+    data object ThisHost : OpenedOn
 }
+
+/** Whether what a connection sends to its peer leaves this host. */
+internal enum class PeerReach {
+    /** The peer is a loopback address: no network holds it, so no change of networks is a change for the connection. */
+    ThisHost,
+
+    /** The peer is reached over whichever network the route to it leaves on. */
+    OverANetwork,
+}
+
+/** Where [peer] is, by its address alone. */
+internal fun reachOf(peer: PathKey): PeerReach = if (peer.unmapped().isLoopback()) PeerReach.ThisHost else PeerReach.OverANetwork
 
 /** The socket is pinned to it. */
 private class ByPin(
@@ -41,8 +56,12 @@ private class ByName(
     network: NetworkId,
 ) : OpenedOn.Known(network)
 
-/** What is known of the network a connect's socket, bound to [local], was opened on between what the platform had said [before] and [after]. */
+/**
+ * What is known of the network a connect's socket, bound to [local] with its peer as far as [reach] says, was opened on between what the
+ * platform had said [before] and [after].
+ */
 internal fun openedOn(
+    reach: PeerReach,
     pin: FirstPin,
     before: Heard,
     after: Heard,
@@ -50,7 +69,11 @@ internal fun openedOn(
 ): OpenedOn =
     when (pin) {
         is FirstPin.Radio -> ByPin(pin.pin.id)
-        is FirstPin.Default -> openedOnDefault(before, after, local.hostLiteral())
+        is FirstPin.Default ->
+            when (reach) {
+                PeerReach.ThisHost -> OpenedOn.ThisHost
+                PeerReach.OverANetwork -> openedOnDefault(before, after, local.hostLiteral())
+            }
     }
 
 private fun openedOnDefault(
@@ -80,5 +103,5 @@ private fun openedOnDefault(
 internal fun OpenedOn.networkOrNone(): NetworkId =
     when (this) {
         is OpenedOn.Known -> network
-        is OpenedOn.Unknown -> NetworkId.Unidentified
+        is OpenedOn.Unknown, is OpenedOn.ThisHost -> NetworkId.Unidentified
     }

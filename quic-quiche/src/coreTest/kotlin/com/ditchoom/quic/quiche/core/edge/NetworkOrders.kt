@@ -321,11 +321,13 @@ internal class Opened(
     /** What is said after that. */
     val later: List<SaidAt>,
     private val links: LinkReports,
+    val reach: PeerReach = PeerReach.OverANetwork,
 ) {
     /** Two orders with one key are one connect from here on. */
     val key: List<Any?> =
         listOf(
             opensAt,
+            reach,
             on.networkOrNone(),
             device.reading() == before.reading && device.observationCount.value == before.observations,
             device.standing(),
@@ -343,6 +345,8 @@ internal data class Came(
     /** Where its socket is. */
     val on: Spot?,
     val then: Then,
+    /** How often its feed asked where the route leaves from. */
+    val questions: Int,
 ) {
     sealed interface Then {
         /** The rig has no path to ask over, or there is no network. */
@@ -367,10 +371,11 @@ internal class NetworkOrders {
         order: List<SaidAt>,
         start: FirstName,
         links: LinkReports,
+        reach: PeerReach,
         connection: (Opened) -> Came,
     ): Walked? {
         if (links == LinkReports.NotReported && (order.any { it.says.tells == Tells.LinksOnly } || order.readdressedUnsaid())) return null
-        val opened = open(order, start, links) ?: return null
+        val opened = open(order, start, links, reach) ?: return null
         return Walked(order, start, links, opened, seen.getOrPut(opened.key) { connection(opened) })
     }
 }
@@ -388,6 +393,7 @@ internal inline fun walkOrders(
     connection: (Opened) -> Came,
     fault: (Walked) -> String? = { it.fault() },
     says: List<Says> = Says.together,
+    reach: PeerReach = PeerReach.OverANetwork,
 ): WalkReport {
     // A fault names its order, which runs again alike: the recordings of every connect before it say nothing, and there are too many to keep.
     FlightEvidence.discard()
@@ -398,7 +404,7 @@ internal inline fun walkOrders(
         for (order in ordersOf(length, says)) {
             for (start in FirstName.entries) {
                 for (links in LinkReports.entries) {
-                    val walked = walk.walk(order, start, links, connection) ?: continue
+                    val walked = walk.walk(order, start, links, reach, connection) ?: continue
                     orders++
                     fault(walked)?.let { faults += "$walked: $it" }
                     if (faults.size == MOST_FAULTS) return WalkReport(orders, faults)
@@ -416,6 +422,7 @@ internal fun open(
     order: List<SaidAt>,
     start: FirstName,
     links: LinkReports,
+    reach: PeerReach = PeerReach.OverANetwork,
 ): Opened? {
     val opensAt = order.routes()[order.count { it.at == ConnectStep.BeforeTheSocket }] ?: return null
     val device = WalkedDevice(start, links, opensAt.address)
@@ -424,10 +431,10 @@ internal fun open(
     val before = device.heardSoFar()
     tell(ConnectStep.BeforeTheSocket)
     tell(ConnectStep.AfterTheSocket)
-    val on = openedOn(FirstPin.Default, before, device.heardSoFar(), pathKeyOf(LOCALHOST_ADDRESS, 0))
+    val on = openedOn(reach, FirstPin.Default, before, device.heardSoFar(), pathKeyOf(LOCALHOST_ADDRESS, 0))
     tell(ConnectStep.BeforeTheFeed)
     tell(ConnectStep.BeforeTheFeedRuns)
-    return Opened(opensAt, on, before, device, order.filter { it.at > ConnectStep.BeforeTheFeedRuns }, links)
+    return Opened(opensAt, on, before, device, order.filter { it.at > ConnectStep.BeforeTheFeedRuns }, links, reach)
 }
 
 /**
@@ -530,6 +537,10 @@ internal class Walked(
     val unknowable: Boolean =
         (!(opened.on.networkOrNone().sameNetwork(opened.device.idOf(opened.opensAt.net))) || order.any { it.says.tells == Tells.Tunnel }) &&
             (listOf(Says.A.spot) + order.map { it.says.spot }).any { it?.address == opened.opensAt.address && it.net != opened.opensAt.net }
+
+    /** What a connection to this host does for anything its platform says: nothing. */
+    fun faultOnThisHost(): String? =
+        if (came.sockets + came.moves + came.questions == 0) null else "${came.questions} questions for a peer that is this host"
 
     fun fault(): String? {
         // Taken for a network it is not on, the socket costs one move to find that out.

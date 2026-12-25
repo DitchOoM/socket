@@ -99,11 +99,13 @@ internal class NetworkOrdersPair(
                 pathKeyOf(device.literal(it.address), 0)
             }
         }
+        var questions = 0
         val feed =
-            pair.client.scope.feedNetwork(
+            pair.client.scope.feedClient(
+                opened.on,
                 device,
                 ClientFeed(pair.client.connection, pair.client.parts),
-                { device.route() },
+                { device.route().also { questions++ } },
                 OnMove.Migrate,
                 opened.before,
                 coroutineContext.minusKey(Job),
@@ -132,6 +134,7 @@ internal class NetworkOrdersPair(
                 datagrams = pair.sentBy(End.Client).size - sentBefore,
                 on = spots[pair.clientPort()],
                 then = asked(pair, device, spots),
+                questions = questions,
             )
         feed.cancel()
         return came

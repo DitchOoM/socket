@@ -139,7 +139,7 @@ diff --git a/quiche/src/socket_qlog.rs b/quiche/src/socket_qlog.rs
 new file mode 100644
 --- /dev/null
 +++ b/quiche/src/socket_qlog.rs
-@@ -0,0 +1,920 @@
+@@ -0,0 +1,933 @@
 +// socket-qlog-off-the-loop: a connection's qlog reaches its file on a thread of its own.
 +//
 +// The thread that serves the connection has a `Handed`: it copies each whole record into the log's ring and never writes,
@@ -181,6 +181,7 @@ new file mode 100644
 +/// The bytes of the line that stands for lost records, padded: a later count takes the place of an earlier one.
 +const NOTE: usize = 192;
 +
++/// The rings of this process's logs.
 +static RINGS_HELD: AtomicU64 = AtomicU64::new(0);
 +
 +/// How a log reaches its file.
@@ -206,6 +207,8 @@ new file mode 100644
 +    stopped: AtomicU64,
 +    /// Whether the writer was told that this ring is half full and has not come since.
 +    told_half: AtomicBool,
++    /// The count this ring is one of.
++    rings: &'static AtomicU64,
 +}
 +
 +const GROWING: u64 = u64::MAX;
@@ -221,14 +224,14 @@ new file mode 100644
 +                self.bytes, RING,
 +            )))
 +        };
-+        RINGS_HELD.fetch_sub(1, SeqCst);
++        self.rings.fetch_sub(1, SeqCst);
 +    }
 +}
 +
 +impl Ring {
-+    /// None where the process has `RINGS` already.
-+    fn new() -> Option<Ring> {
-+        RINGS_HELD
++    /// None where `rings` counts `RINGS` already.
++    fn new(rings: &'static AtomicU64) -> Option<Ring> {
++        rings
 +            .try_update(SeqCst, SeqCst, |held| (held < RINGS).then_some(held + 1))
 +            .ok()?;
 +        let bytes = Box::into_raw(vec![0u8; RING].into_boxed_slice());
@@ -241,6 +244,7 @@ new file mode 100644
 +            lost_at: AtomicU64::new(0),
 +            stopped: AtomicU64::new(GROWING),
 +            told_half: AtomicBool::new(false),
++            rings,
 +        })
 +    }
 +
@@ -499,7 +503,7 @@ new file mode 100644
 +    pub(crate) fn create(path: &str, way: Way) -> Option<Handed> {
 +        // Before the file: a log that is refused leaves none.
 +        let ring = match way {
-+            Way::OffTheLoop => Some((Arc::new(Ring::new()?), Writer::get()?)),
++            Way::OffTheLoop => Some((Arc::new(Ring::new(&RINGS_HELD)?), Writer::get()?)),
 +            Way::Through => None,
 +        };
 +        let file = std::fs::OpenOptions::new()
@@ -731,6 +735,14 @@ new file mode 100644
 +mod tests {
 +    use super::*;
 +
++    /// Counted apart from the process's: `a_log_past_the_process_cap_is_refused_and_leaves_no_file` takes all of those, and the tests of
++    /// this file run beside each other.
++    static APART: AtomicU64 = AtomicU64::new(0);
++
++    pub(super) fn ring() -> Ring {
++        Ring::new(&APART).unwrap()
++    }
++
 +    fn record(n: usize) -> Vec<u8> {
 +        format!("\u{1e}{{\"time\":{n}.5,\"name\":\"x\"}}\n").into_bytes()
 +    }
@@ -808,7 +820,7 @@ new file mode 100644
 +
 +    #[test]
 +    fn a_full_ring_refuses_and_never_waits() {
-+        let ring = Ring::new().unwrap();
++        let ring = ring();
 +        let record = [7u8; 1000];
 +        let fit = RING / record.len();
 +        assert_eq!((0..fit + 50).filter(|_| ring.offer(&record)).count(), fit);
@@ -818,7 +830,7 @@ new file mode 100644
 +    /// The writer did not come once, the ring is full, and the connection ends.
 +    #[test]
 +    fn a_loss_is_in_the_file_though_the_ring_was_full_at_the_end() {
-+        let ring = Arc::new(Ring::new().unwrap());
++        let ring = Arc::new(ring());
 +        let mut n = 0;
 +        while ring.lost.load(SeqCst) < 7 {
 +            hand_to(&ring, &record(n));
@@ -841,7 +853,7 @@ new file mode 100644
 +    /// The line stands before the first record after the gap, and the gap is told once.
 +    #[test]
 +    fn a_loss_is_told_where_it_happened() {
-+        let ring = Ring::new().unwrap();
++        let ring = ring();
 +        let mut sheet = roomy(usize::MAX);
 +        let mut n = 0;
 +        while ring.lost.load(SeqCst) < 3 {
@@ -885,7 +897,7 @@ new file mode 100644
 +    #[test]
 +    fn what_one_thread_hands_over_another_writes_whole() {
 +        let total = if cfg!(miri) { 400 } else { 200_000 };
-+        let ring = Arc::new(Ring::new().unwrap());
++        let ring = Arc::new(ring());
 +        let theirs = ring.clone();
 +        let connection = std::thread::spawn(move || {
 +            for n in 0..total {
@@ -933,7 +945,7 @@ new file mode 100644
 +            asleep,
 +            syncs,
 +        };
-+        let ring = Arc::new(Ring::new().unwrap());
++        let ring = Arc::new(ring());
 +        let (told, tells) = mpsc::channel();
 +        writer.logs.send((ring.clone(), Told(told))).ok().unwrap();
 +        for n in 0..if cfg!(miri) { 5 } else { 300 } {
@@ -951,7 +963,7 @@ new file mode 100644
 +    /// The writer is told once when a ring is half full, and again after it came.
 +    #[test]
 +    fn a_half_full_ring_calls_the_writer_once() {
-+        let ring = Ring::new().unwrap();
++        let ring = ring();
 +        let quarter = [b'\n'; RING / 4];
 +        assert!(ring.offer(&quarter) && !ring.half_full());
 +        assert!(ring.offer(&quarter) && ring.half_full());
@@ -1036,8 +1048,9 @@ new file mode 100644
 +                None => assert!(!std::path::Path::new(path).exists()),
 +            }
 +        }
-+        // The other tests of this file hold a few rings of their own.
-+        assert!(held.len() as u64 <= RINGS && held.len() > 100, "{}", held.len());
++        assert_eq!(held.len() as u64, RINGS);
++        // The tests of a ring alone run beside this one.
++        drop(tests::ring());
 +        let through = fresh("cap-through");
 +        assert!(Handed::create(&through, Way::Through).is_some(), "a log without a ring needs none");
 +        held.clear();
