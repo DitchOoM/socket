@@ -32,10 +32,9 @@ Details (the Kotlin function's KDoc, as it was):
   writer is the one both traces hit: it re-queues only an ID that is still live. RFC 9000 §19.15/§19.16: a
   retired ID is never used again, so advertising it again is pointless as well as fatal here.
 
-  A second edit, which took a retired ID's number out of the queue in `retire_scid`, is not carried: it
-  matters only when the frames stay queued because the congestion window left after a loss is narrower than
-  a NEW_CONNECTION_ID frame, and with the window cut as quiche cuts it, the narrowest a pair can stage is
-  532 bytes, so no test could ever go red without it.
+  The other half, taking a retired ID's number out of the queue in `retire_scid`, is 0098-retired-id-leaves-the-queue.patch: it matters
+  when the frames stay queued because the congestion window left after a loss is narrower than a NEW_CONNECTION_ID frame. This
+  text used to say that no test could stage that; with small packets and Cubic one does.
 
   Regression guards in `QuichePatchCidRetirementTests`: with this patch reverted alone these go red
   (`quiche_conn_send` answering -6, InvalidState):

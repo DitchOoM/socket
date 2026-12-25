@@ -29,6 +29,13 @@ text that must be ABSENT from the untouched quiche (upstream added what the patc
 a guard that fires names the patch and says: delete it, keep these tests. A patch of `series` without a row fails the same check. A patch that no longer applies prints the same advice.
 The list only checks, it changes no byte of the patched tree, so it is not part of the cache key.
 
+## quiche's own tests
+
+`.github/scripts/quiche-rust-tests.sh <empty folder>` clones quiche, applies the series and runs `cargo test --lib`: quiche's own suite and the
+tests our patches add to it. A job of `build-linux.yaml` runs it. The tests our patches turn red are listed in `upstream-tests-red`, each with the
+patch, what the test expects and why we do otherwise. A new red test fails the run, and so does a listed one that is green. The list is no
+input of the native builds.
+
 ## Tools (plain bash and git, no other dependency)
 
 - `tools/apply.sh <tree> [production|sim|diag] [--keep-going] [--before <file>]` applies the series to a quiche checkout, the

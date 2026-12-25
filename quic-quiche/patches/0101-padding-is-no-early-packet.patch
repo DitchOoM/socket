@@ -1,0 +1,29 @@
+Patch:  padding-is-no-early-packet
+For:    A server keeps no datagram padding as a 1-RTT packet that came early.
+Proof:  quiche's own tests::handshake_0rtt and h3::tests::h3_handshake_0rtt, red since 0041 without it
+Kind:   fix of 0041-early-one-rtt-is-buffered.patch
+Order:  Applied after 0041 and 0042, whose condition it narrows.
+
+Details:
+
+  A datagram may be filled up with zeros behind its last packet. The rest then reads as a packet with a short header, and 0041 kept it
+  until the handshake was complete, in one of the ten places for early packets. A real packet has the fixed bit.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -3420,8 +3420,12 @@ impl<F: BufFactory> Connection<F> {
+                             .count() <
+                             SOCKET_MAX_EARLY_HANDSHAKE_PACKETS
+                 } else {
++                    // socket-padding-is-no-early-packet: the zeros a peer fills a datagram up with have no
++                    // fixed bit, and are no packet to keep (RFC 9000 section 17.3.1).
+                     (hdr.ty == Type::ZeroRTT ||
+-                        (hdr.ty == Type::Short && self.is_server)) &&
++                        (hdr.ty == Type::Short &&
++                            self.is_server &&
++                            b.buf()[0] & 0x40 != 0)) &&
+                         self.undecryptable_pkts.len() < MAX_UNDECRYPTABLE_PACKETS
+                 };
+                 if socket_keep && !self.is_established() {

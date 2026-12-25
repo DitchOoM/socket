@@ -98,3 +98,8 @@ sim/0089-told-skips.patch  sim
 0094-spent-allowance-waits.patch
 0095-repeated-id-is-not-new.patch
 0096-resent-id-retires-none-after-it.patch
+0097-active-path-takes-the-id-first.patch
+0098-retired-id-leaves-the-queue.patch
+0099-repeat-raises-retire-prior-to.patch
+0100-window-far-jump.patch
+0101-padding-is-no-early-packet.patch

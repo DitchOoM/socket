@@ -104,10 +104,30 @@ class PacketInjector(
 
     /** A packet level the injector can rewrite in a datagram. */
     enum class Level(
-        internal val secretLabel: String,
+        private val clientLabel: String,
+        private val serverLabel: String?,
     ) {
-        Handshake("CLIENT_HANDSHAKE_TRAFFIC_SECRET"),
-        OneRtt("CLIENT_TRAFFIC_SECRET_0"),
+        Handshake("CLIENT_HANDSHAKE_TRAFFIC_SECRET", "SERVER_HANDSHAKE_TRAFFIC_SECRET"),
+        OneRtt("CLIENT_TRAFFIC_SECRET_0", "SERVER_TRAFFIC_SECRET_0"),
+
+        /** Early data: only a client has keys for it (RFC 9001 §5.1). */
+        ZeroRtt("CLIENT_EARLY_TRAFFIC_SECRET", null),
+        ;
+
+        internal fun secretLabel(from: Endpoint): String =
+            when (from) {
+                Endpoint.Client -> clientLabel
+                Endpoint.Server -> serverLabel ?: error("a server has no $this keys")
+            }
+    }
+
+    /** The end of the connection whose packets the injector rewrites, or whose closes it reads. */
+    enum class Endpoint {
+        Client,
+        Server,
+        ;
+
+        val other: Endpoint get() = if (this == Client) Server else Client
     }
 
     /** What a rewrite changes in a packet: its reserved header bits (two bits, RFC 9000 §17.2, §17.3.1) and its frames. */
@@ -130,6 +150,7 @@ class PacketInjector(
         datagram: ByteArray,
         level: Level,
         edit: Edit,
+        from: Endpoint = Endpoint.Client,
     ): ByteArray {
         val packets = QuicPacketOpener.locate(datagram, shortDcidLength)
         val packet =
@@ -137,15 +158,20 @@ class PacketInjector(
                 when (level) {
                     Level.Handshake -> it is Located.Long && it.type == LongType.Handshake
                     Level.OneRtt -> it is Located.Short
+                    Level.ZeroRtt -> it is Located.Long && it.type == LongType.ZeroRtt
                 }
             } ?: error("the datagram holds no $level packet: ${packets.map { it::class.simpleName }}")
-        val secret = secrets()[level.secretLabel] ?: error("the client's key log holds no ${level.secretLabel} yet")
+        val secret = secrets()[level.secretLabel(from)] ?: error("the client's key log holds no ${level.secretLabel(from)} yet")
         val (keys, opened) = openWithAnySuite(datagram, packet, secret)
         val payload = edit.payload(opened.payload)
         val sealed =
             when (packet) {
                 is Located.Long ->
-                    QuicPacketOpener.sealHandshake(packet.dcid, packet.scid, opened.packetNumber, payload, keys, edit.reservedBits)
+                    if (packet.type == LongType.ZeroRtt) {
+                        QuicPacketOpener.sealZeroRtt(packet.dcid, packet.scid, opened.packetNumber, payload, keys, edit.reservedBits)
+                    } else {
+                        QuicPacketOpener.sealHandshake(packet.dcid, packet.scid, opened.packetNumber, payload, keys, edit.reservedBits)
+                    }
                 is Located.Short ->
                     QuicPacketOpener.sealOneRtt(
                         datagram.copyOfRange(packet.start + 1, packet.pnOffset),
@@ -159,6 +185,38 @@ class PacketInjector(
         return datagram.copyOfRange(0, packet.start) + sealed + datagram.copyOfRange(packet.end, datagram.size)
     }
 
+    /**
+     * The server's Handshake packets in [handshakePackets] (each one datagram of the server's flight) as one packet: their crypto
+     * stream reassembled from offset 0, replaced by [edit] of it, and sealed again with the server's keys under the first
+     * packet's header and number. A client given only this packet reads [edit]'s stream as the server's whole flight.
+     */
+    fun rewriteServerHandshake(
+        handshakePackets: List<ByteArray>,
+        edit: (ByteArray) -> ByteArray,
+    ): ByteArray {
+        val secret = secrets()[Level.Handshake.secretLabel(Endpoint.Server)] ?: error("the key log holds no server handshake secret yet")
+        val chunks = mutableMapOf<Long, ByteArray>()
+        var first: Triple<Located.Long, QuicPacketOpener.PacketKeys, Long>? = null
+        for (datagram in handshakePackets) {
+            val packet =
+                QuicPacketOpener.locate(datagram, shortDcidLength).first {
+                    it is Located.Long && it.type == LongType.Handshake
+                } as Located.Long
+            val (keys, opened) = openWithAnySuite(datagram, packet, secret)
+            if (first == null) first = Triple(packet, keys, opened.packetNumber)
+            chunks.putAll(QuicPacketOpener.cryptoChunks(opened.payload))
+        }
+        var next = 0L
+        var stream = ByteArray(0)
+        for ((offset, data) in chunks.toList().sortedBy { it.first }) {
+            if (offset != next) break
+            stream += data
+            next += data.size
+        }
+        val (packet, keys, number) = first ?: error("no Handshake packet to rewrite")
+        return QuicPacketOpener.sealHandshake(packet.dcid, packet.scid, number, QuicWire.crypto(0, edit(stream)), keys)
+    }
+
     /** A CONNECTION_CLOSE the peer sent, and the packet level it sent it in. */
     data class Closed(
         val level: String,
@@ -169,17 +227,23 @@ class PacketInjector(
      * Every CONNECTION_CLOSE in the peer's [datagrams], opened with the server's keys: its Initial keys, and its Handshake
      * and 1-RTT traffic secrets once the client's key log holds them. A packet that no key opens is skipped.
      */
-    fun closesIn(datagrams: List<ByteArray>): List<Closed> {
+    fun closesIn(
+        datagrams: List<ByteArray>,
+        by: Endpoint = Endpoint.Server,
+    ): List<Closed> {
         val secrets = secrets()
+        val initial = if (by == Endpoint.Server) initialKeys.second else initialKeys.first
+        val handshakeLabel = Level.Handshake.secretLabel(by)
+        val oneRttLabel = Level.OneRtt.secretLabel(by)
         val found = mutableListOf<Closed>()
         for (datagram in datagrams) {
             for (packet in QuicPacketOpener.locate(datagram, shortDcidLength)) {
                 val (level, keyed) =
                     when {
-                        packet is Located.Long && packet.type == LongType.Initial -> "Initial" to listOf(initialKeys.second)
+                        packet is Located.Long && packet.type == LongType.Initial -> "Initial" to listOf(initial)
                         packet is Located.Long && packet.type == LongType.Handshake ->
-                            "Handshake" to suitesOf(secrets["SERVER_HANDSHAKE_TRAFFIC_SECRET"])
-                        packet is Located.Short -> "1-RTT" to suitesOf(secrets["SERVER_TRAFFIC_SECRET_0"])
+                            "Handshake" to suitesOf(secrets[handshakeLabel])
+                        packet is Located.Short -> "1-RTT" to suitesOf(secrets[oneRttLabel])
                         else -> continue
                     }
                 val payload = keyed.firstNotNullOfOrNull { keys -> tryOpen(datagram, packet, keys) } ?: continue
@@ -188,6 +252,41 @@ class PacketInjector(
         }
         return found
     }
+
+    /** Where the [level] crypto stream of [from] ends after the packets of that level in [datagrams] (the next CRYPTO frame's offset): 0 when they carry none. */
+    fun cryptoEnd(
+        datagrams: List<ByteArray>,
+        level: Level,
+        from: Endpoint,
+    ): Long {
+        val secret = secrets()[level.secretLabel(from)] ?: return 0L
+        var end = 0L
+        for (datagram in datagrams) {
+            for (packet in QuicPacketOpener.locate(datagram, shortDcidLength)) {
+                val isLevel =
+                    when (level) {
+                        Level.Handshake -> packet is Located.Long && packet.type == LongType.Handshake
+                        Level.OneRtt -> packet is Located.Short
+                        Level.ZeroRtt -> packet is Located.Long && packet.type == LongType.ZeroRtt
+                    }
+                if (!isLevel) continue
+                val opened =
+                    QuicPacketOpener.Suite.entries.firstNotNullOfOrNull {
+                        tryOpen(
+                            datagram,
+                            packet,
+                            QuicPacketOpener.keys(it, secret),
+                        )
+                    }
+                if (opened != null) end = maxOf(end, QuicPacketOpener.cryptoEnd(opened.payload))
+            }
+        }
+        return end
+    }
+
+    /** The packets coalesced in [datagram], each as a datagram of its own (RFC 9000 §12.2); the bytes a packet does not span are dropped. */
+    fun split(datagram: ByteArray): List<ByteArray> =
+        QuicPacketOpener.locate(datagram, shortDcidLength).map { datagram.copyOfRange(it.start, it.end) }
 
     /** The packet types of the peer's [datagrams], as the unprotected headers say them. */
     fun levelsIn(datagrams: List<ByteArray>): List<String> =

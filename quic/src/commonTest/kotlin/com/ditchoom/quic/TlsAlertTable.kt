@@ -22,9 +22,8 @@ internal data class AlertOutcome(
 
 /**
  * The typed failure a QUIC connect reports for each alert of the IANA registry (RFC 8446 section 6, carried as
- * CRYPTO_ERROR 0x100 + alert by RFC 9001 section 4.8). The alert itself is BoringSSL's to send or withhold (a peer that
- * forges TLS records is the only way to make it send a different one: [com.ditchoom.sansio.testkit.conformance.ExternalReason.TlsAlertOwnedByBoringSsl]);
- * what is ours is the mapping from the alert the connection ended with to the failure the caller handles:
+ * CRYPTO_ERROR 0x100 + alert by RFC 9001 section 4.8). The alert itself is BoringSSL's to send or withhold (the h3spec rows of `:quic-quiche`
+ * forge the TLS records that make it send one, and hold it to the RFC's alert at both ends); what is ours is the mapping from the alert the connection ended with to the failure the caller handles:
  * a certificate alert our library closed with is [com.ditchoom.transport.Untrusted] (retrying the same trust fails the same
  * way), the peer's no_application_protocol is [com.ditchoom.transport.NoCommonProtocol], every other alert is a failed
  * handshake.

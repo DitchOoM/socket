@@ -19,15 +19,38 @@ import com.ditchoom.sansio.testkit.conformance.WorkMeter
 
 /** The RFC 9000 §20.1 transport error codes the rows name. */
 internal object TransportCode {
+    const val FLOW_CONTROL_ERROR = 0x3L
+    const val STREAM_LIMIT_ERROR = 0x4L
+    const val STREAM_STATE_ERROR = 0x5L
     const val FRAME_ENCODING_ERROR = 0x7L
     const val TRANSPORT_PARAMETER_ERROR = 0x8L
     const val PROTOCOL_VIOLATION = 0xAL
+    const val CRYPTO_BUFFER_EXCEEDED = 0xDL
+
+    /** RFC 9001 §4.8: a TLS alert [alert] ends the connection with the error code 0x100 + the alert. */
+    fun cryptoError(alert: Int): Long = 0x100L + alert
+
+    /** The TLS alert numbers (RFC 8446 §6) the TLS rows name. */
+    object Alert {
+        const val UNEXPECTED_MESSAGE = 10
+        const val MISSING_EXTENSION = 109
+        const val UNSUPPORTED_EXTENSION = 110
+        const val NO_APPLICATION_PROTOCOL = 120
+    }
 
     fun name(code: Long): String =
         when (code) {
+            FLOW_CONTROL_ERROR -> "FLOW_CONTROL_ERROR"
+            STREAM_LIMIT_ERROR -> "STREAM_LIMIT_ERROR"
+            STREAM_STATE_ERROR -> "STREAM_STATE_ERROR"
             FRAME_ENCODING_ERROR -> "FRAME_ENCODING_ERROR"
             TRANSPORT_PARAMETER_ERROR -> "TRANSPORT_PARAMETER_ERROR"
             PROTOCOL_VIOLATION -> "PROTOCOL_VIOLATION"
+            CRYPTO_BUFFER_EXCEEDED -> "CRYPTO_BUFFER_EXCEEDED"
+            cryptoError(Alert.UNEXPECTED_MESSAGE) -> "CRYPTO_ERROR(unexpected_message)"
+            cryptoError(Alert.MISSING_EXTENSION) -> "CRYPTO_ERROR(missing_extension)"
+            cryptoError(Alert.UNSUPPORTED_EXTENSION) -> "CRYPTO_ERROR(unsupported_extension)"
+            cryptoError(Alert.NO_APPLICATION_PROTOCOL) -> "CRYPTO_ERROR(no_application_protocol)"
             else -> "0x${code.toString(16)}"
         }
 }
@@ -50,6 +73,16 @@ internal sealed interface Observed {
         val code: Long,
     ) : Observed {
         override fun toString() = "sends CONNECTION_CLOSE ${TransportCode.name(code)}"
+    }
+
+    /**
+     * The connection was closing already, with [code], when the forged packet reached it, and it is closing with that code
+     * still: the packet changed nothing (RFC 9000 §10.2).
+     */
+    data class KeepsItsClose(
+        val code: Long,
+    ) : Observed {
+        override fun toString() = "keeps its own close ${TransportCode.name(code)}"
     }
 
     /** The connection stands and the peer answered: it read the forged packet, as well as any, and did not close. */
@@ -280,6 +313,7 @@ internal object H3SpecTransportRowRunner {
                         completeHandshake(pair, hello)
                         val flight =
                             when (tamper.level) {
+                                PacketInjector.Level.ZeroRtt -> error("a 0-RTT packet is forged by the ported-row runner")
                                 PacketInjector.Level.Handshake -> pair.sends(pair.client)
                                 PacketInjector.Level.OneRtt -> {
                                     when (tamper.arrival) {

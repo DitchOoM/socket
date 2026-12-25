@@ -53,6 +53,99 @@ object QuicWire {
         return byteArrayOf(0x0a) + varint(streamId) + varint(promised.toLong()) + ByteArray(carried) { 'x'.code.toByte() }
     }
 
+    /**
+     * A STREAM frame (RFC 9000 §19.8) on [streamId] carrying [data] at [offset]; the offset and length fields are always
+     * written (type 0x0a, 0x0e with the FIN bit 0x01 added for [fin]).
+     */
+    fun stream(
+        streamId: Long,
+        offset: Long,
+        data: ByteArray,
+        fin: Boolean = false,
+    ): ByteArray = byteArrayOf((0x0e or if (fin) 1 else 0).toByte()) + varint(streamId) + varint(offset) + varint(data.size.toLong()) + data
+
+    /** A RESET_STREAM frame (RFC 9000 §19.4). */
+    fun resetStream(
+        streamId: Long,
+        errorCode: Long = 0,
+        finalSize: Long = 0,
+    ): ByteArray = byteArrayOf(0x04) + varint(streamId) + varint(errorCode) + varint(finalSize)
+
+    /** A STOP_SENDING frame (RFC 9000 §19.5). */
+    fun stopSending(
+        streamId: Long,
+        errorCode: Long = 0,
+    ): ByteArray = byteArrayOf(0x05) + varint(streamId) + varint(errorCode)
+
+    /** A NEW_TOKEN frame (RFC 9000 §19.7). */
+    fun newToken(token: ByteArray): ByteArray = byteArrayOf(0x07) + varint(token.size.toLong()) + token
+
+    /** A MAX_STREAM_DATA frame (RFC 9000 §19.10). */
+    fun maxStreamData(
+        streamId: Long,
+        maximum: Long,
+    ): ByteArray = byteArrayOf(0x11) + varint(streamId) + varint(maximum)
+
+    /** A MAX_STREAMS frame (RFC 9000 §19.11) for bidirectional or unidirectional streams. */
+    fun maxStreams(
+        maximum: Long,
+        bidirectional: Boolean,
+    ): ByteArray = byteArrayOf(if (bidirectional) 0x12 else 0x13) + varint(maximum)
+
+    /** A DATA_BLOCKED frame (RFC 9000 §19.12). */
+    fun dataBlocked(limit: Long): ByteArray = byteArrayOf(0x14) + varint(limit)
+
+    /** A STREAM_DATA_BLOCKED frame (RFC 9000 §19.13). */
+    fun streamDataBlocked(
+        streamId: Long,
+        limit: Long,
+    ): ByteArray = byteArrayOf(0x15) + varint(streamId) + varint(limit)
+
+    /** A STREAMS_BLOCKED frame (RFC 9000 §19.14). */
+    fun streamsBlocked(
+        limit: Long,
+        bidirectional: Boolean,
+    ): ByteArray = byteArrayOf(if (bidirectional) 0x16 else 0x17) + varint(limit)
+
+    /** A NEW_CONNECTION_ID frame (RFC 9000 §19.15): the length byte is [connectionId]'s size, whatever it is (0 is out of range). */
+    fun newConnectionId(
+        sequence: Long,
+        retirePriorTo: Long,
+        connectionId: ByteArray,
+        resetToken: ByteArray = ByteArray(16) { 0x22 },
+    ): ByteArray =
+        byteArrayOf(0x18) + varint(sequence) + varint(retirePriorTo) + byteArrayOf(connectionId.size.toByte()) + connectionId + resetToken
+
+    /** A RETIRE_CONNECTION_ID frame (RFC 9000 §19.16). */
+    fun retireConnectionId(sequence: Long): ByteArray = byteArrayOf(0x19) + varint(sequence)
+
+    /** A PATH_CHALLENGE frame (RFC 9000 §19.17). */
+    fun pathChallenge(data: ByteArray = ByteArray(8) { 0x33 }): ByteArray = byteArrayOf(0x1a) + data
+
+    /** A HANDSHAKE_DONE frame (RFC 9000 §19.20). */
+    fun handshakeDone(): ByteArray = byteArrayOf(0x1e)
+
+    /** An ACK frame (RFC 9000 §19.3) of [largest] whose first range is [firstRange] long: past zero when it exceeds [largest]. */
+    fun ackWithFirstRange(
+        largest: Long,
+        firstRange: Long,
+    ): ByteArray = byteArrayOf(0x02) + varint(largest) + varint(0) + varint(0) + varint(firstRange)
+
+    /** A frame whose type, [type], RFC 9000 §19 does not define (an unknown type is a FRAME_ENCODING_ERROR, §12.4). */
+    fun unknownFrame(type: Long): ByteArray = varint(type)
+
+    /** A TLS 1.3 handshake message (RFC 8446 §4): its [type], a 24-bit length and [body]. */
+    fun tlsMessage(
+        type: Int,
+        body: ByteArray = ByteArray(0),
+    ): ByteArray = byteArrayOf(type.toByte(), (body.size shr 16).toByte(), (body.size shr 8).toByte(), body.size.toByte()) + body
+
+    /** The TLS handshake message types a forged CRYPTO frame carries (RFC 8446 §4). */
+    object TlsMessage {
+        const val END_OF_EARLY_DATA = 5
+        const val KEY_UPDATE = 24
+    }
+
     /** The transport parameter ids of RFC 9000 §18.2. */
     object ParameterId {
         const val ORIGINAL_DESTINATION_CONNECTION_ID = 0x00L
@@ -122,6 +215,40 @@ class TransportParameters(
     }
 }
 
+/** The TLS extensions of a message as (type, data) in order. */
+typealias TlsExtensions = List<Pair<Int, ByteArray>>
+
+/** The EncryptedExtensions (RFC 8446 §4.3.1) a server's Handshake crypto stream begins with. */
+object EncryptedExtensions {
+    private const val ENCRYPTED_EXTENSIONS = 8
+
+    /** [stream] with the extensions of its first message, EncryptedExtensions, as [edit] returns them; the messages after it stay. */
+    fun withExtensions(
+        stream: ByteArray,
+        edit: (TlsExtensions) -> TlsExtensions,
+    ): ByteArray {
+        check(stream[0].toInt() == ENCRYPTED_EXTENSIONS) { "not EncryptedExtensions: handshake type ${stream[0]}" }
+        val declared = ((stream[1].toInt() and 0xff) shl 16) or ((stream[2].toInt() and 0xff) shl 8) or (stream[3].toInt() and 0xff)
+        val end = 4 + declared
+        check(end <= stream.size) { "EncryptedExtensions declares $declared bytes and ${stream.size - 4} follow its header" }
+        val parsed = mutableListOf<Pair<Int, ByteArray>>()
+        var p = 6
+        while (p < end) {
+            val length = ((stream[p + 2].toInt() and 0xff) shl 8) or (stream[p + 3].toInt() and 0xff)
+            parsed +=
+                (((stream[p].toInt() and 0xff) shl 8) or (stream[p + 1].toInt() and 0xff)) to stream.copyOfRange(p + 4, p + 4 + length)
+            p += 4 + length
+        }
+        val extensions =
+            edit(parsed).fold(ByteArray(0)) { acc, (type, data) ->
+                acc + byteArrayOf((type shr 8).toByte(), type.toByte(), (data.size shr 8).toByte(), data.size.toByte()) + data
+            }
+        val body = byteArrayOf((extensions.size shr 8).toByte(), extensions.size.toByte()) + extensions
+        return byteArrayOf(ENCRYPTED_EXTENSIONS.toByte(), (body.size shr 16).toByte(), (body.size shr 8).toByte(), body.size.toByte()) +
+            body + stream.copyOfRange(end, stream.size)
+    }
+}
+
 /** A TLS 1.3 ClientHello (RFC 8446 §4.1.2) whose `quic_transport_parameters` extension (RFC 9001 §8.2) can be read and replaced. */
 object ClientHello {
     private const val CLIENT_HELLO = 1
@@ -146,6 +273,39 @@ object ClientHello {
                 hello.copyOfRange(layout.dataEnd, hello.size)
         val body = hello.copyOfRange(4, layout.extensionsStart - 2) + u16(extensions.size) + extensions
         return byteArrayOf(CLIENT_HELLO.toByte(), (body.size shr 16).toByte(), (body.size shr 8).toByte(), body.size.toByte()) + body
+    }
+
+    /** The TLS extension types a forged ClientHello changes (RFC 8446 §4.2, RFC 9001 §8.2, RFC 7301). */
+    object ExtensionType {
+        const val ALPN = 16
+        const val QUIC_TRANSPORT_PARAMETERS = 0x39
+
+        /** The extension number of the quic_transport_parameters of the drafts before RFC 9001. */
+        const val QUIC_TRANSPORT_PARAMETERS_DRAFT = 0xffa5
+    }
+
+    /** [hello] with its extensions as [edit] returns them from the list of (type, data) it carries; every length on the way is renewed. */
+    fun withExtensions(
+        hello: ByteArray,
+        edit: (TlsExtensions) -> TlsExtensions,
+    ): ByteArray {
+        val layout = layout(hello)
+        val parsed = mutableListOf<Pair<Int, ByteArray>>()
+        var p = layout.extensionsStart
+        while (p < hello.size) {
+            val length = readU16(hello, p + 2)
+            parsed += readU16(hello, p) to hello.copyOfRange(p + 4, p + 4 + length)
+            p += 4 + length
+        }
+        val extensions = edit(parsed).fold(ByteArray(0)) { acc, (type, data) -> acc + u16(type) + u16(data.size) + data }
+        val body = hello.copyOfRange(4, layout.extensionsStart - 2) + u16(extensions.size) + extensions
+        return byteArrayOf(CLIENT_HELLO.toByte(), (body.size shr 16).toByte(), (body.size shr 8).toByte(), body.size.toByte()) + body
+    }
+
+    /** The ALPN extension data (RFC 7301 §3.1) offering exactly [protocols]. */
+    fun alpnOf(vararg protocols: String): ByteArray {
+        val list = protocols.fold(ByteArray(0)) { acc, name -> acc + byteArrayOf(name.length.toByte()) + name.encodeToByteArray() }
+        return u16(list.size) + list
     }
 
     private class Layout(

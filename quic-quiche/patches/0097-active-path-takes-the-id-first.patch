@@ -1,0 +1,343 @@
+Patch:  active-path-takes-the-id-first
+For:    When one NEW_CONNECTION_ID retires the ids of several paths and brings one new id, the path that carries the connection gets it.
+Proof:  RepeatedFramesVirtualTests (seeds 2992, 5305 and 5527) and the tests.rs tests this patch adds
+        (`cargo test -p quiche --lib _id_`)
+Kind:   fix of quiche
+Order:  Applied after 0096-resent-id-retires-none-after-it.patch. Rewrites the refill loop of 0013 in the turn below.
+
+Details:
+
+  A client that moves twice quickly, or issues ids of its own with Retire Prior To, retires in one frame the id of a path the server
+  still keeps beside the active one, and the active path's. quiche gave the one new id to the path that came first, often the
+  one that was left. The active path had none, and with it the connection: PROTOCOL_VIOLATION for the packet if it carried more
+  than probing frames, else InvalidState from the next send, which our driver reads as no usable path.
+
+  The turn is: the active path, also where it shares its id with the path that id is linked to; then a path that is being
+  validated or was asked a challenge; then one that was left. The refill after a packet keeps the same turn, and between equals
+  the path the peer was heard on last comes first: it is the one the peer is most likely to go on with. An active path for which
+  there is none at all shares another path's, as 0080 has it.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -4019,31 +4019,31 @@ impl<F: BufFactory> Connection<F> {
+         // PathState::Validating. Refilling either pins it in the path table — `unused()` is
+         // `!active() && active_dcid_seq.is_none()` — and burns a spare CID that never comes
+         // back (#395 for the first, #459 for the second).
+-        let no_dcid = self
++        // socket-active-path-takes-the-id-first: in their turn, not in the order of their numbers.
++        while let Some(pid) = self
+             .paths
+-            .iter_mut()
++            .iter()
+             .filter(|(_, p)| {
+                 p.active_dcid_seq.is_none() &&
+                     // socket-server-releases-abandoned-paths
+                     !(self.is_server && p.socket_abandoned_by_peer()) &&
+                     !p.socket_left_by_client() && // socket-client-releases-left-paths
+                     (p.socket_designated_active() || p.probing_required())
+-            });
+-
+-        for (pid, p) in no_dcid {
+-            if self.ids.zero_length_dcid() {
+-                p.active_dcid_seq = Some(0);
+-                continue;
+-            }
+-
+-            let dcid_seq = match self.ids.lowest_available_dcid_seq() {
+-                Some(seq) => seq,
+-                None => break,
++            })
++            .min_by_key(|(_, p)| (p.socket_dcid_turn(), cmp::Reverse(p.socket_last_recv)))
++            .map(|(pid, _)| pid)
++        {
++            let dcid_seq = if self.ids.zero_length_dcid() {
++                0
++            } else {
++                let Some(seq) = self.ids.lowest_available_dcid_seq() else {
++                    break;
++                };
++                self.ids.link_dcid_to_path_id(seq, pid)?;
++                seq
+             };
+ 
+-            self.ids.link_dcid_to_path_id(dcid_seq, pid)?;
+-
+-            p.active_dcid_seq = Some(dcid_seq);
++            self.paths.get_mut(pid)?.active_dcid_seq = Some(dcid_seq);
+         }
+ 
+         // We only record the time of arrival of the largest packet number
+@@ -8266,6 +8266,20 @@ impl<F: BufFactory> Connection<F> {
+         self.socket_drop_retired_dcids()
+     }
+ 
++    // socket-active-path-takes-the-id-first: an active path whose id was retired takes a spare one, if there is one.
++    fn socket_replace_active_dcid(&mut self) -> Result<()> {
++        let retired = self.paths.iter().find(|(_, p)| {
++            p.socket_designated_active() &&
++                p.active_dcid_seq.is_some_and(|seq| self.ids.get_dcid(seq).is_err())
++        });
++        let (Some((pid, _)), Some(spare)) = (retired, self.ids.lowest_available_dcid_seq()) else {
++            return Ok(());
++        };
++        self.ids.link_dcid_to_path_id(spare, pid)?;
++        self.paths.get_mut(pid)?.active_dcid_seq = Some(spare);
++        Ok(())
++    }
++
+     // socket-path-choice: a path that shared its destination id with another
+     // (on_peer_migrated without a spare one) lets it go once the id is
+     // retired; the active path takes a spare one in its place. Without one it
+@@ -9838,6 +9852,13 @@ impl<F: BufFactory> Connection<F> {
+                     &mut retired_path_ids,
+                 );
+ 
++                // socket-active-path-takes-the-id-first: one frame may retire the ids of several paths and bring one
++                // new id. The active path is served first, also where it shares its id with the path that id is linked to.
++                self.socket_replace_active_dcid()?;
++                retired_path_ids.sort_unstable_by_key(|(_, pid)| {
++                    self.paths.get(*pid).map_or(u8::MAX, path::Path::socket_dcid_turn)
++                });
++
+                 for (dcid_seq, pid) in retired_path_ids {
+                     let path = self.paths.get_mut(pid)?;
+ 
+@@ -9846,6 +9867,11 @@ impl<F: BufFactory> Connection<F> {
+                         continue;
+                     }
+ 
++                    // socket-active-path-takes-the-id-first: with no spare id it shares another path's, below.
++                    if path.socket_designated_active() {
++                        continue;
++                    }
++
+                     if let Some(new_dcid_seq) =
+                         self.ids.lowest_available_dcid_seq()
+                     {
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -420,6 +420,18 @@ impl Path {
+             self.received_challenges.is_empty()
+     }
+ 
++    // socket-active-path-takes-the-id-first: the lowest is served first when there are fewer spare destination ids than
++    // paths without one: the path that carries the connection, one that is being validated, one that was left.
++    pub fn socket_dcid_turn(&self) -> u8 {
++        if self.active {
++            0
++        } else if !self.socket_let_go && (self.under_validation() || self.probing_required()) {
++            1
++        } else {
++            2
++        }
++    }
++
+     // socket-server-releases-left-paths: a validated path the peer has left — not the designated-active
+     // path, no challenge left to answer, and the peer either retired the ID
+     // it reached us with here or now reaches the active path with it.
+diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
+--- a/quiche/src/tests.rs
++++ b/quiche/src/tests.rs
+@@ -13382,3 +13382,199 @@ fn server_qlog() {
+         panic!("expected Qlog event");
+     }
+ }
++
++/// A server its client reaches on path 0, which it left, and on path 1, the active one. The server
++/// holds as many of the client's ids as given, and answers on each path with one of them.
++fn pipe_with_a_left_path(
++    server_ids: u64,
++) -> (test_utils::Pipe, SocketAddr) {
++    let mut config = test_utils::Pipe::default_config("cubic").unwrap();
++    config.verify_peer(false);
++    config.set_active_connection_id_limit(server_ids);
++    let mut pipe = test_utils::Pipe::with_config(&mut config).unwrap();
++    assert_eq!(pipe.handshake(), Ok(()));
++    assert_eq!(pipe.advance(), Ok(()));
++    let (cid, token) = test_utils::create_cid_and_reset_token(16);
++    pipe.client.new_scid(&cid, token, false).unwrap();
++    let (cid, token) = test_utils::create_cid_and_reset_token(16);
++    pipe.server.new_scid(&cid, token, false).unwrap();
++    assert_eq!(pipe.advance(), Ok(()));
++
++    let moved = "127.0.0.1:5678".parse().unwrap();
++    pipe.client.migrate_source(moved).unwrap();
++    // The client's packets arrive, and nothing yet of what the server answers them with.
++    pipe.client.stream_send(0, b"moved", false).unwrap();
++    let flight = test_utils::emit_flight(&mut pipe.client).unwrap();
++    test_utils::process_flight(&mut pipe.server, flight).unwrap();
++
++    let seqs: Vec<_> = pipe
++        .server
++        .paths
++        .iter()
++        .map(|(_, p)| (p.socket_designated_active(), p.active_dcid_seq))
++        .collect();
++    assert_eq!(seqs, [(false, Some(0)), (true, Some(1))]);
++    // `encode_pkt` wants one; a short header does not carry it.
++    pipe.client.paths.get_active_mut().unwrap().active_scid_seq = Some(1);
++    (pipe, moved)
++}
++
++fn new_id_retires_all_before_it(seq_num: u64) -> frame::Frame {
++    let (cid, token) = test_utils::create_cid_and_reset_token(16);
++    frame::Frame::NewConnectionId {
++        seq_num,
++        retire_prior_to: seq_num,
++        conn_id: cid.to_vec(),
++        reset_token: token.to_be_bytes(),
++    }
++}
++
++/// The client's `frames` arrive from `from`.
++fn arrive_from(
++    pipe: &mut test_utils::Pipe, from: SocketAddr, frames: &[frame::Frame],
++) -> Result<usize> {
++    let mut buf = [0; 1500];
++    let n =
++        test_utils::encode_pkt(&mut pipe.client, Type::Short, frames, &mut buf)
++            .unwrap();
++    let info = RecvInfo {
++        to: test_utils::Pipe::server_addr(),
++        from,
++    };
++    pipe.server.recv(&mut buf[..n], info)
++}
++
++#[rstest]
++fn one_new_id_for_two_retired_goes_to_the_active_path(
++    #[values(false, true)] probing_packet: bool,
++) {
++    let (mut pipe, moved) = pipe_with_a_left_path(2);
++
++    let mut frames = vec![new_id_retires_all_before_it(2)];
++    if !probing_packet {
++        frames.push(frame::Frame::Ping { mtu_probe: None });
++    }
++    assert!(arrive_from(&mut pipe, moved, &frames).is_ok());
++
++    assert_eq!(pipe.server.local_error, None);
++    let active = pipe.server.paths.get_active().unwrap();
++    assert_eq!(active.peer_addr(), moved);
++    assert_eq!(active.active_dcid_seq, Some(2));
++    assert!(test_utils::emit_flight(&mut pipe.server).is_ok());
++}
++
++#[test]
++fn one_new_id_for_two_retired_goes_to_the_active_path_that_shared_one() {
++    let (mut pipe, moved) = pipe_with_a_left_path(2);
++    // As after a move with no spare id: both paths use the id linked to the left one.
++    let active = pipe.server.paths.get_active_path_id().unwrap();
++    pipe.server.ids.retire_dcid(1).unwrap();
++    pipe.server.paths.get_mut(active).unwrap().active_dcid_seq = Some(0);
++
++    let frames = [new_id_retires_all_before_it(2)];
++    assert!(arrive_from(&mut pipe, moved, &frames).is_ok());
++
++    let seqs: Vec<_> =
++        pipe.server.paths.iter().map(|(_, p)| p.active_dcid_seq).collect();
++    assert_eq!(seqs, [None, Some(2)]);
++}
++
++#[test]
++fn a_new_id_goes_to_the_probed_path_before_a_left_one() {
++    let mut config = test_utils::Pipe::default_config("cubic").unwrap();
++    config.set_active_connection_id_limit(4);
++    let mut pipe = test_utils::Pipe::with_config(&mut config).unwrap();
++    assert_eq!(pipe.handshake(), Ok(()));
++    assert_eq!(pipe.advance(), Ok(()));
++    let left = pipe.server.paths.get_active_path_id().unwrap();
++    let mut add = |port: &str, seq: u64| {
++        let (cid, token) = test_utils::create_cid_and_reset_token(16);
++        pipe.server
++            .ids
++            .new_dcid(cid, seq, token, 0, &mut SmallVec::new())
++            .unwrap();
++        let mut path = path::Path::new(
++            test_utils::Pipe::server_addr(),
++            port.parse().unwrap(),
++            &pipe.server.recovery_config,
++            8,
++            false,
++            None,
++        );
++        path.active_dcid_seq = Some(seq);
++        path.active_scid_seq = Some(0);
++        let pid = pipe.server.paths.insert_path(path, true).unwrap();
++        pipe.server.ids.link_dcid_to_path_id(seq, pid).unwrap();
++        pid
++    };
++    let probed = add("127.0.0.1:5001", 1);
++    let active = add("127.0.0.1:5002", 2);
++    pipe.server.set_active_path(active, crate::now()).unwrap();
++    pipe.server.paths.get_mut(probed).unwrap().on_challenge_sent();
++
++    // Three paths lose their ids, and there are two for them.
++    let (cid, token) = test_utils::create_cid_and_reset_token(16);
++    pipe.server
++        .ids
++        .new_dcid(cid, 3, token, 0, &mut SmallVec::new())
++        .unwrap();
++    let to = test_utils::Pipe::server_addr();
++    let mut buf = [0; 1500];
++    let mut frame = new_id_retires_all_before_it(4);
++    if let frame::Frame::NewConnectionId { retire_prior_to, .. } = &mut frame {
++        *retire_prior_to = 3;
++    }
++    let n = test_utils::encode_pkt(
++        &mut pipe.client,
++        Type::Short,
++        &[frame],
++        &mut buf,
++    )
++    .unwrap();
++    let info = RecvInfo { to, from: test_utils::Pipe::client_addr() };
++    pipe.server.recv(&mut buf[..n], info).unwrap();
++
++    let seq = |pid| pipe.server.paths.get(pid).unwrap().active_dcid_seq;
++    assert_eq!((seq(active), seq(probed), seq(left)), (Some(3), Some(4), None));
++}
++
++#[test]
++fn a_spare_id_goes_to_the_path_the_peer_was_heard_on_last() {
++    let mut config = test_utils::Pipe::default_config("cubic").unwrap();
++    config.set_active_connection_id_limit(4);
++    let mut pipe = test_utils::Pipe::with_config(&mut config).unwrap();
++    assert_eq!(pipe.handshake(), Ok(()));
++    assert_eq!(pipe.advance(), Ok(()));
++
++    // Two new addresses of the client's wait for an id to be challenged with.
++    let now = crate::now();
++    let mut add = |port: &str, heard: Instant| {
++        let mut path = path::Path::new(
++            test_utils::Pipe::server_addr(),
++            port.parse().unwrap(),
++            &pipe.server.recovery_config,
++            8,
++            false,
++            None,
++        );
++        path.active_scid_seq = Some(0);
++        path.socket_last_recv = Some(heard);
++        path.request_validation();
++        pipe.server.paths.insert_path(path, true).unwrap()
++    };
++    let before = add("127.0.0.1:5001", now);
++    let last = add("127.0.0.1:5002", now + Duration::from_millis(1));
++
++    let (cid, token) = test_utils::create_cid_and_reset_token(16);
++    let frame = frame::Frame::NewConnectionId {
++        seq_num: 1,
++        retire_prior_to: 0,
++        conn_id: cid.to_vec(),
++        reset_token: token.to_be_bytes(),
++    };
++    let from = test_utils::Pipe::client_addr();
++    arrive_from(&mut pipe, from, &[frame]).unwrap();
++
++    let seq = |pid| pipe.server.paths.get(pid).unwrap().active_dcid_seq;
++    assert_eq!((seq(last), seq(before)), (Some(1), None));
++}

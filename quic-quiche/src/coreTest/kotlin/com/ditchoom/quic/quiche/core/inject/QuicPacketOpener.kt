@@ -214,6 +214,22 @@ object QuicPacketOpener {
         return seal(header, packetNumber, payload, keys, 0x0f)
     }
 
+    /** A sealed 0-RTT packet from [scid] to [dcid] carrying [payload] as packet number [packetNumber] (RFC 9000 §17.2.3). */
+    fun sealZeroRtt(
+        dcid: ByteArray,
+        scid: ByteArray,
+        packetNumber: Long,
+        payload: ByteArray,
+        keys: PacketKeys,
+        reservedBits: Int = 0,
+    ): ByteArray {
+        val length = SEALED_PN_LENGTH + payload.size + AEAD_TAG_LENGTH
+        val header =
+            byteArrayOf((0xD0 or (reservedBits shl 2) or (SEALED_PN_LENGTH - 1)).toByte(), 0, 0, 0, 1, dcid.size.toByte()) + dcid +
+                byteArrayOf(scid.size.toByte()) + scid + byteArrayOf((0x40 or (length shr 8)).toByte(), length.toByte())
+        return seal(header, packetNumber, payload, keys, 0x0f)
+    }
+
     /** A sealed 1-RTT packet to [dcid], key phase 0, carrying [payload] as packet number [packetNumber] (RFC 9000 §17.3.1). */
     fun sealOneRtt(
         dcid: ByteArray,
@@ -303,7 +319,7 @@ object QuicPacketOpener {
      * The stateless reset tokens of the NEW_CONNECTION_ID frames (RFC 9000 §19.15) in a 1-RTT [payload]. Walks every
      * frame RFC 9000 §19 and RFC 9221 define, and fails on any other, so a token is never missed for a frame skipped.
      */
-    fun newConnectionIdTokens(payload: ByteArray): List<ByteArray> = scanFrames(payload).first
+    fun newConnectionIdTokens(payload: ByteArray): List<ByteArray> = scanFrames(payload).tokens
 
     /** A CONNECTION_CLOSE frame (RFC 9000 §19.19): [application] for type 0x1d, the code, the frame type it blames (0 for an application close) and its reason. */
     data class CloseFrame(
@@ -314,9 +330,19 @@ object QuicPacketOpener {
     )
 
     /** The CONNECTION_CLOSE frames in a payload; walks every frame as [newConnectionIdTokens] does, and fails on any other. */
-    fun closeFrames(payload: ByteArray): List<CloseFrame> = scanFrames(payload).second
+    fun closeFrames(payload: ByteArray): List<CloseFrame> = scanFrames(payload).closes
 
-    private fun scanFrames(payload: ByteArray): Pair<List<ByteArray>, List<CloseFrame>> {
+    /** Where the crypto stream ends after every CRYPTO frame of [payload] (offset plus length, the largest); 0 with none. Walks every frame, as [closeFrames] does. */
+    fun cryptoEnd(payload: ByteArray): Long = scanFrames(payload).cryptoEnd
+
+    private class Scanned(
+        val tokens: List<ByteArray>,
+        val closes: List<CloseFrame>,
+        val cryptoEnd: Long,
+    )
+
+    private fun scanFrames(payload: ByteArray): Scanned {
+        var cryptoEnd = 0L
         val tokens = mutableListOf<ByteArray>()
         val closes = mutableListOf<CloseFrame>()
         var p = 0
@@ -339,8 +365,10 @@ object QuicPacketOpener {
                 0x04 -> skipVarints(3) // RESET_STREAM
                 0x05 -> skipVarints(2) // STOP_SENDING
                 0x06 -> { // CRYPTO
-                    skipVarints(1)
-                    skipLengthPrefixed()
+                    val (offset, a) = varint(payload, p)
+                    val (length, b) = varint(payload, p + a)
+                    cryptoEnd = maxOf(cryptoEnd, offset + length)
+                    p += a + b + length.toInt()
                 }
                 0x07 -> skipLengthPrefixed() // NEW_TOKEN
                 in 0x08..0x0f -> { // STREAM: id, then an offset and a length when its bits say so, else to the end
@@ -376,7 +404,7 @@ object QuicPacketOpener {
                 else -> throw AssertionError("frame type 0x${type.toString(16)} at $p: not one this reader walks")
             }
         }
-        return tokens to closes
+        return Scanned(tokens, closes, cryptoEnd)
     }
 
     /** Past the ACK frame of [type] at [at]: largest, delay, range count, first range, the ranges, and ECN counts for 0x03. */

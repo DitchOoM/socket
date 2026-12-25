@@ -40,7 +40,7 @@ class RepeatedFramesVirtualTests {
         val wrong = ArrayList<String>()
         var repeats = 0L
         var moved = 0
-        for (seed in SEEDS.seeds) {
+        for (seed in BREADTH.of(SEEDS)) {
             val server = CountedLosses()
             // With few ids a new one is used, and retired, before the copy of it that was held arrives.
             val options = OPTIONS.withActiveConnectionIdLimit(ID_LIMITS[(seed % ID_LIMITS.size).toInt()])
@@ -76,8 +76,8 @@ class RepeatedFramesVirtualTests {
             }
         }
         assertEquals(emptyList(), wrong)
-        assertTrue(repeats > SEEDS.count * MOVES, "the server sent the frames of only $repeats packets again")
-        assertTrue(moved > SEEDS.count * MOVES / 2, "the client used only $moved new addresses")
+        assertTrue(repeats > BREADTH.count * MOVES, "the server sent the frames of only $repeats packets again")
+        assertTrue(moved > BREADTH.count * MOVES / 2, "the client used only $moved new addresses")
     }
 
     /**
@@ -166,8 +166,14 @@ class RepeatedFramesVirtualTests {
     }
 
     private companion object {
-        /** The link's draws of 24 seeds on the desktop; a slow host runs the first 2 of them. */
-        val SEEDS = SearchBreadth.of(onDesktop = 24, onSlowHost = 2)
+        /**
+         * The link's draws, those known to have ended a connection first: 15 and 4 took a repeated id for a new one (15 with an id limit
+         * of 2), 2992, 5305 and 5527 left the server's active path without an id when the ids of two paths were retired together, and
+         * in 847 an id sent again asked for its own retirement. A slow host runs the first three.
+         */
+        val FIRST = listOf(15L, 4L, 2992L, 5305L, 5527L, 847L, 7L, 16L, 21L, 22L)
+        val SEEDS = FIRST + (1L..24L).filter { it !in FIRST }
+        val BREADTH = SearchBreadth.of(onDesktop = 28, onSlowHost = 3)
         const val MOVES = 12
         const val HELD = 0.3
         const val PAYLOAD = 200

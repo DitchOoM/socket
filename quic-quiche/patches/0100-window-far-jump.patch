@@ -1,0 +1,49 @@
+Patch:  window-far-jump
+For:    A number 2^32 or a multiple of it past the window of the numbers received forgets all of them.
+Proof:  packet::tests::pkt_num_window_forgets_all_on_a_far_jump
+Kind:   fix of quiche
+Order:  Applied after 0095, which keeps the numbers of the peer's ids in the same window.
+
+Details:
+
+  The distance was cut to 32 bits before the shift, so after such a jump numbers that never came counted as received. Packet numbers
+  cannot jump that far, because they are sent in at most four bytes; the numbers of connection ids can.
+
+---
+diff --git a/quiche/src/packet.rs b/quiche/src/packet.rs
+--- a/quiche/src/packet.rs
++++ b/quiche/src/packet.rs
+@@ -1198,7 +1198,11 @@ impl PktNumWindow {
+             let diff = seq - self.upper();
+             self.lower += diff;
+ 
+-            self.window = self.window.checked_shl(diff as u32).unwrap_or(0);
++            // socket-window-far-jump: a jump of 2^32 is no shift by nothing.
++            self.window = u32::try_from(diff)
++                .ok()
++                .and_then(|diff| self.window.checked_shl(diff))
++                .unwrap_or(0);
+         }
+ 
+         let mask = 1_u128 << (self.upper() - seq);
+@@ -1236,6 +1240,20 @@ mod tests {
+     use crate::test_utils;
+     use crate::MAX_SEND_UDP_PAYLOAD_SIZE;
+ 
++    #[test]
++    fn pkt_num_window_forgets_all_on_a_far_jump() {
++        for jump in [128, 1 << 32, (1 << 32) + 1, 1 << 61] {
++            let mut window = PktNumWindow::default();
++            window.insert(127);
++            window.insert(126);
++
++            window.insert(127 + jump);
++            assert!(window.contains(127 + jump));
++            assert!(!window.contains(126 + jump), "{jump}");
++            assert!(!window.contains(125 + jump), "{jump}");
++        }
++    }
++
+     #[test]
+     fn retry() {
+         let hdr = Header {

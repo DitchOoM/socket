@@ -1,0 +1,236 @@
+Patch:  repeat-raises-retire-prior-to
+For:    Obey a higher Retire Prior To that comes with an id the endpoint has, or had, already.
+Proof:  The cid.rs and tests.rs tests this patch adds (`cargo test -p quiche --lib repeat`)
+Kind:   fix of quiche
+Order:  Applied after 0095, whose early return it extends, and after 0097, which has the active path share an id when none is spare.
+
+Details:
+
+  A peer may build a lost NEW_CONNECTION_ID anew with the Retire Prior To of that moment. RFC 9000 19.15 has the receiver retire the ids
+  below it whatever id the frame carries; quiche returned as soon as it knew the id, and kept them until the next new id.
+
+  Two values are not taken. One above the id's own number, which is no valid frame, though quiche itself sent it before 0096: of an
+  id that is held it is ignored, as before. And one that would leave this endpoint no id at all: the peer has to send another
+  id first, and that one's frame carries the value again.
+
+---
+diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
+--- a/quiche/src/cid.rs
++++ b/quiche/src/cid.rs
+@@ -481,14 +481,21 @@ impl ConnectionIdentifiers {
+         // sequence number is used for different connection IDs, the endpoint
+         // MAY treat that receipt as a connection error of type
+         // PROTOCOL_VIOLATION.
+-        if let Some(e) = self.dcids.iter().find(|e| e.cid == cid || e.seq == seq)
+-        {
+-            if e.cid != cid || e.seq != seq || e.reset_token != Some(reset_token)
+-            {
+-                return Err(Error::InvalidFrame);
++        let held = self.dcids.iter().find(|e| e.cid == cid || e.seq == seq);
++        if held.is_some_and(|e| {
++            e.cid != cid || e.seq != seq || e.reset_token != Some(reset_token)
++        }) {
++            return Err(Error::InvalidFrame);
++        }
++        if held.is_some() {
++            // The identifier is already there; the frame may retire others.
++            // socket-repeat-raises-retire-prior-to: a value above the id's own number came from a peer that built the
++            // frame anew (see get_new_connection_id_frame_for), and says nothing.
++            if retire_prior_to > seq {
++                return Ok(());
+             }
+-            // The identifier is already there, nothing to do.
+-            return Ok(());
++            return self
++                .socket_raise_retire_prior_to(retire_prior_to, retired_path_ids);
+         }
+ 
+         // The value in the Retire Prior To field MUST be less than or equal to
+@@ -507,6 +514,14 @@ impl ConnectionIdentifiers {
+             if self.socket_dcid_seqs_seen.socket_forgot(seq) {
+                 self.mark_retire_dcid_seq(seq, true)?;
+             }
++            // socket-repeat-raises-retire-prior-to: unless it leaves no id at all. The peer then has to send one to go on
++            // with, and that one's frame asks again.
++            if self.dcids.iter().any(|e| e.seq >= retire_prior_to) {
++                return self.socket_raise_retire_prior_to(
++                    retire_prior_to,
++                    retired_path_ids,
++                );
++            }
+             return Ok(());
+         }
+ 
+@@ -532,8 +547,6 @@ impl ConnectionIdentifiers {
+             path_id: None,
+         };
+ 
+-        let mut retired_dcid_queue_err = None;
+-
+         // A receiver MUST ignore any Retire Prior To fields that do not
+         // increase the largest received Retire Prior To value.
+         //
+@@ -542,32 +555,11 @@ impl ConnectionIdentifiers {
+         // the value advertised in its active_connection_id_limit transport
+         // parameter, an endpoint MUST close the connection with an error of
+         // type CONNECTION_ID_LIMIT_ERROR.
+-        if retire_prior_to > self.largest_peer_retire_prior_to {
+-            let retired = &mut self.retire_dcid_seqs;
+-
+-            // The insert entry MUST have a sequence higher or equal to the ones
+-            // being retired.
+-            if new_entry.seq < retire_prior_to {
+-                return Err(Error::OutOfIdentifiers);
+-            }
+-
+-            // To avoid exceeding the capacity of the inner `VecDeque`, we first
+-            // remove the elements and then insert the new one.
+-            self.dcids.retire_prior_to(retire_prior_to, |e| {
+-                if let Some(pid) = e.path_id {
+-                    retired_path_ids.push((e.seq, pid));
+-                }
+-
+-                if let Err(e) = retired.insert(e.seq) {
+-                    // Keep the first error we encounter and report it _after_
+-                    // inserting the new DCID. We still have to process the
+-                    // remaining retired DCIDs.
+-                    retired_dcid_queue_err.get_or_insert(e);
+-                }
+-            });
+-
+-            self.largest_peer_retire_prior_to = retire_prior_to;
+-        }
++        //
++        // To avoid exceeding the capacity of the inner `VecDeque`, we first
++        // remove the elements and then insert the new one.
++        let retired = self
++            .socket_raise_retire_prior_to(retire_prior_to, retired_path_ids);
+ 
+         // Note that if no element has been retired and the `VecDeque` reaches
+         // its capacity limit, this will raise an `IdLimit`.
+@@ -576,11 +568,33 @@ impl ConnectionIdentifiers {
+ 
+         // Propagate the error triggered when inserting a retired DCID seq to
+         // the queue.
+-        if let Some(e) = retired_dcid_queue_err {
+-            return Err(e);
++        retired
++    }
++
++    /// socket-repeat-raises-retire-prior-to: retires the peer's ids below `retire_prior_to`, if that is news, and
++    /// tells the first error of their queue once all are gone.
++    fn socket_raise_retire_prior_to(
++        &mut self, retire_prior_to: u64,
++        retired_path_ids: &mut SmallVec<[(u64, usize); 1]>,
++    ) -> Result<()> {
++        if retire_prior_to <= self.largest_peer_retire_prior_to {
++            return Ok(());
+         }
++        self.largest_peer_retire_prior_to = retire_prior_to;
+ 
+-        Ok(())
++        let queue = &mut self.retire_dcid_seqs;
++        let mut queued = Ok(());
++        self.dcids.retire_prior_to(retire_prior_to, |e| {
++            if let Some(pid) = e.path_id {
++                retired_path_ids.push((e.seq, pid));
++            }
++            // Every one has to go, also after an error.
++            let added = queue.insert(e.seq).map(|_| ());
++            if queued.is_ok() {
++                queued = added;
++            }
++        });
++        queued
+     }
+ 
+     /// Retires the Source Connection ID having the provided sequence number.
+@@ -1375,6 +1389,50 @@ mod tests {
+         assert_eq!(ids.lowest_available_dcid_seq(), Some(997));
+     }
+ 
++    #[test]
++    fn repeated_new_dcid_with_a_higher_retire_prior_to_retires() {
++        let mut ids = ids_of_peer(4);
++        let first = arrives(&mut ids, 1, 0);
++        let second = arrives(&mut ids, 2, 0);
++
++        // Built anew after the peer raised the value: the id it carries is held.
++        assert_eq!(again(&mut ids, 2, 2, &second), Ok(()));
++        assert_eq!(retirements_sent(&mut ids), [0, 1]);
++        assert_eq!(ids.lowest_available_dcid_seq(), Some(2));
++
++        // An id that comes late now is given back, and a lower value changes nothing.
++        assert_eq!(again(&mut ids, 1, 1, &first), Ok(()));
++        assert!(!ids.has_retire_dcids());
++        assert_eq!(ids.dcids.len(), 1);
++    }
++
++    #[test]
++    fn repeated_new_dcid_of_a_retired_id_with_a_higher_retire_prior_to_retires() {
++        let mut ids = ids_of_peer(4);
++        arrives(&mut ids, 1, 0);
++        let second = arrives(&mut ids, 2, 0);
++        arrives(&mut ids, 3, 0);
++        assert_eq!(ids.retire_dcid(2), Ok(None));
++
++        assert_eq!(again(&mut ids, 2, 2, &second), Ok(()));
++        assert_eq!(retirements_sent(&mut ids), [0, 1, 2]);
++        assert_eq!(ids.lowest_available_dcid_seq(), Some(3));
++    }
++
++    #[test]
++    fn repeated_new_dcid_leaves_the_last_id_until_another_comes() {
++        let mut ids = ids_of_peer(4);
++        let first = arrives(&mut ids, 1, 0);
++        assert_eq!(ids.retire_dcid(1), Ok(None));
++        retirements_sent(&mut ids);
++
++        assert_eq!(again(&mut ids, 1, 1, &first), Ok(()));
++        assert!(!ids.has_retire_dcids());
++
++        arrives(&mut ids, 2, 1);
++        assert_eq!(retirements_sent(&mut ids), [0]);
++    }
++
+     #[test]
+     fn repeated_new_dcid_with_zero_length_ids_is_an_error() {
+         let (scid, _) = create_cid_and_reset_token(16);
+diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
+--- a/quiche/src/tests.rs
++++ b/quiche/src/tests.rs
+@@ -13642,3 +13642,34 @@ fn a_queued_number_with_no_id_is_skipped() {
+     assert!(!pipe.client.ids.has_new_scids());
+     assert_eq!(pipe.server.stream_recv(0, &mut [0; 8]), Ok((1, false)));
+ }
++
++#[test]
++fn a_repeat_that_retires_the_active_paths_id_leaves_it_the_only_other() {
++    let (mut pipe, moved) = pipe_with_a_left_path(4);
++    let left = pipe.server.paths.iter().next().unwrap().0;
++    let frame = new_id_retires_all_before_it(2);
++    let frame::Frame::NewConnectionId { conn_id, reset_token, .. } = &frame
++    else {
++        unreachable!()
++    };
++    pipe.server
++        .ids
++        .new_dcid(
++            conn_id.clone().into(),
++            2,
++            u128::from_be_bytes(*reset_token),
++            0,
++            &mut SmallVec::new(),
++        )
++        .unwrap();
++    pipe.server.ids.link_dcid_to_path_id(2, left).unwrap();
++    pipe.server.paths.get_mut(left).unwrap().active_dcid_seq = Some(2);
++
++    // The id the left path has comes again, and asks for the active path's.
++    assert!(arrive_from(&mut pipe, moved, &[frame]).is_ok());
++
++    let active = pipe.server.paths.get_active().unwrap();
++    assert_eq!(active.peer_addr(), moved);
++    assert_eq!(active.active_dcid_seq, Some(2));
++    assert!(test_utils::emit_flight(&mut pipe.server).is_ok());
++}

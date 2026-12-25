@@ -117,3 +117,8 @@ sim/0089-told-skips.patch	quiche/src/lib.rs	PRESENT	        if pkt_num_manager.s
 0094-spent-allowance-waits.patch	-	KEEP		SpentAllowanceTests and ChangedAddressVirtualTests
 0095-repeated-id-is-not-new.patch	-	KEEP		RepeatedFramesVirtualTests and QuichePatchCidRetirementTests
 0096-resent-id-retires-none-after-it.patch	-	KEEP		QuichePatchCidRetirementTests.anIdSentAgainAfterItsRetirementWasAskedForIsStillAValidFrame
+0097-active-path-takes-the-id-first.patch	-	KEEP		RepeatedFramesVirtualTests and the tests.rs tests the patch adds
+0098-retired-id-leaves-the-queue.patch	quiche/src/lib.rs	PRESENT	                let frame = self.ids.get_new_connection_id_frame_for(seq_num)?;	an_id_retired_while_it_waits_to_be_sent_again_stops_nothing (tests.rs)
+0099-repeat-raises-retire-prior-to.patch	quiche/src/cid.rs	PRESENT	            // The identifier is already there, nothing to do.\n            return Ok(());	the repeated_new_dcid tests of cid.rs
+0100-window-far-jump.patch	quiche/src/packet.rs	PRESENT	self.window.checked_shl(diff as u32)	pkt_num_window_forgets_all_on_a_far_jump (packet.rs)
+0101-padding-is-no-early-packet.patch	-	KEEP		handshake_0rtt (tests.rs) and h3_handshake_0rtt (h3/mod.rs) of quiche itself

@@ -1,0 +1,118 @@
+Patch:  retired-id-leaves-the-queue
+For:    An id the peer retires while its NEW_CONNECTION_ID waits to be sent again leaves that queue, and no number in the queue can make
+        every later send fail.
+Proof:  The tests.rs tests this patch adds: an_id_retired_while_it_waits_to_be_sent_again_stops_nothing and
+        a_queued_number_with_no_id_is_skipped
+Kind:   fix of quiche
+Order:  Applied after 0097. Completes 0021, which keeps a retired id from entering the queue.
+
+Details:
+
+  The order: the packet with the ids counts as lost while the congestion window has no room for one of their frames, so they
+  wait; the packet arrives after all, and the peer retires an id that waits. send() then asked for the frame of an id that is not
+  there, answered InvalidState, and left the number at the head of the queue: every later send answered the same, and the
+  connection was silent until its idle timeout. Now the number goes with the id. A number that has no id, however it came
+  there, is dropped by send() instead of failing it.
+
+---
+diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
+--- a/quiche/src/cid.rs
++++ b/quiche/src/cid.rs
+@@ -613,6 +613,9 @@ impl ConnectionIdentifiers {
+             }
+             self.retired_scids.push_back(e.cid);
+ 
++            // socket-retired-id-leaves-the-queue: one that waits to be sent again is not sent any more.
++            self.advertise_new_scid_seqs.retain(|s| *s != seq);
++
+             // Retiring this SCID may increase the retire prior to.
+             let lowest_scid_seq = self.lowest_usable_scid_seq()?;
+             self.retire_prior_to = lowest_scid_seq;
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -5161,7 +5161,12 @@ impl<F: BufFactory> Connection<F> {
+         if pkt_type == Type::Short && !is_closing {
+             // Create NEW_CONNECTION_ID frames as needed.
+             while let Some(seq_num) = self.ids.next_advertise_new_scid_seq() {
+-                let frame = self.ids.get_new_connection_id_frame_for(seq_num)?;
++                // socket-retired-id-leaves-the-queue: an error here would come back with every later packet.
++                let Ok(frame) = self.ids.get_new_connection_id_frame_for(seq_num)
++                else {
++                    self.ids.mark_advertise_new_scid_seq(seq_num, false);
++                    continue;
++                };
+ 
+                 if push_frame_to_pkt!(b, frames, frame, left) {
+                     self.ids.mark_advertise_new_scid_seq(seq_num, false);
+diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
+--- a/quiche/src/tests.rs
++++ b/quiche/src/tests.rs
+@@ -13578,3 +13578,67 @@ fn a_spare_id_goes_to_the_path_the_peer_was_heard_on_last() {
+     let seq = |pid| pipe.server.paths.get(pid).unwrap().active_dcid_seq;
+     assert_eq!((seq(last), seq(before)), (Some(1), None));
+ }
++
++#[test]
++fn an_id_retired_while_it_waits_to_be_sent_again_stops_nothing() {
++    let mut config = test_utils::Pipe::default_config("cubic").unwrap();
++    config.set_active_connection_id_limit(8);
++    config.set_initial_max_data(100_000);
++    config.set_initial_max_stream_data_bidi_local(100_000);
++    config.set_initial_max_stream_data_bidi_remote(100_000);
++    let mut pipe = test_utils::Pipe::with_config(&mut config).unwrap();
++    assert_eq!(pipe.handshake(), Ok(()));
++    assert_eq!(pipe.advance(), Ok(()));
++
++    // The packet with the ids is late, the third small one after it is acknowledged, and what follows fills the window.
++    for _ in 0..7 {
++        let (cid, token) = test_utils::create_cid_and_reset_token(16);
++        pipe.client.new_scid(&cid, token, false).unwrap();
++    }
++    let ids = test_utils::emit_flight(&mut pipe.client).unwrap();
++    let mut small = vec![];
++    for _ in 0..3 {
++        pipe.client.stream_send(0, b"a", false).unwrap();
++        small.extend(test_utils::emit_flight(&mut pipe.client).unwrap());
++    }
++    let bulk = [0; 50_000];
++    while pipe.client.stream_send(0, &bulk, false).is_ok() {
++        if test_utils::emit_flight(&mut pipe.client).is_err() {
++            break;
++        }
++    }
++    let third = small.pop().unwrap();
++    test_utils::process_flight(&mut pipe.server, vec![third]).unwrap();
++    let ack = test_utils::emit_flight(&mut pipe.server).unwrap();
++    test_utils::process_flight(&mut pipe.client, ack).unwrap();
++    assert_eq!(
++        test_utils::emit_flight(&mut pipe.client).err(),
++        Some(Error::Done)
++    );
++    assert!(pipe.client.ids.has_new_scids(), "the ids wait to be sent again");
++
++    // The late packet arrives after all, and the peer uses the ids up.
++    test_utils::process_flight(&mut pipe.server, ids).unwrap();
++    for seq in 1..=7 {
++        pipe.server.retire_dcid(seq).unwrap();
++    }
++    let retired = test_utils::emit_flight(&mut pipe.server).unwrap();
++    test_utils::process_flight(&mut pipe.client, retired).unwrap();
++
++    assert!(!pipe.client.ids.has_new_scids());
++    assert!(test_utils::emit_flight(&mut pipe.client).is_ok());
++}
++
++#[test]
++fn a_queued_number_with_no_id_is_skipped() {
++    let mut pipe = test_utils::Pipe::new("cubic").unwrap();
++    assert_eq!(pipe.handshake(), Ok(()));
++    assert_eq!(pipe.advance(), Ok(()));
++
++    pipe.client.ids.mark_advertise_new_scid_seq(9, true);
++    pipe.client.stream_send(0, b"a", false).unwrap();
++    assert_eq!(pipe.advance(), Ok(()));
++
++    assert!(!pipe.client.ids.has_new_scids());
++    assert_eq!(pipe.server.stream_recv(0, &mut [0; 8]), Ok((1, false)));
++}
