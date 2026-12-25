@@ -656,6 +656,15 @@ only: a wall-clock number from a shared runner is noise, so none is kept.
 | Per-operation counts and bytes the tests already measure (bytes per connect, per DATA chunk, per inline write) | `<module>/build/perf-evidence/<TestClass>.jsonl`, written by testkit's `PerfEvidence`; quic's `PerfGates` writes the same record to `quic-quiche/build/perf-gates/` | `perf-evidence-<lane>`: one JSON, merged by `.github/actions/perf-evidence` with `perf-trend.py merge` |
 | qlog (unchanged) | the QUIC interop and echo endpoints write `<side>/qlog/*.sqlog`; the interop lanes upload them with their evidence | as before |
 
+**What an idle connection keeps, beside the last release.** `:tcp:retainedMemoryTest` and `:quic-quiche:retainedMemoryTest` gate it, and
+their lanes' job summaries put each case beside its value in the last release (`.github/idle-connection-memory.json`). After a release,
+write that file from the artifacts of its full run, and commit it:
+
+```
+.github/scripts/perf-trend.py release --name <version> --metric "heap bytes per idle connection" \
+    --out .github/idle-connection-memory.json perf-evidence-linux-slow-retained-tcp.json perf-evidence-linux-slow-retained-quic.json
+```
+
 The lanes: `linux` (build-linux.yaml `checks-tests`: every module's `jvmTest`) and `linux-quiche-jvm-<n>` (`quiche-jvm`:
 `:quic-quiche:jvmTest` on each backend and launcher). The flag is off locally and in every other job; without it nothing changes.
 

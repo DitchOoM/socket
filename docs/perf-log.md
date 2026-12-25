@@ -55,6 +55,34 @@ writes p50 44.7 ms -> 1.7 ms (clear); 100 awaited 16 B writes then the answer p5
 - Not measured: Android on a network path (loopback only), Windows over a wire, Windows with a delayed-ACK peer; the Linux and Apple numbers are those of `tcp-merge-writes-2026-12-23`.
 
 Rig: Android phone, Node on a 36-core arm64 Mac, Windows JVM (JDK 25) on x64; `TcpNoDelayAb` (5 rounds, 2 s a flood, 50 to 200 requests a cell, the order turned each round); base 30a5260036, new this commit.
+## 2026-12-24 What an idle connection keeps: 0.4 to 1.6 KB less, and gates that see one object more (30a5260036 -> this branch)
+
+Perf (bytes of heap an idle connection keeps, JVM on an arm64 Mac, slope from 1,000 to 4,000 connections, QUIC to 10,000; heap at 42f4e2deb6 of 12-22 -> heap at
+30a5260036 -> live objects now): a session 9,923 -> 10,915 -> 9,334; a session over TLS 16,266 -> 17,374 -> 15,871; a TCP client 4,376 -> 4,548 -> 3,890, with a
+read parked 5,147 -> 5,370 -> 4,607; a TCP server's 4,968 -> 5,209 -> 4,566, parked 5,574 -> 5,814 -> 5,123; a TLS client 9,491 -> 9,958 -> 9,166, parked
+10,397 -> 10,852 -> 10,050; a TLS server's 10,540 -> 11,060 -> 10,299, parked 11,105 -> 11,597 -> 10,843 (all clear). QUIC client 41,446 -> 38,749, before its first stream
+37,653 -> 34,958 (clear, live objects on both sides); QUIC server 23,046 -> 23,045 (the same). x64 Linux now: session 9,326, over TLS 15,816, TCP 3,880, TLS 9,174; at alpha13 (heap)
+10,696, 17,305, 4,457, 9,708.
+
+- **Where a session's 992 B came from since 12-22**, by merge: the pump as a child coroutine that is awaited, so that it starts for a caller already
+  cancelled, 334 B; the progress of a write (portions and their list) 241 B; links in recordings, refused late slices and the offline pass 106 B; bytes that wait
+  for a slot, counted, and the captive portal's bell 84 B; one write whole or not at all 74 B; the rest five changes of 15 to 50 B.
+- **What went**: the pump starts under its caller's own job, with one continuation and no job of its own; a seat keeps the four tasks an open connection asks for
+  again and makes those of its start and end when asked; what is only loaded and stored is a volatile field and not an atomic object; the counts of the slots are made
+  with the first reservation; the results of a UDP pass, which say a count and no more, are one set for the process (130 objects a link before).
+- **What stayed**, in a session: a write's progress 112 B, one end told to all 40 B, lent slices refused after their call 32 B, the order of one's own direction
+  32 B, and over TLS the steps, owed answers and alerts 120 B. Each is state the connection needs before it knows that it will.
+- **The gates** had 13 % of room (QUIC: 5 to 20 %). They read the live objects' bytes of the class histogram now, which repeat to 10 B a run on most rows and to
+  50 B on two (the heap in use moves by up to 100 B), and stand 60 B over the largest measured value (QUIC 1 %). On the code before all ten TCP rows are red. The rows before 12-22 are not looked at here: a plain
+  server connection was 3,041 B then.
+- Speed: the same. 8 pairs: a value of 256 KiB through a codec p50 305.7 -> 305.4 us, of 64 KiB 95.3 -> 95.2 us. 6 pairs beside other programs, ranges wide: TCP round trip
+  of 64 B p50 35.4 -> 35.1 us, 1 KiB 42.4 -> 33.3 us; a session's echo of 128 B on 100 connections 59,233 -> 58,647/s, of 64 KiB 20,342 -> 22,358/s (within noise: the medians; pair by pair
+  the ratio was 0.93, 0.83 to 1.21, and in 10 later pairs 1.05, so a change under about 10 % is not excluded). In those
+  6 pairs the 256 KiB codec value looked slower every time (p50 371 -> 480 us); 16 pairs on a quieter machine did not repeat it.
+- Allocation an op: round trip of 64 B 2,395 -> 2,298 B, codec 64 KiB 3,614 -> 3,428 B, session echo 2,137 -> 2,089 B (clear).
+
+Rig: a 36-core arm64 Mac and an x64 Linux box, JDK 25, loopback. Not measured: QUIC on Linux here (the box's ports were taken; CI measures it), native, Android, speed
+on Linux, and rows for HTTP/1.1 and HTTP/2, which do not exist.
 
 ## 2026-12-24 5.0.0-alpha13 against 5.0.0-alpha12: latency and throughput the same; one large value through a codec costs more (34597f45db -> 61a9c35597)
 
