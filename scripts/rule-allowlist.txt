@@ -21,7 +21,7 @@ http/src/jvmTest/kotlin/com/ditchoom/http/client/PumpsTest.kt|RT|1|(b) the proof
 http2/src/jvmTest/kotlin/com/ditchoom/http/h2/H2SpecCapture.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 4
 http2/src/jvmTest/kotlin/com/ditchoom/http/h2/H2SpecCapture.kt|TC|1|a measurement, not a check
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/CriticalStreamGuard.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/H3MessageReader.kt|Z:nullable|4|burn-down: predates the rule (the two copies in Http3Response and Http3ServerRequest were 4 + 4 and became this one), not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/H3MessageReader.kt|Z:nullable|3|burn-down: predates the rule (the two copies in Http3Response and Http3ServerRequest were 4 + 4 and became this one), not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3StreamId.kt|Z:bare-exception|1|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3StreamReader.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3StreamReader.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
@@ -529,8 +529,10 @@ tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleDescriptorReleaseTests.kt|TC|1|re
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleFailedAfterAnswersTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleListenerHandleLifetimeTests.kt|RT|3|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleListenerIpv4PortTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/appleTest/kotlin/com/ditchoom/tcp/ApplePeerResetTests.kt|RT|3|real integration or CPU proof: a real peer resets as Network.framework hands its connection over; only the system answers what it then reports
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleProxyTests.kt|RT|1|real integration or CPU proof: Network.framework dials a proxy on a real socket (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleServerTlsTests.kt|RT|16|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/appleTest/kotlin/com/ditchoom/tcp/TcpKeepsNothingTests.kt|RT|1|real integration: counts what is alive after thousands of rounds on Network.framework; no time is measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleTcpInFlightOwnershipTests.kt|RT|6|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleTlsChainRejectionTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleTlsCloseTests.kt|RT|4|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
@@ -1432,6 +1434,7 @@ quic-quiche/src/quicheAppleTest/kotlin/com/ditchoom/quic/quiche/AppleSystemChain
 quic-quiche/src/quicheAppleTest/kotlin/com/ditchoom/quic/quiche/core/demux/AppleCoreWildcardReplySourceTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 quic-quiche/src/quicheAppleTest/kotlin/com/ditchoom/quic/quiche/core/edge/AppleCoreClientRideTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 quic-quiche/src/quicheAppleTest/kotlin/com/ditchoom/quic/quiche/core/edge/AppleCorePinnedRadioTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
+quic-quiche/src/quicheAppleTest/kotlin/com/ditchoom/quic/quiche/core/edge/QuicKeepsNothingTests.kt|TC|1|counts what is alive after thousands of echoes on the real loops and Network.framework; no time is measured
 quic-quiche/src/quicheAppleTest/kotlin/com/ditchoom/quic/quiche/core/edge/AppleSendRuleTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 quic-quiche/src/quicheAppleTest/kotlin/com/ditchoom/quic/quiche/core/testing/CorePlatform.apple.kt|TC|1|burn-down: convert to a clock of the test's own
 quic-quiche/src/quicheNativeTest/kotlin/com/ditchoom/quic/quiche/RawWaitBaseline.kt|TC|2|real integration: what is proven is the operating system's own

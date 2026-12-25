@@ -834,6 +834,18 @@ allprojects {
     }
 }
 
+// What an Apple process keeps alive, blocks of malloc included (test-shared/apple-live-memory): the collector's count sees no Objective-C object.
+allprojects {
+    if (name !in setOf("io-loop", "udp", "tcp", "network-monitor", "file", "quic-quiche")) return@allprojects
+    pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
+            sourceSets.matching { it.name == "appleTest" }.configureEach {
+                kotlin.srcDir(rootProject.layout.projectDirectory.dir("test-shared/apple-live-memory/kotlin"))
+            }
+        }
+    }
+}
+
 // The one way a test starts a JVM of its own (test-shared/child-jvm): it gets the options its test names and nothing of the worker's
 // recordings or agents.
 allprojects {

@@ -430,6 +430,7 @@ public class CoreDefaultsCheck {
         names.add("Z:nw-data-unchecked");
         names.add("Z:sigpipe-socket");
         names.add("Z:ring-cancel");
+        names.add("Z:undrained-thread");
         names.add("Z:memory-not-injected");
         ALLOWLISTED_RULES = names;
     }
@@ -750,6 +751,30 @@ public class CoreDefaultsCheck {
         for (int i = 0; i < code.length; i++) {
             Matcher m = BLOCKING_WAIT.matcher(code[i]);
             while (m.find()) out.add(new Finding(path, i + 1, "BW", raw[i].strip()));
+        }
+        return out;
+    }
+
+    // ─── Rule Z:undrained-thread: a thread of our own on Apple whose autorelease pool nobody ends ─────────────────────────────────
+    //
+    // Every Kotlin lambda and object a call hands to Objective-C leaves a holder in the calling thread's autorelease pool. A system thread's
+    // pool ends with the thread, and a loop's thread has no end: it ends a pool of its own with each turn (`withinTurn`). A
+    // production source that Apple compiles and that starts a thread says beside it what ends the pool: `// drained: <how>`, on its line or in
+    // the comment right above.
+    static final Pattern OWN_THREAD = Pattern.compile("\\bWorker\\s*\\.\\s*start\\s*\\(|\\bpthread_create\\s*\\(|\\bNSThread\\b");
+    static final Pattern DRAINED_REASON = Pattern.compile("//\\s*drained:\\s*\\S");
+    static final Pattern NOT_ON_APPLE = Pattern.compile("/src/(?:linux|android|jvm|commonJvm|js|wasm|mingw)\\w*/");
+
+    static List<Finding> ruleUndrainedThread(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (NOT_ON_APPLE.matcher(path).find()) return out;
+        String[] code = strip(source).split("\n", -1);
+        String[] raw = source.split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            if (!OWN_THREAD.matcher(code[i]).find() || raw[i].startsWith("import ")) continue;
+            boolean said = DRAINED_REASON.matcher(raw[i]).find();
+            for (int above = i - 1; above >= 0 && !said && raw[above].strip().startsWith("//"); above--) said = DRAINED_REASON.matcher(raw[above]).find();
+            if (!said) out.add(new Finding(path, i + 1, "Z:undrained-thread", raw[i].strip() + "  (what ends this thread's autorelease pool each turn? `// drained: <how>`)"));
         }
         return out;
     }
@@ -1309,6 +1334,7 @@ public class CoreDefaultsCheck {
                 hits.addAll(ruleInheritedDescriptor(path, text));
                 hits.addAll(ruleSigpipeSocket(path, text));
                 hits.addAll(ruleRingCancel(path, text));
+                hits.addAll(ruleUndrainedThread(path, text));
                 hits.addAll(ruleMemoryNotInjected(path, text));
                 if (!zCovered(path)) {
                     for (Finding hit : ruleStrict(path, text)) {
@@ -1646,6 +1672,22 @@ public class CoreDefaultsCheck {
         for (String[] one : ringCancels) {
             if (ruleRingCancel(one[0], one[1]).size() != Integer.parseInt(one[2])) {
                 System.err.println("SELFTEST: Z:ring-cancel must answer " + one[2] + " for " + one[0] + ": " + one[1]);
+                failures++;
+            }
+        }
+        String[][] threads = {
+            {"udp/src/qnetNativeImpl/kotlin/A.kt", "val worker = Worker.start(name = name)\n", "1"},
+            {"tcp/src/appleLoopTimer/kotlin/A.kt", "// the timer's thread\nval worker = Worker.start()\n", "1"},
+            {"udp/src/nativeMain/kotlin/A.kt", "pthread_create(at.ptr, null, body, null)\n", "1"},
+            {"udp/src/nativeMain/kotlin/A.kt", "// drained: each pass is a turn (PollingDriver)\nval worker = Worker.start(name = name)\n", "0"},
+            {"udp/src/nativeMain/kotlin/A.kt", "// drained: each pass is a turn\n// of the driver\nval worker = Worker.start(name = name)\n", "0"},
+            {"udp/src/nativeMain/kotlin/A.kt", "val worker = Worker.start() // drained: one job for each check\n", "0"},
+            {"io-loop/src/linuxMain/kotlin/A.kt", "val worker = Worker.start(name = name)\n", "0"},
+            {"udp/src/nativeMain/kotlin/A.kt", "// Worker.start( is not called here\nimport platform.Foundation.NSThread\n", "0"},
+        };
+        for (String[] one : threads) {
+            if (ruleUndrainedThread(one[0], one[1]).size() != Integer.parseInt(one[2])) {
+                System.err.println("SELFTEST: Z:undrained-thread must answer " + one[2] + " for " + one[0] + ": " + one[1]);
                 failures++;
             }
         }
