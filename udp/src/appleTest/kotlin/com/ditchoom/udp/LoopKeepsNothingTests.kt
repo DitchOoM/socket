@@ -152,7 +152,8 @@ internal class LoopKeepsNothingTests {
                 putAsideBy(ROUNDS) { rounds ->
                     repeat(rounds) {
                         repeat(DATAGRAMS) { near.queue(far.local, DATAGRAM) }
-                        near.flush()
+                        // As many as the link has places for, and the rest as completions free them: a simulator may answer its earlier sends later.
+                        near.flushAll()
                         // Arrived, so that there is room for the next pass.
                         far.receive(DATAGRAMS)
                     }

@@ -188,6 +188,20 @@ internal class LinkRig(
         return outcomes
     }
 
+    /**
+     * Sends everything that is queued, as a link that takes a part of a pass allows: the rest goes when the link says it has room (a completion of
+     * an earlier send wakes [waiter]), never before. For a test that counts what a pass does and not how many places the link had free.
+     */
+    fun flushAll() {
+        while (outbox.count > 0) {
+            val result = link.send(outbox)
+            val took = (result as? SendResult.Took)?.count ?: fail("the link refused the pass: ${(result as SendResult.Refused).refusal}")
+            outbox.consume(took)
+            // A wait that nothing ends fails the test at the waiter's own bound.
+            if (outbox.count > 0) waiter.awaitReadable()
+        }
+    }
+
     /** Waits until the link has [count] datagrams for the inbox, collecting each as its sender and bytes. */
     fun receive(count: Int): List<Pair<PeerKey, List<Byte>>> {
         val got = ArrayList<Pair<PeerKey, List<Byte>>>()
