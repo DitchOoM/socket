@@ -697,6 +697,7 @@ def wire_facts(records, side, facts, captures):
         "peer_packets_unread": unread_packets(records, side, sorted(delivered), len(scid)),
         "key_windows": ack_windows(records, side),
         "idle_timeout_ms": idle_timeout_ms(records),
+        "our_idle_timeout_ms": idle_timeout_before_the_peers(records),
         "ours_sent_after_last_rx": ours_sent_after,
         "ours_delivered_after_last_rx": ours_delivered_after,
         "ours_sent": sum(1 for d in our_capture if to_peer(d)),
@@ -784,6 +785,19 @@ def idle_timeout_ms(records):
         return None
     asked = [float(v) for v in advertised.values() if v > 0]
     return max(min(asked), 3 * pto) if asked else None
+
+
+def idle_timeout_before_the_peers(records):
+    """The idle timeout our endpoint ran by, in ms, while it did not have the peer's transport parameters (a handshake that never
+    completed): its own (RFC 9000 §10.1), and nothing about the peer's. None when both sides' are logged ([idle_timeout_ms] says it
+    then), when ours are not, or when we asked for none."""
+    advertised = {}
+    for r in records:
+        data = r.get("data") or {}
+        if r.get("name", "").endswith("parameters_set"):
+            advertised[data.get("initiator")] = data.get("max_idle_timeout")
+    ours = advertised.get("local")
+    return float(ours) if "remote" not in advertised and isinstance(ours, (int, float)) and ours > 0 else None
 
 
 def probe_detail(records, side):
@@ -1296,18 +1310,22 @@ def challenge_data(text):
     return re.sub(r"[^0-9a-f]", "", text.strip().strip("'\"").lower())
 
 
+CONNECTION_CLOSE_FRAMES = (0x1C, 0x1D)  # RFC 9000 §19.19
+
+
 def path_frames_of(capture, keylog):
-    """[(source address, "challenge" | "response", data)] of every PATH_CHALLENGE and PATH_RESPONSE tshark decrypts
-    in [capture] with [keylog]; None when tshark is absent or fails."""
+    """[(source address, "challenge" | "response" | "close", data)] in capture order, of every PATH_CHALLENGE,
+    PATH_RESPONSE and CONNECTION_CLOSE (no data) tshark decrypts in [capture] with [keylog]; None when tshark is
+    absent or fails."""
     tshark = shutil.which("tshark")
     if tshark is None:
         return None
     try:
         done = subprocess.run(
             [tshark, "-n", "-r", capture, "-o", f"tls.keylog_file:{keylog}", "-d", "udp.port==443,quic",
-             "-Y", "quic.path_challenge.data || quic.path_response.data",
+             "-Y", "quic.path_challenge.data || quic.path_response.data || quic.frame_type == 0x1c || quic.frame_type == 0x1d",
              "-T", "fields", "-E", "separator=/t", "-E", "aggregator=,",
-             "-e", "ip.src", "-e", "quic.path_challenge.data", "-e", "quic.path_response.data"],
+             "-e", "ip.src", "-e", "quic.path_challenge.data", "-e", "quic.path_response.data", "-e", "quic.frame_type"],
             capture_output=True, text=True, timeout=600, check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
@@ -1317,16 +1335,19 @@ def path_frames_of(capture, keylog):
     frames = []
     for line in done.stdout.splitlines():
         fields = line.split("\t")
-        if len(fields) < 3:
+        if len(fields) < 4:
             continue
         for kind, values in (("challenge", fields[1]), ("response", fields[2])):
             frames += [(fields[0], kind, challenge_data(v)) for v in values.split(",") if v.strip()]
+        if any(int(v, 0) in CONNECTION_CLOSE_FRAMES for v in fields[3].split(",") if v.strip()):
+            frames.append((fields[0], "close", ""))
     return frames
 
 
 def wire_path_frames(test_dir, side):
     """The PATH_CHALLENGE data the peer sent on its side of the link, the challenges of its that reached our side,
-    and the PATH_RESPONSE data we sent; None without both captures, a key log, or tshark."""
+    those of them that were there before our CONNECTION_CLOSE left and got no response, and the PATH_RESPONSE data we
+    sent; None without both captures, a key log, or tshark."""
     keylog = next((k for k in (os.path.join(test_dir, r, "keys.log") for r in ("client", "server")) if os.path.exists(k)), None)
     ours = os.path.join(test_dir, "sim", CAPTURE[side])
     theirs = os.path.join(test_dir, "sim", CAPTURE["server" if side == "client" else "client"])
@@ -1335,12 +1356,17 @@ def wire_path_frames(test_dir, side):
     on_ours, on_theirs = path_frames_of(ours, keylog), path_frames_of(theirs, keylog)
     if on_ours is None or on_theirs is None:
         return None
+    responses = {d for src, kind, d in on_ours if kind == "response" and src == OUR_ADDRESS[side]}
+    closed_at = next((i for i, (src, kind, _) in enumerate(on_ours) if kind == "close" and src == OUR_ADDRESS[side]), len(on_ours))
     # On its own side of the link the peer's address is its own; on ours, everything not from us is the peer's
     # (the simulator rewrites the rebinding endpoint's address on the far side).
     return {
         "peer_sent_challenges": sorted({d for src, kind, d in on_theirs if kind == "challenge" and src == PEER_ADDRESS[side]}),
         "challenges_reached_us": sorted({d for src, kind, d in on_ours if kind == "challenge" and src != OUR_ADDRESS[side]}),
-        "our_responses": sorted({d for src, kind, d in on_ours if kind == "response" and src == OUR_ADDRESS[side]}),
+        "open_and_unanswered": sorted(
+            {d for src, kind, d in on_ours[:closed_at] if kind == "challenge" and src != OUR_ADDRESS[side]} - responses
+        ),
+        "our_responses": sorted(responses),
     }
 
 

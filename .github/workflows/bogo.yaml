@@ -1,0 +1,87 @@
+name: BoGo (TLS over TCP)
+
+# BoringSSL's BoGo runner against our TLS over TCP, through the shim in tcp/bogo (README there): the JVM stack (SSLEngine driver) and
+# Linux native (the BoringSSL driver). Every one of the 5086 tests of the pinned runner has an answer in tcp/bogo/ledger-*.txt; a
+# new red, an unexpected green or a moved skip count fails the job. The runner's source is fetched by commit id and checked
+# (tcp/bogo/build-runner.sh); the job needs no secret and writes nothing to the repository.
+#
+# When: on a change of the source sets that hold the TLS code (directories below), nightly, and by hand. The runner itself takes half a minute (JVM) to two
+# minutes (native), the builds the rest.
+
+on:
+  schedule:
+    - cron: "43 11 * * *"
+  workflow_dispatch: {}
+  pull_request:
+    paths:
+      # Whole directories, never file names: a TLS file that is new, or renamed, is watched without anyone adding it here
+      # (bogo-verdict.test.sh holds every TLS source file of these source sets to it).
+      - "tcp/src/commonMain/**"
+      - "tcp/src/commonJvmMain/**"
+      - "tcp/src/jvmMain/**"
+      - "tcp/src/linuxMain/**"
+      - "tcp/src/posixNativeImpl/**"
+      - "tcp/src/nativeInterop/**"
+      - "src/commonMain/kotlin/com/ditchoom/transport/**"
+      - "tcp/src/commonTest/**/bogo/**"
+      - "tcp/bogo/**"
+      - "tcp/build.gradle.kts"
+      - ".github/scripts/bogo-verdict.sh"
+      - ".github/workflows/bogo.yaml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bogo-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ORG_GRADLE_PROJECT_version: "0.0.0-bogo"
+
+jobs:
+  bogo:
+    name: BoGo ${{ matrix.platform }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: jvm
+            task: ":tcp:bogoJvmTest"
+          - platform: linux
+            task: ":tcp:linuxX64Test --tests '*BogoLinuxTest*'"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-jdk
+        with:
+          java-version: "25"
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: "1.22"
+          cache: false
+      - name: Build the runner from the pinned BoringSSL commit
+        run: tcp/bogo/build-runner.sh "$RUNNER_TEMP/bogo"
+      - name: BoGo against the ledger
+        run: >-
+          ./gradlew ${{ matrix.task }} --no-daemon --no-scan --max-workers=4
+          -Pbogo.runner="$RUNNER_TEMP/bogo" -Pbogo.out="$RUNNER_TEMP/bogo-out-${{ matrix.platform }}"
+          -Pbogo.ledger="$GITHUB_WORKSPACE/tcp/bogo/ledger-${{ matrix.platform }}.txt"
+      - name: What differs from the ledger
+        if: always()
+        run: .github/scripts/bogo-verdict.sh "tcp/bogo/ledger-${{ matrix.platform }}.txt" "$RUNNER_TEMP/bogo-out-${{ matrix.platform }}"
+      - name: Keep the run's evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: bogo-${{ matrix.platform }}
+          path: |
+            ${{ runner.temp }}/bogo-out-${{ matrix.platform }}/runner.log
+            ${{ runner.temp }}/bogo-out-${{ matrix.platform }}/ledger.diff
+            ${{ runner.temp }}/bogo-out-${{ matrix.platform }}/ledger-proposal.txt
+            ${{ runner.temp }}/bogo-out-${{ matrix.platform }}/results.json
+            ${{ runner.temp }}/bogo-out-${{ matrix.platform }}/shim-records.tsv
+          if-no-files-found: warn

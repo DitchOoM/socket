@@ -1117,14 +1117,14 @@ mkdir -p "$d5/sim" "$d5/client" "$tmp/fake-bin"
 cat >"$tmp/fake-bin/tshark" <<'SH'
 #!/bin/sh
 for a in "$@"; do case "$a" in
-  *trace_node_right.pcap) printf '193.167.100.100\te4baa78cd2f81de2\t\n193.167.100.100\tbb:25:af:2d:d8:75:1b:13\t\n193.167.0.71\t\tbb25af2dd8751b13\n' ;;
-  *trace_node_left.pcap) printf '193.167.100.100\tbb25af2dd8751b13\t\n193.167.0.100\t\tbb25af2dd8751b13\n' ;;
+  *trace_node_right.pcap) printf '193.167.100.100\te4baa78cd2f81de2\t\t0x1a\n193.167.100.100\tbb:25:af:2d:d8:75:1b:13\t\t0x1a\n193.167.0.71\t\tbb25af2dd8751b13\t0x02,0x1b\n' ;;
+  *trace_node_left.pcap) printf '193.167.100.100\tbb25af2dd8751b13\t\t0x1a\n193.167.0.100\t\tbb25af2dd8751b13\t0x02,0x1b\n193.167.100.100\taa11\t\t0x1a\n193.167.0.100\t\t\t0x000000000000001c\n193.167.100.100\tcc33\t\t0x1a\n' ;;
 esac; done
 SH
 chmod +x "$tmp/fake-bin/tshark"
 PATH="$tmp/fake-bin:$PATH" python3 -I "$extract" "$tmp/logs5" our-client lsquic "$tmp/ev5.json"
 ev="$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["tests"]["rebind-addr"]; print(t["runner"]["unanswered_path_challenge_data"], t["runner"]["download_checks_passed"], t["wire_path_frames"])' "$tmp/ev5.json")"
-expect "the extractor reads challenge data on each side of the link" "$ev" "['e4baa78cd2f81de2'] 1 {'challenges_reached_us': ['bb25af2dd8751b13'], 'our_responses': ['bb25af2dd8751b13'], 'peer_sent_challenges': ['bb25af2dd8751b13', 'e4baa78cd2f81de2']}"
+expect "the extractor reads challenge data on each side of the link" "$ev" "['e4baa78cd2f81de2'] 1 {'challenges_reached_us': ['aa11', 'bb25af2dd8751b13', 'cc33'], 'open_and_unanswered': ['aa11'], 'our_responses': ['bb25af2dd8751b13'], 'peer_sent_challenges': ['bb25af2dd8751b13', 'e4baa78cd2f81de2']}"
 mkdir -p "$tmp/no-tshark"
 py="$(command -v python3)"
 PATH="$tmp/no-tshark" "$py" -I "$extract" "$tmp/logs5" our-client lsquic "$tmp/ev6.json"
@@ -1281,6 +1281,17 @@ check_kind "a challenge that reached our side is not lost by the simulator" "$to
 check_kind "an msquic challenge we received and did not answer is ours" "$unchallenged" our-client "$(sed 's/"path_responses_tx": 2/"path_responses_tx": 1/' "$mq")" NotMatched
 check_kind "an msquic rebinding our client failed is not the signature" "$unchallenged" our-client "$(sed 's/"client": 0/"client": 1/' "$mq")" NotMatched
 expect "msquic rebind-addr also allows the challenge after our close" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["msquic"]["rebind-addr"]["flaky"]["signature"]; print("peer-challenge-never-reached-our-open-connection" in [x["kind"] for x in s["signatures"]])' "$here/../../../test-harness/quic-interop/expectations.json")" "True"
+
+# Run 51774515085, the same on a rebound port: the simulator's third rebinding fell in the 23 ms before our CONNECTION_CLOSE, and
+# msquic's PATH_CHALLENGE to the new port came out of the simulator's queue 12.4 ms after our close had left. A challenge that was on
+# our side of the link while our connection was open is ours to answer, whether our client read it or not.
+mc="$lost/msquic-rebind-port-closed-before-challenge.evidence.json"
+unread() { python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); t["wire_path_frames"]["open_and_unanswered"]=["bb02a2217ac7308b"]; print(json.dumps(t))' "$mc"; }
+check_kind "a challenge to a rebound port that came after our close" "$unchallenged" our-client "$(cat "$mc")" Matched
+check_kind "a challenge that was there before our close and that we never read is ours" "$unchallenged" our-client "$(unread)" NotMatched
+check_kind "a rebind-port challenge we received and did not answer is ours" "$unchallenged" our-client "$(sed 's/"path_responses_tx": 2/"path_responses_tx": 1/' "$mc")" NotMatched
+check_kind "a rebind-port failure of our client is not the signature" "$unchallenged" our-client "$(sed 's/"client": 0/"client": 1/' "$mc")" NotMatched
+expect "msquic rebind-port also allows the challenge after our close" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["msquic"]["rebind-port"]["flaky"]["signature"]; print("peer-challenge-never-reached-our-open-connection" in [x["kind"] for x in s["signatures"]])' "$here/../../../test-harness/quic-interop/expectations.json")" "True"
 
 # Run 46805783156, our client against lsquic, our-client-migrating: four moves succeeded; at the fourth, lsquic's
 # PATH_CHALLENGE to our new port (its first datagram there) was lost in the simulator and never repeated, lsquic sent
@@ -1683,6 +1694,20 @@ for d in g["datagrams"]:
         d["packets"] = [dict(p, frames=[["crypto", 0, 90]]) if p["space"] == "initial" else p for p in d["packets"]]
 c["wire"]["key_windows"]["initial"] = [0.0, None]'
 expect "client: ...an Initial of the peer's left unanswered is not excused either" "$out" "OurFault(acknowledge)"
+
+# Run 51774515085, our server and a client whose handshake never finished: five copies of the client's Finished were dropped, our server
+# ended the connection 30 s after the last packet it could read, and the sixth copy arrived 0.7 s after that. Our server had no
+# transport parameters of the peer's, so it ran by its own idle timeout alone.
+own=quic-interop-server-own-idle-before-handshake.evidence.json
+fxjudge our-server $own
+expect_rc "server: a Finished that arrived after our own idle timeout ended the handshake is explained" $rc 0
+expect "server: ...the late copy is named" "$out" "came after its receiver's idle deadline at"
+fxjudge our-server $own 'del c["wire"]["our_idle_timeout_ms"]'
+expect_rc "server: without our own idle timeout in the evidence it is not explained" $rc 1
+fxjudge our-server $own 'c["wire"]["our_idle_timeout_ms"] = 60000.0'
+expect_rc "server: a Finished that arrived before our idle timeout is no loss: it blocks" $rc 1
+fxjudge our-server $own 'c["probes_missing_a_space"] = 1'
+expect "server: ...and a probe of ours that left out a space stays our fault" "$out" "OurFault(probe-outstanding-data)"
 
 fxjudge our-server quic-interop-server-peer-handshake-limit.evidence.json
 expect_rc "server: copies that arrived after the peer's own handshake limit are explained" $rc 0

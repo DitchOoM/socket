@@ -105,6 +105,8 @@ kotlin {
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(project(":sans-io-testkit"))
+            // WaitSuite: the scenarios in which a wait must have one end.
+            implementation(project(":io-testkit"))
             // The HTTP/1.1 client contracts (Http1KeepAliveContract and the other suites) every HTTP/1.1 engine runs, run on this one.
             implementation(project(":http1-testkit"))
             // The rules of a request's fields every HTTP version answers the same (h2spec's 8.1.2 rows, moved down); this module runs them.

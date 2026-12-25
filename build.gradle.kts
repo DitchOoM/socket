@@ -805,6 +805,10 @@ allprojects {
             sourceSets.matching { it.name == "commonTest" }.configureEach {
                 kotlin.srcDir(rootProject.layout.projectDirectory.dir("test-shared/fixture-buffers/kotlin"))
             }
+            // Tells the linear-memory guard how many of them are out, so the class that keeps one is the class that fails.
+            sourceSets.matching { it.name == "wasmJsTest" }.configureEach {
+                kotlin.srcDir(rootProject.layout.projectDirectory.dir("test-shared/fixture-buffers-wasm/kotlin"))
+            }
         }
     }
 }
@@ -1845,6 +1849,14 @@ project(":quic-quiche") {
         listOf(
             "com.ditchoom.quic.quiche.replay.conditions.HandshakeLossSweepTests",
         )
+    // The network walk past what a pull request runs: every order of four readings of a device's network, of three of the wider alphabet, and of
+    // two over a real pair (about 1.6 million orders). They need nothing but jvmTest's own conditions and run in networkWalkTest, a task of
+    // their own: the nightly run and the full mode of the release run name it, so that jvmTest, which every pull request runs, keeps the
+    // walk to three readings (under ten seconds).
+    val networkWalkTests =
+        listOf(
+            "com.ditchoom.quic.quiche.core.edge.NetworkOrdersDeepTests",
+        )
     // Pre-release measurements: tests that MEASURE (memory per connection and the like) and print the numbers. They are not a
     // correctness check of a change, so jvmTest excludes them and neither `check` nor a PR lane runs them: releaseMeasureTest does,
     // in the release workflows (alpha.yaml, merged.yaml) before anything is published. A class joins this list to leave jvmTest;
@@ -2022,6 +2034,51 @@ project(":quic-quiche") {
             }
         }
     }
+    tasks.register<Test>("networkWalkTest") {
+        description =
+            "Walks every order of a device's network readings to the depth jvmTest leaves out (nightly and the release run's full mode)"
+        group = "verification"
+        dependsOn("compileTestKotlinJvm", "prepareQuicheNativeLib", "stageQuicheNativeResources")
+        maxParallelForks = 1
+        maxHeapSize = "2g"
+        testLogging {
+            events("passed", "skipped", "failed")
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            showStandardStreams = true
+        }
+        // A filter that stops matching (a renamed class) must fail here, not leave a green task that ran nothing; and a walk class that jvmTest
+        // excludes must run here, so each class of `networkWalkTests` has to be seen.
+        val ran = AtomicLong()
+        val classesRun = ConcurrentHashMap.newKeySet<String>()
+        addTestListener(
+            object : TestListener {
+                override fun beforeSuite(suite: TestDescriptor) = Unit
+
+                override fun beforeTest(testDescriptor: TestDescriptor) = Unit
+
+                override fun afterTest(
+                    testDescriptor: TestDescriptor,
+                    result: TestResult,
+                ) {
+                    testDescriptor.className?.let({ classesRun.add(it) })
+                }
+
+                override fun afterSuite(
+                    suite: TestDescriptor,
+                    result: TestResult,
+                ) {
+                    if (suite.parent == null) ran.set(result.testCount)
+                }
+            },
+        )
+        doLast {
+            check(ran.get() > 0) { "networkWalkTest ran no test: its filter matches no class" }
+            val missing = networkWalkTests.filter { it !in classesRun }
+            check(missing.isEmpty()) {
+                "networkWalkTest did not run $missing: a walk class is in no task (jvmTest excludes it)"
+            }
+        }
+    }
     tasks.register<Test>("timingSensitiveTest") {
         description = "Runs the wall-clock timing gates alone, after every other Test task"
         group = "verification"
@@ -2112,6 +2169,7 @@ project(":quic-quiche") {
                 "jvmSimTest",
                 "handshakeSweepTest",
                 "releaseMeasureTest",
+                "networkWalkTest",
                 "jvmDiagTest",
                 "pendingTest",
             )
@@ -2253,6 +2311,16 @@ project(":quic-quiche") {
             doFirst { environment(jvmTestTask.environment) }
             filter { releaseMeasureTests.forEach(::includeTestsMatching) }
         }
+        // jvmTest's own conditions and the published library, for the deep network walk alone.
+        tasks.named<Test>("networkWalkTest") {
+            testClassesDirs = jvmTestTask.testClassesDirs
+            classpath = files(Callable { jvmTestTask.classpath })
+            javaLauncher.set(jvmTestTask.javaLauncher)
+            jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
+            systemProperties(jvmTestTask.systemProperties - "leakkit.dir")
+            doFirst { environment(jvmTestTask.environment) }
+            filter { networkWalkTests.forEach(::includeTestsMatching) }
+        }
         // jvmSimTest's own conditions and image: the same JVM as the seeded tests, for the sweeps alone.
         tasks.named<Test>("handshakeSweepTest") {
             onlyIf("simulation natives exist for macOS and Linux hosts only") { simHost }
@@ -2286,6 +2354,7 @@ project(":quic-quiche") {
                 seededTests.forEach(::excludeTestsMatching)
                 qlogTests.forEach(::excludeTestsMatching)
                 releaseMeasureTests.forEach(::excludeTestsMatching)
+                networkWalkTests.forEach(::excludeTestsMatching)
                 isFailOnNoMatchingTests = false
             }
             finalizedBy("coreAllocationTest", "jvmAllocationC1Test", "timingSensitiveTest", "jvmSimTest", "jvmDiagTest")
@@ -2637,7 +2706,8 @@ val jfrEvidence = providers.gradleProperty("jfrEvidence").isPresent
 // `-PoomEvidence` (implied by -PjfrEvidence) alone: a lane that must stay untraced still keeps the heap of a JVM that ran
 // out of it, and the JVM exits at once, where it would collect garbage until the lane's time is up.
 val oomEvidence = jfrEvidence || providers.gradleProperty("oomEvidence").isPresent
-val jfrEvidenceExcluded = setOf("lincheckTest", "timingSensitiveTest", "jvmSimTest", "handshakeSweepTest", "releaseMeasureTest")
+val jfrEvidenceExcluded =
+    setOf("lincheckTest", "timingSensitiveTest", "jvmSimTest", "handshakeSweepTest", "releaseMeasureTest", "networkWalkTest")
 if (oomEvidence) {
     allprojects {
         tasks.withType<Test>().configureEach {

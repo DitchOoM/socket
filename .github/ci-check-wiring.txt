@@ -20,6 +20,8 @@ Every AAR with a native library keeps its native methods (AarJniRulesCheck) | re
 :file and :network-monitor jvmTest on a JDK 17 launcher | build-linux.yaml | slow-jvm-modules | tasks: ":file:jvmTest :network-monitor:jvmTest"
 Retained memory per idle connection, TCP | build-linux.yaml | slow-jvm-modules | tasks: ":tcp:retainedMemoryTest"
 Retained memory per idle connection, QUIC | build-linux.yaml | slow-jvm-modules | tasks: ":quic-quiche:retainedMemoryTest"
+Network walk past the pull-request depth, full run | build-linux.yaml | slow-jvm-modules | tasks: ":quic-quiche:networkWalkTest"
+Network walk past the pull-request depth, nightly | nightly-deep-checks.yaml | network-walk | :quic-quiche:networkWalkTest
 The browser lane counts: validate waits for its success | alpha.yaml | validate | needs.browser-tests.result == 'success'
 Multi-release tier links (LinkCheck) | build-linux.yaml | publish | scripts/LinkCheck.java
 Multi-release tier of the :file jar required | build-linux.yaml | publish | --require=file-jvm

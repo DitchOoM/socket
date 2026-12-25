@@ -8,6 +8,8 @@ name: Nightly deep checks
 #                   native, cargo-fuzz with BoringSSL under ASAN too), each for tens of minutes,
 #                   resuming from the corpus the previous night left.
 #   TSan native     qnet's shared state under ThreadSanitizer, with a deliberate race it must report.
+#   Network walk    every order of a device's network readings past the depth a pull request walks (:quic-quiche:networkWalkTest):
+#                   four readings on the core's own parts, three of the wider alphabet, two over a real pair.
 #   Soak deep       the native QuicConcurrencySoakTests binary, whole, over and over until a time
 #                   budget is spent or one run fails (Linux x64 and macOS arm64).
 #
@@ -185,6 +187,42 @@ jobs:
             quic-quiche/build/core-flight/
             build/jvm-logs/
             **/hs_err_pid*.log
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # ── Network walk ────────────────────────────────────────────────────────────────────────────────
+  # jvmTest walks three readings of a device's network in under ten seconds; this walks the depths it leaves out (about 1.6 million orders
+  # on the core's own parts, a few minutes) and two readings over a real pair, which needs the quiche natives of the newest build-linux run.
+  network-walk:
+    name: Network walk deep
+    needs: find-natives
+    if: ${{ needs.find-natives.outputs.linux != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/linux-quiche-env
+        with:
+          natives-run-id: ${{ needs.find-natives.outputs.linux }}
+          github-token: ${{ github.token }}
+
+      - name: Walk every order
+        timeout-minutes: 40
+        run: |
+          .github/scripts/gradle-retry.sh :quic-quiche:networkWalkTest --no-configuration-cache
+
+      - name: Upload the walk's evidence
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: deep-network-walk
+          path: |
+            quic-quiche/build/reports/tests/networkWalkTest/
+            quic-quiche/build/test-results/networkWalkTest/
+            quic-quiche/build/core-flight/
           retention-days: 14
           if-no-files-found: ignore
 
@@ -723,7 +761,7 @@ jobs:
 
   report:
     name: Report
-    needs: [find-natives, lincheck, fuzz-jvm, fuzz-native, tsan-native, soak-linux-x64, soak-macos-arm64, android-heap-verify, android-trace-crash-hunt]
+    needs: [find-natives, lincheck, network-walk, fuzz-jvm, fuzz-native, tsan-native, soak-linux-x64, soak-macos-arm64, android-heap-verify, android-trace-crash-hunt]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10

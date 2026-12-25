@@ -1142,7 +1142,8 @@ class PeerServerDidNotChallengeNewPathFirst:
 class PeerChallengeNeverReachedOurOpenConnection:
     """The runner failed a rebinding test because a PATH_CHALLENGE of the peer's got no PATH_RESPONSE, while our
     client finished every request, exited 0 and closed with NO_ERROR, and answered every challenge that reached the
-    connection while it was open: the unanswered one was addressed to a connection we had already closed."""
+    connection while it was open: the unanswered one was addressed to a connection we had already closed. Where the
+    evidence has the decrypted captures, none of the unanswered was on our side of the link before our close left."""
 
     kind = "peer-challenge-never-reached-our-open-connection"
 
@@ -1152,6 +1153,8 @@ class PeerChallengeNeverReachedOurOpenConnection:
     def match(self, test_evidence, peer_role):
         unanswered = test_evidence.get("runner", {}).get("unanswered_path_challenges", 0)
         if peer_role != "server" or not unanswered or test_evidence.get("exits", {}).get("client") != 0:
+            return NotMatched()
+        if test_evidence.get("wire_path_frames", {}).get("open_and_unanswered"):
             return NotMatched()
         for c in test_evidence.get("connections", []):
             closed = bool(c["local_closes"]) and all(close["code"] == 0 for close in c["local_closes"])

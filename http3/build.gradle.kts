@@ -171,6 +171,8 @@ kotlin {
                 implementation(project(":testkit"))
                 // The conformance table kit (ConformanceTable, Ledger) the QPACK RFC 9204 table is written on.
                 implementation(project(":sans-io-testkit"))
+                // WaitSuite: the scenarios in which a wait must have one end, which OneWaitTests's rows are the first of.
+                implementation(project(":io-testkit"))
                 // The rules of a request's fields every HTTP version answers the same (h2spec's 8.1.2 rows, moved down); this module runs them.
                 implementation(project(":http-testkit"))
                 // The engine the loopback suites pass, with the cinterop klib the native test binaries link.

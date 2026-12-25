@@ -1684,6 +1684,7 @@ afterEvaluate {
         "jvmSimTest",
         "handshakeSweepTest",
         "releaseMeasureTest",
+        "networkWalkTest",
         "jvmDiagTest",
         "mainThreadSafetyTest",
         "retainedMemoryTest",

@@ -3,6 +3,7 @@
 #   jdk17 udp                      :udp:jvmTest on a JDK 17 launcher, in a network namespace (.github/scripts/netns-run.sh)
 #   jdk17 file and network-monitor :file:jvmTest :network-monitor:jvmTest on a JDK 17 launcher
 #   retained tcp / retained quic   :tcp:retainedMemoryTest and :quic-quiche:retainedMemoryTest
+#   network walk                   :quic-quiche:networkWalkTest, the walk of a device's network readings past the depth a pull request runs
 # Each must be able to fail: the Run step may not hide a red (no continue-on-error, no `|| true`), the launcher it asks for must be
 # installed, the namespace wrap must be there where tests count datagrams, and no leg's tasks may run twice. The last part of this test
 # plants one fault of each kind in a copy of the workflow and expects this check to go red on it.
@@ -27,6 +28,7 @@ for blk in re.finditer(r'          - name: "([^"]+)"\n((?:            [a-z]+: "[
 want = {
     "jdk17 udp": ":udp:jvmTest", "jdk17 file and network-monitor": ":file:jvmTest :network-monitor:jvmTest",
     "retained tcp": ":tcp:retainedMemoryTest", "retained quic": ":quic-quiche:retainedMemoryTest",
+    "network walk": ":quic-quiche:networkWalkTest",
     "http3": ":http3:jvmTest", "http-tunnel": ":http-tunnel:jvmTest",
 }
 for name, tasks in want.items():
@@ -53,6 +55,8 @@ for name in ("retained tcp", "retained quic"):
     a = legs.get(name, {}).get("args", "")
     if "jfrEvidence" in a or "--max-workers=1" not in a:
         bad.append(f"leg '{name}' must run alone and without JFR (it measures the heap)")
+if "jfrEvidence" in legs.get("network walk", {}).get("args", "-PjfrEvidence"):
+    bad.append("leg 'network walk' runs beside JFR (the walk is minutes of CPU, and JFR slows it)")
 for name in ("http3", "http-tunnel"):
     if "-PquicEchoAllArches=true -PjfrEvidence" != legs.get(name, {}).get("args"):
         bad.append(f"leg '{name}' lost its flags")
@@ -73,7 +77,7 @@ if "UDP_NETNS_EXPECTED: ${{ matrix.leg.netns == 'true' && '1' || '' }}" not in c
     bad.append("a netns leg does not turn a refused namespace into a failure of the small-MTU tests")
 if not re.search(r"linux-quiche-env\n\s+with:\n(?:\s+[a-z-]+: [^\n]*\n)*?\s+test-launcher-jdk: \$\{\{ matrix\.leg\.launcher \}\}", code):
     bad.append("the environment is not given the leg's launcher")
-for name in ("jdk17 udp", "jdk17 file and network-monitor", "retained tcp", "retained quic"):
+for name in ("jdk17 udp", "jdk17 file and network-monitor", "retained tcp", "retained quic", "network walk"):
     if f"inputs.mode == 'quick' && '{name}' || 'none'" not in code:
         bad.append(f"leg '{name}' is not left out of a quick run")
 print("; ".join(bad) if bad else "ok")
@@ -107,6 +111,9 @@ plant "the JDK 17 launcher is asked for and not installed" 't.replace("         
 plant "a leg asks for 17 and names no launcher" 't.replace("            launcher: \"17\"\n            args: \"-PjfrEvidence -PjvmTestLauncher=17 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64 --offline\"", "            launcher: \"\"\n            args: \"-PjfrEvidence -PjvmTestLauncher=17 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64 --offline\"")'
 plant "the TCP retained task is renamed away" 't.replace("tasks: \":tcp:retainedMemoryTest\"", "tasks: \":tcp:jvmTest\"")'
 plant "the QUIC retained leg runs beside JFR" 't.replace("            slug: \"retained-quic\"\n            tasks: \":quic-quiche:retainedMemoryTest\"\n            compile: \":quic-quiche:compileTestKotlinJvm\"\n            interop: \"false\"\n            launcher: \"\"\n            args: \"--max-workers=1\"", "            slug: \"retained-quic\"\n            tasks: \":quic-quiche:retainedMemoryTest\"\n            compile: \":quic-quiche:compileTestKotlinJvm\"\n            interop: \"false\"\n            launcher: \"\"\n            args: \"-PjfrEvidence\"")'
+plant "the network walk task is renamed away" 't.replace("tasks: \":quic-quiche:networkWalkTest\"", "tasks: \":quic-quiche:jvmTest\"")'
+plant "the network walk leg runs beside JFR" 't.replace("            slug: \"network-walk\"\n            tasks: \":quic-quiche:networkWalkTest\"\n            compile: \":quic-quiche:compileTestKotlinJvm\"\n            interop: \"false\"\n            launcher: \"\"\n            args: \"--max-workers=1\"", "            slug: \"network-walk\"\n            tasks: \":quic-quiche:networkWalkTest\"\n            compile: \":quic-quiche:compileTestKotlinJvm\"\n            interop: \"false\"\n            launcher: \"\"\n            args: \"-PjfrEvidence\"")'
+plant "the network walk leg is no longer left out of a quick run" 't.replace("\x27network walk\x27 || \x27none\x27", "\x27nothing\x27 || \x27none\x27")'
 plant "a lane is no longer left out of a quick run" 't.replace("\x27retained tcp\x27 || \x27none\x27", "\x27nothing\x27 || \x27none\x27")'
 plant "the runner is not asked for user namespaces" 't.replace("        if: ${{ matrix.leg.netns == \x27true\x27 }}", "        if: ${{ false }}")'
 

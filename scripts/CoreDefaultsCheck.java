@@ -5187,7 +5187,7 @@ public class CoreDefaultsCheck {
     static boolean isTimeProvider(String path) {
         String name = path.substring(path.lastIndexOf('/') + 1);
         return name.matches("SystemClocks(\\.\\w+)?\\.kt") || name.startsWith("MonotonicNanos") || name.startsWith("ChannelLoopSeam")
-            || name.equals("AppleDeadlineTimer.kt") || name.equals("MonotonicClock.kt") || name.equals("JsseClock.kt");
+            || name.equals("AppleDeadlineTimer.kt") || name.equals("MonotonicClock.kt");
     }
 
     /** Whether [path] (relative to the repository root, `/`-separated) is a production source rule T reads. */
@@ -5292,8 +5292,7 @@ public class CoreDefaultsCheck {
             Map.entry("val config = Config(clocks = Clocks.System)", "src/commonMain/kotlin/U.kt"),
             Map.entry("private val datagramClocks: Clocks = Clocks.System", "udp/src/linuxMain/kotlin/V.kt"),
             Map.entry("    private val clock: Clock = MonotonicClock,", "io/src/commonMain/kotlin/W.kt"),
-            Map.entry("internal object MonotonicClock : LoopClock {", "quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/time/MonotonicClock.kt"),
-            Map.entry("internal fun providerWallMillis(): Long = System.currentTimeMillis()", "tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JsseClock.kt"));
+            Map.entry("internal object MonotonicClock : LoopClock {", "quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/time/MonotonicClock.kt"));
         for (var entry : clean.entrySet()) {
             List<Finding> found = ruleTime(entry.getValue(), entry.getKey() + "\n");
             if (!found.isEmpty()) {

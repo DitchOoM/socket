@@ -1940,6 +1940,18 @@ jobs:
             args: "--max-workers=1"
             wrap: ""
             netns: "false"
+          # The walk of a device's network readings past the depth a pull request runs (jvmTest walks three readings in under ten seconds): four
+          # on the core's own parts, three of the wider alphabet, two over a real pair, 1.6 million orders in all. The nightly run
+          # (nightly-deep-checks.yaml) runs it too. No JFR: its minutes are the walk's own.
+          - name: "network walk"
+            slug: "network-walk"
+            tasks: ":quic-quiche:networkWalkTest"
+            compile: ":quic-quiche:compileTestKotlinJvm"
+            interop: "false"
+            launcher: ""
+            args: "--max-workers=1"
+            wrap: ""
+            netns: "false"
         # Quick run: the four lanes above that no test of the quick run needs (.github/ci-quick-skips.txt).
         exclude:
           - leg:
@@ -1950,6 +1962,8 @@ jobs:
               name: "${{ inputs.mode == 'quick' && 'retained tcp' || 'none' }}"
           - leg:
               name: "${{ inputs.mode == 'quick' && 'retained quic' || 'none' }}"
+          - leg:
+              name: "${{ inputs.mode == 'quick' && 'network walk' || 'none' }}"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -2594,6 +2608,7 @@ jobs:
           name: quiche-rust-tests
           path: |
             ${{ runner.temp }}/quiche-rust-tests/tests.log
+            ${{ runner.temp }}/quiche-rust-tests/errors.log
             ${{ runner.temp }}/quiche-rust-tests/apply.log
           if-no-files-found: ignore
 

@@ -73,6 +73,7 @@
 *:lincheckTest  # the lincheck and lincheck-quiche jobs run it by name, module by module
 *:linuxX64MeasureTest  # :quic-quiche only: the measurement job runs it by name (non-gating)
 *:releaseMeasureTest  # :quic-quiche only: the pre-release measurement leg runs it by name (non-gating)
+*:networkWalkTest  # :quic-quiche only: the network walk leg of slow-jvm-modules (full run) and the nightly deep checks run it by name
 *:jsBrowserTest  # browser-tests.yaml runs it by name; never on a laptop
 *:wasmJsBrowserTest  # browser-tests.yaml runs it by name; never on a laptop
 *:iosSimulatorArm64Test  # the Linux host declares the task but cannot run it; build-apple.yaml runs it (its own coverage call)

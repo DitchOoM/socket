@@ -238,7 +238,7 @@ quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/edge/CallerI
 quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/edge/CallerInPlaceTests.kt|TC|1|burn-down: convert to a clock of the test's own
 quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreEdgeTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 4
 quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreEdgeTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
-quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreNetworkFeedTests.kt|RT|16|real integration or CPU proof: moves and reopens the real UDP socket (raw socket layer, group e)
+quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreNetworkFeedTests.kt|RT|14|real integration or CPU proof: moves and reopens the real UDP socket (raw socket layer, group e)
 quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreNetworkFeedTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/loop/LinkLoopEchoTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
 quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/loop/LoopDeadlineWakeTests.kt|RT|2|real for a reason: the operating system's poller wakes at its deadline
@@ -651,6 +651,7 @@ tcp/src/commonTest/kotlin/com/ditchoom/tcp/ScopedSocketTests.kt|RT|3|real integr
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ServerBindDescriptorLimitTests.kt|RT|3|real integration or CPU proof: the process's real descriptor limit (getrlimit) decides what the bind tells; the observer is told off the caller's thread, with no event to await
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ServerTlsTests.kt|RT|11|real integration or CPU proof: real sockets / OS / foreign peer markers: 4
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/SessionTlsServer.kt|S|1|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/HostnameCheckTests.kt|S|1|a platform divergence of the TLS libraries themselves, told by the decision of the owner (2026-12-25): the JVM's takes no server name outside RFC 952 and the connect ends before it dials (TlsFault.ServerNameNotTaken), every other platform checks the name as any other; the test names which does what
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/SimpleSocketOnOsTests.kt|RT|10|real integration or CPU proof: real sockets / OS / foreign peer markers: 24
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/SimpleSocketTests.kt|S|2|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/SocketTransportOnOsTests.kt|RT|4|real integration or CPU proof: real sockets / OS / foreign peer markers: 7
@@ -703,6 +704,7 @@ tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeResetAtConnectTests.kt|RT|2|real inte
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeServerCloseTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeServerTlsTests.kt|RT|16|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeTlsReconnectTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeRenegotiationTests.kt|RT|1|real sockets: Node's own TLS client renegotiates with our server; Node's library decides, there is no clock to hold
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeWriteBackpressureTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeWriteLeavesTheSourceTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeZeroCopyReadTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
@@ -769,6 +771,7 @@ tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringCancelTests.kt|RT|6|real integr
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringManagerTests.kt|RT|20|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringOpNeverNamesARecycledDescriptorTests.kt|RT|5|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringSocketCountTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxCloseWriteAfterGoodbyeTests.kt|RT|1|real sockets: the kernel answers our close_notify with a reset; there is no clock to hold
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxAcceptDescriptorExhaustionTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxAcceptHandOffTests.kt|RT|3|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxAcceptedDescriptorModeTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
@@ -1509,3 +1512,9 @@ http3/src/androidInstrumentedTest/kotlin/com/ditchoom/http/h3/AndroidLocalNetwor
 http3/src/commonTest/kotlin/com/ditchoom/http/h3/PublicEndpointAttempt.kt|TC|1|burn-down: convert to a clock of the test's own
 http3/src/jvmTest/kotlin/com/ditchoom/http/h3/ManualClock.kt|TC|1|burn-down: convert to a clock of the test's own
 http3/src/loopbackShared/kotlin/com/ditchoom/http/h3/Http3LaneLoopbackTestSuite.kt|TC|1|burn-down: convert to a clock of the test's own
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/wait/WaitRule.kt|Z:message-exception|1|a test kit refuses its own wrong arguments at the first run (a rule that counts nothing is another rule): a programmer error with no caller to answer
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/wait/WaitWire.kt|Z:message-exception|4|a test kit refuses its own wrong arguments at the first run (an empty answer, a lead or contentFrom outside it, a byte over 255): a programmer error with no caller to answer
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TlsServerWireRowsTests.kt|RT|1|real sockets: a raw peer writes crafted TLS records to our real TLS server and reads its answer; there is no clock to hold
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TlsPeerRulesTests.kt|RT|4|real sockets: a real TLS peer closes, resets or sends a bad record at our real engine; the platform's TLS library decides, there is no clock to hold
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TlsMinimumVersionTests.kt|RT|1|real sockets: a scripted peer answers a real client's hello; the platform's TLS library decides, there is no clock to hold
+tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeServerAsksForANewHandshakeTests.kt|RT|1|real sockets: Node's own TLS server asks our client for a new handshake; Node's library decides, there is no clock to hold

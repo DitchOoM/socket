@@ -723,7 +723,7 @@ afterEvaluate {
     }
     // The other JVM test tasks (allocation gates, lanes) copy that classpath, so each one waits for the staging too.
     // (The model-checking and retained-memory tasks copy it too.)
-    val copiesTheClasspath = setOf("lincheckTest", "retainedMemoryTest")
+    val copiesTheClasspath = setOf("lincheckTest", "retainedMemoryTest", "bogoJvmTest")
     tasks
         .withType<Test>()
         .matching { it.name.startsWith("jvm") || it.name in copiesTheClasspath }
@@ -744,8 +744,41 @@ tasks.register<Test>("lincheckTest") {
     dependsOn("compileTestKotlinJvm")
 }
 
+// BoringSSL's BoGo runner against our TLS on the JVM (tcp/bogo/README): its own task, off the normal suites; it needs the runner that
+// tcp/bogo/build-runner.sh builds (-Pbogo.runner=<its out dir>) and the ledger it is held to (-Pbogo.ledger, default tcp/bogo/ledger-jvm.txt).
+tasks.register<Test>("bogoJvmTest") {
+    description = "Runs BoringSSL's BoGo runner against the JVM TLS stack and holds every result to tcp/bogo/ledger-jvm.txt"
+    group = "verification"
+    dependsOn("compileTestKotlinJvm")
+    jvmArgs("--add-opens=java.base/sun.security.ssl=ALL-UNNAMED")
+    // The runner's certificates all carry a placeholder OCSP staple ("this is a test OCSP response"). The JDK client parses a staple
+    // it asked for the moment a TLS 1.3 Certificate arrives and answers internal_error: 90 tests then say nothing else about us.
+    // The run does not ask for one (a JDK property of the test JVM, not a change to anything we publish); the 90 are in the ledger notes.
+    jvmArgs("-Djdk.tls.client.enableStatusRequestExtension=false")
+    providers.gradleProperty("bogo.jvmArgs").orNull?.let { jvmArgs(it.split(" ")) }
+    systemProperty(
+        "bogo.ledger",
+        providers
+            .gradleProperty("bogo.ledger")
+            .orElse(
+                layout.projectDirectory
+                    .file("bogo/ledger-jvm.txt")
+                    .asFile.path,
+            ).get(),
+    )
+    listOf("bogo.runner", "bogo.out", "bogo.workers", "bogo.only").forEach { key ->
+        providers.gradleProperty(key).orNull?.let { systemProperty(key, it) }
+    }
+    testLogging { showStandardStreams = true }
+}
+
 afterEvaluate {
     val jvmTestTask = tasks.named<Test>("jvmTest").get()
+    tasks.named<Test>("bogoJvmTest") {
+        testClassesDirs = jvmTestTask.testClassesDirs
+        classpath = jvmTestTask.classpath
+        filter { includeTestsMatching("*BogoJvmTest*") }
+    }
     tasks.named<Test>("lincheckTest") {
         testClassesDirs = jvmTestTask.testClassesDirs
         classpath = jvmTestTask.classpath
@@ -754,6 +787,7 @@ afterEvaluate {
     tasks.named<Test>("jvmTest") {
         filter {
             excludeTestsMatching("*Lincheck*")
+            excludeTestsMatching("*BogoJvmTest*")
             excludeTestsMatching("com.ditchoom.tcp.retained.*")
             isFailOnNoMatchingTests = false
         }
@@ -940,6 +974,21 @@ val harnessCaBundle =
         .asFile
 listOf("linuxX64Test", "linuxArm64Test").forEach { name ->
     tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().matching { it.name == name }.configureEach {
+        // BoGo (tcp/bogo): the runner's directory, the ledger it is held to and the run's folder, for BogoLinuxTest only (it does nothing without).
+        providers.gradleProperty("bogo.runner").orNull?.let { environment("BOGO_RUNNER", it) }
+        providers.gradleProperty("bogo.out").orNull?.let { environment("BOGO_OUT", it) }
+        environment("BOGO_ENGINE", "BoringSSL bundle $boringsslBundleVersion")
+        providers.gradleProperty("bogo.only").orNull?.let { environment("BOGO_ONLY", it) }
+        environment(
+            "BOGO_LEDGER",
+            providers
+                .gradleProperty("bogo.ledger")
+                .orElse(
+                    layout.projectDirectory
+                        .file("bogo/ledger-linux.txt")
+                        .asFile.path,
+                ).get(),
+        )
         doFirst {
             val systemBundle =
                 listOf(

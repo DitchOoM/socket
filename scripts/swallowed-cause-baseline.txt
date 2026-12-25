@@ -52,7 +52,6 @@ quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/ArmedReadGiven
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/ArmedReadGivenBackTests.kt|} catch (ended: Exception) {
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/ConnectionsReturnTheirMemoryTests.kt|} catch (e: Exception) {
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreCarriedTests.kt|runCatching {
-quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreClientSniTests.kt|} catch (_: Exception) {
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreLentSetupFailureTests.kt|runCatching {
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/ListenerGivesBuffersBackTests.kt|runCatching {
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/PinReadsTheLeafTests.kt|runCatching { check(chain, options) { closed = it } }

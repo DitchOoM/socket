@@ -30,6 +30,7 @@ build-linux.yaml|slow-jvm-modules|jdk17 udp|:udp:jvmTest on a JDK 17 launcher, i
 build-linux.yaml|slow-jvm-modules|jdk17 file and network-monitor|:file and :network-monitor jvmTest on a JDK 17 launcher: full run only
 build-linux.yaml|slow-jvm-modules|retained tcp|:tcp:retainedMemoryTest (about 260 s of test): full run only
 build-linux.yaml|slow-jvm-modules|retained quic|:quic-quiche:retainedMemoryTest (about 400 s of test): full run only
+build-linux.yaml|slow-jvm-modules|network walk|:quic-quiche:networkWalkTest (the network walk past the three readings jvmTest walks): full run only
 build-linux.yaml|jvm-jdk21|*|JVM tests on JDK 21: full run only
 build-apple.yaml|kn-tests|* unless wide|Apple ABI: compiles every Apple target of every module (26 min cold); the Linux ABI job checks the common, JVM, Android, JS, Wasm and Linux API in every run
 build-apple.yaml|publish|* unless wide|publish Apple targets to Maven Local: only the validation reads it
