@@ -2,6 +2,7 @@
 
 package com.ditchoom.sansio
 
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
@@ -69,7 +70,9 @@ internal class OfflineLane(
     }
 
     private val turn = AtomicReference<Turn>(Turn.Taken)
-    private val runner = AtomicReference<Runner>(Runner.None)
+
+    @Volatile
+    private var runner: Runner = Runner.None
 
     // The pass's, or whoever holds the lane's.
     private var shot: OneShot = OneShot.None
@@ -81,14 +84,14 @@ internal class OfflineLane(
         context: CoroutineContext,
         store: SessionStore,
         broken: LaneWake,
-    ) = runner.store(Runner.On(clock, context, store, broken))
+    ) = run { runner = Runner.On(clock, context, store, broken) }
 
     /** The session runs no more. */
-    fun finish() = runner.store(Runner.None)
+    fun finish() = run { runner = Runner.None }
 
     /** Whoever holds the lane gives it up, no link being up: a pass runs now if there is something to do. */
     fun open() {
-        val on = runner.load()
+        val on = runner
         if (on !is Runner.On || turn.load() !== Turn.Taken) return
         if (passes === OfflinePasses.AsRecorded) return turn.store(Turn.Resting)
         turn.store(Turn.Passing)
@@ -102,7 +105,7 @@ internal class OfflineLane(
         while (true) {
             when (turn.load()) {
                 Turn.Resting -> {
-                    val on = runner.load()
+                    val on = runner
                     if (on !is Runner.On) return
                     if (turn.compareAndSet(Turn.Resting, Turn.Passing)) return launch(on)
                 }
@@ -141,7 +144,7 @@ internal class OfflineLane(
         now: Nanos,
         taking: Int,
     ): Boolean {
-        val on = runner.load()
+        val on = runner
         if (on !is Runner.On || !turn.compareAndSet(Turn.Resting, Turn.Passing)) return false
         try {
             val _ = pass(now, taking)

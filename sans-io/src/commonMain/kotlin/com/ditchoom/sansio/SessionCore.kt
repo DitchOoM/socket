@@ -8,10 +8,12 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.fetchAndIncrement
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.coroutineContext
 import kotlin.jvm.JvmInline
@@ -144,7 +146,7 @@ public class Session internal constructor(
         states: SessionStateSink,
         replaying: Replaying,
     ) : this(machines, limits, reconnect, Watch.of(observer, drains), states, Interleave.None) {
-        if (replaying is Replaying.On) replay.store(Keeping(replaying, named(replaying)))
+        if (replaying is Replaying.On) replay = Keeping(replaying, named(replaying))
     }
 
     /**
@@ -153,7 +155,7 @@ public class Session internal constructor(
      */
     public constructor(session: ProtocolSession, replaying: Replaying) :
         this(session, session.limits, session.reconnect, Watch.Off, SessionStateSink.None, Interleave.None) {
-        if (replaying is Replaying.On) replay.store(Keeping(replaying, named(replaying)))
+        if (replaying is Replaying.On) replay = Keeping(replaying, named(replaying))
     }
 
     /**
@@ -173,14 +175,16 @@ public class Session internal constructor(
             random,
             OfflinePasses.AsRecorded,
         ) {
-        if (replaying is Replaying.On) replay.store(Keeping(replaying, named(replaying)))
+        if (replaying is Replaying.On) replay = Keeping(replaying, named(replaying))
     }
 
     /** Where this session's facts go; made as the transport it runs on says ([Transport.disclosure]). */
-    private val watching = AtomicReference<Watch>(watch)
+    @Volatile
+    private var watching: Watch = watch
 
     /** Where the facts of the transport's config go ([Transport.watch]): what `observe` asked for, [Watch.Off] until [runOn]. */
-    private val observing = AtomicReference<Watch>(Watch.Off)
+    @Volatile
+    private var observing: Watch = Watch.Off
 
     /** The passes of this session's lane: its facts carry the number of the pass that made them. */
     internal val passes = PassCounter()
@@ -196,7 +200,8 @@ public class Session internal constructor(
     public fun transfer(): TransferMeter = transfers.meter()
 
     /** What keeps this session's replay inputs: [ReplayLane.Off] until [runOn] finds its transport replays. */
-    private val replay = AtomicReference<ReplayLane>(ReplayLane.Off)
+    @Volatile
+    private var replay: ReplayLane = ReplayLane.Off
 
     /** The number this session's events name it by. */
     internal val serial = SessionNumbers.fetchAndIncrement()
@@ -206,16 +211,17 @@ public class Session internal constructor(
      * it does, it is the number that recording gave it (`session#1` for the first), so the same app run records the same file whatever
      * sessions ran before it.
      */
-    private val naming = AtomicReference<Naming>(Naming.ByProcess(Where.Session("session#$serial")))
+    @Volatile
+    private var naming: Naming = Naming.ByProcess(Where.Session("session#$serial"))
 
-    internal val at: Where.Session get() = naming.load().at
+    internal val at: Where.Session get() = naming.at
 
     /** The name of this session in [kept]'s recorder: given once for each recorder, and the same one when asked again. */
     private fun named(kept: Replaying.On): Where.Session {
-        val now = naming.load()
+        val now = naming
         if (now is Naming.InRecorder && now.recorder === kept.recorder) return now.at
         val next = Naming.InRecorder(kept.recorder, Where.Session("session#${kept.recorder.nextSession()}"))
-        naming.store(next)
+        naming = next
         return next.at
     }
 
@@ -223,16 +229,18 @@ public class Session internal constructor(
 
     private val life = AtomicReference<Life>(Life.Running)
     private val runs = AtomicInt(0)
-    private val wakeNow = AtomicReference<LaneWake>(Quiet)
+
+    @Volatile
+    private var wakeNow: LaneWake = Quiet
 
     /** The lane while no link is up. */
-    private val offline = OfflineLane(table, passing, ::offlinePass)
+    private val offline = OfflineLane(table, passing) { now, taking -> offlinePass(now, taking) }
 
     /** What the transport tells this session while it waits to dial again. */
     private val redial = Redial()
 
     /** Runs the pump's next turn on the current link; between links an offline pass ([Op.offline]). */
-    public val laneWake: LaneWake = SessionWake(this, LaneWake { wakeNow.load().wake() })
+    public val laneWake: LaneWake = SessionWake(this, LaneWake { wakeNow.wake() })
 
     /**
      * The random values a machine of this session needs: the platform's secure source. When the session keeps its replay inputs
@@ -240,42 +248,42 @@ public class Session internal constructor(
      */
     public val random: RandomSource =
         object : RandomSource {
-            override fun nextInt(): Int = replay.load().nextInt(source)
+            override fun nextInt(): Int = replay.nextInt(source)
 
-            override fun fill(buffer: WriteBuffer) = replay.load().fill(source, buffer)
+            override fun fill(buffer: WriteBuffer) = replay.fill(source, buffer)
         }
 
     /** Whether this session keeps its replay inputs, so the content a call uploads is to be kept ([uploadCopy], [uploadSent], [uploadEnded]). */
-    public val recordsUploads: Boolean get() = replay.load() !== ReplayLane.Off
+    public val recordsUploads: Boolean get() = replay !== ReplayLane.Off
 
     /**
      * A copy of the bytes of [piece] for [uploadSent], made before the connection is offered the piece, which it may close at
      * once. Give it to [uploadSent] when the connection took the piece, and to [uploadDropped] when it did not. Only while
      * [recordsUploads].
      */
-    public fun uploadCopy(piece: ByteSegments): ByteSegments = replay.load().uploadCopy(piece)
+    public fun uploadCopy(piece: ByteSegments): ByteSegments = replay.uploadCopy(piece)
 
     /** The connection took the piece of the content that the call at [seq] uploads, which [copy] copies; the recording owns [copy] now. */
     public fun uploadSent(
         seq: Seq,
         copy: ByteSegments,
-    ): Unit = replay.load().uploadSent(seq.raw, copy)
+    ): Unit = replay.uploadSent(seq.raw, copy)
 
     /** The connection did not take the piece [copy] copies: it is given back. */
-    public fun uploadDropped(copy: ByteSegments): Unit = replay.load().uploadDropped(copy)
+    public fun uploadDropped(copy: ByteSegments): Unit = replay.uploadDropped(copy)
 
     /** The connection was offered step [step] (counted from zero, pieces and the end in order) of the content that the call at [seq] uploads and had no room for it: [size] is the piece's length, or -1 for the end of the content. */
     public fun uploadRefused(
         seq: Seq,
         step: Int,
         size: Int,
-    ): Unit = replay.load().uploadRefused(seq.raw, step, size)
+    ): Unit = replay.uploadRefused(seq.raw, step, size)
 
     /** The connection took the end of the content that the call at [seq] uploads, with [trailers] after it. */
     public fun uploadEnded(
         seq: Seq,
         trailers: Fields,
-    ): Unit = replay.load().uploadEnded(seq.raw, trailers)
+    ): Unit = replay.uploadEnded(seq.raw, trailers)
 
     private var moves: LinkMoves = LinkMoves.Unwatched
 
@@ -303,7 +311,7 @@ public class Session internal constructor(
         seq: Seq,
         how: Settlement,
     ) {
-        val lane = replay.load()
+        val lane = replay
         if (lane !== ReplayLane.Off) lane.handled(number, seq.raw, how)
     }
 
@@ -355,8 +363,8 @@ public class Session internal constructor(
     /** Tells the state sink, then the observer when one watches, that the session is now [state]. Lane only. */
     private fun changed(state: SessionState) {
         states.entered(state)
-        watching.load().tell(Sessions, Level.Warning, passes) { SessionChanged(state, at) }
-        observing.load().tell(Sessions, Level.Warning, passes) { SessionChanged(state, at) }
+        watching.tell(Sessions, Level.Warning, passes) { SessionChanged(state, at) }
+        observing.tell(Sessions, Level.Warning, passes) { SessionChanged(state, at) }
     }
 
     // ── callers, any thread ─────────────────────────────────────────────────────────────────────────────────────────
@@ -384,7 +392,7 @@ public class Session internal constructor(
 
     @PublishedApi
     internal fun reservePlace(op: Op): Long {
-        val lane = replay.load()
+        val lane = replay
         return if (lane === ReplayLane.Off) table.reserve(op) else told(lane, op) { table.reserve(op) }
     }
 
@@ -435,7 +443,7 @@ public class Session internal constructor(
      * call). [Settle.AlreadySettled] means the op was or is being called.
      */
     public fun abandon(seq: Seq): Settle {
-        val lane = replay.load()
+        val lane = replay
         if (lane !== ReplayLane.Off) lane.leaving(seq.raw)
         val settle = table.abandon(seq.raw)
         if (lane !== ReplayLane.Off) lane.abandoned(seq.raw, settle)
@@ -451,7 +459,7 @@ public class Session internal constructor(
      * decides it against the lane; any thread.
      */
     public fun cancelQueued(seq: Seq): QueuedCancel {
-        val lane = replay.load()
+        val lane = replay
         if (lane !== ReplayLane.Off) lane.leaving(seq.raw)
         val cancel = table.cancelQueued(seq.raw, laneWake)
         if (lane !== ReplayLane.Off) lane.queuedCancelled(seq.raw, cancel)
@@ -478,7 +486,7 @@ public class Session internal constructor(
         within: Duration,
         code: EndCode,
     ) {
-        val lane = replay.load()
+        val lane = replay
         if (lane !== ReplayLane.Off) lane.closeAsked(within, code)
         while (true) {
             val l = life.load()
@@ -491,7 +499,7 @@ public class Session internal constructor(
             if (life.compareAndSet(l, Life.Closing(within, code))) {
                 abandonDial()
                 // With no link there is no goodbye to run, and the session asks what is queued one last time as it ends: no pass is needed.
-                val lane = wakeNow.load()
+                val lane = wakeNow
                 if (lane !== offline) lane.wake()
                 redial.ring()
                 return
@@ -576,7 +584,7 @@ public class Session internal constructor(
         event: String,
         number: Long,
     ) {
-        val lane = replay.load()
+        val lane = replay
         if (lane !== ReplayLane.Off) lane.told(event, number)
     }
 
@@ -589,7 +597,7 @@ public class Session internal constructor(
         seq: Seq,
         op: Op,
     ): ReplayedPlace =
-        when (told(replay.load(), op) { table.reserveAs(seq.raw, op) }) {
+        when (told(replay, op) { table.reserveAs(seq.raw, op) }) {
             InFlightTable.ENDED -> ReplayedPlace.Ended
             InFlightTable.FULL -> ReplayedPlace.Taken
             else -> ReplayedPlace.Given
@@ -648,55 +656,71 @@ public class Session internal constructor(
      *
      * @throws SessionAlreadyRunning when called while running.
      */
-    @Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
     public suspend fun runOn(transport: Transport): SessionClosed {
         if (!runs.compareAndSet(0, 1)) throw SessionAlreadyRunning()
+        return run(transport)
+    }
+
+    /** What the session runs on, of the transport it was [given], with everything it takes from it. */
+    private fun begin(
+        given: Transport,
+        context: CoroutineContext,
+    ): Transport {
+        val recorded = isRecorded() || given.replay() is Replaying.On
+        val transport = machines.transport(if (recorded) GivenTransport(given) else given)
+        val held = watching
+        if (held is Watch.On) watching = held.disclosing(transport.disclosure(held.disclosure))
+        observing = transport.watch()
+        replay =
+            when (val kept = transport.replay()) {
+                is Replaying.Off -> replay
+                is Replaying.On -> Keeping(kept, named(kept))
+            }
+        store = machines.store
+        misuse = Misused(transport::misused)
+        offline.begin(transport.clock, context, store, LaneWake { redial.ring() })
+        return transport
+    }
+
+    /** The one frame a running session keeps above its [loop]: [runOn] calls this last, so it has none. */
+    private suspend fun run(given: Transport): SessionClosed {
         try {
-            val recorded = isRecorded() || transport.replay() is Replaying.On
-            return run(machines.transport(if (recorded) GivenTransport(transport) else transport))
+            val transport = begin(given, coroutineContext)
+            try {
+                return loop(transport)
+            } catch (e: Throwable) {
+                endedBy(e, transport.clock)
+                throw e
+            } finally {
+                offline.finish()
+            }
         } finally {
             runs.store(0)
         }
     }
 
-    private suspend fun run(transport: Transport): SessionClosed {
-        val held = watching.load()
-        if (held is Watch.On) watching.store(held.disclosing(transport.disclosure(held.disclosure)))
-        observing.store(transport.watch())
-        replay.store(
-            when (val kept = transport.replay()) {
-                is Replaying.Off -> replay.load()
-                is Replaying.On -> Keeping(kept, named(kept))
-            },
-        )
-        store = machines.store
-        misuse = Misused(transport::misused)
-        offline.begin(transport.clock, coroutineContext, store, LaneWake { redial.ring() })
+    /** Cancellation or a bug, [e]: the session is over either way, and no caller may wait forever. */
+    private suspend fun endedBy(
+        e: Throwable,
+        clock: Clock,
+    ) {
+        // A bug never reads as a clean end: every waiter gets End.Threw holding it, and the runner gets it thrown.
+        val end = if (e is CancellationException) End.WeFinished else End.Threw(e)
         try {
-            return loop(transport)
-        } catch (e: Throwable) {
-            // Cancellation or a bug: the session is over either way, and no caller may wait forever. A bug never reads as a
-            // clean end: every waiter gets End.Threw holding it, and the runner gets it thrown.
-            val end = if (e is CancellationException) End.WeFinished else End.Threw(e)
-            try {
-                offline.await()
-            } catch (again: Throwable) {
-                if (again !== e) e.addSuppressed(again) // a pass threw while the session was being cancelled
-            }
-            try {
-                val _ = closeLink(end, transport.clock.now())
-            } catch (again: Throwable) {
-                e.addSuppressed(again) // the machine's onEnd threw too: the waiters are still owed their end
-            }
-            try {
-                val _ = finish(end, transport.clock)
-            } catch (again: Throwable) {
-                e.addSuppressed(again)
-                val _ = finish(End.Threw(again), transport.clock) // the last pass threw: the waiters are still owed their end
-            }
-            throw e
-        } finally {
-            offline.finish()
+            offline.await()
+        } catch (again: Throwable) {
+            if (again !== e) e.addSuppressed(again) // a pass threw while the session was being cancelled
+        }
+        try {
+            val _ = closeLink(end, clock.now())
+        } catch (again: Throwable) {
+            e.addSuppressed(again) // the machine's onEnd threw too: the waiters are still owed their end
+        }
+        try {
+            val _ = finish(end, clock)
+        } catch (again: Throwable) {
+            e.addSuppressed(again)
+            val _ = finish(End.Threw(again), clock) // the last pass threw: the waiters are still owed their end
         }
     }
 
@@ -709,7 +733,7 @@ public class Session internal constructor(
         var slowInRow = 0
         var kind: Dial = Dial.Planned
         var lastHinted = Long.MIN_VALUE / 2
-        wakeNow.store(offline)
+        wakeNow = offline
         offline.open()
         while (true) {
             // Before the look at the session's life: a close that comes after the look finds the dial, one that came before is seen here.
@@ -749,10 +773,10 @@ public class Session internal constructor(
             turn = LinkTurn.None
             val abandoned = dialled.exchange(Dialled.NotPending) === Dialled.Abandoned
             dial.over(linkEnd)
-            wakeNow.store(offline)
+            wakeNow = offline
             offline.await()
             val now = clock.now()
-            replay.load().let { if (it !== ReplayLane.Off) it.dialAnswered(linkEnd, now) }
+            replay.let { if (it !== ReplayLane.Off) it.dialAnswered(linkEnd, now) }
             val lived = phase is Phase.Up || phase is Phase.Over
             val seen = closeLink(linkEnd, now)
             val end = machines.verdict(seen)
@@ -761,7 +785,7 @@ public class Session internal constructor(
             // A link that lived makes this end the first in a row, of its kind too.
             slowInRow = if (!end.isDialedSlowly) 0 else minOf(slowInRow + 1, inRow)
             val decision = reconnect.decide(end, if (end.isDialedSlowly) slowInRow else inRow, now)
-            replay.load().let { if (it !== ReplayLane.Off) it.redialDecided(decision) }
+            replay.let { if (it !== ReplayLane.Off) it.redialDecided(decision) }
             val at = decision.fold({ -1L }) { it.raw }
             if (at < 0) return finish(end, clock)
             val retryAt = maxOf(at, now.raw)
@@ -894,7 +918,7 @@ public class Session internal constructor(
         taking: Int,
     ): Due {
         val ready = minOf(taking, table.ready())
-        val lane = replay.load()
+        val lane = replay
         if (lane === ReplayLane.Off) {
             table.offline(now, ready)
             return commit(now)
@@ -934,8 +958,8 @@ public class Session internal constructor(
     ): Due {
         if (due.raw > now.raw) return due
         val time = Nanos(due.raw)
-        watching.load().tell(Sessions, Level.Warning, passes) { DueMissed(at, time, now) }
-        observing.load().tell(Sessions, Level.Warning, passes) { DueMissed(at, time, now) }
+        watching.tell(Sessions, Level.Warning, passes) { DueMissed(at, time, now) }
+        observing.tell(Sessions, Level.Warning, passes) { DueMissed(at, time, now) }
         misuse.misused(DueNotAhead(time, now))
         return Due.at(Nanos(now.raw + DueNotAhead.OVERDUE_AGAIN.inWholeNanoseconds))
     }
@@ -954,9 +978,9 @@ public class Session internal constructor(
         links++
         val lane = if (recordedHere) laneFor(this.link, link.rung, now) else LinkLane.Off
         offline.takeNow()
-        wakeNow.store(wake)
+        wakeNow = wake
         carriers = layers
-        phase = Phase.Opened(link.rung, if (recordedHere) replay.load() else ReplayLane.Off)
+        phase = Phase.Opened(link.rung, if (recordedHere) replay else ReplayLane.Off)
         turn.up()
         return lane
     }
@@ -966,10 +990,10 @@ public class Session internal constructor(
         link: LinkNumber,
         rung: RungName,
         now: Nanos,
-    ): LinkLane = replay.load().opened(link, rung, now)
+    ): LinkLane = replay.opened(link, rung, now)
 
     /** Whether this session keeps its inputs, so that a link under a transport's carriers needs a [RecordedAbove]. */
-    internal fun isRecorded(): Boolean = replay.load() !== ReplayLane.Off
+    internal fun isRecorded(): Boolean = replay !== ReplayLane.Off
 
     internal suspend fun awaitOffline() = offline.await()
 
@@ -1020,7 +1044,7 @@ public class Session internal constructor(
         mark: Mark,
         now: Nanos,
     ): Want {
-        observing.load().tell(
+        observing.tell(
             Sessions,
             Level.Debug,
             passes,
@@ -1033,7 +1057,7 @@ public class Session internal constructor(
         now: Nanos,
     ): Next {
         val m = machine(now)
-        val lane = replay.load()
+        val lane = replay
         if (lane === ReplayLane.Off) table.drain(now) else drainKept(lane, now)
         val l = lifeAtTurn
         if (l is Life.Closing) {
@@ -1049,7 +1073,7 @@ public class Session internal constructor(
         }
         val next = m.onFlush(out, now)
         transfers.endPass()
-        observing.load().tell(Sessions, Level.Debug, passes) { Flushed(at, link, next) }
+        observing.tell(Sessions, Level.Debug, passes) { Flushed(at, link, next) }
         val wakeBy = minOf(closeAt, commit(now).raw)
         if (wakeBy == Long.MAX_VALUE) return next
         // A re-offer is always followed by another flush, which comes back here for the deadline.
@@ -1092,7 +1116,7 @@ public class Session internal constructor(
             is Phase.Opened -> {
                 phase = Phase.Missed(end)
                 // A chain of transports goes on to its next rung: until that is up there is no link again.
-                wakeNow.store(offline)
+                wakeNow = offline
                 offline.open()
             }
             else -> throw LinkNotOpen()

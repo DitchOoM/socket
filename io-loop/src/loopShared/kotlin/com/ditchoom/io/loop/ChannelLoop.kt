@@ -129,6 +129,17 @@ class ChannelLoop internal constructor(
     /** Any thread. Runs [task] on the loop, or tells it the loop stopped. */
     fun submit(task: LoopTask) = port.submit(task)
 
+    /** Its run does nothing: the select that ends the pass it runs in is the work. One for all seats, in the inbox at most once. */
+    private val sweep =
+        object : LoopTask() {
+            override fun run(loop: ChannelLoop) = Unit
+
+            override fun gone(end: LoopStopped) = Unit
+        }
+
+    /** Any thread. The loop selects once more after this call, whichever thread made it and however many did at once. */
+    fun selectAgain() = submit(sweep)
+
     /** Loop thread. Seats [socket] (non-blocking) with interest [ops] ([Ops] bits); its readiness goes to [seat]. */
     fun attach(
         socket: SocketRef,

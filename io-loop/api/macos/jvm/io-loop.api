@@ -33,6 +33,7 @@ public final class com/ditchoom/io/loop/ChannelLoop : java/lang/Runnable {
 	public final fun now-o-abl8s ()J
 	public final fun readySince (J)J
 	public fun run ()V
+	public final fun selectAgain ()V
 	public final fun start ()V
 	public final fun submit (Lcom/ditchoom/io/loop/LoopTask;)V
 }

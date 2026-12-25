@@ -1,6 +1,6 @@
 package com.ditchoom.sansio
 
-import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
 
 /**
@@ -13,7 +13,9 @@ import kotlin.concurrent.atomics.AtomicReference
 public class Redial internal constructor() {
     private val heard = AtomicReference<Heard>(Heard.Nothing)
     private val asked = AtomicReference<Ask>(Ask.None)
-    private val sleeper = AtomicReference<LaneWake>(Deaf)
+
+    @Volatile
+    private var sleeper: LaneWake = Deaf
 
     /** The transport's own, kept from one [Transport.idle] of this session to its next; the session never reads it. */
     public var note: Any = Unit
@@ -49,25 +51,26 @@ public class Redial internal constructor() {
      * false when it rang before, so there is nothing to wait for. Call [disarm] when idle returns.
      */
     public fun arm(wake: LaneWake): Boolean {
-        sleeper.store(wake)
-        return !rang.load()
+        sleeper = wake
+        return bell === Bell.Still
     }
 
     /** Forgets the [arm]ed wake. */
     public fun disarm() {
-        sleeper.store(Deaf)
+        sleeper = Deaf
     }
 
-    private val rang = AtomicBoolean(false)
+    @Volatile
+    private var bell: Bell = Bell.Still
 
     internal fun ring() {
-        rang.store(true)
-        sleeper.load().wake()
+        bell = Bell.Rang
+        sleeper.wake()
     }
 
     /** The session is about to sleep: forget the ring, so only what comes after wakes it. Read what was heard after this. */
     internal fun rest() {
-        rang.store(false)
+        bell = Bell.Still
     }
 
     internal fun listen(): Heard = heard.load()
@@ -109,6 +112,13 @@ public class Redial internal constructor() {
         object None : Ask
 
         object Now : Ask
+    }
+
+    /** Whether something rang since the session last lay down to sleep. */
+    private sealed interface Bell {
+        object Still : Bell
+
+        object Rang : Bell
     }
 
     private object Deaf : LaneWake {

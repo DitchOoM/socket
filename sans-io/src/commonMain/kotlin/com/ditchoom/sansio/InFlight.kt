@@ -31,13 +31,23 @@ internal class InFlightTable(
     val size: Int = 1 shl (Int.SIZE_BITS - (max - 1).countLeadingZeroBits())
     private val mask: Long = (size - 1).toLong()
 
-    /** The places' words, ops and the inbox: made by the first reservation, so a session that never sends holds none of it. */
+    /** The places, the inbox and what is counted of them: made by the first reservation, so a session that never sends holds none of it. */
     private class Slots(
         size: Int,
     ) {
         val words = AtomicLongArray(size) { i -> ((i - size).toLong() and SEQ_MASK) shl STATE_BITS or FREE.toLong() }
         val ops = Array<Op>(size) { Vacant }
         val inbox = AtomicLongArray(size)
+        val inboxTail = AtomicLong(0)
+        val taken = AtomicInt(0)
+        val ticket = AtomicLong(0)
+
+        /**
+         * The bytes of the ops whose place no link has run ([Op.sendBytes]). Whoever moves a place out of that takes its bytes off, as it read
+         * them ([bytesAt]) before the compare-and-set that moved it: after that the slot may be another op's.
+         */
+        val waiting = AtomicLong(0)
+        val sizes = AtomicReference<Sizes>(Sizes.None)
     }
 
     private sealed interface Made {
@@ -62,14 +72,11 @@ internal class InFlightTable(
     private val words: AtomicLongArray get() = slots().words
     private val ops: Array<Op> get() = slots().ops
     private val inbox: AtomicLongArray get() = slots().inbox
-    private val taken = AtomicInt(0)
-    private val ticket = AtomicLong(0)
-
-    /**
-     * The bytes of the ops whose place no link has run ([Op.sendBytes]). Whoever moves a place out of that takes its bytes off, as it read them
-     * ([bytesAt]) before the compare-and-set that moved it: after that the slot may be another op's.
-     */
-    private val waiting = AtomicLong(0)
+    private val inboxTail: AtomicLong get() = slots().inboxTail
+    private val taken: AtomicInt get() = slots().taken
+    private val ticket: AtomicLong get() = slots().ticket
+    private val waiting: AtomicLong get() = slots().waiting
+    private val sizes: AtomicReference<Sizes> get() = slots().sizes
 
     /** Each slot's bytes as its op was placed. Made for the first op that holds any, so a protocol that says nothing pays nothing. */
     private sealed interface Sizes {
@@ -79,8 +86,6 @@ internal class InFlightTable(
             val slots: LongArray,
         ) : Sizes
     }
-
-    private val sizes = AtomicReference<Sizes>(Sizes.None)
 
     /** Slot [i], which the caller claims, holds [bytes]. */
     private fun sized(
@@ -100,7 +105,6 @@ internal class InFlightTable(
 
     private val sealed = AtomicInt(OPEN)
 
-    private val inboxTail = AtomicLong(0)
     private var inboxHead = 0L
 
     private sealed interface Shelving {
@@ -124,10 +128,20 @@ internal class InFlightTable(
         private set
 
     /** Places reserved and not yet freed. */
-    val inFlight: Int get() = taken.load()
+    val inFlight: Int get() = counted({ 0 }) { it.taken.load() }
 
     /** The bytes that wait for a link. */
-    val waitingBytes: Long get() = waiting.load()
+    val waitingBytes: Long get() = counted({ 0L }) { it.waiting.load() }
+
+    /** What [count] reads of the places, or [none] when there never was one: a look makes nothing. */
+    private inline fun <R> counted(
+        none: () -> R,
+        count: (Slots) -> R,
+    ): R =
+        when (val now = held.load()) {
+            is Made.Yes -> count(now.slots)
+            Made.Not -> none()
+        }
 
     /** Whether [bytes] more may wait; counted when they may. One op larger than the bound is taken when nothing else waits. */
     private fun admits(bytes: Long): Boolean {

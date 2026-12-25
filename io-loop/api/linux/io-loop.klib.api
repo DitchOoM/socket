@@ -530,6 +530,7 @@ final class com.ditchoom.io.loop/ChannelLoop : kotlinx.coroutines/Runnable { // 
     final fun now(): com.ditchoom.io.loop/Nanos // com.ditchoom.io.loop/ChannelLoop.now|now(){}[0]
     final fun readySince(kotlin/Long): kotlin/Long // com.ditchoom.io.loop/ChannelLoop.readySince|readySince(kotlin.Long){}[0]
     final fun run() // com.ditchoom.io.loop/ChannelLoop.run|run(){}[0]
+    final fun selectAgain() // com.ditchoom.io.loop/ChannelLoop.selectAgain|selectAgain(){}[0]
     final fun start() // com.ditchoom.io.loop/ChannelLoop.start|start(){}[0]
     final fun submit(com.ditchoom.io.loop/LoopTask) // com.ditchoom.io.loop/ChannelLoop.submit|submit(com.ditchoom.io.loop.LoopTask){}[0]
 }

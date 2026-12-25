@@ -43,8 +43,8 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Want
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
-import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** The pump's bounds for one link. */
@@ -323,13 +323,17 @@ internal class DriverLane(
     private var takenTold = 0L
 
     /** Bytes the link has taken in all: the writing coroutine adds each [Portion] as it is over, then posts [TOOK] or [WRITTEN]. */
-    private val taken = AtomicLong(0L)
+    @Volatile
+    private var taken = 0L
 
-    /** The writing coroutine: [portion] is over. */
-    fun took(portion: Portion) = taken.store(taken.load() + portion.size)
+    /** The writing coroutine, the one that writes [taken]: [portion] is over. */
+    fun took(portion: Portion) {
+        val before = taken
+        taken = before + portion.size
+    }
 
     private fun tellTaken() {
-        val now = taken.load()
+        val now = taken
         if (now == takenTold) return
         takenTold = now
         driven?.moves?.left(written, now)

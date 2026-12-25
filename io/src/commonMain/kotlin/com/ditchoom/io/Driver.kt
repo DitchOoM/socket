@@ -85,7 +85,7 @@ private class Driver(
     private val writeGo = LaneSignal()
     private val memory = FactoryChunkMemory(factory)
     private val starved = StarveLatch(signal)
-    private val pool = ReceiveChunkPool(bounds.chunkBytes, bounds.chunks, memory, starved::recycled)
+    private val pool = ReceiveChunkPool(bounds.chunkBytes, bounds.chunks, memory) { starved.recycled() }
     private val wake = LaneWake { signal.post(DriverLane.WAKE) }
     private val lane = DriverLane(session, link, pool, memory, bounds, wake)
 
