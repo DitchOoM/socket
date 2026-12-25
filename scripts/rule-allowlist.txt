@@ -201,6 +201,7 @@ network-monitor/src/jvmMain/kotlin/com/ditchoom/network/JvmNetworkMonitorSelecto
 network-monitor/src/linuxMain/kotlin/com/ditchoom/network/LinuxNetworkMonitor.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/linuxTest/kotlin/com/ditchoom/network/LinuxNetworkMonitorCloseTest.kt|RT|1|(b) a real netlink socket and its reader thread blocked in the kernel; the 500 ms lets the reader reach recv, the 5 s is the hang guard
 outcome/src/commonMain/kotlin/com/ditchoom/outcome/Outcome.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/androidMain/kotlin/com/ditchoom/quic/quiche/PinnedRadio.android.kt|Z:made-cancellation|1|only the end of the connection this connect belongs to closes the request: that connect is being cancelled already
 quic-quiche/src/androidInstrumentedTest/kotlin/com/ditchoom/quic/quiche/AndroidMainThreadSafetyTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 quic-quiche/src/androidInstrumentedTest/kotlin/com/ditchoom/quic/quiche/AndroidQuicMigrationTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 quic-quiche/src/androidInstrumentedTest/kotlin/com/ditchoom/quic/quiche/DeviceHandoffProbe.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
@@ -837,7 +838,6 @@ testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/LateLoopCapture.kt|Z:n
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/LoopGuard.kt|Z:nullable|1|new in b3: the JVM sampler thread holds its state in a synchronized list and a volatile thread; to burn down with atomics (no perf reason)
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/TestFlights.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/net/FakeNetwork.kt|Z:bare-exception|1|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
-testkit/src/commonMain/kotlin/com/ditchoom/testkit/net/FakeNetwork.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/net/FakeNetworkDatagrams.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/net/FakeNetworkLinks.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/net/ViolatingPeer.kt|Z:bare-exception|1|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields

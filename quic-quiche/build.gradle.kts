@@ -1762,7 +1762,7 @@ afterEvaluate {
             if (poolOutViolations.exists()) {
                 val lines = poolOutViolations.readLines().filter { it.isNotBlank() }
                 throw GradleException(
-                    "${lines.size} pool-out violation(s): a class left more I/O pool runs out than the limit, " +
+                    "${lines.size} pool-out violation(s): a class left more I/O pool runs out or more native memory than the limit, " +
                         "or the run ended with runs out above the resident ones " +
                         "(rerun with -PpoolOutSites for the methods):\n" + lines.joinToString("\n") { "  $it" },
                 )

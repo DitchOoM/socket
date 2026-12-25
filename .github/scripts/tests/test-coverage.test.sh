@@ -159,5 +159,13 @@ Y
 runit --tasks linuxArm64Test --alias linkDebugTestLinuxArm64=linuxArm64Test --listing "$tmp/arm" --workflows "$tmp/wf2" --elsewhere "$tmp/none" --report
 check "--alias: the arm64 test of a module nobody runs is named, the one in the list is run" "$(printf '%s' "$OUT" | grep -qx ':b:linuxArm64Test' && ! printf '%s' "$OUT" | grep -qx ':a:linuxArm64Test' && echo 0 || echo 1)"
 
+# The fixtures above are a snapshot and go stale (bogoJvmTest was registered after them and reached CI as a red). A task registered as a Test in a
+# Gradle script must be answered for by name: in the Linux job's --tasks, or as `*:name` in the elsewhere list. Read from the sources, no Gradle.
+root="$(cd "$here/../../.." && pwd)"
+names="$(cd "$root" && grep -rhoE 'register(<Test>)?\("[A-Za-z0-9]+"(, *Test::class)?' --include=*.kts --include=*.gradle . 2>/dev/null | grep Test | sed -E 's/.*\("([A-Za-z0-9]+)".*/\1/' | grep -vE '^(printJvmTestLaunch|startQuicTestServer|stopQuicTestServer|verifyGeneratedTestCerts|androidQuicIntegrationTest)$' | sort -u)"
+answered="$(grep -E 'test-coverage\.py --tasks .*--every-name' "$wfdir/build-linux.yaml" | head -1 | sed -E 's/.*--tasks ([^ ]+).*/\1/' | tr ',' '\n'; grep -oE '^\*:[A-Za-z0-9]+' "$else" | cut -c3-)"
+missing="$(comm -23 <(printf '%s\n' "$names") <(printf '%s\n' "$answered" | sort -u))"
+check "every Test task a Gradle script registers is answered for by name (missing: $(echo $missing))" "$([ -z "$missing" ] && echo 0 || echo 1)"
+
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

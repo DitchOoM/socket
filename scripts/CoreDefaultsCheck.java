@@ -92,6 +92,9 @@ public class CoreDefaultsCheck {
         // A throwing timeout raises TimeoutCancellationException, a cancellation the caller did not ask for, out of the
         // core: every core deadline is a withTimeoutOrNull whose null the code maps to a sealed answer.
         new Rule("throwing-timeout", Pattern.compile("\\bwithTimeout\\b(?!OrNull)"), List.of()),
+        // The same by hand: a coroutine that ends with a cancellation ends without a word, so a failure thrown as one is lost. A
+        // timeout or an end is thrown by its type; a cancel that was caught is passed on (`throw e`).
+        new Rule("made-cancellation", Pattern.compile("\\bthrow\\s+(\\w+\\.)*CancellationException\\s*\\("), List.of()),
         new Rule("thread-in-initializer", Pattern.compile(
             "^\\s*(private\\s+|internal\\s+|protected\\s+)?(val|var)\\s+\\w+[^=]*=.*(\\bthread\\s*[({]|\\.start\\(\\))"),
             List.of()));
@@ -5072,6 +5075,16 @@ public class CoreDefaultsCheck {
             System.err.println("SELFTEST: a throwing timeout in the edge, its import and its call, was not caught twice: " + edgeTimeout);
             failures++;
         }
+        List<Finding> madeCancel = check("dial.kt", "edge", String.join("\n",
+            "within(limit, { throw CancellationException(\"timed out\") }) { connect() }",
+            "throw kotlinx.coroutines.CancellationException(\"gone\")",
+            "catch (e: CancellationException) { throw e }",
+            "scope.cancel(CancellationException(\"closed\"))",
+            ""));
+        if (madeCancel.stream().filter(f -> f.rule().equals("made-cancellation")).count() != 2) {
+            System.err.println("SELFTEST: a failure thrown as a cancellation was not caught twice: " + madeCancel);
+            failures++;
+        }
         List<Finding> laneLoads = check("CoreQuicheApi.jvm.kt", "edge", String.join("\n",
             "internal actual fun OnSetupLane.loadCoreQuicheApi(): QuicheApi = loadQuicheApi()",
             "internal actual fun SetupLaneProof.loadNetStack(): NetStack =",
@@ -5091,7 +5104,7 @@ public class CoreDefaultsCheck {
             System.err.println("SELFTEST: a withTimeoutOrNull mapped to an answer was flagged: " + answeredTimeout);
             failures++;
         }
-        List<Finding> edgeThrow = check("edge.kt", "edge", "fun f(): Nothing = throw CancellationException()\nsuspend fun g() = Unit\n");
+        List<Finding> edgeThrow = check("edge.kt", "edge", "fun f(): Nothing = throw Gone(id)\nsuspend fun g() = Unit\n");
         if (!edgeThrow.isEmpty()) {
             System.err.println("SELFTEST: the edge may throw and suspend, but was flagged: " + edgeThrow);
             failures++;
