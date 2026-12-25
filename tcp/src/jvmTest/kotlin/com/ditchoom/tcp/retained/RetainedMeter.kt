@@ -144,6 +144,14 @@ internal object RetainedMeter {
         val bytes: Long,
     )
 
+    /**
+     * The live objects' bytes of [rows]: exact, where the heap in use moves by one per cent from run to run with the ends of regions that the
+     * collector left unused. Its own fillers of such ends are not counted.
+     */
+    fun liveBytes(rows: Map<String, ClassRow>): Long = rows.values.sumOf { if (FILLER in it.name) 0L else it.bytes }
+
+    private const val FILLER = "jdk.internal.vm.Filler"
+
     fun histogram(): Map<String, ClassRow> {
         val text = diagnostic("gcClassHistogram")
         val rows = HashMap<String, ClassRow>()
@@ -161,7 +169,7 @@ internal object RetainedMeter {
         before: Map<String, ClassRow>,
         after: Map<String, ClassRow>,
         connections: Int,
-        top: Int = 40,
+        top: Int = 400,
     ): String =
         after.values
             .map { row -> Triple(row, row.bytes - (before[row.name]?.bytes ?: 0), row.instances - (before[row.name]?.instances ?: 0)) }

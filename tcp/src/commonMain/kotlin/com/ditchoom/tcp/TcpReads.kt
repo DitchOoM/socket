@@ -28,8 +28,8 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkCounted
 import com.ditchoom.transport.LinkWatch
 import com.ditchoom.transport.SocketReads
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicBoolean
-import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
 
 /**
@@ -45,7 +45,8 @@ open class TcpReads(
     memory: BufferFactory = BufferPool.io,
 ) : SocketReads(source, leases, unreadBound, clock, memory),
     HandoffSink {
-    private val unavailable = AtomicReference<NoLimitReason?>(null)
+    @Volatile
+    private var unavailable: NoLimitReason? = null
     private val unavailableTold = AtomicBoolean(false)
 
     /**
@@ -53,14 +54,14 @@ open class TcpReads(
      * and else when one is attached. Set by the transport that made the connection, before it is handed out.
      */
     fun limitUnavailable(why: NoLimitReason) {
-        unavailable.store(why)
+        unavailable = why
         tellUnavailable()
     }
 
     override fun attached() = tellUnavailable()
 
     private fun tellUnavailable() {
-        val why = unavailable.load()
+        val why = unavailable
         val link = linkWatch
         if (link is LinkWatch.Watched && why != null && unavailableTold.compareAndSet(expectedValue = false, newValue = true)) {
             link.watch.tell(Tcp, Level.Info) { UnsentLimitUnavailable(link.at, why) }
@@ -105,33 +106,35 @@ open class TcpReads(
         if (link is LinkWatch.Watched) link.watch.tell(Tcp, Level.Debug) { LoopHandoff(link.at, kind, PassNumber(loopPass), Shown(thread)) }
     }
 
-    private val tap = AtomicReference<TcpTap>(TcpTap.Off)
+    @Volatile
+    private var tap: TcpTap = TcpTap.Off
 
     /** From now on this link's bytes, sends and end are told to [lane] (a recording). Set once, before the link is handed out. */
     internal fun recordTo(lane: LayerLane) {
-        tap.store(TcpTap.On(lane))
+        tap = TcpTap.On(lane)
     }
 
     override fun counted(bytes: ReadBuffer) {
         super.counted(bytes)
-        tap.load().arrived(bytes)
+        tap.arrived(bytes)
     }
 
-    override fun wrote(count: Long) = tap.load().sent(count)
+    override fun wrote(count: Long) = tap.sent(count)
 
     override fun closed(end: End) {
         super.closed(end)
-        tap.load().ended(end)
+        tap.ended(end)
     }
 
-    private val holder = AtomicReference<TcpOwnership?>(null)
+    @Volatile
+    private var holder: TcpOwnership? = null
 
     /** What the connection's owner holds of it: set once, when the connection is taken onto an owner; null until then. */
-    val ownership: TcpOwnership? get() = holder.load()
+    val ownership: TcpOwnership? get() = holder
 
     /** The connection is [owner]'s from now on. */
     fun heldBy(owner: TcpOwnership) {
-        holder.store(owner)
+        holder = owner
     }
 
     /** What this link counted so far, or [LinkStats.NotCounted] when no observer watches it. Any thread. */

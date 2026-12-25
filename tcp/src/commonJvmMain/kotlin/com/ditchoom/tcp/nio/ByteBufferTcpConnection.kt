@@ -223,7 +223,7 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
                 partials = tlsPartials(),
                 ciphertextBytes = readChunk,
                 answerWithin = writePolicy.toDuration(),
-                onCut = ::cutLink,
+                onCut = { cutLink() },
                 clock = this.config.clocks.monotonic,
             )
         try {

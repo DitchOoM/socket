@@ -64,8 +64,7 @@ import kotlin.time.Duration.Companion.seconds
  * ([RetainedPeer]), so only the measured side's connections are in this process. Run by `:tcp:retainedMemoryTest`, kept out
  * of `jvmTest`: it opens thousands of descriptors and settles the heap between counts.
  *
- * Every number is printed (and recorded as PerfEvidence); the gates are the measured value plus a stated margin, and are
- * new gates. Measured values and their history are in docs/perf-log.md. `-Dretained.report=<dir>` adds, per case, the
+ * Every number is printed (and recorded as PerfEvidence); the gates are the measured value plus a stated margin, close over it. Measured values and their history are in docs/perf-log.md. `-Dretained.report=<dir>` adds, per case, the
  * class-histogram diff and the NMT summary; `-Dretained.few` / `-Dretained.many` change the counts (the gates then do not apply).
  */
 class RetainedMemoryTest {
@@ -327,18 +326,19 @@ class RetainedMemoryTest {
         val report = System.getProperty("retained.report")?.let { File(it).also(File::mkdirs) }
         // The warm-up's own connections are closing; give the loops and the kernel the time.
         val base = RetainedMeter.settled()
-        val baseHistogram = if (report != null) RetainedMeter.histogram() else emptyMap()
+        val baseHistogram = RetainedMeter.histogram()
         open(few)
         Thread.sleep(IDLE_MS)
         val atFew = RetainedMeter.settled()
-        val fewHistogram = if (report != null) RetainedMeter.histogram() else emptyMap()
+        val fewHistogram = RetainedMeter.histogram()
         open(many - few)
         Thread.sleep(IDLE_MS)
         val atMany = RetainedMeter.settled()
-        val manyHistogram = if (report != null) RetainedMeter.histogram() else emptyMap()
+        val manyHistogram = RetainedMeter.histogram()
 
         val span = (many - few).toDouble()
         val heap = (atMany.heapBytes - atFew.heapBytes) / span
+        val live = (RetainedMeter.liveBytes(manyHistogram) - RetainedMeter.liveBytes(fewHistogram)) / span
         val direct = (atMany.directBytes - atFew.directBytes) / span
         val rss = (atMany.rssKb - atFew.rssKb) * 1024 / span
         val nativeCommitted =
@@ -353,12 +353,13 @@ class RetainedMemoryTest {
         val kernelTcp = if (atMany.kernelSlabKb >= 0) (atMany.kernelSlabKb - atFew.kernelSlabKb) * 1024 / span else Double.NaN
         val firstHeap = (atFew.heapBytes - base.heapBytes) / few.toDouble()
         val summary =
-            "RETAINED ${case.name}: per idle connection, slope $few->$many: heap %.0f B, direct %.0f B, native(NMT) %.0f B, rss %.0f B, " +
-                "fds %.2f, kernel Slab(both ends, host-wide) %.0f B; first $few from baseline: heap %.0f B (descriptors ${base.descriptors} -> ${atFew.descriptors} -> ${atMany.descriptors})"
-        println(summary.format(heap, direct, nativeCommitted, rss, descriptors, kernelTcp, firstHeap))
+            "RETAINED ${case.name}: per idle connection, slope $few->$many: live %.1f B, heap %.0f B, direct %.0f B, native(NMT) %.0f B, " +
+                "rss %.0f B, fds %.2f, kernel Slab(both ends, host-wide) %.0f B; first $few from baseline: heap %.0f B " +
+                "(descriptors ${base.descriptors} -> ${atFew.descriptors} -> ${atMany.descriptors})"
+        println(summary.format(live, heap, direct, nativeCommitted, rss, descriptors, kernelTcp, firstHeap))
         if (report != null) {
             File(report, "${case.name}.txt").writeText(
-                summary.format(heap, direct, nativeCommitted, rss, descriptors, kernelTcp, firstHeap) +
+                summary.format(live, heap, direct, nativeCommitted, rss, descriptors, kernelTcp, firstHeap) +
                     "\n\nclass histogram, $few -> $many connections:\n" +
                     RetainedMeter.histogramDiff(fewHistogram, manyHistogram, many - few) +
                     "\n\nclass histogram, baseline -> $few connections:\n" +
@@ -370,11 +371,12 @@ class RetainedMemoryTest {
         PerfEvidence.record(
             RetainedMemoryTest::class.java,
             case.name,
-            "heap bytes per idle connection",
-            heap,
+            "live bytes per idle connection",
+            live,
             "bytes",
             case.gateHeapPerConnection.toDouble(),
         )
+        PerfEvidence.record(RetainedMemoryTest::class.java, case.name, "heap bytes per idle connection", heap, "bytes")
         PerfEvidence.record(
             RetainedMemoryTest::class.java,
             case.name,
@@ -389,8 +391,9 @@ class RetainedMemoryTest {
         if (!gated) return
         assertTrue(descriptors in 0.99..1.01, "${case.name}: a connection holds $descriptors descriptors, not one")
         assertTrue(
-            heap <= case.gateHeapPerConnection,
-            "${case.name}: ${"%.0f".format(heap)} heap bytes per idle connection, gate ${case.gateHeapPerConnection}",
+            live <= case.gateHeapPerConnection,
+            "${case.name}: ${"%.0f".format(live)} live bytes per idle connection, gate ${case.gateHeapPerConnection}. What grew: " +
+                "-Pretained.report=<dir> here and on the last release, and compare the class histograms of the two",
         )
         assertTrue(
             direct <= case.gateDirectPerConnection,
@@ -465,20 +468,22 @@ class RetainedMemoryTest {
         private const val LINE_TIMEOUT_SECONDS = 180L
         private const val DIAL_BATCH = 50
 
-        // Gates, in bytes per idle connection: the value measured at 1,000 -> 10,000; the counts are now 1,000 -> 4,000 (three runs 4,277 - 4,291 and 9,218 - 9,331, within 1.5% of the 10,000 values) connections (Mac Studio, JDK 25, 2026-12-22, one run, the
-        // task without coroutine debug) plus about 13%. They were 3.5 - 10.6 KB from 2026-12-11 (measured then with debug on, which adds
-        // about 0.7 KB); docs/perf-log.md ("2026-12-22 idle connection cost") has where the +1.5 KB came from (alpha07 -> alpha09: TcpReads,
-        // the unsent limit's counters, two more seat tasks with their inbox items; flat from alpha10 through alpha11 and this change).
-        private const val GATE_TCP_CLIENT_HEAP = 4_900L // measured 4,322
-        private const val GATE_TCP_CLIENT_PARKED_HEAP = 5_800L // measured 5,090
-        private const val GATE_TCP_SERVER_HEAP = 6_300L // measured 5,529
-        private const val GATE_TCP_SERVER_NO_READ_HEAP = 5_500L // measured 4,877
-        private const val GATE_TLS_CLIENT_HEAP = 10_600L // measured 9,353
-        private const val GATE_TLS_CLIENT_PARKED_HEAP = 11_700L // measured 10,368
-        private const val GATE_TLS_SERVER_NO_READ_HEAP = 11_800L // measured 10,415
-        private const val GATE_TLS_SERVER_PARKED_HEAP = 12_500L // measured 11,017
-        private const val GATE_SESSION_HEAP = 10_700L // measured 9,457: the bare connection plus 5.1 KB (perf-log lists what is left)
-        private const val GATE_SESSION_TLS_HEAP = 17_800L // measured 15,769
+        // Gates, in live bytes per idle connection, 1,000 -> 4,000 connections: the largest value of three runs (two on a Mac, one on x64
+        // Linux, JDK 25, 2026-12-24) plus 60 B, rounded up to ten. A run repeats another on the same machine to 10 B on most rows and to
+        // 50 B on two, and Linux is no more than 10 B over the Mac, so the gate lets through one or two small objects a connection and no
+        // more. It had 13 % of room until then, and 960 B went in under it in two days (docs/perf-log.md, "What an idle connection keeps").
+        // A red one is a question: what does the connection hold now, for what, and must it hold it while nothing happens? Raise it only
+        // with that answer, in the perf log.
+        private const val GATE_TCP_CLIENT_HEAP = 3_950L // measured 3,890
+        private const val GATE_TCP_CLIENT_PARKED_HEAP = 4_670L // measured 4,607
+        private const val GATE_TCP_SERVER_HEAP = 5_190L // measured 5,123
+        private const val GATE_TCP_SERVER_NO_READ_HEAP = 4_630L // measured 4,566
+        private const val GATE_TLS_CLIENT_HEAP = 9_240L // measured 9,174
+        private const val GATE_TLS_CLIENT_PARKED_HEAP = 10_110L // measured 10,050
+        private const val GATE_TLS_SERVER_NO_READ_HEAP = 10_360L // measured 10,299
+        private const val GATE_TLS_SERVER_PARKED_HEAP = 10_910L // measured 10,846
+        private const val GATE_SESSION_HEAP = 9_400L // measured 9,334: the bare connection plus the pump and the session
+        private const val GATE_SESSION_TLS_HEAP = 15_960L // measured 15,871, x64 Linux 15,897
         private const val GATE_SESSION_DIRECT = 1_024L // no direct memory: a waiting read and an idle write hold no buffer
         private const val GATE_PLAIN_DIRECT = 1_024L // measured 0: a plain connection holds no read buffer
         private const val GATE_TLS_IDLE_DIRECT = 4_096L // measured 0 (was 65,536: the ciphertext buffer, now borrowed from the pool)

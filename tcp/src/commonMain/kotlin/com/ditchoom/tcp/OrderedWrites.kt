@@ -32,18 +32,33 @@ class OrderedWrites(
         buffers: List<ReadBuffer>,
         deadline: Duration,
     ) {
-        gather.invoke(buffers, deadline).fold({}, { failure -> throw failure.asWriteException(deadline) })
+        writeGroupInOrder(deadline) { gather.invoke(buffers, deadline) }
     }
 
     override suspend fun write(
         bytes: ReadBuffer,
         deadline: Duration,
     ) {
-        if (!bytes.hasRemaining()) return
-        write.invoke(bytes, deadline).settle(deadline)
-        if (bytes.hasRemaining()) throw notTaken(deadline)
+        writeInOrder(bytes, deadline) { write.invoke(bytes, deadline) }
     }
 }
+
+/** What [OrderedWrites.write] does, for a link that is its own route and keeps no object for it: [bytes] whole, by [write]. */
+internal inline fun writeInOrder(
+    bytes: ReadBuffer,
+    deadline: Duration,
+    write: () -> WriteResult,
+) {
+    if (!bytes.hasRemaining()) return
+    write().settle(deadline)
+    if (bytes.hasRemaining()) throw notTaken(deadline)
+}
+
+/** What [OrderedWrites.writeGroup] does, for a link that is its own route: one message, by [gather]. */
+internal inline fun writeGroupInOrder(
+    deadline: Duration,
+    gather: () -> Outcome<BytesWritten>,
+) = gather().fold({}, { failure -> throw failure.asWriteException(deadline) })
 
 /** Nothing happens for a write that took bytes; a write that took none throws what it ended with or timed out as. */
 @InternalSocketApi

@@ -172,9 +172,21 @@ internal class TcpSeat(
     @Volatile
     private var drained: Runnable? = null
 
-    private val tasks = Job.entries.map { SeatTask(it) }
+    // What an open connection asks for again and again: kept, so that asking allocates nothing.
+    private val armRead = SeatTask(Job.ArmRead)
+    private val armWrite = SeatTask(Job.ArmWrite)
+    private val gather = SeatTask(Job.Gather)
+    private val returnKept = SeatTask(Job.ReturnKept)
 
-    private fun submit(job: Job) = tasks[job.ordinal].request()
+    /** A job of the connection's start or end is asked for once (its caller won the claim to it), so its task is made then: an idle connection holds none. */
+    private fun submit(job: Job) =
+        when (job) {
+            Job.ArmRead -> armRead
+            Job.ArmWrite -> armWrite
+            Job.Gather -> gather
+            Job.ReturnKept -> returnKept
+            Job.ArmConnect, Job.StartPush, Job.Detach, Job.Drain, Job.EndDrain, Job.Abort -> SeatTask(job)
+        }.request()
 
     /** Starts a connect with [start]; one the kernel cannot finish at once waits for the loop. */
     suspend fun connect(
@@ -262,34 +274,25 @@ internal class TcpSeat(
         hand(HandoffKind.FinishClaimWon)
         drained = ended
         reader.fail(closedCause())
-        writer.finish(closedCause()) { loop.submit(lastMessageGone) }
+        writer.finish(closedCause()) { loop.submit(LastMessageGone()) }
         submit(Job.Drain)
         return true
     }
 
     /** What the writer's finish queues, once: the last message is out. It may come before the drain begins. */
-    private val lastMessageGone =
-        object : LoopTask() {
-            override fun run(loop: ChannelLoop) {
-                writes = Writes.Over
-                try {
-                    endOurDirection()
-                } catch (e: Exception) {
-                    // The connection was gone already: the seat ends, and the loop goes on.
-                    failAll(wrapIo(e))
-                }
+    private inner class LastMessageGone : LoopTask() {
+        override fun run(loop: ChannelLoop) {
+            writes = Writes.Over
+            try {
+                endOurDirection()
+            } catch (e: Exception) {
+                // The connection was gone already: the seat ends, and the loop goes on.
+                failAll(wrapIo(e))
             }
-
-            override fun gone(end: LoopStopped) = Unit
         }
 
-    /** Reused: what [channelClosed] queues. Its run does nothing, the loop's select after it is the work. */
-    private val sweep =
-        object : LoopTask() {
-            override fun run(loop: ChannelLoop) = Unit
-
-            override fun gone(end: LoopStopped) = Unit
-        }
+        override fun gone(end: LoopStopped) = Unit
+    }
 
     /**
      * Any thread, after the channel's own close returned, whenever that close ran on a thread other than the loop's: wakes the
@@ -302,7 +305,7 @@ internal class TcpSeat(
      * queueing lands: the key and the descriptor then stay held. This runs after that queueing is complete, so the pass it
      * causes selects and drops the key. A close on the loop's own thread needs none (its cancel and its close are in order).
      */
-    fun channelClosed() = loop.submit(sweep)
+    fun channelClosed() = loop.selectAgain()
 
     /** Any thread: closes the channel on this thread, then tells the loop ([channelClosed]). */
     fun closeChannelFromCaller() {
@@ -524,7 +527,7 @@ internal class TcpSeat(
     private fun wrapIo(e: Exception): Throwable = channel.failureOf(e)
 
     /**
-     * One job's task. The loop's inbox queues it at most once: a request made while it is queued is that queued run, one made
+     * One job's task. The loop's inbox queues a kept one at most once: a request made while it is queued is that queued run, one made
      * once it started is a run of its own, as the job reads the seat's state when it runs.
      */
     private inner class SeatTask(

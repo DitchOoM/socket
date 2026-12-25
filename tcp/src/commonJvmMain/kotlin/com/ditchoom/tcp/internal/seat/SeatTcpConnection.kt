@@ -37,7 +37,6 @@ import com.ditchoom.tcp.CiphertextRoom
 import com.ditchoom.tcp.FeedPort
 import com.ditchoom.tcp.FrameFeed
 import com.ditchoom.tcp.LoopReceivable
-import com.ditchoom.tcp.OrderedWrites
 import com.ditchoom.tcp.ReadBufferSource
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpReads
@@ -52,7 +51,9 @@ import com.ditchoom.tcp.notTaken
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.onAndroidMainThread
 import com.ditchoom.tcp.translateRead
+import com.ditchoom.tcp.writeGroupInOrder
 import com.ditchoom.tcp.writeGroupWithin
+import com.ditchoom.tcp.writeInOrder
 import com.ditchoom.tcp.writeStagedWithin
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
@@ -135,7 +136,7 @@ internal abstract class SeatTcpConnection(
 
     final override val scopedSends = ScopedSends(SeatWrites(), scopedReads, { config.sendBudget }) { config.bufferFactory }
 
-    private val endOfStream = ::eof
+    private val endOfStream: () -> Throwable = { eof() }
 
     /** Scoped reads' bytes: the seat's own buffers, with no handle, or what TLS decrypted. */
     private inner class SeatChunks : ChunkReads {
@@ -191,8 +192,6 @@ internal abstract class SeatTcpConnection(
 
     /** Scoped sends: straight to the seat's writer when the link is free, else as any write. */
     private inner class SeatWrites : WriteRoute {
-        private val inOrder = OrderedWrites(this@SeatTcpConnection::writeAvailable, this@SeatTcpConnection::writeGathered)
-
         override fun now(bytes: ReadBuffer): Any {
             if (!isOpen || tlsHandler != null || onAndroidMainThread()) return NotNow
             val jvm = bytes.unwrapFully()
@@ -207,7 +206,7 @@ internal abstract class SeatTcpConnection(
         override suspend fun writeGroup(
             buffers: List<ReadBuffer>,
             deadline: Duration,
-        ) = inOrder.writeGroup(buffers, deadline)
+        ) = writeGroupInOrder(deadline) { writeGathered(buffers, deadline) }
 
         override suspend fun write(
             bytes: ReadBuffer,
@@ -215,7 +214,12 @@ internal abstract class SeatTcpConnection(
         ) {
             val tls = tlsHandler
             val jvm = bytes.unwrapFully()
-            if (tls == null || jvm !is BaseJvmBuffer || onAndroidMainThread()) return inOrder.write(bytes, deadline)
+            if (tls == null ||
+                jvm !is BaseJvmBuffer ||
+                onAndroidMainThread()
+            ) {
+                return writeInOrder(bytes, deadline) { writeAvailable(bytes, deadline) }
+            }
             // What write does with these, with none of the frames it needs for other links and buffers.
             if (!isOpen) throw TransportException(ClosedFault.Closed)
             tls.wrap(jvm, deadline)
@@ -337,7 +341,7 @@ internal abstract class SeatTcpConnection(
     /** A deadline abandons only the wait: what the loop reads meanwhile is the next read's. */
     private suspend fun awaitBytes(deadline: Duration): PlatformBuffer {
         try {
-            return seat.read(deadline, ::eof)
+            return seat.read(deadline, endOfStream)
         } catch (expired: ReadDeadlineExpired) {
             throw TransportException(TransportFailure.Timeout.Read(deadline, expired.stall))
         }
