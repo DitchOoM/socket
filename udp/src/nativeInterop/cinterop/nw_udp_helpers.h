@@ -127,6 +127,24 @@ void nw_udp_send(
     int32_t len,
     nw_udp_send_handler_t _Nonnull handler);
 
+// The two blocks a sender calls Kotlin by, kept as long as the caller keeps what this returns: [pass] hands over the datagrams of one
+// pass, [completed] hears each of them completed. A Kotlin lambda given to Objective-C becomes a new block, and a holder of it, at every
+// call it is given to: kept here it became them once, and a pass or a datagram makes neither.
+NSArray * _Nonnull nw_udp_keep_sender(
+    dispatch_block_t _Nonnull pass,
+    nw_udp_send_handler_t _Nonnull completed);
+
+// Runs the sender's pass, whose sends Network.framework takes as one batch.
+void nw_udp_send_pass(nw_connection_t _Nonnull conn, NSArray * _Nonnull sender);
+
+// As nw_udp_send, for the sender's completed.
+void nw_udp_send_kept(
+    nw_connection_t _Nonnull conn,
+    const void * _Nonnull bytes,
+    int32_t len,
+    NSArray * _Nonnull sender);
+
+
 // ============================================================
 // IP multicast control plane (POSIX setsockopt) for the bind()/POSIX datapath.
 //

@@ -39,7 +39,9 @@ import com.ditchoom.io.datagram.truncated
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.udp.nw.nw_udp_copy_local_sockaddr
-import com.ditchoom.udp.nw.nw_udp_send
+import com.ditchoom.udp.nw.nw_udp_keep_sender
+import com.ditchoom.udp.nw.nw_udp_send_kept
+import com.ditchoom.udp.nw.nw_udp_send_pass
 import com.ditchoom.udp.nw.nw_udp_start
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -48,7 +50,6 @@ import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.toCPointer
 import platform.Foundation.NSData
-import platform.Network.nw_connection_batch
 import platform.Network.nw_connection_t
 import platform.darwin.DISPATCH_QUEUE_PRIORITY_DEFAULT
 import platform.darwin.DISPATCH_TIME_NOW
@@ -92,6 +93,32 @@ private sealed interface SendGate {
     data object Flowing : SendGate
 
     data object Blocked : SendGate
+}
+
+/** What a link's sends call Kotlin by. The blocks hold the link, and the link holds them: let go of with the connection. */
+private sealed interface Sender {
+    class Kept(
+        val blocks: List<*>,
+    ) : Sender
+
+    data object LetGo : Sender
+}
+
+/** The pass whose datagrams the batch hands over. The loop thread's. */
+private sealed interface Pass {
+    data object None : Pass
+
+    /** One for each outbox that sends on the link, which is one for its life: a pass makes none. */
+    class Of(
+        val records: SendRecords,
+    ) : Pass {
+        /** Where the records' memory is, and how many Network.framework took. */
+        var base = 0L
+        var handed = 0
+
+        /** The blocks this pass goes out by, whatever a close does meanwhile. Let go of when the pass is over. */
+        var by: Sender = Sender.LetGo
+    }
 }
 
 /** Whether the next arrival re-arms the receive: not while the ring is full. */
@@ -143,7 +170,8 @@ internal class NwDatagramLink(
     private val arming = AtomicReference<Arming>(Arming.Armed)
     private val cancel = AtomicReference<NwCancel>(NwCancel.NotRequested)
     private val arrivals = NwArrivalRing(MAX_ARRIVALS)
-    private val completed: (Int, Int) -> Unit = { _, _ -> sendCompleted() }
+    private val sender = AtomicReference<Sender>(Sender.Kept(nw_udp_keep_sender(::handOver) { _, _ -> sendCompleted() }))
+    private var pass: Pass = Pass.None
     private var limit: PayloadLimit = PayloadLimit.Unknown
 
     // Network.framework follows the route itself (Wi-Fi to cellular) and the connection stays ready, so its path handler is the only
@@ -285,15 +313,18 @@ internal class NwDatagramLink(
                     DatagramRefusal.LinkRefusal.Broken.Invalid,
                 )
             ).nativeAddress
-        var handed = 0
-        val carrying = connection.connection
-        nw_connection_batch(carrying) {
-            while (handed < count && inFlight.incrementAndFetch() <= MAX_IN_FLIGHT) {
-                val at = (base + records.offset(handed)).toCPointer<ByteVar>()
-                if (at == null) inFlight.decrementAndFetch() else nw_udp_send(carrying, at, records.length(handed), completed)
-                handed++
+        val pass = passOf(records)
+        pass.base = base
+        pass.handed = 0
+        when (val by = sender.load()) {
+            is Sender.Kept -> {
+                pass.by = by
+                nw_udp_send_pass(connection.connection, by.blocks)
+                pass.by = Sender.LetGo
             }
+            Sender.LetGo -> return SendResult.Refused(DatagramRefusal.LinkRefusal.Closed)
         }
+        val handed = pass.handed
         for (i in 0 until handed) records.settle(i, RecordOutcome.Sent)
         if (handed == count) {
             sendWait = SendWait.Open
@@ -307,6 +338,27 @@ internal class NwDatagramLink(
         records.settle(handed, RecordOutcome.WouldBlock)
         sendWait = SendWait.SocketFull
         return results.took(handed)
+    }
+
+    private fun passOf(records: SendRecords): Pass.Of {
+        val last = pass
+        if (last is Pass.Of && last.records === records) return last
+        return Pass.Of(records).also { pass = it }
+    }
+
+    /** Inside the batch, on the loop's thread: as many of the pass as have a place. */
+    private fun handOver() {
+        val now = pass
+        if (now !is Pass.Of) return
+        val by = now.by
+        if (by !is Sender.Kept) return
+        val carrying = connection.connection
+        val count = now.records.count
+        while (now.handed < count && inFlight.incrementAndFetch() <= MAX_IN_FLIGHT) {
+            val at = (now.base + now.records.offset(now.handed)).toCPointer<ByteVar>()
+            if (at == null) inFlight.decrementAndFetch() else nw_udp_send_kept(carrying, at, now.records.length(now.handed), by.blocks)
+            now.handed++
+        }
     }
 
     /** A connection that ended refuses a call for the reason it ended with: a refusal about the peer is that peer's records', the rest the call's. */
@@ -435,14 +487,19 @@ internal class NwDatagramLink(
     }
 
     private fun cancelOnce() {
-        if (cancel.compareAndSet(NwCancel.Draining, NwCancel.Cancelled)) connection.cancel()
+        if (cancel.compareAndSet(NwCancel.Draining, NwCancel.Cancelled)) cancelNow()
+    }
+
+    private fun cancelNow() {
+        connection.cancel()
+        sender.store(Sender.LetGo)
     }
 
     /** Cancels the connection at once, for a connection that never became a link. */
     fun abandon() {
         state.store(NwLinkState.Ended(DatagramRefusal.LinkRefusal.Closed))
         cancel.store(NwCancel.Cancelled)
-        connection.cancel()
+        cancelNow()
     }
 
     companion object {

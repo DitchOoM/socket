@@ -82,6 +82,7 @@ internal fun startLoopThread(
     name: String,
     body: () -> Unit,
 ) {
+    // drained: each of the loop's passes is a turn (PollingDriver)
     val worker = Worker.start(name = name)
     worker.executeAfter(0L) {
         body()

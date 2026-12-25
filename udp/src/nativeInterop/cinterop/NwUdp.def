@@ -251,6 +251,21 @@ void nw_udp_send(nw_connection_t _Nonnull conn, const void * _Nonnull bytes, int
         });
 }
 
+NSArray * _Nonnull nw_udp_keep_sender(dispatch_block_t _Nonnull pass, nw_udp_send_handler_t _Nonnull completed)
+{
+    return @[ [pass copy], [completed copy] ];
+}
+
+void nw_udp_send_pass(nw_connection_t _Nonnull conn, NSArray * _Nonnull sender)
+{
+    nw_connection_batch(conn, (dispatch_block_t)sender[0]);
+}
+
+void nw_udp_send_kept(nw_connection_t _Nonnull conn, const void * _Nonnull bytes, int32_t len, NSArray * _Nonnull sender)
+{
+    nw_udp_send(conn, bytes, len, (nw_udp_send_handler_t)sender[1]);
+}
+
 // --- IP multicast control plane (see nw_udp_helpers.h) ---
 
 int socket_mc_join(int fd, const struct sockaddr * _Nonnull group, uint32_t iface_v4_be, unsigned int ifindex)
