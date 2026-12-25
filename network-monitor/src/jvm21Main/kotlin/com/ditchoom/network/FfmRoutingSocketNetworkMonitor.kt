@@ -195,6 +195,16 @@ internal enum class RoutingRecv {
     Ended,
 }
 
+/** `RTM_MISS` of xnu's bsd/net/route.h: somebody on this host looked up a route, and there is none. */
+internal const val DARWIN_RTM_MISS = 7
+
+/**
+ * What a `PF_ROUTE` message of [type] says. A lookup that found no route is no change of the network, and the host's own look at it
+ * ([resolveJvmNetworkState]) makes one: on a Mac without an IPv6 route each look was answered by a miss, which asked for the next look, for as
+ * long as the process lived.
+ */
+internal fun darwinRoutingMessage(type: Int): RoutingRecv = if (type == DARWIN_RTM_MISS) RoutingRecv.Nothing else RoutingRecv.Changed
+
 /** How many messages one resolution answers at the most: a storm that never pauses is still reported while it lasts. */
 internal const val MESSAGES_AT_ONCE = 256
 
@@ -323,6 +333,9 @@ abstract class FfmRoutingSocketNetworkMonitor : NetworkMonitor {
     /** The errors of `recv` after which the routing socket goes on. */
     protected abstract val passing: PassingErrnos
 
+    /** What the message at the start of [scratch] says: [RoutingRecv.Nothing] for one that tells of no change. */
+    internal open fun said(scratch: MemorySegment): RoutingRecv = RoutingRecv.Changed
+
     protected fun start() {
         // A synchronous seed, not the network talking: published without advancing the count.
         observationRelay.publish(resolveJvmNetworkState())
@@ -367,7 +380,8 @@ abstract class FfmRoutingSocketNetworkMonitor : NetworkMonitor {
                             // [close] wrote to the pipe.
                             if (waits.get(JAVA_SHORT, POLLFD_SIZE + 6).toInt() != 0) break
                             val n = Libc.recv(errno, descriptors.route, scratch, RECV_BUFFER_SIZE.toLong(), 0)
-                            when (routingRecv(n, Libc.errno(errno), passing)) {
+                            val told = if (n > 0L) said(scratch) else routingRecv(n, Libc.errno(errno), passing)
+                            when (told) {
                                 // The messages that came together are read first, and one call publishes and counts, so the
                                 // observation carries the state this delivery resolved to, including a re-resolution that changed nothing.
                                 RoutingRecv.Changed -> {
@@ -460,7 +474,7 @@ class NetlinkNetworkMonitor : FfmRoutingSocketNetworkMonitor() {
 /**
  * macOS desktop-JVM [NetworkMonitor] using a `PF_ROUTE` routing socket — the BSD
  * analogue of netlink. Every routing/interface/address change is delivered as a
- * routing message; any message triggers a re-check.
+ * routing message; any message but a lookup's miss triggers a re-check ([darwinRoutingMessage]).
  *
  * Compile-faithful on non-macOS hosts (pure JDK FFM); the `PF_ROUTE` socket only
  * exists at runtime on Darwin. Deliberately NOT `NWPathMonitor`: its Objective-C
@@ -477,7 +491,11 @@ class RouteNetworkMonitor : FfmRoutingSocketNetworkMonitor() {
     // PF_ROUTE sockets need no bind(): the kernel delivers all routing messages.
     override fun openRoutingSocket(): Int = Libc.socket(PF_ROUTE, SOCK_RAW, 0)
 
+    override fun said(scratch: MemorySegment): RoutingRecv = darwinRoutingMessage(scratch.get(JAVA_BYTE, RTM_TYPE_AT).toInt() and 0xff)
+
     private companion object {
+        /** `struct rt_msghdr { u_short rtm_msglen; u_char rtm_version; u_char rtm_type; … }`, as in every message of this socket. */
+        private const val RTM_TYPE_AT = 3L
         private const val PF_ROUTE = 17
         private const val SOCK_RAW = 3
 
