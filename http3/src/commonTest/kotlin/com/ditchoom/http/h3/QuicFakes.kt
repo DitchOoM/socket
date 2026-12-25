@@ -584,6 +584,10 @@ internal class FakeQuicConnection(
 
     override suspend fun awaitEnd(): QuicConnectionEnd = ended.await()
 
+    override fun onEnded(action: () -> Unit) {
+        ended.invokeOnCompletion { action() }.let { }
+    }
+
     private var bidiCredits = Semaphore(Int.MAX_VALUE)
 
     /** The peer lets this side have [streams] bidirectional streams open until it grants more: an open waits for credit, as QUIC's does. */

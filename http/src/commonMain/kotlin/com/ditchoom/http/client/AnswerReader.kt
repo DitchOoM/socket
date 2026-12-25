@@ -33,6 +33,7 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.call.CallResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.yield
 
 /** What a call makes of its last attempt's [Reception], once that is the caller's: the value, the failure with its evidence, the head. */
 internal class AnswerReader(
@@ -40,6 +41,7 @@ internal class AnswerReader(
     private val client: EvidenceBudget,
     private val buffers: BufferFactory,
     private val maxContent: Long,
+    inflaters: Inflaters,
 ) {
     /** What the call wants kept of the answer. */
     private sealed interface Reads {
@@ -70,7 +72,11 @@ internal class AnswerReader(
         declared = emptyMap()
         declaredValue = NoDeclared
         headWanted = HeadWanted.OnFailure
+        content.rest()
     }
+
+    /** Whether there was more of the last answer than the client holds, however its connection ended after that. */
+    val wasTooLarge: Boolean get() = content.how === ContentCame.TooMuch
 
     /** The call is read as a result: a failure keeps up to [cap] bytes, and a success cut short has its head. */
     fun asResult(cap: Int) {
@@ -79,27 +85,99 @@ internal class AnswerReader(
         headWanted = HeadWanted.IfCut
     }
 
-    /** The answer, read by [decoder] when it is a 2xx. The content is released. */
+    /** The content of the answer being read, unpacked when it came packed. */
+    private val content = WholeContent(buffers, inflaters, maxContent)
+
+    /**
+     * The answer, read by [decoder] when it is a 2xx. The content is released. A content that came packed is read with [readTurning], where
+     * unpacking can give others a turn; this one never waits.
+     */
     fun read(
         r: Reception,
         decoder: BodyDecoder<Any>,
     ): CallResult<Any> {
-        try {
-            // A "no" cut after its head is still that answer, read as a result: its evidence says it is not all of it.
-            val evenCut = reads is Reads.Result && r.status >= 300
-            // This side cut it at the bound: that is why it is not whole.
-            if (r.tooLarge != 0 && !evenCut) return CallResult.failed(tooLarge(r))
-            if (r.outcome != Reception.O_ANSWERED && !(evenCut && r.outcome == Reception.O_ENDED)) return CallResult.failed(unanswered(r))
-            val status = Status(r.status)
-            return if (status.statusClass == StatusClass.Successful) decoded(r, decoder) else refused(r, status)
-        } finally {
-            r.releaseContent()
-        }
+        if (!start(r, decoder)) while (!content.more()) Unit
+        return result(r, decoder)
     }
+
+    /**
+     * Opens the content of [r] for [decoder]: true when it is all there. False when it came packed and unpacking was left for [turns], at a
+     * point where others are to have a turn (a cancel and a timeout count): a bounded amount of packed bytes AND of unpacked ones between two.
+     */
+    fun start(
+        r: Reception,
+        decoder: BodyDecoder<Any>,
+    ): Boolean {
+        try {
+            content.open(r, asItCame = isDropped(r, decoder))
+        } catch (e: Throwable) {
+            drop(r)
+            throw e
+        }
+        return content.isOpen
+    }
+
+    /** The unpacking that [start] left, in turns. */
+    suspend fun turns() {
+        while (!content.more()) yield()
+    }
+
+    /** [read] that gives others their turns. */
+    suspend fun readTurning(
+        r: Reception,
+        decoder: BodyDecoder<Any>,
+    ): CallResult<Any> {
+        try {
+            if (!start(r, decoder)) turns()
+        } catch (e: Throwable) {
+            drop(r)
+            throw e
+        }
+        return result(r, decoder)
+    }
+
+    /** The answer, with its content open: read by [decoder] when it is a 2xx. The content is released. */
+    fun result(
+        r: Reception,
+        decoder: BodyDecoder<Any>,
+    ): CallResult<Any> =
+        try {
+            answered(r, decoder)
+        } finally {
+            drop(r)
+        }
+
+    /** What an unpacking left in the middle, and what it made, go back. */
+    fun dropUnpacked() = content.close()
+
+    /** The content is not read: what was unpacked of it and what the answer holds of it go back. */
+    fun drop(r: Reception) {
+        content.close()
+        r.releaseContent()
+    }
+
+    private fun answered(
+        r: Reception,
+        decoder: BodyDecoder<Any>,
+    ): CallResult<Any> {
+        // A "no" cut after its head is still that answer, read as a result: its evidence says it is not all of it.
+        val evenCut = reads is Reads.Result && r.status >= 300
+        // This side cut it at the bound: that is why it is not whole.
+        if (content.how === ContentCame.TooMuch && !evenCut) return CallResult.failed(tooLarge(r))
+        if (r.outcome != Reception.O_ANSWERED && !(evenCut && r.outcome == Reception.O_ENDED)) return CallResult.failed(unanswered(r))
+        val status = Status(r.status)
+        return if (status.statusClass == StatusClass.Successful) decoded(r, decoder) else refused(r, status)
+    }
+
+    /** Whether nobody looks at the content: a success that came whole, for a caller that discards it. */
+    private fun isDropped(
+        r: Reception,
+        decoder: BodyDecoder<Any>,
+    ): Boolean = decoder === Bodies.Discard && r.outcome == Reception.O_ANSWERED && Status(r.status).statusClass == StatusClass.Successful
 
     /** There is more of it than a decoder is given: the bound, and the start of what came. */
     private fun tooLarge(r: Reception): Failure {
-        val view = r.contentView()
+        val view = content.view
         return ResponseTooLarge(maxContent.bytes, kept(r, view, view.position()))
     }
 
@@ -107,8 +185,10 @@ internal class AnswerReader(
         r: Reception,
         decoder: BodyDecoder<Any>,
     ): CallResult<Any> {
-        val view = r.contentView()
+        val view = content.view
         val from = view.position()
+        val came = content.how
+        if (came is ContentCame.Damaged) return CallResult.failed(Undecodable(came.why, kept(r, view, from)))
         return try {
             CallResult.ok(decoder.decode(view, buffers))
         } catch (e: CancellationException) {
@@ -122,11 +202,13 @@ internal class AnswerReader(
         r: Reception,
         status: Status,
     ): CallResult<Any> {
-        val view = r.contentView()
+        val view = content.view
         val from = view.position()
         declaredValue = NoDeclared
         val own = if (reads === Reads.Value) null else declared[status.code]
         if (own is DeclaredStatus.Decoded) {
+            val came = content.how
+            if (came is ContentCame.Damaged) return CallResult.failed(Undecodable(came.why, kept(r, view, from)))
             // The call's error type reads this status's content: the whole content, not the kept copy.
             try {
                 declaredValue = own.decoder.decode(view, buffers)
@@ -172,7 +254,7 @@ internal class AnswerReader(
         r: Reception,
         n: Int,
     ): OriginalSize {
-        val isWhole = r.outcome == Reception.O_ANSWERED && r.tooLarge == 0
+        val isWhole = r.outcome == Reception.O_ANSWERED && content.how === ContentCame.Whole
         return if (isWhole) OriginalSize.Exactly(n.toLong()) else OriginalSize.AtLeast(n.toLong())
     }
 
@@ -184,8 +266,7 @@ internal class AnswerReader(
     fun headOf(r: Reception): ResponseHead {
         val status = Status(r.status)
         return when (val kept = r.keptHead()) {
-            is HeadKept.Of -> ResponseHead(status, r.version, kept.fields)
-            is HeadKept.Octets -> ResponseHead(status, r.version, kept.octets.fields(keptMemory()))
+            is HeadKept.Of, is HeadKept.Octets -> ResponseHead(status, r.version, kept.toFields(r.packing))
             HeadKept.None ->
                 when (val hint = r.hint) {
                     is RetryHint.After -> {
@@ -198,8 +279,15 @@ internal class AnswerReader(
         }
     }
 
-    /** The 2xx whose content was cut: its head, copied to outlive the call, and how far it came. */
-    fun incomplete(r: Reception): HttpResult<Nothing> = HttpResult.Incomplete(headOf(r), interrupted(r.end), r.received.bytes)
+    /** The 2xx whose content was cut: its head, copied to outlive the call, and how far it came. Of the answer that was [read] last. */
+    fun incomplete(r: Reception): HttpResult<Nothing> = incomplete(r, r.end, content.size)
+
+    /** The 2xx whose content ended with [end] after [received] bytes, unpacked ones when it came packed: a caller that goes on with a range counts those. */
+    fun incomplete(
+        r: Reception,
+        end: Failure,
+        received: Long,
+    ): HttpResult<Nothing> = HttpResult.Incomplete(headOf(r), interrupted(end), received.bytes)
 
     /** Why [r]'s attempt has no answer. */
     fun unanswered(r: Reception): Failure {

@@ -240,6 +240,9 @@ internal class HttpCore(
     val ids = AtomicLong(0)
     val exchanges = Exchanges(state)
 
+    /** What packed contents are unpacked with. */
+    val inflaters = Inflaters(buffers, settings.heldBytes)
+
     /** Where contents join their pieces and written ones are built: one small pool for the client, not one for each call. */
     val pipes = PipeMemory(buffers)
 

@@ -28,8 +28,8 @@ public sealed interface Redirects {
 
         /**
          * This policy sending the request's fields [names] to another origin too, instead of any named before. Without it a redirect that
-         * leaves the origin (scheme, host or port) takes along only `Accept`, `Accept-Language`, `User-Agent` and what describes content that
-         * is sent again; every other field stays behind, because any may be a secret, and the observer is told ([RedirectFieldsWithheld]).
+         * leaves the origin (scheme, host or port) takes along only `Accept`, `Accept-Encoding`, `Accept-Language`, `User-Agent` and what describes
+         * content that is sent again; every other field stays behind, because any may be a secret, and the observer is told ([RedirectFieldsWithheld]).
          * Whoever answers the redirect chooses that origin: name a credential only when every server you call may see it.
          */
         public fun withFieldsAcrossOrigins(names: Collection<FieldName>): Follow =

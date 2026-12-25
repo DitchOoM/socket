@@ -233,7 +233,7 @@ internal class LentResponse(
             if (seen is PieceInbox.Peer.Over &&
                 seen.end != End.PeerFinished
             ) {
-                exchange.incomplete()
+                exchange.incomplete(seen.end)
             } else {
                 HttpResult.Success(value, exchange.lentStatus)
             }

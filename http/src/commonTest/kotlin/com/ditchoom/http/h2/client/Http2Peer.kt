@@ -123,6 +123,16 @@ internal class Http2Peer(
         end: Boolean = false,
     ) = send(frame(DATA, if (end) END_STREAM else 0, stream, ByteArray(bytes) { 'x'.code.toByte() }))
 
+    /** [bytes] in as many frames as they take. */
+    fun data(
+        stream: Int,
+        bytes: ByteArray,
+    ) {
+        for (at in bytes.indices step MAX_FRAME) {
+            send(frame(DATA, 0, stream, bytes.copyOfRange(at, minOf(at + MAX_FRAME, bytes.size))))
+        }
+    }
+
     /** Trailing fields: a HEADERS with END_STREAM and no pseudo-field. */
     fun trailers(
         stream: Int,
@@ -219,6 +229,9 @@ internal class Http2Peer(
         const val INTERNAL_ERROR = 0x2
         const val HTTP_1_1_REQUIRED = 0xd
         private const val HEADER = 9
+
+        /** RFC 9113 section 6.5.2: what SETTINGS_MAX_FRAME_SIZE is when nobody says otherwise. */
+        private const val MAX_FRAME = 16_384
         private const val PREFACE = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
 
         private fun int32(v: Int): ByteArray = ByteArray(4) { (v ushr (8 * (3 - it))).toByte() }

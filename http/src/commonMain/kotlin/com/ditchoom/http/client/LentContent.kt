@@ -23,7 +23,6 @@ import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.keptMemory
 import com.ditchoom.io.pipe.LookWait
 import com.ditchoom.io.pipe.PieceInbox
-import com.ditchoom.io.pipe.PieceSource
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -38,16 +37,18 @@ import kotlin.concurrent.atomics.AtomicReference
 /**
  * The content of a response lent to its caller's block: the connection's own pieces, in the memory they arrived in, given back as the
  * reads go past them. A piece held is one the connection has not got back, so a slow block holds the server back (HTTP/2: the stream's
- * window; HTTP/1.1: the link's held bound). The lane [begins], [deliver]s and [ended]s; the block reads, and always [leave]s.
+ * window; HTTP/1.1: the link's held bound). A content the client asked to have packed is unpacked as the block reads ([ContentSource]);
+ * its lengths and its progress are the wire's. The lane [begins], [deliver]s and [ended]s; the block reads, and always [leave]s.
  *
  * An exchange has one and [renew]s it for each call.
  */
 internal class LentContent(
     memory: BufferFactory,
     clock: Clock,
+    inflaters: Inflaters = Inflaters(memory),
 ) : ReceiveStream {
     private val inbox = PieceInbox(LookWait())
-    private val source = PieceSource(inbox)
+    private val source = ContentSource(inbox, inflaters)
 
     private val reads = ChunkedReads(source, memory = memory, clock = clock)
     override val readPolicy: Deadline get() = Deadline.UntilClosed
@@ -79,8 +80,9 @@ internal class LentContent(
 
     // ── the lane ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-    /** With the head: the content comes here from now on. */
-    fun begins() {
+    /** With the head: the content comes here from now on, [packing]. */
+    fun begins(packing: Packing = Packing.None) {
+        source.begins(packing)
         state = State.Begun
     }
 
@@ -116,7 +118,7 @@ internal class LentContent(
     // ── the block ────────────────────────────────────────────────────────────────────────────────────────────────
 
     /** Whether pieces came that the block has not read: a server held back by them is not silent. */
-    fun holdsUnread(): Boolean = inbox.holdsPieces()
+    fun holdsUnread(): Boolean = source.holdsUnread()
 
     /** [then] runs each time the block has read everything that came. */
     fun whenRead(then: () -> Unit) {
@@ -133,10 +135,13 @@ internal class LentContent(
     }
 
     /** What a read was told of the content's end; open until a read returned it. */
-    val seen: PieceInbox.Peer get() = source.endRead()
+    val seen: PieceInbox.Peer get() = source.end
+
+    /** How many unpacked bytes the block was given, of a content that came packed. */
+    val unpacked: Long get() = source.unpacked
 
     /** [Trailers.NotReached] until a read returned the end of the content. */
-    fun trailers(): Trailers = if (seen is PieceInbox.Peer.Over) trailing else Trailers.NotReached
+    fun trailers(): Trailers = if (source.isPastContent()) trailing else Trailers.NotReached
 
     /** The counters of a content nobody was tracking, made when the block first asks: they begin with what came already. */
     fun progress(): TransferProgress {
@@ -199,6 +204,7 @@ internal class LentHead(
     private val itsStatus: Status,
     private val itsVersion: HttpVersion,
     private val kept: HeadKept,
+    private val packing: Packing,
     private val exchange: Exchange,
     private val number: Int,
 ) : Shown,
@@ -240,13 +246,7 @@ internal class LentHead(
         exchange.ensureLends(number)
         val now = copied
         if (now is Copied.Of) return now
-        val list =
-            when (kept) {
-                is HeadKept.Of -> kept.fields
-                is HeadKept.Octets -> kept.octets.fields(keptMemory())
-                HeadKept.None -> FieldList(keptMemory())
-            }
-        return Copied.Of(list).also { copied = it }
+        return Copied.Of(kept.toFields(packing)).also { copied = it }
     }
 
     override val fields: NamedFields get() = held()

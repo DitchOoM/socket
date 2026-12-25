@@ -113,7 +113,7 @@ class HttpOwnerTest {
             val call = async { o.post("/a", "x".repeat(4000)) }
             runCurrent()
             // Room for the head and a piece of the content only: the content is handed to the link whole or not at all.
-            o.net.open(150)
+            o.net.open(200)
             val unfinished = unfinishedOf(o.http.shutdown(Shutdown.Immediate))
             val sent = assertIs<RequestUnfinished.SentNoAck>(unfinished.requests.single())
             assertEquals(0L, assertIs<BodySent.Counted>(sent.bodySent).bytes.inWholeBytes)
@@ -219,7 +219,7 @@ class HttpOwnerTest {
             val o = Origin(config = testConfig())
             val call = async { o.post("/up", "x".repeat(4000)) }
             runCurrent()
-            val link = o.net.open(150)
+            val link = o.net.open(200)
             assertEquals("POST /up HTTP/1.1", link.requestLine())
             call.cancel()
             runCurrent()

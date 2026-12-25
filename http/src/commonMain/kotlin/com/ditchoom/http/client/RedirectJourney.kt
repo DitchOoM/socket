@@ -100,10 +100,15 @@ internal class RedirectJourney(
         val next = FieldList(buffers)
         next.add(FieldNames.Host, site.authority)
         for (i in 0 until request.fields.size) {
-            if (!request.fields.nameIs(i, FieldNames.Host)) next.addBinary(request.fields.name(i), request.fields.value(i))
+            if (!request.fields.nameIs(i, FieldNames.Host) &&
+                !draft.withdraws(request.fields, i)
+            ) {
+                next.addBinary(request.fields.name(i), request.fields.value(i))
+            }
         }
         releaseFields()
         hopFields = next
+        draft.asksWith(next, request.fields)
         draft.becomes(RequestHead(request.method, request.url.target, HttpVersion.Http11, next), request.content === RedirectContent.None)
     }
 

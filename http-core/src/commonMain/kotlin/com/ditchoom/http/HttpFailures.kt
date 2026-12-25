@@ -150,7 +150,8 @@ public class ResponseTooLarge(
 
 /**
  * The response's content is not the call's type: its decoder refused it, and [cause] is what the decoder threw (a
- * kotlinx-serialization `SerializationException`, a codec's `DecodeException`, ...). [evidence] is the content, as far as
+ * kotlinx-serialization `SerializationException`, a codec's `DecodeException`, ...); or it came compressed and does not unpack
+ * (buffer-compression's `CompressionException`). [evidence] is the content, as far as
  * the client's evidence limits keep it. A decoder that failed in any other way is a bug, `End.Threw`, never this.
  */
 @ExperimentalHttpApi

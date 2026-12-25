@@ -102,6 +102,16 @@ internal class Reception(
     /** Which answers keep their head's fields: a failure's always, a success's when the call asked. */
     private var wanted: HeadWanted = HeadWanted.OnFailure
 
+    /** Whether the client asked for a packed content, and so unpacks it. */
+    private var coding: CodingAsked = CodingAsked.ByApp
+
+    /** How the answer's content comes, once its final head did. */
+    var packing: Packing = Packing.None
+        private set
+
+    /** The most bytes of the answer's content that are taken from the connection to be read whole. */
+    private var most = maxContent
+
     /** The fields of the answer's head, in managed memory, when [wanted] says to keep them. */
     private var kept: HeadKept = HeadKept.None
 
@@ -111,7 +121,7 @@ internal class Reception(
 
     private val again = HeadKept.Octets(HeadOctets(buffers))
 
-    /** What [head] kept of the last answer's fields; valid until the next [begin]. */
+    /** What [head] kept of the last answer's fields, as the connection brought them ([toFields]); valid until the next [begin]. */
     fun keptHead(): HeadKept = kept
 
     private var tracking: CallProgress = CallProgress.Off
@@ -298,13 +308,15 @@ internal class Reception(
     /** Whether the next attempt may use it: the lane is done with the last one, and nobody left it. */
     val isReusable: Boolean get() = handover.isDone
 
-    /** The request of the next attempts: [head], and its content, which no other reception reads. */
+    /** The request of the next attempts: [head], whose [coding] it says, and its content, which no other reception reads. */
     fun carry(
         head: RequestHead,
         content: RequestContent,
         wanted: HeadWanted,
+        coding: CodingAsked,
     ) {
         this.wanted = wanted
+        this.coding = coding
         this.head = head
         this.content = content
     }
@@ -323,6 +335,8 @@ internal class Reception(
         if (sends is RequestContent.Whole) sends.rewind()
         outcome = O_NONE
         kept = HeadKept.None
+        packing = Packing.None
+        most = maxContent
         end = End.WeFinished
         offered = OFFER_NONE
         status = 0
@@ -470,6 +484,8 @@ internal class Reception(
         }
         status = code
         version = response.version
+        packing = packingOf(response.fields, coding, head.method, code)
+        if (packing !== Packing.None) most = mostPacked(maxContent)
         // The content is what is waited for now, unless the request is still going out: its own waits end first.
         if (waiting.load() == W_HEAD) watching(W_CONTENT)
         if (tracking !== CallProgress.Off && isAnswer(code)) declaredLength(response.fields) { tracking.downloads(it) }
@@ -491,7 +507,7 @@ internal class Reception(
         if (!handover.stream(turn)) return
         begun = to
         if (to is Delivery.ToBlock) {
-            to.content.begins()
+            to.content.begins(packing)
             to.content.whenRead(if (silenceNs != 0L) read else NoRead)
         }
         // The caller takes the content from here, as it comes.
@@ -522,7 +538,7 @@ internal class Reception(
             content.close()
             return placement.cut(lease)
         }
-        if (received + n > maxContent) {
+        if (received + n > most) {
             tooLarge = 1
             // What came so far is the evidence, of an error body as of a success that is too large.
             content.close()
@@ -858,6 +874,15 @@ internal sealed interface HeadKept {
         val octets: HeadOctets,
     ) : HeadKept
 }
+
+/** The fields that were kept, for the caller of a content that came [packing]. */
+@OptIn(com.ditchoom.io.InternalIoApi::class)
+internal fun HeadKept.toFields(packing: Packing): FieldList =
+    when (this) {
+        is HeadKept.Of -> fields.describing(packing)
+        is HeadKept.Octets -> octets.fields(com.ditchoom.io.keptMemory()).describing(packing)
+        HeadKept.None -> FieldList(com.ditchoom.io.keptMemory())
+    }
 
 @OptIn(com.ditchoom.io.InternalIoApi::class)
 private fun copied(from: com.ditchoom.sansio.Fields): FieldList {

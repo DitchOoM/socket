@@ -15,8 +15,10 @@ import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.InvalidSyntax
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.count
 import com.ditchoom.io.keptMemory
 import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.FieldsWriter
 import com.ditchoom.sansio.TransferTotal
 import com.ditchoom.sansio.call.CallInfo
@@ -173,6 +175,13 @@ internal class RequestDraft(
             ) = checked(name) { fields.addBinary(name, value) }
         }
 
+    /** Whose the answer's coding is, as the fields of the hop under way say it. */
+    var coding: CodingAsked = CodingAsked.ByApp
+        private set
+
+    /** The same of the call's own request, which a hop's is made of. */
+    private var ownCoding: CodingAsked = CodingAsked.ByApp
+
     /** What the hop under way sends: the call's own request, or what a redirect made of it. */
     var head: RequestHead = NoHead
         private set
@@ -292,7 +301,7 @@ internal class RequestDraft(
         ownContent = content
     }
 
-    /** An attempt begins: [steps] add what they say now, in place of what they said for the one before; then the client's own name. */
+    /** An attempt begins: [steps] add what they say now, in place of what they said for the one before; then what the client says itself: its name, and that the content may come packed. */
     fun step(
         steps: Array<Step<FieldsWriter>>,
         info: CallInfo,
@@ -301,12 +310,42 @@ internal class RequestDraft(
         fields.keepFirst(ownFields)
         for (step in steps) step.apply(forSteps, info)
         if (userAgent.isNotEmpty() && !says(FieldNames.UserAgent)) fields.add(FieldNames.UserAgent, userAgent)
+        // A range is of the bytes the application counts, so they come as they are.
+        if (says(FieldNames.AcceptEncoding) || says(FieldNames.Range)) {
+            ownCoding = CodingAsked.ByApp
+        } else {
+            ownCoding = CodingAsked.ByClient
+            fields.add(FieldNames.AcceptEncoding, GZIP)
+        }
+        coding = ownCoding
         return stepped
     }
 
-    private fun says(name: FieldName): Boolean {
-        for (i in 0 until fields.size) if (fields.name(i).text.equals(name.text, ignoreCase = true)) return true
-        return false
+    private fun says(name: FieldName): Boolean = fields.count(name) > 0
+
+    /**
+     * Whether field [index] of a hop's [asked] is the client's own wish for gzip, which goes as soon as a stage said anything else of the coding:
+     * a range it added (the bytes are as they are), or another `Accept-Encoding` line (the stage has the last word, and a request carries one).
+     */
+    fun withdraws(
+        asked: Fields,
+        index: Int,
+    ): Boolean =
+        ownCoding === CodingAsked.ByClient &&
+            asked.asksForGzipAt(index) &&
+            (asked.count(FieldNames.Range) > 0 || asked.count(FieldNames.AcceptEncoding) > 1 && (0 until index).none(asked::asksForGzipAt))
+
+    /**
+     * The next hop says [next], made of [said], the last word of the client's stages: what a stage said of the coding itself is not the client's.
+     * The client's wish is still its own when [said] had it alone.
+     */
+    fun asksWith(
+        next: Fields,
+        said: Fields,
+    ) {
+        val isOwn =
+            ownCoding === CodingAsked.ByClient && said.count(FieldNames.AcceptEncoding) == 1 && next.count(FieldNames.AcceptEncoding) == 1
+        coding = if (isOwn && (0 until next.size).any(next::asksForGzipAt)) CodingAsked.ByClient else CodingAsked.ByApp
     }
 
     private inline fun checked(

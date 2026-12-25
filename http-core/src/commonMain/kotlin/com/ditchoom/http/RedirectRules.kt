@@ -175,6 +175,7 @@ internal sealed interface Location {
 private val HarmlessFields =
     arrayOf(
         "accept",
+        "accept-encoding",
         "accept-language",
         "user-agent",
         "content-type",

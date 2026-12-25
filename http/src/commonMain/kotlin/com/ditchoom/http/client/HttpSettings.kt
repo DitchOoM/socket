@@ -193,7 +193,7 @@ public class HttpSettings private constructor(
     public val pool: PoolLimits,
     /** Each HTTP/1.1 connection's own settings (head bounds, 100-continue wait). */
     public val h1: H1Settings,
-    /** The most content one response may carry into a decoded value. */
+    /** The most content one response may carry into a decoded value, in unpacked bytes when it came compressed. */
     public val maxContentBytes: ByteCount,
     /**
      * The most memory an HTTP/1.1 connection fills ahead of a block that does not read; then the server waits. The owner's

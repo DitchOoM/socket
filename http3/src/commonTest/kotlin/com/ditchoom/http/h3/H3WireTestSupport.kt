@@ -66,6 +66,11 @@ internal object H3Wire {
         }
     }
 
+    /** [bytes] as one DATA frame, its length in four bytes (RFC 9000 section 16). */
+    fun data(bytes: ByteArray): List<Int> =
+        listOf(0x00) + listOf(24, 16, 8, 0).map { (bytes.size ushr it and 0xFF) or (if (it == 24) 0x80 else 0) } +
+            bytes.map { it.toInt() and 0xFF }
+
     /** A DATA frame head promising [promised] bytes, followed by only [text]: the frame the peer then cuts short. */
     fun dataCutShort(
         promised: Int,

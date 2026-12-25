@@ -501,9 +501,10 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
     }
 
     /**
-     * A 2xx whose content ended early: the answer's [head] came, and [received] bytes of its content, then the exchange ended for
-     * [why] (the peer reset it, the link broke). The caller knows the status and how far it got (resume with a Range request). A status
-     * that is no success whose content is cut is its own case ([HttpFailed], with truncated evidence), not this.
+     * A 2xx whose content ended early: the answer's [head] came, and [received] bytes of its content (unpacked ones, when the client
+     * unpacks it), then the exchange ended for [why] (the peer reset it, the link broke, the packed content is damaged). The caller
+     * knows the status and how far it got (resume with a Range request). A status that is no success whose content is cut is its own
+     * case ([HttpFailed], with truncated evidence), not this.
      */
     @Value
     public class Incomplete

@@ -99,14 +99,14 @@ internal class Exchange(
     // ── the call ─────────────────────────────────────────────────────────────────────────────────────────────────
     private val draft = RequestDraft(buffers, core.userAgent)
     private val journey = RedirectJourney(core.sites, buffers)
-    private val answers = AnswerReader(state, core.evidence, buffers, maxContent)
+    private val answers = AnswerReader(state, core.evidence, buffers, maxContent, core.inflaters)
     private var decoder: BodyDecoder<Any> = Bodies.Discard
 
     /** Where a 2xx's content goes. */
     private var delivery: Delivery = Delivery.Decoded
 
     /** The content lent to a block, used again by the next call; and which lending it is, so that what a block kept of an earlier one is refused. */
-    internal var content = LentContent(core.pipes.factory, core.dials.clock)
+    internal var content = newContent()
         private set
     private var lending = 0
 
@@ -174,6 +174,9 @@ internal class Exchange(
 
         /** Its answer is a redirect the call may follow. */
         object Redirected : Stage
+
+        /** Its answer came packed and is being unpacked, in turns that [answers] holds the state of. */
+        object Unpacking : Stage
 
         /** A step's field cannot be sent: [result] says so, and nothing is tried. */
         object Refused : Stage
@@ -376,7 +379,7 @@ internal class Exchange(
         val succeeded = result is CallResult.Ok<*>
         if (status == 0) return unansweredResultOf(take(), sent)
         if (status in 200..299 && !withHead && succeeded) return plainSuccessOf(take(), status)
-        if (named == 0 && status in 200..299 && last === HopEnd.Cut && !succeeded && reception.tooLarge == 0) {
+        if (named == 0 && status in 200..299 && last === HopEnd.Cut && !succeeded && !answers.wasTooLarge) {
             return answers.incomplete(reception).also { take().let { } }
         }
         // The head is read from the attempt, which take() gives back to its pool.
@@ -389,7 +392,12 @@ internal class Exchange(
     /** The status of the last attempt when a final head came, whole or cut after it; 0 when none did. */
     private fun answeredWith(): Int = if (last === HopEnd.Answered || last === HopEnd.Cut) reception.status else 0
 
-    internal fun incomplete(): HttpResult<Nothing> = answers.incomplete(reception)
+    /** The 2xx lent, whose content a read saw end with [end]. */
+    internal fun incomplete(end: End): HttpResult<Nothing> {
+        val r = reception
+        // A damaged packing is found by the reader: the connection may still be bringing the rest.
+        return if (r.packing === Packing.None) answers.incomplete(r, r.end, r.received) else answers.incomplete(r, end, content.unpacked)
+    }
 
     /** The first attempt sent without waiting: false when there is nothing to wait for yet. */
     @PublishedApi
@@ -434,7 +442,12 @@ internal class Exchange(
         if (isMain(context)) return false
         result =
             try {
-                answers.read(reception, decoder)
+                // A packed content may need turns for others, which only [finish] can give; most are done at once.
+                if (reception.packing !== Packing.None && !answers.start(reception, decoder)) {
+                    stage = Stage.Unpacking
+                    return false
+                }
+                if (reception.packing !== Packing.None) answers.result(reception, decoder) else answers.read(reception, decoder)
             } catch (e: Throwable) {
                 unread()
                 throw e
@@ -449,6 +462,7 @@ internal class Exchange(
             result =
                 when (stage) {
                     Stage.Tried -> answerOffMain()
+                    Stage.Unpacking -> unpackedOnTurns()
                     Stage.Retry -> attempts()
                     Stage.Redirected -> redirected()
                     Stage.Whole -> if (bound === this) attempts() else bound.run()
@@ -466,6 +480,7 @@ internal class Exchange(
      */
     private fun unread() {
         giveUpLent()
+        answers.dropUnpacked()
         // Of an attempt that ended, the content is the call's: one that was left gave it up.
         if (life.isOver) reception.releaseContent()
         result = NO_RESULT
@@ -501,7 +516,7 @@ internal class Exchange(
         content: RequestContent,
     ) {
         to.serve(delivery, tracking, redirects)
-        to.carry(draft.head, content, answers.headWanted)
+        to.carry(draft.head, content, answers.headWanted, draft.coding)
     }
 
     // ── Attempt ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -618,9 +633,11 @@ internal class Exchange(
     @Suppress("NOTHING_TO_INLINE")
     private suspend inline fun answered(): CallResult<Any> {
         if (last is HopEnd.NoConnection) return notConnected()
-        if (last !== HopEnd.Begun) return if (onMain()) answerOffMain() else answers.read(reception, decoder)
-        // The block reads it: that it came is the answer.
-        return STREAMING
+        if (last === HopEnd.Begun) {
+            // The block reads it: that it came is the answer.
+            return STREAMING
+        }
+        return if (onMain() || reception.packing !== Packing.None) answerOffMain() else answers.read(reception, decoder)
     }
 
     private fun notConnected(): CallResult<Any> {
@@ -828,22 +845,34 @@ internal class Exchange(
     // ── the caller, after the attempt ─────────────────────────────────────────────────────────────────────────────
 
     /** The answer read off a main thread; cancelled before it began there, the content it was to read is released here. */
-    private suspend fun answerOffMain(): CallResult<Any> =
-        try {
-            withContext(workOf(settings.dispatcher)) { answers.read(reception, decoder) }
+    private suspend fun answerOffMain(): CallResult<Any> {
+        if (reception.packing !== Packing.None && !onMain()) return answers.readTurning(reception, decoder)
+        return try {
+            withContext(workOf(settings.dispatcher)) {
+                if (reception.packing !== Packing.None) answers.readTurning(reception, decoder) else answers.read(reception, decoder)
+            }
         } catch (e: CancellationException) {
             reception.releaseContent()
             throw e
         }
+    }
+
+    /** A packed content that [settle] began: unpacked on, with a turn for others after each stretch, where the caller is. */
+    private suspend fun unpackedOnTurns(): CallResult<Any> {
+        answers.turns()
+        return answers.result(reception, decoder)
+    }
 
     // ── a 2xx lent to the caller's block ─────────────────────────────────────────────────────────────────────────
 
     /** The content is this run's: the exchange's own again, or a new one while the lane of another run may still write that. */
     private fun lendAnew() {
-        if (!content.renew()) content = LentContent(core.pipes.factory, core.dials.clock)
+        if (!content.renew()) content = newContent()
         delivery = content.delivery
         lending++
     }
+
+    private fun newContent() = LentContent(core.pipes.factory, core.dials.clock, core.inflaters)
 
     /** Throws once the block the response was lent to as [number] is over. */
     internal fun ensureLends(number: Int) {
@@ -870,7 +899,7 @@ internal class Exchange(
     internal val lentStatus: Status get() = Status(reception.status)
 
     /** The head of the 2xx being lent. */
-    internal fun lentHead(): LentHead = LentHead(lentStatus, reception.version, reception.keptHead(), this, lending)
+    internal fun lentHead(): LentHead = LentHead(lentStatus, reception.version, reception.keptHead(), reception.packing, this, lending)
 
     /** The redirects that led to the answer. */
     internal fun chain(): RedirectChain = journey.chain

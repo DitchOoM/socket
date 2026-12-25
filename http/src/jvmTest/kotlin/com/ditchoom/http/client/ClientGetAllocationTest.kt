@@ -1,9 +1,14 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.http.Url
 import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.client.whole.CompressedAnswerSuite
 import com.ditchoom.http.h2.client.Http2Peer
 import com.ditchoom.io.readEach
 import com.ditchoom.sansio.testkit.Lending
@@ -159,7 +164,75 @@ class ClientGetAllocationTest {
         assertEquals(HTTP2, bytes)
     }
 
+    /** An answer of [size] unpacked bytes that came packed, over HTTP/1.1, through a client whose memory is a pool, as an app's is. */
+    private fun packed(
+        size: Int,
+        byBlock: Boolean,
+    ): Long {
+        val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.managed())
+        val pooled = ClientRig(memory = pool)
+        val url = Url("http://plain.test/a")
+        val whole: suspend () -> Any? = { pooled.http.get(url, Unpacked) }
+        val lent: suspend () -> Any? = { pooled.http.get(url) { body.readEach { skip() }.let { } } }
+        val call = if (byBlock) lent else whole
+        val content =
+            CompressedAnswerSuite.gzip(
+                buildString {
+                    while (length <
+                        size
+                    ) {
+                        append("line ").append(length * 7919L % 10_007).append('\n')
+                    }
+                }.take(size),
+            )
+        val head = "HTTP/1.1 200 OK\r\ncontent-encoding: gzip\r\ncontent-length: ${content.size}\r\n\r\n".encodeToByteArray()
+        val response = BufferFactory.managed().wrap(head + content)
+        val end = response.limit()
+        call.startCoroutine(completion)
+        val link: MachineHarness = pooled.link(ClientRig.PLAIN)
+        link.lending = Lending.Unchecked
+        link.feed(response)
+        val bytes =
+            perCall(call) {
+                response.position(0)
+                response.setLimit(end)
+                link.feed(response)
+                link.discardOutput()
+            } - bare()
+        runBlocking { pooled.cut() }.let { }
+        report("GET, HTTP/1.1, $size bytes that came as ${content.size} of gzip, ${if (byBlock) "by a block" else "whole"}", bytes)
+        return bytes
+    }
+
+    /** What a compressed answer costs beyond a plain one is per answer and per buffer of 4 KiB, never per unpacked byte. */
+    @Test
+    fun aCompressedAnswer() {
+        val small = packed(1024, byBlock = false)
+        val large = packed(1 shl 16, byBlock = false)
+        val smallLent = packed(1024, byBlock = true)
+        val largeLent = packed(1 shl 16, byBlock = true)
+        assertTrue(small <= PACKED, "$small B")
+        assertTrue(large - small <= PACKED_64K, "$small B, then $large B")
+        assertTrue(smallLent <= PACKED_BLOCK, "$smallLent B")
+        assertTrue(largeLent - smallLent <= PACKED_64K, "$smallLent B, then $largeLent B")
+    }
+
     private companion object {
+        /**
+         * As [HTTP11], and with C2 off 280 B more: the head copied without the two fields that describe the packed bytes, and the decompressor's
+         * two callbacks. Its state, its chunks and the joined content are the client's spares and its pool's.
+         */
+        const val PACKED = 496L
+
+        /** As [HTTP11_BLOCK_C1], and as above. */
+        const val PACKED_BLOCK = 960L
+
+        /** 64 KiB instead of one: a view of the piece for each step after the first. */
+        const val PACKED_64K = 64L
+
+        /** Looks at nothing, and is not [Bodies.Discard], for which nothing is unpacked. */
+        val Unpacked = BodyDecoder { _, _ -> }
+
         val DONE = HttpResult.success(Unit)
         const val WARM_UP = 10
         const val ROUNDS = 6

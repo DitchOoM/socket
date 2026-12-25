@@ -18,7 +18,7 @@ import com.ditchoom.sansio.TransferProgress
 @ExperimentalHttpApi
 @ExperimentalIoApi
 public interface HttpResponse {
-    /** The final head. */
+    /** The final head. When the client added `Accept-Encoding` and the content came compressed, it has no `Content-Encoding` and no `Content-Length`. */
     public val head: ReceivedHead
 
     /**
@@ -34,6 +34,6 @@ public interface HttpResponse {
     /** The redirects that led here. */
     public val chain: RedirectChain
 
-    /** How far the content has come. */
+    /** How far the content has come, in bytes of the network: packed ones when it came compressed. */
     public val download: TransferProgress
 }

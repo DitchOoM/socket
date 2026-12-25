@@ -304,6 +304,7 @@ class RedirectFollowerTest {
             "Cookie2" to "$" + "Version=1",
             "Proxy-Authorization" to "Basic x",
             "Accept" to "text/plain",
+            "Accept-Encoding" to "gzip",
             "X-Trace" to "7",
             "Host" to "a.test",
         )
@@ -323,7 +324,7 @@ class RedirectFollowerTest {
                 }.reply(get("http://a.test/old", *secrets))
                     .close()
                 val second = rig.sent[1].fieldsSeen.map { it.first.lowercase() }
-                assertEquals(listOf("accept"), second, to)
+                assertEquals(listOf("accept", "accept-encoding"), second, to)
                 assertEquals(1, told.size, to)
                 assertEquals(
                     listOf("authorization", "cookie", "cookie2", "proxy-authorization", "x-trace"),
@@ -343,7 +344,12 @@ class RedirectFollowerTest {
             rig.on("https://c.test/3", ok())
             val policy = (Redirects.Default as Redirects.Follow).withFieldsAcrossOrigins(listOf(FieldName("X-Trace")))
             follower(rig, policy).reply(get("https://a.test/1", *secrets)).close()
-            for (hop in 1..2) assertEquals(listOf("accept", "x-trace"), rig.sent[hop].fieldsSeen.map { it.first.lowercase() })
+            for (hop in 1..2) {
+                assertEquals(
+                    listOf("accept", "accept-encoding", "x-trace"),
+                    rig.sent[hop].fieldsSeen.map { it.first.lowercase() },
+                )
+            }
         }
 
     @Test
@@ -354,7 +360,7 @@ class RedirectFollowerTest {
             rig.on("https://a.test/new", ok())
             follower(rig).reply(get("https://a.test/old", *secrets)).close()
             assertEquals(
-                listOf("authorization", "cookie", "cookie2", "proxy-authorization", "accept", "x-trace"),
+                listOf("authorization", "cookie", "cookie2", "proxy-authorization", "accept", "accept-encoding", "x-trace"),
                 rig.sent[1].fieldsSeen.map { it.first.lowercase() },
             )
         }
