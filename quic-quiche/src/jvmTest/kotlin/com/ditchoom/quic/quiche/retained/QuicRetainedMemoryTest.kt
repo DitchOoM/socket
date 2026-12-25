@@ -274,28 +274,29 @@ class QuicRetainedMemoryTest {
     ) {
         val report = System.getProperty("retained.report")?.let { File(it).also(File::mkdirs) }
         val base = RetainedMeter.settled()
-        val baseHistogram = if (report != null) RetainedMeter.histogram() else emptyMap()
+        val baseHistogram = RetainedMeter.histogram()
         open(few)
         Thread.sleep(IDLE_MS)
         val atFew = RetainedMeter.settled()
-        val fewHistogram = if (report != null) RetainedMeter.histogram() else emptyMap()
+        val fewHistogram = RetainedMeter.histogram()
         open(many - few)
         Thread.sleep(IDLE_MS)
         val atMany = RetainedMeter.settled()
-        val manyHistogram = if (report != null) RetainedMeter.histogram() else emptyMap()
+        val manyHistogram = RetainedMeter.histogram()
         val span = (many - few).toDouble()
         val heap = (atMany.heapBytes - atFew.heapBytes) / span
+        val live = (RetainedMeter.liveBytes(manyHistogram) - RetainedMeter.liveBytes(fewHistogram)) / span
         val direct = (atMany.directBytes - atFew.directBytes) / span
         val rss = (atMany.rssKb - atFew.rssKb) * 1024 / span
         val descriptors = (atMany.descriptors - atFew.descriptors) / span
         val firstHeap = (atFew.heapBytes - base.heapBytes) / few.toDouble()
         val summary =
-            "RETAINED $name: per idle connection, slope $few->$many: heap %.0f B, direct %.0f B, rss %.0f B, fds %.2f; " +
+            "RETAINED $name: per idle connection, slope $few->$many: live %.1f B, heap %.0f B, direct %.0f B, rss %.0f B, fds %.2f; " +
                 "first $few from baseline: heap %.0f B (descriptors ${base.descriptors} -> ${atFew.descriptors} -> ${atMany.descriptors})"
-        println(summary.format(heap, direct, rss, descriptors, firstHeap))
+        println(summary.format(live, heap, direct, rss, descriptors, firstHeap))
         if (report != null) {
             File(report, "$name.txt").writeText(
-                summary.format(heap, direct, rss, descriptors, firstHeap) +
+                summary.format(live, heap, direct, rss, descriptors, firstHeap) +
                     "\n\nclass histogram, $few -> $many connections:\n" +
                     RetainedMeter.histogramDiff(fewHistogram, manyHistogram, many - few) +
                     "\n\nclass histogram, baseline -> $few connections:\n" +
@@ -304,7 +305,8 @@ class QuicRetainedMemoryTest {
                     RetainedMeter.nativeSummary(),
             )
         }
-        PerfEvidence.record(QuicRetainedMemoryTest::class.java, name, "heap bytes per idle connection", heap, "bytes", gateHeap.toDouble())
+        PerfEvidence.record(QuicRetainedMemoryTest::class.java, name, "live bytes per idle connection", live, "bytes", gateHeap.toDouble())
+        PerfEvidence.record(QuicRetainedMemoryTest::class.java, name, "heap bytes per idle connection", heap, "bytes")
         PerfEvidence.record(
             QuicRetainedMemoryTest::class.java,
             name,
@@ -320,7 +322,7 @@ class QuicRetainedMemoryTest {
             kotlin.math.abs(descriptors - fdsPerConnection) < 0.01,
             "$name: $descriptors descriptors per connection, expected $fdsPerConnection (a connection that ended is no idle one)",
         )
-        assertTrue(heap <= gateHeap, "$name: ${"%.0f".format(heap)} heap bytes per idle connection, gate $gateHeap")
+        assertTrue(live <= gateHeap, "$name: ${"%.0f".format(live)} live bytes per idle connection, gate $gateHeap")
         assertTrue(direct <= gateDirect, "$name: ${"%.0f".format(direct)} direct bytes per idle connection, gate $gateDirect")
     }
 
@@ -336,20 +338,22 @@ class QuicRetainedMemoryTest {
         const val IDLE_MS = 1_500L
         const val LINE_TIMEOUT_SECONDS = 300L
 
-        // Gates, in bytes per idle connection: measured at 1,000 -> 10,000 connections (Mac Studio, JDK 25, 2026-12-11) plus about
-        // 20% (heap) or one 4 KiB page (direct). New gates; docs/perf-log.md has the measured values. The resident set is
-        // reported, not gated: it moves 170 - 230 KB a client connection between runs with the allocator's mood.
-        private const val GATE_CLIENT_HEAP = 43_000L // measured 41,008 (39,266 on 12-12; was 99,279 - 105,417)
-        private const val GATE_CLIENT_DIRECT = 14_336L // measured 10,240, = no stream (was 90,112)
-        private const val GATE_SERVER_HEAP = 24_000L // measured 21,821 (29,170 on 12-12: the trail is made at its first stage)
-        private const val GATE_SERVER_DIRECT = 10_240L // measured 6,144, = no stream (was 86,016)
-        private const val GATE_SERVER_ENDED_HEAP = 20_000L // measured 16,567 on 2026-12-23
+        // Gates, per idle connection. Heap: live bytes, the larger of what a Mac measured (JDK 25, 1,000 -> 10,000 connections, 2026-12-24;
+        // two runs were within 20 B) and x64 Linux (the same day, about 0.5 % more on the client rows), plus 1 %.
+        // Direct: an idle connection keeps none, so its gate is half a page. docs/perf-log.md has the values over time.
+        // The resident set is reported, not gated: it moves
+        // 170 - 230 KB a client connection between runs with the allocator's mood.
+        private const val GATE_CLIENT_HEAP = 39_340L // measured 38,749, x64 Linux 38,954
+        private const val GATE_CLIENT_DIRECT = 2_048L // measured 0 on both
+        private const val GATE_SERVER_HEAP = 23_290L // measured 23,045, x64 Linux 23,057
+        private const val GATE_SERVER_DIRECT = 2_048L // measured 0 on both
+        private const val GATE_SERVER_ENDED_HEAP = 16_670L // measured 16,503, x64 Linux 16,557
         private const val GATE_SERVER_ENDED_DIRECT = 2_048L // measured 0
         private const val GATE_STREAM_HEAP = 128L // measured 6 - 9 B a finished stream on one connection (2026-12-12)
         private const val GATE_STREAM_DIRECT = 2_048L // measured 0
-        private const val GATE_CLIENT_NS_HEAP = 41_000L // measured 37,011 on 2026-12-22 (37,336 on 12-12) (was 102,564 - 103,985)
-        private const val GATE_CLIENT_NS_DIRECT = 14_336L // measured 10,240
-        private const val GATE_SERVER_NS_HEAP = 23_400L // measured 21,293 (28,064 on 12-12)
-        private const val GATE_SERVER_NS_DIRECT = 10_240L // measured 6,144
+        private const val GATE_CLIENT_NS_HEAP = 35_510L // measured 34,958, x64 Linux 35,159
+        private const val GATE_CLIENT_NS_DIRECT = 2_048L // measured 0 on both
+        private const val GATE_SERVER_NS_HEAP = 22_790L // measured 22,548, x64 Linux 22,560
+        private const val GATE_SERVER_NS_DIRECT = 2_048L // measured 0 on both
     }
 }
