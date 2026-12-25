@@ -115,7 +115,6 @@ class CodecWriteGatherTests {
                         .leaked()
                         .withConnectTimeout(5.seconds)
                         .withSendBudget(SendBudget(highBytes = 256 * 1024, lowBytes = 64 * 1024, early = early)),
-                    options = TcpOptions.Default.withNoDelay(),
                 )
             val client = TcpConnection.allocate(config)
             client.open(Dial("127.0.0.1", server.port()))
@@ -179,7 +178,6 @@ class CodecWriteGatherTests {
                         TransportConfig.Default
                             .leaked()
                             .withConnectTimeout(5.seconds),
-                        options = TcpOptions.Default.withNoDelay(),
                     ),
                 )
             client.open(Dial("127.0.0.1", server.port()))

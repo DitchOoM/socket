@@ -18,12 +18,17 @@ import platform.posix.socklen_tVar
 internal actual fun prepareToReadTcpOptions() = Unit
 
 internal actual suspend fun heldTcpOptions(connection: TcpConnection): HeldTcpOptions =
-    (connection as LinuxSocketWrapper).withDescriptorNow { fd ->
-        HeldTcpOptions(
-            noDelay = intOption(fd, IPPROTO_TCP, TCP_NODELAY) != 0,
-            keepAlive = intOption(fd, SOL_SOCKET, SO_KEEPALIVE) != 0,
-        )
+    when (connection) {
+        is LinuxSocketWrapper -> connection.withDescriptorNow { held(it) }
+        is LinuxTcpConnection -> connection.withDescriptorNow { held(it) }
+        else -> error("not a Linux socket: $connection")
     }
+
+private fun held(fd: Int) =
+    HeldTcpOptions(
+        noDelay = intOption(fd, IPPROTO_TCP, TCP_NODELAY) != 0,
+        keepAlive = intOption(fd, SOL_SOCKET, SO_KEEPALIVE) != 0,
+    )
 
 private fun intOption(
     fd: Int,

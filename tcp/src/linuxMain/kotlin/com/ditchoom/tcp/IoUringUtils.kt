@@ -369,8 +369,8 @@ internal fun setLingerReset(sockfd: Int) {
 }
 
 /**
- * Disable Nagle's algorithm for low-latency sends.
- * Without this, small writes are delayed ~200ms waiting for ACKs (Nagle + delayed ACK interaction).
+ * Disable Nagle's algorithm: each awaited write goes out at once. Without this a request in two small writes waits for the
+ * first one's ACK (44 ms on Linux loopback).
  */
 @OptIn(ExperimentalForeignApi::class)
 internal fun setTcpNoDelay(sockfd: Int) {
@@ -400,16 +400,16 @@ internal fun setReuseAddr(sockfd: Int) {
 }
 
 /**
- * Apply [TcpOptions] to a socket fd.
+ * Apply [TcpOptions] to a socket fd, a dialled one and an accepted one alike, and TCP_NODELAY, which no option turns off.
  */
 @OptIn(ExperimentalForeignApi::class)
 internal fun applySocketOptions(
     sockfd: Int,
     options: TcpOptions,
 ) {
+    setTcpNoDelay(sockfd)
     for (option in options.enabled) {
         when (option) {
-            TcpOption.NoDelay -> setTcpNoDelay(sockfd)
             TcpOption.ReuseAddress -> setReuseAddr(sockfd)
             TcpOption.KeepAlive -> setKeepAlive(sockfd)
         }

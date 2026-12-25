@@ -4,7 +4,6 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.assertTlsRefused
 import com.ditchoom.tcp.connectTcp
@@ -82,7 +81,6 @@ class TlsConformanceTests {
                         .withConnectTimeout(5.seconds)
                 ),
                 tls = TlsConfig.Default,
-                options = TcpOptions.Default.withNoDelay(),
             ) {
                 val socket = this
                 assertTrue(socket.isOpen, "TLS handshake against harness-valid should succeed")
@@ -109,7 +107,6 @@ class TlsConformanceTests {
                             .withConnectTimeout(5.seconds)
                     ),
                     tls = TlsConfig.Default,
-                    options = TcpOptions.Default.withNoDelay(),
                 ) {
                     val socket = this
                     val request =
@@ -140,7 +137,6 @@ class TlsConformanceTests {
                         .leaked()
                         .withConnectTimeout(5.seconds),
                     tls = TlsConfig.Default,
-                    options = TcpOptions.Default.withNoDelay(),
                 ),
             )
         }
@@ -157,7 +153,6 @@ class TlsConformanceTests {
                         .withConnectTimeout(5.seconds)
                 ),
                 tls = TlsConfig.Insecure,
-                options = TcpOptions.Default.withNoDelay(),
             ) {
                 val socket = this
                 assertTrue(socket.isOpen, "TlsConfig.Insecure should accept the self-signed cert")
@@ -178,7 +173,6 @@ class TlsConformanceTests {
                         .leaked()
                         .withConnectTimeout(5.seconds),
                     tls = TlsConfig.Default,
-                    options = TcpOptions.Default.withNoDelay(),
                 ),
             )
         }
@@ -195,7 +189,6 @@ class TlsConformanceTests {
                         .withConnectTimeout(5.seconds)
                 ),
                 tls = TlsConfig.Insecure,
-                options = TcpOptions.Default.withNoDelay(),
             ) {
                 val socket = this
                 assertTrue(socket.isOpen, "TlsConfig.Insecure should accept the expired cert")
@@ -217,7 +210,6 @@ class TlsConformanceTests {
                         .leaked()
                         .withConnectTimeout(5.seconds),
                     tls = TlsConfig.Default,
-                    options = TcpOptions.Default.withNoDelay(),
                 ),
             )
         }
@@ -238,7 +230,6 @@ class TlsConformanceTests {
                         .withConnectTimeout(5.seconds)
                 ),
                 tls = TlsConfig.Insecure,
-                options = TcpOptions.Default.withNoDelay(),
             ) {
                 val socket = this
                 assertTrue(socket.isOpen, "TlsConfig.Insecure should accept the wrong-host cert")
@@ -259,7 +250,6 @@ class TlsConformanceTests {
                         .leaked()
                         .withConnectTimeout(5.seconds),
                     tls = TlsConfig.Default,
-                    options = TcpOptions.Default.withNoDelay(),
                 ),
             )
         }
@@ -276,7 +266,6 @@ class TlsConformanceTests {
                         .withConnectTimeout(5.seconds)
                 ),
                 tls = TlsConfig.Insecure,
-                options = TcpOptions.Default.withNoDelay(),
             ) {
                 val socket = this
                 assertTrue(socket.isOpen, "TlsConfig.Insecure should accept the untrusted-root cert")

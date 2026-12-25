@@ -4,7 +4,6 @@ package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.TcpConfig
-import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
 import java.net.InetAddress
@@ -15,7 +14,7 @@ import java.nio.channels.SocketChannel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** A server's accepted connection takes the config's TCP options as a dialled one does: `withNoDelay` means no delay on both ends. */
+/** An accepted connection has TCP_NODELAY on whatever the config's options are: read from the accepted channel itself. */
 class AcceptedSocketOptionsTest {
     private fun noDelayOfAccepted(config: TcpConfig): Boolean =
         runBlocking {
@@ -34,15 +33,7 @@ class AcceptedSocketOptionsTest {
         }
 
     @Test
-    fun anAcceptedConnectionHasNoDelayWhenTheConfigAsksForIt() {
-        assertEquals(
-            true,
-            noDelayOfAccepted(TcpConfig.server(TransportConfig.Default.leaked(), options = TcpOptions.Default.withNoDelay())),
-        )
-    }
-
-    @Test
-    fun anAcceptedConnectionKeepsTheDefaultWhenTheConfigDoesNotAsk() {
-        assertEquals(false, noDelayOfAccepted(TcpConfig.server(TransportConfig.Default.leaked())))
+    fun anAcceptedConnectionHasNoDelayWithTheDefaultOptions() {
+        assertEquals(true, noDelayOfAccepted(TcpConfig.server(TransportConfig.Default.leaked())))
     }
 }

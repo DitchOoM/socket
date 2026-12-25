@@ -899,7 +899,6 @@ public final class com/ditchoom/tcp/TcpOpenKt {
 
 public final class com/ditchoom/tcp/TcpOption : java/lang/Enum {
 	public static final field KeepAlive Lcom/ditchoom/tcp/TcpOption;
-	public static final field NoDelay Lcom/ditchoom/tcp/TcpOption;
 	public static final field ReuseAddress Lcom/ditchoom/tcp/TcpOption;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/tcp/TcpOption;
@@ -915,7 +914,6 @@ public final class com/ditchoom/tcp/TcpOptions {
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 	public final fun withKeepAlive ()Lcom/ditchoom/tcp/TcpOptions;
-	public final fun withNoDelay ()Lcom/ditchoom/tcp/TcpOptions;
 	public final fun withReceiveBuffer-LRkh7Os (J)Lcom/ditchoom/tcp/TcpOptions;
 	public final fun withReuseAddress ()Lcom/ditchoom/tcp/TcpOptions;
 	public final fun withSendBuffer-LRkh7Os (J)Lcom/ditchoom/tcp/TcpOptions;

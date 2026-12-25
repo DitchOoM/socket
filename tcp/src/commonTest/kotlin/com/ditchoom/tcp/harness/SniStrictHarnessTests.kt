@@ -6,7 +6,6 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.assertTlsRefused
 import com.ditchoom.tcp.connectTcp
@@ -37,7 +36,6 @@ class SniStrictHarnessTests {
                 Dial("localhost", HarnessConfig.tlsSniStrictPort),
                 TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                 tls = TlsConfig.Default,
-                options = TcpOptions.Default.withNoDelay(),
             ) {
                 write { writeText("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n") }.orThrow()
                 val text = readBuffer(5.seconds).let { it.readText(it.remaining()) }
@@ -56,7 +54,6 @@ class SniStrictHarnessTests {
                     HarnessConfig.tlsSniStrictPort,
                     TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                     tls = TlsConfig.Default,
-                    options = TcpOptions.Default.withNoDelay(),
                 ),
             )
         }

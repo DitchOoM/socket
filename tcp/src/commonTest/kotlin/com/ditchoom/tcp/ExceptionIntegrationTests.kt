@@ -232,7 +232,6 @@ class ExceptionIntegrationTests {
                                 .leaked()
                                 .withConnectTimeout(5.seconds.scaled),
                             tls = TlsConfig.Default,
-                            options = TcpOptions.Default.withNoDelay(),
                         ),
                 )
             phase("client connect ended: ${ex::class.simpleName}")

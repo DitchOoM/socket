@@ -237,7 +237,7 @@ internal class NWTcpListener(
                 if (serverTls ==
                     null
                 ) {
-                    nw_helper_create_listener(port, config.options.noDelay, config.options.keepAlive, on.host, on.ipVersion)
+                    nw_helper_create_listener(port, config.options.keepAlive, on.host, on.ipVersion)
                 } else {
                     serverTls.createListener(port, config.options, on.host, on.ipVersion)
                 }

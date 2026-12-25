@@ -88,7 +88,6 @@ class ServerTlsPerfTest {
                             TcpConfig.server(
                                 TransportConfig.Default,
                                 tls = TlsServerConfig.of(testServerIdentity()),
-                                options = TcpOptions.Default.withNoDelay(),
                             ),
                             (Backlog.AtMost.of(1024) as Backlog.AtMost.Made.Ok).backlog,
                         ).orReturn { error("not bound: $it") }
@@ -148,7 +147,6 @@ class ServerTlsPerfTest {
                     Dial("127.0.0.1", port),
                     TransportConfig.Default,
                     tls = TlsConfig.Insecure,
-                    options = TcpOptions.Default.withNoDelay(),
                 ) {
                     val socket = this
                     val message = BufferFactory.managed().allocate(size.bytes)
@@ -262,7 +260,6 @@ class ServerTlsPerfTest {
                     Dial("127.0.0.1", port),
                     TransportConfig.Default,
                     tls = TlsConfig.Insecure,
-                    options = TcpOptions.Default.withNoDelay(),
                 ) {
                     val socket = this
                     val message = BufferFactory.managed().allocate(size.bytes)

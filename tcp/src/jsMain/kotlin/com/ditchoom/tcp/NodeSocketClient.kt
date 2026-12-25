@@ -613,6 +613,8 @@ internal class NodeTcpConnection internal constructor(
                     )
                 // Half-open: the peer's end ends our reads only, and ours is sent by shutdownWrite or close.
                 options.asDynamic().allowHalfOpen = true
+                // From the first moment, the handshake's too: Node sets it on the handle as the socket connects, so no write waits for an ACK.
+                options.asDynamic().noDelay = true
                 // The race is ours: Node's own (net.js autoSelectFamily, with its per-attempt timer) would race a literal against nothing,
                 // and must never be on, whatever `net.setDefaultAutoSelectFamily` says.
                 options.asDynamic().autoSelectFamily = false
@@ -734,9 +736,11 @@ private class NodeEndpoint(
     fun dialedFor(to: Dial): Dialed = Dialed.Endpoint(address, to)
 }
 
-/** The TCP options of [io] on this socket: a dialled one's, and an accepted one's (`withNoDelay` is a server's too). */
+/**
+ * The TCP options on this socket, a dialled one's and an accepted one's alike. No-delay is not set here: it is the `noDelay: true` of
+ * `net.connect` and of the server's options, which Node applies as the socket is made, before any handshake byte.
+ */
 internal fun Socket.applyTcpOptions(options: TcpOptions) {
-    if (TcpOption.NoDelay in options.enabled) setNoDelay(true)
     // Not on the public `Socket` external, to keep the library's API as it was.
     if (TcpOption.KeepAlive in options.enabled) asDynamic().setKeepAlive(true)
 }

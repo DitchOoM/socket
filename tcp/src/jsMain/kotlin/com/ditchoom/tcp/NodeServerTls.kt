@@ -50,6 +50,8 @@ internal object NodeServerTls {
         if (roots != null) options.ca = roots
         options.minVersion = if (config.minimumVersion == MinimumTlsVersion.Tls13) "TLSv1.3" else "TLSv1.2"
         options.allowHalfOpen = true
+        // On the raw socket from its accept, so the handshake's own records leave at once too.
+        options.noDelay = true
         if (config.applicationProtocols.isNotEmpty()) {
             options.ALPNProtocols = config.applicationProtocols.map { it.name }.toTypedArray()
         }

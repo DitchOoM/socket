@@ -127,7 +127,7 @@ class AcceptedConnectionFailureTests {
         runTestNoTimeSkipping {
             val server =
                 PlatformTcpListener.allocate(
-                    TcpConfig.server(TransportConfig.Default.leaked(), options = TcpOptions.Default.withNoDelay()),
+                    TcpConfig.server(TransportConfig.Default.leaked()),
                 )
             val accepted = server.bindLoopback()
             val client = TransportConfig.Default.leaked().withConnectTimeout(5.seconds)

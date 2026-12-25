@@ -68,10 +68,8 @@ void nw_helper_send(
 typedef void (^nw_helper_chain_judged_t)(int32_t status);
 
 // Create a TCP connection (replaces Swift ClientSocketWrapper.init).
-// no_delay maps to nw_tcp_options_set_no_delay (disables Nagle); pass false to keep
-// the platform default. Without it, sequential request/response messaging stalls on
-// Nagle + delayed-ACK (observed as ~12-35ms per WebSocket echo round-trip vs 1-8ms
-// on the Linux/JVM paths, which honor TransportConfig.io.tcpNoDelay).
+// No-delay (nw_tcp_options_set_no_delay) is always on: without it, sequential request/response messaging stalls on
+// Nagle + delayed-ACK.
 // host: the name or literal connected to. server_name: the name TLS sends (SNI) and checks the certificate against;
 // it differs from host when the caller resolved the name itself, and such a connection resumes no session and offers none.
 // security: one of the ConnectionSecurity constants below.
@@ -88,7 +86,6 @@ nw_connection_t _Nullable nw_helper_create_tcp_connection(
     int32_t security,
     NSArray<NSData *> * _Nullable anchor_certificates,
     int32_t timeout_seconds,
-    NSNumber * _Nonnull no_delay,
     NSNumber * _Nonnull keep_alive,
     NSArray<NSString *> * _Nullable alpn,
     id _Nullable identity,
@@ -237,8 +234,8 @@ typedef void (^nw_helper_listener_state_handler_t)(
     NSString * _Nullable error_desc,
     uint64_t nw_entry_ns);
 
-// no_delay / keep_alive: the TCP options every accepted connection takes, as a dialled one does.
-nw_listener_t _Nullable nw_helper_create_listener(int32_t port, bool no_delay, bool keep_alive, const char * _Nullable host, int32_t ip_version);
+// keep_alive: the TCP option every accepted connection takes, as a dialled one does (no-delay is always on).
+nw_listener_t _Nullable nw_helper_create_listener(int32_t port, bool keep_alive, const char * _Nullable host, int32_t ip_version);
 
 // With a [host] (an address literal; empty means none) the port is drawn from, or proven free on, that one address; without one:
 // a port for a dual-stack listener whose IPv4 half is free too: [port], or for 0 one drawn from the
@@ -264,7 +261,6 @@ nw_listener_t _Nullable nw_helper_create_tls_listener(
     int32_t min_minor,
     int32_t client_auth,
     NSData * _Nullable client_anchors_pem,
-    bool no_delay,
     bool keep_alive,
     const char * _Nullable host,
     int32_t ip_version);

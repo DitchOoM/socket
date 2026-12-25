@@ -40,7 +40,6 @@ class AppleServerHandshakeGates {
                         Dial("127.0.0.1", port),
                         TransportConfig.Default,
                         tls = TlsConfig.Insecure,
-                        options = TcpOptions.Default.withNoDelay(),
                     ) {
                         write { writeText("x") }.orThrow()
                         assertTrue(readString(deadline = 10.seconds) == "x")
@@ -65,7 +64,6 @@ class AppleServerHandshakeGates {
                     Dial("127.0.0.1", port),
                     TransportConfig.Default,
                     tls = TlsConfig.Insecure,
-                    options = TcpOptions.Default.withNoDelay(),
                 ) {
                     for (i in 0 until TRIPS) {
                         val began = TimeSource.Monotonic.markNow()

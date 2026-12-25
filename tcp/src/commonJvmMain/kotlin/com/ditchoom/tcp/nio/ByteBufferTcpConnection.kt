@@ -435,11 +435,17 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     }
 }
 
-/** The TCP [options] on this channel: a connecting socket's, and an accepted one's (`withNoDelay` is a server's too). */
+/**
+ * TCP_NODELAY, which no option turns off: each awaited write goes out at once. A dialled socket has it before it connects (a
+ * connection a peer reset as it was made refuses the option afterwards, and that would end the dial as a failure of its own);
+ * an accepted one as it is adopted.
+ */
+internal fun NetworkChannel.applyNoDelay() = setOption(StandardSocketOptions.TCP_NODELAY, true)
+
+/** The TCP [options] on this channel, a connecting socket's and an accepted one's alike. */
 internal fun NetworkChannel.applyTcpOptions(options: TcpOptions) {
     for (option in options.enabled) {
         when (option) {
-            TcpOption.NoDelay -> setOption(StandardSocketOptions.TCP_NODELAY, true)
             TcpOption.ReuseAddress -> setOption(StandardSocketOptions.SO_REUSEADDR, true)
             TcpOption.KeepAlive -> setOption(StandardSocketOptions.SO_KEEPALIVE, true)
         }
@@ -447,3 +453,45 @@ internal fun NetworkChannel.applyTcpOptions(options: TcpOptions) {
     (options.receiveBuffer as? KernelBuffer.Bytes)?.let { setOption(StandardSocketOptions.SO_RCVBUF, it.size.toIntClamped()) }
     (options.sendBuffer as? KernelBuffer.Bytes)?.let { setOption(StandardSocketOptions.SO_SNDBUF, it.size.toIntClamped()) }
 }
+
+/** What setting the options on an accepted socket came to. */
+internal sealed interface AcceptedOptions {
+    data object Applied : AcceptedOptions
+
+    /**
+     * The peer reset the connection before the accept, and the system refuses every option on such a socket ([refusal] is its answer).
+     * That is the peer's doing, not a reason to refuse the connection: it is handed over with what the peer wrote before it reset,
+     * and its reads tell the reset.
+     */
+    class PeerEnded(
+        val refusal: java.io.IOException,
+    ) : AcceptedOptions
+}
+
+/**
+ * [applyNoDelay] and [applyTcpOptions] on an accepted socket. macOS refuses every option on a connection that was reset before the
+ * accept, which is [AcceptedOptions.PeerEnded]. It is told by no-delay, not by the error's text: "on" is a valid value for every TCP
+ * socket, so an open one that refuses it has ended. An option refused on a socket that still takes no-delay is a fault of its own and throws.
+ */
+internal fun NetworkChannel.applyToAccepted(options: TcpOptions): AcceptedOptions =
+    when (val before = noDelayOnAccepted()) {
+        is AcceptedOptions.PeerEnded -> before
+        AcceptedOptions.Applied ->
+            try {
+                applyTcpOptions(options)
+                AcceptedOptions.Applied
+            } catch (e: java.io.IOException) {
+                when (val now = noDelayOnAccepted()) {
+                    is AcceptedOptions.PeerEnded -> now
+                    AcceptedOptions.Applied -> throw e
+                }
+            }
+    }
+
+private fun NetworkChannel.noDelayOnAccepted(): AcceptedOptions =
+    try {
+        applyNoDelay()
+        AcceptedOptions.Applied
+    } catch (e: java.io.IOException) {
+        if (isOpen) AcceptedOptions.PeerEnded(e) else throw e
+    }

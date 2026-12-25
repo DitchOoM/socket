@@ -57,7 +57,6 @@ class AppleFailedAfterAnswersTests {
                     security = ConnectionSecurityPlain,
                     anchor_certificates = null,
                     timeout_seconds = 0,
-                    no_delay = NSNumber(bool = true),
                     keep_alive = NSNumber(bool = false),
                     alpn = null,
                     identity = null,

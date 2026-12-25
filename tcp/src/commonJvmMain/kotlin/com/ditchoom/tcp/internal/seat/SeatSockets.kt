@@ -14,7 +14,9 @@ import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.TlsSide
 import com.ditchoom.tcp.WhileDialing
 import com.ditchoom.tcp.internal.nio.util.openSocketChannel
-import com.ditchoom.tcp.nio.applyTcpOptions
+import com.ditchoom.tcp.nio.AcceptedOptions
+import com.ditchoom.tcp.nio.applyNoDelay
+import com.ditchoom.tcp.nio.applyToAccepted
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.preparedToOpen
 import com.ditchoom.tcp.wrapJvmException
@@ -65,6 +67,7 @@ internal class SeatTcpClientConnection(
                         if (config.tls == null) plainChunks() else tlsChunks(),
                     )
                 try {
+                    channel.applyNoDelay()
                     // A connect that outlasts its bound ends as a cancellation of its own: `dial` reads it as the connect timeout.
                     config.clocks.monotonic.within(timeout, { throw CancellationException("the connect timed out") }) {
                         attempt.connect(candidate.toInetSocketAddress(), WhileDialing.To(Dialed.Endpoint(candidate, to)))
@@ -110,9 +113,12 @@ internal class SeatAcceptedTcpConnection(
     config: TcpConfig,
     adaptiveReads: Boolean = true,
 ) : SeatTcpConnection(config, adaptiveReads) {
+    /** What the options came to on arrival: a peer that had already reset leaves them unset, and its reads tell the reset. */
+    internal val optionsOnArrival: AcceptedOptions
+
     init {
         channel.configureBlocking(false)
-        channel.applyTcpOptions(config.options)
+        optionsOnArrival = channel.applyToAccepted(config.options)
         seated(
             TcpSeat(
                 channel,

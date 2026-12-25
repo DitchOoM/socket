@@ -245,7 +245,7 @@ private class LinkReadServer(
         runBlocking {
             val config = TransportConfig.Default
             if (arm == "seatcopy" || arm == "direct") return@runBlocking onBareSeats(config)
-            val options = TcpOptions.Default.withNoDelay()
+            val options = TcpOptions.Default
             val at = BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)
             val server =
                 if (tls) {

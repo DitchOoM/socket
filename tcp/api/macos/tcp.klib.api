@@ -39,7 +39,6 @@ final enum class com.ditchoom.tcp/HandoffJob : kotlin/Enum<com.ditchoom.tcp/Hand
 
 final enum class com.ditchoom.tcp/TcpOption : kotlin/Enum<com.ditchoom.tcp/TcpOption> { // com.ditchoom.tcp/TcpOption|null[0]
     enum entry KeepAlive // com.ditchoom.tcp/TcpOption.KeepAlive|null[0]
-    enum entry NoDelay // com.ditchoom.tcp/TcpOption.NoDelay|null[0]
     enum entry ReuseAddress // com.ditchoom.tcp/TcpOption.ReuseAddress|null[0]
 
     final val entries // com.ditchoom.tcp/TcpOption.entries|#static{}entries[0]
@@ -957,7 +956,6 @@ final class com.ditchoom.tcp/TcpOptions { // com.ditchoom.tcp/TcpOptions|null[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TcpOptions.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.tcp/TcpOptions.toString|toString(){}[0]
     final fun withKeepAlive(): com.ditchoom.tcp/TcpOptions // com.ditchoom.tcp/TcpOptions.withKeepAlive|withKeepAlive(){}[0]
-    final fun withNoDelay(): com.ditchoom.tcp/TcpOptions // com.ditchoom.tcp/TcpOptions.withNoDelay|withNoDelay(){}[0]
     final fun withReceiveBuffer(com.ditchoom.buffer/ByteCount): com.ditchoom.tcp/TcpOptions // com.ditchoom.tcp/TcpOptions.withReceiveBuffer|withReceiveBuffer(com.ditchoom.buffer.ByteCount){}[0]
     final fun withReuseAddress(): com.ditchoom.tcp/TcpOptions // com.ditchoom.tcp/TcpOptions.withReuseAddress|withReuseAddress(){}[0]
     final fun withSendBuffer(com.ditchoom.buffer/ByteCount): com.ditchoom.tcp/TcpOptions // com.ditchoom.tcp/TcpOptions.withSendBuffer|withSendBuffer(com.ditchoom.buffer.ByteCount){}[0]

@@ -16,7 +16,6 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpListener
-import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TlsClientContexts
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.TlsServerConfig
@@ -121,7 +120,6 @@ private class TlsServerBench(
         TcpConfig.client(
             TransportConfig.Default,
             tls = TlsConfig.Insecure,
-            options = TcpOptions.Default.withNoDelay(),
         )
 
     private fun dropSessions() {
@@ -163,7 +161,6 @@ private class TlsServerBench(
                             TcpConfig.server(
                                 TransportConfig.Default,
                                 tls = TlsServerConfig.of(testServerIdentity()),
-                                options = TcpOptions.Default.withNoDelay(),
                             ),
                             (Backlog.AtMost.of(1024) as Backlog.AtMost.Made.Ok).backlog,
                         ).orReturn { error("not bound: $it") }

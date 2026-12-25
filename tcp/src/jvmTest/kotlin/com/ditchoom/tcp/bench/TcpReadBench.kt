@@ -139,7 +139,7 @@ private suspend fun rtt(
 ): List<String> {
     val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val config = TransportConfig.Default
-    val options = TcpOptions.Default.withNoDelay()
+    val options = TcpOptions.Default
     val server = PlatformTcpListener.allocate(TcpConfig.server(config, options = options))
     val accepted = server.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral))
     serverScope.launch {

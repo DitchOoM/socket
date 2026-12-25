@@ -6,7 +6,6 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.Dispatchers
@@ -17,18 +16,15 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * Regression coverage for [IoTuning.tcpNoDelay] on the Network.framework path.
+ * Regression coverage for the always-on TCP_NODELAY on the Network.framework path.
  *
- * Before the fix, `nw_helper_create_tcp_connection` never called
- * `nw_tcp_options_set_no_delay`, so `tcpNoDelay = true` was silently ignored on Apple
- * targets while the JVM/Node/Linux implementations honored it. Sequential
- * request/response traffic (WebSocket echo, MQTT ping) then stalled on Nagle +
- * delayed-ACK — observed in CI as ~12-35ms per Autobahn echo round-trip on macOS vs
- * 1-8ms on Linux for the same Kotlin/Native code.
+ * Before the fix, `nw_helper_create_tcp_connection` never called `nw_tcp_options_set_no_delay`, so small writes waited on Nagle and
+ * delayed-ACK: sequential request/response traffic (WebSocket echo, MQTT ping) stalled, observed in CI as ~12-35ms per Autobahn echo
+ * round-trip on macOS vs 1-8ms on Linux for the same Kotlin/Native code.
  *
- * Loopback timing on shared CI runners is too noisy for a strict latency assertion, so
- * this test asserts correctness through the no-delay code path end-to-end and logs the
- * measured round-trip latency for eyeballing in CI output.
+ * Loopback timing on shared CI runners is too noisy for a strict latency assertion, so this test asserts correctness through the
+ * no-delay code path end-to-end and logs the measured round-trip latency for eyeballing in CI output. The option itself is read back
+ * from the socket by [AcceptedConnectionOptionsTests].
  */
 class NWTcpNoDelayTests {
     @Test
@@ -63,7 +59,6 @@ class NWTcpNoDelayTests {
                         TransportConfig.Default
                             .leaked()
                             .withConnectTimeout(5.seconds),
-                        options = TcpOptions.Default.withNoDelay(),
                     ),
                 )
             client.open(Dial("127.0.0.1", server.port().number))

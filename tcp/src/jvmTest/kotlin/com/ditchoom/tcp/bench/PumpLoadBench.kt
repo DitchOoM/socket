@@ -274,7 +274,7 @@ private class PumpLoadServer(
     fun run() =
         runBlocking {
             val config = TransportConfig.Default
-            val options = TcpOptions.Default.withNoDelay()
+            val options = TcpOptions.Default
             val server =
                 if (tls) {
                     TcpConfig.server(config, tls = TlsServerConfig.of(testServerIdentity()), options = options)

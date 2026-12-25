@@ -77,7 +77,6 @@ internal class AppleServerTls private constructor(
             min_minor = if (config.minimumVersion == MinimumTlsVersion.Tls13) 3 else 2,
             client_auth = if (requiresClientCertificate) ServerClientAuthRequired else ServerClientAuthNone,
             client_anchors_pem = clientAnchorsPem,
-            no_delay = options.noDelay,
             keep_alive = options.keepAlive,
             host = host,
             ip_version = ipVersion,

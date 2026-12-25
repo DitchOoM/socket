@@ -402,8 +402,11 @@ private fun refusedForItsZone(
 private fun noSuchZone(zone: String): TransportException =
     TransportException(TransportFailure.Listen.AddressNotLocal(PlatformDetail.Text("Node lists no interface $zone")))
 
-/** A `net` server whose connections stay half-open: a client's end ends reads only, and ours is sent separately. */
-private fun halfOpenServer(): Server = nodeModule("net").createServer(js("({ allowHalfOpen: true })")).unsafeCast<Server>()
+/**
+ * A `net` server whose connections stay half-open: a client's end ends reads only, and ours is sent separately. Its connections have
+ * no-delay from the moment they are accepted.
+ */
+private fun halfOpenServer(): Server = nodeModule("net").createServer(js("({ allowHalfOpen: true, noDelay: true })")).unsafeCast<Server>()
 
 /** A `tls` server whose connections stay half-open, as [halfOpenServer]'s do; it hands each over once its handshake is done. */
 private fun tlsServer(options: dynamic): Server = nodeModule("tls").createServer(options).unsafeCast<Server>()

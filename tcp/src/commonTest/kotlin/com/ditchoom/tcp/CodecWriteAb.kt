@@ -121,7 +121,7 @@ class CodecWriteAb {
                 } else {
                     base.withSendBudget(SendBudget(high, low, early = if (mode == "first") EarlyRuns.FirstRun else EarlyRuns.Never))
                 }
-            return TcpConfig.client(transport, options = TcpOptions.Default.withNoDelay())
+            return TcpConfig.client(transport)
         }
     }
 
@@ -177,7 +177,7 @@ class CodecWriteAb {
             host = "127.0.0.1"
             val server =
                 PlatformTcpListener.allocate(
-                    TcpConfig.server(TransportConfig.Default.leaked(), options = TcpOptions.Default.withNoDelay()),
+                    TcpConfig.server(TransportConfig.Default.leaked()),
                 )
             val flow = server.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral))
             dialPort = server.port().number
@@ -394,7 +394,7 @@ class CodecWriteAb {
         val scope = CoroutineScope(Dispatchers.Default)
         val server =
             PlatformTcpListener.allocate(
-                TcpConfig.server(TransportConfig.Default.leaked(), options = TcpOptions.Default.withNoDelay()),
+                TcpConfig.server(TransportConfig.Default.leaked()),
             )
         val flow = server.bind(BindTo.at(IpAddress(bind), if (port == 0) LocalPort.Ephemeral else LocalPort.At(Port(port))))
         println("AB\tserving ${server.port()}")

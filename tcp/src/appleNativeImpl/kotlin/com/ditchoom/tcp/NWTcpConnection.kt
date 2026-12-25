@@ -199,8 +199,7 @@ internal class NWTcpConnection internal constructor(
                 // NW races it, and when NW's wins the dial ends as an OS ETIMEDOUT, not as the Timeout.Connect the caller set (and a
                 // limit under a second would round to 0 anyway).
                 timeout_seconds = 0,
-                // TcpOption.NoDelay and KeepAlive, as the JVM/Node/Linux paths apply them; a listener's accepted connections take the same.
-                no_delay = NSNumber(bool = config.options.noDelay),
+                // KeepAlive, as the JVM/Node/Linux paths apply it (no-delay is always on); a listener's accepted connections take the same.
                 keep_alive = NSNumber(bool = config.options.keepAlive),
                 alpn = tlsConfig?.applicationProtocols?.map { it.name },
                 identity = identity,

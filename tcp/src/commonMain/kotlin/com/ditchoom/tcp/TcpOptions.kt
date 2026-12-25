@@ -3,11 +3,8 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.outcome.Value
 
-/** A TCP socket option [TcpOptions] can turn on. */
+/** A TCP socket option [TcpOptions] can turn on. TCP_NODELAY is not one: every socket has it on, dialled or accepted. */
 enum class TcpOption {
-    /** TCP_NODELAY: Nagle's algorithm off. */
-    NoDelay,
-
     /** SO_KEEPALIVE. */
     KeepAlive,
 
@@ -29,11 +26,11 @@ sealed interface KernelBuffer {
 
 /**
  * A TCP connection's socket options: [Default] turns none on and leaves the kernel's buffer sizes, and each `with` answers a new
- * value. Passed as `options` to `connectTcp`, `bindTcp` and `TcpConnection.transport`; a server's options apply to every
- * connection it accepts.
+ * value. Small writes always leave at once: TCP_NODELAY is on for every socket and cannot be turned off. Passed as `options` to
+ * `connectTcp`, `bindTcp` and `TcpConnection.transport`; a server's options apply to every connection it accepts.
  *
  * ```
- * connectTcp(Dial("example.com", 7000), options = TcpOptions.Default.withNoDelay().withReceiveBuffer(4.MiB)) { ... }
+ * connectTcp(Dial("example.com", 7000), options = TcpOptions.Default.withReceiveBuffer(4.MiB)) { ... }
  * ```
  */
 class TcpOptions private constructor(
@@ -49,9 +46,6 @@ class TcpOptions private constructor(
         receiveBuffer: KernelBuffer = this.receiveBuffer,
         sendBuffer: KernelBuffer = this.sendBuffer,
     ): TcpOptions = TcpOptions(enabled, receiveBuffer, sendBuffer)
-
-    /** TCP_NODELAY on: small writes leave at once (WebSocket, MQTT, HTTP). */
-    fun withNoDelay(): TcpOptions = with(enabled = enabled + TcpOption.NoDelay)
 
     /** SO_KEEPALIVE on: the kernel probes an idle connection. */
     fun withKeepAlive(): TcpOptions = with(enabled = enabled + TcpOption.KeepAlive)
