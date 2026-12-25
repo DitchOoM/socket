@@ -99,4 +99,4 @@ internal actual val tlsHalfClose: TlsHalfClose = TlsHalfClose.OnTheWire
 
 internal actual val tlsTruncation: TlsTruncation = TlsTruncation.Reported
 
-internal actual val identitiesArePkcs12Only: Boolean = false
+internal actual val tlsServerEngine: TlsServerEngine = if (isAndroidRuntime()) TlsServerEngine.BoringSsl else TlsServerEngine.Jsse

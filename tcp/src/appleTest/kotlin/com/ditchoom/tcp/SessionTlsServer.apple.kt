@@ -117,3 +117,6 @@ private fun nodeSessionServer(
  */
 internal actual fun reconnectsOver(version: TlsVersion): Reconnects =
     if (version == TlsVersion.Tls13) Reconnects.NotResumed else Reconnects.ResumedEverySecondTime
+
+/** Network.framework checks the certificate against the name as given. */
+internal actual fun underscoreNameCheckedBy(): UnderscoreName = UnderscoreName.CheckedAsAnyOther

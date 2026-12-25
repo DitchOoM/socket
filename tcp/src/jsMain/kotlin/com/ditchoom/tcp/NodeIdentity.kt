@@ -9,6 +9,7 @@ import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.nodeModule
+import com.ditchoom.transport.tls.MinimumTlsVersion
 import com.ditchoom.transport.tls.TlsIdentity
 
 /**
@@ -44,6 +45,8 @@ internal object NodeIdentity {
     ): dynamic {
         val options: dynamic = js("({})")
         applyTo(identity, options)
+        refuseRenegotiation(options)
+        stateMinimumTlsVersion(options, clientMinimumTlsVersion)
         if (roots != null) options.ca = roots
         try {
             return nodeModule("tls").createSecureContext(options)
@@ -71,3 +74,26 @@ internal object NodeIdentity {
         }
     }
 }
+
+/**
+ * A TLS 1.2 peer that begins a new handshake on an open connection is told `no_renegotiation` (RFC 5246 section 7.2.2), as on the other
+ * platforms: Node takes up three in ten minutes by itself. [options] make a secure context, or a connection or server that makes its own.
+ */
+internal fun refuseRenegotiation(options: dynamic) {
+    options.secureOptions = SSL_OP_NO_RENEGOTIATION
+}
+
+/**
+ * The lowest TLS version, said to Node as `minVersion` instead of taken from its default (`tls.DEFAULT_MIN_VERSION`, which an app or the
+ * `--tls-min-v1.x` flags change). [options] make a secure context, or a connection or server that makes its own: a connection given a
+ * secure context ignores its own, so the context carries it.
+ */
+internal fun stateMinimumTlsVersion(
+    options: dynamic,
+    minimum: MinimumTlsVersion,
+) {
+    options.minVersion = if (minimum == MinimumTlsVersion.Tls13) "TLSv1.3" else "TLSv1.2"
+}
+
+/** openssl/ssl.h, `SSL_OP_BIT(30)`: part of OpenSSL's ABI, and `crypto.constants.SSL_OP_NO_RENEGOTIATION` in Node. */
+private const val SSL_OP_NO_RENEGOTIATION = 1 shl 30

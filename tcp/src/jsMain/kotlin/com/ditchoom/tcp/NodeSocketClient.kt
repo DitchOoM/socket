@@ -618,6 +618,8 @@ internal class NodeTcpConnection internal constructor(
                 // The race is ours: Node's own (net.js autoSelectFamily, with its per-attempt timer) would race a literal against nothing,
                 // and must never be on, whatever `net.setDefaultAutoSelectFamily` says.
                 options.asDynamic().autoSelectFamily = false
+                refuseRenegotiation(options)
+                stateMinimumTlsVersion(options, clientMinimumTlsVersion)
                 if (identityContext != null) {
                     options.asDynamic().secureContext = identityContext
                 } else if (useTls && rejectUnauthorized) {

@@ -57,7 +57,7 @@ internal class TlsEngineSteps(
     /** The answers to the peer's KeyUpdates that the engine holds: counted here, a request at a time. */
     private val owed: OwedAnswers = OwedAnswers(),
 ) {
-    /** The peer's messages of its own to the engine (a KeyUpdate, a ticket) since it last sent application data. Touched by the one reader. */
+    /** The peer's records that carried no application data (a KeyUpdate, a ticket, an empty record) since it last sent some. Touched by the one reader. */
     private var withoutData = 0
 
     /**
@@ -96,7 +96,7 @@ internal class TlsEngineSteps(
             if (withoutData > MAX_WITHOUT_DATA) {
                 // The records before them are the caller's first: the next pass comes back here with none.
                 if (plaintext.position() > 0) return Opened.MoreAfterThis
-                throw TransportException(keyUpdateLimit)
+                throw TransportException(noDataLimit)
             }
             if (mustWaitForAnswers()) return Opened.AnswersOwed
             val result = engineCall { engine.unwrap(ciphertext, plaintext) }
@@ -126,7 +126,8 @@ internal class TlsEngineSteps(
 
     /**
      * Counts the record [result] took. The JDK says NEED_WRAP at every record while an answer is unsent, so only a record that
-     * opened no application data can be another request; it says FINISHED for a message that asks for nothing.
+     * opened no application data can be another request; it says FINISHED for a message that asks for nothing, and NOT_HANDSHAKING for an empty
+     * record.
      */
     private fun count(result: SSLEngineResult) {
         when {
@@ -136,7 +137,7 @@ internal class TlsEngineSteps(
                 withoutData++
                 owed.asked()
             }
-            result.handshakeStatus == HandshakeStatus.FINISHED -> withoutData++
+            else -> withoutData++
         }
     }
 
@@ -213,9 +214,10 @@ internal class TlsEngineSteps(
 
     internal companion object {
         /**
-         * How many KeyUpdates (and tickets) in a row, with no application data between them, a peer may send: one limit for
-         * every engine. A peer rekeys because of the data it sent (RFC 8446 section 5.5: 2^24.5 records for AES-GCM), so it
-         * is not near. The number is BoringSSL's (`kMaxKeyUpdates`), which Conscrypt keeps itself.
+         * How many KeyUpdates, tickets and empty records in a row, with no application data between them, a peer may send: one limit for
+         * every engine. A peer rekeys because of the data it sent (RFC 8446 section 5.5: 2^24.5 records for AES-GCM), and hides the length of
+         * its data with empty records among it, so neither is near. The number is BoringSSL's (`kMaxKeyUpdates`, `kMaxEmptyRecords`), which
+         * Conscrypt keeps itself.
          *
          * The count resets on the peer's application data only; nothing of ours resets it, however much we write: on a connection that
          * only uploads (the peer sends no application data) the count runs over the whole connection.
@@ -225,7 +227,10 @@ internal class TlsEngineSteps(
         /** The first byte of every TLS record (RFC 8446 section 5.1): change_cipher_spec, alert, handshake, application_data. */
         private val RECORD_TYPES = 20..23
 
-        private val keyUpdateLimit = TlsFault.Platform(PlatformDetail.Text("The peer sent KeyUpdate after KeyUpdate, no data between them"))
+        private val noDataLimit =
+            TlsFault.Platform(
+                PlatformDetail.Text("The peer sent record after record with no data in them (KeyUpdate, tickets, empty records)"),
+            )
         private val newHandshakeRefused = TlsFault.Platform(PlatformDetail.Text("The peer began a new handshake on an open connection"))
         private val recordTooLarge = TlsFault.Platform(PlatformDetail.Text("A TLS record larger than TLS allows"))
         private val handshakeRecordTooLarge = PlatformDetail.Text("A TLS handshake record larger than TLS allows")

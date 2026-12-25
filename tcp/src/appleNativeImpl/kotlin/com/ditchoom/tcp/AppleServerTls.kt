@@ -32,7 +32,6 @@ import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.ClientTrust
-import com.ditchoom.transport.tls.MinimumTlsVersion
 import com.ditchoom.transport.tls.PeerCertificates
 import com.ditchoom.transport.tls.ProtocolNegotiation
 import com.ditchoom.transport.tls.Tls
@@ -74,7 +73,7 @@ internal class AppleServerTls private constructor(
             port = port,
             identity = identity,
             alpn = config.applicationProtocols.map { it.name },
-            min_minor = if (config.minimumVersion == MinimumTlsVersion.Tls13) 3 else 2,
+            min_minor = config.minimumVersion.minor,
             client_auth = if (requiresClientCertificate) ServerClientAuthRequired else ServerClientAuthNone,
             client_anchors_pem = clientAnchorsPem,
             keep_alive = options.keepAlive,

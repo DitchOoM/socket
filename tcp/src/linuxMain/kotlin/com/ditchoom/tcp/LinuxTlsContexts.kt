@@ -21,6 +21,7 @@ import com.ditchoom.tcp.linux.SSL_set_ex_data
 import com.ditchoom.tcp.linux.SSL_set_session
 import com.ditchoom.tcp.linux.TLS_client_method
 import com.ditchoom.tcp.linux.ssl_ctx_root_count
+import com.ditchoom.tcp.linux.ssl_ctx_set_min_version
 import com.ditchoom.tcp.linux.ssl_ctx_set_verify_peer
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsSetupStep
@@ -165,6 +166,11 @@ internal class LinuxTlsContext(
     private val holders = AtomicInt(1)
 
     init {
+        // RFC 8996: TLS 1.2 is the lowest version, said here and not left to the library. A library that refuses it is not used.
+        if (ssl_ctx_set_min_version(pointer, clientMinimumTlsVersion.minor) != 1) {
+            SSL_CTX_free(pointer)
+            throw TransportException(TlsFault.SetupFailed(TlsSetupStep.MinimumVersion))
+        }
         ssl_ctx_set_verify_peer(pointer, if (config.certificateCheck is CertificateCheck.Required) 1 else 0)
         SSL_CTX_set_session_cache_mode(pointer, SSL_SESS_CACHE_CLIENT)
         SSL_CTX_sess_set_new_cb(pointer, staticCFunction(::sessionMade))

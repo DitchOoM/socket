@@ -6,6 +6,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.within
+import com.ditchoom.tcp.JsseServerName
 import com.ditchoom.tcp.JvmServerTls
 import com.ditchoom.tcp.JvmTlsHandler
 import com.ditchoom.tcp.TcpClientConnection
@@ -42,6 +43,8 @@ internal class SeatTcpClientConnection(
 
     private suspend fun connect(to: Dial) {
         preparedToOpen(WhileDialing.Not(SocketOperation.Open))
+        // A name the TLS library cannot hold the certificate to ends the connect here: nothing is resolved or dialled for it.
+        config.tls?.let { JsseServerName.requireTaken(to.identity, it.certificateCheck) }
         val timeout = config.connectTimeout
         val startedAt = config.clocks.monotonic.now()
         val won =

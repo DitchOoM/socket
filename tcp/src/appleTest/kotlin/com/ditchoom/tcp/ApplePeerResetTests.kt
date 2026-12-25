@@ -135,6 +135,7 @@ class ApplePeerResetTests {
                     keep_alive = NSNumber(bool = false),
                     alpn = null,
                     identity = null,
+                    min_minor = 2,
                     judged = { },
                 )
             val waiting = Channel<NWSocketWrapper>(Channel.UNLIMITED)

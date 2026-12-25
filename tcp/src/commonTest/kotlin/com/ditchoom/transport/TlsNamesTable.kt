@@ -4,6 +4,7 @@ package com.ditchoom.transport
 
 import com.ditchoom.address.Host
 import com.ditchoom.address.HostParse
+import com.ditchoom.address.HostProblem
 import com.ditchoom.address.Sni
 import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
@@ -11,6 +12,7 @@ import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Script
 import com.ditchoom.sansio.testkit.conformance.Step
 import com.ditchoom.sansio.testkit.conformance.WorkBudget
+import com.ditchoom.tcp.hostAsAnApplicationGivesIt
 
 /**
  * What a TLS client does with the host it dialled: the name it sends as server_name ([tlsServerName]: RFC 6066 section 3)
@@ -136,7 +138,20 @@ internal class TlsNamesTable : ConformanceTable<Names>("tls-names") {
         steps: List<Step>,
     ): Names {
         val host = rows.first { it.id == case.id }.host
-        return when (val parsed = Host.parse(host)) {
+        // No host text names a zone: a row with one is the typed host an application gives (a Host.Literal of an address with its zone).
+        val read =
+            when (val text = Host.parse(host)) {
+                is HostParse.Invalid ->
+                    if (text.problem is HostProblem.ZoneInText) {
+                        HostParse.Parsed(
+                            hostAsAnApplicationGivesIt(host),
+                        )
+                    } else {
+                        text
+                    }
+                is HostParse.Parsed -> text
+            }
+        return when (val parsed = read) {
             is HostParse.Parsed ->
                 Names(
                     when (val sni = parsed.host.sni) {

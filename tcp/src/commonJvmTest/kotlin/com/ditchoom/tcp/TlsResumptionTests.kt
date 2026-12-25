@@ -118,3 +118,6 @@ internal class SessionServer(
 
     override fun close() = listeners.forEach { it.close() }
 }
+
+/** JSSE and Conscrypt take a server name through `SNIHostName`, which holds the host names of RFC 952 only ([JsseServerName]). */
+internal actual fun underscoreNameCheckedBy(): UnderscoreName = UnderscoreName.RefusedBeforeDialling

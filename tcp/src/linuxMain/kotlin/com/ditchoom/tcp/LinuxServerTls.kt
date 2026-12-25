@@ -28,7 +28,6 @@ import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.ClientTrust
-import com.ditchoom.transport.tls.MinimumTlsVersion
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UByteVar
@@ -83,7 +82,7 @@ internal class LinuxServerTls private constructor(
             var alpn: CPointer<alpn_preference>? = null
             try {
                 useIdentity(config.identity, context, null)
-                val minimum = if (config.minimumVersion == MinimumTlsVersion.Tls13) 3 else 2
+                val minimum = config.minimumVersion.minor
                 if (ssl_ctx_set_min_version(context, minimum) != 1) {
                     throw TransportException(
                         TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ServerTlsUnsupported),

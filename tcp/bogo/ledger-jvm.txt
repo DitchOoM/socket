@@ -1,0 +1,937 @@
+# BoGo ledger. See BogoLedger.kt for the format; a run writes ledger-proposal.txt, every UNTRIAGED line of it is classified by hand.
+boringssl 44b3df6f03d85c901767250329c571db405122d5
+engine JDK 25.0.5.1
+SKIP -advertise-npn | 14 | no option of ours: -advertise-npn
+SKIP -allow-hint-mismatch | 14 | no option of ours: -allow-hint-mismatch
+SKIP -allow-unknown-alpn-protos | 4 | no option of ours: -allow-unknown-alpn-protos
+SKIP -application-settings | 13 | no option of ours: -application-settings
+SKIP -cipher | 12 | no option of ours: -cipher
+SKIP -curves | 93 | no option of ours: -curves
+SKIP -decline-alpn | 4 | no option of ours: -decline-alpn
+SKIP -defer-alps | 1 | no option of ours: -defer-alps
+SKIP -delegated-credential | 4 | no option of ours: -delegated-credential
+SKIP -dtls | 1015 | no option of ours: -dtls
+SKIP -ech-config-list | 40 | no option of ours: -ech-config-list
+SKIP -ech-server-config | 41 | no option of ours: -ech-server-config
+SKIP -enable-channel-id | 88 | no option of ours: -enable-channel-id
+SKIP -enable-early-data | 12 | no option of ours: -enable-early-data
+SKIP -enable-ech-grease | 6 | no option of ours: -enable-ech-grease
+SKIP -enable-grease | 2 | no option of ours: -enable-grease
+SKIP -enable-ocsp-stapling | 135 | no option of ours: -enable-ocsp-stapling
+SKIP -enable-signed-cert-timestamps | 16 | no option of ours: -enable-signed-cert-timestamps
+SKIP -expect-advertised-alpn | 18 | no option of ours: -expect-advertised-alpn
+SKIP -expect-certificate-types | 1 | no option of ours: -expect-certificate-types
+SKIP -expect-channel-id | 42 | no option of ours: -expect-channel-id
+SKIP -expect-cipher-aes | 3 | no option of ours: -expect-cipher-aes
+SKIP -expect-client-ca-list | 4 | no option of ours: -expect-client-ca-list
+SKIP -expect-curve-id | 44 | no option of ours: -expect-curve-id
+SKIP -expect-early-data-reason | 9 | no option of ours: -expect-early-data-reason
+SKIP -expect-extended-master-secret | 12 | no option of ours: -expect-extended-master-secret
+SKIP -expect-hrr | 18 | no option of ours: -expect-hrr
+SKIP -expect-key-usage-invalid | 6 | no option of ours: -expect-key-usage-invalid
+SKIP -expect-msg-callback | 40 | no option of ours: -expect-msg-callback
+SKIP -expect-no-hrr | 8 | no option of ours: -expect-no-hrr
+SKIP -expect-no-session | 2 | no option of ours: -expect-no-session
+SKIP -expect-no-session-id | 16 | no option of ours: -expect-no-session-id
+SKIP -expect-peer-cert-file | 4 | no option of ours: -expect-peer-cert-file
+SKIP -expect-peer-signature-algorithm | 102 | no option of ours: -expect-peer-signature-algorithm
+SKIP -expect-peer-verify-pref | 4 | no option of ours: -expect-peer-verify-pref
+SKIP -expect-secure-renegotiation | 1 | no option of ours: -expect-secure-renegotiation
+SKIP -expect-server-name | 5 | no option of ours: -expect-server-name
+SKIP -expect-session-id | 8 | no option of ours: -expect-session-id
+SKIP -expect-ticket-renewal | 8 | no option of ours: -expect-ticket-renewal
+SKIP -expect-ticket-supports-early-data | 1 | no option of ours: -expect-ticket-supports-early-data
+SKIP -expect-verify-result | 136 | no option of ours: -expect-verify-result
+SKIP -export-keying-material | 209 | no option of ours: -export-keying-material
+SKIP -export-traffic-secrets | 2 | no option of ours: -export-traffic-secrets
+SKIP -fail-cert-callback | 4 | no option of ours: -fail-cert-callback
+SKIP -fail-early-callback | 1 | no option of ours: -fail-early-callback
+SKIP -fallback-scsv | 1 | no option of ours: -fallback-scsv
+SKIP -false-start | 31 | no option of ours: -false-start
+SKIP -fips-202205 | 91 | no option of ours: -fips-202205
+SKIP -forbid-renegotiation-after-handshake | 1 | no option of ours: -forbid-renegotiation-after-handshake
+SKIP -handshake-twice | 1 | no option of ours: -handshake-twice
+SKIP -host-name | 13 | no option of ours: -host-name
+SKIP -ignore-rsa-key-usage | 1 | no option of ours: -ignore-rsa-key-usage
+SKIP -implicit-handshake | 27 | no option of ours: -implicit-handshake
+SKIP -install-cert-compression-algs | 12 | no option of ours: -install-cert-compression-algs
+SKIP -install-ddos-callback | 8 | no option of ours: -install-ddos-callback
+SKIP -install-one-cert-compression-alg | 1 | no option of ours: -install-one-cert-compression-alg
+SKIP -jdk11-workaround | 22 | no option of ours: -jdk11-workaround
+SKIP -key-update | 2 | no option of ours: -key-update
+SKIP -max-cert-list | 1 | no option of ours: -max-cert-list
+SKIP -max-send-fragment | 4 | no option of ours: -max-send-fragment
+SKIP -max-version | 50 | no option of ours: -max-version
+SKIP -min-version=769 | 8 | no option of ours: -min-version=769
+SKIP -min-version=770 | 8 | no option of ours: -min-version=770
+SKIP -min-version=771 | 4 | no option of ours: -min-version=771
+SKIP -min-version=772 | 4 | no option of ours: -min-version=772
+SKIP -no-op-extra-handshake | 4 | no option of ours: -no-op-extra-handshake
+SKIP -no-ticket | 4 | no option of ours: -no-ticket
+SKIP -no-tls1 | 24 | no option of ours: -no-tls1
+SKIP -no-tls11 | 8 | no option of ours: -no-tls11
+SKIP -no-tls12 | 8 | no option of ours: -no-tls12
+SKIP -no-tls13 | 9 | no option of ours: -no-tls13
+SKIP -ocsp-response | 38 | no option of ours: -ocsp-response
+SKIP -on-initial-application-settings | 2 | no option of ours: -on-initial-application-settings
+SKIP -on-initial-expect-curve-id | 2 | no option of ours: -on-initial-expect-curve-id
+SKIP -on-initial-retain-only-sha256-client-cert | 4 | no option of ours: -on-initial-retain-only-sha256-client-cert
+SKIP -on-resume-advertise-alpn | 3 | no option of ours: -on-resume-advertise-alpn
+SKIP -on-resume-allow-hint-mismatch | 4 | no option of ours: -on-resume-allow-hint-mismatch
+SKIP -on-resume-ech-config-list | 2 | no option of ours: -on-resume-ech-config-list
+SKIP -on-resume-enable-early-data | 1 | no option of ours: -on-resume-enable-early-data
+SKIP -on-resume-expect-accept-early-data | 73 | no option of ours: -on-resume-expect-accept-early-data
+SKIP -on-resume-expect-reject-early-data | 67 | no option of ours: -on-resume-expect-reject-early-data
+SKIP -on-resume-no-ticket | 4 | no option of ours: -on-resume-no-ticket
+SKIP -on-resume-verify-fail | 160 | no option of ours: -on-resume-verify-fail
+SKIP -on-shim-cipher | 1 | no option of ours: -on-shim-cipher
+SKIP -on-shim-curves | 1 | no option of ours: -on-shim-curves
+SKIP -peek-then-read | 6 | no option of ours: -peek-then-read
+SKIP -permute-extensions | 5 | no option of ours: -permute-extensions
+SKIP -psk | 46 | no option of ours: -psk
+SKIP -quic | 448 | no option of ours: -quic
+SKIP -quic-use-legacy-codepoint | 32 | no option of ours: -quic-use-legacy-codepoint
+SKIP -read-with-unfinished-write | 2 | no option of ours: -read-with-unfinished-write
+SKIP -reject-alpn | 4 | no option of ours: -reject-alpn
+SKIP -renegotiate-explicit | 8 | no option of ours: -renegotiate-explicit
+SKIP -renegotiate-freely | 39 | no option of ours: -renegotiate-freely
+SKIP -renegotiate-ignore | 15 | no option of ours: -renegotiate-ignore
+SKIP -renegotiate-once | 2 | no option of ours: -renegotiate-once
+SKIP -require-any-client-certificate | 70 | no option of ours: -require-any-client-certificate
+SKIP -resumption-delay | 5 | no option of ours: -resumption-delay
+SKIP -reverify-on-resume | 32 | no option of ours: -reverify-on-resume
+SKIP -select-next-proto | 15 | no option of ours: -select-next-proto
+SKIP -send-alert | 8 | no option of ours: -send-alert
+SKIP -send-channel-id | 43 | no option of ours: -send-channel-id
+SKIP -server-preference | 1 | no option of ours: -server-preference
+SKIP -signed-cert-timestamps | 5 | no option of ours: -signed-cert-timestamps
+SKIP -signing-prefs | 39 | no option of ours: -signing-prefs
+SKIP -srtp-profiles | 8 | no option of ours: -srtp-profiles
+SKIP -ticket-key | 7 | no option of ours: -ticket-key
+SKIP -tls-unique | 8 | no option of ours: -tls-unique
+SKIP -use-early-callback | 9 | no option of ours: -use-early-callback
+SKIP -use-exporter-between-reads | 1 | no option of ours: -use-exporter-between-reads
+SKIP -use-ocsp-callback | 96 | no option of ours: -use-ocsp-callback
+SKIP -use-old-client-cert-callback | 32 | no option of ours: -use-old-client-cert-callback
+SKIP -use-ticket-callback | 12 | no option of ours: -use-ticket-callback
+SKIP -verify-fail | 160 | no option of ours: -verify-fail
+SKIP -verify-peer | 37 | no option of ours: -verify-peer
+SKIP -verify-prefs | 48 | no option of ours: -verify-prefs
+SKIP -wpa-202304 | 90 | no option of ours: -wpa-202304
+SKIP -write-different-record-sizes | 6 | no option of ours: -write-different-record-sizes
+PASS ALPNClient-EmptyProtocolName-TLS-TLS1
+PASS ALPNClient-EmptyProtocolName-TLS-TLS11
+PASS ALPNClient-EmptyProtocolName-TLS-TLS12
+PASS ALPNClient-EmptyProtocolName-TLS-TLS13
+NA ALPNClient-RejectUnknown-TLS-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA ALPNClient-RejectUnknown-TLS-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+LIBRARY ALPNClient-RejectUnknown-TLS-TLS12 | JDK | refused, with another alert: unexpected message, where BoringSSL says illegal parameter
+LIBRARY ALPNClient-RejectUnknown-TLS-TLS13 | JDK | refused, with another alert: unexpected message, where BoringSSL says illegal parameter
+NA ALPNClient-TLS-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA ALPNClient-TLS-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+LIBRARY ALPNClient-TLS-TLS12 | JDK | JSSE drops a TLS 1.2 ticket whose lifetime hint is 0, which RFC 5077 3.3 reads as unspecified: the client has nothing to resume with
+PASS ALPNClient-TLS-TLS13
+PASS ALPNServer-EmptyProtocolName-TLS-TLS1
+PASS ALPNServer-EmptyProtocolName-TLS-TLS11
+PASS ALPNServer-EmptyProtocolName-TLS-TLS12
+PASS ALPNServer-EmptyProtocolName-TLS-TLS13
+PASS Agree-Digest-Default
+PASS Alert
+PASS AlertAfterChangeCipherSpec
+PASS AlwaysSelectPSKIdentity-TLS13
+PASS AppDataAfterChangeCipherSpec
+PASS AppDataAfterChangeCipherSpec-Empty
+PASS AppDataBeforeHandshake
+PASS AppDataBeforeHandshake-Empty
+PASS BadCBCPadding
+PASS BadCBCPadding255
+PASS BadChangeCipherSpec-1
+PASS BadChangeCipherSpec-2
+PASS BadECDHECurve
+PASS BadECDHECurve-TLS13
+PASS BadECDSA-1-1
+PASS BadECDSA-1-1-TLS13
+PASS BadECDSA-1-2
+PASS BadECDSA-1-2-TLS13
+PASS BadECDSA-1-3
+PASS BadECDSA-1-3-TLS13
+PASS BadECDSA-1-4
+PASS BadECDSA-1-4-TLS13
+PASS BadECDSA-2-1
+PASS BadECDSA-2-1-TLS13
+PASS BadECDSA-2-2
+PASS BadECDSA-2-2-TLS13
+PASS BadECDSA-2-3
+PASS BadECDSA-2-3-TLS13
+PASS BadECDSA-2-4
+PASS BadECDSA-2-4-TLS13
+PASS BadECDSA-3-1
+PASS BadECDSA-3-1-TLS13
+PASS BadECDSA-3-2
+PASS BadECDSA-3-2-TLS13
+PASS BadECDSA-3-3
+PASS BadECDSA-3-3-TLS13
+PASS BadECDSA-3-4
+PASS BadECDSA-3-4-TLS13
+PASS BadECDSA-4-1
+PASS BadECDSA-4-1-TLS13
+PASS BadECDSA-4-2
+PASS BadECDSA-4-2-TLS13
+PASS BadECDSA-4-3
+PASS BadECDSA-4-3-TLS13
+PASS BadECDSA-4-4
+PASS BadECDSA-4-4-TLS13
+PASS BadFinished-Client
+PASS BadFinished-Client-TLS13
+PASS BadFinished-Server
+PASS BadFinished-Server-TLS13
+PASS BadRSAClientKeyExchange-1
+PASS BadRSAClientKeyExchange-2
+PASS BadRSAClientKeyExchange-3
+PASS BadRSAClientKeyExchange-4
+PASS BadRSAClientKeyExchange-5
+PASS BadRSAClientKeyExchange-6
+PASS BadRSAClientKeyExchange-7
+PASS BadRSAClientKeyExchange-8
+PASS Basic-Client-NoTicket-TLS-Async
+PASS Basic-Client-NoTicket-TLS-Async-PackHandshake
+PASS Basic-Client-NoTicket-TLS-Async-SplitHandshakeRecords
+PASS Basic-Client-NoTicket-TLS-Sync
+PASS Basic-Client-NoTicket-TLS-Sync-PackHandshake
+PASS Basic-Client-NoTicket-TLS-Sync-SplitHandshakeRecords
+PASS Basic-Server-ECDHE-ECDSA-TLS-Async
+PASS Basic-Server-ECDHE-ECDSA-TLS-Async-PackHandshake
+PASS Basic-Server-ECDHE-ECDSA-TLS-Async-SplitHandshakeRecords
+PASS Basic-Server-ECDHE-ECDSA-TLS-Sync
+PASS Basic-Server-ECDHE-ECDSA-TLS-Sync-PackHandshake
+PASS Basic-Server-ECDHE-ECDSA-TLS-Sync-SplitHandshakeRecords
+PASS Basic-Server-ECDHE-RSA-TLS-Async
+PASS Basic-Server-ECDHE-RSA-TLS-Async-PackHandshake
+PASS Basic-Server-ECDHE-RSA-TLS-Async-SplitHandshakeRecords
+PASS Basic-Server-ECDHE-RSA-TLS-Sync
+PASS Basic-Server-ECDHE-RSA-TLS-Sync-PackHandshake
+PASS Basic-Server-ECDHE-RSA-TLS-Sync-SplitHandshakeRecords
+LIBRARY Basic-Server-RSA-TLS-Async | JDK | static-RSA, 3DES, RC4 and SHA-1 suites and signatures are disabled by the library
+LIBRARY Basic-Server-RSA-TLS-Async-PackHandshake | JDK | static-RSA, 3DES, RC4 and SHA-1 suites and signatures are disabled by the library
+LIBRARY Basic-Server-RSA-TLS-Async-SplitHandshakeRecords | JDK | static-RSA, 3DES, RC4 and SHA-1 suites and signatures are disabled by the library
+LIBRARY Basic-Server-RSA-TLS-Sync | JDK | static-RSA, 3DES, RC4 and SHA-1 suites and signatures are disabled by the library
+LIBRARY Basic-Server-RSA-TLS-Sync-PackHandshake | JDK | static-RSA, 3DES, RC4 and SHA-1 suites and signatures are disabled by the library
+LIBRARY Basic-Server-RSA-TLS-Sync-SplitHandshakeRecords | JDK | static-RSA, 3DES, RC4 and SHA-1 suites and signatures are disabled by the library
+LIBRARY CertificateCipherMismatch-ECDSA | JDK | JSSE goes on where BoringSSL ends the connection with WRONG_CERTIFICATE_TYPE
+LIBRARY CertificateCipherMismatch-Ed25519 | JDK | JSSE goes on where BoringSSL ends the connection with WRONG_CERTIFICATE_TYPE
+LIBRARY CertificateCipherMismatch-RSA | JDK | JSSE goes on where BoringSSL ends the connection with WRONG_CERTIFICATE_TYPE
+PASS CheckRecordVersion-TLS1
+PASS CheckRecordVersion-TLS11
+PASS CheckRecordVersion-TLS12
+PASS CheckRecordVersion-TLS13
+PASS Client-InvalidSignature-RSA-TLS1
+PASS Client-InvalidSignature-RSA-TLS11
+LIBRARY Client-RejectJDK11DowngradeRandom | JDK | JSSE goes on where BoringSSL ends the connection with TLS13_DOWNGRADE
+PASS Client-ShortSessionID
+LIBRARY Client-Sign-ECDSA_P224_SHA256-TLS13 | JDK | refused, without the alert BoringSSL sends: handshake failure
+PASS Client-Sign-ECDSA_P256_SHA256-TLS13
+PASS Client-Sign-ECDSA_P384_SHA384-TLS13
+PASS Client-Sign-ECDSA_P521_SHA512-TLS13
+PASS Client-Sign-ECDSA_SHA1-TLS13
+PASS Client-Sign-Ed25519-TLS12
+PASS Client-Sign-Ed25519-TLS13
+NA Client-Sign-RSA-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Client-Sign-RSA-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+LIBRARY Client-Sign-RSA_PKCS1_SHA1-TLS12 | JDK | static-RSA, 3DES, RC4 and SHA-1 suites and signatures are disabled by the library
+PASS Client-Sign-RSA_PKCS1_SHA1-TLS13
+PASS Client-Sign-RSA_PKCS1_SHA256-TLS12
+PASS Client-Sign-RSA_PKCS1_SHA256-TLS13
+PASS Client-Sign-RSA_PKCS1_SHA384-TLS12
+PASS Client-Sign-RSA_PKCS1_SHA384-TLS13
+PASS Client-Sign-RSA_PKCS1_SHA512-TLS12
+PASS Client-Sign-RSA_PKCS1_SHA512-TLS13
+PASS Client-Sign-RSA_PSS_SHA256-TLS12
+PASS Client-Sign-RSA_PSS_SHA256-TLS13
+PASS Client-Sign-RSA_PSS_SHA384-TLS12
+PASS Client-Sign-RSA_PSS_SHA384-TLS13
+PASS Client-Sign-RSA_PSS_SHA512-TLS12
+PASS Client-Sign-RSA_PSS_SHA512-TLS13
+LIBRARY Client-TooLongSessionID | JDK | refused, with another alert: illegal parameter, where BoringSSL says error decoding message
+NA Client-Verify-RSA-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Client-Verify-RSA-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS ClientAuth-ECDSA-Client-TLS-Async
+PASS ClientAuth-ECDSA-Client-TLS-Async-PackHandshake
+PASS ClientAuth-ECDSA-Client-TLS-Async-SplitHandshakeRecords
+PASS ClientAuth-ECDSA-Client-TLS-Sync
+PASS ClientAuth-ECDSA-Client-TLS-Sync-PackHandshake
+PASS ClientAuth-ECDSA-Client-TLS-Sync-SplitHandshakeRecords
+PASS ClientAuth-ECDSA-Client-TLS13-TLS-Async
+PASS ClientAuth-ECDSA-Client-TLS13-TLS-Async-PackHandshake
+PASS ClientAuth-ECDSA-Client-TLS13-TLS-Async-SplitHandshakeRecords
+PASS ClientAuth-ECDSA-Client-TLS13-TLS-Sync
+PASS ClientAuth-ECDSA-Client-TLS13-TLS-Sync-PackHandshake
+PASS ClientAuth-ECDSA-Client-TLS13-TLS-Sync-SplitHandshakeRecords
+PASS ClientAuth-NoCertificate-Client-TLS-Async
+PASS ClientAuth-NoCertificate-Client-TLS-Async-PackHandshake
+PASS ClientAuth-NoCertificate-Client-TLS-Async-SplitHandshakeRecords
+PASS ClientAuth-NoCertificate-Client-TLS-Sync
+PASS ClientAuth-NoCertificate-Client-TLS-Sync-PackHandshake
+PASS ClientAuth-NoCertificate-Client-TLS-Sync-SplitHandshakeRecords
+PASS ClientAuth-NoCertificate-Client-TLS13-TLS-Async
+PASS ClientAuth-NoCertificate-Client-TLS13-TLS-Async-PackHandshake
+PASS ClientAuth-NoCertificate-Client-TLS13-TLS-Async-SplitHandshakeRecords
+PASS ClientAuth-NoCertificate-Client-TLS13-TLS-Sync
+PASS ClientAuth-NoCertificate-Client-TLS13-TLS-Sync-PackHandshake
+PASS ClientAuth-NoCertificate-Client-TLS13-TLS-Sync-SplitHandshakeRecords
+LIBRARY ClientAuth-NoFallback-ECDSA | JDK | refused, with another alert: illegal parameter, where BoringSSL says error decoding message
+LIBRARY ClientAuth-NoFallback-RSA | JDK | refused, with another alert: illegal parameter, where BoringSSL says error decoding message
+PASS ClientAuth-NoFallback-TLS13
+PASS ClientAuth-RSA-Client-TLS-Async
+PASS ClientAuth-RSA-Client-TLS-Async-PackHandshake
+PASS ClientAuth-RSA-Client-TLS-Async-SplitHandshakeRecords
+PASS ClientAuth-RSA-Client-TLS-Sync
+PASS ClientAuth-RSA-Client-TLS-Sync-PackHandshake
+PASS ClientAuth-RSA-Client-TLS-Sync-SplitHandshakeRecords
+PASS ClientAuth-RSA-Client-TLS13-TLS-Async
+PASS ClientAuth-RSA-Client-TLS13-TLS-Async-PackHandshake
+PASS ClientAuth-RSA-Client-TLS13-TLS-Async-SplitHandshakeRecords
+PASS ClientAuth-RSA-Client-TLS13-TLS-Sync
+PASS ClientAuth-RSA-Client-TLS13-TLS-Sync-PackHandshake
+PASS ClientAuth-RSA-Client-TLS13-TLS-Sync-SplitHandshakeRecords
+PASS ClientAuth-SignatureType
+PASS ClientAuth-SignatureType-TLS13
+PASS ClientHelloVersionTooHigh
+PASS ClientSkipCertificateVerify-TLS13
+NA ConflictingVersionNegotiation | tls-version | the client's supported_versions names TLS 1.1 alone, which is not offered
+PASS ConflictingVersionNegotiation-2
+NA CorruptTicket-TLS-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA CorruptTicket-TLS-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS CorruptTicket-TLS-TLS12
+PASS CorruptTicket-TLS-TLS13
+PASS CustomTicketExtension-TLS13
+PASS DoubleAlert
+NA Downgrade-TLS10-Client | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Downgrade-TLS10-Server | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Downgrade-TLS11-Client | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Downgrade-TLS11-Server | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS Downgrade-TLS12-Client
+PASS Downgrade-TLS12-Server
+LIBRARY DuplicateCertCompressionExt-TLS12 | JDK | RFC 8879 section 3: a compress_certificate list names each algorithm once; JSSE has no certificate compression, so it skips the extension and the handshake goes on
+LIBRARY DuplicateCertCompressionExt-TLS13 | JDK | RFC 8879 section 3: a compress_certificate list names each algorithm once; JSSE has no certificate compression, so it skips the extension and the handshake goes on
+NA DuplicateExtensionClient-TLS-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA DuplicateExtensionClient-TLS-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+LIBRARY DuplicateExtensionClient-TLS-TLS12 | JDK | refused, with another alert: illegal parameter, where BoringSSL says error decoding message
+LIBRARY DuplicateExtensionClient-TLS-TLS13 | JDK | refused, with another alert: illegal parameter, where BoringSSL says error decoding message
+LIBRARY DuplicateExtensionServer-TLS-TLS1 | JDK | refused, with another alert: illegal parameter, where BoringSSL says error decoding message
+LIBRARY DuplicateExtensionServer-TLS-TLS11 | JDK | refused, with another alert: illegal parameter, where BoringSSL says error decoding message
+LIBRARY DuplicateExtensionServer-TLS-TLS12 | JDK | refused, with another alert: illegal parameter, where BoringSSL says error decoding message
+LIBRARY DuplicateExtensionServer-TLS-TLS13 | JDK | refused, with another alert: illegal parameter, where BoringSSL says error decoding message
+LIBRARY DuplicateKeyShares-TLS13 | JDK | JSSE goes on where BoringSSL ends the connection with DUPLICATE_KEY_SHARE
+PASS ECDSACurveMismatch-Sign-TLS13
+PASS ECDSACurveMismatch-Verify-TLS12
+LIBRARY ECDSACurveMismatch-Verify-TLS13 | JDK | JSSE goes on where BoringSSL ends the connection with WRONG_SIGNATURE_TYPE
+LIBRARY ECDSAKeyUsage-Client-TLS12 | JDK | RFC 8446 section 4.4.2.2 and RFC 5246 section 7.4.2: a certificate used for a signature has the digitalSignature key usage; JSSE does not refuse the certificate for it and the handshake goes on
+LIBRARY ECDSAKeyUsage-Client-TLS13 | JDK | RFC 8446 section 4.4.2.2 and RFC 5246 section 7.4.2: a certificate used for a signature has the digitalSignature key usage; JSSE does not refuse the certificate for it and the handshake goes on
+LIBRARY EMS-Forbidden-TLS13 | JDK | JSSE goes on where BoringSSL ends the connection with ERROR_PARSING_EXTENSION
+PASS EarlyChangeCipherSpec-server-1
+PASS EarlyChangeCipherSpec-server-2
+LIBRARY EchoTLS13CompatibilitySessionID | JDK | JSSE goes on where BoringSSL ends the connection with SERVER_ECHOED_INVALID_SESSION_ID
+LIBRARY Ed25519DefaultDisable-NoAccept | JDK | JSSE goes on where BoringSSL ends the connection with WRONG_SIGNATURE_TYPE
+LIBRARY Ed25519DefaultDisable-NoAdvertise | JDK | BoringSSL does not offer Ed25519 signatures unless asked, so it finds no common algorithm with an Ed25519 certificate; JSSE offers Ed25519 by default and the handshake goes on
+PASS EmptyCertificateList
+PASS EmptyCertificateList-TLS13
+LIBRARY EmptyEncryptedExtensions-TLS13 | JDK | refused, with another alert: illegal parameter, where BoringSSL says error decoding message
+NA EmptyExtensions-ClientHello-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA EmptyExtensions-ClientHello-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+LIBRARY EmptyExtensions-ClientHello-TLS12 | JDK | a client without signature_algorithms leaves SHA-1 only, which JSSE disables: internal_error
+NA EmptyExtensions-ServerHello-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA EmptyExtensions-ServerHello-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS EmptyExtensions-ServerHello-TLS12
+LIBRARY EmptySessionID-TLS13 | JDK | JSSE sends its compatibility ChangeCipherSpec only to a client whose hello had a session id, as RFC 8446 D.4 says; the runner wants one
+LIBRARY EncryptedExtensionsWithKeyShare-TLS13 | JDK | RFC 8446 section 4.2: key_share is not an EncryptedExtensions extension, and the client answers unsupported_extension; JSSE skips it and the handshake goes on
+PASS ExpectOmitExtensions
+LIBRARY ExtendedMasterSecret-NoToNo-Client | JDK | JSSE does not resume a TLS 1.2 session without the extended master secret (RFC 7627 5.3 advises so)
+LIBRARY ExtendedMasterSecret-NoToNo-Server | JDK | JSSE does not resume a TLS 1.2 session without the extended master secret (RFC 7627 5.3 advises so)
+PASS ExtendedMasterSecret-NoToYes-Client
+PASS ExtendedMasterSecret-NoToYes-Server
+PASS ExtendedMasterSecret-YesToNo-Client
+PASS ExtendedMasterSecret-YesToNo-Server
+PASS ExtraCompressionMethods-TLS12
+LIBRARY ExtraCompressionMethods-TLS13 | JDK | JSSE goes on where BoringSSL ends the connection with INVALID_COMPRESSION_LIST
+PASS ExtraPSKIdentity-TLS13
+NA FallbackSCSV | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS FallbackSCSV-VersionMatch-TLS13
+PASS FragmentAcrossChangeCipherSpec-Client
+PASS FragmentAcrossChangeCipherSpec-Client-Packed
+PASS FragmentAcrossChangeCipherSpec-Client-Resume
+PASS FragmentAcrossChangeCipherSpec-Client-Resume-Packed
+PASS FragmentAcrossChangeCipherSpec-Server
+PASS FragmentAcrossChangeCipherSpec-Server-Packed
+PASS FragmentAcrossChangeCipherSpec-Server-Resume
+PASS FragmentAcrossChangeCipherSpec-Server-Resume-Packed
+PASS FragmentAlert
+PASS FragmentedClientVersion
+LIBRARY GREASE-Server-TLS13 | JDK | JSSE puts no GREASE into its tickets (RFC 8701 is optional)
+PASS Garbage
+NA GarbageCertificate-Client-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA GarbageCertificate-Client-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+LIBRARY GarbageCertificate-Client-TLS12 | JDK | refused, with another alert: bad certificate, where BoringSSL says error decoding message
+LIBRARY GarbageCertificate-Client-TLS13 | JDK | refused, with another alert: bad certificate, where BoringSSL says error decoding message
+PASS GarbageInitialRecordVersion-TLS1
+PASS GarbageInitialRecordVersion-TLS11
+LIBRARY GarbageInitialRecordVersion-TLS12 | JDK | RFC 8446 section 5.1: the record version of the first flight is not read; BoringSSL refuses the garbage 0xffff, JSSE ignores it and the handshake goes on
+LIBRARY GarbageInitialRecordVersion-TLS13 | JDK | RFC 8446 section 5.1: the record version of the first flight is not read; BoringSSL refuses the garbage 0xffff, JSSE ignores it and the handshake goes on
+PASS HelloRetryRequest-CipherChange-TLS13
+LIBRARY HelloRetryRequest-Cookie-Curve-TLS13 | JDK | JSSE sends no compatibility ChangeCipherSpec before what follows a HelloRetryRequest (RFC 8446 D.4 makes it optional); the runner wants one
+LIBRARY HelloRetryRequest-Cookie-TLS13 | JDK | JSSE sends no compatibility ChangeCipherSpec before what follows a HelloRetryRequest (RFC 8446 D.4 makes it optional); the runner wants one
+PASS HelloRetryRequest-DuplicateCookie-TLS13
+PASS HelloRetryRequest-DuplicateCurve-TLS13
+LIBRARY HelloRetryRequest-Empty-TLS13 | JDK | JSSE sends no compatibility ChangeCipherSpec before what follows a HelloRetryRequest (RFC 8446 D.4 makes it optional); the runner wants one
+PASS HelloRetryRequest-EmptyCookie-TLS13
+LIBRARY HelloRetryRequest-NonResumableCipher-TLS13 | JDK | JSSE sends no compatibility ChangeCipherSpec before what follows a HelloRetryRequest (RFC 8446 D.4 makes it optional); the runner wants one
+LIBRARY HelloRetryRequest-Unknown-TLS13 | JDK | JSSE sends no compatibility ChangeCipherSpec before what follows a HelloRetryRequest (RFC 8446 D.4 makes it optional); the runner wants one
+PASS HelloRetryRequestCurveMismatch-TLS13
+PASS HelloRetryRequestVersionMismatch-TLS13
+PASS HttpCONNECT
+PASS HttpGET
+PASS HttpHEAD
+PASS HttpPOST
+PASS HttpPUT
+PASS IgnoreClientVersionOrder
+PASS InvalidCompressionMethod
+PASS InvalidECDHPoint-Client
+PASS InvalidECDHPoint-Client-TLS13
+PASS InvalidECDHPoint-Server
+PASS InvalidECDHPoint-Server-TLS13
+PASS InvalidPSKIdentity-TLS13
+PASS KeyUpdate-InvalidRequestMode
+LIBRARY KeyUpdate-RequestACK | JDK | JSSE answers each of the five requests with a KeyUpdate of its own, as RFC 8446 4.6.3 allows; the runner takes one answer for all and closes
+PASS KeyUpdate-ToClient
+PASS KeyUpdate-ToServer
+PASS KyberNotEnabledByDefaultInClients
+PASS LargeCiphertext
+LIBRARY LargeMessage | JDK | JSSE limits a handshake message (jdk.tls.maxHandshakeMessageSize, 32 KB)
+LIBRARY LargePlaintext | JDK | JSSE goes on where BoringSSL ends the connection with DATA_LENGTH_TOO_LONG
+PASS LargePlaintext-TLS13-Padded-16383-1
+LIBRARY LargePlaintext-TLS13-Padded-16384-1 | JDK | JSSE goes on where BoringSSL ends the connection with DATA_LENGTH_TOO_LONG
+PASS LargePlaintext-TLS13-Padded-8192-8192
+LIBRARY LargePlaintext-TLS13-Padded-8193-8192 | JDK | JSSE goes on where BoringSSL ends the connection with DATA_LENGTH_TOO_LONG
+NA LooseInitialRecordVersion-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA LooseInitialRecordVersion-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS LooseInitialRecordVersion-TLS12
+PASS LooseInitialRecordVersion-TLS13
+PASS MajorVersionTolerance
+PASS MaxCBCPadding
+NA MinimumVersion-Client-TLS1-TLS1-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA MinimumVersion-Client-TLS1-TLS11-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS MinimumVersion-Client-TLS1-TLS12-TLS
+PASS MinimumVersion-Client-TLS1-TLS13-TLS
+NA MinimumVersion-Server-TLS1-TLS1-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA MinimumVersion-Server-TLS1-TLS11-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS MinimumVersion-Server-TLS1-TLS12-TLS
+PASS MinimumVersion-Server-TLS1-TLS13-TLS
+PASS MinimumVersion-Server2-TLS12-TLS1-TLS
+PASS MinimumVersion-Server2-TLS12-TLS11-TLS
+PASS MinimumVersion-Server2-TLS12-TLS12-TLS
+PASS MinimumVersion-Server2-TLS12-TLS13-TLS
+PASS MinimumVersion-Server2-TLS13-TLS1-TLS
+PASS MinimumVersion-Server2-TLS13-TLS11-TLS
+PASS MinimumVersion-Server2-TLS13-TLS12-TLS
+PASS MinimumVersion-Server2-TLS13-TLS13-TLS
+PASS MinorVersionTolerance
+PASS MissingKeyShare-Client-TLS13
+PASS MissingKeyShare-Server-TLS13
+PASS MissingSignatureAlgorithmsInCertificateRequest-TLS13
+PASS NegotiatePSKResumption-TLS13
+NA NoClientCertificate-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA NoClientCertificate-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS NoClientCertificate-TLS12
+PASS NoClientCertificate-TLS13
+LIBRARY NoCommonCurves | JDK | JSSE does not fall back to a suite without ECDHE: static RSA is disabled
+PASS NoEd25519-TLS11-ClientAuth-Sign
+PASS NoEd25519-TLS11-ServerAuth-Sign
+NA NoExtendedMasterSecret-TLS1-Client | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA NoExtendedMasterSecret-TLS1-Server | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA NoExtendedMasterSecret-TLS11-Client | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA NoExtendedMasterSecret-TLS11-Server | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS NoExtendedMasterSecret-TLS12-Client
+PASS NoExtendedMasterSecret-TLS12-Server
+PASS NoFallbackSCSV
+LIBRARY NoNullCompression-TLS12 | JDK | JSSE goes on where BoringSSL ends the connection with INVALID_COMPRESSION_LIST
+LIBRARY NoNullCompression-TLS13 | JDK | JSSE goes on where BoringSSL ends the connection with INVALID_COMPRESSION_LIST
+PASS NoSSL3-Client
+LIBRARY NoSSL3-Client-Unsolicited | JDK | refused, with another alert: illegal parameter, where BoringSSL says protocol version not supported
+PASS NoSSL3-Server
+PASS NoSharedCipher
+PASS NoSharedCipher-TLS13
+LIBRARY NoSupportedCurves | JDK | JSSE goes on where BoringSSL ends the connection with NO_SHARED_CIPHER
+PASS NoSupportedCurves-TLS13
+PASS NoSupportedVersions
+NA OmitExtensions-ClientHello-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA OmitExtensions-ClientHello-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+LIBRARY OmitExtensions-ClientHello-TLS12 | JDK | a client without signature_algorithms leaves SHA-1 only, which JSSE disables: internal_error
+NA OmitExtensions-ServerHello-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA OmitExtensions-ServerHello-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS OmitExtensions-ServerHello-TLS12
+PASS PackedEncryptedHandshake-TLS13
+PASS PartialClientFinishedWithClientHello
+PASS PartialClientFinishedWithClientHello-TLS12-Resume
+PASS PartialClientFinishedWithSecondClientHello
+LIBRARY PartialClientKeyExchangeWithClientHello | JDK | JSSE goes on where BoringSSL ends the connection with EXCESS_HANDSHAKE_DATA
+PASS PartialEncryptedExtensionsWithServerHello
+PASS PartialFinishedWithServerHelloDone
+LIBRARY PartialNewSessionTicketWithServerHelloDone | JDK | JSSE goes on where BoringSSL ends the connection with EXCESS_HANDSHAKE_DATA
+LIBRARY PartialSecondClientHelloAfterFirst | JDK | refused; JSSE seals its alert under keys the runner does not read yet, where BoringSSL says unexpected message
+LIBRARY PartialServerHelloWithHelloRetryRequest | JDK | JSSE sends no compatibility ChangeCipherSpec before what follows a HelloRetryRequest (RFC 8446 D.4 makes it optional); the runner wants one
+PASS PointFormat-Client-Missing
+PASS PointFormat-Client-MissingUncompressed
+PASS PointFormat-Client-Tolerance
+LIBRARY PointFormat-EncryptedExtensions-TLS13 | JDK | JSSE goes on where BoringSSL ends the connection with ERROR_PARSING_EXTENSION
+PASS PointFormat-Server-Missing
+PASS PointFormat-Server-MissingUncompressed
+PASS PointFormat-Server-Tolerance
+PASS PointFormat-ServerHello-TLS12
+PASS RSA-PSS-Large
+PASS RSAEphemeralKey
+NA RSAKeyUsage-Client-WantEncipherment-GotEnciphermentTLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA RSAKeyUsage-Client-WantEncipherment-GotEnciphermentTLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+LIBRARY RSAKeyUsage-Client-WantEncipherment-GotEnciphermentTLS12 | JDK | static-RSA, 3DES, RC4 and SHA-1 suites and signatures are disabled by the library
+PASS RSAKeyUsage-Client-WantEncipherment-GotSignature-TLS1
+PASS RSAKeyUsage-Client-WantEncipherment-GotSignature-TLS11
+PASS RSAKeyUsage-Client-WantEncipherment-GotSignature-TLS12
+PASS RSAKeyUsage-Client-WantSignature-GotEncipherment-TLS1
+PASS RSAKeyUsage-Client-WantSignature-GotEncipherment-TLS11
+LIBRARY RSAKeyUsage-Client-WantSignature-GotEncipherment-TLS12 | JDK | RFC 8446 section 4.4.2.2 and RFC 5246 section 7.4.2: a certificate used for a signature has the digitalSignature key usage; JSSE does not refuse the certificate for it and the handshake goes on
+LIBRARY RSAKeyUsage-Client-WantSignature-GotEncipherment-TLS13 | JDK | RFC 8446 section 4.4.2.2 and RFC 5246 section 7.4.2: a certificate used for a signature has the digitalSignature key usage; JSSE does not refuse the certificate for it and the handshake goes on
+NA RSAKeyUsage-Client-WantSignature-GotSignature-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA RSAKeyUsage-Client-WantSignature-GotSignature-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS RSAKeyUsage-Client-WantSignature-GotSignature-TLS12
+PASS RSAKeyUsage-Client-WantSignature-GotSignature-TLS13
+LIBRARY Renegotiate-Client-Forbidden-1 | JDK | the new handshake is refused before any of its work is done and the connection ends; JSSE has no way to send no_renegotiation
+PASS Renegotiate-Client-NoIgnore
+LIBRARY Renegotiate-Server-Forbidden | JDK | the new handshake is refused before any of its work is done and the connection ends; JSSE has no way to send no_renegotiation
+PASS Renegotiate-Server-NoExt
+PASS Renegotiate-Server-NoExt-SCSV
+LIBRARY RenegotiationInfo-Forbidden-TLS13 | JDK | JSSE goes on where BoringSSL ends the connection with ERROR_PARSING_EXTENSION
+LIBRARY RequestContextInHandshake-TLS13 | JDK | JSSE goes on where BoringSSL ends the connection with DECODE_ERROR
+PASS Resume-Client-CipherMismatch
+PASS Resume-Client-CipherMismatch-TLS13
+PASS Resume-Client-Mismatch-TLS1-TLS11-TLS
+PASS Resume-Client-Mismatch-TLS1-TLS12-TLS
+PASS Resume-Client-Mismatch-TLS1-TLS13-TLS
+PASS Resume-Client-Mismatch-TLS11-TLS1-TLS
+PASS Resume-Client-Mismatch-TLS11-TLS12-TLS
+PASS Resume-Client-Mismatch-TLS11-TLS13-TLS
+PASS Resume-Client-Mismatch-TLS12-TLS1-TLS
+PASS Resume-Client-Mismatch-TLS12-TLS11-TLS
+PASS Resume-Client-Mismatch-TLS12-TLS13-TLS
+PASS Resume-Client-Mismatch-TLS13-TLS1-TLS
+PASS Resume-Client-Mismatch-TLS13-TLS11-TLS
+PASS Resume-Client-Mismatch-TLS13-TLS12-TLS
+NA Resume-Client-NoResume-TLS1-TLS1-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Client-NoResume-TLS1-TLS11-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Client-NoResume-TLS1-TLS12-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Client-NoResume-TLS1-TLS13-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Client-NoResume-TLS11-TLS1-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Client-NoResume-TLS11-TLS11-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Client-NoResume-TLS11-TLS12-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Client-NoResume-TLS11-TLS13-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Client-NoResume-TLS12-TLS1-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Client-NoResume-TLS12-TLS11-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS Resume-Client-NoResume-TLS12-TLS12-TLS
+PASS Resume-Client-NoResume-TLS12-TLS13-TLS
+NA Resume-Client-NoResume-TLS13-TLS1-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Client-NoResume-TLS13-TLS11-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS Resume-Client-NoResume-TLS13-TLS12-TLS
+PASS Resume-Client-NoResume-TLS13-TLS13-TLS
+PASS Resume-Client-PRFMismatch-TLS13
+NA Resume-Client-TLS1-TLS1-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Client-TLS11-TLS11-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+LIBRARY Resume-Client-TLS12-TLS12-TLS | JDK | JSSE drops a TLS 1.2 ticket whose lifetime hint is 0, which RFC 5077 3.3 reads as unspecified: the client has nothing to resume with
+PASS Resume-Client-TLS13-TLS13-TLS
+LIBRARY Resume-Server-BinderWrongLength | JDK | refused, with another alert: illegal parameter, where BoringSSL says error decrypting message
+LIBRARY Resume-Server-BinderWrongLength-SecondBinder | JDK | refused; JSSE seals its alert under keys the runner does not read yet, where BoringSSL says error decrypting message
+PASS Resume-Server-ExtraIdentityNoBinder
+LIBRARY Resume-Server-ExtraIdentityNoBinder-SecondBinder | JDK | refused; JSSE seals its alert under keys the runner does not read yet, where BoringSSL says illegal parameter
+PASS Resume-Server-ExtraPSKBinder
+LIBRARY Resume-Server-ExtraPSKBinder-SecondBinder | JDK | refused; JSSE seals its alert under keys the runner does not read yet, where BoringSSL says illegal parameter
+LIBRARY Resume-Server-InvalidPSKBinder | JDK | refused, with another alert: illegal parameter, where BoringSSL says error decrypting message
+LIBRARY Resume-Server-InvalidPSKBinder-SecondBinder | JDK | refused; JSSE seals its alert under keys the runner does not read yet, where BoringSSL says error decrypting message
+PASS Resume-Server-NoPSKBinder
+LIBRARY Resume-Server-NoPSKBinder-SecondBinder | JDK | refused; JSSE seals its alert under keys the runner does not read yet, where BoringSSL says error decoding message
+NA Resume-Server-NoTickets-TLS1-TLS1-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Server-NoTickets-TLS1-TLS11-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Server-NoTickets-TLS1-TLS12-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Server-NoTickets-TLS11-TLS1-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Server-NoTickets-TLS11-TLS11-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Server-NoTickets-TLS11-TLS12-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Server-NoTickets-TLS12-TLS1-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Server-NoTickets-TLS12-TLS11-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS Resume-Server-NoTickets-TLS12-TLS12-TLS
+LIBRARY Resume-Server-OmitPSKsOnSecondClientHello | JDK | refused; JSSE seals its alert under keys the runner does not read yet, where BoringSSL says illegal parameter
+PASS Resume-Server-PSKBinderFirstExtension
+LIBRARY Resume-Server-PSKBinderFirstExtension-SecondBinder | JDK | refused; JSSE seals its alert under keys the runner does not read yet, where BoringSSL says illegal parameter
+NA Resume-Server-TLS1-TLS1-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Server-TLS1-TLS11-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Server-TLS1-TLS12-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Server-TLS1-TLS13-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Server-TLS11-TLS1-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Server-TLS11-TLS11-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Server-TLS11-TLS12-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Server-TLS11-TLS13-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Server-TLS12-TLS1-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Server-TLS12-TLS11-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS Resume-Server-TLS12-TLS12-TLS
+PASS Resume-Server-TLS12-TLS13-TLS
+NA Resume-Server-TLS13-TLS1-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Resume-Server-TLS13-TLS11-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS Resume-Server-TLS13-TLS12-TLS
+PASS Resume-Server-TLS13-TLS13-TLS
+PASS Resume-Server-UnofferedCipher
+PASS Resume-Server-UnofferedCipher-TLS13
+PASS SecondClientHelloMissingKeyShare-TLS13
+PASS SecondClientHelloWrongCurve-TLS13
+PASS SecondHelloRetryRequest-TLS13
+PASS SecondServerHelloNoVersion-TLS13
+PASS SecondServerHelloWrongVersion-TLS13
+LIBRARY SendBogusAlertType | JDK | JSSE takes an alert of an unknown level for a fatal alert received: the connection ends with no alert back
+PASS SendEmptyRecords
+PASS SendEmptyRecords-Async
+LIBRARY SendEmptyRecords-Pass | JDK | RFC 8446 5.1 allows an empty record of application data; the read ciphers of JSSE for TLS 1.3 refuse a plaintext of the type byte alone (SSLCipher: no content type) and send bad_record_mac
+PASS SendInvalidRecordType
+PASS SendPostHandshakeChangeCipherSpec-TLS13
+LIBRARY SendSNIWarningAlert | JDK | JSSE ends the handshake at an unrecognized_name of level warning
+LIBRARY SendUnknownExtensionOnCertificate-TLS13 | JDK | JSSE goes on where BoringSSL ends the connection with UNEXPECTED_EXTENSION
+PASS SendUnsolicitedOCSPOnCertificate-TLS13
+LIBRARY SendUnsolicitedSCTOnCertificate-TLS13 | JDK | JSSE goes on where BoringSSL ends the connection with UNEXPECTED_EXTENSION
+PASS SendUserCanceledAlerts-TLS13
+LIBRARY SendUserCanceledAlerts-TooMany-TLS13 | JDK | JSSE goes on where BoringSSL ends the connection with TOO_MANY_WARNING_ALERTS
+PASS SendWarningAlerts-Pass
+LIBRARY SendWarningAlerts-TLS13 | JDK | JSSE goes on where BoringSSL ends the connection with BAD_ALERT
+LIBRARY SendWarningAlerts-TooMany | JDK | JSSE goes on where BoringSSL ends the connection with TOO_MANY_WARNING_ALERTS
+LIBRARY SendWarningAlerts-TooMany-Async | JDK | JSSE goes on where BoringSSL ends the connection with TOO_MANY_WARNING_ALERTS
+PASS Server-FullSessionID-TLS13
+PASS Server-JDK11-NoWorkaround-0
+PASS Server-JDK11-NoWorkaround-1
+PASS Server-JDK11-NoWorkaround-10
+PASS Server-JDK11-NoWorkaround-2
+LIBRARY Server-JDK11-NoWorkaround-3 | JDK | JSSE sends its compatibility ChangeCipherSpec only to a client whose hello had a session id, as RFC 8446 D.4 says; the runner wants one
+PASS Server-JDK11-NoWorkaround-4
+PASS Server-JDK11-NoWorkaround-5
+PASS Server-JDK11-NoWorkaround-6
+PASS Server-JDK11-NoWorkaround-7
+PASS Server-JDK11-NoWorkaround-8
+PASS Server-JDK11-NoWorkaround-9
+PASS Server-ShortSessionID-TLS13
+LIBRARY Server-Sign-ECDSA_P224_SHA256-TLS13 | JDK | refused, without the alert BoringSSL sends: handshake failure
+PASS Server-Sign-ECDSA_P256_SHA256-TLS13
+PASS Server-Sign-ECDSA_P384_SHA384-TLS13
+PASS Server-Sign-ECDSA_P521_SHA512-TLS13
+PASS Server-Sign-ECDSA_SHA1-TLS13
+PASS Server-Sign-Ed25519-TLS12
+PASS Server-Sign-Ed25519-TLS13
+NA Server-Sign-RSA-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA Server-Sign-RSA-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+LIBRARY Server-Sign-RSA_PKCS1_SHA1-TLS12 | JDK | static-RSA, 3DES, RC4 and SHA-1 suites and signatures are disabled by the library
+PASS Server-Sign-RSA_PKCS1_SHA1-TLS13
+PASS Server-Sign-RSA_PKCS1_SHA256-TLS12
+PASS Server-Sign-RSA_PKCS1_SHA256-TLS13
+PASS Server-Sign-RSA_PKCS1_SHA384-TLS12
+PASS Server-Sign-RSA_PKCS1_SHA384-TLS13
+PASS Server-Sign-RSA_PKCS1_SHA512-TLS12
+PASS Server-Sign-RSA_PKCS1_SHA512-TLS13
+PASS Server-Sign-RSA_PSS_SHA256-TLS12
+PASS Server-Sign-RSA_PSS_SHA256-TLS13
+PASS Server-Sign-RSA_PSS_SHA384-TLS12
+PASS Server-Sign-RSA_PSS_SHA384-TLS13
+PASS Server-Sign-RSA_PSS_SHA512-TLS12
+PASS Server-Sign-RSA_PSS_SHA512-TLS13
+LIBRARY Server-TooLongSessionID-TLS12 | JDK | refused, with another alert: illegal parameter, where BoringSSL says error decoding message
+LIBRARY Server-TooLongSessionID-TLS13 | JDK | refused, with another alert: illegal parameter, where BoringSSL says error decoding message
+PASS ServerAuth-Enforced
+PASS ServerAuth-Enforced-TLS13
+PASS ServerAuth-NoFallback-TLS13
+LIBRARY ServerAuth-SHA1-Fallback-ECDSA | JDK | a client without signature_algorithms leaves SHA-1 only, which JSSE disables: internal_error
+LIBRARY ServerAuth-SHA1-Fallback-RSA | JDK | a client without signature_algorithms leaves SHA-1 only, which JSSE disables: internal_error
+PASS ServerAuth-SignatureType
+PASS ServerAuth-SignatureType-TLS13
+PASS ServerBogusVersion
+PASS ServerCipherFilter-ECDSA
+PASS ServerCipherFilter-Ed25519
+PASS ServerCipherFilter-RSA
+PASS ServerHelloBogusCipher
+PASS ServerHelloBogusCipher-TLS13
+NA ServerNameExtensionClientMissing-TLS-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA ServerNameExtensionClientMissing-TLS-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS ServerNameExtensionClientMissing-TLS-TLS12
+PASS ServerNameExtensionClientMissing-TLS-TLS13
+PASS SessionTicketsDisabled-Client-TLS-Async
+PASS SessionTicketsDisabled-Client-TLS-Async-PackHandshake
+PASS SessionTicketsDisabled-Client-TLS-Async-SplitHandshakeRecords
+PASS SessionTicketsDisabled-Client-TLS-Sync
+PASS SessionTicketsDisabled-Client-TLS-Sync-PackHandshake
+PASS SessionTicketsDisabled-Client-TLS-Sync-SplitHandshakeRecords
+PASS SessionTicketsDisabled-Server-TLS-Async
+PASS SessionTicketsDisabled-Server-TLS-Async-PackHandshake
+PASS SessionTicketsDisabled-Server-TLS-Async-SplitHandshakeRecords
+PASS SessionTicketsDisabled-Server-TLS-Sync
+PASS SessionTicketsDisabled-Server-TLS-Sync-PackHandshake
+PASS SessionTicketsDisabled-Server-TLS-Sync-SplitHandshakeRecords
+LIBRARY SetX25519HighBit | JDK | with the high bit of the peer's X25519 value set, JSSE derives another secret than a peer that masks it (RFC 7748 5): bad_record_mac
+PASS Shutdown-Runner-TLS-Async
+PASS Shutdown-Runner-TLS-Async-PackHandshake
+PASS Shutdown-Runner-TLS-Async-SplitHandshakeRecords
+PASS Shutdown-Runner-TLS-Sync
+PASS Shutdown-Runner-TLS-Sync-PackHandshake
+PASS Shutdown-Runner-TLS-Sync-SplitHandshakeRecords
+PASS Shutdown-Shim-ApplicationData-TLS-Async
+PASS Shutdown-Shim-ApplicationData-TLS-Async-PackHandshake
+PASS Shutdown-Shim-ApplicationData-TLS-Async-SplitHandshakeRecords
+PASS Shutdown-Shim-ApplicationData-TLS-Sync
+PASS Shutdown-Shim-ApplicationData-TLS-Sync-PackHandshake
+PASS Shutdown-Shim-ApplicationData-TLS-Sync-SplitHandshakeRecords
+PASS Shutdown-Shim-HelloRequest-Reject-TLS-Async
+PASS Shutdown-Shim-HelloRequest-Reject-TLS-Async-PackHandshake
+PASS Shutdown-Shim-HelloRequest-Reject-TLS-Async-SplitHandshakeRecords
+PASS Shutdown-Shim-HelloRequest-Reject-TLS-Sync
+PASS Shutdown-Shim-HelloRequest-Reject-TLS-Sync-PackHandshake
+PASS Shutdown-Shim-HelloRequest-Reject-TLS-Sync-SplitHandshakeRecords
+PASS Shutdown-Shim-KeyUpdate-TLS-Async
+PASS Shutdown-Shim-KeyUpdate-TLS-Async-PackHandshake
+PASS Shutdown-Shim-KeyUpdate-TLS-Async-SplitHandshakeRecords
+PASS Shutdown-Shim-KeyUpdate-TLS-Sync
+PASS Shutdown-Shim-KeyUpdate-TLS-Sync-PackHandshake
+PASS Shutdown-Shim-KeyUpdate-TLS-Sync-SplitHandshakeRecords
+PASS Shutdown-Shim-Renegotiate-Server-Forbidden-TLS-Async
+PASS Shutdown-Shim-Renegotiate-Server-Forbidden-TLS-Async-PackHandshake
+PASS Shutdown-Shim-Renegotiate-Server-Forbidden-TLS-Async-SplitHandshakeRecords
+PASS Shutdown-Shim-Renegotiate-Server-Forbidden-TLS-Sync
+PASS Shutdown-Shim-Renegotiate-Server-Forbidden-TLS-Sync-PackHandshake
+PASS Shutdown-Shim-Renegotiate-Server-Forbidden-TLS-Sync-SplitHandshakeRecords
+PASS Shutdown-Shim-TLS-Async
+PASS Shutdown-Shim-TLS-Async-PackHandshake
+PASS Shutdown-Shim-TLS-Async-SplitHandshakeRecords
+PASS Shutdown-Shim-TLS-Sync
+PASS Shutdown-Shim-TLS-Sync-PackHandshake
+PASS Shutdown-Shim-TLS-Sync-SplitHandshakeRecords
+PASS SkipChangeCipherSpec-Client
+PASS SkipChangeCipherSpec-Client-TLS13
+PASS SkipChangeCipherSpec-Server
+PASS SkipChangeCipherSpec-Server-TLS13
+PASS SkipEarlyData-HRR-FatalAlert-TLS13
+PASS SkipEarlyData-HRR-Interleaved-TLS13
+PASS SkipEarlyData-HRR-TooMuchData-TLS13
+PASS SkipEarlyData-Interleaved-TLS13
+PASS SkipEarlyData-OmitEarlyDataExtension-HelloRetryRequest-TLS13
+PASS SkipEarlyData-OmitEarlyDataExtension-TLS13
+LIBRARY SkipEarlyData-SecondClientHelloEarlyData-TLS13 | JDK | refused; JSSE seals its alert under keys the runner does not read yet, where BoringSSL says bad record MAC
+LIBRARY SkipEarlyData-TLS13 | JDK | JSSE does not skip early data it did not accept
+PASS SkipEarlyData-TooMuchData-TLS13
+PASS SkipHelloRetryRequest-TLS13
+LIBRARY SkipNewSessionTicket | JDK | JSSE goes on where BoringSSL ends the connection with UNEXPECTED_RECORD
+PASS SkipServerKeyExchange
+PASS StrayHelloRequest
+PASS StrayHelloRequest-Packed
+PASS StrayHelloRequest-TLS13
+LIBRARY SupportTicketsWithSessionID | JDK | the server does not resume a session whose ticket came with a session id
+PASS SupportedCurves-EncryptedExtensions-TLS13
+PASS SupportedCurves-ServerHello-TLS12
+LIBRARY SupportedVersionSelection-TLS12 | JDK | JSSE goes on where BoringSSL ends the connection with UNEXPECTED_EXTENSION
+LIBRARY TLS-ECH-Client-UnsolictedHRRExtension | JDK | JSSE sends no compatibility ChangeCipherSpec before what follows a HelloRetryRequest (RFC 8446 D.4 makes it optional); the runner wants one
+LIBRARY TLS-ECH-Server-ECHInner | JDK | JSSE does not know Encrypted Client Hello
+PASS TLS-ECH-Server-ECHInner-Absent-TLS12
+LIBRARY TLS-ECH-Server-ECHInner-HelloRetryRequest | JDK | JSSE does not know Encrypted Client Hello
+LIBRARY TLS-ECH-Server-ECHInner-NotEmpty | JDK | JSSE does not know Encrypted Client Hello
+PASS TLS-TLS1-ECDHE_ECDSA_WITH_AES_128_CBC_SHA-BadRecord
+NA TLS-TLS1-ECDHE_ECDSA_WITH_AES_128_CBC_SHA-LargeRecord | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS TLS-TLS1-ECDHE_ECDSA_WITH_AES_256_CBC_SHA-BadRecord
+NA TLS-TLS1-ECDHE_ECDSA_WITH_AES_256_CBC_SHA-LargeRecord | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS TLS-TLS1-ECDHE_RSA_WITH_AES_128_CBC_SHA-BadRecord
+NA TLS-TLS1-ECDHE_RSA_WITH_AES_128_CBC_SHA-LargeRecord | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS TLS-TLS1-ECDHE_RSA_WITH_AES_256_CBC_SHA-BadRecord
+NA TLS-TLS1-ECDHE_RSA_WITH_AES_256_CBC_SHA-LargeRecord | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS TLS-TLS1-RSA_WITH_3DES_EDE_CBC_SHA-BadRecord
+NA TLS-TLS1-RSA_WITH_3DES_EDE_CBC_SHA-LargeRecord | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS TLS-TLS1-RSA_WITH_AES_128_CBC_SHA-BadRecord
+NA TLS-TLS1-RSA_WITH_AES_128_CBC_SHA-LargeRecord | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS TLS-TLS1-RSA_WITH_AES_256_CBC_SHA-BadRecord
+NA TLS-TLS1-RSA_WITH_AES_256_CBC_SHA-LargeRecord | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS TLS-TLS11-ECDHE_ECDSA_WITH_AES_128_CBC_SHA-BadRecord
+NA TLS-TLS11-ECDHE_ECDSA_WITH_AES_128_CBC_SHA-LargeRecord | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS TLS-TLS11-ECDHE_ECDSA_WITH_AES_256_CBC_SHA-BadRecord
+NA TLS-TLS11-ECDHE_ECDSA_WITH_AES_256_CBC_SHA-LargeRecord | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS TLS-TLS11-ECDHE_RSA_WITH_AES_128_CBC_SHA-BadRecord
+NA TLS-TLS11-ECDHE_RSA_WITH_AES_128_CBC_SHA-LargeRecord | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS TLS-TLS11-ECDHE_RSA_WITH_AES_256_CBC_SHA-BadRecord
+NA TLS-TLS11-ECDHE_RSA_WITH_AES_256_CBC_SHA-LargeRecord | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS TLS-TLS11-RSA_WITH_3DES_EDE_CBC_SHA-BadRecord
+NA TLS-TLS11-RSA_WITH_3DES_EDE_CBC_SHA-LargeRecord | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS TLS-TLS11-RSA_WITH_AES_128_CBC_SHA-BadRecord
+NA TLS-TLS11-RSA_WITH_AES_128_CBC_SHA-LargeRecord | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS TLS-TLS11-RSA_WITH_AES_256_CBC_SHA-BadRecord
+NA TLS-TLS11-RSA_WITH_AES_256_CBC_SHA-LargeRecord | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS TLS-TLS12-ECDHE_ECDSA_WITH_AES_128_CBC_SHA-BadRecord
+PASS TLS-TLS12-ECDHE_ECDSA_WITH_AES_128_CBC_SHA-LargeRecord
+PASS TLS-TLS12-ECDHE_ECDSA_WITH_AES_128_GCM_SHA256-BadRecord
+PASS TLS-TLS12-ECDHE_ECDSA_WITH_AES_128_GCM_SHA256-LargeRecord
+PASS TLS-TLS12-ECDHE_ECDSA_WITH_AES_256_CBC_SHA-BadRecord
+PASS TLS-TLS12-ECDHE_ECDSA_WITH_AES_256_CBC_SHA-LargeRecord
+PASS TLS-TLS12-ECDHE_ECDSA_WITH_AES_256_GCM_SHA384-BadRecord
+PASS TLS-TLS12-ECDHE_ECDSA_WITH_AES_256_GCM_SHA384-LargeRecord
+PASS TLS-TLS12-ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256-BadRecord
+PASS TLS-TLS12-ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256-LargeRecord
+PASS TLS-TLS12-ECDHE_RSA_WITH_AES_128_CBC_SHA-BadRecord
+PASS TLS-TLS12-ECDHE_RSA_WITH_AES_128_CBC_SHA-LargeRecord
+PASS TLS-TLS12-ECDHE_RSA_WITH_AES_128_CBC_SHA256-BadRecord
+PASS TLS-TLS12-ECDHE_RSA_WITH_AES_128_CBC_SHA256-LargeRecord
+PASS TLS-TLS12-ECDHE_RSA_WITH_AES_128_GCM_SHA256-BadRecord
+PASS TLS-TLS12-ECDHE_RSA_WITH_AES_128_GCM_SHA256-LargeRecord
+PASS TLS-TLS12-ECDHE_RSA_WITH_AES_256_CBC_SHA-BadRecord
+PASS TLS-TLS12-ECDHE_RSA_WITH_AES_256_CBC_SHA-LargeRecord
+PASS TLS-TLS12-ECDHE_RSA_WITH_AES_256_GCM_SHA384-BadRecord
+PASS TLS-TLS12-ECDHE_RSA_WITH_AES_256_GCM_SHA384-LargeRecord
+PASS TLS-TLS12-ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256-BadRecord
+PASS TLS-TLS12-ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256-LargeRecord
+PASS TLS-TLS12-RSA_WITH_3DES_EDE_CBC_SHA-BadRecord
+LIBRARY TLS-TLS12-RSA_WITH_3DES_EDE_CBC_SHA-LargeRecord | JDK | static-RSA, 3DES, RC4 and SHA-1 suites and signatures are disabled by the library
+PASS TLS-TLS12-RSA_WITH_AES_128_CBC_SHA-BadRecord
+LIBRARY TLS-TLS12-RSA_WITH_AES_128_CBC_SHA-LargeRecord | JDK | static-RSA, 3DES, RC4 and SHA-1 suites and signatures are disabled by the library
+PASS TLS-TLS12-RSA_WITH_AES_128_GCM_SHA256-BadRecord
+LIBRARY TLS-TLS12-RSA_WITH_AES_128_GCM_SHA256-LargeRecord | JDK | static-RSA, 3DES, RC4 and SHA-1 suites and signatures are disabled by the library
+PASS TLS-TLS12-RSA_WITH_AES_256_CBC_SHA-BadRecord
+LIBRARY TLS-TLS12-RSA_WITH_AES_256_CBC_SHA-LargeRecord | JDK | static-RSA, 3DES, RC4 and SHA-1 suites and signatures are disabled by the library
+PASS TLS-TLS12-RSA_WITH_AES_256_GCM_SHA384-BadRecord
+LIBRARY TLS-TLS12-RSA_WITH_AES_256_GCM_SHA384-LargeRecord | JDK | static-RSA, 3DES, RC4 and SHA-1 suites and signatures are disabled by the library
+PASS TLS-TLS13-AES_128_GCM_SHA256-BadRecord
+PASS TLS-TLS13-AES_128_GCM_SHA256-LargeRecord
+PASS TLS-TLS13-AES_256_GCM_SHA384-BadRecord
+PASS TLS-TLS13-AES_256_GCM_SHA384-LargeRecord
+PASS TLS-TLS13-CHACHA20_POLY1305_SHA256-BadRecord
+PASS TLS-TLS13-CHACHA20_POLY1305_SHA256-LargeRecord
+NA TLS1-Client-ClientAuth-ECDSA | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA TLS1-Client-ClientAuth-RSA | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA TLS11-Client-ClientAuth-ECDSA | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA TLS11-Client-ClientAuth-RSA | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS TLS12-Client-ClientAuth-ECDSA
+PASS TLS12-Client-ClientAuth-RSA
+PASS TLS12SessionID-TLS13
+PASS TLS13-Client-ClientAuth-ECDSA
+PASS TLS13-Client-ClientAuth-RSA
+PASS TLS13-DuplicateTicketEarlyDataSupport
+PASS TLS13-EmptyRecords
+PASS TLS13-ExpectNoSessionTicketOnBadKEMode-Server
+LIBRARY TLS13-HRR-InvalidCompressionMethod | JDK | refused, with another alert: illegal parameter, where BoringSSL says error decoding message
+PASS TLS13-InvalidCompressionMethod
+PASS TLS13-OnlyPadding
+PASS TLS13-RecordPadding
+PASS TLS13-SendBadKEModeSessionTicket-Server
+LIBRARY TLS13-SendNoKEMModesWithPSK-Server | JDK | refused, with another alert: illegal parameter, where BoringSSL says missing extension
+PASS TLS13-SendUnknownModeSessionTicket-Server
+PASS TLS13-TestBadTicketAge-Client
+LIBRARY TLS13-WrongOuterRecord | JDK | JSSE goes on where BoringSSL ends the connection with INVALID_OUTER_RECORD_TYPE
+PASS TLS13SessionID-TLS13
+PASS TLSFatalBadPackets
+PASS Ticket-Forbidden-TLS13
+NA TicketSessionIDLength-0-TLS-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA TicketSessionIDLength-0-TLS-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+LIBRARY TicketSessionIDLength-0-TLS-TLS12 | JDK | the server does not resume by a ticket that comes without a session id
+NA TicketSessionIDLength-16-TLS-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA TicketSessionIDLength-16-TLS-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS TicketSessionIDLength-16-TLS-TLS12
+NA TicketSessionIDLength-32-TLS-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA TicketSessionIDLength-32-TLS-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS TicketSessionIDLength-32-TLS-TLS12
+PASS TicketSessionIDLength-33-TLS-TLS1
+PASS TicketSessionIDLength-33-TLS-TLS11
+PASS TicketSessionIDLength-33-TLS-TLS12
+PASS TooManyChangeCipherSpec-Client-TLS13
+PASS TooManyChangeCipherSpec-Server-TLS13
+PASS TooManyKeyUpdates
+NA TrailingDataWithFinished-Client-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA TrailingDataWithFinished-Client-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS TrailingDataWithFinished-Client-TLS12
+PASS TrailingDataWithFinished-Client-TLS13
+NA TrailingDataWithFinished-Resume-Client-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA TrailingDataWithFinished-Resume-Client-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+LIBRARY TrailingDataWithFinished-Resume-Client-TLS12 | JDK | JSSE drops a TLS 1.2 ticket whose lifetime hint is 0, which RFC 5077 3.3 reads as unspecified: the client has nothing to resume with
+PASS TrailingDataWithFinished-Resume-Client-TLS13
+NA TrailingDataWithFinished-Resume-Server-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA TrailingDataWithFinished-Resume-Server-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS TrailingDataWithFinished-Resume-Server-TLS12
+PASS TrailingDataWithFinished-Resume-Server-TLS13
+NA TrailingDataWithFinished-Server-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA TrailingDataWithFinished-Server-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS TrailingDataWithFinished-Server-TLS12
+PASS TrailingDataWithFinished-Server-TLS13
+PASS TrailingKeyShareData-TLS13
+LIBRARY TrailingMessageData-CertificateRequest-TLS | JDK | refused, without the alert BoringSSL sends: error decoding message
+LIBRARY TrailingMessageData-ClientFinished-TLS | JDK | refused, with another alert: error decoding message, where BoringSSL says error decrypting message
+LIBRARY TrailingMessageData-ClientHello-TLS | JDK | refused, with another alert: bad record MAC, where BoringSSL says error decoding message
+LIBRARY TrailingMessageData-ClientKeyExchange-TLS | JDK | refused, with another alert: bad record MAC, where BoringSSL says error decoding message
+LIBRARY TrailingMessageData-NewSessionTicket-TLS | JDK | refused, with another alert: error decrypting message, where BoringSSL says error decoding message
+LIBRARY TrailingMessageData-ServerCertificate-TLS | JDK | refused; JSSE seals its alert under keys the runner does not read yet, where BoringSSL says error decoding message
+LIBRARY TrailingMessageData-ServerFinished-TLS | JDK | refused, with another alert: error decoding message, where BoringSSL says error decrypting message
+LIBRARY TrailingMessageData-ServerHello-TLS | JDK | refused; JSSE seals its alert under keys the runner does not read yet, where BoringSSL says error decoding message
+LIBRARY TrailingMessageData-ServerHelloDone-TLS | JDK | refused, with another alert: illegal parameter, where BoringSSL says error decoding message
+LIBRARY TrailingMessageData-ServerKeyExchange-TLS | JDK | refused; JSSE seals its alert under keys the runner does not read yet, where BoringSSL says error decoding message
+LIBRARY TrailingMessageData-TLS13-CertificateRequest-TLS | JDK | refused, with another alert: handshake failure, where BoringSSL says error decoding message
+LIBRARY TrailingMessageData-TLS13-ClientFinished-TLS | JDK | refused, with another alert: error decoding message, where BoringSSL says error decrypting message
+LIBRARY TrailingMessageData-TLS13-ClientHello-TLS | JDK | refused; JSSE seals its alert under keys the runner does not read yet, where BoringSSL says error decoding message
+LIBRARY TrailingMessageData-TLS13-EncryptedExtensions-TLS | JDK | refused, with another alert: handshake failure, where BoringSSL says error decoding message
+LIBRARY TrailingMessageData-TLS13-ServerCertificate-TLS | JDK | refused, with another alert: internal error, where BoringSSL says error decoding message
+LIBRARY TrailingMessageData-TLS13-ServerCertificateVerify-TLS | JDK | refused, with another alert: error decrypting message, where BoringSSL says error decoding message
+LIBRARY TrailingMessageData-TLS13-ServerFinished-TLS | JDK | refused, with another alert: error decoding message, where BoringSSL says error decrypting message
+PASS TrailingMessageData-TLS13-ServerHello-TLS
+PASS UnauthenticatedECDH
+PASS Unclean-Shutdown
+PASS Unclean-Shutdown-Alert
+PASS Unclean-Shutdown-Ignored
+PASS UnexpectedClientEncryptedExtensions-TLS-TLS13
+LIBRARY UnexpectedUnencryptedExtension-Client-TLS13 | JDK | JSSE goes on where BoringSSL ends the connection with UNEXPECTED_EXTENSION
+PASS UnknownCipher
+PASS UnknownCipher-TLS13
+PASS UnknownCurve
+PASS UnknownCurve-HelloRetryRequest-TLS13
+PASS UnknownCurve-TLS13
+LIBRARY UnknownExtension-Client | JDK | JSSE goes on where BoringSSL ends the connection with UNEXPECTED_EXTENSION
+LIBRARY UnknownExtension-Client-TLS13 | JDK | JSSE goes on where BoringSSL ends the connection with UNEXPECTED_EXTENSION
+PASS UnknownExtensionInCertificateRequest-TLS13
+LIBRARY UnknownUnencryptedExtension-Client-TLS13 | JDK | JSSE goes on where BoringSSL ends the connection with UNEXPECTED_EXTENSION
+PASS UnnecessaryHelloRetryRequest-TLS13
+LIBRARY UnofferedExtension-Client | JDK | refused, with another alert: unexpected message, where BoringSSL says unsupported extension
+LIBRARY UnofferedExtension-Client-TLS13 | JDK | refused, with another alert: unexpected message, where BoringSSL says unsupported extension
+NA UnsolicitedServerNameAck-TLS-TLS1 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA UnsolicitedServerNameAck-TLS-TLS11 | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+LIBRARY UnsolicitedServerNameAck-TLS-TLS12 | JDK | refused, with another alert: unexpected message, where BoringSSL says unsupported extension
+LIBRARY UnsolicitedServerNameAck-TLS-TLS13 | JDK | refused, with another alert: unexpected message, where BoringSSL says unsupported extension
+PASS V2ClientHello-EmptyRecordPrefix
+PASS V2ClientHello-WarningAlertPrefix
+PASS Verify-ServerAuth-SignatureType
+PASS Verify-ServerAuth-SignatureType-TLS13
+NA VersionNegotiation-Client-TLS13-TLS1-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA VersionNegotiation-Client-TLS13-TLS11-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+LIBRARY VersionNegotiation-Client-TLS13-TLS12-TLS | JDK | JSSE writes 0x0303 on the record of its first hello, where the runner wants 0x0301 (RFC 8446 5.1 allows both)
+LIBRARY VersionNegotiation-Client-TLS13-TLS13-TLS | JDK | JSSE writes 0x0303 on the record of its first hello, where the runner wants 0x0301 (RFC 8446 5.1 allows both)
+NA VersionNegotiation-Server-TLS13-TLS1-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA VersionNegotiation-Server-TLS13-TLS11-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS VersionNegotiation-Server-TLS13-TLS12-TLS
+PASS VersionNegotiation-Server-TLS13-TLS13-TLS
+NA VersionNegotiationExtension-TLS1-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+NA VersionNegotiationExtension-TLS11-TLS | tls-version | TLS 1.0 and 1.1 are not offered: the lowest version of our API is 1.2 (MinimumTlsVersion)
+PASS VersionNegotiationExtension-TLS12-TLS
+PASS VersionNegotiationExtension-TLS13-TLS
+LIBRARY VersionTolerance-TLS13 | JDK | JSSE takes no legacy_version other than TLS 1.2 beside supported_versions
+PASS VersionTooLow
+PASS WrongMessageType-CertificateRequest-TLS
+PASS WrongMessageType-ClientFinished-TLS
+PASS WrongMessageType-ClientHello-TLS
+PASS WrongMessageType-ClientKeyExchange-TLS
+PASS WrongMessageType-NewSessionTicket-TLS
+PASS WrongMessageType-ServerCertificate-TLS
+PASS WrongMessageType-ServerFinished-TLS
+PASS WrongMessageType-ServerHello-TLS
+PASS WrongMessageType-ServerHelloDone-TLS
+PASS WrongMessageType-ServerKeyExchange-TLS
+PASS WrongMessageType-TLS13-CertificateRequest-TLS
+PASS WrongMessageType-TLS13-ClientFinished-TLS
+PASS WrongMessageType-TLS13-ClientHello-TLS
+PASS WrongMessageType-TLS13-EncryptedExtensions-TLS
+PASS WrongMessageType-TLS13-ServerCertificate-TLS
+PASS WrongMessageType-TLS13-ServerCertificateVerify-TLS
+PASS WrongMessageType-TLS13-ServerFinished-TLS
+PASS WrongMessageType-TLS13-ServerHello-TLS

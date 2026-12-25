@@ -8,7 +8,12 @@ import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.assertFailsWithFailure
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.nio.ByteBuffer
 import javax.net.ssl.SSLContext
@@ -40,6 +45,9 @@ class TlsRecordsReleaseTests {
             handshakeEngines(client, server)
         }
 
+        /** The answers the record layer started (the alert for a record it refused): they take buffers too, so the test ends them before it counts. */
+        private val answers = ArrayList<Job>()
+
         fun records(rawRead: suspend (CiphertextRoom, Duration) -> Int) =
             TlsRecords(
                 client,
@@ -51,10 +59,12 @@ class TlsRecordsReleaseTests {
                 partials = partials,
                 clock = Clocks.System.monotonic,
                 answerWithin = Duration.INFINITE,
+                startAnswer = { send -> answers += CoroutineScope(Dispatchers.IO).launch { runCatching { send() } } },
             )
 
         /** What the socket does when it ends: the record layer lets go, then the pools. */
-        fun end(records: TlsRecords) {
+        suspend fun end(records: TlsRecords) {
+            answers.joinAll()
             records.release()
             plaintexts.close()
             partials.close()

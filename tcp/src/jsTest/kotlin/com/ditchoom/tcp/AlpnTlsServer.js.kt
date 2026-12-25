@@ -52,4 +52,4 @@ internal actual val tlsHalfClose: TlsHalfClose = TlsHalfClose.OnTheWire
 
 internal actual val tlsTruncation: TlsTruncation = TlsTruncation.LooksLikeAnEnd
 
-internal actual val identitiesArePkcs12Only: Boolean = false
+internal actual val tlsServerEngine: TlsServerEngine = TlsServerEngine.OpenSsl

@@ -87,6 +87,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.yield
 import platform.posix.AF_UNSPEC
 import platform.posix.EBADF
+import platform.posix.ENOTCONN
 import platform.posix.POLLIN
 import platform.posix.POLLOUT
 import platform.posix.SOCK_CLOEXEC
@@ -1102,7 +1103,11 @@ class LinuxTcpConnection internal constructor(
                         if (sent == AlertOutcome.GaveUp) throw writeTimeout(limit)
                     }
                     begins()
-                    if (platform.posix.shutdown(fd, platform.posix.SHUT_WR) != 0) throwSocketException("shutdown")
+                    if (platform.posix.shutdown(fd, platform.posix.SHUT_WR) != 0) {
+                        // Under TLS the close_notify that went is our end (RFC 8446 section 6.1). A peer that had closed already answers it
+                        // with a reset, a round trip later: whether that was here before this call is no part of the answer.
+                        if (ssl == null || errno != ENOTCONN) throwSocketException("shutdown")
+                    }
                 }
             }
         }

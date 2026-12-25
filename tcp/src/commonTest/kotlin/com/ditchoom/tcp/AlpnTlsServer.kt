@@ -56,4 +56,21 @@ internal expect val tlsTruncation: TlsTruncation
 internal expect val tlsHalfClose: TlsHalfClose
 
 /** Whether this platform's server and client identities must be PKCS#12 (Apple takes no PEM identity). */
-internal expect val identitiesArePkcs12Only: Boolean
+internal val identitiesArePkcs12Only: Boolean get() = tlsServerEngine == TlsServerEngine.NetworkFramework
+
+/** The TLS library under this platform's servers. */
+internal enum class TlsServerEngine {
+    /** The JDK's `SSLEngine`. */
+    Jsse,
+
+    /** Linux native, and Conscrypt on Android. */
+    BoringSsl,
+
+    /** Apple; BoringSSL under it. */
+    NetworkFramework,
+
+    /** Node. */
+    OpenSsl,
+}
+
+internal expect val tlsServerEngine: TlsServerEngine

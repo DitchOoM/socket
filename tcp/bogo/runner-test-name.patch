@@ -1,0 +1,11 @@
+diff --git a/src/ssl/test/runner/runner.go b/src/ssl/test/runner/runner.go
+--- a/src/ssl/test/runner/runner.go
++++ b/src/ssl/test/runner/runner.go
+@@ -1434,6 +1434,7 @@ func runTest(statusChan chan statusMsg, test *testCase, shimPath string, mallocN
+ 	}()
+ 
+ 	var flags []string
++	flags = append(flags, "-bogo-test-name", test.name)
+ 	if len(*shimExtraFlags) > 0 {
+ 		flags = strings.Split(*shimExtraFlags, ";")
+ 	}

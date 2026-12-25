@@ -4,6 +4,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
+import com.ditchoom.address.HostParse
 import com.ditchoom.address.Sni
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.writeText
@@ -28,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
@@ -51,16 +53,24 @@ class IpLiteralTlsTests {
     }
 
     @Test
+    fun noHostTextNamesAZone() {
+        for (text in listOf("fe80::1%en0", "[fe80::1%en0]", "[fe80::1%25en0]", "::1%lo0")) {
+            assertIs<HostParse.Invalid>(Host.parse(text), text)
+        }
+    }
+
+    // A zone is given typed, the way an application that means one gives it: a Host.Literal of an address parsed with its zone.
+    @Test
     fun anIpv6AddressWithAZoneSendsNoNameEitherWay() {
-        assertEquals(Sni.None, Host("fe80::1%en0").sni)
-        assertEquals(Sni.None, Host("[fe80::1%en0]").sni)
-        assertEquals(Sni.None, Host("::1%lo0").sni)
+        assertEquals(Sni.None, hostAsAnApplicationGivesIt("fe80::1%en0").sni)
+        assertEquals(Sni.None, hostAsAnApplicationGivesIt("[fe80::1%en0]").sni)
+        assertEquals(Sni.None, hostAsAnApplicationGivesIt("::1%lo0").sni)
     }
 
     @Test
     fun theCertificateIsMatchedOnTheAddressWithoutItsBracketsOrZone() {
-        assertEquals("fe80::1", Host("fe80::1%en0").certificateHost)
-        assertEquals("fe80::1", Host("[fe80::1%en0]").certificateHost)
+        assertEquals("fe80::1", hostAsAnApplicationGivesIt("fe80::1%en0").certificateHost)
+        assertEquals("fe80::1", hostAsAnApplicationGivesIt("[fe80::1%en0]").certificateHost)
         assertEquals("::1", Host("[::1]").certificateHost)
         assertEquals("::1", Host("::1").certificateHost)
         assertEquals("127.0.0.1", Host("127.0.0.1").certificateHost)

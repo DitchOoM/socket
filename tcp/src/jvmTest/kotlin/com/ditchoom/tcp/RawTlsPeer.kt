@@ -31,6 +31,11 @@ internal class RawTlsPeer : AutoCloseable {
         /** The alert that ends the sender's direction, opened. */
         data object CloseNotify : Seen
 
+        /** A fatal alert, opened: why the sender ended the connection. */
+        data class FatalAlert(
+            val said: String,
+        ) : Seen
+
         /** The end of the connection after a close_notify: a normal end. */
         data object Fin : Seen
 
@@ -112,7 +117,12 @@ internal class RawTlsPeer : AutoCloseable {
                 continue
             }
             val app = ByteBuffer.allocate(engine.session.applicationBufferSize)
-            val result = engine.unwrap(inbox, app)
+            val result =
+                try {
+                    engine.unwrap(inbox, app)
+                } catch (e: SSLException) {
+                    return Seen.FatalAlert(e.message.orEmpty().substringAfter(ALERT_RECEIVED, missingDelimiterValue = "not an alert: $e"))
+                }
             when (result.status) {
                 Status.BUFFER_UNDERFLOW ->
                     when (fill()) {
@@ -211,5 +221,8 @@ internal class RawTlsPeer : AutoCloseable {
     private companion object {
         const val ASK_AGAIN_MS = 250
         const val ASKS = 100
+
+        /** What JSSE says of an alert it was sent, before the alert's name. */
+        const val ALERT_RECEIVED = "Received fatal alert: "
     }
 }

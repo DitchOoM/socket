@@ -18,13 +18,12 @@ import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PeerProof
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsIoPhase
+import com.ditchoom.transport.TlsSetupStep
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.ClientAuth
-import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.PeerCertificates
 import com.ditchoom.transport.tls.ProtocolNegotiation
 import com.ditchoom.transport.tls.Tls
@@ -44,10 +43,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import java.nio.ByteBuffer
 import java.security.cert.CertPathValidatorException
 import java.security.cert.CertificateException
 import java.util.concurrent.atomic.AtomicReference
-import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult
 import javax.net.ssl.SSLException
@@ -181,8 +180,6 @@ internal class JvmTlsHandler(
         timeout: Duration,
         until: Nanos,
     ) {
-        // JSSE stamps a session with the JVM's own wall clock, so a resumption is judged against that clock, not a simulation's.
-        val began = providerWallMillis()
         try {
             makeEngine()
         } catch (e: Throwable) {
@@ -190,9 +187,10 @@ internal class JvmTlsHandler(
             throw ended(e) { e }
         }
         try {
-            doHandshake(timeout)
+            val session = doHandshake(timeout)
             val version = jsseVersion(engine.session.protocol)
-            settled = Tls.Negotiated(negotiation(), version, resumption(began, version), peerCertificates())
+            if (side is TlsSide.Client) refuseAServerWithoutCertificate()
+            settled = Tls.Negotiated(negotiation(), version, resumption(session, version), peerCertificates())
             if (side is TlsSide.Client) records.shookHands(PeerProof.atHandshakeEnd(version, config.certificateCheck))
         } catch (e: Throwable) {
             throw ended(e) { told(e).also { sayWhy(e, until) } }
@@ -308,25 +306,27 @@ internal class JvmTlsHandler(
     }
 
     /**
-     * Whether the handshake begun at [began] (ms) resumed a session. JSSE and Conscrypt say so nowhere, but a resumed
-     * session keeps the creation time of the one it resumes: made before [began] is resumed, after it is new, and in
-     * the same millisecond cannot be told. TLS 1.3 resumes only from a ticket; under 1.2 the engine does not say which.
+     * RFC 5246 section 7.4.2 and RFC 8446 section 4.4.2: a server presents a certificate, and a resumed session keeps the one it was made with.
+     * Held to here for every engine and every config.
      */
-    private fun resumption(
-        began: Long,
-        version: TlsVersion,
-    ): TlsResumption {
-        val made = engine.session.creationTime
-        return when {
-            made > began -> TlsResumption.Full
-            // Conscrypt keeps the creation time in whole seconds: a session made in the second this handshake began in reads as
-            // made before it, and a resumed one cannot be told from a new one.
-            made % 1_000L == 0L && began - made < 1_000L -> TlsResumption.Unreported
-            made == began -> TlsResumption.Unreported
-            version == TlsVersion.Tls13 -> TlsResumption.Ticket
-            else -> TlsResumption.Resumed
+    private fun refuseAServerWithoutCertificate() {
+        try {
+            engine.session.peerCertificates
+        } catch (e: javax.net.ssl.SSLPeerUnverifiedException) {
+            throw TransportException(TransportFailure.Tls.ServerCertificateRejected(PeerCertificateRejection.NoPeerCertificate), e)
         }
     }
+
+    /** What the server's flight said of the [session]. TLS 1.3 resumes only from a ticket; under 1.2 the flight does not say which it was. */
+    private fun resumption(
+        session: SessionOnTheWire,
+        version: TlsVersion,
+    ): TlsResumption =
+        when (session) {
+            SessionOnTheWire.New -> TlsResumption.Full
+            SessionOnTheWire.Resumed -> if (version == TlsVersion.Tls13) TlsResumption.Ticket else TlsResumption.Resumed
+            SessionOnTheWire.NotSeen -> TlsResumption.Unreported
+        }
 
     /**
      * [failure] as the server's `no_application_protocol` alert (RFC 7301 §3.2), or null when it is another
@@ -354,7 +354,7 @@ internal class JvmTlsHandler(
         host: Host,
     ): TransportException? =
         JvmChainRejection
-            .of(failure, host.toString())
+            .of(failure, host.certificateHost)
             ?.let { TransportException(TransportFailure.Tls.ServerCertificateRejected(it), failure) }
 
     private fun negotiation(): ProtocolNegotiation =
@@ -390,15 +390,30 @@ internal class JvmTlsHandler(
         val standard = (engineAlpn as? EngineAlpn.Standard)?.takeIf { offer.isNotEmpty() }
         val sslParams = engine.sslParameters
         val check = config.certificateCheck
-        if (check is CertificateCheck.Required && check.hostname == HostnameCheck.Required) {
-            sslParams.endpointIdentificationAlgorithm = "HTTPS"
-        }
-        when (val sni = side.host.sni) {
-            is Sni.Name -> sslParams.serverNames = listOf(SNIHostName(sni.name.ascii))
-            Sni.None -> Unit
-        }
+        val nameChecked = JsseServerName.checksName(check)
+        val byJsse =
+            when (val sni = side.host.sni) {
+                is Sni.Name ->
+                    when (val name = JsseServerName.of(sni.name)) {
+                        is JsseServerName.Taken -> {
+                            sslParams.serverNames = listOf(name.sni)
+                            nameChecked
+                        }
+                        // The connect ended before it dialled when the name had to be checked (JsseServerName.requireTaken); here it is not.
+                        JsseServerName.NotTaken -> {
+                            JsseServerName.requireTaken(side.host, check)
+                            false
+                        }
+                    }
+                Sni.None -> nameChecked
+            }
+        if (byJsse) sslParams.endpointIdentificationAlgorithm = "HTTPS"
         standard?.offerIn(sslParams, Array(offer.size) { jsseName(offer[it]) })
         engine.sslParameters = sslParams
+        // The lowest version is ours to state, not the runtime's default: TLS 1.0 and 1.1 are switched off here wherever it has them on.
+        val protocols = enabledAtLeast(clientMinimumTlsVersion, engine.enabledProtocols)
+        if (protocols.isEmpty()) throw TransportException(TlsFault.SetupFailed(TlsSetupStep.MinimumVersion))
+        engine.enabledProtocols = protocols
         alpnPath =
             when {
                 offer.isEmpty() -> EngineAlpn.Absent
@@ -473,16 +488,23 @@ internal class JvmTlsHandler(
         atItsTurn: () -> Unit = { },
     ): CloseNotifyEnd = records.sendCloseNotify(limit, atItsTurn)
 
-    private suspend fun doHandshake(timeout: Duration) {
+    /** Shakes hands until the engine is done; what the server's flight said of the session. */
+    private suspend fun doHandshake(timeout: Duration): SessionOnTheWire {
         // One buffer holds the ciphertext of the handshake's reads (a record at a time, what a read brings past it kept for
         // the next), from the pool and only while it holds bytes: a connection waiting for the peer's next flight holds none.
         val inbound = HandshakeInbound(plaintexts, engine.session.packetBufferSize)
         val steps = TlsEngineSteps(engine)
+        val serverFlight = ServerFlight()
+        val sends: (ByteBuffer) -> Unit =
+            when (side) {
+                is TlsSide.Client -> { _ -> }
+                is TlsSide.Server -> { flight -> serverFlight.passes(flight, flight.position(), flight.limit()) }
+            }
         try {
             val emptyBuffer = emptyPlainText()
             while (engine.handshakeStatus != SSLEngineResult.HandshakeStatus.NOT_HANDSHAKING) {
                 when (engine.handshakeStatus) {
-                    SSLEngineResult.HandshakeStatus.NEED_WRAP -> records.sendHandshake(timeout)
+                    SSLEngineResult.HandshakeStatus.NEED_WRAP -> records.sendHandshake(timeout, sends)
                     SSLEngineResult.HandshakeStatus.NEED_TASK -> {
                         // A caller that leaves interrupts the check, which ends it where it can be interrupted (a lock, a sleep, a channel).
                         runInterruptible { steps.runTasks() }
@@ -495,8 +517,12 @@ internal class JvmTlsHandler(
                             rawRead(inbound, timeout)
                             inbound.readable()
                         }
+                        val ciphertext = inbound.buffer().byteBuffer
+                        val from = ciphertext.position()
                         // Conscrypt checks the chain inside this call: interrupted as a task is.
-                        when (runInterruptible { steps.openHandshakeRecord(inbound.buffer().byteBuffer, emptyBuffer.byteBuffer) }) {
+                        val opened = runInterruptible { steps.openHandshakeRecord(ciphertext, emptyBuffer.byteBuffer) }
+                        if (side is TlsSide.Client) serverFlight.passes(ciphertext, from, ciphertext.position())
+                        when (opened) {
                             Opened.PartOfRecord -> {
                                 // Part of a record: the rest of it after what is kept.
                                 val kept = inbound.buffer().remaining()
@@ -518,6 +544,7 @@ internal class JvmTlsHandler(
             // Records the server wrote right after its Finished (a TLS 1.3 NewSessionTicket, or data) can share the
             // handshake's last read; they are the next records to open, so the read path starts with them.
             if (inbound.hasRemaining()) records.readAhead(inbound.buffer())
+            return serverFlight.session
         } finally {
             inbound.release()
         }

@@ -16,6 +16,8 @@ internal class NodeTrust(
     private val context: dynamic by lazy {
         val options: dynamic = js("({})")
         options.ca = roots
+        refuseRenegotiation(options)
+        stateMinimumTlsVersion(options, clientMinimumTlsVersion)
         nodeModule("tls").createSecureContext(options)
     }
 

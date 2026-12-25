@@ -1,6 +1,12 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.transport.NameResolution
+import com.ditchoom.transport.Resolution
+import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.tls.CertificateCheck
@@ -60,6 +66,55 @@ class HostnameCheckTests {
             }
         }
 
+    /**
+     * A DNS name that is no host name of RFC 952 (`a_b.test`, RFC 2181 section 11) is dialled with no check, and with the chain's check alone,
+     * on every platform. When the name is checked too, what happens is the platform's ([underscoreNameCheckedBy]): its TLS library checks it as
+     * any other name, or cannot take it and the connect ends before it dials.
+     */
+    @Test
+    fun aNameWithAnUnderscoreIsConnectedToAndChecked() =
+        serving { server ->
+            trustingTheTestCertificate { trusted ->
+                assertEquals(HandshakeSeen.Full, trusted.handshake(server, CertificateCheck.Skipped, UNDERSCORE_NAME))
+                assertEquals(HandshakeSeen.Full, trusted.handshake(server, chainOnly, UNDERSCORE_NAME))
+                when (underscoreNameCheckedBy()) {
+                    UnderscoreName.CheckedAsAnyOther ->
+                        assertCertificateRefused {
+                            trusted.handshake(
+                                server,
+                                chainAndName,
+                                UNDERSCORE_NAME,
+                            )
+                        }
+                    UnderscoreName.RefusedBeforeDialling -> {
+                        var resolved = 0
+                        val config =
+                            TcpConfig.client(
+                                TransportConfig.Default
+                                    .leaked()
+                                    .withConnectTimeout(10.seconds)
+                                    .withNameResolution(
+                                        NameResolution.Via {
+                                            resolved++
+                                            Resolution.Resolved(listOf(IpAddress("127.0.0.1")))
+                                        },
+                                    ),
+                                tls = TlsConfig.Default.withCertificateCheck(chainAndName),
+                            )
+                        val refused =
+                            assertFailsWithFailure<TlsFault.ServerNameNotTaken> {
+                                trusted
+                                    .client(
+                                        config,
+                                    ).handshakeAs(UNDERSCORE_NAME, server.port)
+                            }
+                        assertEquals(UNDERSCORE_NAME, refused.name)
+                        assertEquals(0, resolved, "nothing is resolved for a name the connect refuses")
+                    }
+                }
+            }
+        }
+
     /** [connect] fails for the server's certificate: the reason every platform's TLS refusal of one carries. */
     private suspend fun assertCertificateRefused(connect: suspend () -> HandshakeSeen) {
         val refused = assertFailsWithFailure<TransportFailure.Tls> { connect() }
@@ -69,7 +124,8 @@ class HostnameCheckTests {
     private suspend fun TestClients.handshake(
         server: SessionTlsServer,
         check: CertificateCheck,
-    ): HandshakeSeen = client(anyNameIsLoopback(TlsConfig.Default.withCertificateCheck(check))).handshakeAs(OTHER_NAME, server.port)
+        name: String = OTHER_NAME,
+    ): HandshakeSeen = client(anyNameIsLoopback(TlsConfig.Default.withCertificateCheck(check))).handshakeAs(name, server.port)
 
     private val systemTrust = TestClients { TcpConnection.allocate(it) }
 
@@ -91,6 +147,7 @@ class HostnameCheckTests {
 
     private companion object {
         const val OTHER_NAME = "other.test"
+        const val UNDERSCORE_NAME = "a_b.test"
     }
 }
 
@@ -107,3 +164,14 @@ internal expect suspend fun startTrustedNameServer(version: TlsVersion): Session
 
 /** Runs [block] with clients that trust [startTrustedNameServer]'s certificate as a root, and no other. */
 internal expect suspend fun trustingTheTestCertificate(block: suspend (TestClients) -> Unit)
+
+/** What a platform's TLS library does with a name that is no host name of RFC 952 when the certificate has to be checked against it. */
+internal enum class UnderscoreName {
+    /** It checks the certificate against the name as against any other. */
+    CheckedAsAnyOther,
+
+    /** It takes no such name as a server name (the JVM's `SNIHostName` and name check): the connect ends before anything is dialled. */
+    RefusedBeforeDialling,
+}
+
+internal expect fun underscoreNameCheckedBy(): UnderscoreName

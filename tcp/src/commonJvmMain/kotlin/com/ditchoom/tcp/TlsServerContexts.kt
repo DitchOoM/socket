@@ -6,7 +6,6 @@ import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.ClientTrust
-import com.ditchoom.transport.tls.MinimumTlsVersion
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.net.ssl.SSLContext
@@ -39,11 +38,7 @@ internal object TlsServerContexts {
                 SSLContext.getInstance("TLSv1.2")
             }
         context.init(TlsIdentityKeys.keyManagers(config.identity), trustManagers(config.clientAuth), seededRandom())
-        val wanted =
-            when (config.minimumVersion) {
-                MinimumTlsVersion.Tls12 -> listOf("TLSv1.3", "TLSv1.2")
-                MinimumTlsVersion.Tls13 -> listOf("TLSv1.3")
-            }
+        val wanted = jsseProtocolsFrom(config.minimumVersion)
         val supported = context.supportedSSLParameters.protocols.toSet()
         val protocols = wanted.filter { it in supported }.toTypedArray()
         if (protocols.isEmpty()) throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ServerTlsUnsupported))

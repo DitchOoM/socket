@@ -2,7 +2,6 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.io.Clocks
 import com.ditchoom.sansio.testkit.conformance.Case
@@ -14,6 +13,7 @@ import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -74,6 +74,13 @@ internal sealed interface HandshakeVerdict {
         val offered: List<String>,
     ) : HandshakeVerdict
 
+    /** The connect ended before it began ([TlsFault.ServerNameNotTaken]): JSSE takes no such server name, and the certificate was to be checked against it. */
+    data class NameNotTaken(
+        val name: String,
+    ) : HandshakeVerdict {
+        override val sni: ServerNameOnWire get() = ServerNameOnWire.Absent
+    }
+
     /** Failed another way: the exception's type and its reason. */
     data class Failed(
         override val sni: ServerNameOnWire,
@@ -125,7 +132,7 @@ internal object HandshakeRig {
         val client =
             JvmTlsHandler(
                 config = config,
-                side = TlsSide.Client(Host(input.host), Port(443)),
+                side = TlsSide.Client(hostAsAnApplicationGivesIt(input.host), Port(443)),
                 rawRead = { room, _ ->
                     // The room is asked for when bytes are given, as the socket does.
                     val buffer by lazy(LazyThreadSafetyMode.NONE) { room.room() }
@@ -184,9 +191,12 @@ internal object HandshakeRig {
             }
             serving.cancel()
         }
-        val sni = serverNameOf(synchronized(firstFlight) { firstFlight.toByteArray() })
-        val failure = outcome ?: return established(client, sni)
+        val failure = outcome
         val tree = (failure as? TransportException)?.failure
+        // Nothing was sent: there is no ClientHello to read.
+        if (tree is TlsFault.ServerNameNotTaken) return HandshakeVerdict.NameNotTaken(tree.name)
+        val sni = serverNameOf(synchronized(firstFlight) { firstFlight.toByteArray() })
+        if (failure == null) return established(client, sni)
         return when (tree) {
             is TransportFailure.Tls.NoApplicationProtocol -> HandshakeVerdict.NoCommonProtocol(sni, tree.offered.map { it.name })
             is TransportFailure.Tls.ServerCertificateRejected ->
@@ -353,6 +363,8 @@ internal class TlsHandshakeTable : ConformanceTable<HandshakeVerdict>("tls-jvm-h
         protocol: String = "NotOffered",
     ) = HandshakeVerdict.Established(sni, protocol)
 
+    private fun notTaken(name: String) = HandshakeVerdict.NameNotTaken(name)
+
     private fun mismatch(sni: ServerNameOnWire) = HandshakeVerdict.CertificateRefused(sni, ChainFault.NameMismatch)
 
     private fun at(
@@ -369,6 +381,29 @@ internal class TlsHandshakeTable : ConformanceTable<HandshakeVerdict>("tls-jvm-h
             row(9525, "6.3", "a wildcard does not cover two labels", at("a.b.wild.test"), mismatch(named("a.b.wild.test"))),
             row(9525, "6.3", "a wildcard does not cover its own parent", at("wild.test"), mismatch(named("wild.test"))),
             row(9525, "6.3", "a trailing dot does not change the name", at("names.test."), ok(named("names.test"))),
+            // Names of RFC 2181 section 11 that are no host names of RFC 952: JSSE takes neither its SNI nor its name check from them, so a
+            // connect that checks the name ends before it dials, and one that checks none goes without SNI.
+            row(9525, "6.3", "a name with an underscore under a wildcard", at("a_b.wild.test"), notTaken("a_b.wild.test")),
+            row(9525, "6.3", "a label that begins with a hyphen under a wildcard", at("-a.wild.test"), notTaken("-a.wild.test")),
+            row(9525, "6.3", "a name with an underscore, written absolute", at("a_b.wild.test."), notTaken("a_b.wild.test")),
+            row(9525, "6.3", "a name with an underscore the certificate does not list", at("a_b.names.test"), notTaken("a_b.names.test")),
+            row(9525, "6.3", "a name with an underscore, two labels under a wildcard", at("a_b.c.wild.test"), notTaken("a_b.c.wild.test")),
+            row(5280, "6", "chain only: a name with an underscore", at("a_b.names.test", chainOnly), ok(none)),
+            row(5280, "6", "skipped: a name with an underscore", at("a_b.names.test", CertificateCheck.Skipped), ok(none)),
+            row(
+                5280,
+                "6",
+                "chain only: a name with an underscore under an untrusted chain",
+                HandshakeInput("a_b.wild.test", chainOnly, peer = Peerhood(TlsNamesFixtures.NAMES, trusts = TlsNamesFixtures.STRANGER)),
+                HandshakeVerdict.CertificateRefused(none, ChainFault.UntrustedIssuer),
+            ),
+            row(
+                5280,
+                "6",
+                "name checked: a name with an underscore under an untrusted chain ends before the chain is looked at",
+                HandshakeInput("a_b.wild.test", required, peer = Peerhood(TlsNamesFixtures.NAMES, trusts = TlsNamesFixtures.STRANGER)),
+                notTaken("a_b.wild.test"),
+            ),
             row(
                 9525,
                 "6.3",

@@ -60,6 +60,7 @@ class AppleFailedAfterAnswersTests {
                     keep_alive = NSNumber(bool = false),
                     alpn = null,
                     identity = null,
+                    min_minor = 2,
                     judged = { },
                 )
             try {

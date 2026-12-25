@@ -8,3 +8,6 @@ internal actual suspend fun startSessionTlsServer(
 ): SessionTlsServer = throw UnsupportedOperationException("no TCP in the browser")
 
 internal actual fun reconnectsOver(version: TlsVersion): Reconnects = Reconnects.NotResumed
+
+/** Node's `tls` checks the certificate against the name as given. */
+internal actual fun underscoreNameCheckedBy(): UnderscoreName = UnderscoreName.CheckedAsAnyOther

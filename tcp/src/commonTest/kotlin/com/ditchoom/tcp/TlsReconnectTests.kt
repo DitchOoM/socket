@@ -2,6 +2,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
+import com.ditchoom.address.HostParse
+import com.ditchoom.address.HostProblem
+import com.ditchoom.address.InvalidHost
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
@@ -58,14 +61,14 @@ class TlsReconnectTests {
     @Test
     fun theClientSaysWhatTheServerSawOnTls12() = theClientSaysWhatTheServerSaw(TlsVersion.Tls12)
 
-    /** [Tls.Negotiated.resumption] never contradicts the server: a full handshake is [TlsResumption.Full], a resumed one is not. */
+    /** [Tls.Negotiated.resumption] never contradicts the server: a full handshake is [TlsResumption.Full], a resumed one is not; only Network.framework does not say. */
     private fun theClientSaysWhatTheServerSaw(version: TlsVersion) =
         sessionTest(version, tellsSessionsApart = true) { server ->
             repeat(3) {
                 val (seen, resumption) = resumptionWith(server.port)
                 val agrees =
                     when (resumption) {
-                        TlsResumption.Unreported -> true
+                        TlsResumption.Unreported -> tlsServerEngine == TlsServerEngine.NetworkFramework
                         TlsResumption.Full -> seen == HandshakeSeen.Full
                         // TLS 1.3 resumes only from a ticket (RFC 8446 §2.2).
                         TlsResumption.Ticket -> seen == HandshakeSeen.Resumed
@@ -174,6 +177,21 @@ private suspend fun resumptionWith(port: Int): Pair<HandshakeSeen, TlsResumption
         HandshakeSeen.valueOf(readString(deadline = 10.seconds)) to negotiated.resumption
     }.orReturn { error("no connection: $it") }
 
+/**
+ * [text] as a host an application hands over: no host text names a zone (RFC 6874 is not offered, [HostProblem.ZoneInText]), so a text
+ * with one is the address parsed with its zone, the typed `Host.Literal` an application builds for a link-local peer.
+ */
+internal fun hostAsAnApplicationGivesIt(text: String): Host =
+    when (val parsed = Host.parse(text)) {
+        is HostParse.Parsed -> parsed.host
+        is HostParse.Invalid ->
+            if (parsed.problem is HostProblem.ZoneInText) {
+                Host.Literal(IpAddress(text.removePrefix("[").removeSuffix("]")))
+            } else {
+                throw InvalidHost(parsed.text, parsed.problem)
+            }
+    }
+
 /** [handshakeWith] through this unopened socket, whose config is [anyNameIsLoopback]'s. */
 internal suspend fun TcpClientConnection.handshakeAs(
     host: String,
@@ -196,7 +214,7 @@ internal fun loopbackDialAs(
     host: String,
     port: Int,
 ): Dial =
-    when (val identity = Host(host)) {
+    when (val identity = hostAsAnApplicationGivesIt(host)) {
         is Host.Name -> Dial.HostPort(identity, Port(port))
         is Host.Literal -> Dial.Endpoints(SocketAddress(IpAddress("127.0.0.1"), Port(port)), identity = identity)
     }

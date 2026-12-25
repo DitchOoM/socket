@@ -25,6 +25,9 @@ import com.ditchoom.transport.tls.TlsIdentity
  * ```
  *
  * Defaults: TLS 1.2 and 1.3 with the platform's own safe suites, no client authentication, no ALPN.
+ *
+ * On the JVM and Android a peer may send at most 32 TLS records in a row that carry no data (a KeyUpdate, a session ticket, an empty record): one
+ * more ends the connection with a [com.ditchoom.transport.TransportFailure.Tls].
  */
 @Value
 class TlsServerConfig private constructor(

@@ -203,6 +203,7 @@ internal class NWTcpConnection internal constructor(
                 keep_alive = NSNumber(bool = config.options.keepAlive),
                 alpn = tlsConfig?.applicationProtocols?.map { it.name },
                 identity = identity,
+                min_minor = clientMinimumTlsVersion.minor,
                 judged = { status -> check.value = ChainCheck.of(status) },
             ) ?: throw TransportException(IoFault.ConnectionNotCreated)
         trace.mark("created")
@@ -270,9 +271,9 @@ private fun connectionSecurity(tls: TlsConfig?): Int =
         }
     }
 
-/** The text NW dials for this host: a name's ASCII form, or a literal's address with its zone. */
+/** The text NW dials for this host: a name as a resolver is asked for it, or a literal's address with its zone. */
 private fun Host.nwText(): String =
     when (this) {
-        is Host.Name -> ascii
+        is Host.Name -> lookup
         is Host.Literal -> address.toString()
     }

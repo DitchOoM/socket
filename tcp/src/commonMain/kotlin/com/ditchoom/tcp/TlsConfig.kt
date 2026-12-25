@@ -18,6 +18,9 @@ import com.ditchoom.transport.tls.TlsIdentity
  * By default the certificate chain and name are checked and nothing is offered. For development and testing,
  * use [Insecure] or [withCertificateCheck] to relax the check.
  *
+ * On the JVM and Android a peer may send at most 32 TLS records in a row that carry no data (a KeyUpdate, a session ticket, an empty record): one
+ * more ends the connection with a [com.ditchoom.transport.TransportFailure.Tls].
+ *
  * **Warning:** Never use [Insecure] in production environments.
  */
 @Value

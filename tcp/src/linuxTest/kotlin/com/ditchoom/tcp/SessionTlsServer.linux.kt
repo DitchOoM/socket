@@ -151,3 +151,6 @@ private class OpenSslSessionServer(
         remove("$stem.key")
     }
 }
+
+/** OpenSSL checks the certificate against the name as given. */
+internal actual fun underscoreNameCheckedBy(): UnderscoreName = UnderscoreName.CheckedAsAnyOther

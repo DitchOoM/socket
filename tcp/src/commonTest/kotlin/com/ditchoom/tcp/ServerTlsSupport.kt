@@ -2,6 +2,9 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -74,9 +77,10 @@ internal suspend fun withTlsServer(
     tls: TlsServerConfig = testServerTls(),
     config: TransportConfig = TransportConfig.Default.leaked(),
     handler: suspend TcpConnection.() -> Unit = { echoUntilEnd() },
+    at: IpAddress = IpAddress("127.0.0.1"),
     block: suspend CoroutineScope.(port: Int) -> Unit,
 ) {
-    val bound = TcpListener.bindLoopback(0, config, tls = tls)
+    val bound = TcpListener.bind(BindTo.at(at, LocalPort.Ephemeral), config, tls = tls)
     val server =
         bound.fold({ it }, { why ->
             val reason = (why as? com.ditchoom.transport.NotBound)?.why

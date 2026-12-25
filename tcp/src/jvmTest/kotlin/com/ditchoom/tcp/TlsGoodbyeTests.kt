@@ -174,7 +174,8 @@ class TlsGoodbyeTests {
             assertIs<Failure>(withTimeout(HANG_GUARD) { reading.await() }.fold({ error("a bad record was read: $it") }, { it }))
             s.client.close()
             val seen = s.peerSees()
-            assertTrue(Seen.CloseNotify !in seen && seen.last() != Seen.Fin, "a failed record ended as a normal end: $seen")
+            // The peer hears why (RFC 8446 section 6.2), and no goodbye.
+            assertEquals<List<Seen>>(listOf(Seen.FatalAlert("bad_record_mac")), seen)
             assertEquals(listOf(GoodbyeOutcome.Cut), goodbyes(s.facts()).map { it.outcome })
         }
 

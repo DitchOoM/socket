@@ -20,7 +20,6 @@ import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.nodeModule
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.ClientTrust
-import com.ditchoom.transport.tls.MinimumTlsVersion
 import com.ditchoom.transport.tls.PeerCertificates
 import com.ditchoom.transport.tls.ProtocolNegotiation
 import com.ditchoom.transport.tls.Tls
@@ -48,7 +47,8 @@ internal object NodeServerTls {
         NodeIdentity.context(config.identity, roots)
         NodeIdentity.applyTo(config.identity, options)
         if (roots != null) options.ca = roots
-        options.minVersion = if (config.minimumVersion == MinimumTlsVersion.Tls13) "TLSv1.3" else "TLSv1.2"
+        stateMinimumTlsVersion(options, config.minimumVersion)
+        refuseRenegotiation(options)
         options.allowHalfOpen = true
         // On the raw socket from its accept, so the handshake's own records leave at once too.
         options.noDelay = true

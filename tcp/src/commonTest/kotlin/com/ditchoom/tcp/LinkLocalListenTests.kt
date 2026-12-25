@@ -4,6 +4,7 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.address.Zone
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.getOrElse
@@ -64,7 +65,10 @@ class LinkLocalListenTests {
                 // Another process may hold 127.0.0.1 at this port and answer: whether the attempt connects says nothing. The listener is
                 // asked: the first connection it gets is the one dialled to its own address afterwards.
                 TcpConnection.connect(Dial("127.0.0.1", port), within10s()).fold({ it.close() }, { println("127.0.0.1: $it") })
-                val reached = TcpConnection.connect(Dial(dialled, port), within10s()).getOrElse { fail("no connection to $dialled: $it") }
+                val reached =
+                    TcpConnection.connect(Dial(hostAsAnApplicationGivesIt(dialled), Port(port)), within10s()).getOrElse {
+                        fail("no connection to $dialled: $it")
+                    }
                 try {
                     assertEquals(reached.localPort(), firstAccepted.await(), "127.0.0.1 reached a listener on $asked")
                 } finally {

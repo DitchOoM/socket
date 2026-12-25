@@ -48,3 +48,6 @@ internal actual suspend fun startSessionTlsServer(
 }
 
 internal actual fun reconnectsOver(version: TlsVersion): Reconnects = Reconnects.Resumed
+
+/** Node's `tls` checks the certificate against the name as given. */
+internal actual fun underscoreNameCheckedBy(): UnderscoreName = UnderscoreName.CheckedAsAnyOther
