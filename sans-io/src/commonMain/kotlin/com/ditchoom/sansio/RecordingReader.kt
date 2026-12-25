@@ -395,7 +395,7 @@ internal class RecordingReader(
                 val facts = p[1].toIntOrNull()?.takeIf { it >= 0 } ?: throw Damage("a count of facts")
                 val held = p[3].toLongOrNull()?.takeIf { it >= 0 } ?: throw Damage("a count of bytes")
                 val said = Lacks.saidIn(format)
-                val lacks = if (said) Lacks.read(more()) else Lacks.ofFormat(format)
+                val lacks = if (said) Lacks.told(Lacks.read(more()), format) else Lacks.ofFormat(format)
                 if (cut == "cut none") return Header(facts, held, connections, Handed.Whole, lacks)
                 val c = cut.split(' ', limit = 3)
                 if (c.size != 3 || c[0] != "cut") throw Damage("the cut line")
@@ -460,6 +460,7 @@ internal class RecordingReader(
             FactKind.CALLS_TAKEN -> CallsTaken(at, links.of(c, at, kind), c.int(), places(c, format))
             FactKind.CLOSE_SEEN -> CloseSeen(at, links.of(c, at, kind), c.varint().nanoseconds, c.endCode())
             FactKind.LEAVING -> Leaving(at, c.varint())
+            FactKind.READS_STARVED -> ReadsStarved(at, links.of(c, at, kind))
             else -> throw Damage("a fact of kind $kind")
         }
 

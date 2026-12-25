@@ -22,17 +22,13 @@ public value class Port(
         public const val MAX: Int = 65535
 
         /** Text a user typed or a file held: never throws. */
-        public fun parse(text: String): PortParse {
-            if (text.isEmpty() || text.any { it !in '0'..'9' }) return PortParse.Invalid(text, PortProblem.NotDecimal)
-            val significant = text.trimStart('0')
-            return when {
-                significant.isEmpty() -> PortParse.Invalid(text, PortProblem.Zero)
-                significant.length > MAX_DIGITS || significant.toInt() > MAX -> PortParse.Invalid(text, PortProblem.AboveMax)
-                else -> PortParse.Parsed(Port(significant.toInt()))
+        public fun parse(text: String): PortParse =
+            when (val number = scanPort(0, text.length) { text[it].code }) {
+                PORT_NOT_DECIMAL -> PortParse.Invalid(text, PortProblem.NotDecimal)
+                PORT_ZERO -> PortParse.Invalid(text, PortProblem.Zero)
+                PORT_ABOVE_MAX -> PortParse.Invalid(text, PortProblem.AboveMax)
+                else -> PortParse.Parsed(Port(number))
             }
-        }
-
-        private const val MAX_DIGITS = 5
     }
 }
 

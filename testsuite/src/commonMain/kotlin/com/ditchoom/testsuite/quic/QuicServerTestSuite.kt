@@ -70,6 +70,7 @@ import com.ditchoom.udp.Unclaimed
 import com.ditchoom.udp.share
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -800,6 +801,8 @@ abstract class QuicServerTestSuite {
                                         connection.handleStreams {
                                             receiveOf(this).seam.read(BOUNDED_READ) { it.remaining() }
                                             primed.complete(Unit)
+                                            // Returning now would stop the stream (STOP_SENDING), an end of its own that comes first.
+                                            awaitCancellation()
                                         }
                                     }
                                     primed.await()

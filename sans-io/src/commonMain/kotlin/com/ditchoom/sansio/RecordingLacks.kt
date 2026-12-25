@@ -30,9 +30,16 @@ public sealed interface Lack {
         override fun toString(): String = "in which turn the machine saw what other threads did"
     }
 
+    /** In which turns the lane had stopped reading because every receive chunk was held ([Outlet.readsStarved]): a replay reads on in all of them. */
+    public object StarvedReads : Lack {
+        override val word: String get() = "starved-reads"
+
+        override fun toString(): String = "the turns in which the lane had stopped reading"
+    }
+
     public companion object {
         /** Every kind of lack, in the order a file lists them. */
-        public val All: List<Lack> get() = listOf(OwnAsks, CallOrder, Sightings)
+        public val All: List<Lack> get() = listOf(OwnAsks, CallOrder, Sightings, StarvedReads)
     }
 }
 
@@ -61,8 +68,11 @@ public class Lacks private constructor(
         private const val PREFIX = "lacks "
         private const val NOTHING = "nothing"
 
+        /** The first format that says what it lacks. */
+        private const val SAYS = 9
+
         /** The first format that has all of it. */
-        private const val COMPLETE = 9
+        private const val COMPLETE = 10
 
         /** A recording that has everything its machine was given. */
         public val None: Lacks = Lacks(emptyList())
@@ -71,7 +81,20 @@ public class Lacks private constructor(
         internal fun ofFormat(version: Int): Lacks = if (version < COMPLETE) Lacks(Lack.All) else None
 
         /** Whether a file of format [version] says what it lacks. */
-        internal fun saidIn(version: Int): Boolean = version >= COMPLETE
+        internal fun saidIn(version: Int): Boolean = version >= SAYS
+
+        /** [said] by a file of format [version], and what that format cannot say: a v9 file lacks the starved turns whatever its line says. */
+        internal fun told(
+            said: Lacks,
+            version: Int,
+        ): Lacks =
+            if (version >= COMPLETE ||
+                Lack.StarvedReads in said
+            ) {
+                said
+            } else {
+                Lacks(Lack.All.filter { it in said || it == Lack.StarvedReads })
+            }
 
         internal fun read(line: String): Lacks {
             if (!line.startsWith(PREFIX)) throw Damage("no lacks line")

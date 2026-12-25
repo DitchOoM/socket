@@ -1,4 +1,9 @@
-@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, com.ditchoom.io.InternalIoApi::class, com.ditchoom.io.ExperimentalIoApi::class)
+@file:OptIn(
+    com.ditchoom.buffer.InternalBufferApi::class,
+    com.ditchoom.io.InternalIoApi::class,
+    com.ditchoom.io.ExperimentalIoApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+)
 
 package com.ditchoom.io.testkit
 
@@ -23,6 +28,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.testkit.message.MemoryKind
 import com.ditchoom.io.testkit.message.MemoryMessageChannel
 import com.ditchoom.io.testkit.message.memoryMessagePair
+import com.ditchoom.io.testkit.wait.handClock
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -105,7 +111,7 @@ class MessageStreamMemoryTests {
                 for (sent in listOf(true, false)) {
                     val memory = CountsOut()
                     val limit = (MessageLimit.of(16.bytes) as MessageLimit.Made.Limit).limit
-                    val (left, right) = memoryMessagePair(leftReceives = limit, memory = memory)
+                    val (left, right) = memoryMessagePair(leftReceives = limit, memory = memory, clock = handClock())
                     val stream = left.asStream(MemoryKind.Binary)
                     stream.write(how).fold({ }, { error("$it") })
                     if (sent) runCurrent()

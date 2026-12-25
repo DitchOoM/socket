@@ -762,6 +762,12 @@ public final class com/ditchoom/sansio/Lack$Sightings : com/ditchoom/sansio/Lack
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/sansio/Lack$StarvedReads : com/ditchoom/sansio/Lack {
+	public static final field INSTANCE Lcom/ditchoom/sansio/Lack$StarvedReads;
+	public fun getWord ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/sansio/Lacks {
 	public static final field Companion Lcom/ditchoom/sansio/Lacks$Companion;
 	public final fun contains (Lcom/ditchoom/sansio/Lack;)Z
@@ -1269,12 +1275,14 @@ public final class com/ditchoom/sansio/Origin$Unknown : com/ditchoom/sansio/Orig
 public abstract interface class com/ditchoom/sansio/Outlet {
 	public abstract fun buffer ()Lcom/ditchoom/buffer/WriteBuffer;
 	public abstract fun cut-YIfUaA0 (I)V
+	public fun getReadsStarved ()Z
 	public abstract fun link-RdiYV7k (JI)I
 	public fun wroteAs (IILcom/ditchoom/buffer/ReadBuffer;I)V
 	public fun wroteSecret (II)V
 }
 
 public final class com/ditchoom/sansio/Outlet$DefaultImpls {
+	public static fun getReadsStarved (Lcom/ditchoom/sansio/Outlet;)Z
 	public static fun wroteAs (Lcom/ditchoom/sansio/Outlet;IILcom/ditchoom/buffer/ReadBuffer;I)V
 	public static fun wroteSecret (Lcom/ditchoom/sansio/Outlet;II)V
 }
@@ -1598,6 +1606,11 @@ public final class com/ditchoom/sansio/ReadLimitsOutOfRange : java/lang/IllegalA
 	public final fun getMaxFacts ()I
 	public final fun getMaxLines ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/ReadsStarved : com/ditchoom/sansio/ReplayInput, com/ditchoom/sansio/LinkFact {
+	public fun getLink-Lq6dweY ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
 public final class com/ditchoom/sansio/RealBytesOnCi {

@@ -1046,6 +1046,7 @@ final class com.ditchoom.sansio.testkit/MachineHarness { // com.ditchoom.sansio.
     final fun lose() // com.ditchoom.sansio.testkit/MachineHarness.lose|lose(){}[0]
     final fun probe() // com.ditchoom.sansio.testkit/MachineHarness.probe|probe(){}[0]
     final fun room(kotlin/Int) // com.ditchoom.sansio.testkit/MachineHarness.room|room(kotlin.Int){}[0]
+    final fun starveReads(kotlin/Boolean) // com.ditchoom.sansio.testkit/MachineHarness.starveReads|starveReads(kotlin.Boolean){}[0]
     final fun written(): kotlin/String // com.ditchoom.sansio.testkit/MachineHarness.written|written(){}[0]
     final fun writtenBytes(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.sansio.testkit/MachineHarness.writtenBytes|writtenBytes(){}[0]
     final fun writtenHex(): kotlin/String // com.ditchoom.sansio.testkit/MachineHarness.writtenHex|writtenHex(){}[0]

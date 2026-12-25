@@ -75,6 +75,18 @@ abstract class ScopedReads
         open fun close() = Unit
 
         fun isNotNow(taken: Any): Boolean = taken === NotNow
+
+        private enum class All { Reachable, PartDropped }
+
+        private var all = All.Reachable
+
+        /** A read of everything to the end failed and let go of the part it held: no later one has everything. */
+        internal fun partDropped() {
+            all = All.PartDropped
+        }
+
+        /** Whether a read of everything can still have it ([partDropped]). */
+        internal fun hasAll(): Boolean = all == All.Reachable
     }
 
 /** [receive] was given a decoder whose `peekFrameSize` cannot tell where a frame ends in a stream. */

@@ -68,6 +68,8 @@ class EchoMachine(
         now: Nanos,
     ): Next {
         val back = credit.take()
+        // A turn the lane has stopped reading in is told on the wire: what the machine does with it is what a recording must keep.
+        if (out.readsStarved) echo.addLast("held;")
         if (back.inWholeBytes > 0) echo.addLast("r${back.inWholeBytes};")
         if (now.raw >= due) {
             echo.addLast("tick@${now.raw};")
@@ -83,7 +85,7 @@ class EchoMachine(
             out.cut(Mark.EndOfMessage)
             check(reply.ok(text.length.toLong()) == Settle.Settled)
         }
-        log.append("flush@${now.raw};")
+        log.append("flush@${now.raw}${if (out.readsStarved) "S" else ""};")
         return Next.wakeAt(Nanos(due))
     }
 

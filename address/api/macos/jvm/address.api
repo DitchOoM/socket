@@ -1,3 +1,23 @@
+public final class com/ditchoom/address/AuthorityRead {
+	public static final field Companion Lcom/ditchoom/address/AuthorityRead$Companion;
+	public static final field PORT_BITS I
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/address/AuthorityRead;
+	public static fun constructor-impl (J)J
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (JLjava/lang/Object;)Z
+	public static final fun equals-impl0 (JJ)Z
+	public static final fun fold-impl (JLkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+	public fun hashCode ()I
+	public static fun hashCode-impl (J)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (J)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()J
+}
+
+public final class com/ditchoom/address/AuthorityRead$Companion {
+	public final fun of-lO0yKU0 (III)J
+}
+
 public abstract interface class com/ditchoom/address/Backlog {
 }
 
@@ -245,9 +265,26 @@ public final class com/ditchoom/address/Host$Name : com/ditchoom/address/Host {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAscii ()Ljava/lang/String;
 	public fun getCertificateHost ()Ljava/lang/String;
+	public final fun getLookup ()Ljava/lang/String;
 	public fun getSni ()Lcom/ditchoom/address/Sni;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/HostFormsKt {
+	public static final field IPV6_GROUPS I
+	public static final field MAX_LABEL_OCTETS I
+	public static final field MAX_NAME_OCTETS I
+	public static final field PORT_ABOVE_MAX I
+	public static final field PORT_ENDS I
+	public static final field PORT_NOT_DECIMAL I
+	public static final field PORT_ZERO I
+	public static final fun dottedDecimal (IILkotlin/jvm/functions/Function1;)J
+	public static final fun hexDigit (I)I
+	public static final fun readAuthority (ILkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)J
+	public static final fun scanHost (ILkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)I
+	public static final fun scanIpv6 (IILkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;)I
+	public static final fun scanPort (IILkotlin/jvm/functions/Function1;)I
 }
 
 public abstract interface class com/ditchoom/address/HostParse {
@@ -274,14 +311,6 @@ public abstract interface class com/ditchoom/address/HostProblem {
 }
 
 public final class com/ditchoom/address/HostProblem$BadIpv6 : com/ditchoom/address/HostProblem {
-	public fun <init> (I)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getAt ()I
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/address/HostProblem$BadZone : com/ditchoom/address/HostProblem {
 	public fun <init> (I)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAt ()I
@@ -333,6 +362,21 @@ public final class com/ditchoom/address/HostProblem$NumericLastLabel : com/ditch
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/address/HostProblem$TrailingDots : com/ditchoom/address/HostProblem {
+	public static final field INSTANCE Lcom/ditchoom/address/HostProblem$TrailingDots;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/HostProblem$ZoneInText : com/ditchoom/address/HostProblem {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/address/InterfaceIndex {
 	public static final synthetic fun box-impl (J)Lcom/ditchoom/address/InterfaceIndex;
 	public static fun constructor-impl (J)J
@@ -359,6 +403,9 @@ public final class com/ditchoom/address/InterfaceName {
 	public fun toString ()Ljava/lang/String;
 	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
 	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public abstract interface annotation class com/ditchoom/address/InternalAddressApi : java/lang/annotation/Annotation {
 }
 
 public final class com/ditchoom/address/InvalidDial : java/lang/IllegalArgumentException {

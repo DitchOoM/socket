@@ -112,13 +112,20 @@ class KeptBytesClosed
  *
  * [limit] bounds what is held, and growth stops there: the piece that would take the total past it (or past [Int.MAX_VALUE], which
  * the kept bytes' size cannot pass) fails the read with [End.Overrun] on [Limit.MessageBytes] before it is held, and what was held
- * is released. The rest of the body stays unread, for the caller to close or cancel. Holding the pieces never stalls the link: the
- * peer is credited as each piece is read (HTTP/3) or kept (HTTP/2), not when it is released.
+ * is released. The rest of the body stays unread, for the caller to close, cancel or read on piece by piece; asked for everything again, the
+ * link answers [PartAlreadyRead], because what was held is gone and the rest is not the whole. So does one whose [retainAll] failed otherwise, or
+ * was cancelled, with something held. What other reads took before the first [retainAll] is theirs: it reads on from there.
+ *
+ * Each wait for a piece is without an end of its own here: a link that bounds its reads itself (the content of a request on a server) ends the
+ * whole read when that passes, with [End.Lost]. Holding the pieces never stalls the link: the peer is credited as each piece is read (HTTP/3)
+ * or kept (HTTP/2), not when it is released.
  *
  * The failure is the [End] the link ended with when it did not end as [End.PeerFinished]; a body the peer got wrong throws as
  * its reads do, with what was held released first.
  */
 suspend fun ByteIn.retainAll(limit: ByteCount): Outcome<KeptBytes> {
+    val reads = scopedReads
+    if (!reads.hasAll()) return Outcome.failed(PartAlreadyRead)
     val parts = ArrayList<ByteSegments>()
     val bound = minOf(limit.inWholeBytes, Int.MAX_VALUE.toLong())
     var held = 0L
@@ -128,6 +135,7 @@ suspend fun ByteIn.retainAll(limit: ByteCount): Outcome<KeptBytes> {
                 val n = remaining
                 if (n > 0) {
                     if (held + n > bound) {
+                        if (parts.isNotEmpty()) reads.partDropped()
                         releaseAll(parts)
                         return Outcome.failed(End.Overrun(Limit.MessageBytes, bound))
                     }
@@ -136,11 +144,14 @@ suspend fun ByteIn.retainAll(limit: ByteCount): Outcome<KeptBytes> {
                 }
             }
         if (end != End.PeerFinished) {
+            // Any other end is the link's for good, and every later read answers it.
+            if (end is End.Lost && parts.isNotEmpty()) reads.partDropped()
             releaseAll(parts)
             return Outcome.failed(end)
         }
         return Outcome.ok(KeptBytes(parts))
     } catch (thrown: Throwable) {
+        if (parts.isNotEmpty()) reads.partDropped()
         releaseAll(parts)
         throw thrown
     }
@@ -160,7 +171,8 @@ private fun releaseAll(parts: ArrayList<ByteSegments>) {
  * val sum = response.body.readAll(1.MiB) { all -> var n = 0L; all.forEachRun { n += it.remaining() }; n }.orReturn { why -> return why }
  * ```
  *
- * The limit and the failures are [retainAll]'s.
+ * The limit and the failures are [retainAll]'s. To look at the beginning first and go on, read it with the verbs that take a part ([readEach], or a
+ * read on the stream) and then the rest the same way: [readAll] after them answers [PartAlreadyRead], never the rest as the whole.
  */
 suspend fun <R> ByteIn.readAll(
     limit: ByteCount,

@@ -113,6 +113,14 @@ public interface Inlet {
 /** Where [Machine.onFlush] writes. */
 @ExperimentalSansIoApi
 public interface Outlet {
+    /**
+     * Whether this side has stopped reading because every receive chunk is held by whoever kept bytes of them ([Inlet.keep]): nothing the
+     * peer sends arrives until one comes back. A wait of the machine's for the peer's bytes does not run meanwhile; the lane runs a flush
+     * when this turns true and another when it turns false. False for an outlet that cannot tell. It decides what a machine does, so a turn in which
+     * it is true is in the recording ([ReadsStarved]) and a replay says it again; an outlet that wraps another passes it on.
+     */
+    public val readsStarved: Boolean get() = false
+
     /** Room lent until the next call on this outlet. Its `remaining()` is the room now; zero means full. */
     public fun buffer(): WriteBuffer
 

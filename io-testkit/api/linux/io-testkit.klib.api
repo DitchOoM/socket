@@ -87,6 +87,40 @@ final enum class com.ditchoom.io.testkit.edge/PayloadKind : kotlin/Enum<com.ditc
     final suspend fun lend(kotlin/ByteArray, kotlin.coroutines/SuspendFunction1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit>) // com.ditchoom.io.testkit.edge/PayloadKind.lend|lend(kotlin.ByteArray;kotlin.coroutines.SuspendFunction1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>){}[0]
 }
 
+final enum class com.ditchoom.io.testkit.wait/Progress : kotlin/Enum<com.ditchoom.io.testkit.wait/Progress> { // com.ditchoom.io.testkit.wait/Progress|null[0]
+    enum entry AnyByte // com.ditchoom.io.testkit.wait/Progress.AnyByte|null[0]
+    enum entry Content // com.ditchoom.io.testkit.wait/Progress.Content|null[0]
+    enum entry WholePiece // com.ditchoom.io.testkit.wait/Progress.WholePiece|null[0]
+
+    final val entries // com.ditchoom.io.testkit.wait/Progress.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.testkit.wait/Progress> // com.ditchoom.io.testkit.wait/Progress.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io.testkit.wait/Progress // com.ditchoom.io.testkit.wait/Progress.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.testkit.wait/Progress> // com.ditchoom.io.testkit.wait/Progress.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.io.testkit.wait/Reads : kotlin/Enum<com.ditchoom.io.testkit.wait/Reads> { // com.ditchoom.io.testkit.wait/Reads|null[0]
+    enum entry Many // com.ditchoom.io.testkit.wait/Reads.Many|null[0]
+    enum entry OnePerConnection // com.ditchoom.io.testkit.wait/Reads.OnePerConnection|null[0]
+
+    final val entries // com.ditchoom.io.testkit.wait/Reads.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.testkit.wait/Reads> // com.ditchoom.io.testkit.wait/Reads.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io.testkit.wait/Reads // com.ditchoom.io.testkit.wait/Reads.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.testkit.wait/Reads> // com.ditchoom.io.testkit.wait/Reads.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.io.testkit.wait/Tie : kotlin/Enum<com.ditchoom.io.testkit.wait/Tie> { // com.ditchoom.io.testkit.wait/Tie|null[0]
+    enum entry BytesFirst // com.ditchoom.io.testkit.wait/Tie.BytesFirst|null[0]
+    enum entry DeadlineFirst // com.ditchoom.io.testkit.wait/Tie.DeadlineFirst|null[0]
+
+    final val entries // com.ditchoom.io.testkit.wait/Tie.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.testkit.wait/Tie> // com.ditchoom.io.testkit.wait/Tie.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io.testkit.wait/Tie // com.ditchoom.io.testkit.wait/Tie.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.testkit.wait/Tie> // com.ditchoom.io.testkit.wait/Tie.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.io.testkit/DirectorySyncSupport : kotlin/Enum<com.ditchoom.io.testkit/DirectorySyncSupport> { // com.ditchoom.io.testkit/DirectorySyncSupport|null[0]
     enum entry Refused // com.ditchoom.io.testkit/DirectorySyncSupport.Refused|null[0]
     enum entry Supported // com.ditchoom.io.testkit/DirectorySyncSupport.Supported|null[0]
@@ -138,6 +172,10 @@ abstract fun interface com.ditchoom.io.testkit.datagram/Impairment { // com.ditc
     }
 }
 
+abstract fun interface com.ditchoom.io.testkit.wait/WaitReader { // com.ditchoom.io.testkit.wait/WaitReader|null[0]
+    abstract suspend fun read(kotlin.time/Duration): com.ditchoom.io.testkit.wait/WaitAnswer // com.ditchoom.io.testkit.wait/WaitReader.read|read(kotlin.time.Duration){}[0]
+}
+
 abstract interface <#A: kotlin/Any?> com.ditchoom.io.testkit/OpenCase { // com.ditchoom.io.testkit/OpenCase|null[0]
     abstract fun endedTwice(): kotlin.collections/List<kotlin/String> // com.ditchoom.io.testkit/OpenCase.endedTwice|endedTwice(){}[0]
     abstract fun leftOpen(): kotlin.collections/List<kotlin/String> // com.ditchoom.io.testkit/OpenCase.leftOpen|leftOpen(){}[0]
@@ -178,6 +216,31 @@ abstract interface com.ditchoom.io.testkit.contract/DatagramsRig { // com.ditcho
 abstract interface com.ditchoom.io.testkit.echo/EchoStream { // com.ditchoom.io.testkit.echo/EchoStream|null[0]
     abstract suspend fun read(kotlin.time/Duration): com.ditchoom.io.testkit.echo/StreamReply // com.ditchoom.io.testkit.echo/EchoStream.read|read(kotlin.time.Duration){}[0]
     abstract suspend fun write(kotlin/String, kotlin.time/Duration): com.ditchoom.io.testkit.echo/EchoWrite // com.ditchoom.io.testkit.echo/EchoStream.write|write(kotlin.String;kotlin.time.Duration){}[0]
+}
+
+abstract interface com.ditchoom.io.testkit.wait/WaitSubject { // com.ditchoom.io.testkit.wait/WaitSubject|null[0]
+    abstract val documented // com.ditchoom.io.testkit.wait/WaitSubject.documented|{}documented[0]
+        abstract fun <get-documented>(): com.ditchoom.io.testkit.wait/Documented // com.ditchoom.io.testkit.wait/WaitSubject.documented.<get-documented>|<get-documented>(){}[0]
+    abstract val name // com.ditchoom.io.testkit.wait/WaitSubject.name|{}name[0]
+        abstract fun <get-name>(): kotlin/String // com.ditchoom.io.testkit.wait/WaitSubject.name.<get-name>|<get-name>(){}[0]
+    abstract val readsStop // com.ditchoom.io.testkit.wait/WaitSubject.readsStop|{}readsStop[0]
+        abstract fun <get-readsStop>(): com.ditchoom.io.testkit.wait/ReadsStop // com.ditchoom.io.testkit.wait/WaitSubject.readsStop.<get-readsStop>|<get-readsStop>(){}[0]
+    abstract val rule // com.ditchoom.io.testkit.wait/WaitSubject.rule|{}rule[0]
+        abstract fun <get-rule>(): com.ditchoom.io.testkit.wait/WaitRule // com.ditchoom.io.testkit.wait/WaitSubject.rule.<get-rule>|<get-rule>(){}[0]
+    abstract val wire // com.ditchoom.io.testkit.wait/WaitSubject.wire|{}wire[0]
+        abstract fun <get-wire>(): com.ditchoom.io.testkit.wait/WaitWire // com.ditchoom.io.testkit.wait/WaitSubject.wire.<get-wire>|<get-wire>(){}[0]
+    open val deadline // com.ditchoom.io.testkit.wait/WaitSubject.deadline|{}deadline[0]
+        open fun <get-deadline>(): kotlin.time/Duration // com.ditchoom.io.testkit.wait/WaitSubject.deadline.<get-deadline>|<get-deadline>(){}[0]
+    open val deviations // com.ditchoom.io.testkit.wait/WaitSubject.deviations|{}deviations[0]
+        open fun <get-deviations>(): kotlin.collections/Map<com.ditchoom.io.testkit.wait/WaitScenario, com.ditchoom.io.testkit.wait/Deviation> // com.ditchoom.io.testkit.wait/WaitSubject.deviations.<get-deviations>|<get-deviations>(){}[0]
+    open val notApplicable // com.ditchoom.io.testkit.wait/WaitSubject.notApplicable|{}notApplicable[0]
+        open fun <get-notApplicable>(): kotlin.collections/Map<com.ditchoom.io.testkit.wait/WaitScenario, kotlin/String> // com.ditchoom.io.testkit.wait/WaitSubject.notApplicable.<get-notApplicable>|<get-notApplicable>(){}[0]
+    open val reads // com.ditchoom.io.testkit.wait/WaitSubject.reads|{}reads[0]
+        open fun <get-reads>(): com.ditchoom.io.testkit.wait/Reads // com.ditchoom.io.testkit.wait/WaitSubject.reads.<get-reads>|<get-reads>(){}[0]
+    open val tie // com.ditchoom.io.testkit.wait/WaitSubject.tie|{}tie[0]
+        open fun <get-tie>(): com.ditchoom.io.testkit.wait/Tie // com.ditchoom.io.testkit.wait/WaitSubject.tie.<get-tie>|<get-tie>(){}[0]
+
+    abstract fun (kotlinx.coroutines.test/TestScope).open(com.ditchoom.io.testkit.wait/PeerScript): com.ditchoom.io.testkit.wait/WaitReader // com.ditchoom.io.testkit.wait/WaitSubject.open|open@kotlinx.coroutines.test.TestScope(com.ditchoom.io.testkit.wait.PeerScript){}[0]
 }
 
 abstract interface com.ditchoom.io.testkit/ByteLinkRig { // com.ditchoom.io.testkit/ByteLinkRig|null[0]
@@ -978,6 +1041,206 @@ sealed interface com.ditchoom.io.testkit.message/MemoryKind { // com.ditchoom.io
     }
 }
 
+sealed interface com.ditchoom.io.testkit.wait/Documented { // com.ditchoom.io.testkit.wait/Documented|null[0]
+    final class NotStated : com.ditchoom.io.testkit.wait/Documented { // com.ditchoom.io.testkit.wait/Documented.NotStated|null[0]
+        constructor <init>(kotlin/String, kotlin/String) // com.ditchoom.io.testkit.wait/Documented.NotStated.<init>|<init>(kotlin.String;kotlin.String){}[0]
+
+        final val where // com.ditchoom.io.testkit.wait/Documented.NotStated.where|{}where[0]
+            final fun <get-where>(): kotlin/String // com.ditchoom.io.testkit.wait/Documented.NotStated.where.<get-where>|<get-where>(){}[0]
+        final val why // com.ditchoom.io.testkit.wait/Documented.NotStated.why|{}why[0]
+            final fun <get-why>(): kotlin/String // com.ditchoom.io.testkit.wait/Documented.NotStated.why.<get-why>|<get-why>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/Documented.NotStated.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/Documented.NotStated.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/Documented.NotStated.toString|toString(){}[0]
+    }
+
+    final class Stated : com.ditchoom.io.testkit.wait/Documented { // com.ditchoom.io.testkit.wait/Documented.Stated|null[0]
+        constructor <init>(kotlin/String, kotlin/String) // com.ditchoom.io.testkit.wait/Documented.Stated.<init>|<init>(kotlin.String;kotlin.String){}[0]
+
+        final val quote // com.ditchoom.io.testkit.wait/Documented.Stated.quote|{}quote[0]
+            final fun <get-quote>(): kotlin/String // com.ditchoom.io.testkit.wait/Documented.Stated.quote.<get-quote>|<get-quote>(){}[0]
+        final val where // com.ditchoom.io.testkit.wait/Documented.Stated.where|{}where[0]
+            final fun <get-where>(): kotlin/String // com.ditchoom.io.testkit.wait/Documented.Stated.where.<get-where>|<get-where>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/Documented.Stated.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/Documented.Stated.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/Documented.Stated.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io.testkit.wait/PieceKind { // com.ditchoom.io.testkit.wait/PieceKind|null[0]
+    final class Nothing : com.ditchoom.io.testkit.wait/PieceKind { // com.ditchoom.io.testkit.wait/PieceKind.Nothing|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.io.testkit.wait/PieceKind.Nothing.<init>|<init>(kotlin.String){}[0]
+
+        final val name // com.ditchoom.io.testkit.wait/PieceKind.Nothing.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.io.testkit.wait/PieceKind.Nothing.name.<get-name>|<get-name>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/PieceKind.Nothing.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/PieceKind.Nothing.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/PieceKind.Nothing.toString|toString(){}[0]
+    }
+
+    final object Content : com.ditchoom.io.testkit.wait/PieceKind { // com.ditchoom.io.testkit.wait/PieceKind.Content|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/PieceKind.Content.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/PieceKind.Content.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/PieceKind.Content.toString|toString(){}[0]
+    }
+
+    final object Head : com.ditchoom.io.testkit.wait/PieceKind { // com.ditchoom.io.testkit.wait/PieceKind.Head|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/PieceKind.Head.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/PieceKind.Head.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/PieceKind.Head.toString|toString(){}[0]
+    }
+
+    final object Last : com.ditchoom.io.testkit.wait/PieceKind { // com.ditchoom.io.testkit.wait/PieceKind.Last|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/PieceKind.Last.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/PieceKind.Last.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/PieceKind.Last.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io.testkit.wait/ReadsStop { // com.ditchoom.io.testkit.wait/ReadsStop|null[0]
+    final class Cannot : com.ditchoom.io.testkit.wait/ReadsStop { // com.ditchoom.io.testkit.wait/ReadsStop.Cannot|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.io.testkit.wait/ReadsStop.Cannot.<init>|<init>(kotlin.String){}[0]
+
+        final val why // com.ditchoom.io.testkit.wait/ReadsStop.Cannot.why|{}why[0]
+            final fun <get-why>(): kotlin/String // com.ditchoom.io.testkit.wait/ReadsStop.Cannot.why.<get-why>|<get-why>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/ReadsStop.Cannot.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/ReadsStop.Cannot.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/ReadsStop.Cannot.toString|toString(){}[0]
+    }
+
+    final object Played : com.ditchoom.io.testkit.wait/ReadsStop { // com.ditchoom.io.testkit.wait/ReadsStop.Played|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/ReadsStop.Played.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/ReadsStop.Played.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/ReadsStop.Played.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io.testkit.wait/WaitAnswer { // com.ditchoom.io.testkit.wait/WaitAnswer|null[0]
+    final class Answered : com.ditchoom.io.testkit.wait/WaitAnswer { // com.ditchoom.io.testkit.wait/WaitAnswer.Answered|null[0]
+        constructor <init>(kotlin.collections/List<kotlin/Int>) // com.ditchoom.io.testkit.wait/WaitAnswer.Answered.<init>|<init>(kotlin.collections.List<kotlin.Int>){}[0]
+
+        final val content // com.ditchoom.io.testkit.wait/WaitAnswer.Answered.content|{}content[0]
+            final fun <get-content>(): kotlin.collections/List<kotlin/Int> // com.ditchoom.io.testkit.wait/WaitAnswer.Answered.content.<get-content>|<get-content>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/WaitAnswer.Answered.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/WaitAnswer.Answered.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/WaitAnswer.Answered.toString|toString(){}[0]
+    }
+
+    final class Ended : com.ditchoom.io.testkit.wait/WaitAnswer { // com.ditchoom.io.testkit.wait/WaitAnswer.Ended|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.io.testkit.wait/WaitAnswer.Ended.<init>|<init>(kotlin.String){}[0]
+
+        final val how // com.ditchoom.io.testkit.wait/WaitAnswer.Ended.how|{}how[0]
+            final fun <get-how>(): kotlin/String // com.ditchoom.io.testkit.wait/WaitAnswer.Ended.how.<get-how>|<get-how>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/WaitAnswer.Ended.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/WaitAnswer.Ended.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/WaitAnswer.Ended.toString|toString(){}[0]
+    }
+
+    final object Passed : com.ditchoom.io.testkit.wait/WaitAnswer { // com.ditchoom.io.testkit.wait/WaitAnswer.Passed|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/WaitAnswer.Passed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/WaitAnswer.Passed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/WaitAnswer.Passed.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io.testkit.wait/WaitRule { // com.ditchoom.io.testkit.wait/WaitRule|null[0]
+    final class SinceProgress : com.ditchoom.io.testkit.wait/WaitRule { // com.ditchoom.io.testkit.wait/WaitRule.SinceProgress|null[0]
+        constructor <init>(kotlin.collections/Set<com.ditchoom.io.testkit.wait/Progress>) // com.ditchoom.io.testkit.wait/WaitRule.SinceProgress.<init>|<init>(kotlin.collections.Set<com.ditchoom.io.testkit.wait.Progress>){}[0]
+
+        final val counts // com.ditchoom.io.testkit.wait/WaitRule.SinceProgress.counts|{}counts[0]
+            final fun <get-counts>(): kotlin.collections/Set<com.ditchoom.io.testkit.wait/Progress> // com.ditchoom.io.testkit.wait/WaitRule.SinceProgress.counts.<get-counts>|<get-counts>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/WaitRule.SinceProgress.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/WaitRule.SinceProgress.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/WaitRule.SinceProgress.toString|toString(){}[0]
+    }
+
+    final object OneEndInAll : com.ditchoom.io.testkit.wait/WaitRule { // com.ditchoom.io.testkit.wait/WaitRule.OneEndInAll|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/WaitRule.OneEndInAll.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/WaitRule.OneEndInAll.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/WaitRule.OneEndInAll.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io.testkit.wait/WaitScenario { // com.ditchoom.io.testkit.wait/WaitScenario|null[0]
+    final class NothingJustBefore : com.ditchoom.io.testkit.wait/WaitScenario { // com.ditchoom.io.testkit.wait/WaitScenario.NothingJustBefore|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.io.testkit.wait/WaitScenario.NothingJustBefore.<init>|<init>(kotlin.String){}[0]
+
+        final val piece // com.ditchoom.io.testkit.wait/WaitScenario.NothingJustBefore.piece|{}piece[0]
+            final fun <get-piece>(): kotlin/String // com.ditchoom.io.testkit.wait/WaitScenario.NothingJustBefore.piece.<get-piece>|<get-piece>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/WaitScenario.NothingJustBefore.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/WaitScenario.NothingJustBefore.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/WaitScenario.NothingJustBefore.toString|toString(){}[0]
+    }
+
+    final object AlreadyThere : com.ditchoom.io.testkit.wait/WaitScenario { // com.ditchoom.io.testkit.wait/WaitScenario.AlreadyThere|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/WaitScenario.AlreadyThere.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/WaitScenario.AlreadyThere.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/WaitScenario.AlreadyThere.toString|toString(){}[0]
+    }
+
+    final object CancelledKeepsWhatCame : com.ditchoom.io.testkit.wait/WaitScenario { // com.ditchoom.io.testkit.wait/WaitScenario.CancelledKeepsWhatCame|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/WaitScenario.CancelledKeepsWhatCame.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/WaitScenario.CancelledKeepsWhatCame.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/WaitScenario.CancelledKeepsWhatCame.toString|toString(){}[0]
+    }
+
+    final object DeadlineKeepsWhatCame : com.ditchoom.io.testkit.wait/WaitScenario { // com.ditchoom.io.testkit.wait/WaitScenario.DeadlineKeepsWhatCame|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/WaitScenario.DeadlineKeepsWhatCame.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/WaitScenario.DeadlineKeepsWhatCame.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/WaitScenario.DeadlineKeepsWhatCame.toString|toString(){}[0]
+    }
+
+    final object DocumentedRule : com.ditchoom.io.testkit.wait/WaitScenario { // com.ditchoom.io.testkit.wait/WaitScenario.DocumentedRule|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/WaitScenario.DocumentedRule.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/WaitScenario.DocumentedRule.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/WaitScenario.DocumentedRule.toString|toString(){}[0]
+    }
+
+    final object DripJustBefore : com.ditchoom.io.testkit.wait/WaitScenario { // com.ditchoom.io.testkit.wait/WaitScenario.DripJustBefore|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/WaitScenario.DripJustBefore.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/WaitScenario.DripJustBefore.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/WaitScenario.DripJustBefore.toString|toString(){}[0]
+    }
+
+    final object OurSideStops : com.ditchoom.io.testkit.wait/WaitScenario { // com.ditchoom.io.testkit.wait/WaitScenario.OurSideStops|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/WaitScenario.OurSideStops.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/WaitScenario.OurSideStops.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/WaitScenario.OurSideStops.toString|toString(){}[0]
+    }
+
+    final object SameTurn : com.ditchoom.io.testkit.wait/WaitScenario { // com.ditchoom.io.testkit.wait/WaitScenario.SameTurn|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/WaitScenario.SameTurn.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/WaitScenario.SameTurn.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/WaitScenario.SameTurn.toString|toString(){}[0]
+    }
+
+    final object Silence : com.ditchoom.io.testkit.wait/WaitScenario { // com.ditchoom.io.testkit.wait/WaitScenario.Silence|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/WaitScenario.Silence.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/WaitScenario.Silence.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/WaitScenario.Silence.toString|toString(){}[0]
+    }
+
+    final object TheEndNeverComes : com.ditchoom.io.testkit.wait/WaitScenario { // com.ditchoom.io.testkit.wait/WaitScenario.TheEndNeverComes|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/WaitScenario.TheEndNeverComes.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/WaitScenario.TheEndNeverComes.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/WaitScenario.TheEndNeverComes.toString|toString(){}[0]
+    }
+
+    final object WholeButLast : com.ditchoom.io.testkit.wait/WaitScenario { // com.ditchoom.io.testkit.wait/WaitScenario.WholeButLast|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/WaitScenario.WholeButLast.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/WaitScenario.WholeButLast.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/WaitScenario.WholeButLast.toString|toString(){}[0]
+    }
+}
+
 abstract class <#A: com.ditchoom.io/BidiStream> com.ditchoom.io.testkit.contract/BidiStreamsContract { // com.ditchoom.io.testkit.contract/BidiStreamsContract|null[0]
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/BidiConnection<#A>>) // com.ditchoom.io.testkit.contract/BidiStreamsContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.BidiConnection<1:0>>){}[0]
 
@@ -1604,6 +1867,78 @@ abstract class com.ditchoom.io.testkit.edge/KindOfMemory { // com.ditchoom.io.te
         abstract fun <get-factory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.io.testkit.edge/KindOfMemory.factory.<get-factory>|<get-factory>(){}[0]
 
     abstract suspend fun assertHome() // com.ditchoom.io.testkit.edge/KindOfMemory.assertHome|assertHome(){}[0]
+}
+
+abstract class com.ditchoom.io.testkit.wait/WaitSuite { // com.ditchoom.io.testkit.wait/WaitSuite|null[0]
+    constructor <init>(com.ditchoom.io.testkit.wait/WaitSubject) // com.ditchoom.io.testkit.wait/WaitSuite.<init>|<init>(com.ditchoom.io.testkit.wait.WaitSubject){}[0]
+
+    final suspend fun (kotlinx.coroutines.test/TestScope).verify(com.ditchoom.io.testkit.wait/WaitScenario): kotlin.collections/List<kotlin/String> // com.ditchoom.io.testkit.wait/WaitSuite.verify|verify@kotlinx.coroutines.test.TestScope(com.ditchoom.io.testkit.wait.WaitScenario){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aCancelledWaitLeavesWhatCameForTheNextRead(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.wait/WaitSuite.aCancelledWaitLeavesWhatCameForTheNextRead|aCancelledWaitLeavesWhatCameForTheNextRead(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aDeadlineThatPassesInTheTurnOfTheLastByte(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.wait/WaitSuite.aDeadlineThatPassesInTheTurnOfTheLastByte|aDeadlineThatPassesInTheTurnOfTheLastByte(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aMessageWholeButForItsLastByteIsNotAnswered(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.wait/WaitSuite.aMessageWholeButForItsLastByteIsNotAnswered|aMessageWholeButForItsLastByteIsNotAnswered(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aPeerThatSendsNothingPassesTheDeadlineOnce(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.wait/WaitSuite.aPeerThatSendsNothingPassesTheDeadlineOnce|aPeerThatSendsNothingPassesTheDeadlineOnce(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aWaitWhoseDeadlinePassesLeavesWhatCameForTheNextRead(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.wait/WaitSuite.aWaitWhoseDeadlinePassesLeavesWhatCameForTheNextRead|aWaitWhoseDeadlinePassesLeavesWhatCameForTheNextRead(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun ourSideThatStopsReadingForLongerThanTheWaitEndsNothing(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.wait/WaitSuite.ourSideThatStopsReadingForLongerThanTheWaitEndsNothing|ourSideThatStopsReadingForLongerThanTheWaitEndsNothing(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun piecesThatCarryNothingEachJustBeforeTheDeadline(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.wait/WaitSuite.piecesThatCarryNothingEachJustBeforeTheDeadline|piecesThatCarryNothingEachJustBeforeTheDeadline(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun theAnswerOneByteAtATimeEachJustBeforeTheDeadline(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.wait/WaitSuite.theAnswerOneByteAtATimeEachJustBeforeTheDeadline|theAnswerOneByteAtATimeEachJustBeforeTheDeadline(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun theDocumentationStatesItsRule(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.wait/WaitSuite.theDocumentationStatesItsRule|theDocumentationStatesItsRule(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun theEndThatNeverComesIsWaitedForFromTheCallThatAsks(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.wait/WaitSuite.theEndThatNeverComesIsWaitedForFromTheCallThatAsks|theEndThatNeverComesIsWaitedForFromTheCallThatAsks(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun whatIsThereAlreadyIsTakenWithAZeroDeadline(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.wait/WaitSuite.whatIsThereAlreadyIsTakenWithAZeroDeadline|whatIsThereAlreadyIsTakenWithAZeroDeadline(){}[0]
+
+    // Targets: [linux]
+    final fun aCancelledWaitLeavesWhatCameForTheNextRead() // com.ditchoom.io.testkit.wait/WaitSuite.aCancelledWaitLeavesWhatCameForTheNextRead|aCancelledWaitLeavesWhatCameForTheNextRead(){}[0]
+
+    // Targets: [linux]
+    final fun aDeadlineThatPassesInTheTurnOfTheLastByte() // com.ditchoom.io.testkit.wait/WaitSuite.aDeadlineThatPassesInTheTurnOfTheLastByte|aDeadlineThatPassesInTheTurnOfTheLastByte(){}[0]
+
+    // Targets: [linux]
+    final fun aMessageWholeButForItsLastByteIsNotAnswered() // com.ditchoom.io.testkit.wait/WaitSuite.aMessageWholeButForItsLastByteIsNotAnswered|aMessageWholeButForItsLastByteIsNotAnswered(){}[0]
+
+    // Targets: [linux]
+    final fun aPeerThatSendsNothingPassesTheDeadlineOnce() // com.ditchoom.io.testkit.wait/WaitSuite.aPeerThatSendsNothingPassesTheDeadlineOnce|aPeerThatSendsNothingPassesTheDeadlineOnce(){}[0]
+
+    // Targets: [linux]
+    final fun aWaitWhoseDeadlinePassesLeavesWhatCameForTheNextRead() // com.ditchoom.io.testkit.wait/WaitSuite.aWaitWhoseDeadlinePassesLeavesWhatCameForTheNextRead|aWaitWhoseDeadlinePassesLeavesWhatCameForTheNextRead(){}[0]
+
+    // Targets: [linux]
+    final fun ourSideThatStopsReadingForLongerThanTheWaitEndsNothing() // com.ditchoom.io.testkit.wait/WaitSuite.ourSideThatStopsReadingForLongerThanTheWaitEndsNothing|ourSideThatStopsReadingForLongerThanTheWaitEndsNothing(){}[0]
+
+    // Targets: [linux]
+    final fun piecesThatCarryNothingEachJustBeforeTheDeadline() // com.ditchoom.io.testkit.wait/WaitSuite.piecesThatCarryNothingEachJustBeforeTheDeadline|piecesThatCarryNothingEachJustBeforeTheDeadline(){}[0]
+
+    // Targets: [linux]
+    final fun theAnswerOneByteAtATimeEachJustBeforeTheDeadline() // com.ditchoom.io.testkit.wait/WaitSuite.theAnswerOneByteAtATimeEachJustBeforeTheDeadline|theAnswerOneByteAtATimeEachJustBeforeTheDeadline(){}[0]
+
+    // Targets: [linux]
+    final fun theDocumentationStatesItsRule() // com.ditchoom.io.testkit.wait/WaitSuite.theDocumentationStatesItsRule|theDocumentationStatesItsRule(){}[0]
+
+    // Targets: [linux]
+    final fun theEndThatNeverComesIsWaitedForFromTheCallThatAsks() // com.ditchoom.io.testkit.wait/WaitSuite.theEndThatNeverComesIsWaitedForFromTheCallThatAsks|theEndThatNeverComesIsWaitedForFromTheCallThatAsks(){}[0]
+
+    // Targets: [linux]
+    final fun whatIsThereAlreadyIsTakenWithAZeroDeadline() // com.ditchoom.io.testkit.wait/WaitSuite.whatIsThereAlreadyIsTakenWithAZeroDeadline|whatIsThereAlreadyIsTakenWithAZeroDeadline(){}[0]
 }
 
 abstract class com.ditchoom.io.testkit/ByteLinkContract { // com.ditchoom.io.testkit/ByteLinkContract|null[0]
@@ -2505,6 +2840,92 @@ final class com.ditchoom.io.testkit.message/MemoryMessageChannel : com.ditchoom.
     final suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.testkit.message/MemoryMessageChannel.closeWrite|closeWrite(){}[0]
 }
 
+final class com.ditchoom.io.testkit.wait/Deviation { // com.ditchoom.io.testkit.wait/Deviation|null[0]
+    constructor <init>(kotlin/String, kotlin.collections/List<com.ditchoom.io.testkit.wait/Observation>) // com.ditchoom.io.testkit.wait/Deviation.<init>|<init>(kotlin.String;kotlin.collections.List<com.ditchoom.io.testkit.wait.Observation>){}[0]
+
+    final val reason // com.ditchoom.io.testkit.wait/Deviation.reason|{}reason[0]
+        final fun <get-reason>(): kotlin/String // com.ditchoom.io.testkit.wait/Deviation.reason.<get-reason>|<get-reason>(){}[0]
+    final val trace // com.ditchoom.io.testkit.wait/Deviation.trace|{}trace[0]
+        final fun <get-trace>(): kotlin.collections/List<com.ditchoom.io.testkit.wait/Observation> // com.ditchoom.io.testkit.wait/Deviation.trace.<get-trace>|<get-trace>(){}[0]
+}
+
+final class com.ditchoom.io.testkit.wait/Observation { // com.ditchoom.io.testkit.wait/Observation|null[0]
+    constructor <init>(com.ditchoom.io.testkit.wait/Observation.Kind, kotlin.time/Duration) // com.ditchoom.io.testkit.wait/Observation.<init>|<init>(com.ditchoom.io.testkit.wait.Observation.Kind;kotlin.time.Duration){}[0]
+
+    final val at // com.ditchoom.io.testkit.wait/Observation.at|{}at[0]
+        final fun <get-at>(): kotlin.time/Duration // com.ditchoom.io.testkit.wait/Observation.at.<get-at>|<get-at>(){}[0]
+    final val kind // com.ditchoom.io.testkit.wait/Observation.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.io.testkit.wait/Observation.Kind // com.ditchoom.io.testkit.wait/Observation.kind.<get-kind>|<get-kind>(){}[0]
+
+    final fun component1(): com.ditchoom.io.testkit.wait/Observation.Kind // com.ditchoom.io.testkit.wait/Observation.component1|component1(){}[0]
+    final fun component2(): kotlin.time/Duration // com.ditchoom.io.testkit.wait/Observation.component2|component2(){}[0]
+    final fun copy(com.ditchoom.io.testkit.wait/Observation.Kind = ..., kotlin.time/Duration = ...): com.ditchoom.io.testkit.wait/Observation // com.ditchoom.io.testkit.wait/Observation.copy|copy(com.ditchoom.io.testkit.wait.Observation.Kind;kotlin.time.Duration){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/Observation.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/Observation.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/Observation.toString|toString(){}[0]
+
+    final enum class Kind : kotlin/Enum<com.ditchoom.io.testkit.wait/Observation.Kind> { // com.ditchoom.io.testkit.wait/Observation.Kind|null[0]
+        enum entry Answered // com.ditchoom.io.testkit.wait/Observation.Kind.Answered|null[0]
+        enum entry Ended // com.ditchoom.io.testkit.wait/Observation.Kind.Ended|null[0]
+        enum entry Passed // com.ditchoom.io.testkit.wait/Observation.Kind.Passed|null[0]
+        enum entry WrongContent // com.ditchoom.io.testkit.wait/Observation.Kind.WrongContent|null[0]
+
+        final val entries // com.ditchoom.io.testkit.wait/Observation.Kind.entries|#static{}entries[0]
+            final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.testkit.wait/Observation.Kind> // com.ditchoom.io.testkit.wait/Observation.Kind.entries.<get-entries>|<get-entries>#static(){}[0]
+
+        final fun valueOf(kotlin/String): com.ditchoom.io.testkit.wait/Observation.Kind // com.ditchoom.io.testkit.wait/Observation.Kind.valueOf|valueOf#static(kotlin.String){}[0]
+        final fun values(): kotlin/Array<com.ditchoom.io.testkit.wait/Observation.Kind> // com.ditchoom.io.testkit.wait/Observation.Kind.values|values#static(){}[0]
+    }
+}
+
+final class com.ditchoom.io.testkit.wait/PeerScript { // com.ditchoom.io.testkit.wait/PeerScript|null[0]
+    constructor <init>(kotlin.collections/List<com.ditchoom.io.testkit.wait/TimedPiece>, kotlin.collections/List<com.ditchoom.io.testkit.wait/ReadsStopped> = ...) // com.ditchoom.io.testkit.wait/PeerScript.<init>|<init>(kotlin.collections.List<com.ditchoom.io.testkit.wait.TimedPiece>;kotlin.collections.List<com.ditchoom.io.testkit.wait.ReadsStopped>){}[0]
+
+    final val pieces // com.ditchoom.io.testkit.wait/PeerScript.pieces|{}pieces[0]
+        final fun <get-pieces>(): kotlin.collections/List<com.ditchoom.io.testkit.wait/TimedPiece> // com.ditchoom.io.testkit.wait/PeerScript.pieces.<get-pieces>|<get-pieces>(){}[0]
+    final val stops // com.ditchoom.io.testkit.wait/PeerScript.stops|{}stops[0]
+        final fun <get-stops>(): kotlin.collections/List<com.ditchoom.io.testkit.wait/ReadsStopped> // com.ditchoom.io.testkit.wait/PeerScript.stops.<get-stops>|<get-stops>(){}[0]
+
+    final fun playInto(kotlinx.coroutines/CoroutineScope, kotlin/Function1<kotlin.collections/List<kotlin/Int>, kotlin/Unit>) // com.ditchoom.io.testkit.wait/PeerScript.playInto|playInto(kotlinx.coroutines.CoroutineScope;kotlin.Function1<kotlin.collections.List<kotlin.Int>,kotlin.Unit>){}[0]
+}
+
+final class com.ditchoom.io.testkit.wait/ReadsStopped { // com.ditchoom.io.testkit.wait/ReadsStopped|null[0]
+    constructor <init>(kotlin.time/Duration, kotlin.time/Duration) // com.ditchoom.io.testkit.wait/ReadsStopped.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration){}[0]
+
+    final val from // com.ditchoom.io.testkit.wait/ReadsStopped.from|{}from[0]
+        final fun <get-from>(): kotlin.time/Duration // com.ditchoom.io.testkit.wait/ReadsStopped.from.<get-from>|<get-from>(){}[0]
+    final val until // com.ditchoom.io.testkit.wait/ReadsStopped.until|{}until[0]
+        final fun <get-until>(): kotlin.time/Duration // com.ditchoom.io.testkit.wait/ReadsStopped.until.<get-until>|<get-until>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/ReadsStopped.toString|toString(){}[0]
+}
+
+final class com.ditchoom.io.testkit.wait/TimedPiece { // com.ditchoom.io.testkit.wait/TimedPiece|null[0]
+    constructor <init>(kotlin.time/Duration, kotlin.collections/List<kotlin/Int>, com.ditchoom.io.testkit.wait/PieceKind) // com.ditchoom.io.testkit.wait/TimedPiece.<init>|<init>(kotlin.time.Duration;kotlin.collections.List<kotlin.Int>;com.ditchoom.io.testkit.wait.PieceKind){}[0]
+
+    final val at // com.ditchoom.io.testkit.wait/TimedPiece.at|{}at[0]
+        final fun <get-at>(): kotlin.time/Duration // com.ditchoom.io.testkit.wait/TimedPiece.at.<get-at>|<get-at>(){}[0]
+    final val bytes // com.ditchoom.io.testkit.wait/TimedPiece.bytes|{}bytes[0]
+        final fun <get-bytes>(): kotlin.collections/List<kotlin/Int> // com.ditchoom.io.testkit.wait/TimedPiece.bytes.<get-bytes>|<get-bytes>(){}[0]
+    final val kind // com.ditchoom.io.testkit.wait/TimedPiece.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.io.testkit.wait/PieceKind // com.ditchoom.io.testkit.wait/TimedPiece.kind.<get-kind>|<get-kind>(){}[0]
+}
+
+final class com.ditchoom.io.testkit.wait/WaitWire { // com.ditchoom.io.testkit.wait/WaitWire|null[0]
+    constructor <init>(kotlin.collections/List<kotlin/Int>, kotlin.collections/List<kotlin/Int> = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin.collections/Map<kotlin/String, kotlin.collections/List<kotlin/Int>> = ...) // com.ditchoom.io.testkit.wait/WaitWire.<init>|<init>(kotlin.collections.List<kotlin.Int>;kotlin.collections.List<kotlin.Int>;kotlin.Int;kotlin.Int;kotlin.collections.Map<kotlin.String,kotlin.collections.List<kotlin.Int>>){}[0]
+
+    final val answer // com.ditchoom.io.testkit.wait/WaitWire.answer|{}answer[0]
+        final fun <get-answer>(): kotlin.collections/List<kotlin/Int> // com.ditchoom.io.testkit.wait/WaitWire.answer.<get-answer>|<get-answer>(){}[0]
+    final val content // com.ditchoom.io.testkit.wait/WaitWire.content|{}content[0]
+        final fun <get-content>(): kotlin.collections/List<kotlin/Int> // com.ditchoom.io.testkit.wait/WaitWire.content.<get-content>|<get-content>(){}[0]
+    final val contentFrom // com.ditchoom.io.testkit.wait/WaitWire.contentFrom|{}contentFrom[0]
+        final fun <get-contentFrom>(): kotlin/Int // com.ditchoom.io.testkit.wait/WaitWire.contentFrom.<get-contentFrom>|<get-contentFrom>(){}[0]
+    final val lead // com.ditchoom.io.testkit.wait/WaitWire.lead|{}lead[0]
+        final fun <get-lead>(): kotlin/Int // com.ditchoom.io.testkit.wait/WaitWire.lead.<get-lead>|<get-lead>(){}[0]
+    final val nothing // com.ditchoom.io.testkit.wait/WaitWire.nothing|{}nothing[0]
+        final fun <get-nothing>(): kotlin.collections/Map<kotlin/String, kotlin.collections/List<kotlin/Int>> // com.ditchoom.io.testkit.wait/WaitWire.nothing.<get-nothing>|<get-nothing>(){}[0]
+}
+
 final class com.ditchoom.io.testkit/FakeFileSystem : com.ditchoom.file/FileEngine { // com.ditchoom.io.testkit/FakeFileSystem|null[0]
     constructor <init>(kotlin/Function0<kotlin.time/Instant> = ...) // com.ditchoom.io.testkit/FakeFileSystem.<init>|<init>(kotlin.Function0<kotlin.time.Instant>){}[0]
 
@@ -2817,10 +3238,11 @@ final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.dit
 final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.ditchoom.io.testkit/isPeerFinished(): kotlin/Boolean // com.ditchoom.io.testkit/isPeerFinished|isPeerFinished@com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>(){}[0]
 final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.ditchoom.io.testkit/isPeerReset(): kotlin/Boolean // com.ditchoom.io.testkit/isPeerReset|isPeerReset@com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>(){}[0]
 final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.ditchoom.io.testkit/peerResetOrNull(): com.ditchoom.outcome/End.PeerReset? // com.ditchoom.io.testkit/peerResetOrNull|peerResetOrNull@com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>(){}[0]
+final fun (kotlinx.coroutines.test/TestScope).com.ditchoom.io.testkit.wait/handClock(): com.ditchoom.sansio/Clock // com.ditchoom.io.testkit.wait/handClock|handClock@kotlinx.coroutines.test.TestScope(){}[0]
 final fun <#A: kotlin/Any?, #B: kotlin/Any?> (com.ditchoom.io.testkit.contract/ContractFactory<#A>).com.ditchoom.io.testkit.contract/map(kotlin.coroutines/SuspendFunction1<#A, #B>): com.ditchoom.io.testkit.contract/ContractFactory<#B> // com.ditchoom.io.testkit.contract/map|map@com.ditchoom.io.testkit.contract.ContractFactory<0:0>(kotlin.coroutines.SuspendFunction1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
 final fun com.ditchoom.io.testkit.echo/ago(kotlin.time/Duration): kotlin/String // com.ditchoom.io.testkit.echo/ago|ago(kotlin.time.Duration){}[0]
 final fun com.ditchoom.io.testkit.message/memoryLossyPair(kotlin/String = ..., kotlin/Int = ..., com.ditchoom.buffer/ByteCount = ...): kotlin/Pair<com.ditchoom.io.testkit.message/MemoryLossyChannel, com.ditchoom.io.testkit.message/MemoryLossyChannel> // com.ditchoom.io.testkit.message/memoryLossyPair|memoryLossyPair(kotlin.String;kotlin.Int;com.ditchoom.buffer.ByteCount){}[0]
-final fun com.ditchoom.io.testkit.message/memoryMessagePair(com.ditchoom.io.message/MessageLimit = ..., com.ditchoom.io.message/MessageLimit = ..., com.ditchoom.buffer/BufferFactory = ...): kotlin/Pair<com.ditchoom.io.testkit.message/MemoryMessageChannel, com.ditchoom.io.testkit.message/MemoryMessageChannel> // com.ditchoom.io.testkit.message/memoryMessagePair|memoryMessagePair(com.ditchoom.io.message.MessageLimit;com.ditchoom.io.message.MessageLimit;com.ditchoom.buffer.BufferFactory){}[0]
+final fun com.ditchoom.io.testkit.message/memoryMessagePair(com.ditchoom.io.message/MessageLimit = ..., com.ditchoom.io.message/MessageLimit = ..., com.ditchoom.buffer/BufferFactory = ..., com.ditchoom.sansio/Clock): kotlin/Pair<com.ditchoom.io.testkit.message/MemoryMessageChannel, com.ditchoom.io.testkit.message/MemoryMessageChannel> // com.ditchoom.io.testkit.message/memoryMessagePair|memoryMessagePair(com.ditchoom.io.message.MessageLimit;com.ditchoom.io.message.MessageLimit;com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.Clock){}[0]
 final fun com.ditchoom.io.testkit/memoryStreamPair(): kotlin/Pair<com.ditchoom.io.testkit/MemoryStream, com.ditchoom.io.testkit/MemoryStream> // com.ditchoom.io.testkit/memoryStreamPair|memoryStreamPair(){}[0]
 final suspend fun (com.ditchoom.io/ByteOut).com.ditchoom.io.testkit.contract/writeMessage(kotlin/Char, com.ditchoom.buffer/ByteCount, com.ditchoom.io.testkit.contract/MessageShape, com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.testkit.contract/writeMessage|writeMessage@com.ditchoom.io.ByteOut(kotlin.Char;com.ditchoom.buffer.ByteCount;com.ditchoom.io.testkit.contract.MessageShape;com.ditchoom.io.Deadline){}[0]
 final suspend fun <#A: kotlin/Any?> (kotlinx.coroutines.test/TestScope).com.ditchoom.io.testkit/cancelledAtEveryStep(kotlin.coroutines/SuspendFunction1<kotlinx.coroutines/CoroutineDispatcher, com.ditchoom.io.testkit/OpenCase<#A>>): kotlin/Int // com.ditchoom.io.testkit/cancelledAtEveryStep|cancelledAtEveryStep@kotlinx.coroutines.test.TestScope(kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.CoroutineDispatcher,com.ditchoom.io.testkit.OpenCase<0:0>>){0§<kotlin.Any?>}[0]

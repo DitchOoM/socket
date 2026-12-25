@@ -503,6 +503,7 @@ abstract interface <#A: kotlin/Any?, #B: in com.ditchoom.io/StreamCode> com.ditc
 }
 
 abstract interface <#A: kotlin/Any?> com.ditchoom.io.message/MessagePieces { // com.ditchoom.io.message/MessagePieces|null[0]
+    abstract fun readBy(com.ditchoom.io.message/ChannelReader) // com.ditchoom.io.message/MessagePieces.readBy|readBy(com.ditchoom.io.message.ChannelReader){}[0]
     abstract fun stop(com.ditchoom.outcome/End.Overrun) // com.ditchoom.io.message/MessagePieces.stop|stop(com.ditchoom.outcome.End.Overrun){}[0]
     abstract suspend fun next(kotlin.time/Duration): kotlin/Any // com.ditchoom.io.message/MessagePieces.next|next(kotlin.time.Duration){}[0]
     open fun giveBack(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.io.message/MessagePieces.giveBack|giveBack(com.ditchoom.buffer.ReadBuffer){}[0]
@@ -705,6 +706,10 @@ abstract interface com.ditchoom.io.datagram/SendRecords { // com.ditchoom.io.dat
 abstract interface com.ditchoom.io.decode/DeclaresDecodeCost { // com.ditchoom.io.decode/DeclaresDecodeCost|null[0]
     abstract val decodeCost // com.ditchoom.io.decode/DeclaresDecodeCost.decodeCost|{}decodeCost[0]
         abstract fun <get-decodeCost>(): com.ditchoom.io.decode/DecodeCost // com.ditchoom.io.decode/DeclaresDecodeCost.decodeCost.<get-decodeCost>|<get-decodeCost>(){}[0]
+}
+
+abstract interface com.ditchoom.io.message/ChannelReader { // com.ditchoom.io.message/ChannelReader|null[0]
+    abstract fun leave() // com.ditchoom.io.message/ChannelReader.leave|leave(){}[0]
 }
 
 abstract interface com.ditchoom.io.message/LossyChannel { // com.ditchoom.io.message/LossyChannel|null[0]
@@ -1819,6 +1824,17 @@ sealed interface com.ditchoom.io.message/MessageEnd { // com.ditchoom.io.message
         final fun toString(): kotlin/String // com.ditchoom.io.message/MessageEnd.Cut.toString|toString(){}[0]
     }
 
+    final class NotYet : com.ditchoom.io.message/MessageEnd { // com.ditchoom.io.message/MessageEnd.NotYet|null[0]
+        constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.io.message/MessageEnd.NotYet.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
+
+        final val why // com.ditchoom.io.message/MessageEnd.NotYet.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.outcome/Failure // com.ditchoom.io.message/MessageEnd.NotYet.why.<get-why>|<get-why>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.message/MessageEnd.NotYet.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.message/MessageEnd.NotYet.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.message/MessageEnd.NotYet.toString|toString(){}[0]
+    }
+
     final object Whole : com.ditchoom.io.message/MessageEnd { // com.ditchoom.io.message/MessageEnd.Whole|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.message/MessageEnd.Whole.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io.message/MessageEnd.Whole.hashCode|hashCode(){}[0]
@@ -2298,7 +2314,7 @@ final class <#A: kotlin/Any?> com.ditchoom.io/Holding { // com.ditchoom.io/Holdi
 }
 
 final class <#A: out kotlin/Any?> com.ditchoom.io.message/ReceivedMessage { // com.ditchoom.io.message/ReceivedMessage|null[0]
-    constructor <init>(com.ditchoom.io.message/MessagePieces<#A>, com.ditchoom.io.message/MessageLimit) // com.ditchoom.io.message/ReceivedMessage.<init>|<init>(com.ditchoom.io.message.MessagePieces<1:0>;com.ditchoom.io.message.MessageLimit){}[0]
+    constructor <init>(com.ditchoom.io.message/MessagePieces<#A>, com.ditchoom.io.message/MessageLimit, com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/Clock) // com.ditchoom.io.message/ReceivedMessage.<init>|<init>(com.ditchoom.io.message.MessagePieces<1:0>;com.ditchoom.io.message.MessageLimit;com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.Clock){}[0]
 
     final val kind // com.ditchoom.io.message/ReceivedMessage.kind|{}kind[0]
         final fun <get-kind>(): #A // com.ditchoom.io.message/ReceivedMessage.kind.<get-kind>|<get-kind>(){}[0]
@@ -3823,6 +3839,12 @@ final object com.ditchoom.io/NoCode : com.ditchoom.io/StreamCode { // com.ditcho
 }
 
 final object com.ditchoom.io/NullAnswer // com.ditchoom.io/NullAnswer|null[0]
+
+final object com.ditchoom.io/PartAlreadyRead : com.ditchoom.outcome/Rejected { // com.ditchoom.io/PartAlreadyRead|null[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/PartAlreadyRead.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.io/PartAlreadyRead.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.io/PartAlreadyRead.toString|toString(){}[0]
+}
 
 final const val com.ditchoom.io.datagram/HOP_LIMIT_UNKNOWN_RAW // com.ditchoom.io.datagram/HOP_LIMIT_UNKNOWN_RAW|{}HOP_LIMIT_UNKNOWN_RAW[0]
     final fun <get-HOP_LIMIT_UNKNOWN_RAW>(): kotlin/Int // com.ditchoom.io.datagram/HOP_LIMIT_UNKNOWN_RAW.<get-HOP_LIMIT_UNKNOWN_RAW>|<get-HOP_LIMIT_UNKNOWN_RAW>(){}[0]

@@ -2,6 +2,7 @@ package com.ditchoom.io.message
 
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Value
 
 /** Where one piece of a message sits in it: the message goes on ([More]) or this piece is its last ([End]). */
@@ -14,7 +15,7 @@ enum class Boundary {
     End,
 }
 
-/** How the read of one message came to its end: read to the last piece, or cut off before it. */
+/** How the read of one message came to its end: read to the last piece, cut off before it, or out of time while the message goes on. */
 @ExperimentalIoApi
 sealed interface MessageEnd {
     /** Every piece was read, the last one with [Boundary.End]. */
@@ -28,5 +29,14 @@ sealed interface MessageEnd {
     @Value
     class Cut(
         val end: End,
+    ) : MessageEnd
+
+    /**
+     * The wait of the call ended before the next piece came, for [why] ([com.ditchoom.outcome.DeadlinePassed]). Nothing is lost and the
+     * channel is open: the next receive goes on with this message, after the pieces that were read.
+     */
+    @Value
+    class NotYet(
+        val why: Failure,
     ) : MessageEnd
 }

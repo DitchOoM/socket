@@ -10,7 +10,8 @@ import kotlin.time.Duration
  */
 sealed interface Deadline {
     /**
-     * Each call waits at most [duration], in all. A write on a QUIC stream is the exception: once a part of it is queued, [duration] counts
+     * Each call waits at most [duration], in all: what arrives meanwhile does not start it again. A read takes what is there however little of
+     * its wait is left, and one that ends by its deadline, or is cancelled, loses nothing: the next read goes on where it was. A write on a QUIC stream is the exception: once a part of it is queued, [duration] counts
      * from the last bytes the connection took, so a slow reader that keeps taking does not end it.
      */
     @Value

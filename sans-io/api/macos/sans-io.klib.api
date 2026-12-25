@@ -228,6 +228,9 @@ abstract interface com.ditchoom.sansio/Observed { // com.ditchoom.sansio/Observe
 }
 
 abstract interface com.ditchoom.sansio/Outlet { // com.ditchoom.sansio/Outlet|null[0]
+    open val readsStarved // com.ditchoom.sansio/Outlet.readsStarved|{}readsStarved[0]
+        open fun <get-readsStarved>(): kotlin/Boolean // com.ditchoom.sansio/Outlet.readsStarved.<get-readsStarved>|<get-readsStarved>(){}[0]
+
     abstract fun buffer(): com.ditchoom.buffer/WriteBuffer // com.ditchoom.sansio/Outlet.buffer|buffer(){}[0]
     abstract fun cut(com.ditchoom.sansio/Mark) // com.ditchoom.sansio/Outlet.cut|cut(com.ditchoom.sansio.Mark){}[0]
     abstract fun link(com.ditchoom.buffer.pool/ByteSegments, com.ditchoom.sansio/Mark): com.ditchoom.sansio/Put // com.ditchoom.sansio/Outlet.link|link(com.ditchoom.buffer.pool.ByteSegments;com.ditchoom.sansio.Mark){}[0]
@@ -566,6 +569,13 @@ sealed interface com.ditchoom.sansio/Lack { // com.ditchoom.sansio/Lack|null[0]
             final fun <get-word>(): kotlin/String // com.ditchoom.sansio/Lack.Sightings.word.<get-word>|<get-word>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.sansio/Lack.Sightings.toString|toString(){}[0]
+    }
+
+    final object StarvedReads : com.ditchoom.sansio/Lack { // com.ditchoom.sansio/Lack.StarvedReads|null[0]
+        final val word // com.ditchoom.sansio/Lack.StarvedReads.word|{}word[0]
+            final fun <get-word>(): kotlin/String // com.ditchoom.sansio/Lack.StarvedReads.word.<get-word>|<get-word>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio/Lack.StarvedReads.toString|toString(){}[0]
     }
 }
 
@@ -2160,6 +2170,13 @@ final class com.ditchoom.sansio/ReadLimitsOutOfRange : kotlin/IllegalArgumentExc
         final fun <get-maxLines>(): kotlin/Int // com.ditchoom.sansio/ReadLimitsOutOfRange.maxLines.<get-maxLines>|<get-maxLines>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.sansio/ReadLimitsOutOfRange.toString|toString(){}[0]
+}
+
+final class com.ditchoom.sansio/ReadsStarved : com.ditchoom.sansio/LinkFact, com.ditchoom.sansio/ReplayInput { // com.ditchoom.sansio/ReadsStarved|null[0]
+    final val link // com.ditchoom.sansio/ReadsStarved.link|{}link[0]
+        final fun <get-link>(): com.ditchoom.sansio/LinkNumber // com.ditchoom.sansio/ReadsStarved.link.<get-link>|<get-link>(){}[0]
+
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.sansio/ReadsStarved.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.sansio/RealBytesRefusedOnCi : kotlin/IllegalStateException { // com.ditchoom.sansio/RealBytesRefusedOnCi|null[0]

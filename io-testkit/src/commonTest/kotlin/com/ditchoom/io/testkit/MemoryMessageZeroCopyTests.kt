@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.io.testkit
 
@@ -13,6 +13,7 @@ import com.ditchoom.io.message.send
 import com.ditchoom.io.read
 import com.ditchoom.io.testkit.message.MemoryKind
 import com.ditchoom.io.testkit.message.memoryMessagePair
+import com.ditchoom.io.testkit.wait.handClock
 import com.ditchoom.io.write
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -28,7 +29,7 @@ class MemoryMessageZeroCopyTests {
     @Test
     fun aStreamReadIsLentTheChannelsOwnPieceBuffer() =
         runTest {
-            val (left, right) = memoryMessagePair()
+            val (left, right) = memoryMessagePair(clock = handClock())
             left.send(MemoryKind.Binary, bufferOf("zero copy")).fold({ }, { throw AssertionError("$it") })
             val stream = right.asStream(MemoryKind.Binary)
             var lentIsPiece = false
@@ -45,7 +46,7 @@ class MemoryMessageZeroCopyTests {
     @Test
     fun aMessageReadIsLentTheSameBufferAsTheStreamIs() =
         runTest {
-            val (left, right) = memoryMessagePair()
+            val (left, right) = memoryMessagePair(clock = handClock())
             left.send(MemoryKind.Binary, bufferOf("same")).fold({ }, { throw AssertionError("$it") })
             var lentIsPiece = false
             right
@@ -58,7 +59,7 @@ class MemoryMessageZeroCopyTests {
     @Test
     fun aStreamWriteHandsTheChannelTheCallersOwnBuffer() =
         runTest {
-            val (left, _) = memoryMessagePair()
+            val (left, _) = memoryMessagePair(clock = handClock())
             val stream = left.asStream(MemoryKind.Binary)
             val mine = bufferOf("mine")
             stream.write(mine).fold({ }, { throw AssertionError("$it") })

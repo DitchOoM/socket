@@ -892,6 +892,13 @@ public abstract interface class com/ditchoom/io/OwedWork {
 	public abstract fun work (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/io/PartAlreadyRead : com/ditchoom/outcome/Rejected {
+	public static final field INSTANCE Lcom/ditchoom/io/PartAlreadyRead;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/io/Portion {
 	public static final field Companion Lcom/ditchoom/io/Portion$Companion;
 	public static final field MOST_BYTES I
@@ -3595,6 +3602,10 @@ public final class com/ditchoom/io/message/Boundary : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/io/message/Boundary;
 }
 
+public abstract interface class com/ditchoom/io/message/ChannelReader {
+	public abstract fun leave ()V
+}
+
 public abstract interface class com/ditchoom/io/message/LossyChannel {
 	public abstract fun close ()V
 	public abstract fun getDelivery ()Lcom/ditchoom/io/datagram/DatagramDelivery;
@@ -3631,6 +3642,14 @@ public final class com/ditchoom/io/message/MessageEnd$Cut : com/ditchoom/io/mess
 	public fun <init> (Lcom/ditchoom/outcome/End;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Lcom/ditchoom/outcome/End;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/message/MessageEnd$NotYet : com/ditchoom/io/message/MessageEnd {
+	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Lcom/ditchoom/outcome/Failure;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -3731,6 +3750,7 @@ public abstract interface class com/ditchoom/io/message/MessagePieces {
 	public fun giveBack (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public abstract fun next-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun now ()Ljava/lang/Object;
+	public abstract fun readBy (Lcom/ditchoom/io/message/ChannelReader;)V
 	public abstract fun stop (Lcom/ditchoom/outcome/End$Overrun;)V
 }
 
@@ -3779,7 +3799,7 @@ public final class com/ditchoom/io/message/ReceivedLossyKt {
 }
 
 public final class com/ditchoom/io/message/ReceivedMessage {
-	public fun <init> (Lcom/ditchoom/io/message/MessagePieces;Lcom/ditchoom/io/message/MessageLimit;)V
+	public fun <init> (Lcom/ditchoom/io/message/MessagePieces;Lcom/ditchoom/io/message/MessageLimit;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;)V
 	public final fun beginNow (Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
 	public final fun beginWaiting (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun done ()V

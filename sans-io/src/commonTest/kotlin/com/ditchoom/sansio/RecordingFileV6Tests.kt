@@ -47,7 +47,7 @@ class RecordingFileV6Tests {
     @Test
     fun theFactsOfAnOfflinePassAreWrittenAndReadBack() {
         val file = fileOf(*offline.toTypedArray())
-        assertEquals("socket-recording v9 ", file.slice(0, 20).readText(20))
+        assertEquals("socket-recording v10 ", file.slice(0, 21).readText(21))
         val back = assertIs<ReadBack.Replayable>(RecordingFile.read(file, memory))
         val facts = back.recorder.recording().all
         // The file's time zero is its first fact, which was told at 1000.

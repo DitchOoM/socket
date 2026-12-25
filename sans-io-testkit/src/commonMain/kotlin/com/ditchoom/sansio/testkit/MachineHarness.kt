@@ -193,6 +193,8 @@ public class MachineHarness(
 
     private val outlet =
         object : Outlet {
+            override val readsStarved: Boolean get() = this@MachineHarness.readsStarved
+
             override fun buffer(): WriteBuffer {
                 if (ourEnd != Phase.Open) violation(ContractRule.WroteAfterFinished, "buffer() after cut(Mark.Finished)")
                 return outBuf
@@ -272,6 +274,18 @@ public class MachineHarness(
         machine.probe(clock.now())
         if (!ended) turn()
     }
+
+    /**
+     * What the machine's outlet says of reads ([Outlet.readsStarved]): true as a lane says it that has every receive chunk held. A change is
+     * followed by one flush, as the lane runs one when it turns.
+     */
+    public fun starveReads(starved: Boolean) {
+        if (readsStarved == starved) return
+        readsStarved = starved
+        flush()
+    }
+
+    private var readsStarved = false
 
     /** Runs [Machine.onFlush] once, as after an operation ran or a place settled. */
     public fun flush(): Next {

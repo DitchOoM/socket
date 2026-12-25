@@ -15,22 +15,30 @@ public sealed interface Host {
     public val certificateHost: String
 
     /**
-     * A DNS name in its wire form: every label ASCII (an internationalised label as its A-label, RFC 5890), lower case, no
-     * trailing dot. Made only by [Host.invoke] and [Host.parse], so a value of this type is always valid.
+     * A DNS name in its wire form: every label ASCII (an internationalised label as its A-label, RFC 5890), lower case. Made only by
+     * [Host.invoke] and [Host.parse], so a value of this type is always valid.
+     *
+     * A name written absolute (`example.com.`, RFC 1034 section 3.1) is another name than the relative `example.com`: a resolver tries no
+     * search domain for it. The two are not equal, and [lookup] keeps the dot; [ascii], which certificates, SNI and the Host field are
+     * made of, never has it.
      */
     @Value
     public class Name internal constructor(
-        public val ascii: String,
+        /** What a resolver is asked for: [ascii], with the dot of the root behind it when the name was written absolute. */
+        public val lookup: String,
     ) : Host {
+        /** The name without the dot of the root. */
+        public val ascii: String = lookup.removeSuffix(".")
+
         override val sni: Sni get() = Sni.Name(this)
 
         override val certificateHost: String get() = ascii
 
-        override fun equals(other: Any?): Boolean = other is Name && other.ascii == ascii
+        override fun equals(other: Any?): Boolean = other is Name && other.lookup == lookup
 
-        override fun hashCode(): Int = ascii.hashCode()
+        override fun hashCode(): Int = lookup.hashCode()
 
-        override fun toString(): String = ascii
+        override fun toString(): String = lookup
     }
 
     /** An IP literal: dialed as is, never resolved. */
@@ -120,8 +128,15 @@ public sealed interface HostProblem {
         public val at: Int,
     ) : HostProblem
 
-    /** The last label is all digits but the text is no IPv4 address (`256.1.1.1`, `1.2.3`): the WHATWG URL host rule. */
+    /**
+     * The last label is a number in a form the URL Standard's "ends in a number" names (decimal digits, `0x` and hex digits, a bare
+     * `0x`; one trailing dot allowed) and the text is no dotted decimal IPv4 address (`256.1.1.1`, `1.2.3`, `0x7f.0.0.1`, `010.0.0.1`: an
+     * octet has no leading zero). Such a text is never a name, because a resolver would read it in another base.
+     */
     public data object NumericLastLabel : HostProblem
+
+    /** More than one dot ends the text (`example.com..`): one is the root of an absolute name, a second leaves an empty label. */
+    public data object TrailingDots : HostProblem
 
     /** In brackets or with a colon, but no IPv6 address; [at] is where it stopped being one. */
     @Value
@@ -129,9 +144,12 @@ public sealed interface HostProblem {
         public val at: Int,
     ) : HostProblem
 
-    /** An IPv6 address whose zone names no interface; [at] is where the zone starts. */
+    /**
+     * A zone (`%eth0`, `%25eth0`) starts at [at]. No host text names a local interface (RFC 6874 is not offered): an application that
+     * means one gives it typed, `Host.Literal(IpAddress)` with the zone the address was parsed with (`IpAddress.parse`).
+     */
     @Value
-    public class BadZone(
+    public class ZoneInText(
         public val at: Int,
     ) : HostProblem
 }
@@ -142,60 +160,87 @@ public data class InvalidHost(
     public val problem: HostProblem,
 ) : IllegalArgumentException("not a host: '$text' ($problem)")
 
-private const val MAX_LABEL_OCTETS = 63
-private const val MAX_NAME_OCTETS = 253
 private val LABEL_DOTS = charArrayOf('.', '\u3002', '\uFF0E', '\uFF61')
 
 private fun parseHost(text: String): HostParse {
     val bracketed = text.length > 1 && text.startsWith('[') && text.endsWith(']')
     val inner = if (bracketed) text.substring(1, text.length - 1) else text
     if (bracketed || ':' in inner) return literalOf(text, inner)
-    val trimmed = inner.trimEnd(*LABEL_DOTS)
-    if (trimmed.isEmpty()) return HostParse.Invalid(text, HostProblem.Empty)
-    val labels = trimmed.split(*LABEL_DOTS)
-    if (labels.last().all { it in '0'..'9' }) {
-        return when (val ip = IpAddress.parse(trimmed)) {
-            is IpParse.Parsed -> HostParse.Parsed(Host.Literal(ip.address))
-            is IpParse.Invalid -> HostParse.Invalid(text, HostProblem.NumericLastLabel)
+    val dotted = if (inner.any { it in LABEL_DOTS }) inner.map { if (it in LABEL_DOTS) '.' else it }.joinToString("") else inner
+    scanHost(
+        dotted.length,
+        ends = { false },
+        otherwise = { it >= ASCII_LIMIT },
+        octet = { dotted[it].code },
+        refused = { return HostParse.Invalid(text, it) },
+    )
+    val relative = dotted.removeSuffix(".")
+    // A last label that is a number is, past the shared rules, a dotted decimal address.
+    if (relative.last() in '0'..'9') {
+        when (val ip = IpAddress.parse(relative)) {
+            is IpParse.Parsed -> return HostParse.Parsed(Host.Literal(ip.address))
+            is IpParse.Invalid -> Unit
         }
     }
+    // An ASCII name is its own wire form, in lower case: the scan held its labels and its length to their bounds.
+    if (dotted.all { it.code < ASCII_LIMIT }) return HostParse.Parsed(Host.Name(dotted.lowercase()))
+    val labels = relative.split('.')
     val ascii = ArrayList<String>(labels.size)
+    var start = 0
     for ((index, label) in labels.withIndex()) {
-        if (label.isEmpty()) return HostParse.Invalid(text, HostProblem.EmptyLabel)
-        val wire = if (label.all { it.code < ASCII_LIMIT }) label.lowercase() else "xn--" + punycode(label.lowercase())
+        val wire =
+            when (val mapped = wireLabel(label)) {
+                is WireLabel.Of -> mapped.text
+                is WireLabel.LooksAscii -> return HostParse.Invalid(text, HostProblem.Forbidden(start + mapped.at))
+            }
         if (wire.length > MAX_LABEL_OCTETS) return HostParse.Invalid(text, HostProblem.LabelTooLong(index))
         ascii += wire
+        start += label.length + 1
     }
     val name = ascii.joinToString(".")
     if (name.length > MAX_NAME_OCTETS) return HostParse.Invalid(text, HostProblem.NameTooLong)
-    val forbidden = name.indexOfFirst { !(it in 'a'..'z' || it in '0'..'9' || it == '-' || it == '_' || it == '.') }
-    if (forbidden >= 0) return HostParse.Invalid(text, HostProblem.Forbidden(forbidden))
-    return HostParse.Parsed(Host.Name(name))
+    return HostParse.Parsed(Host.Name(if (relative.length < dotted.length) "$name." else name))
+}
+
+private sealed interface WireLabel {
+    class Of(
+        val text: String,
+    ) : WireLabel
+
+    /** The character at [at] is not ASCII and the label is once in lower case (U+212A, the Kelvin sign, is `k`): it would be another name's. */
+    class LooksAscii(
+        val at: Int,
+    ) : WireLabel
+}
+
+private fun wireLabel(label: String): WireLabel {
+    val lower = label.lowercase()
+    val foreign = label.indexOfFirst { it.code >= ASCII_LIMIT }
+    return when {
+        foreign < 0 -> WireLabel.Of(lower)
+        lower.all { it.code < ASCII_LIMIT } -> WireLabel.LooksAscii(foreign)
+        else -> WireLabel.Of("xn--" + punycode(lower))
+    }
 }
 
 private fun literalOf(
     text: String,
     inner: String,
-): HostParse =
-    when (val ip = IpAddress.parse(inner)) {
-        is IpParse.Parsed ->
-            if (ip.address is IpAddress.V6) {
-                HostParse.Parsed(
-                    Host.Literal(ip.address),
-                )
-            } else {
-                HostParse.Invalid(text, HostProblem.BadIpv6(0))
-            }
-        is IpParse.Invalid ->
-            HostParse.Invalid(
-                text,
-                when (val problem = ip.problem) {
-                    is IpProblem.BadZone -> HostProblem.BadZone(problem.at)
-                    is IpProblem.BadIpv6 -> HostProblem.BadIpv6(problem.at)
-                    is IpProblem.BadIpv4 -> HostProblem.BadIpv6(problem.at)
-                    IpProblem.Empty -> HostProblem.Empty
-                },
-            )
-    }
+): HostParse {
+    val zone = inner.indexOf('%')
+    if (zone >= 0) return HostParse.Invalid(text, HostProblem.ZoneInText(zone))
+    val read = IpAddress.parse(inner)
+    if (read is IpParse.Parsed && read.address is IpAddress.V6) return HostParse.Parsed(Host.Literal(read.address))
+    val problem = if (read is IpParse.Invalid) read.problem else IpProblem.BadIpv6(0)
+    return HostParse.Invalid(
+        text,
+        when (problem) {
+            is IpProblem.BadZone -> HostProblem.ZoneInText(problem.at)
+            is IpProblem.BadIpv6 -> HostProblem.BadIpv6(problem.at)
+            is IpProblem.BadIpv4 -> HostProblem.BadIpv6(problem.at)
+            IpProblem.Empty -> HostProblem.Empty
+        },
+    )
+}
 
 private const val ASCII_LIMIT = 0x80

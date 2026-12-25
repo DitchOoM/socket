@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.io.testkit
 
 import com.ditchoom.buffer.BufferFactory
@@ -15,6 +17,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.testkit.message.MemoryKind
 import com.ditchoom.io.testkit.message.memoryLossyPair
 import com.ditchoom.io.testkit.message.memoryMessagePair
+import com.ditchoom.io.testkit.wait.handClock
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -90,7 +93,7 @@ class CancelledWaitKeepsWhatCameTests {
     @Test
     fun aMessage() =
         runTest {
-            val (left, right) = memoryMessagePair()
+            val (left, right) = memoryMessagePair(clock = handClock())
             nextHasIt({
                 left.send(MemoryKind.Text, bufferOf("kept"))
             }) { right.receive { readAll() }.fold({ it.fold({ all -> all.readText(4) }, { why -> "$why" }) }, { "$it" }) }

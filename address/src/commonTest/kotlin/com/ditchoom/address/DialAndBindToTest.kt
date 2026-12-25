@@ -41,6 +41,8 @@ class DialAndBindToTest {
         fun problem(text: String) = assertIs<DialParse.Invalid>(Dial.parse(text)).problem
         assertEquals(DialProblem.NoPort, problem("example.com"))
         assertEquals(DialProblem.NoPort, problem("[::1]"))
+        assertEquals(DialProblem.NoPort, problem("example.com:"), "a colon with no digits is no port (RFC 3986 3.2.3)")
+        assertEquals(DialProblem.NoPort, problem("[::1]:"))
         assertEquals(DialProblem.UnbracketedIpv6, problem("::1:443"))
         assertEquals(DialProblem.BadPort(PortProblem.Zero), problem("a.test:0"))
         assertEquals(DialProblem.BadPort(PortProblem.AboveMax), problem("a.test:65536"))

@@ -23,6 +23,9 @@ interface SendStream : ByteOut {
      * waits for the writes made before it, each under its own deadline; a finish that is cancelled while it waits ends nothing and
      * touches nobody's write. Behind a write that was cut (cancelled, or its deadline passed, with a part of it sent) there is no finish:
      * the peer reads a reset, or the connection's end where the carrier has no reset, and this answers that end.
+     *
+     * Success is that our end was handed over, not that the peer has it: over TLS the goodbye (close_notify) went to the transport, and
+     * what the peer reads of it, or whether it reads before it resets, is its own. Nothing is waited for from the peer.
      */
     suspend fun closeWrite(): Outcome<Unit>
 }

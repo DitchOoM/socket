@@ -38,13 +38,17 @@ internal object FactKind {
     const val CLOSE_SEEN = 28
     const val LEAVING = 29
 
+    // Since v10.
+    const val READS_STARVED = 30
+
     /** The newest kind a file of format [version] can hold. */
     fun newestIn(version: Int): Int =
         when {
             version < 6 -> LAYER_EVENT
             version < 8 -> CALLS_TAKEN
             version < 9 -> REDIAL_DECIDED
-            else -> LEAVING
+            version < 10 -> LEAVING
+            else -> READS_STARVED
         }
 }
 
@@ -125,6 +129,7 @@ internal class Body(
             }
             is FlushBegan -> moment(f.now)
             is RoomGiven -> sink.varint(f.room.toLong())
+            is ReadsStarved -> Unit
             is CallsTaken -> {
                 sink.varint(f.count.toLong())
                 places(f.places)
@@ -293,6 +298,7 @@ internal class Body(
             is Arrived -> FactKind.ARRIVED
             is FlushBegan -> FactKind.FLUSH_BEGAN
             is RoomGiven -> FactKind.ROOM_GIVEN
+            is ReadsStarved -> FactKind.READS_STARVED
             is CallsTaken -> FactKind.CALLS_TAKEN
             is CloseSeen -> FactKind.CLOSE_SEEN
             is Leaving -> FactKind.LEAVING

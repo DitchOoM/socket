@@ -146,6 +146,8 @@ private fun parseDial(text: String): DialParse {
             is HostParse.Parsed -> parsed.host
             is HostParse.Invalid -> return invalid(DialProblem.BadHost(parsed.problem))
         }
+    // A colon with no digits is no port (RFC 3986 section 3.2.3), and a dial needs one.
+    if (split.second.isEmpty()) return invalid(DialProblem.NoPort)
     return when (val port = Port.parse(split.second)) {
         is PortParse.Parsed -> DialParse.Parsed(Dial.HostPort(host, port.port))
         is PortParse.Invalid -> invalid(DialProblem.BadPort(port.problem))

@@ -162,6 +162,20 @@ public class RoomGiven internal constructor(
 }
 
 /**
+ * Every receive chunk of the link was held while the turn under way ran, so nothing the peer sends could arrive: the machine's outlet said
+ * [Outlet.readsStarved]. Kept at the start of a turn it is true in, and not at all in a turn it is false in; a replay gives the same turn the
+ * same answer. A recording older than format 10 has none ([Lack.StarvedReads]).
+ */
+@ExperimentalSansIoApi
+public class ReadsStarved internal constructor(
+    at: Where.Session,
+    override val link: LinkNumber,
+) : ReplayInput(at),
+    LinkFact {
+    override fun write(out: FactWriter): Unit = out.put("link", link.raw)
+}
+
+/**
  * The turn under way took the [count] oldest operations that waited, those given up among them: what was submitted after that is for a
  * later turn. [places] are all it met, in the order the machine did, with those that waited from an offline pass before the others; a file
  * older than format 9 does not say them. A turn that took none does not say so.

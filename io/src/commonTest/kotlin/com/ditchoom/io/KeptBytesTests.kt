@@ -12,13 +12,19 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.openSegmentCount
 import com.ditchoom.io.chunk.ChunkReads
+import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Limit
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 
@@ -76,7 +82,7 @@ class KeptBytesTests {
     }
 
     private fun link(
-        source: Pieces,
+        source: ChunkReads,
         memory: BufferFactory = BufferFactory.Default,
     ): ByteIn {
         val reads = ChunkedReads(source, memory = memory)
@@ -114,6 +120,84 @@ class KeptBytesTests {
             assertEquals(listOf(11, 12, 13), seen.subList(1, 4))
             kept.close()
             assertEquals(open, openSegmentCount(), "closing gave every piece back")
+        }
+
+    /** A read of everything that ended early let go of what it held: the rest is never answered as everything. */
+    @Test
+    fun everythingAskedAgainAfterAPartWasLetGoIsRefused() =
+        runTest {
+            val idles =
+                object : ChunkReads {
+                    private var asked = 0
+
+                    override suspend fun next(deadline: Duration): Any =
+                        when (++asked) {
+                            1 -> piece(4, 10)
+                            2 -> DeadlinePassed(0)
+                            3 -> piece(3, 50)
+                            else -> End.PeerFinished
+                        }
+
+                    override fun giveBack(bytes: ReadBuffer) = Unit
+                }
+            val slow = link(idles)
+            assertIs<End.Lost>(slow.retainAll(1024.bytes).fold({ error("kept a part") }, { it }))
+            assertSame(PartAlreadyRead, slow.retainAll(1024.bytes).fold({ error("the rest was told as everything") }, { it }))
+            assertEquals(3, slow.read { remaining.also { skip() } }.fold({ it }, { error("$it") }), "a read piece by piece goes on")
+
+            val large = link(Pieces(ArrayDeque(listOf(piece(4, 10), piece(4, 50)))))
+            assertIs<End.Overrun>(large.retainAll(5.bytes).fold({ error("over the limit") }, { it }))
+            assertSame(PartAlreadyRead, large.readAll(1024.bytes) { it.size }.fold({ error("the rest was told as everything") }, { it }))
+        }
+
+    /** A read of everything that was cancelled, or threw, with a part held let go of it too: the rest is never answered as everything. */
+    @Test
+    fun everythingAskedAgainAfterAReadThatWasCancelledOrThrewWithAPartHeldIsRefused() =
+        runTest {
+            val thrown = IllegalStateException("the link broke")
+            val breaks =
+                object : ChunkReads {
+                    private var asked = 0
+
+                    override suspend fun next(deadline: Duration): Any =
+                        when (++asked) {
+                            1 -> piece(4, 10)
+                            2 -> throw thrown
+                            else -> piece(3, 50)
+                        }
+
+                    override fun giveBack(bytes: ReadBuffer) = Unit
+                }
+            val broken = link(breaks)
+            assertSame(thrown, assertFailsWith<IllegalStateException> { broken.retainAll(1024.bytes) })
+            assertSame(PartAlreadyRead, broken.retainAll(1024.bytes).fold({ error("the rest was told as everything") }, { it }))
+
+            val hangs =
+                object : ChunkReads {
+                    private var asked = 0
+
+                    override suspend fun next(deadline: Duration): Any {
+                        if (++asked == 1) return piece(4, 10)
+                        if (asked == 2) awaitCancellation()
+                        return piece(3, 50)
+                    }
+
+                    override fun giveBack(bytes: ReadBuffer) = Unit
+                }
+            val left = link(hangs)
+            val reading = launch { left.retainAll(1024.bytes) }
+            runCurrent()
+            reading.cancelAndJoin()
+            assertSame(PartAlreadyRead, left.retainAll(1024.bytes).fold({ error("the rest was told as everything") }, { it }))
+        }
+
+    /** Nothing was let go when the first piece alone is over the limit: a larger one has everything. */
+    @Test
+    fun everythingIsStillThereWhenNothingWasHeld() =
+        runTest {
+            val link = link(Pieces(ArrayDeque(listOf(piece(8, 10), piece(4, 50)))))
+            assertIs<End.Overrun>(link.retainAll(5.bytes).fold({ error("over the limit") }, { it }))
+            assertEquals(12, link.readAll(1024.bytes) { it.size.inWholeBytes }.fold({ it }, { error("$it") }))
         }
 
     @Test

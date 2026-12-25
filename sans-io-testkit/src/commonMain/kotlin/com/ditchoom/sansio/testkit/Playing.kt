@@ -52,6 +52,7 @@ import com.ditchoom.sansio.QueuedCancelled
 import com.ditchoom.sansio.RandomSource
 import com.ditchoom.sansio.RandomUsed
 import com.ditchoom.sansio.ReadBack
+import com.ditchoom.sansio.ReadsStarved
 import com.ditchoom.sansio.ReconnectDecision
 import com.ditchoom.sansio.RecordedConnection
 import com.ditchoom.sansio.RecordedUpload
@@ -677,7 +678,8 @@ private class Playing(
             // An event of this very session: its protocol's own. A socket's or a datagram's has a session of its own, which no protocol hears.
             is LayerEvent -> player.told(lane.session, f.call)
             is CloseSeen -> lane.session.close(f.within, f.code)
-            is RedialDecided, is RandomUsed, is Arrived, is FlushBegan, is RoomGiven, is CallsTaken, is LinkAnswered, is ReplayAnswer,
+            is RedialDecided, is RandomUsed, is Arrived, is FlushBegan, is RoomGiven, is ReadsStarved, is CallsTaken, is LinkAnswered,
+            is ReplayAnswer,
             -> Unit
         }
     }
@@ -875,6 +877,8 @@ private class Playing(
         // Bodies the machine linked before it first asked for the buffer: the room recorded is what was left after them.
         var linkedFirst = 0L
         var asked = false
+        // Whether the lane had stopped reading in this turn: the outlet says it, as it did when this was recorded.
+        var starved = false
         val puts = ArrayList<Boolean>()
         val given = ArrayList<Int>()
         // What the app did while the turn was under way is done before it: the turn may have run it. Only the turn of the link the
@@ -902,6 +906,10 @@ private class Playing(
                     asked = true
                     given += j
                 }
+                g is ReadsStarved && g.isOf(began) -> {
+                    starved = true
+                    given += j
+                }
                 g is LinkAnswered && g.isOf(began) -> {
                     puts += g.answer == Put.Taken
                     if (!asked && g.answer == Put.Taken) linkedFirst += g.size
@@ -926,7 +934,7 @@ private class Playing(
         step(i) {
             clock.advanceTo(began.now)
             val link = lane.links.up(began.link) ?: return@step refuse(i, "a turn to write", "no link is open")
-            val next = link.flush((room + linkedFirst).coerceIn(0L, MAX_ROOM.toLong()).toInt(), puts, began.now)
+            val next = link.flush((room + linkedFirst).coerceIn(0L, MAX_ROOM.toLong()).toInt(), puts, began.now, starved)
             if (saysTaken) lane.inbox -= takes
             // A pump ends the link of a machine that aborts, telling it so.
             next.fold({ }, { }, { }) { code -> if (link.ended == null) link.end(End.WeReset(code), began.now) }

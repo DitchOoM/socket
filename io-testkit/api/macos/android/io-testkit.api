@@ -1760,7 +1760,335 @@ public final class com/ditchoom/io/testkit/message/MemoryMessageChannel : com/di
 public final class com/ditchoom/io/testkit/message/MemoryMessagesKt {
 	public static final fun memoryLossyPair-7y6eFX0 (Ljava/lang/String;IJ)Lkotlin/Pair;
 	public static synthetic fun memoryLossyPair-7y6eFX0$default (Ljava/lang/String;IJILjava/lang/Object;)Lkotlin/Pair;
-	public static final fun memoryMessagePair (Lcom/ditchoom/io/message/MessageLimit;Lcom/ditchoom/io/message/MessageLimit;Lcom/ditchoom/buffer/BufferFactory;)Lkotlin/Pair;
-	public static synthetic fun memoryMessagePair$default (Lcom/ditchoom/io/message/MessageLimit;Lcom/ditchoom/io/message/MessageLimit;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lkotlin/Pair;
+	public static final fun memoryMessagePair (Lcom/ditchoom/io/message/MessageLimit;Lcom/ditchoom/io/message/MessageLimit;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;)Lkotlin/Pair;
+	public static synthetic fun memoryMessagePair$default (Lcom/ditchoom/io/message/MessageLimit;Lcom/ditchoom/io/message/MessageLimit;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;ILjava/lang/Object;)Lkotlin/Pair;
+}
+
+public final class com/ditchoom/io/testkit/wait/Deviation {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getTrace ()Ljava/util/List;
+}
+
+public abstract interface class com/ditchoom/io/testkit/wait/Documented {
+}
+
+public final class com/ditchoom/io/testkit/wait/Documented$NotStated : com/ditchoom/io/testkit/wait/Documented {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhere ()Ljava/lang/String;
+	public final fun getWhy ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/Documented$Stated : com/ditchoom/io/testkit/wait/Documented {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getQuote ()Ljava/lang/String;
+	public final fun getWhere ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/HandClockKt {
+	public static final fun handClock (Lkotlinx/coroutines/test/TestScope;)Lcom/ditchoom/sansio/Clock;
+}
+
+public final class com/ditchoom/io/testkit/wait/Observation {
+	public synthetic fun <init> (Lcom/ditchoom/io/testkit/wait/Observation$Kind;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcom/ditchoom/io/testkit/wait/Observation$Kind;
+	public final fun component2-UwyO8pc ()J
+	public final fun copy-HG0u8IE (Lcom/ditchoom/io/testkit/wait/Observation$Kind;J)Lcom/ditchoom/io/testkit/wait/Observation;
+	public static synthetic fun copy-HG0u8IE$default (Lcom/ditchoom/io/testkit/wait/Observation;Lcom/ditchoom/io/testkit/wait/Observation$Kind;JILjava/lang/Object;)Lcom/ditchoom/io/testkit/wait/Observation;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt-UwyO8pc ()J
+	public final fun getKind ()Lcom/ditchoom/io/testkit/wait/Observation$Kind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/Observation$Kind : java/lang/Enum {
+	public static final field Answered Lcom/ditchoom/io/testkit/wait/Observation$Kind;
+	public static final field Ended Lcom/ditchoom/io/testkit/wait/Observation$Kind;
+	public static final field Passed Lcom/ditchoom/io/testkit/wait/Observation$Kind;
+	public static final field WrongContent Lcom/ditchoom/io/testkit/wait/Observation$Kind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/testkit/wait/Observation$Kind;
+	public static fun values ()[Lcom/ditchoom/io/testkit/wait/Observation$Kind;
+}
+
+public final class com/ditchoom/io/testkit/wait/PeerScript {
+	public fun <init> (Ljava/util/List;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getPieces ()Ljava/util/List;
+	public final fun getStops ()Ljava/util/List;
+	public final fun playInto (Lkotlinx/coroutines/CoroutineScope;Lkotlin/jvm/functions/Function1;)V
+}
+
+public abstract interface class com/ditchoom/io/testkit/wait/PieceKind {
+}
+
+public final class com/ditchoom/io/testkit/wait/PieceKind$Content : com/ditchoom/io/testkit/wait/PieceKind {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/wait/PieceKind$Content;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/PieceKind$Head : com/ditchoom/io/testkit/wait/PieceKind {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/wait/PieceKind$Head;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/PieceKind$Last : com/ditchoom/io/testkit/wait/PieceKind {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/wait/PieceKind$Last;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/PieceKind$Nothing : com/ditchoom/io/testkit/wait/PieceKind {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/Progress : java/lang/Enum {
+	public static final field AnyByte Lcom/ditchoom/io/testkit/wait/Progress;
+	public static final field Content Lcom/ditchoom/io/testkit/wait/Progress;
+	public static final field WholePiece Lcom/ditchoom/io/testkit/wait/Progress;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/testkit/wait/Progress;
+	public static fun values ()[Lcom/ditchoom/io/testkit/wait/Progress;
+}
+
+public final class com/ditchoom/io/testkit/wait/Reads : java/lang/Enum {
+	public static final field Many Lcom/ditchoom/io/testkit/wait/Reads;
+	public static final field OnePerConnection Lcom/ditchoom/io/testkit/wait/Reads;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/testkit/wait/Reads;
+	public static fun values ()[Lcom/ditchoom/io/testkit/wait/Reads;
+}
+
+public abstract interface class com/ditchoom/io/testkit/wait/ReadsStop {
+}
+
+public final class com/ditchoom/io/testkit/wait/ReadsStop$Cannot : com/ditchoom/io/testkit/wait/ReadsStop {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/ReadsStop$Played : com/ditchoom/io/testkit/wait/ReadsStop {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/wait/ReadsStop$Played;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/ReadsStopped {
+	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getFrom-UwyO8pc ()J
+	public final fun getUntil-UwyO8pc ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/Tie : java/lang/Enum {
+	public static final field BytesFirst Lcom/ditchoom/io/testkit/wait/Tie;
+	public static final field DeadlineFirst Lcom/ditchoom/io/testkit/wait/Tie;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/testkit/wait/Tie;
+	public static fun values ()[Lcom/ditchoom/io/testkit/wait/Tie;
+}
+
+public final class com/ditchoom/io/testkit/wait/TimedPiece {
+	public synthetic fun <init> (JLjava/util/List;Lcom/ditchoom/io/testkit/wait/PieceKind;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAt-UwyO8pc ()J
+	public final fun getBytes ()Ljava/util/List;
+	public final fun getKind ()Lcom/ditchoom/io/testkit/wait/PieceKind;
+}
+
+public abstract interface class com/ditchoom/io/testkit/wait/WaitAnswer {
+}
+
+public final class com/ditchoom/io/testkit/wait/WaitAnswer$Answered : com/ditchoom/io/testkit/wait/WaitAnswer {
+	public fun <init> (Ljava/util/List;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContent ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/WaitAnswer$Ended : com/ditchoom/io/testkit/wait/WaitAnswer {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHow ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/WaitAnswer$Passed : com/ditchoom/io/testkit/wait/WaitAnswer {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/wait/WaitAnswer$Passed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/io/testkit/wait/WaitReader {
+	public abstract fun read-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/io/testkit/wait/WaitRule {
+}
+
+public final class com/ditchoom/io/testkit/wait/WaitRule$OneEndInAll : com/ditchoom/io/testkit/wait/WaitRule {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/wait/WaitRule$OneEndInAll;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/WaitRule$SinceProgress : com/ditchoom/io/testkit/wait/WaitRule {
+	public fun <init> (Ljava/util/Set;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCounts ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/io/testkit/wait/WaitScenario {
+}
+
+public final class com/ditchoom/io/testkit/wait/WaitScenario$AlreadyThere : com/ditchoom/io/testkit/wait/WaitScenario {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/wait/WaitScenario$AlreadyThere;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/WaitScenario$CancelledKeepsWhatCame : com/ditchoom/io/testkit/wait/WaitScenario {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/wait/WaitScenario$CancelledKeepsWhatCame;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/WaitScenario$DeadlineKeepsWhatCame : com/ditchoom/io/testkit/wait/WaitScenario {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/wait/WaitScenario$DeadlineKeepsWhatCame;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/WaitScenario$DocumentedRule : com/ditchoom/io/testkit/wait/WaitScenario {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/wait/WaitScenario$DocumentedRule;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/WaitScenario$DripJustBefore : com/ditchoom/io/testkit/wait/WaitScenario {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/wait/WaitScenario$DripJustBefore;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/WaitScenario$NothingJustBefore : com/ditchoom/io/testkit/wait/WaitScenario {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPiece ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/WaitScenario$OurSideStops : com/ditchoom/io/testkit/wait/WaitScenario {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/wait/WaitScenario$OurSideStops;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/WaitScenario$SameTurn : com/ditchoom/io/testkit/wait/WaitScenario {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/wait/WaitScenario$SameTurn;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/WaitScenario$Silence : com/ditchoom/io/testkit/wait/WaitScenario {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/wait/WaitScenario$Silence;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/WaitScenario$TheEndNeverComes : com/ditchoom/io/testkit/wait/WaitScenario {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/wait/WaitScenario$TheEndNeverComes;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/wait/WaitScenario$WholeButLast : com/ditchoom/io/testkit/wait/WaitScenario {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/wait/WaitScenario$WholeButLast;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/io/testkit/wait/WaitSubject {
+	public fun getDeadline-UwyO8pc ()J
+	public fun getDeviations ()Ljava/util/Map;
+	public abstract fun getDocumented ()Lcom/ditchoom/io/testkit/wait/Documented;
+	public abstract fun getName ()Ljava/lang/String;
+	public fun getNotApplicable ()Ljava/util/Map;
+	public fun getReads ()Lcom/ditchoom/io/testkit/wait/Reads;
+	public abstract fun getReadsStop ()Lcom/ditchoom/io/testkit/wait/ReadsStop;
+	public abstract fun getRule ()Lcom/ditchoom/io/testkit/wait/WaitRule;
+	public fun getTie ()Lcom/ditchoom/io/testkit/wait/Tie;
+	public abstract fun getWire ()Lcom/ditchoom/io/testkit/wait/WaitWire;
+	public abstract fun open (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/io/testkit/wait/PeerScript;)Lcom/ditchoom/io/testkit/wait/WaitReader;
+}
+
+public final class com/ditchoom/io/testkit/wait/WaitSubject$DefaultImpls {
+	public static fun getDeadline-UwyO8pc (Lcom/ditchoom/io/testkit/wait/WaitSubject;)J
+	public static fun getDeviations (Lcom/ditchoom/io/testkit/wait/WaitSubject;)Ljava/util/Map;
+	public static fun getNotApplicable (Lcom/ditchoom/io/testkit/wait/WaitSubject;)Ljava/util/Map;
+	public static fun getReads (Lcom/ditchoom/io/testkit/wait/WaitSubject;)Lcom/ditchoom/io/testkit/wait/Reads;
+	public static fun getTie (Lcom/ditchoom/io/testkit/wait/WaitSubject;)Lcom/ditchoom/io/testkit/wait/Tie;
+}
+
+public abstract class com/ditchoom/io/testkit/wait/WaitSuite {
+	public fun <init> (Lcom/ditchoom/io/testkit/wait/WaitSubject;)V
+	public final fun aCancelledWaitLeavesWhatCameForTheNextRead ()V
+	public final fun aDeadlineThatPassesInTheTurnOfTheLastByte ()V
+	public final fun aMessageWholeButForItsLastByteIsNotAnswered ()V
+	public final fun aPeerThatSendsNothingPassesTheDeadlineOnce ()V
+	public final fun aWaitWhoseDeadlinePassesLeavesWhatCameForTheNextRead ()V
+	public final fun ourSideThatStopsReadingForLongerThanTheWaitEndsNothing ()V
+	public final fun piecesThatCarryNothingEachJustBeforeTheDeadline ()V
+	public final fun theAnswerOneByteAtATimeEachJustBeforeTheDeadline ()V
+	public final fun theDocumentationStatesItsRule ()V
+	public final fun theEndThatNeverComesIsWaitedForFromTheCallThatAsks ()V
+	public final fun verify (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/io/testkit/wait/WaitScenario;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun whatIsThereAlreadyIsTakenWithAZeroDeadline ()V
+}
+
+public final class com/ditchoom/io/testkit/wait/WaitWire {
+	public fun <init> (Ljava/util/List;Ljava/util/List;IILjava/util/Map;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/util/List;IILjava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAnswer ()Ljava/util/List;
+	public final fun getContent ()Ljava/util/List;
+	public final fun getContentFrom ()I
+	public final fun getLead ()I
+	public final fun getNothing ()Ljava/util/Map;
 }
 

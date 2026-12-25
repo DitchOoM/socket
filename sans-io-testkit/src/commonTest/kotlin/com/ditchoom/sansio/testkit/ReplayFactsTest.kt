@@ -671,7 +671,19 @@ class ReplayFactsTest {
     fun aFileOfAnOlderVersionIsNamedNotGuessed() {
         val file = recordedFile(SentBytes.Keep, null, everyByte)
         val older = memory.allocate(file.limit().bytes)
-        for (i in 0 until file.limit()) older.writeByte(if (i == "socket-recording v".length) '2'.code.toByte() else file[i])
+        for (i in 0 until file.limit()) {
+            older.writeByte(
+                if (i ==
+                    "socket-recording v".length
+                ) {
+                    '2'.code.toByte()
+                } else if (i == "socket-recording v".length + 1) {
+                    ' '.code.toByte()
+                } else {
+                    file[i]
+                },
+            )
+        }
         older.resetForRead()
         val failure = assertIs<ReadBack.Unreadable>(RecordingFile.read(older, memory)).failure
         assertEquals("2", assertIs<com.ditchoom.sansio.ReadFailure.UnknownVersion>(failure).found)

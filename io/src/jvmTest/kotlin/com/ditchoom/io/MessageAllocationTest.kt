@@ -6,7 +6,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.message.Boundary
+import com.ditchoom.io.message.ChannelReader
 import com.ditchoom.io.message.MessageChannel
 import com.ditchoom.io.message.MessageLimit
 import com.ditchoom.io.message.MessagePiece
@@ -21,11 +23,16 @@ import com.ditchoom.io.message.send
 import com.ditchoom.io.message.sendPieces
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.Nanos
 import com.ditchoom.testshared.AllocationWindows
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 
 /**
  * A piece of a message costs nothing: reading a message whose pieces are there (lending the message, each piece and ending both leases),
@@ -54,6 +61,26 @@ class MessageAllocationTest {
         override suspend fun next(deadline: Duration): Any = error("a piece is always there")
 
         override fun stop(reason: End.Overrun) = Unit
+
+        override fun readBy(reader: ChannelReader) = Unit
+    }
+
+    /** As [Endless], but each piece is waited for: nothing is there without a wait. */
+    private class Late(
+        private val pieces: Endless,
+    ) : MessagePieces<Unit> by pieces {
+        override fun now(): Any = NotNow
+
+        override suspend fun next(deadline: Duration): Any = pieces.now()
+    }
+
+    /** A clock that costs nothing to read: the process's own makes a mark of 24 B where the compiler does not remove it. */
+    private object Ticks : Clock {
+        private var time = 0L
+
+        override fun now(): Nanos = Nanos(time++)
+
+        override suspend fun sleepUntil(time: Nanos) = error("nothing here sleeps")
     }
 
     private class Sink : MessageSends<Unit> {
@@ -102,7 +129,7 @@ class MessageAllocationTest {
         val bytes = BufferFactory.Default.allocate(MESSAGE.bytes)
         repeat(MESSAGE) { bytes.writeByte(1) }
         bytes.resetForRead()
-        return Channel(ReceivedMessage(Endless(bytes), MessageLimit.Default), max)
+        return Channel(ReceivedMessage(Endless(bytes), MessageLimit.Default, BufferFactory.Default, StillClock), max)
     }
 
     @Test
@@ -115,6 +142,29 @@ class MessageAllocationTest {
                     channel.receive { readEach { sum += remaining } }.fold({ }, { error("$it") })
                 }
             assertEquals(0L, least, "a 4-piece message read allocated $least B on the calling thread")
+        }
+
+    /** The one wait of a bounded receive is counted in the reader's own fields: the clock is asked, and nothing is made. */
+    @Test
+    fun waitingForEachPieceWithOneDeadlineAllocatesNoMoreThanWaitingWithNone() =
+        runBlocking {
+            val bytes = BufferFactory.Default.allocate(MESSAGE.bytes)
+            repeat(MESSAGE) { bytes.writeByte(1) }
+            bytes.resetForRead()
+            val view = ReceivedMessage(Late(Endless(bytes)), MessageLimit.Default, BufferFactory.Default, Ticks)
+            val channel = Channel(view, MessageLimit.Default)
+            val bounded = Deadline.Within(1.days)
+            var sum = 0
+
+            suspend fun once(policy: Deadline) = channel.receive(policy) { readEach { sum += remaining } }.fold({ }, { error("$it") })
+            val unbounded = leastBytes { once(Deadline.UntilClosed) }
+            val least = leastBytes { once(bounded) }
+            println("MEASURED a 4-piece message, each piece waited for: $unbounded B with no deadline, $least B with one")
+            assertEquals(unbounded, least)
+            assertTrue(
+                least <= WAITED_FOR,
+                "a message whose 4 pieces were waited for allocated $least B: more than the frames of its waits",
+            )
         }
 
     @Test
@@ -188,5 +238,15 @@ class MessageAllocationTest {
         const val WARM_UP = 20_000
         const val ROUNDS = 200
         const val MESSAGE = 512
+
+        /** The suspended frames of a begin and three more waits, one each, where nothing is scalar-replaced (C1); C2 leaves 80 B. */
+        const val WAITED_FOR = 240
     }
+}
+
+/** A clock on which no time passes: nothing here waits. */
+private object StillClock : Clock {
+    override fun now(): Nanos = Nanos(1)
+
+    override suspend fun sleepUntil(time: Nanos) = awaitCancellation()
 }

@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class)
+@file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.io.testkit.message
 
@@ -17,6 +17,7 @@ import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.message.Boundary
+import com.ditchoom.io.message.ChannelReader
 import com.ditchoom.io.message.LossyChannel
 import com.ditchoom.io.message.LossyHandler
 import com.ditchoom.io.message.LossyLender
@@ -33,6 +34,8 @@ import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import kotlin.time.Duration
 
 /** The kinds of message of the in-memory channels: what a WebSocket calls text and binary. */
@@ -99,6 +102,7 @@ class MemoryMessageChannel internal constructor(
     override val maxMessage: MessageLimit,
     override val peerMax: MessageLimit,
     private val memory: BufferFactory,
+    clock: Clock,
 ) : MessageChannel<MemoryKind, MemoryStreamCode> {
     override val readPolicy: Deadline = Deadline.UntilClosed
     override val writePolicy: Deadline = Deadline.UntilClosed
@@ -113,8 +117,15 @@ class MemoryMessageChannel internal constructor(
 
     private val holder = MessagePiece<MemoryKind>(MemoryKind.Binary)
 
+    /** The library's side of this channel's reads: told when this side gives the channel up ([reset]). */
+    private lateinit var reader: ChannelReader
+
     private val pieces =
         object : MessagePieces<MemoryKind> {
+            override fun readBy(reader: ChannelReader) {
+                this@MemoryMessageChannel.reader = reader
+            }
+
             override suspend fun next(deadline: Duration): Any {
                 val over = incoming.readEnd
                 if (over is Over.Ended) return over.end
@@ -137,7 +148,7 @@ class MemoryMessageChannel internal constructor(
         }
 
     @InternalIoApi
-    override val scopedMessages: ReceivedMessage<MemoryKind> = ReceivedMessage(pieces, maxMessage)
+    override val scopedMessages: ReceivedMessage<MemoryKind> = ReceivedMessage(pieces, maxMessage, memory, clock)
 
     private val sends =
         object : MessageSends<MemoryKind> {
@@ -192,6 +203,7 @@ class MemoryMessageChannel internal constructor(
         code: MemoryStreamCode,
         end: EndCode,
     ) {
+        reader.leave()
         if (outgoing.writerEnd !is Over.Open && incoming.cutRead !is Over.Open) return
         val seen = End.PeerReset(end)
         if (outgoing.writerEnd is Over.Open) {
@@ -219,17 +231,19 @@ class MemoryMessageChannel internal constructor(
 /**
  * Two ends of one in-memory channel of reliable messages. What the left end receives is limited to [leftReceives] (and so is what the
  * right end may send, as its [MessageChannel.peerMax]), and the same for the right end and [rightReceives]. [memory] is both ends' memory:
- * what a view of an end as bytes builds its writes in.
+ * what a view of an end as bytes builds its writes in, and where a message whose read ended waits for its rest. A read's deadline is
+ * counted on [clock]: a test's own, as [com.ditchoom.io.testkit.wait.handClock] is.
  */
 fun memoryMessagePair(
     leftReceives: MessageLimit = MessageLimit.Default,
     rightReceives: MessageLimit = MessageLimit.Default,
     memory: BufferFactory = BufferFactory.Default,
+    clock: Clock,
 ): Pair<MemoryMessageChannel, MemoryMessageChannel> {
     val toRight = MessagePipe()
     val toLeft = MessagePipe()
-    return MemoryMessageChannel(toRight, toLeft, leftReceives, rightReceives, memory) to
-        MemoryMessageChannel(toLeft, toRight, rightReceives, leftReceives, memory)
+    return MemoryMessageChannel(toRight, toLeft, leftReceives, rightReceives, memory, clock) to
+        MemoryMessageChannel(toLeft, toRight, rightReceives, leftReceives, memory, clock)
 }
 
 /** One direction of an in-memory lossy channel: at most [capacity] messages that nobody received yet. */

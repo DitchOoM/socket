@@ -57,7 +57,7 @@ class RecordingFileV9Tests {
 
     @Test
     fun aFileOfAnOlderFormatSaysWhatItLacksAndGoesOnSayingItWhenItIsWrittenAgain() {
-        for (version in RecordingFile.OLDEST until RecordingFile.VERSION) {
+        for (version in RecordingFile.OLDEST until 9) {
             val file = handMade(version, "cut none\n")
             val old = read(file)
             val lacks = old.recorder.recording().lacks
@@ -88,7 +88,8 @@ class RecordingFileV9Tests {
         }
         val whole = handMade(9, "cut none\nlacks own-asks call-order\n")
         assertEquals(
-            "the client's own resets, goodbyes and pings; the order in which the machine took calls submitted at once",
+            "the client's own resets, goodbyes and pings; the order in which the machine took calls submitted at once; " +
+                "the turns in which the lane had stopped reading",
             read(whole).let { back ->
                 "${back.recorder.recording().lacks}".also { back.release() }
             },

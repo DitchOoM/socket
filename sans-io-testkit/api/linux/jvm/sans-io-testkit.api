@@ -234,6 +234,7 @@ public final class com/ditchoom/sansio/testkit/MachineHarness {
 	public final fun room (I)V
 	public final fun setLending (Lcom/ditchoom/sansio/testkit/Lending;)V
 	public final fun setMetering (Lcom/ditchoom/sansio/testkit/conformance/Metering;)V
+	public final fun starveReads (Z)V
 	public final fun written ()Ljava/lang/String;
 	public final fun writtenBytes ()Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun writtenHex ()Ljava/lang/String;

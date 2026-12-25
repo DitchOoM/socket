@@ -168,6 +168,8 @@ internal class KeepingLink(
         now: Nanos,
     ): Next {
         on.keep(FlushBegan(at, link, now))
+        // Said once, where the turn begins: the lane's reads do not change while the machine runs.
+        if (out.readsStarved) on.keep(ReadsStarved(at, link))
         outlet.begin(out)
         val next = machine.onFlush(outlet, now)
         outlet.finish(next)
@@ -283,6 +285,8 @@ internal class KeepingLink(
      */
     private inner class KeepingOutlet : Outlet {
         private var over: Outlet = NoOutlet
+
+        override val readsStarved: Boolean get() = over.readsStarved
         private val written = ArrayList<WriteBuffer>(1)
         private var from = 0
 

@@ -2,18 +2,14 @@ package com.ditchoom.address
 
 // The one IP-literal parser and formatter. Pure text to number and back: no I/O, no system call, no platform type.
 
-private const val IPV4_OCTETS = 4
-private const val OCTET_MAX = 255
-private const val MAX_OCTET_DIGITS = 3
-private const val BITS_PER_OCTET = 8
-private const val IPV6_GROUPS = 8
 private const val GROUP_BITS = 16
 private const val GROUPS_PER_LONG = 4
-private const val MAX_GROUP_DIGITS = 4
 private const val HEX_RADIX = 16
 private const val MAX_ZONE_DIGITS = 18
 private const val OCTET_MASK = 0xff
 private const val GROUP_MASK = 0xffffL
+private const val COUNT_MASK = 0xf
+private const val GAP_SHIFT = 4
 private const val MAPPED_PREFIX_LO = 0xffffL
 private const val MAPPED_SHIFT = 32
 
@@ -22,48 +18,14 @@ internal fun parseIpAddress(text: String): IpParse =
         text.isEmpty() -> IpParse.Invalid(text, IpProblem.Empty)
         ':' in text -> parseV6(text)
         else ->
-            when (val bits = v4Bits(text, 0, text.length)) {
-                is V4Bits.Bits -> IpParse.Parsed(IpAddress.V4(bits.value))
-                is V4Bits.Bad -> IpParse.Invalid(text, IpProblem.BadIpv4(bits.at))
+            dottedDecimal(0, text.length) { text[it].code }.let { bits ->
+                if (bits < 0) {
+                    IpParse.Invalid(text, IpProblem.BadIpv4((-bits - 1).toInt()))
+                } else {
+                    IpParse.Parsed(IpAddress.V4(bits.toInt()))
+                }
             }
     }
-
-private sealed interface V4Bits {
-    class Bits(
-        val value: Int,
-    ) : V4Bits
-
-    class Bad(
-        val at: Int,
-    ) : V4Bits
-}
-
-/** The dotted IPv4 address in `text[from, to)`. */
-private fun v4Bits(
-    text: String,
-    from: Int,
-    to: Int,
-): V4Bits {
-    var bits = 0
-    var octets = 0
-    var i = from
-    while (i <= to) {
-        val start = i
-        var value = 0
-        while (i < to && text[i] in '0'..'9') {
-            value = value * 10 + (text[i] - '0')
-            i++
-            if (i - start > MAX_OCTET_DIGITS) return V4Bits.Bad(start + MAX_OCTET_DIGITS)
-        }
-        if (i == start || value > OCTET_MAX) return V4Bits.Bad(if (i == start) i else start)
-        bits = (bits shl BITS_PER_OCTET) or value
-        octets++
-        if (i == to) break
-        if (text[i] != '.' || octets == IPV4_OCTETS) return V4Bits.Bad(i)
-        i++
-    }
-    return if (octets == IPV4_OCTETS) V4Bits.Bits(bits) else V4Bits.Bad(to)
-}
 
 private fun parseV6(text: String): IpParse {
     val zoneAt = text.indexOf('%')
@@ -78,44 +40,10 @@ private fun parseV6(text: String): IpParse {
             }
         }
     val words = LongArray(IPV6_GROUPS)
-    var count = 0
-    var gap = -1
-    var i = 0
-    if (text.startsWith("::")) {
-        gap = 0
-        i = 2
-    } else if (text[0] == ':') {
-        return bad(text, 0)
-    }
-    while (i < bodyEnd) {
-        val start = i
-        while (i < bodyEnd && (text[i] in '0'..'9' || text[i] in 'a'..'f' || text[i] in 'A'..'F' || text[i] == '.')) i++
-        if (i == start) return bad(text, start)
-        if ('.' in text.substring(start, i)) {
-            val tail = v4Bits(text, start, i)
-            if (i != bodyEnd || count + 2 > IPV6_GROUPS || tail !is V4Bits.Bits) {
-                return bad(text, if (tail is V4Bits.Bad) tail.at else i)
-            }
-            words[count++] = ((tail.value ushr GROUP_BITS).toLong()) and GROUP_MASK
-            words[count++] = tail.value.toLong() and GROUP_MASK
-            break
-        }
-        if (i - start > MAX_GROUP_DIGITS) return bad(text, start + MAX_GROUP_DIGITS)
-        if (count == IPV6_GROUPS) return bad(text, start)
-        words[count++] = text.substring(start, i).toLong(HEX_RADIX)
-        if (i == bodyEnd) break
-        if (text[i] != ':') return bad(text, i)
-        i++
-        if (i < bodyEnd && text[i] == ':') {
-            if (gap >= 0) return bad(text, i)
-            gap = count
-            i++
-        } else if (i == bodyEnd) {
-            return bad(text, i)
-        }
-    }
-    val complete = if (gap < 0) count == IPV6_GROUPS else count < IPV6_GROUPS
-    if (!complete) return bad(text, bodyEnd)
+    val read = scanIpv6(0, bodyEnd, { text[it].code }) { index, value -> words[index] = value.toLong() }
+    if (read < 0) return IpParse.Invalid(text, IpProblem.BadIpv6(-read - 1))
+    val count = read and COUNT_MASK
+    val gap = (read ushr GAP_SHIFT) - 1
     val all = LongArray(IPV6_GROUPS)
     if (gap < 0) {
         words.copyInto(all)
@@ -129,11 +57,6 @@ private fun parseV6(text: String): IpParse {
     for (g in GROUPS_PER_LONG until IPV6_GROUPS) lo = (lo shl GROUP_BITS) or all[g]
     return IpParse.Parsed(IpAddress.V6(hi, lo, zone))
 }
-
-private fun bad(
-    text: String,
-    at: Int,
-): IpParse = IpParse.Invalid(text, IpProblem.BadIpv6(at))
 
 private sealed interface ZoneOf {
     class Named(

@@ -369,6 +369,8 @@ internal class DriverLane(
 
     private val outlet =
         object : Outlet {
+            override val readsStarved: Boolean get() = starved
+
             override fun buffer(): WriteBuffer {
                 if (ours != Ours.Open) throw WroteAfterFinished()
                 return fill.buffer
@@ -430,6 +432,8 @@ internal class DriverLane(
         now: Nanos,
     ) {
         driven?.passBegan()
+        // A chunk came back: the flush of this turn sees reads that can go on, whatever the next ask finds.
+        if (bits and RECYCLED != 0) starved = false
         if (phase == LanePhase.Open && bits and (TOOK or WRITTEN) != 0) tellTaken()
         if (bits == TOOK) return
         if (bits and READ != 0) readDone(now)
@@ -455,6 +459,20 @@ internal class DriverLane(
      * chunk is held (a release posts [RECYCLED]), or [Grant.No]. May end the link with an overrun.
      */
     fun grantRead(now: Nanos): Grant {
+        val grant = grantReadNow(now)
+        val starvedNow = grant == Grant.Starved
+        if (starvedNow != starved) {
+            starved = starvedNow
+            // The machine is told by a flush at once: a wait of its own for the peer's bytes stops here, not at its next wake.
+            if (starvedNow) wake.wake()
+        }
+        return grant
+    }
+
+    /** Whether the last ask for a read found every receive chunk held: nothing the peer sends can arrive. The machine sees it at [Outlet.readsStarved]. */
+    private var starved = false
+
+    private fun grantReadNow(now: Nanos): Grant {
         if (phase != LanePhase.Open || reading != Io.Idle) return Grant.No
         // Stopped: read on, dropping what comes, to see the peer finish.
         val atLeast =

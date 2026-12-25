@@ -116,12 +116,15 @@ internal class ReplayLink(
         room: Int,
         puts: List<Boolean>,
         now: Nanos,
+        starved: Boolean,
     ): Next {
         val out = memory.allocate(maxOf(room, 1).bytes)
         try {
             var put = 0
             val outlet =
                 object : Outlet {
+                    override val readsStarved: Boolean get() = starved
+
                     override fun buffer(): WriteBuffer = out
 
                     override fun cut(mark: Mark) = Unit

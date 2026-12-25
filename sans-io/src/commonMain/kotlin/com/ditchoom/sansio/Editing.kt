@@ -102,7 +102,7 @@ internal class Editing(
             val f = facts[j].fact as ReplayFact
             if (f.at != begun.at || f !is LinkFact || f.link != begun.link) continue
             if (f is FlushBegan) break
-            if (f is RoomGiven || f is LinkAnswered || f is BytesSent || f is CallsTaken) gone += j
+            if (f is RoomGiven || f is ReadsStarved || f is LinkAnswered || f is BytesSent || f is CallsTaken) gone += j
             if (f is FlushEnded) {
                 gone += j
                 break
@@ -297,6 +297,7 @@ internal class Cloner(
                     f.next.fold({ f.next }, { Next.wakeAt(time(it)) }, { f.next }, { f.next }),
                 )
             is RoomGiven -> RoomGiven(at, f.link, f.room)
+            is ReadsStarved -> ReadsStarved(at, f.link)
             is CallsTaken -> CallsTaken(at, f.link, f.count, places(f.at, f.places))
             is CloseSeen -> CloseSeen(at, f.link, f.within, f.code)
             is Leaving -> Leaving(at, seq(f.at, f.seq))
