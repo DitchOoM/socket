@@ -113,6 +113,8 @@ kotlin {
             api(project(":tcp"))
             // A codec's DecodeException is a body decoder refusing the content (Undecodable), not a bug.
             implementation(libs.buffer.codec)
+            // Answers come packed with gzip unless the application says otherwise.
+            implementation(libs.buffer.compression)
         }
         // The pump threads (Pumps.jvm.kt) on the JVM and Android; elsewhere connections pump on Dispatchers.Default.
         val commonJvmMain by creating { dependsOn(commonMain.get()) }

@@ -190,12 +190,15 @@ kotlin {
             findByName(stacked)?.apply {
                 kotlin.srcDir("src/stackShared/kotlin")
                 kotlin.srcDir("../tcp/src/commonTestSupport/kotlin/com/ditchoom/tcp")
+                // The rows of a compressed answer, which :http runs over HTTP/1.1 and HTTP/2.
+                kotlin.srcDir("../http/src/wholeResponse/kotlin")
                 dependencies {
                     implementation(project(":tcp"))
                     implementation(project(":http"))
                     implementation(project(":http2"))
                     implementation(project(":io-testkit"))
                     implementation(project(":udp"))
+                    implementation(libs.buffer.compression)
                 }
             }
         }

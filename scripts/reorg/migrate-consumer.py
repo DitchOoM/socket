@@ -25,6 +25,11 @@ class Moved(str):
     """A builder argument with no with… of its own: the text says where its value goes now."""
 
 
+class Always(str):
+    """A builder argument that is no setting any more because the behaviour is always on: dropped, and only a value other than
+    `true` is reported (that no longer exists)."""
+
+
 def load():
     names, artifacts, builders, exprs, reports = {}, {}, defaultdict(dict), {}, {}
     for line in open(MAP, encoding="utf-8"):
@@ -41,7 +46,7 @@ def load():
             # A setting that left the type (QuicOptions' applicationProtocols is the connect's Alpn now) has no with…:
             # its argument is dropped and the line reported with where the value goes.
             method = re.search(r"\.(\w+)\(\)$", new)
-            builders[m.group(1)][m.group(2)] = method.group(1) if method else Moved(new)
+            builders[m.group(1)][m.group(2)] = method.group(1) if method else Always(new) if new.startswith("always on") else Moved(new)
         elif kind == "expr":
             exprs[old] = new
         elif kind == "report":

@@ -8,9 +8,11 @@ bindLoopback, the chain elements that were TCP's move to named arguments of the 
 
   .withTls(X)                    -> tls = X                         (client calls)
   .withServerTls(X)              -> tls = X                         (server calls; an identity is TlsServerConfig.of(identity))
-  .withNoDelay() .withKeepAlive() .withReuseAddress() .withIo(IoTuning.Default.<tcp>)
+  .withKeepAlive() .withReuseAddress() .withIo(IoTuning.Default.<tcp>)
                                  -> options = TcpOptions.Default.<tcp>
   .withNetwork(N)                -> reach = Reach.Through(N)
+
+  .withNoDelay()                 -> nothing (no-delay is always on since alpha14; withNoDelay(false) is printed)
 
 and `PlatformTcpListener.allocate(cfg)` / `TcpConnection.allocate(cfg)` wrap their config in TcpConfig.server / TcpConfig.client.
 Only a chain written inside the call is moved: a config built elsewhere (a val, a helper) is left, and the compiler names it.
@@ -23,7 +25,7 @@ LEFT = []
 SERVER_CALLS = r"(?:bindTcp|TcpListener\.bind|bindLoopback)"
 CLIENT_CALLS = r"(?:connectTcp|TcpConnection\.connect|TcpConnection\.transport)"
 ALLOC = r"(?:PlatformTcpListener|TcpConnection)\.allocate"
-TCP_OPT = ("withNoDelay", "withKeepAlive", "withReuseAddress", "withReceiveBuffer", "withSendBuffer")
+TCP_OPT = ("withKeepAlive", "withReuseAddress", "withReceiveBuffer", "withSendBuffer")
 
 
 def match_paren(text, i):
@@ -124,15 +126,29 @@ def strip_ws_before(expr, start):
     return start
 
 
+def note_no_delay(arg):
+    """Turning no-delay off no longer exists: said, then dropped like the on."""
+    if arg.strip() not in ("", "true"):
+        LEFT.append("no-delay can no longer be turned off: TCP always sends at once")
+        print("left: withNoDelay(" + arg.strip() + "): no-delay can no longer be turned off: TCP always sends at once")
+
+
 def tcp_options_of(arg):
-    """`IoTuning.Default.withNoDelay()` / `it.io.withKeepAlive()` as `TcpOptions.Default.withNoDelay()`, or None when it holds more."""
+    """`IoTuning.Default.withKeepAlive()` / `it.io.withReuseAddress()` as `TcpOptions.Default.withKeepAlive()`, or None when it holds more.
+    A withNoDelay in it is dropped (no-delay is always on)."""
     elems = chain_elements(arg)
     names = [e[2] for e in elems]
-    if not names or any(n not in TCP_OPT for n in names):
+    if not names or any(n not in TCP_OPT and n != "withNoDelay" for n in names):
         return None
+    for e in elems:
+        if e[2] == "withNoDelay":
+            note_no_delay(e[3])
+    elems = [e for e in elems if e[2] != "withNoDelay"]
     base = arg.strip()
     if not re.match(r"(IoTuning\.Default|\w+\.io)\s*\.", base):
         return None
+    if not elems:
+        return ""
     return "TcpOptions.Default" + "".join("." + e[2] + "(" + e[3] + ")" for e in elems)
 
 
@@ -165,6 +181,9 @@ def rewrite_config_chain(expr, server):
         if name == ("withServerTls" if server else "withTls"):
             moved.append(("tls", args.strip()))
             spans.append((start, end))
+        elif name == "withNoDelay":
+            note_no_delay(args)
+            spans.append((start, end))
         elif name in TCP_OPT:
             options.append("." + name + "(" + args + ")")
             spans.append((start, end))
@@ -178,6 +197,7 @@ def rewrite_config_chain(expr, server):
             spans.append((start, end))
     for start, end in sorted(spans, reverse=True):
         expr = expr[:strip_ws_before(expr, start)] + expr[end:]
+    options = [o for o in options if o]
     named = [f"{k} = {v}" for k, v in moved if k == "tls"]
     if options:
         named.append("options = TcpOptions.Default" + "".join(options))
@@ -208,19 +228,21 @@ def process(text, path):
             if m2:
                 expr = arg[m2.end():]
             rewritten, args = rewrite_config(expr, server)
-            if args:
+            if args or rewritten != expr:
                 new_arg = (arg[:m2.end()] if m2 else "") + rewritten
                 new_inner = new_inner[:s] + new_arg + new_inner[e:]
                 named = args
                 break
-        if not named:
+        if new_inner == inner:
             continue
         out.append(text[pos:open_at + 1])
-        if m.group("alloc"):
+        if not named and not m.group("alloc"):
+            out.append(new_inner)
+        elif m.group("alloc"):
             kind = "server" if server else "client"
             # the allocate takes one config: wrap it with the TCP values
             core = new_inner.strip()
-            out.append(f"TcpConfig.{kind}({core}, " + ", ".join(named) + ")")
+            out.append(f"TcpConfig.{kind}({core}" + "".join(", " + n for n in named) + ")")
         else:
             tail = new_inner.rstrip()
             sep = ""

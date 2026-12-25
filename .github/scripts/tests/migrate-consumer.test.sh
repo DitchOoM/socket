@@ -199,7 +199,7 @@ c=$(cat "$tmp/app/src/C.kt")
 expect "connect is connectTcp(Dial(host, port)) and answers an Outcome" "$c" 'connectTcp(Dial("h", 7000)) { val socket = this; socket.close() }.orReturn { error("no connection: $it") }'
 expect "a port-first call is turned around, its config kept" "$c" 'val s = connectTcp(Dial("example.com", port), TransportConfig.Default.withConnectTimeout(5.seconds))'
 expect "connectTls is connect with tls = " "$c" 'connectTcp(Dial("example.com", 443), tls = TlsConfig.Default) { val it = this; it.close() }'
-expect "transport takes a Dial, and LOW_LATENCY is a TCP option" "$c" 'val t = TcpConnection.transport(Dial("broker", 1883), options = TcpOptions.Default.withNoDelay())'
+expect "transport takes a Dial, and LOW_LATENCY is the default config: no-delay is always on" "$c" 'val t = TcpConnection.transport(Dial("broker", 1883))'
 expect "a config constructor is Default" "$c" 'val c = TransportConfig.Default'
 expect "a host-first call is connectTcp too" "$c" 'val already = connectTcp(Dial("example.com", 7000))'
 expect "a call with no block needs an owner, said above it" "$c" '// TODO(migrate alpha09): this call has no block, so it needs an owner: call it on a ConnectionScope; see "The connection owner" in the alpha09 migration guide'
@@ -214,13 +214,13 @@ expect "connectTls is reported" "$out" "connectTls: TLS is the tls argument of c
 expect "a deleted TlsConfig alias is its Default" "$c" 'val tls = TlsConfig.Default'
 expect "ServerSocket.allocate is reported with bindTcp" "$out" "by hand: ServerSocket.allocate(: use bindTcp(BindTo.anyAddress(Port(port))) { serve { } }"
 expect "an IoTuning size is a with… call" "$c" 'val io = IoTuning.Default.withReadBufferSize(4096)'
-expect "an IoTuning flag is reported with where it went" "$out" "by hand: IoTuning(tcpNoDelay = true): moved, options = TcpOptions.Default.withNoDelay() on connectTcp or bindTcp for true"
-expect "an IoTuning flag leaves a TODO" "$c" '// TODO(migrate alpha09): the tcpNoDelay argument of IoTuning moved: options = TcpOptions.Default.withNoDelay()'
+expect "an IoTuning no-delay flag that is on is just dropped" "$c" 'val nagle = IoTuning.Default'
+if grep -q "tcpNoDelay = true" <<<"$out"; then echo "FAIL: no-delay on is reported"; fails=$((fails + 1)); fi
 t=$(cat "$tmp/app/src/T.kt")
 expect "TCP connect: a block form" "$t" 'val text = connectTcp(Dial("example.com", 80), config) { read { readString() } }'
 expect "TCP connect: the alpha08 Outcome chain is not doubled" "$t" '.orReturn { return Outcome.failed(it) }'
 expect "TCP connect: host and port in variables of known order" "$t" 'connectTcp(Dial(host, port)) { close() }'
-expect "TCP connect: TLS and no-delay leave the config for arguments" "$t" 'connectTcp(Dial("example.com", 443), TransportConfig.Default.withConnectTimeout(5.seconds), tls = TlsConfig.Default, options = TcpOptions.Default.withNoDelay()) { close() }'
+expect "TCP connect: TLS leaves the config for an argument, no-delay is dropped" "$t" 'connectTcp(Dial("example.com", 443), TransportConfig.Default.withConnectTimeout(5.seconds), tls = TlsConfig.Default) { close() }'
 expect "TCP connect: a network seam leaves a TODO" "$t" '// TODO(migrate alpha09): the config'"'"'s network seam is no longer a config setting; see "TCP and TLS settings are arguments" in the alpha09 migration guide'
 expect "TCP connect: the seam call is still a connect" "$t" 'connectTcp(Dial("example.com", 443)) { close() }'
 expect "TCP connect: a call over many lines" "$t" 'connectTcp(Dial("example.com", 443), config) { close() }'
@@ -239,8 +239,8 @@ expect "TCP bind: a host variable stays, with a TODO" "$t" '// TODO(migrate alph
 expect "TCP bind: the imports" "$t" 'import com.ditchoom.tcp.bindTcp'
 expect "a TLS setting held in a config is a TODO" "$t" '// TODO(migrate alpha09): withTls is not a TransportConfig setting any more: TLS and the TCP options are arguments of connectTcp and bindTcp; see "TCP and TLS settings are arguments" in the alpha09 migration guide'
 expect "a TLS field of the config constructor is dropped with a TODO" "$t" '// TODO(migrate alpha09): the tls argument of TransportConfig moved: the tls argument of connectTcp (a TlsConfig) or bindTcp (a TlsServerConfig)'
-expect "a TLS setting is reported where it is" "$out" "T.kt:37: by hand: .withTls(: TLS is the tls argument of connectTcp (a TlsConfig)"
-expect "a TLS field of the config constructor is reported" "$out" "T.kt:38: by hand: TransportConfig(tls = TlsConfig.Default): moved, the tls argument of connectTcp"
+expect "a TLS setting is reported where it is" "$out" "T.kt:36: by hand: .withTls(: TLS is the tls argument of connectTcp (a TlsConfig)"
+expect "a TLS field of the config constructor is reported" "$out" "T.kt:37: by hand: TransportConfig(tls = TlsConfig.Default): moved, the tls argument of connectTcp"
 if cat "$tmp/app/src/T.kt" "$tmp/app/src/N.kt" "$tmp/app/src/C.kt" <<<"$out" | grep -qiw 'reach'; then echo "FAIL: the output names a reach argument"; fails=$((fails + 1)); fi
 n=$(cat "$tmp/app/src/N.kt")
 expect "QUIC connect: host and port" "$n" 'connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) { close() }'
@@ -308,6 +308,105 @@ again=$(python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/app") || true
 expect "a second run changes nothing" "$again" "0 lines changed"
 echo 'import com.ditchoom.socket.ClientSocket' > "$tmp/plain/B.kt"
 python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/plain" >/dev/null && echo "ok: nothing to do exits 0" || { echo "FAIL: nothing to do must exit 0"; fails=$((fails + 1)); }
+
+# No-delay is no setting any more (TCP always sends at once): every old way to ask for it migrates to code without it, and only
+# turning it off, which no longer exists, is said in the report.
+mkdir -p "$tmp/nd"
+cat > "$tmp/nd/N.kt" <<'K'
+package nd
+
+suspend fun f(s: Sock, io: IoTuning) {
+    TcpConnection.connect("h", 443, TransportConfig.Default.withNoDelay()) { close() }
+    TcpConnection.connect("h", 443, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Default)) { close() }
+    TcpConnection.connect("h", 443, TransportConfig.Default.withTls(TlsConfig.Default).withNoDelay().withConnectTimeout(5.seconds)) { close() }
+    TcpConnection.connect("h", 443, TransportConfig.Default.withConnectTimeout(5.seconds).withNoDelay()) { close() }
+    TcpConnection.connect("h", 443, TransportConfig.Default
+        .withNoDelay()
+        .withConnectTimeout(5.seconds)) { close() }
+    TcpConnection.connect("h", 443, TransportConfig.tlsDefault) { close() }
+    TcpConnection.connect("h", 443, TransportConfig.tlsInsecure) { close() }
+    TcpListener.bind(80, TransportConfig.LOW_LATENCY) { serve { } }
+    val shared = TransportConfig.LOW_LATENCY
+    val a = IoTuning(tcpNoDelay = true, readBufferSize = 4096)
+    val b = io.copy(tcpNoDelay = true)
+    val c = TransportConfig.Default.withNoDelay().withConnectTimeout(1.seconds)
+    s.setNoDelay(true)
+    val kept = "a.withNoDelay()" // .withNoDelay()
+}
+K
+cat > "$tmp/nd/Off.kt" <<'K'
+package nd
+
+suspend fun off(s: Sock, io: IoTuning) {
+    TcpConnection.connect("h", 443, TransportConfig.Default.withNoDelay(false)) { close() }
+    val a = IoTuning(tcpNoDelay = false)
+    val b = io.copy(tcpNoDelay = false)
+    s.setNoDelay(false)
+}
+K
+cat > "$tmp/nd/Alpha.kt" <<'K'
+package nd
+
+suspend fun alpha() {
+    connectTcp(Dial("h", 1), options = TcpOptions.Default.withNoDelay()) { close() }
+    connectTcp(Dial("h", 1), TransportConfig.Default, options = TcpOptions.Default.withNoDelay(), tls = x) { close() }
+    connectTcp(
+        Dial("h", 1),
+        tls = x,
+        options = TcpOptions.Default.withNoDelay(),
+    ) { close() }
+    bindTcp(BindTo.Ephemeral, options = TcpOptions.Default.withNoDelay(), backlog = Backlog.AtMost.of(8)) { serve { } }
+    connectTcp(Dial("h", 1), options = TcpOptions.Default.withNoDelay().withKeepAlive()) { close() }
+    connectTcp(Dial("h", 1), options = TcpOptions.Default.withKeepAlive().withNoDelay()) { close() }
+    val o = TcpOptions.Default.withNoDelay()
+    val o2 = TcpOptions.Default.withKeepAlive().withNoDelay().withReuseAddress()
+}
+K
+nd_out=$(python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/nd") || true
+n=$(cat "$tmp/nd/N.kt"); o=$(cat "$tmp/nd/Off.kt"); al=$(cat "$tmp/nd/Alpha.kt")
+expect "no-delay as the only option: the connect has no option" "$n" '    connectTcp(Dial("h", 443)) { close() }'
+expect "no-delay first in a chain" "$n" 'connectTcp(Dial("h", 443), tls = TlsConfig.Default) { close() }'
+expect "no-delay in the middle of a chain" "$n" 'connectTcp(Dial("h", 443), TransportConfig.Default.withConnectTimeout(5.seconds), tls = TlsConfig.Default) { close() }'
+expect "no-delay last in a chain" "$n" 'connectTcp(Dial("h", 443), TransportConfig.Default.withConnectTimeout(5.seconds)) { close() }'
+expect "no-delay on its own line in a chain" "$n" '        .withConnectTimeout(5.seconds)) { close() }'
+expect "tlsDefault is a tls argument only" "$n" 'connectTcp(Dial("h", 443), tls = TlsConfig.Default) { close() }'
+expect "tlsInsecure is a tls argument only" "$n" 'connectTcp(Dial("h", 443), tls = TlsConfig.Insecure) { close() }'
+expect "LOW_LATENCY in a bind is the default config" "$n" 'bindTcp(BindTo.anyAddress(Port(80))) { serve { } }'
+expect "LOW_LATENCY held in a val is the default config" "$n" 'val shared = TransportConfig.Default'
+expect "IoTuning(tcpNoDelay = true) keeps its other settings" "$n" 'val a = IoTuning.Default.withReadBufferSize(4096)'
+expect "copy(tcpNoDelay = true) is the receiver" "$n" 'val b = io'
+expect "no-delay in a config held elsewhere is dropped" "$n" 'val c = TransportConfig.Default.withConnectTimeout(1.seconds)'
+expect "a statement setNoDelay(true) is gone" "$n" 'val kept = "a.withNoDelay()" // .withNoDelay()'
+if grep -qiE 'NoDelay\(\)|LOW_LATENCY|setNoDelay|TcpOptions' <<<"$(grep -v 'val kept' <<<"$n")"; then echo "FAIL: no-delay or TcpOptions left in the migrated sample"; fails=$((fails + 1)); fi
+if grep -F "N.kt:" <<<"$nd_out" | grep -qi 'turned off'; then echo "FAIL: no-delay on is reported as off"; fails=$((fails + 1)); fi
+expect "explicit off: the config's withNoDelay(false) is reported" "$nd_out" "Off.kt:4: by hand: no-delay can no longer be turned off"
+expect "explicit off: IoTuning(tcpNoDelay = false) is reported" "$nd_out" "by hand: IoTuning(tcpNoDelay = false): no-delay can no longer be turned off"
+expect "explicit off: copy(tcpNoDelay = false) is reported" "$nd_out" "by hand: IoTuning.copy(tcpNoDelay = false): no-delay can no longer be turned off"
+expect "explicit off: setNoDelay(false) is reported" "$nd_out" "Off.kt:7: by hand: no-delay can no longer be turned off"
+expect "explicit off: the connect has no option left" "$o" '    connectTcp(Dial("h", 443)) { close() }'
+expect "alpha API: an options argument of only no-delay goes" "$al" '    connectTcp(Dial("h", 1)) { close() }'
+expect "alpha API: other arguments stay" "$al" '    connectTcp(Dial("h", 1), TransportConfig.Default, tls = x) { close() }'
+expect "alpha API: a line of its own goes" "$al" '        tls = x,
+    ) { close() }'
+expect "alpha API: a bind keeps its backlog" "$al" 'bindTcp(BindTo.Ephemeral, backlog = Backlog.AtMost.of(8)) { serve { } }'
+expect "alpha API: no-delay first before another option" "$al" 'connectTcp(Dial("h", 1), options = TcpOptions.Default.withKeepAlive()) { close() }'
+expect "alpha API: a held TcpOptions is the default" "$al" '    val o = TcpOptions.Default'
+expect "alpha API: no-delay in the middle of options" "$al" 'val o2 = TcpOptions.Default.withKeepAlive().withReuseAddress()'
+if grep 'Alpha.kt' <<<"$nd_out" | grep -qi 'no-delay'; then echo "FAIL: an alpha no-delay (on) is reported"; fails=$((fails + 1)); fi
+expect "a second run changes nothing in no-delay code" "$(python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/nd" || true)" "0 lines changed"
+
+# THE GUARD for this kind of fault: what the tool writes names only members the current ABI dumps have. (1) every
+# `TcpOptions.Default.withX` / `TcpOption.X` its sources and its map spell, (2) every one it wrote into the sample above.
+abi="$root/tcp/api/macos/jvm/tcp.api"
+written=$(cat "$tmp"/nd/*.kt "$tmp/app/src"/*.kt; cat "$root"/scripts/reorg/kotlin_opens.py "$root"/scripts/reorg/kotlin_calls.py "$root"/scripts/reorg/l2-typed-params.py "$root"/scripts/reorg/l2-wrap-chains.py "$root"/docs/migration/5.0-reorg.tsv)
+unknown=""
+for m in $(grep -oE 'TcpOptions\.Default(\.with[A-Za-z]+\()+' <<<"$written" | grep -oE 'with[A-Za-z]+' | sort -u); do
+    grep -qE "public final fun $m[- ]" "$abi" || unknown="$unknown TcpOptions.$m"
+done
+for e in $(grep -oE 'TcpOption\.[A-Z][A-Za-z]+' <<<"$written" | sort -u); do
+    grep -qF "static final field ${e#TcpOption.} Lcom/ditchoom/tcp/TcpOption;" "$abi" || unknown="$unknown $e"
+done
+if [ -z "$unknown" ]; then echo "ok: the tool writes only TcpOptions members the ABI dump has"; else echo "FAIL: the tool writes members the ABI dump lacks:$unknown"; fails=$((fails + 1)); fi
 
 # The map has an answer for every public type alpha05 had and 5.0 lacks (no network: the dumps are in git). A checkout
 # without the tag cannot say, so it skips.

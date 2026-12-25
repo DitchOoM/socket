@@ -84,8 +84,6 @@ quic-quiche/src/sharedJvmTestProtocol/kotlin/com/ditchoom/quic/quiche/SelectorDa
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleBackgroundCloseTests.kt|} catch (_: Throwable) {
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleListenerHandleLifetimeTests.kt|runCatching {
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/NWTcpNoDelayTests.kt|} catch (_: Exception) {
-tcp/src/appleTest/kotlin/com/ditchoom/tcp/bench/ApplePackingBench.kt|} catch (_: Exception) {
-tcp/src/appleTest/kotlin/com/ditchoom/tcp/bench/ApplePackingBench.kt|} catch (_: Exception) {
 tcp/src/commonJvmTest/kotlin/com/ditchoom/tcp/AlpnTlsServer.jvm.kt|} catch (_: Exception) {
 tcp/src/commonJvmTest/kotlin/com/ditchoom/tcp/NioFullDuplexTests.kt|} catch (_: Exception) {
 tcp/src/commonJvmTest/kotlin/com/ditchoom/tcp/ReadBufferPoolingTest.kt|} catch (_: Exception) {
@@ -122,9 +120,6 @@ tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ReadVsCloseLincheckTest.kt|runCatching {
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ServerTlsPerfTest.kt|} catch (_: Exception) {
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ServerTlsPerfTest.kt|} catch (_: Exception) {
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/UnsentLimitObservedTest.kt|} catch (_: Throwable) {
-tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TcpPackingBench.kt|} catch (_: Exception) {
-tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TcpPackingBench.kt|} catch (_: Exception) {
-tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TcpPackingBench.kt|} catch (_: Exception) {
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TcpReadBench.kt|} catch (_: Exception) {
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TlsServerBench.kt|} catch (_: Exception) {
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TlsServerBench.kt|} catch (_: Exception) {

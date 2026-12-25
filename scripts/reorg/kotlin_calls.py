@@ -210,6 +210,9 @@ def rewrite_receiver_blocks(text):
     return "".join(out)
 
 
+NO_DELAY_OFF = "no-delay can no longer be turned off: TCP always sends at once (TCP_NODELAY is on)"
+
+
 def rewrite_builders(text, builders, path, manual):
     """`Type(a = x, b = y)` becomes `Type.Default.withA(x).withB(y)`; `Type()` becomes `Type.Default`."""
     if not builders:
@@ -240,7 +243,10 @@ def rewrite_builders(text, builders, path, manual):
             continue
         marks = ""
         for n, v in args:
-            if type(methods[n]) is not str:
+            if type(methods[n]).__name__ == "Always":
+                if v.strip() != "true":
+                    manual.append((path, line, f"{kind}({n} = {v}): {NO_DELAY_OFF}"))
+            elif type(methods[n]) is not str:
                 manual.append((path, line, f"{kind}({n} = {v}): moved, {methods[n]}"))
                 marks += f"\x00TODO(migrate alpha09): the {n} argument of {kind} moved: {methods[n]}\x01"
         kept = [(n, v) for n, v in args if v != "null" and type(methods[n]) is str]
@@ -284,7 +290,10 @@ def rewrite_copies(text, builders, path, manual):
             continue
         marks = ""
         for n, v, _ in noted:
-            if type(methods[n]) is not str:
+            if type(methods[n]).__name__ == "Always":
+                if v.strip() != "true":
+                    manual.append((path, line, f"{fits[0]}.copy({n} = {v}): {NO_DELAY_OFF}"))
+            elif type(methods[n]) is not str:
                 manual.append((path, line, f"{fits[0]}.copy({n} = {v}): moved, {methods[n]}"))
                 marks += f"\x00TODO(migrate alpha09): the {n} argument of {fits[0]}.copy moved: {methods[n]}\x01"
         kept = [(n, v, c) for n, v, c in noted if type(methods[n]) is str]

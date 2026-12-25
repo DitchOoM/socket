@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""L2: a TransportConfig chain that still carries TCP's settings (withTls, withServerTls, withNoDelay, withIo(<tcp>), ...) becomes
+"""L2: a TransportConfig chain that still carries TCP's settings (withTls, withServerTls, withIo(<tcp>), ...) becomes
 a TcpConfig: `TransportConfig.Default.leaked().withTls(x)` -> `TcpConfig.client(TransportConfig.Default.leaked(), tls = x)`.
 Run after l2-typed-params.py, which handles the chains written inside a connect/bind call."""
 import os, re, sys
@@ -35,7 +35,13 @@ def process(text):
         server = "withServerTls" in names
         rewritten, named = tp.rewrite_config(chain, server)
         named = [n for n in named if not n.startswith("reach")]
-        if not named or rewritten == chain and not named:
+        if not named and rewritten != chain:
+            # only no-delay was on it: nothing to move, the chain just loses it
+            out.append(text[pos:m.end()])
+            out.append(rewritten)
+            pos = end
+            continue
+        if not named:
             continue
         # a withNetwork stays for the hand edit
         out.append(text[pos:m.start()])

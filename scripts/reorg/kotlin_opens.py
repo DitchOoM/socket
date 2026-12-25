@@ -12,6 +12,7 @@ host name a bind would listen on, a QuicPeer held in a variable, a network seam,
 import re
 
 from kotlin_calls import (
+    NO_DELAY_OFF,
     OR_THROW,
     OUTCOME_IMPORT,
     close_of,
@@ -124,8 +125,89 @@ def top_level_calls(expr):
     return found
 
 
-NO_DELAY = "TcpOptions.Default.withNoDelay()"
+# No-delay is on for every TCP socket since alpha14: it has no setting, so it migrates to nothing (drop_no_delay). Only an explicit
+# "off" is said, in the tool's list (NO_DELAY_OFF).
 SOCKET_OPTIONS = re.compile(r"tcpNoDelay|keepAlive|reuseAddress|withNoDelay|withKeepAlive|withReuseAddress|withReceiveBuffer|withSendBuffer")
+
+
+def no_delay_off(arg):
+    """True when the argument of an old `withNoDelay(..)` / `setNoDelay(..)` / `tcpNoDelay = ..` turns no-delay off or cannot be told."""
+    return arg.strip() not in ("", "true", "noDelay = true", "enabled = true")
+
+
+def line_start(text, at):
+    """Index of the start of the line `at` is on."""
+    return text.rfind("\n", 0, at) + 1
+
+
+def drop_argument(text, start, end):
+    """`text` without the call argument that spans [start, end): its comma goes with it, and its line when it had the line to itself."""
+    after = end
+    while after < len(text) and text[after] in " \t":
+        after += 1
+    comma = after < len(text) and text[after] == ","
+    if comma:
+        after += 1
+    ls = line_start(text, start)
+    eol = text.find("\n", after)
+    rest = text[after : eol if eol >= 0 else len(text)]
+    if text[ls:start].strip() == "" and rest.strip() == "":
+        return text[:ls] + text[eol + 1 :] if eol >= 0 else text[:ls]
+    if comma:
+        while after < len(text) and text[after] in " \t":
+            after += 1
+        return text[:start] + text[after:]
+    before = start
+    while before > 0 and text[before - 1] in " \t\n":
+        before -= 1
+    if before > 0 and text[before - 1] == ",":
+        return text[: before - 1] + text[end:]
+    return text[:start] + text[end:]
+
+
+OPTIONS_ARG = re.compile(r"(?<![\w.])options\s*=\s*(?:com\.ditchoom\.tcp\.)?TcpOptions\.Default$")
+
+
+def drop_no_delay(text, path, manual):
+    """No-delay is not a setting any more (TCP always sends at once): `.withNoDelay()` leaves a chain, `options = TcpOptions.Default`
+    (what is left of an options argument that held only it) leaves a call, a statement `x.setNoDelay(true)` leaves the block.
+    Turning it off (`withNoDelay(false)`, `setNoDelay(false)`) is dropped too and said in the tool's list: that no longer exists."""
+    while True:
+        quoted = in_strings(text)
+        for m in re.finditer(r"\.\s*(withNoDelay|setNoDelay)\s*\(", text):
+            at = m.start()
+            if quoted(at) or "//" in text[line_start(text, at) : at] or text[line_start(text, at) : at].lstrip().startswith("*"):
+                continue
+            close = close_of(text, m.end() - 1)
+            arg = text[m.end() : close].strip()
+            line = text.count("\n", 0, at) + 1
+            ls = line_start(text, at)
+            if m.group(1) == "setNoDelay":
+                # only a whole statement `receiver.setNoDelay(true)` goes; a call whose result is used stays
+                eol = text.find("\n", close)
+                eol = len(text) if eol < 0 else eol
+                head = text[ls:at]
+                if text[close + 1 : eol].strip() or not head.strip() or re.search(r"[=({,]|\breturn\b", head):
+                    continue
+                if no_delay_off(arg):
+                    manual.append((path, line, NO_DELAY_OFF))
+                text = text[:ls] + text[eol + 1 :]
+                break
+            if no_delay_off(arg):
+                manual.append((path, line, NO_DELAY_OFF))
+            cut = at
+            while cut > 0 and text[cut - 1] in " \t\n":
+                cut -= 1
+            if "\n" not in text[cut:at]:
+                cut = at
+            text = text[:cut] + text[close + 1 :]
+            # `options = TcpOptions.Default` is all that is left of the argument: the call takes the default instead
+            am = OPTIONS_ARG.search(text[max(0, cut - 80) : cut])
+            if am and not re.match(r"[.\w]", text[cut : cut + 1]):
+                text = drop_argument(text, max(0, cut - 80) + am.start(), cut)
+            break
+        else:
+            return text
 
 
 def split_config(expr, server, used):
@@ -139,7 +221,6 @@ def split_config(expr, server, used):
     base = re.match(r"^(?:com\.ditchoom\.socket\.)?TransportConfig\.(LOW_LATENCY|tlsDefault|tlsInsecure)(?![\w])", expr)
     if base:
         expr = "TransportConfig.Default" + expr[base.end() :]
-        options = NO_DELAY
         if base.group(1) != "LOW_LATENCY":
             tls = "TlsConfig.Default" if base.group(1) == "tlsDefault" else "TlsConfig.Insecure"
     cut = []
@@ -150,13 +231,13 @@ def split_config(expr, server, used):
             tls, _ = arg, cut.append((start, end))
         elif name == "withoutTls":
             cut.append((start, end))
-        elif name == "withNoDelay":
-            options, _ = NO_DELAY, cut.append((start, end))
         elif name in ("withTls", "withServerTls"):
             notes.append(f"{name} is for the other side of a connection; see {GUIDE_SETTINGS} in the alpha09 migration guide")
         elif name == "withNetwork":
             cut.append((start, end))
             notes.append(f"the config's network seam is no longer a config setting; see {GUIDE_SETTINGS} in the alpha09 migration guide")
+        elif name == "withIo" and re.fullmatch(r"(?:IoTuning\.Default|\w+\.io)\s*\.withNoDelay\(\)", arg.strip()):
+            cut.append((start, end))
         elif name == "withIo" and SOCKET_OPTIONS.search(arg):
             notes.append(f"the socket options in IoTuning moved to the options argument; see {GUIDE_SETTINGS} in the alpha09 migration guide")
     for start, end in reversed(cut):
@@ -273,6 +354,7 @@ def pop(values, *names):
 def rewrite_all(text, path, manual):
     """Every alpha08 and older open call in `text` in its alpha09 shape; the TODOs placed."""
     used = set()
+    text = drop_no_delay(text, path, manual)
     text = rewrite_calls(text, path, manual, used)
     text = rewrite_peers(text, used)
     text = place_todos(text)
@@ -563,7 +645,7 @@ def rewrite_peers(text, used):
     return "".join(out)
 
 
-SETTINGS = re.compile(r"\.(withTls|withoutTls|withServerTls|withNetwork)\(|(?<![\w.])TransportConfig\.(LOW_LATENCY|tlsDefault|tlsInsecure)(?![\w])")
+SETTINGS = re.compile(r"\.(withTls|withoutTls|withServerTls|withNetwork)\(|(?<![\w.])TransportConfig\.(tlsDefault|tlsInsecure)(?![\w])")
 
 
 def mark_settings(text):

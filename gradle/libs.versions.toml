@@ -164,6 +164,7 @@ buffer-text = { module = "com.ditchoom:buffer-text", version.ref = "buffer" }
 buffer-pool = { module = "com.ditchoom:buffer-pool", version.ref = "buffer" }
 buffer-codec = { module = "com.ditchoom:buffer-codec", version.ref = "buffer" }
 buffer-codec-processor = { module = "com.ditchoom:buffer-codec-processor", version.ref = "buffer" }
+buffer-compression = { module = "com.ditchoom:buffer-compression", version.ref = "buffer" }
 buffer-crypto = { module = "com.ditchoom:buffer-crypto", version.ref = "buffer" }
 # sans-io-testkit compiles JUnit 5's @Test in beside JUnit 4's (compileOnly) and proves discovery under each in its tests.
 junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junitJupiter" }
