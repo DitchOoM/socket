@@ -19,6 +19,7 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -44,6 +45,9 @@ import kotlin.time.Duration.Companion.seconds
  * QPACK decode failures RFC 9204 §2.2; QPACK stream rules §4.2.
  */
 class Http3ConformanceCorpusTests {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private fun pool() =
         BufferPool(
             threadingMode = ThreadingMode.SingleThreaded,

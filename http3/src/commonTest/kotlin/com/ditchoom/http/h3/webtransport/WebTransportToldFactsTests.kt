@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.Authority
 import com.ditchoom.http.h3.ConnectStreamPeer
 import com.ditchoom.http.h3.FakeDatagrams
 import com.ditchoom.http.h3.FakeStream
@@ -75,7 +76,7 @@ class WebTransportToldFactsTests {
 
     private val ok = wireOf(headersOf(":status" to "200"))
 
-    private fun request(path: String) = WebTransportRequest("h.test", path)
+    private fun request(path: String) = WebTransportRequest(Authority("h.test"), path)
 
     @Test
     fun aClientTellsItsSessionOpenedAtInfoWithItsRole() =

@@ -3,12 +3,16 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.testshared.FixtureBuffers
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 /** RFC 9204 §4.5.1 field-section prefix: Required Insert Count wrapping + signed Base round-trips. */
 class QpackFieldSectionPrefixTests {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private fun roundTrip(
         requiredInsertCount: Long,
         base: Long,

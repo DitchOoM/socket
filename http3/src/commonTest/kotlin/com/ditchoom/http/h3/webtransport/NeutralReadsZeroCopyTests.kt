@@ -29,6 +29,7 @@ import com.ditchoom.testkit.virtualClocks
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import kotlinx.coroutines.delay
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -43,6 +44,9 @@ import kotlin.time.Duration.Companion.seconds
  * copy anywhere in the read path would show as a different object.
  */
 class NeutralReadsZeroCopyTests {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     @Test
     fun everyReadIsLentTheStreamsOwnBufferAndWhatItLeavesStaysThere() =
         recordedTest {

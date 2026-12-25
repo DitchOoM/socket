@@ -247,12 +247,146 @@ class ServerAbuseTest {
         rig.frames()
         rig.feed(headBlockOpen)
         rig.feed(frame(CONTINUATION, 0, 1))
-        rig.h.advance(9.seconds.inWholeNanoseconds)
+        rig.h.advance(29.seconds.inWholeNanoseconds)
         assertEquals(-1L, rig.goAwayCode(rig.frames()), "still within headWait")
         rig.h.advance(2.seconds.inWholeNanoseconds)
         assertGoAway(rig, rig.frames(), H2Code.EnhanceYourCalm)
         assertEquals(H2Violation.Abuse.HeadTimeout, refusal().refusal)
         assertEquals(0, rig.server.link.inBlock)
+    }
+
+    /** What is not whole [H2AbuseLimits.headWait] after it began, however its octets come. */
+    private fun cutInTime(
+        first: ByteArray,
+        rest: ByteArray,
+    ) {
+        val rig = ServerRig(watch = watched())
+        rig.frames()
+        rig.feed(first)
+        rig.h.advance(29.seconds.inWholeNanoseconds)
+        rig.feed(rest)
+        assertEquals(-1L, rig.goAwayCode(rig.frames()), "still within headWait")
+        rig.h.advance(1.seconds.inWholeNanoseconds)
+        assertGoAway(rig, rig.frames(), H2Code.EnhanceYourCalm)
+        assertEquals(H2Violation.Abuse.HeadTimeout, refusal().refusal)
+    }
+
+    /** The wait of [H2AbuseLimits.headWait] is for the peer's slowness: while this side reads nothing (every receive chunk held) it does not run. */
+    @Test
+    fun aHeadWaitDoesNotRunWhileThisSideDoesNotRead() {
+        val rig = ServerRig(watch = watched())
+        rig.frames()
+        val head = headers(1, END_STREAM, getBlock)
+        rig.feed(head.copyOf(10))
+        rig.h.advance(20.seconds.inWholeNanoseconds)
+        rig.h.starveReads(true)
+        // A day, in steps of the wait itself: nothing is cut.
+        repeat(2880) { rig.h.advance(30.seconds.inWholeNanoseconds) }
+        assertEquals(-1L, rig.goAwayCode(rig.frames()), "no wait of the peer's ran")
+        rig.h.starveReads(false)
+        // What was left of the wait (10 s) is left: the peer is not cut before it.
+        rig.h.advance(9.seconds.inWholeNanoseconds)
+        assertEquals(-1L, rig.goAwayCode(rig.frames()), "the 10 s that were left")
+        rig.h.advance(2.seconds.inWholeNanoseconds)
+        assertGoAway(rig, rig.frames(), H2Code.EnhanceYourCalm)
+        assertEquals(H2Violation.Abuse.HeadTimeout, refusal().refusal)
+    }
+
+    @Test
+    fun aHeadReadAfterTheStarvingIsServed() {
+        val rig = ServerRig(watch = watched())
+        rig.frames()
+        val head = headers(1, END_STREAM, getBlock)
+        rig.feed(head.copyOf(10))
+        rig.h.starveReads(true)
+        rig.h.advance(3600.seconds.inWholeNanoseconds)
+        rig.h.starveReads(false)
+        rig.feed(head.copyOfRange(10, head.size))
+        rig.h.advance(60.seconds.inWholeNanoseconds)
+        assertEquals(-1L, rig.goAwayCode(rig.frames()), "the head was whole, nothing is under way")
+        assertEquals("request 1 GET /", rig.log.first())
+    }
+
+    @Test
+    fun aWaitThatRanOutBeforeThisSideStoppedReadingIsCut() {
+        val rig = ServerRig(watch = watched())
+        rig.frames()
+        val head = headers(1, END_STREAM, getBlock)
+        rig.feed(head.copyOf(10))
+        rig.h.advance(31.seconds.inWholeNanoseconds)
+        rig.h.starveReads(true)
+        assertGoAway(rig, rig.frames(), H2Code.EnhanceYourCalm)
+    }
+
+    /** The payload of DATA is read as it comes: the wait for the header of the frame, which came in parts, ends with the header. */
+    @Test
+    fun aDataHeaderThatCameInPartsLeavesNoWaitForItsPayload() {
+        val rig = ServerRig(watch = watched())
+        rig.frames()
+        rig.feed(headers(1, 0, getBlock))
+        val data = frame(DATA, 0, 1, ByteArray(100))
+        rig.feed(data.copyOf(5))
+        rig.h.advance(10.seconds.inWholeNanoseconds)
+        rig.feed(data.copyOfRange(5, 30))
+        rig.h.advance(60.seconds.inWholeNanoseconds)
+        assertEquals(-1L, rig.goAwayCode(rig.frames()), "the payload that has not come is no frame that began")
+    }
+
+    /** A frame that is whole and that this side holds back (answers owed) is no wait for the peer: what was armed for its parts is gone. */
+    @Test
+    fun aFrameHeldBackAtTheOwedBoundLeavesNoWaitForTheRestOfIt() {
+        val rig = ServerRig(room = 60, watch = watched())
+        rig.h.room(0)
+        rig.feed(repeated(H2AbuseLimits.Default.owedControl) { ping() })
+        rig.feed(ping().copyOf(5))
+        rig.h.advance(10.seconds.inWholeNanoseconds)
+        rig.feed(ping().copyOfRange(5, ping().size))
+        assertEquals(Want.Hold, rig.h.lastWant)
+        // 41 s after its first octets, 31 s after it was held back: the stall wait of the hold ends the connection, and not the wait for the parts.
+        rig.h.advance(31.seconds.inWholeNanoseconds)
+        assertTrue(rig.h.hasRefused || rig.h.isEnded, "the stall wait of the hold passed")
+        assertEquals(H2Violation.Abuse.ResetsOwed, refusal().refusal, "the head wait ended a connection that this side was holding")
+    }
+
+    @Test
+    fun aFrameNotWholeInTimeIsCut() {
+        val head = headers(1, END_STREAM, getBlock)
+        cutInTime(head.copyOf(10), head.copyOfRange(10, head.size - 1))
+    }
+
+    @Test
+    fun aPartOfAFrameHeaderIsCutInTime() = cutInTime(ping().copyOf(1), ping().copyOfRange(1, 8))
+
+    @Test
+    fun aBlocksWaitBeginsWithTheFirstOctetOfItsHeaders() {
+        val open = frame(HEADERS, END_STREAM, 1, getBlock.copyOf(1))
+        cutInTime(open.copyOf(3), open.copyOfRange(3, open.size) + frame(CONTINUATION, 0, 1))
+    }
+
+    @Test
+    fun aFrameWholeInTimeEndsItsWaitAndTheNextHasItsOwn() {
+        val rig = ServerRig(watch = watched())
+        rig.frames()
+        val head = headers(1, END_STREAM, getBlock)
+        rig.feed(head.copyOf(10))
+        rig.h.advance(29.seconds.inWholeNanoseconds)
+        rig.feed(head.copyOfRange(10, head.size) + ping().copyOf(5))
+        rig.h.advance(29.seconds.inWholeNanoseconds)
+        rig.feed(ping().copyOfRange(5, ping().size))
+        rig.h.advance(60.seconds.inWholeNanoseconds)
+        assertEquals(-1L, rig.goAwayCode(rig.frames()), "nothing is under way")
+        assertEquals(listOf("request 1 GET /", "contentEnded 1 PeerFinished bytes=0"), rig.log)
+    }
+
+    /** The payload of DATA is content: it comes as slowly as the reads of it allow. */
+    @Test
+    fun aDataFrameUnderWayIsNotCut() {
+        val rig = ServerRig(watch = watched())
+        rig.frames()
+        rig.feed(headers(1, 0, getBlock))
+        rig.feed(data(1, "slow").dropLast(1).toByteArray())
+        rig.h.advance(60.seconds.inWholeNanoseconds)
+        assertEquals(-1L, rig.goAwayCode(rig.frames()))
     }
 
     @Test

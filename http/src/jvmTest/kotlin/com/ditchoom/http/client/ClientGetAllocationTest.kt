@@ -257,9 +257,9 @@ class ClientGetAllocationTest {
         const val HTTP2 = HTTP11 + 144L
 
         /**
-         * As over HTTP/1.1, and the URL parsed from its text (912 B: the text's parts, the host's labels, the origin and the URL). C1's figure;
+         * As over HTTP/1.1, and the URL parsed from its text (512 B: the text's parts, the host, the origin and the URL). C1's figure;
          * C2 removes some of it. A call made often keeps its [Url].
          */
-        const val HTTP11_TEXT = 1_128L
+        const val HTTP11_TEXT = 728L
     }
 }

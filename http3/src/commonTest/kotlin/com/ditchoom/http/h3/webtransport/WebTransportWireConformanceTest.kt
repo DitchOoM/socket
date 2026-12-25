@@ -412,6 +412,18 @@ private fun rows(): List<PureRow> {
         request(*full.map { if (it.first == ":path") ":path" to "" else it }.toTypedArray())
     }
     pure(
+        wtId("§3.2", "an Extended CONNECT names its host in :authority, not in Host alone"),
+        "stream error 0x10e MissingPseudoHeader(name=:authority)",
+    ) {
+        request(*full.filterNot { it.first == ":authority" }.toTypedArray(), "host" to "example.test")
+    }
+    pure(
+        wtId("§3.2", "an Extended CONNECT whose :authority is no host is malformed"),
+        "stream error 0x10e InvalidFieldValue(name=:authority, fault=ForbiddenCharacter)",
+    ) {
+        request(*full.map { if (it.first == ":authority") ":authority" to "u@example.test" else it }.toTypedArray())
+    }
+    pure(
         wtId("§3.2", "an Extended CONNECT with two :protocol fields is malformed"),
         "stream error 0x10e DuplicatePseudoHeader(name=:protocol)",
     ) {

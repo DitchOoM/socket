@@ -47,6 +47,7 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -54,6 +55,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -63,6 +65,9 @@ import kotlin.test.assertSame
  * response. They arrive in either order, and the caller hears the same thing: what the response's direction said, whatever the stop's code.
  */
 class Http3StoppedContentTest {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     /** Which of the server's two ends the client meets first, the content's write being held until then. */
     private enum class First { TheStop, TheResponse }
 

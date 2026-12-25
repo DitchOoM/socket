@@ -12,6 +12,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.http.AuthorityRules
 import com.ditchoom.http.BodyBound
 import com.ditchoom.http.BodySent
 import com.ditchoom.http.ClientLane
@@ -224,6 +225,7 @@ public class H2Client(
      *
      * @throws ConnectionSpecificField when [request] has a field HTTP/2 does not carry.
      * @throws ConnectNotSupported for CONNECT.
+     * @throws com.ditchoom.http.InvalidSyntax when Host, which is sent as `:authority`, is no [com.ditchoom.http.Authority], or there are two.
      * @throws ContentLengthMismatch when [request] declares content and [content] is [MessageContent.None].
      */
     override fun send(
@@ -245,6 +247,7 @@ public class H2Client(
     ): H2Open {
         if (request.method == Method.Connect) throw ConnectNotSupported()
         val declared = checkRequest(request.fields)
+        AuthorityRules.checkSent(request.fields)
         if (content === MessageContent.None && declared.declaresContent) throw declared.mismatch(0)
         return open(request, NoExtended, content, events, declared, upload)
     }

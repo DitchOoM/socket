@@ -571,6 +571,8 @@ public final class com/ditchoom/http/h1/HeadScanner {
 	public fun <init> (Lcom/ditchoom/http/HeadLimits;I)V
 	public final fun fail (I)I
 	public final fun failure ()Lcom/ditchoom/outcome/End$Broke;
+	public final fun getAuthorityEnd ()I
+	public final fun getAuthorityStart ()I
 	public final fun getBase ()I
 	public final fun getBuffer ()Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun getFailed ()I
@@ -585,6 +587,7 @@ public final class com/ditchoom/http/h1/HeadScanner {
 	public final fun getReasonStart ()I
 	public final fun getStatusCode ()I
 	public final fun getTargetEnd ()I
+	public final fun getTargetForm ()I
 	public final fun getTargetStart ()I
 	public final fun restart ()V
 	public final fun scan (Lcom/ditchoom/buffer/ReadBuffer;)I
@@ -682,6 +685,7 @@ public final class com/ditchoom/http/h1/Persistence : java/lang/Enum {
 }
 
 public final class com/ditchoom/http/h1/ReceivedRequest {
+	public final fun getAuthority ()Lcom/ditchoom/http/RequestAuthority;
 	public final fun getFields ()Lcom/ditchoom/http/NamedFields;
 	public final fun getFraming-lbVZtQ0 ()J
 	public final fun getHeadBytes ()I

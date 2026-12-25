@@ -5,10 +5,12 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeout
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -19,6 +21,9 @@ import kotlin.time.Duration.Companion.seconds
  * make a connection error, each a row that closes the connection with the code, and its legal neighbour that does not.
  */
 class Http3ClientProtocolRulesTests {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private val settings = Http3Frame.Settings(listOf(Http3Setting(Http3SettingId.QPACK_MAX_TABLE_CAPACITY, 0L)))
 
     /** The close code of a static-QPACK server fed [streams] (and a control stream ending with [afterSettings]), or null when it held. */

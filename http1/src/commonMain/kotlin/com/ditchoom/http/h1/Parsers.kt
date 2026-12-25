@@ -3,6 +3,7 @@ package com.ditchoom.http.h1
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.AuthorityRules
 import com.ditchoom.http.ContentLength
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
@@ -12,6 +13,7 @@ import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.NamedFields
 import com.ditchoom.http.ReceivedHead
+import com.ditchoom.http.RequestAuthority
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseHead
@@ -20,8 +22,6 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.Syntax
 import com.ditchoom.http.TargetForm
 import com.ditchoom.http.forEachListElement
-import com.ditchoom.http.formOf
-import com.ditchoom.http.isHostValue
 import com.ditchoom.http.latin1Of
 import com.ditchoom.http.viewOf
 import com.ditchoom.outcome.End
@@ -95,6 +95,10 @@ public class ReceivedRequest internal constructor(
     private var framingRaw: Framing = Framing.None
     private var persistenceValue: Persistence = Persistence.KeepAlive
 
+    // Where the authority stands, counted from the head's first octet; both the same when the request names none.
+    private var authorityStart = 0
+    private var authorityEnd = 0
+
     /** The method; a registered one is its constant, any other is built on each call. */
     public val method: Method
         get() =
@@ -112,11 +116,14 @@ public class ReceivedRequest internal constructor(
 
     /** The form of the target, as its method requires it. */
     public val targetForm: TargetForm
-        get() {
-            val method = if (scanner.methodId >= 0) Method.Registered[scanner.methodId] else Method.Get
-            val from = scanner.base + scanner.targetStart
-            return TargetForm.entries[formOf(method, scanner.targetEnd - scanner.targetStart) { scanner.buffer[from + it].toInt() }]
-        }
+        get() = TargetForm.entries[scanner.targetForm]
+
+    /**
+     * The authority this request is for (RFC 9112 section 3.2.2): that of an absolute-form target, or of a CONNECT's, whatever Host says;
+     * else Host. Read once, with the head; the value is built on each call.
+     */
+    public val authority: RequestAuthority
+        get() = RequestAuthority.of(scanner.buffer, scanner.base + authorityStart, scanner.base + authorityEnd)
 
     public val version: HttpVersion get() = HttpVersion.of(scanner.major, scanner.minor)
 
@@ -169,10 +176,8 @@ public class ReceivedRequest internal constructor(
         }
         if (hosts > 1) return V.DUPLICATE_HOST
         if (hosts == 0 && scanner.minor >= 1) return V.MISSING_HOST
-        if (hosts == 1) {
-            val from = f.valueStart(host)
-            if (!isHostValue(f.valueEnd(host) - from) { f.buffer[from + it].toInt() and 0xFF }) return V.INVALID_HOST
-        }
+        if (hosts == 1 && !AuthorityRules.isAuthority(f.buffer, f.valueStart(host), f.valueEnd(host))) return V.INVALID_HOST
+        settleAuthority(host)
         val http10 = scanner.minor == 0
         persistenceValue = persistenceOf(f, http10)
         // RFC 9110 §9.3.6: a CONNECT request has no content, so a length or a coding on it is refused outright.
@@ -196,6 +201,20 @@ public class ReceivedRequest internal constructor(
         }
         framingRaw = Framing.None
         return -1
+    }
+
+    // RFC 9112 section 3.2.2: an absolute-form target's authority is the request's, and so is a CONNECT's; Host counts only without one.
+    private fun settleAuthority(host: Int) {
+        authorityStart = scanner.authorityStart
+        authorityEnd = scanner.authorityEnd
+        when (targetForm) {
+            TargetForm.Absolute, TargetForm.Authority -> Unit
+            TargetForm.Origin, TargetForm.Asterisk ->
+                if (host >= 0) {
+                    authorityStart = scanner.fields.valueStart(host) - scanner.base
+                    authorityEnd = scanner.fields.valueEnd(host) - scanner.base
+                }
+        }
     }
 }
 

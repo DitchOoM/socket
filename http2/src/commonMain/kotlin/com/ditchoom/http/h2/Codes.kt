@@ -303,7 +303,7 @@ public sealed class H2Violation(
         /** A header block spread over HEADERS and CONTINUATION grew past the bytes this side keeps for one. */
         public object ContinuationBytes : Abuse("ContinuationBytes")
 
-        /** A header block was not ended within [H2AbuseLimits.headWait]. */
+        /** A header block was not ended, or a frame that had begun was not whole, within [H2AbuseLimits.headWait]. */
         public object HeadTimeout : Abuse("HeadTimeout")
 
         /** More empty frames than [H2AbuseLimits.emptyFrames] allows (CVE-2019-9518). */

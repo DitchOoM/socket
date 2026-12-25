@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h2
 
+import com.ditchoom.http.AbsoluteTarget
 import com.ditchoom.http.BodyBound
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.FieldNames
@@ -9,6 +10,7 @@ import com.ditchoom.http.FieldRules
 import com.ditchoom.http.FieldVerdict
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
+import com.ditchoom.http.RequestAuthority
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.TargetForm
@@ -34,14 +36,13 @@ internal class ClientHeads(
         val target = request.target.text
         when (request.targetForm) {
             TargetForm.Absolute -> {
-                val colon = target.indexOf(':')
-                val schemeText = target.substring(0, colon).lowercase()
-                encodeScheme(schemeText)
-                val authorityStart = colon + 3
-                var pathStart = target.indexOf('/', authorityStart)
-                if (pathStart < 0) pathStart = target.length
-                encoder.pseudo(HpackStatic.AUTHORITY, 0, target.substring(authorityStart, pathStart), true)
-                val path = if (pathStart == target.length) "/" else target.substring(pathStart)
+                val parts = AbsoluteTarget.of(request.method, request.target)
+                encodeScheme(parts.scheme.text)
+                when (val authority = parts.authority) {
+                    is RequestAuthority.Named -> encoder.pseudo(HpackStatic.AUTHORITY, 0, authority.authority.text, true)
+                    RequestAuthority.Unnamed -> Unit
+                }
+                val path = parts.path.text
                 encoder.pseudo(HpackStatic.PATH, if (path == "/") HpackStatic.PATH_ROOT else 0, path, false)
             }
             else -> {
@@ -80,7 +81,7 @@ internal class ClientHeads(
         }
     }
 
-    // :authority from Host (§8.3.1): the request's own authority, when it has one.
+    // :authority from Host (§8.3.1): the request's own authority, when it has one, held to the rules when it was given (AuthorityRules.checkSent).
     private fun encodeAuthority(fields: Fields) {
         for (i in 0 until fields.size) {
             if (!fields.nameIs(i, FieldNames.Host)) continue
@@ -108,13 +109,13 @@ internal fun requestList(
     val fields = request.fields
     when (request.targetForm) {
         TargetForm.Absolute -> {
-            val colon = target.indexOf(':')
-            val authorityStart = colon + 3
-            var pathStart = target.indexOf('/', authorityStart)
-            if (pathStart < 0) pathStart = target.length
-            n += pseudoList(7, colon)
-            n += pseudoList(10, pathStart - authorityStart)
-            n += pseudoList(5, if (pathStart == target.length) 1 else target.length - pathStart)
+            val parts = AbsoluteTarget.of(request.method, request.target)
+            n += pseudoList(7, parts.scheme.text.length)
+            when (val authority = parts.authority) {
+                is RequestAuthority.Named -> n += pseudoList(10, authority.authority.text.length)
+                RequestAuthority.Unnamed -> Unit
+            }
+            n += pseudoList(5, parts.path.text.length)
         }
         else -> {
             n += pseudoList(7, scheme.text.length)

@@ -170,9 +170,29 @@ internal class H2Link(
     var headStalled = Owed.No
     var headStalledAt = 0L
 
-    // The header block being read: the CONTINUATION frames so far, and when it must have ended.
+    // The header block being read: the CONTINUATION frames so far.
     var continuations = 0
-    var blockDue = Long.MAX_VALUE
+
+    // What has begun to arrive and is not whole, a frame (for a server) or a header block with every frame of it: when it must be. One wait in
+    // all, from the turn that read the first of it.
+    var wholeDue = Long.MAX_VALUE
+
+    /** The wait for the rest of a frame or a header block begins now, unless it has begun. */
+    fun beginWholeWait() {
+        if (wholeDue == Long.MAX_VALUE) {
+            wholeDue = nowRaw + abuse.headWait.inWholeNanoseconds
+            wholePausedAt = Long.MAX_VALUE
+        }
+    }
+
+    /** Nothing is waited for: the frame is whole, or it is this side that does not read it. */
+    fun endWholeWait() {
+        wholeDue = Long.MAX_VALUE
+        wholePausedAt = Long.MAX_VALUE
+    }
+
+    /** Since when this side has not been reading ([Outlet.readsStarved]) during the wait of [wholeDue], or [Long.MAX_VALUE] while it reads: the wait does not run meanwhile. */
+    var wholePausedAt = Long.MAX_VALUE
 
     // The earliest a response waiting for a window is due to be reset: set by the stream table at each flush.
     var stallDue = Long.MAX_VALUE
@@ -284,10 +304,20 @@ internal class H2Link(
         now: Nanos,
     ): Next {
         nowRaw = now.raw
-        if (inBlock != 0 && now.raw >= blockDue && (conn == Conn.Open || conn == Conn.Closing || conn == Conn.Draining)) {
-            // The block was not ended in time: a head dribbled in CONTINUATIONs holds its octets and its place for as long as it likes.
+        val headWaitRuns = wholePausedAt == Long.MAX_VALUE && (conn == Conn.Open || conn == Conn.Closing || conn == Conn.Draining)
+        if (now.raw >= wholeDue && headWaitRuns) {
+            // The frame or the block was not whole in time: a head that dribbles in holds its octets and its place for as long as it likes.
             tripped(H2Flood.Continuation, continuations.toLong(), abuse.headWait.inWholeMilliseconds)
             fail(H2Violation.Abuse.HeadTimeout).discard()
+        }
+        if (wholeDue != Long.MAX_VALUE) {
+            // A head the peer is slow with is waited for; one this side does not read (every receive chunk held) is not the peer's.
+            if (out.readsStarved) {
+                if (wholePausedAt == Long.MAX_VALUE) wholePausedAt = now.raw
+            } else if (wholePausedAt != Long.MAX_VALUE) {
+                wholeDue += now.raw - wholePausedAt
+                wholePausedAt = Long.MAX_VALUE
+            }
         }
         when (conn) {
             Conn.Ended, Conn.EndedFailed -> return Next.Idle
@@ -408,7 +438,7 @@ internal class H2Link(
         // A time already past is no wake: the flush that was to act on it did not run (the head half written ahead of it), and waking at once
         // for it again and again would be a loop. The next flush that runs sees it.
         if (goodbye == Goodbye.Announced && goodbyeGap is GoodbyeGap.Fixed && goodbyeAt > now.raw) at = goodbyeAt
-        if (inBlock != 0 && blockDue < at) at = blockDue
+        if (wholeDue < at && wholePausedAt == Long.MAX_VALUE) at = wholeDue
         if (stallDue > now.raw && stallDue < at) at = stallDue
         if (headOpen == Owed.Yes && headStalled == Owed.Yes) {
             val due = headStalledAt + abuse.windowStallWait.inWholeNanoseconds
@@ -436,7 +466,7 @@ internal class H2Link(
                 failCode = H2Code.SettingsTimeout
                 return Next.abort(failCode)
             }
-            at = settingsAt
+            if (settingsAt < at) at = settingsAt
         }
         // A goodbye's PING is no reason to fail: once it is late the last GOAWAY goes out without it.
         if (ping == PingState.Sent || (ping == PingState.Owed && goodbye != Goodbye.Announced)) {
@@ -506,6 +536,8 @@ internal class H2Link(
         count: Long = owedControlCount().toLong(),
         limit: Long = abuse.owedControl.toLong(),
     ): Want {
+        // The frame is whole: it is this side that does not read it yet.
+        endWholeWait()
         if (holdTold == Owed.No) {
             holdTold = Owed.Yes
             holdAt = nowRaw

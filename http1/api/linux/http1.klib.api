@@ -396,6 +396,10 @@ final class com.ditchoom.http.h1/HeadScanner { // com.ditchoom.http.h1/HeadScann
     final val fields // com.ditchoom.http.h1/HeadScanner.fields|{}fields[0]
         final fun <get-fields>(): com.ditchoom.http.h1/FieldTable // com.ditchoom.http.h1/HeadScanner.fields.<get-fields>|<get-fields>(){}[0]
 
+    final var authorityEnd // com.ditchoom.http.h1/HeadScanner.authorityEnd|{}authorityEnd[0]
+        final fun <get-authorityEnd>(): kotlin/Int // com.ditchoom.http.h1/HeadScanner.authorityEnd.<get-authorityEnd>|<get-authorityEnd>(){}[0]
+    final var authorityStart // com.ditchoom.http.h1/HeadScanner.authorityStart|{}authorityStart[0]
+        final fun <get-authorityStart>(): kotlin/Int // com.ditchoom.http.h1/HeadScanner.authorityStart.<get-authorityStart>|<get-authorityStart>(){}[0]
     final var headLength // com.ditchoom.http.h1/HeadScanner.headLength|{}headLength[0]
         final fun <get-headLength>(): kotlin/Int // com.ditchoom.http.h1/HeadScanner.headLength.<get-headLength>|<get-headLength>(){}[0]
     final var major // com.ditchoom.http.h1/HeadScanner.major|{}major[0]
@@ -416,6 +420,8 @@ final class com.ditchoom.http.h1/HeadScanner { // com.ditchoom.http.h1/HeadScann
         final fun <get-statusCode>(): kotlin/Int // com.ditchoom.http.h1/HeadScanner.statusCode.<get-statusCode>|<get-statusCode>(){}[0]
     final var targetEnd // com.ditchoom.http.h1/HeadScanner.targetEnd|{}targetEnd[0]
         final fun <get-targetEnd>(): kotlin/Int // com.ditchoom.http.h1/HeadScanner.targetEnd.<get-targetEnd>|<get-targetEnd>(){}[0]
+    final var targetForm // com.ditchoom.http.h1/HeadScanner.targetForm|{}targetForm[0]
+        final fun <get-targetForm>(): kotlin/Int // com.ditchoom.http.h1/HeadScanner.targetForm.<get-targetForm>|<get-targetForm>(){}[0]
     final var targetStart // com.ditchoom.http.h1/HeadScanner.targetStart|{}targetStart[0]
         final fun <get-targetStart>(): kotlin/Int // com.ditchoom.http.h1/HeadScanner.targetStart.<get-targetStart>|<get-targetStart>(){}[0]
 
@@ -546,6 +552,8 @@ final class com.ditchoom.http.h1/NotHttp1 : kotlin/IllegalArgumentException { //
 }
 
 final class com.ditchoom.http.h1/ReceivedRequest { // com.ditchoom.http.h1/ReceivedRequest|null[0]
+    final val authority // com.ditchoom.http.h1/ReceivedRequest.authority|{}authority[0]
+        final fun <get-authority>(): com.ditchoom.http/RequestAuthority // com.ditchoom.http.h1/ReceivedRequest.authority.<get-authority>|<get-authority>(){}[0]
     final val fields // com.ditchoom.http.h1/ReceivedRequest.fields|{}fields[0]
         final fun <get-fields>(): com.ditchoom.http/NamedFields // com.ditchoom.http.h1/ReceivedRequest.fields.<get-fields>|<get-fields>(){}[0]
     final val framing // com.ditchoom.http.h1/ReceivedRequest.framing|{}framing[0]

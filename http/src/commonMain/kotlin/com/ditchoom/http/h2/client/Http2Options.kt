@@ -9,8 +9,8 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * What one HTTP/2 client connection is told: the protocol's [settings] (what it advertises and bounds), how long a request waits
- * for a stream slot ([slotWait]), how long a body write waits for the peer's flow-control window ([writePolicy]), how long a read of a
- * response waits for its next bytes ([readPolicy]), and where the connection is pumped ([dispatcher]). Built from [Default] with one
+ * for a stream slot ([slotWait]), how long a body write waits for the peer's flow-control window ([writePolicy]), how long a call waits for
+ * its response ([readPolicy]), and where the connection is pumped ([dispatcher]). Built from [Default] with one
  * `with…` per field.
  */
 @ExperimentalHttpApi
@@ -18,6 +18,11 @@ public class Http2Options private constructor(
     public val settings: H2Settings,
     public val slotWait: Deadline,
     public val writePolicy: Deadline,
+    /**
+     * How long [Http2Call.response] waits for the head of the response: one wait in all, which interim heads, pings and parts of a head do not
+     * start again. And how long each read of the content waits, when the read names no other policy: in all for that read, so content that
+     * keeps coming is never late, however long it takes together.
+     */
     public val readPolicy: Deadline,
     /**
      * Where the connection is pumped, and where its lane runs. Never a main dispatcher. The default, on the JVM and Android, is

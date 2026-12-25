@@ -3,15 +3,19 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.Authority
+import com.ditchoom.http.AuthorityRules
 import com.ditchoom.http.BodyFit
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.FieldRules
 import com.ditchoom.http.FieldVerdict
 import com.ditchoom.http.MessageShape
 import com.ditchoom.http.NameCase
+import com.ditchoom.http.Pseudo
 import com.ditchoom.http.PseudoRules
 import com.ditchoom.http.PseudoSeen
 import com.ditchoom.http.PseudoVerdict
+import com.ditchoom.http.RequestAuthority
 import com.ditchoom.http.valueBytes
 import com.ditchoom.sansio.Fields
 import com.ditchoom.http.BodyBound as CoreBodyBound
@@ -75,15 +79,34 @@ internal sealed interface BodyBound {
  * violation is an [Http3Violation] of `H3_MESSAGE_ERROR`: a stream error, never the connection's.
  */
 internal object Http3MessageRules {
+    private const val AUTHORITY = ":authority"
+
+    /** [authority]: the request has no Host field. */
+    private const val NO_HOST = -1
+
     private const val ABSENT = 0
     private const val PRESENT = 1
     private const val EMPTY = 2
 
+    /** What [request] settled of a request head, before any of it is handed up. */
+    sealed interface Request {
+        /** A request for [authority], its content held to [bound]. */
+        class Plain(
+            val bound: BodyBound,
+            val authority: RequestAuthority,
+        ) : Request
+
+        /** A CONNECT, plain (§4.4) or extended (RFC 9220), to [authority]. */
+        class Connect(
+            val authority: Authority,
+        ) : Request
+    }
+
     /**
-     * A request's field section: the request pseudo-headers, then lower-case regular fields. A section it
+     * A request's field section: the request pseudo-headers, then lower-case regular fields, and one authority. A section it
      * refuses is released.
      */
-    fun request(section: ReceivedSection): BodyBound =
+    fun request(section: ReceivedSection): Request =
         section.releasingOnFailure {
             val pseudo = section.pseudo
             val scanned = scan(section, MessageShape.Request)
@@ -95,8 +118,75 @@ internal object Http3MessageRules {
             for (field in pseudo) seen += PseudoRules.pseudoOf(field.name)
             refuse(PseudoRules.checkRequestSet(seen, connect))
             checkPath(pseudo)
-            if (connect) BodyBound.Unbounded else scanned.bound()
+            // §4.3.1: `:path` is the path and query, or `*` for an OPTIONS; a URL there would name a second host.
+            section.pseudoValue(
+                ":path",
+                found = { path ->
+                    if (!path.startsWith('/') && !(path == "*" && method == "OPTIONS")) {
+                        throw Http3StreamException(Http3Fault.InvalidFieldValue(":path", Http3Fault.FieldValueFault.ForbiddenCharacter))
+                    }
+                },
+                absent = { },
+            )
+            val authority = authority(section)
+            if (method != "CONNECT") return@releasingOnFailure Request.Plain(scanned.bound(), authority)
+            // A CONNECT names its target in :authority alone (§4.4), an extended one too (RFC 8441 §4).
+            if (!seen.has(Pseudo.Authority) || authority !is RequestAuthority.Named) {
+                throw Http3StreamException(Http3Fault.MissingPseudoHeader(AUTHORITY))
+            }
+            Request.Connect(authority.authority)
         }
+
+    /**
+     * The authority a request is for (§4.3.1): `:authority`, else Host, each `uri-host [":" port]` and not empty; an http or https request has
+     * one.
+     */
+    private fun authority(section: ReceivedSection): RequestAuthority {
+        val fields = section.fields
+        return AuthorityRules.withHost(
+            fields,
+            none = { authority(section, NO_HOST) },
+            second = { throw Http3StreamException(Http3Fault.SecondHost) },
+            one = { authority(section, it) },
+        )
+    }
+
+    private fun authority(
+        section: ReceivedSection,
+        host: Int,
+    ): RequestAuthority {
+        val fields = section.fields
+        val scheme = section.pseudoValue(":scheme", { it }, { "" })
+        val named =
+            section.pseudoValue(
+                AUTHORITY,
+                found = { text ->
+                    if (text.isEmpty()) throw Http3StreamException(Http3Fault.EmptyPseudoHeader(AUTHORITY))
+                    typed(AUTHORITY) { RequestAuthority.of(text) }
+                },
+                absent = {
+                    if (host == NO_HOST && PseudoRules.isWebScheme(scheme)) {
+                        throw Http3StreamException(Http3Fault.MissingPseudoHeader(AUTHORITY))
+                    }
+                    RequestAuthority.Unnamed
+                },
+            )
+        if (host == NO_HOST) return named
+        return fields.valueOctets(host) { octets, from, to ->
+            if (from == to || !AuthorityRules.isAuthority(octets, from, to)) {
+                throw Http3StreamException(Http3Fault.InvalidFieldValue("host", Http3Fault.FieldValueFault.ForbiddenCharacter))
+            }
+            when (named) {
+                RequestAuthority.Unnamed -> RequestAuthority.of(octets, from, to)
+                is RequestAuthority.Named -> {
+                    if (!AuthorityRules.agree(named.authority.text, octets, from, to, AuthorityRules.defaultPort(scheme))) {
+                        throw Http3StreamException(Http3Fault.HostNotAuthority)
+                    }
+                    named
+                }
+            }
+        }
+    }
 
     /**
      * What a section may not carry to be sent (§4.2, §10.3): a field name that is not a lower-case token, or a value

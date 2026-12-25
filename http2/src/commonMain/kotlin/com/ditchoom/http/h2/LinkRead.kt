@@ -82,7 +82,7 @@ private fun H2Link.readOffer(
         }
         if (b.remaining() < FRAME_HEADER) {
             if (mark == Mark.Finished) return peerFinishedAt(b.remaining().toLong(), FRAME_HEADER.toLong())
-            return if (b.remaining() == 0) Want.More else Want.atLeast(FRAME_HEADER.bytes)
+            return if (b.remaining() == 0) Want.More else restOfFrame(FRAME_HEADER)
         }
         val at = b.position()
         val length = ((b[at].toInt() and 0xFF) shl 16) or ((b[at + 1].toInt() and 0xFF) shl 8) or (b[at + 2].toInt() and 0xFF)
@@ -98,14 +98,16 @@ private fun H2Link.readOffer(
             val step = beginData(b, at, length, flags, stream)
             if (step == STEP_MORE) {
                 if (mark == Mark.Finished) return peerFinishedAt(b.remaining().toLong(), FRAME_HEADER + length.toLong())
-                return Want.atLeast((FRAME_HEADER + 1).bytes)
+                return restOfFrame(FRAME_HEADER + 1)
             }
             if (step == STEP_FAILED) return stopped()
+            // Its payload is taken as it comes: how long that may take is for the reads of the content.
+            endWholeWait()
             continue
         }
         if (b.remaining() < FRAME_HEADER + length) {
             if (mark == Mark.Finished) return peerFinishedAt(b.remaining().toLong(), FRAME_HEADER + length.toLong())
-            return Want.atLeast((FRAME_HEADER + length).bytes)
+            return restOfFrame(FRAME_HEADER + length)
         }
         if (type == PING && flags and ACK == 0 && pongCount == pongs.size) return hold(H2Flood.Ping)
         if (type == SETTINGS && flags and ACK == 0 && acksOwed >= abuse.owedControl) return hold(H2Flood.Settings)
@@ -124,9 +126,17 @@ private fun H2Link.readOffer(
         }
         b.position(end)
         if (step == STEP_FAILED) return stopped()
+        if (inBlock == 0) endWholeWait()
     }
     if (mark == Mark.Finished) return peerFinishedAt(0, 0)
     return Want.More
+}
+
+// A part of a frame is here, and the machine asks for all [octets] of it. A server waits [H2AbuseLimits.headWait] for the rest, however slowly
+// it comes; a client's calls have their own waits, and a pause of the network inside a frame is no reason to give all of them up.
+private fun H2Link.restOfFrame(octets: Int): Want {
+    if (role == H2Role.Server) beginWholeWait()
+    return Want.atLeast(octets.bytes)
 }
 
 // §3.4: a server reads the client's 24-octet magic before any frame; octets that already differ from it are no preface.
@@ -225,7 +235,7 @@ internal fun H2Link.onHeaders(
     block.position(0)
     if (!growBlock(to - from)) return fail(H2Violation.Frame.HeaderBlockTooLarge)
     continuations = 0
-    blockDue = nowRaw + abuse.headWait.inWholeNanoseconds
+    beginWholeWait()
     block.position(0)
     block.setLimit(block.capacity)
     block.write(b, from, to - from)
@@ -258,7 +268,6 @@ internal fun H2Link.onContinuation(
     if (told is BlocksRead.On) told.fragment(start, end)
     if (flags and END_HEADERS == 0) return STEP_ON
     inBlock = 0
-    blockDue = Long.MAX_VALUE
     val step = streams.block(block, 0, block.position(), stream, blockFlags)
     settleBlock()
     return step

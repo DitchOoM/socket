@@ -12,6 +12,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.yield
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -23,6 +24,9 @@ import kotlin.test.assertTrue
  * is reset or the connection closes (§4.4.2), giving its place back.
  */
 class QpackBlockedStreamsOnQuicTests {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private val emitted = mutableListOf<QpackDecoderInstruction>()
 
     private fun decoder(

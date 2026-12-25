@@ -2,7 +2,7 @@ package com.ditchoom.http.h3.server
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.http.Authority
+import com.ditchoom.http.RequestAuthority
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.Trailers
@@ -21,7 +21,7 @@ import kotlin.time.Duration
 
 /**
  * An HTTP/3 request as seen by the **server** (RFC 9114 §4.1), as the shared lane's [ServerRequest]: the [head] (the method, the `:path` as
- * the target, the regular fields) decoded from the request's first HEADERS frame, the [scheme] and [authority] pseudo-headers, and the
+ * the target, the regular fields) decoded from the request's first HEADERS frame, the [scheme] pseudo-header, the [authority] and the
  * body, read as a socket is. A trailing field section is decoded into [trailers] and ends the body.
  *
  * Backed by the request stream's [Http3StreamReader]: the bytes a [body] read lends are the reader's and valid only while its block
@@ -31,7 +31,7 @@ import kotlin.time.Duration
 internal class Http3ServerRequest(
     override val head: RequestHead,
     val scheme: Scheme,
-    val authority: Authority,
+    override val authority: RequestAuthority,
     private val headerFields: H3Fields,
     private val reader: Http3StreamReader,
     private val readTimeout: Duration,

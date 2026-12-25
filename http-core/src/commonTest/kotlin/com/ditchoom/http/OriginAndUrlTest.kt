@@ -10,6 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 
 class OriginAndUrlTest {
     @Test
@@ -82,5 +83,53 @@ class OriginAndUrlTest {
         val url = Url.Https("https://[::1]:443/")
         assertEquals(Host("::1"), url.origin.host)
         assertEquals("[::1]", url.origin.authority.text)
+    }
+
+    // The host rules are one set (:address) for a URL, an origin, a Location, a Host field value and an :authority.
+    @Test
+    fun theHostRulesAreOneSetWhereverAHostIsRead() {
+        val refused =
+            listOf(
+                "0x7f.0.0.1",
+                "0x7f000001",
+                "127.0.0.0x1",
+                "foo.0x",
+                "127.1",
+                "010.0.0.1",
+                "1.2.3.08",
+                "[::ffff:010.0.0.1]",
+                "[fe80::1%25eth0]",
+                "[fe80::1%eth0]",
+                "example.com..",
+            )
+        val base = (Url.parse("http://a.test/x") as UrlParse.Parsed).url
+        for (host in refused) {
+            assertIs<UrlParse.Invalid>(Url.parse("http://$host/"), host)
+            assertIs<OriginParse.Invalid>(Origin.parse("https://$host"), host)
+            assertIs<Resolved.Refused>(resolveLocation(base, Fragment.None, "http://$host/next"), host)
+            assertIs<Resolved.Refused>(resolveLocation(base, Fragment.None, "//$host/next"), host)
+            assertFailsWith<InvalidSyntax>("Authority $host") { Authority(host) }
+            assertFailsWith<InvalidSyntax>("Authority $host:80") { Authority("$host:80") }
+        }
+        for (host in listOf("example.com", "example.com.", "127.0.0.1", "127.0.0.1.", "[::1]", "[::ffff:10.0.0.1]", "a_b.test")) {
+            assertIs<UrlParse.Parsed>(Url.parse("http://$host/"), host)
+            assertEquals(host, Authority(host).text)
+        }
+        // One trailing dot is the root of an absolute name: the origin holds the name without it.
+        assertEquals(
+            "example.com",
+            (Url.parse("https://example.com./") as UrlParse.Parsed)
+                .url.origin.authority.text,
+        )
+    }
+
+    // An absolute name is another origin, so it shares no connection with the relative one; the Host field is the name without the dot.
+    @Test
+    fun anAbsoluteNameIsAnotherOriginWithTheSameHostField() {
+        val absolute = Origin.Https("example.com.")
+        assertNotEquals<Origin>(Origin.Https("example.com"), absolute)
+        assertEquals("example.com", absolute.authority.text)
+        assertEquals("example.com.", (absolute.dial.host as Host.Name).lookup)
+        assertEquals(absolute, Origin("https://example.com./"))
     }
 }

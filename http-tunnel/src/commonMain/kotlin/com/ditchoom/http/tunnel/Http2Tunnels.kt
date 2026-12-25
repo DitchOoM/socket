@@ -56,6 +56,11 @@ import kotlin.time.Duration.Companion.seconds
  * [TunnelRefusal.ExtendedConnectNotEnabled] (RFC 8441 section 3). A tunnel that finds every stream the connection may run in use
  * waits for one, at most the connection's slot wait, then answers [TunnelRefusal.Busy].
  *
+ * Once the stream is open the server's answer has the opener's `answerWait` in all, 15 seconds by default, whatever interim answers or parts of a head
+ * come meanwhile; then the open is [TunnelRefusal.Unavailable] with a [com.ditchoom.outcome.DeadlinePassed] and the stream is reset. It is a wait of
+ * its own: it follows neither the transport's bound of connecting nor the connection's `readPolicy`. [Deadline.UntilClosed] waits for as long as
+ * the connection is open.
+ *
  * A tunnel's bytes are DATA frames in each direction under the stream's flow control. [TunnelStream.closeWrite] is END_STREAM
  * (the peer's bytes keep coming), the peer's END_STREAM is `End.PeerFinished` on a read, and a RST_STREAM either way ends both
  * directions ([TunnelStream.abort] is RST_STREAM(CANCEL); an [H2PipeStream] resets with any
@@ -66,18 +71,21 @@ import kotlin.time.Duration.Companion.seconds
 public class Http2Tunnels private constructor(
     private val source: Source,
     private val scope: CoroutineScope,
+    private val answerWait: Deadline,
 ) : TunnelOpener {
     /**
      * Tunnels over a connection this opener dials on [transport] at the first [open]. [policy] is how long a tunnel's writes wait for
      * the peer's flow-control window, and the bound of a graceful close's goodbye (at most five seconds): a write that waits longer
      * answers [com.ditchoom.outcome.DeadlinePassed], and a peer that does not end its direction within the goodbye has its stream
-     * reset and the reads end `End.Lost(LossKind.EndUnconfirmed)`. The connection is pumped where [scope] runs.
+     * reset and the reads end `End.Lost(LossKind.EndUnconfirmed)`. [answerWait] is how long the server's answer to a tunnel may take, in all.
+     * The connection is pumped where [scope] runs.
      */
     public constructor(
         transport: Transport,
         scope: CoroutineScope,
         settings: H2Settings = H2Settings.Default,
         policy: Deadline = Deadline.UntilClosed,
+        answerWait: Deadline = ANSWER_WAIT,
     ) : this(
         Source.Dials(
             transport,
@@ -88,13 +96,19 @@ public class Http2Tunnels private constructor(
             ConnectionScope(scope),
         ),
         scope,
+        answerWait,
     )
 
     /**
      * Tunnels over [connection], next to whatever else it carries. The connection is its owner's: [close] leaves it running. A
-     * tunnel's writes and goodbye are bounded by the connection's write policy.
+     * tunnel's writes and goodbye are bounded by the connection's write policy, and [answerWait] is how long the server's answer to a tunnel
+     * may take, in all.
      */
-    public constructor(connection: Http2Connection, scope: CoroutineScope) : this(Source.Given(connection), scope)
+    public constructor(
+        connection: Http2Connection,
+        scope: CoroutineScope,
+        answerWait: Deadline = ANSWER_WAIT,
+    ) : this(Source.Given(connection), scope, answerWait)
 
     override suspend fun open(request: TunnelRequest): TunnelOpen {
         if (request !is TunnelRequest.Upgrade) return TunnelOpen.Refused(TunnelRefusal.NotSupported)
@@ -103,7 +117,7 @@ public class Http2Tunnels private constructor(
         val tunnel = connection.tunnel(connect).orReturn { return TunnelOpen.Refused(refusalOf(it)) }
         val answer =
             try {
-                tunnel.response()
+                connection.answerTo(tunnel, answerWait)
             } catch (cancelled: CancellationException) {
                 // The caller gave up waiting for the answer: the stream is reset if it opened, and let go.
                 tunnel.reset(H2StreamCode(H2Code.Cancel))

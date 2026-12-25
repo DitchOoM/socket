@@ -2,10 +2,15 @@ package com.ditchoom.http.h3.client
 
 import com.ditchoom.http.testkit.client.HttpClientContract
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
+import kotlin.test.AfterTest
 import kotlin.test.Test
 
 /** The call rows and the early-answer rows every HTTP version shares, run against the HTTP/3 lane on virtual time. */
 class HttpClientContractTest {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private val contract = HttpClientContract(H3ClientRig())
 
     @Test

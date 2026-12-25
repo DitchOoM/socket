@@ -17,6 +17,7 @@ import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.Method
+import com.ditchoom.http.RequestAuthority
 import com.ditchoom.http.Responded
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
@@ -228,6 +229,7 @@ public class HttpServerContract(
     public suspend fun theRequestsHeadIsWhatTheClientSent() {
         val seen = CompletableDeferred<Pair<Method, String>>()
         serving({
+            assertIs<RequestAuthority.Named>(request.authority)
             seen.complete(request.head.method to request.head.target.toString())
             respond(head())
         }) {

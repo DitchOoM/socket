@@ -21,10 +21,12 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration
@@ -36,6 +38,9 @@ import kotlin.time.Duration.Companion.milliseconds
  * keeps is gone for good: the JVM and JS collectors hide the same leak.
  */
 class Http3BufferReturnTests {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private val okResponse = H3Wire.headers(":status" to "200") + H3Wire.data("hello")
     private val badResponse = H3Wire.headers(":status" to "200", "connection" to "close")
     private val okRequest =

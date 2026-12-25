@@ -15,9 +15,11 @@ import com.ditchoom.io.retainAll
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -30,6 +32,9 @@ import kotlin.time.Duration.Companion.milliseconds
  * wire chunks come from the fixtures' own memory), so its allocations are told apart from the connection's own.
  */
 class Http3RetainAllFactoryTests {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private val sizes = listOf(1001, 1002, 1003, 1004, 1005)
 
     private fun data(size: Int) = H3Wire.data("x".repeat(size))

@@ -226,11 +226,18 @@ internal class StreamLane(
             } else {
                 head.await()
             }
-        return when (got) {
+        return answered(got)
+    }
+
+    /** The final head of the answer to a tunnel, waited for at most [wait] in all: the opener's own, whatever the read policy is. */
+    suspend fun answer(wait: Deadline): Outcome<Http2Response> =
+        answered(core.clock.within(wait.toDuration(), { HeadResult.Failed(DeadlinePassed(0)) }) { head.await() })
+
+    private fun answered(got: HeadResult): Outcome<Http2Response> =
+        when (got) {
             is HeadResult.Arrived -> Outcome.ok(responseOf(got.head))
             is HeadResult.Failed -> Outcome.failed(got.failure)
         }
-    }
 
     private fun responseOf(head: ResponseHead): Http2Response {
         while (true) {
@@ -507,6 +514,9 @@ internal class TunnelHandle(
     override val body: Http2RequestBody = RequestBodyHandle(lane)
 
     override suspend fun goodbye(bound: Duration): Goodbye = lane.goodbye(bound)
+
+    /** The server's answer, waited for at most [wait] in all. */
+    suspend fun answer(wait: Deadline): Outcome<Http2Response> = lane.answer(wait)
 
     override fun close(): Unit = lane.release()
 }

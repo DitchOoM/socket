@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.Authority
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
@@ -107,7 +108,8 @@ sealed interface WebTransportReject {
  * that returns without answering has rejected it with 404, and one that throws before answering with 500.
  */
 class WebTransportOffer internal constructor(
-    val authority: String,
+    /** The host the session is asked for: the CONNECT's `:authority`, read by the rules every host is read by. */
+    val authority: Authority,
     val path: String,
     val origin: WebTransportOrigin,
     /** The client's `WT-Available-Protocols`, in its preference order; empty when it offered none. */

@@ -135,6 +135,10 @@ internal enum class Why(
         "RFC 9110 section 9.3.6: a CONNECT request has no content, so one with Content-Length or Transfer-Encoding is refused with 400; llhttp stops at the head",
     ),
     AsteriskIsForOptions("RFC 9112 section 3.2.4: the asterisk-form target is for OPTIONS only"),
+    HostIsAHostAndAPort(
+        "RFC 9110 section 7.2 with the DNS name syntax: `0.0.0.0=5000` is RFC 3986 reg-name and no name a resolver or a certificate " +
+            "knows, so the request is refused with 400 as every host that Host.parse refuses; llhttp does not read the value",
+    ),
     UpgradeToH2ByPriIsNotOffered(
         "llhttp pauses on PRI * (RFC 9113 section 3.4); an HTTP/1.1 request that is not OPTIONS has no asterisk-form",
     ),
@@ -192,5 +196,6 @@ private val differences: Map<CaseId, Differs> =
             refusedAfter(0, Why.ConnectCarriesNoContent),
         )
         put(at("request/method", 5), refusedAfter(0, Why.AsteriskIsForOptions))
+        put(at("request/sample", 3, 4), refusedAfter(0, Why.HostIsAHostAndAPort))
         put(at("request/method", 15), refusedAfter(0, Why.UpgradeToH2ByPriIsNotOffered))
     }

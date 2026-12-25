@@ -28,6 +28,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +37,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -46,6 +48,9 @@ import kotlin.test.assertTrue
  * inside the connection, runs when credit comes, and a call that leaves while it waits sends nothing and opens no stream.
  */
 class Http3LaneStreamLimitTest {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private class Heard : CallEvents {
         val started = CompletableDeferred<Unit>()
         val last = CompletableDeferred<End>()

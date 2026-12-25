@@ -4,7 +4,6 @@ package com.ditchoom.http.h3.server
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.http.Authority
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Responded
@@ -41,17 +40,14 @@ import kotlin.time.Duration
  * has. A handler returns the [Responded] its answer gave. A handler that throws has its stream reset with `H3_INTERNAL_ERROR`, never the
  * connection; one that is cancelled, with `H3_REQUEST_CANCELLED`.
  *
- * `request.head` carries the method, the target (`:path`) and the regular fields; the pseudo-headers that are not a part of a
- * [com.ditchoom.http.RequestHead] are [scheme] and [authority] (RFC 9114 section 4.3.1).
+ * `request.head` carries the method, the target (`:path`) and the regular fields, and `request.authority` the host the request is for; the
+ * pseudo-header that is part of neither is [scheme] (RFC 9114 section 4.3.1).
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
 public interface Http3ServerExchange : ServerExchange {
     /** The request's `:scheme`. */
     public val scheme: Scheme
-
-    /** The request's `:authority`, the host the request is for (RFC 9114 section 4.3.1). */
-    public val authority: Authority
 
     /**
      * Answers with no response: the stream's sending side is reset with [code] (an HTTP/3 code of [com.ditchoom.http.h3.Http3ErrorCode], e.g. `QuicAppErrorCode(Http3ErrorCode.REQUEST_REJECTED)`,
@@ -71,7 +67,6 @@ internal class H3ServerExchange(
 ) : Http3ServerExchange {
     override val request: ServerRequest get() = http3Request
     override val scheme: Scheme get() = http3Request.scheme
-    override val authority: Authority get() = http3Request.authority
 
     override suspend fun respond(
         head: ResponseHead,

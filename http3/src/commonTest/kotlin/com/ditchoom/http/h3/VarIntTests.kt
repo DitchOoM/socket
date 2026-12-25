@@ -15,12 +15,16 @@ import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.buffer.stream.append
 import com.ditchoom.testshared.FixtureBuffers
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class VarIntTests {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     /** Builds a read-positioned buffer from raw byte values. */
     private fun bufferOf(vararg bytes: Int): PlatformBuffer {
         val buf = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)

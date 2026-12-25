@@ -39,6 +39,11 @@ internal fun HttpWatch.requestStarted(
             ":method" -> method = field.value
             ":authority" -> authority = field.value
             ":path" -> target = field.value
+            // The host of a request that names it in Host alone (RFC 9114 section 4.3.1), beside the field itself.
+            "host" -> {
+                if (authority.isEmpty()) authority = field.value
+                plain.add(field.name to field.value)
+            }
             else -> if (!field.name.startsWith(":")) plain.add(field.name to field.value)
         }
     }

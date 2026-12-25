@@ -88,6 +88,9 @@ class Http3MalformedMessageTests {
 
     private fun request(vararg extra: Pair<String, String>) = headers(*requestHead, *extra)
 
+    private fun httpRequest(vararg extra: Pair<String, String>) =
+        headers(":method" to "GET", ":scheme" to "http", ":authority" to "h.test", ":path" to "/", *extra)
+
     private val requestRows: List<Row> =
         listOf(
             Row("a plain request is fine", request(), violation = null),
@@ -129,6 +132,80 @@ class Http3MalformedMessageTests {
                 "no mandatory pseudo-header at all",
                 headers("x-a" to "1"),
                 violation = Http3Fault.MissingPseudoHeader::class,
+            ),
+            Row(
+                "a :path that is a URL",
+                headers(":method" to "GET", ":scheme" to "https", ":authority" to "h.test", ":path" to "https://g.test/"),
+                violation = Http3Fault.InvalidFieldValue::class,
+            ),
+            Row(
+                "a :path of * on a GET",
+                headers(":method" to "GET", ":scheme" to "https", ":authority" to "h.test", ":path" to "*"),
+                violation = Http3Fault.InvalidFieldValue::class,
+            ),
+            Row(
+                "a :path of * on an OPTIONS",
+                headers(":method" to "OPTIONS", ":scheme" to "https", ":authority" to "h.test", ":path" to "*"),
+                violation = null,
+            ),
+            // RFC 9114 section 4.3.1: :authority or Host, neither empty, and the same host and port in both.
+            Row("host beside :authority names the same host", request("host" to "H.test:443"), violation = null),
+            Row(
+                "a request with host alone",
+                headers(":method" to "GET", ":scheme" to "https", ":path" to "/", "host" to "h.test"),
+                violation = null,
+            ),
+            Row(
+                "a request with neither host nor :authority",
+                headers(":method" to "GET", ":scheme" to "https", ":path" to "/"),
+                violation = Http3Fault.MissingPseudoHeader::class,
+            ),
+            Row(
+                "a request of a scheme without an authority",
+                headers(":method" to "GET", ":scheme" to "urn", ":path" to "/"),
+                violation = null,
+            ),
+            Row(
+                "an empty :authority",
+                headers(":method" to "GET", ":scheme" to "https", ":path" to "/", ":authority" to ""),
+                violation = Http3Fault.EmptyPseudoHeader::class,
+            ),
+            Row(
+                "an empty host alone",
+                headers(":method" to "GET", ":scheme" to "https", ":path" to "/", "host" to ""),
+                violation = Http3Fault.InvalidFieldValue::class,
+            ),
+            Row(
+                "a host that is a number in another form",
+                headers(":method" to "GET", ":scheme" to "https", ":path" to "/", "host" to "127.1"),
+                violation = Http3Fault.InvalidFieldValue::class,
+            ),
+            Row("a host that is another host", request("host" to "g.test"), violation = Http3Fault.HostNotAuthority::class),
+            Row("a host that is another port", request("host" to "h.test:80"), violation = Http3Fault.HostNotAuthority::class),
+            Row("a second host", request("host" to "h.test", "host" to "h.test"), violation = Http3Fault.SecondHost::class),
+            // RFC 9114 section 4.3.1 and RFC 3986 section 6.2.3: a port that is left out is the scheme's, and the scheme is the request's own.
+            Row("an http request: host with the port 80 beside :authority without", httpRequest("host" to "h.test:80"), violation = null),
+            Row(
+                "an http request: host with the port 443",
+                httpRequest("host" to "h.test:443"),
+                violation = Http3Fault.HostNotAuthority::class,
+            ),
+            Row("a host with an empty port beside :authority", request("host" to "h.test:"), violation = null),
+            Row(
+                "an :authority with an empty port beside host",
+                headers(
+                    ":method" to "GET",
+                    ":scheme" to "https",
+                    ":path" to "/",
+                    ":authority" to "h.test:",
+                    "host" to "h.test",
+                ),
+                violation = null,
+            ),
+            Row(
+                "an empty port is the scheme's: 80 over http",
+                headers(":method" to "GET", ":scheme" to "http", ":authority" to "h.test:", ":path" to "/", "host" to "h.test:80"),
+                violation = null,
             ),
             Row(
                 "a CONNECT without :authority",
@@ -696,6 +773,24 @@ class Http3MalformedMessageTests {
         } catch (e: Http3StreamException) {
             e.violation::class
         }
+
+    @Test
+    fun aRequestIsForOneAuthority() {
+        fun authority(vararg fields: Pair<String, String>): String =
+            when (val read = Http3MessageRules.request(sectionOf(fields.map { QpackHeaderField(it.first, it.second) }))) {
+                is Http3MessageRules.Request.Plain -> read.authority.toString()
+                is Http3MessageRules.Request.Connect -> "CONNECT ${read.authority}"
+            }
+        val get = arrayOf(":method" to "GET", ":scheme" to "https", ":path" to "/")
+        assertEquals("h.test", authority(*get, ":authority" to "h.test", "host" to "H.TEST:443"))
+        assertEquals("h.test:1", authority(*get, "host" to "h.test:1"))
+        // RFC 3986 section 3.2.3: a colon with no port names none, and the authority handed up has none.
+        assertEquals("h.test", authority(*get, ":authority" to "h.test:"))
+        assertEquals("h.test", authority(*get, "host" to "h.test:"))
+        assertEquals("CONNECT h.test", authority(":method" to "CONNECT", ":authority" to "h.test:"))
+        assertEquals("RequestAuthority.Unnamed", authority(":method" to "GET", ":scheme" to "urn", ":path" to "/"))
+        assertEquals("CONNECT h.test:80", authority(":method" to "CONNECT", ":authority" to "h.test:80"))
+    }
 
     @Test
     fun theHeadRulesNameTheirViolation() {

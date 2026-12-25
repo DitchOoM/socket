@@ -32,6 +32,8 @@ import com.ditchoom.io.WorkEnd
 import com.ditchoom.io.pipe.StreamEnder
 import com.ditchoom.io.pipe.TunnelPipe
 import com.ditchoom.io.startOwed
+import com.ditchoom.io.within
+import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -62,6 +64,11 @@ import kotlin.time.Duration.Companion.seconds
  * sends the request, and answers when the head comes back. An `Upgrade` takes a 101 that names the protocol asked for (RFC 9110
  * section 7.8); a `CONNECT` takes any 2xx (section 9.3.6); anything else is [TunnelRefusal.Declined] with the server's head.
  *
+ * Once the request is on its way the answer has [answerWait] in all, 15 seconds by default, whatever interim answers or parts of a head come
+ * meanwhile; then the open is [TunnelRefusal.Unavailable] with a [DeadlinePassed] and the connection is reset. It is a wait of its own:
+ * connecting has the transport's bound, and one does not follow the other. A proxy that dials for a long time before it answers a `CONNECT` needs
+ * more; [Deadline.UntilClosed] waits for as long as the connection is open.
+ *
  * The connection runs in [scope] for as long as the tunnel lives. Half-close: [TunnelStream.closeWrite] is the connection's FIN,
  * which a TCP peer may keep reading after; a peer that closes on seeing it ends the tunnel, and HTTP/1.1 has no way to say "I am
  * done sending, keep your bytes coming" beyond that. There is no reset of one direction: [TunnelStream.abort] resets the connection.
@@ -72,12 +79,14 @@ public class Http1Tunnels(
     private val transport: Transport,
     private val scope: CoroutineScope,
     private val settings: H1Settings = H1Settings.Default,
+    private val answerWait: Deadline = ANSWER_WAIT,
 ) : TunnelOpener {
     override suspend fun open(request: TunnelRequest): TunnelOpen {
         val answer = CompletableDeferred<TunnelOpen>()
+        val asked = CompletableDeferred<Unit>()
         val pipe = TunnelPipe(transport.memory, transport.clock, Int.MAX_VALUE)
         val head = headOf(request)
-        val machines = Http1Machines(settings, head, request, pipe, answer, transport.memory, scope)
+        val machines = Http1Machines(settings, head, request, pipe, answer, asked, transport.memory, scope)
         val session = Session(machines, Limits.Default, Reconnect.Never)
         machines.session = session
         var last: Failure = End.WeClosed(EndCode.None)
@@ -88,12 +97,24 @@ public class Http1Tunnels(
                 pipe.readsEnded(end.asEnd())
                 val opened = answer.isCompleted && answer.getCompleted() is TunnelOpen.Opened
                 answer.complete(TunnelOpen.Refused(TunnelRefusal.Unavailable(end)))
+                asked.complete(Unit)
                 // An opened stream's reader still has what arrived to read: it is the stream's to release.
                 if (!opened) pipe.release()
             }
         // The pipe is this call's until its caller has the stream: from then on what arrived is the stream's to release.
         return try {
-            answer.await().also { if (it !is TunnelOpen.Opened) pipe.release() }
+            asked.await()
+            val opened =
+                transport.clock.within(answerWait.toDuration(), elapsed = {
+                    // The answer that came in the same moment is the answer; one that comes later finds this in its place.
+                    val late = TunnelOpen.Refused(TunnelRefusal.Unavailable(DeadlinePassed(0)))
+                    if (answer.complete(late)) {
+                        session.close(Duration.ZERO, EndCode.None)
+                        running.cancel()
+                    }
+                    answer.getCompleted()
+                }) { answer.await() }
+            opened.also { if (it !is TunnelOpen.Opened) pipe.release() }
         } catch (cancelled: CancellationException) {
             // An answer that came already is nobody's, and one that comes later finds this in its place ([refused]).
             val left = TunnelOpen.Refused(TunnelRefusal.Unavailable(End.WeClosed(EndCode.None)))
@@ -123,6 +144,9 @@ public class Http1Tunnels(
     }
 }
 
+/** How long an opener waits for the answer to a tunnel it asked for, in all, when it is told nothing else: the figure `:http3` has for a CONNECT. */
+internal val ANSWER_WAIT: Deadline = Deadline.Within(15.seconds)
+
 /** The session's machine for one HTTP/1.1 tunnel. */
 @ExperimentalHttpApi
 @ExperimentalIoApi
@@ -132,6 +156,7 @@ internal class Http1Machines(
     private val request: TunnelRequest,
     private val pipe: TunnelPipe,
     private val answer: CompletableDeferred<TunnelOpen>,
+    private val asked: CompletableDeferred<Unit>,
     private val memory: BufferFactory,
     private val scope: CoroutineScope,
 ) : MachineFactory {
@@ -142,7 +167,7 @@ internal class Http1Machines(
         link: LinkAttempt,
     ): Machine {
         pipe.wakeWith(session.laneWake)
-        return Http1TunnelMachine(settings, head, request, pipe, answer, memory, session, scope)
+        return Http1TunnelMachine(settings, head, request, pipe, answer, asked, memory, session, scope)
     }
 
     override fun verdict(end: Failure): Failure = end
@@ -160,6 +185,8 @@ internal class Http1TunnelMachine(
     private val request: TunnelRequest,
     private val pipe: TunnelPipe,
     private val answer: CompletableDeferred<TunnelOpen>,
+    /** Completed as the request goes out: the wait for its answer begins. */
+    private val asked: CompletableDeferred<Unit>,
     private val memory: BufferFactory,
     private val session: Session,
     private val scope: CoroutineScope,
@@ -216,6 +243,7 @@ internal class Http1TunnelMachine(
         if (!begun) {
             begun = true
             if (client.upgrade(head, MessageContent.None, events, above) != Begun.Started) abortOwed = true
+            asked.complete(Unit)
         }
         return client.onFlush(out, now)
     }

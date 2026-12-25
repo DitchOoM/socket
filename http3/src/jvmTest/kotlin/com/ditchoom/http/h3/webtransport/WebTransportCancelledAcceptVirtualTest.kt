@@ -9,6 +9,7 @@ import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.http.Authority
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.http.h3.Http3ErrorCode
@@ -164,7 +165,7 @@ class WebTransportCancelledAcceptVirtualTest {
             val clientRun =
                 launch {
                     client.overHttp3(webTransport = WebTransportUse.On()) {
-                        connectWebTransport(WebTransportRequest("localhost", "/wt")) {
+                        connectWebTransport(WebTransportRequest(Authority("localhost"), "/wt")) {
                             ofClient.complete(neutral())
                             over.await()
                         }

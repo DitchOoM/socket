@@ -49,7 +49,8 @@ public enum class TargetForm {
     public companion object {
         /**
          * The form [target] takes with [method]: CONNECT asks for `host:port`; `*` is OPTIONS only; a leading `/` is the
-         * origin form; anything else must be an absolute URI.
+         * origin form; anything else must be an absolute URI, whose authority, which an `http` or `https` one has, is a host and a port with
+         * no user information (RFC 9110 section 4.2).
          *
          * @throws InvalidSyntax when [target] is not valid in that form.
          */
@@ -58,109 +59,15 @@ public enum class TargetForm {
             target: RequestTarget,
         ): TargetForm {
             val text = target.text
-            val form = formOf(method, text.length) { text[it].code }
-            if (form < 0) throw InvalidSyntax(SyntaxKind.RequestTarget, 0)
-            return entries[form]
+            return readTarget(method, text.length) { text[it].code }.fold(
+                read = { form, _, _ -> entries[form] },
+                invalid = { throw InvalidSyntax(SyntaxKind.RequestTarget, 0) },
+            )
         }
     }
 }
 
-/**
- * The form of a target read through [octet] over `0 until length`, as an index of [TargetForm.entries], or -1 when it is
- * not valid with that method. Assumes every octet already passed [isTargetOctet].
- */
-@InternalHttpApi
-@ExperimentalHttpApi
-public inline fun formOf(
-    method: Method,
-    length: Int,
-    octet: (Int) -> Int,
-): Int {
-    if (method == Method.Connect) return if (authority(length, PORT_REQUIRED, octet)) 2 else -1
-    if (length == 1 && octet(0) == '*'.code) return if (method == Method.Options) 3 else -1
-    if (octet(0) == '/'.code) return 0
-    // absolute-URI = scheme ":" hier-part; scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )
-    if (!isAlpha(octet(0))) return -1
-    for (i in 1 until length) {
-        val c = octet(i)
-        if (c == ':'.code) return if (i + 1 < length) 1 else -1
-        if (!isAlpha(c) && c !in '0'.code..'9'.code && c != '+'.code && c != '-'.code && c != '.'.code) return -1
-    }
-    return -1
-}
-
-/** Whether the octets are a Host field value: `uri-host [":" port]` with no userinfo, or empty (RFC 9110 §7.2). */
-@InternalHttpApi
-@ExperimentalHttpApi
-public inline fun isHostValue(
-    length: Int,
-    octet: (Int) -> Int,
-): Boolean = length == 0 || authority(length, PORT_OPTIONAL, octet)
-
-@PublishedApi internal const val PORT_REQUIRED: Int = 1
-
-@PublishedApi internal const val PORT_OPTIONAL: Int = 0
-
-// uri-host [":" port] (RFC 3986 §3.2.2), no userinfo; PORT_REQUIRED for the CONNECT target, which needs host and port.
-@PublishedApi
-internal inline fun authority(
-    length: Int,
-    port: Int,
-    octet: (Int) -> Int,
-): Boolean {
-    val requirePort = port == PORT_REQUIRED
-    var hostEnd = length
-    if (length > 0 && octet(0) == '['.code) {
-        var close = -1
-        for (i in 1 until length) {
-            val c = octet(i)
-            if (c == ']'.code) {
-                close = i
-                break
-            }
-            if (!isHex(c) && c != ':'.code && c != '.'.code) return false
-        }
-        if (close < 2) return false
-        hostEnd = close + 1
-        if (hostEnd < length && octet(hostEnd) != ':'.code) return false
-    } else {
-        for (i in 0 until length) {
-            val c = octet(i)
-            if (c == ':'.code) {
-                hostEnd = i
-                break
-            }
-            if (!isRegNameOctet(c)) return false
-        }
-    }
-    if (hostEnd == length) return !requirePort
-    if (requirePort && hostEnd == 0) return false
-    if (hostEnd + 1 == length) return !requirePort
-    for (i in hostEnd + 1 until length) if (octet(i) !in '0'.code..'9'.code) return false
-    return true
-}
-
-@PublishedApi
-internal fun isAlpha(c: Int): Boolean = c in 'a'.code..'z'.code || c in 'A'.code..'Z'.code
-
-@PublishedApi
-internal fun isHex(c: Int): Boolean = c in '0'.code..'9'.code || c in 'a'.code..'f'.code || c in 'A'.code..'F'.code
-
-// reg-name = *( unreserved / pct-encoded / sub-delims ); the % is checked as an octet only.
-@PublishedApi
-internal fun isRegNameOctet(c: Int): Boolean =
-    isAlpha(c) ||
-        c in '0'.code..'9'.code ||
-        c == '-'.code ||
-        c == '.'.code ||
-        c == '_'.code ||
-        c == '~'.code ||
-        c == '%'.code ||
-        c == '!'.code ||
-        c == '$'.code ||
-        c in '&'.code..','.code ||
-        c == ';'.code ||
-        c == '='.code
+private fun isHex(c: Int): Boolean = c in '0'.code..'9'.code || c in 'a'.code..'f'.code || c in 'A'.code..'F'.code
 
 /**
  * Whether [c] may appear in a request target: the URI octets of RFC 3986 (unreserved, reserved but `#`, and `%`).

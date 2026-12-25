@@ -25,6 +25,7 @@ import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.flow
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -34,6 +35,9 @@ import kotlin.test.assertTrue
 
 /** RFC 9114 §4.2.2: SETTINGS_MAX_FIELD_SECTION_SIZE is advertised, enforced on receive, and respected on send, in both roles. */
 class Http3FieldSectionSizeTests {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private val limit = 64L * 1024
 
     private val requestHead =

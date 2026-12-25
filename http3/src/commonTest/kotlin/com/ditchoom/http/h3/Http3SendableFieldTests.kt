@@ -10,11 +10,13 @@ import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.h3Response
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.flow
 import kotlin.reflect.KClass
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -25,6 +27,9 @@ import kotlin.test.assertTrue
  * refused before anything reaches the stream, in both roles, and the connection carries on.
  */
 class Http3SendableFieldTests {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private val bad: List<Pair<QpackHeaderField, KClass<out Http3Violation>>> =
         listOf(
             QpackHeaderField("x-a", "a\r\nx-injected: 1") to Http3Fault.InvalidFieldValue::class,

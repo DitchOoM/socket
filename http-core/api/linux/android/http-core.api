@@ -1,3 +1,14 @@
+public final class com/ditchoom/http/AbsoluteTarget {
+	public static final field Companion Lcom/ditchoom/http/AbsoluteTarget$Companion;
+	public final fun getAuthority ()Lcom/ditchoom/http/RequestAuthority;
+	public final fun getPath-gQ8cwuM ()Ljava/lang/String;
+	public final fun getScheme-Dap4Ng8 ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/AbsoluteTarget$Companion {
+	public final fun of-33GIGA8 (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/http/AbsoluteTarget;
+}
+
 public final class com/ditchoom/http/AnsweredBy : com/ditchoom/http/ResponseEvents {
 	public fun <init> (Lkotlin/jvm/functions/Function1;)V
 	public fun ended (Lcom/ditchoom/outcome/End;Lcom/ditchoom/sansio/Fields;)V
@@ -17,6 +28,18 @@ public final class com/ditchoom/http/Authority {
 	public fun toString ()Ljava/lang/String;
 	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
 	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/AuthorityRules {
+	public static final field INSTANCE Lcom/ditchoom/http/AuthorityRules;
+	public final fun agree (Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/http/SchemePort;)Z
+	public final fun agree (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/http/SchemePort;)Z
+	public final fun checkSent (Lcom/ditchoom/http/RequestHead;)V
+	public final fun checkSent (Lcom/ditchoom/sansio/Fields;)V
+	public final fun defaultPort (Lcom/ditchoom/buffer/ReadBuffer;II)Lcom/ditchoom/http/SchemePort;
+	public final fun defaultPort (Ljava/lang/String;)Lcom/ditchoom/http/SchemePort;
+	public final fun isAuthority (Lcom/ditchoom/buffer/ReadBuffer;II)Z
+	public final fun withHost (Lcom/ditchoom/http/NamedFields;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/http/BadUrl : com/ditchoom/http/HttpRejected {
@@ -552,14 +575,6 @@ public final class com/ditchoom/http/HeadTooLarge : com/ditchoom/http/HttpReject
 }
 
 public final class com/ditchoom/http/HeadsKt {
-	public static final field PORT_OPTIONAL I
-	public static final field PORT_REQUIRED I
-	public static final fun authority (IILkotlin/jvm/functions/Function1;)Z
-	public static final fun formOf-VP21Ns8 (Ljava/lang/String;ILkotlin/jvm/functions/Function1;)I
-	public static final fun isAlpha (I)Z
-	public static final fun isHex (I)Z
-	public static final fun isHostValue (ILkotlin/jvm/functions/Function1;)Z
-	public static final fun isRegNameOctet (I)Z
 	public static final fun isTargetOctet (I)Z
 }
 
@@ -1277,6 +1292,29 @@ public final class com/ditchoom/http/ReplayedContent : com/ditchoom/http/Message
 	public fun wrote (I)V
 }
 
+public abstract interface class com/ditchoom/http/RequestAuthority {
+	public static final field Companion Lcom/ditchoom/http/RequestAuthority$Companion;
+}
+
+public final class com/ditchoom/http/RequestAuthority$Companion {
+	public final fun of (Lcom/ditchoom/buffer/ReadBuffer;II)Lcom/ditchoom/http/RequestAuthority;
+	public final fun of (Ljava/lang/String;)Lcom/ditchoom/http/RequestAuthority$Named;
+	public final fun ofHost (Lcom/ditchoom/sansio/Fields;)Lcom/ditchoom/http/RequestAuthority;
+}
+
+public final class com/ditchoom/http/RequestAuthority$Named : com/ditchoom/http/RequestAuthority {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAuthority-CWHblLA ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/RequestAuthority$Unnamed : com/ditchoom/http/RequestAuthority {
+	public static final field INSTANCE Lcom/ditchoom/http/RequestAuthority$Unnamed;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/http/RequestEvents {
 	public abstract fun contentEnded (Lcom/ditchoom/outcome/End;Lcom/ditchoom/sansio/Fields;)V
 	public abstract fun ended (Lcom/ditchoom/outcome/End;)V
@@ -1487,6 +1525,15 @@ public final class com/ditchoom/http/Scheme$Companion {
 	public final fun getHttps-Dap4Ng8 ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/SchemePort : java/lang/Enum {
+	public static final field Http Lcom/ditchoom/http/SchemePort;
+	public static final field Https Lcom/ditchoom/http/SchemePort;
+	public static final field None Lcom/ditchoom/http/SchemePort;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/SchemePort;
+	public static fun values ()[Lcom/ditchoom/http/SchemePort;
+}
+
 public final class com/ditchoom/http/SecretFields {
 	public static final field Companion Lcom/ditchoom/http/SecretFields$Companion;
 	public fun toString ()Ljava/lang/String;
@@ -1687,6 +1734,28 @@ public final class com/ditchoom/http/TargetForm : java/lang/Enum {
 
 public final class com/ditchoom/http/TargetForm$Companion {
 	public final fun of-33GIGA8 (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/http/TargetForm;
+}
+
+public final class com/ditchoom/http/TargetRead {
+	public static final field Companion Lcom/ditchoom/http/TargetRead$Companion;
+	public static final field FORM_SHIFT I
+	public static final field OFFSET_BITS I
+	public static final field OFFSET_MASK I
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/http/TargetRead;
+	public static fun constructor-impl (J)J
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (JLjava/lang/Object;)Z
+	public static final fun equals-impl0 (JJ)Z
+	public static final fun fold-impl (JLkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+	public fun hashCode ()I
+	public static fun hashCode-impl (J)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (J)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()J
+}
+
+public final class com/ditchoom/http/TargetRead$Companion {
+	public final fun of-_cyrZkA (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;II)J
 }
 
 public final class com/ditchoom/http/TooManyInterimHeads : com/ditchoom/http/HttpRejected {
@@ -2757,6 +2826,7 @@ public abstract interface class com/ditchoom/http/server/ServerExchange {
 }
 
 public abstract interface class com/ditchoom/http/server/ServerRequest {
+	public abstract fun getAuthority ()Lcom/ditchoom/http/RequestAuthority;
 	public abstract fun getBody ()Lcom/ditchoom/io/ReceiveStream;
 	public abstract fun getHead ()Lcom/ditchoom/http/RequestHead;
 	public abstract fun trailers ()Lcom/ditchoom/http/Trailers;

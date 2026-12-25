@@ -45,6 +45,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.withTimeout
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -60,6 +61,9 @@ import kotlin.time.Duration.Companion.seconds
  * padding and greasing send of it changes nothing.
  */
 class InputWithoutContentTests {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private val clock = HeldClock()
     private val config = TransportConfig.Default.leaked().withClocks(Clocks(clock, TestCoroutineScheduler().virtualClocks().wall))
     private val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = FixtureBuffers)
@@ -714,7 +718,7 @@ class InputWithoutContentTests {
             )
         val client = bootstrapClient(this, connection, config)
         val stream = client.openRequestStream()
-        client.readConnectHead(stream, Http3StreamReader(stream, StreamFrames.Message))
+        client.readConnectHead(stream, Http3StreamReader(stream, StreamFrames.Message), Deadline.Within(PROTOCOL_WAIT))
     }
 
     @Test

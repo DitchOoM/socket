@@ -12,6 +12,7 @@ import com.ditchoom.http.h3.peerStream
 import com.ditchoom.http.h3.uniSinks
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +24,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
 
@@ -31,6 +33,9 @@ import kotlin.time.Duration.Companion.seconds
  * shutdown waits for ever. The lane's own scope is cancelled first in each row.
  */
 class Http3LaneCancelledScopeTest {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private suspend fun cancelledThen(end: (lane: Http3Lane, control: PushedStream) -> Unit) =
         coroutineScope {
             val control = PushedStream()

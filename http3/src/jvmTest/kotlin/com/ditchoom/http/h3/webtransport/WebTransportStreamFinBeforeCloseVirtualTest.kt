@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.Authority
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.http.h3.client.forHttp3Server
@@ -123,7 +124,7 @@ class WebTransportStreamFinBeforeCloseVirtualTest {
                 launch {
                     client.overHttp3(webTransport = WebTransportUse.On()) {
                         val connected =
-                            connectWebTransport(WebTransportRequest("localhost", "/wt")) {
+                            connectWebTransport(WebTransportRequest(Authority("localhost"), "/wt")) {
                                 val session = this
                                 val stream = assertIs<WebTransportStreamOpen.Opened<WebTransportStream>>(openStream()).stream
                                 stream.hi()

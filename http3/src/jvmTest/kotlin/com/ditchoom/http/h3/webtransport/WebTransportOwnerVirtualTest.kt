@@ -7,6 +7,7 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.Authority
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.http.h3.ManualClock
@@ -118,7 +119,7 @@ class WebTransportOwnerVirtualTest {
             launch {
                 clientQuic.overHttp3(config, webTransport = WebTransportUse.On()) {
                     s.client.complete(this)
-                    connectWebTransport(WebTransportRequest("localhost", "/wt")) {
+                    connectWebTransport(WebTransportRequest(Authority("localhost"), "/wt")) {
                         s.clientSession.complete(this)
                         launch { s.clientDrain.complete(awaitDrain()) }
                         s.clientEnd.complete(awaitEnd())
@@ -155,7 +156,7 @@ class WebTransportOwnerVirtualTest {
                 assertFalse(closing.isCompleted, "the close waits for the session in flight")
                 assertEquals(WebTransportLife.Draining(DrainBy.Local), clientSession.await().life())
                 // A session asked for after the goodbye is refused at once, nothing is sent for it.
-                val late = async { h3.connectWebTransport(WebTransportRequest("localhost", "/late")) { } }
+                val late = async { h3.connectWebTransport(WebTransportRequest(Authority("localhost"), "/late")) { } }
                 pair.runUntil(within = 30.seconds) { late.isCompleted }
                 assertEquals(
                     WebTransportConnect.Refused(WebTransportRefusal.ConnectionGoingAway),

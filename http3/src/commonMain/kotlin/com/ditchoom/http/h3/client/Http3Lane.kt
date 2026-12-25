@@ -7,7 +7,9 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.buffer.readText
+import com.ditchoom.http.AbsoluteTarget
 import com.ditchoom.http.Authority
+import com.ditchoom.http.AuthorityRules
 import com.ditchoom.http.BegunCall
 import com.ditchoom.http.BodyBound
 import com.ditchoom.http.BodyFit
@@ -29,6 +31,7 @@ import com.ditchoom.http.MessageContent
 import com.ditchoom.http.NamedFields
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.ReceivedHead
+import com.ditchoom.http.RequestAuthority
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
@@ -739,15 +742,13 @@ internal class Http3Lane(
                 request: RequestHead,
                 default: Scheme,
             ): RequestParts {
-                val target = request.target.text
+                AuthorityRules.checkSent(request.fields)
                 if (request.targetForm == TargetForm.Absolute) {
-                    val colon = target.indexOf(':')
-                    val authorityStart = colon + 3
-                    var pathStart = target.indexOf('/', authorityStart)
-                    if (pathStart < 0) pathStart = target.length
-                    val scheme = if (target.substring(0, colon).equals("http", ignoreCase = true)) Scheme.Http else Scheme.Https
-                    val path = if (pathStart == target.length) "/" else target.substring(pathStart)
-                    return RequestParts(scheme, Authority(target.substring(authorityStart, pathStart)), RequestTarget(path))
+                    val parts = AbsoluteTarget.of(request.method, request.target)
+                    return when (val authority = parts.authority) {
+                        is RequestAuthority.Named -> RequestParts(parts.scheme, authority.authority, parts.path)
+                        RequestAuthority.Unnamed -> throw NoAuthority()
+                    }
                 }
                 val fields = request.fields
                 for (i in 0 until fields.size) {

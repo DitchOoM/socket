@@ -93,7 +93,7 @@ public sealed interface ResetAccounting {
  * | [emptyFrames] | 100 at once, 100 a second | Netty: 2 in a row |
  * | [priorityFrames] | 100 at once, 50 a second | Go and nghttp2 process them |
  * | [continuations] | 16 a block | nghttp2: 8 |
- * | [headWait] | 10 s | nginx: 60 s per head |
+ * | [headWait] | 30 s a frame and a header block | nginx: 60 s per head; our HTTP/1.1 and HTTP/3 servers: 30 s |
  * | [owedControl] | 16 PONGs and 16 SETTINGS ACKs | Netty and Go: 10 000 queued, then fail; nghttp2: 1 000 |
  * | [minDataFrame], [smallFrames] | 1 KiB; 32 at once, 8 a second | none |
  * | [windowStallWait] | 30 s | nginx `send_timeout`: 60 s |
@@ -118,7 +118,14 @@ public class H2AbuseLimits private constructor(
     public val priorityFrames: H2Rate,
     /** CONTINUATION frames after one HEADERS, empty ones included (CVE-2024-27316). */
     public val continuations: H2Count,
-    /** From a HEADERS without END_HEADERS to the CONTINUATION that ends the block: longer and the connection ends. */
+    /**
+     * How long a frame that has begun to arrive may take until it is whole, and a header block with every CONTINUATION of it: one wait in all,
+     * from the first byte, which nothing restarts; longer and the connection ends. The payload of DATA is not in it: it is read as it comes, and
+     * a handler's read waits for it as the server's read policy says. It does not run while this side has stopped reading (every receive chunk
+     * held, [Outlet.readsStarved]): that is no slowness of the peer. Thirty seconds by default, as the head wait of our HTTP/1.1 and HTTP/3
+     * servers. A frame is at most
+     * [H2Settings.maxFrameSize] long: raise this for clients on links that take longer for one.
+     */
     public val headWait: Duration,
     /** The PING answers and SETTINGS ACKs one connection owes at most; at the bound it stops reading until they are written (CVE-2019-9512, 9515, 9517). */
     public val owedControl: Int,
@@ -204,7 +211,7 @@ public class H2AbuseLimits private constructor(
                 H2Rate.Bucket(100, 100),
                 H2Rate.Bucket(100, 50),
                 H2Count.AtMost(16),
-                10.seconds,
+                30.seconds,
                 16,
                 1024.bytes,
                 H2Rate.Bucket(32, 8),

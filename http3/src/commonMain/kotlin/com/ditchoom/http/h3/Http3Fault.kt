@@ -67,7 +67,7 @@ public object Http3Fault {
         override fun describe(): String = "connection-specific field \"$name\" in an HTTP/3 message"
     }
 
-    /** The request lacks the pseudo-header [name] that §4.3.1 makes mandatory (`:method`, `:scheme` and `:path`; a CONNECT's `:method` and `:authority`). */
+    /** The request lacks the pseudo-header [name] that §4.3.1 makes mandatory (`:method`, `:scheme` and `:path`; a CONNECT's `:method` and `:authority`), or names no host at all (`:authority`, else Host). */
     @Value
     public class MissingPseudoHeader(
         val name: String,
@@ -75,6 +75,20 @@ public object Http3Fault {
         override val errorCode: Long get() = Http3ErrorCode.MESSAGE_ERROR
 
         override fun describe(): String = "mandatory pseudo-header $name is absent"
+    }
+
+    /** The request has a second Host field (RFC 9110 §7.2): which host it is for could not be told. */
+    public data object SecondHost : Http3Violation {
+        override val errorCode: Long get() = Http3ErrorCode.MESSAGE_ERROR
+
+        override fun describe(): String = "more than one host field"
+    }
+
+    /** The request's Host names another host or port than its `:authority` (§4.3.1). */
+    public data object HostNotAuthority : Http3Violation {
+        override val errorCode: Long get() = Http3ErrorCode.MESSAGE_ERROR
+
+        override fun describe(): String = "host and :authority differ"
     }
 
     /** The pseudo-header [name] appeared more than once (§4.3). */

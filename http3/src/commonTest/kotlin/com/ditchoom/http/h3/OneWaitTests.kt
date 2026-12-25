@@ -28,6 +28,7 @@ import com.ditchoom.http.h3.webtransport.serverRig
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.read
+import com.ditchoom.io.testkit.wait.PeerScript
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
@@ -380,11 +381,19 @@ class OneWaitTests {
             val passed =
                 asking(peer) {
                     val stream = openRequestStream()
-                    assertFailsWith<Http3TransportException> { readConnectHead(stream, Http3StreamReader(stream, StreamFrames.Message)) }
+                    assertFailsWith<Http3TransportException> {
+                        readConnectHead(stream, Http3StreamReader(stream, StreamFrames.Message), Deadline.Within(PROTOCOL_WAIT))
+                    }
                 }
             assertIs<Http3TransportFailure.NotNow.ReadDeadlinePassed>(passed.failure)
             assertEquals(PROTOCOL_WAIT.inWholeMilliseconds, testScheduler.currentTime)
         }
+}
+
+/** What the peer of this script sends, each piece with the gap after the one before it (the first after the start): as [TimedPeer] takes them. */
+internal fun PeerScript.gaps(): List<Pair<Duration, List<Int>>> {
+    var last = Duration.ZERO
+    return pieces.map { piece -> (piece.at - last).also { last = piece.at } to piece.bytes }
 }
 
 /**
@@ -394,6 +403,8 @@ class OneWaitTests {
 internal class TimedPeer(
     private val scheduler: TestCoroutineScheduler,
     private val pieces: List<Pair<Duration, List<Int>>>,
+    /** Called when this side ended the stream. */
+    private val whenEnded: () -> Unit = {},
 ) : OwnedStream,
     PeerSees {
     private var next = 0
@@ -449,6 +460,7 @@ internal class TimedPeer(
         if (endedWith != null) return
         endedWith = code
         endedAt = scheduler.currentTime
+        whenEnded()
     }
 
     override fun stopped(code: Long) = reset(code)

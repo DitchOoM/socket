@@ -10,8 +10,8 @@ import com.ditchoom.http.HttpLimit
 import com.ditchoom.http.Method
 import com.ditchoom.http.NamedFields
 import com.ditchoom.http.Syntax
+import com.ditchoom.http.TargetRead
 import com.ditchoom.http.copyField
-import com.ditchoom.http.formOf
 import com.ditchoom.http.isTargetOctet
 import com.ditchoom.http.latin1Of
 import com.ditchoom.http.viewOf
@@ -161,6 +161,16 @@ internal class HeadScanner(
     var targetStart: Int = 0
         private set
     var targetEnd: Int = 0
+        private set
+
+    /** The form of the target, as an index of [com.ditchoom.http.TargetForm.entries]. */
+    var targetForm: Int = 0
+        private set
+
+    /** Where the authority the target names stands, counted as [targetStart] is; both the same when it names none. */
+    var authorityStart: Int = 0
+        private set
+    var authorityEnd: Int = 0
         private set
     var major: Int = 1
         private set
@@ -319,7 +329,14 @@ internal class HeadScanner(
         methodId = internMethod(b, ls, i)
         // A method this library does not know is neither CONNECT nor OPTIONS, so its target takes the form GET's does.
         val method = if (methodId >= 0) Method.Registered[methodId] else Method.Get
-        if (formOf(method, j - ts) { b[ts + it].toInt() and 0xFF } < 0) return V.TARGET
+        TargetRead.of(method, b, ts, j).fold(
+            read = { form, start, end ->
+                targetForm = form
+                authorityStart = ts - base + start
+                authorityEnd = ts - base + end
+            },
+            invalid = { return V.TARGET },
+        )
         methodStart = ls - base
         methodEnd = i - base
         targetStart = ts - base

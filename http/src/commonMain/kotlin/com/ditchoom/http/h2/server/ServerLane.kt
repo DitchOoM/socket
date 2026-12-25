@@ -10,6 +10,8 @@ package com.ditchoom.http.h2.server
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.codec.Decoder
+import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.http.ContentLengthMismatch
@@ -21,6 +23,7 @@ import com.ditchoom.http.FieldNotAllowed
 import com.ditchoom.http.FieldRules
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.MessageContent
+import com.ditchoom.http.RequestAuthority
 import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.Responded
@@ -37,6 +40,7 @@ import com.ditchoom.http.server.ServerRequest
 import com.ditchoom.http.server.ServerResponseBody
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.Lent
 import com.ditchoom.io.OwedWork
 import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.ScopedReads
@@ -447,6 +451,9 @@ internal class ServerRequestHandle(
 ) : ServerRequest {
     override val head: RequestHead get() = lane.head
 
+    // The head's Host is `:authority` when the request had one (H2ReceivedRequest.toHead). Built when asked: most handlers do not.
+    override val authority: RequestAuthority get() = RequestAuthority.ofHost(lane.head.fields)
+
     override val body: ReceiveStream = RequestBodyView(lane)
 
     override fun trailers(): Trailers = lane.trailers()
@@ -456,7 +463,11 @@ internal class ServerRequestHandle(
 @ExperimentalIoApi
 private class RequestBodyView(
     private val lane: ServerLane,
-) : ReceiveStream {
+) : ScopedReads(),
+    ReceiveStream {
+    // One object is the stream and its reads: a wait of the lane's reads is reachable from here alone, so no verb can wait past the server's bound.
+    private val reads: ScopedReads get() = lane.reads
+
     override val readPolicy: Deadline get() = lane.core.options.readPolicy
 
     @com.ditchoom.io.InternalIoApi
@@ -464,8 +475,52 @@ private class RequestBodyView(
         get() {
             // Every read verb comes through here: the first one is the handler asking for the content.
             lane.contentWanted()
-            return lane.reads
+            return this
         }
+
+    /** The nearer end of the read's own wait and the server's for a request's content. */
+    private fun bounded(policy: Deadline): Deadline =
+        when (val most = readPolicy) {
+            Deadline.UntilClosed -> policy
+            is Deadline.Within -> if (policy is Deadline.Within && policy.duration < most.duration) policy else most
+        }
+
+    override suspend fun takeWaiting(
+        policy: Deadline,
+        atLeast: Int,
+    ): Any = reads.takeWaiting(bounded(policy), atLeast)
+
+    override suspend fun <D> frameWaiting(
+        decoder: D,
+        maxFrameBytes: ByteCount,
+        policy: Deadline,
+    ): Any where D : Decoder<*>, D : FrameDetector = reads.frameWaiting(decoder, maxFrameBytes, bounded(policy))
+
+    override val lent: Lent get() = reads.lent
+
+    override val decoded get() = reads.decoded
+
+    override fun takeNow(atLeast: Int): Any = reads.takeNow(atLeast)
+
+    override fun landed(
+        answer: Any,
+        atLeast: Int,
+    ): Any = reads.landed(answer, atLeast)
+
+    override fun waitThrew(thrown: Throwable): Any = reads.waitThrew(thrown)
+
+    override fun blockThrew() = reads.blockThrew()
+
+    override fun readDone() = reads.readDone()
+
+    override fun <D> frameNow(
+        decoder: D,
+        maxFrameBytes: ByteCount,
+    ): Any where D : Decoder<*>, D : FrameDetector = reads.frameNow(decoder, maxFrameBytes)
+
+    override fun frameDone() = reads.frameDone()
+
+    override fun close() = reads.close()
 }
 
 @ExperimentalHttpApi

@@ -419,7 +419,7 @@ public final class com/ditchoom/http/h2/H2Rate$Unlimited : com/ditchoom/http/h2/
 }
 
 public abstract interface class com/ditchoom/http/h2/H2ReceivedRequest {
-	public abstract fun authorityBytes ()Lcom/ditchoom/buffer/ReadBuffer;
+	public abstract fun getAuthority ()Lcom/ditchoom/http/RequestAuthority;
 	public abstract fun getFields ()Lcom/ditchoom/http/NamedFields;
 	public abstract fun getKind ()Lcom/ditchoom/http/h2/RequestKind;
 	public abstract fun getMethod-7RUwbHY ()Ljava/lang/String;

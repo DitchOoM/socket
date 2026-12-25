@@ -2,12 +2,14 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -18,6 +20,9 @@ import kotlin.time.Duration.Companion.seconds
  * connection with the code, and its legal neighbour that does not.
  */
 class Http3ServerProtocolRulesTests {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private val settings = Http3Frame.Settings(listOf(Http3Setting(Http3SettingId.QPACK_MAX_TABLE_CAPACITY, 0L)))
 
     /** The close code of a client fed a control stream of SETTINGS and [afterSettings], and [streams], or null when it held. */

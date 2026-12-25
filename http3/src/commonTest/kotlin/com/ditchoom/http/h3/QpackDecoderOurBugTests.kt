@@ -3,6 +3,7 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.testshared.FixtureBuffers
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
@@ -13,6 +14,9 @@ import kotlin.test.assertSame
  * not, and is rethrown as it is.
  */
 class QpackDecoderOurBugTests {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     @Test
     fun aThrowThatIsNotAboutTheBytesIsRethrownAsItIsNeverThePeers() {
         val bug = IllegalStateException("a buffer read after it was released")

@@ -5,6 +5,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
+import com.ditchoom.http.InvalidSyntax
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
 import com.ditchoom.http.Scheme
@@ -447,6 +448,59 @@ class ClientTest {
             listOf(":method" to "GET", ":scheme" to "https", ":authority" to "example.org:8443", ":path" to "/a/b?c"),
             rig.blocks.fields(f.payload),
         )
+    }
+
+    @Test
+    fun theAuthorityOfAnAbsoluteTargetEndsWhereItsPathOrQueryBegins() {
+        val rig = Rig()
+        rig.frames()
+        rig.open(request(Method.Get, "http://example.org?x=/"))
+        val f = rig.frames().single()
+        assertEquals(
+            listOf(":method" to "GET", ":scheme" to "http", ":authority" to "example.org", ":path" to "/?x=/"),
+            rig.blocks.fields(f.payload),
+        )
+    }
+
+    // RFC 9113 section 8.3.1: an OPTIONS for a URL with no path asks for the server as a whole, `*`; any other empty path is `/`.
+    @Test
+    fun anOptionsForAUrlWithNoPathSendsAnAsterisk() {
+        val rig = Rig()
+        rig.frames()
+        rig.open(request(Method.Options, "http://example.org"))
+        rig.open(request(Method.Options, "http://example.org/"), name = "b")
+        rig.open(request(Method.Get, "http://example.org"), name = "c")
+        val sent =
+            rig.frames().map {
+                rig.blocks
+                    .fields(it.payload)
+                    .single { f -> f.first == ":path" }
+                    .second
+            }
+        assertEquals(listOf("*", "/", "/"), sent)
+    }
+
+    // RFC 3986 section 3.2.3: a colon with no port names none.
+    @Test
+    fun anEmptyPortOfAnAbsoluteTargetIsNotSent() {
+        val rig = Rig()
+        rig.frames()
+        rig.open(request(Method.Get, "http://example.org:/x"))
+        assertEquals(
+            listOf(":method" to "GET", ":scheme" to "http", ":authority" to "example.org", ":path" to "/x"),
+            rig.blocks.fields(rig.frames().single().payload),
+        )
+    }
+
+    @Test
+    fun aHostThatIsNoAuthorityOrASecondOneIsNotSent() {
+        val rig = Rig()
+        rig.frames()
+        for (host in listOf("u@h", "h?x", "0x7f.1", "h:99999")) {
+            assertFailsWith<InvalidSyntax>(host) { rig.open(request(Method.Get, "/", "host" to host)) }
+        }
+        assertFailsWith<InvalidSyntax> { rig.open(request(Method.Get, "/", "host" to "h", "host" to "h")) }
+        assertTrue(rig.frames().isEmpty())
     }
 
     @Test

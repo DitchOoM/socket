@@ -4,6 +4,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.testshared.FixtureBuffers
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
@@ -11,6 +12,9 @@ import kotlin.test.assertSame
 
 /** A frame the peer got wrong is H3_FRAME_ERROR; something our own side threw while decoding it is rethrown as it is. */
 class FrameStartOurBugTests {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     @Test
     fun aThrowThatIsNotAboutTheBytesIsRethrownNeverAMalformedFrame() {
         val bug = IllegalStateException("a buffer read after it was released")

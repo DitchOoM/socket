@@ -135,7 +135,7 @@ abstract class Http3BufferFactoryMatrixSuite : Http3LoopbackHarness() {
                         15.seconds.scaled,
                         webTransport = on,
                     ) {
-                        connectWebTransport(WebTransportRequest(authority = "localhost", path = "/wt")) {
+                        connectWebTransport(WebTransportRequest(authority = Authority("localhost"), path = "/wt")) {
                             val ping = textBuffer("ping")
                             try {
                                 assertEquals(DatagramSend.Sent, datagrams.send(ping))
@@ -193,7 +193,7 @@ abstract class Http3BufferFactoryMatrixSuite : Http3LoopbackHarness() {
                         15.seconds.scaled,
                         webTransport = on,
                     ) {
-                        connectWebTransport(WebTransportRequest(authority = "localhost", path = "/wt")) {
+                        connectWebTransport(WebTransportRequest(authority = Authority("localhost"), path = "/wt")) {
                             val stream = (openStream() as? WebTransportStreamOpen.Opened)?.stream ?: fail("no stream was opened")
                             val out = textBuffer("ping")
                             try {

@@ -71,6 +71,18 @@ class HttpFakeServerTests {
             assertEquals("tea", assertIs<HttpBody.Held>(server.requests[1].body).text())
         }
 
+    // The network knows a host by its name without the root's dot (the dial asks `certificateHost`), so a server for `a.test.` is found by a call to it.
+    @Test
+    fun aServerForAnAbsoluteNameIsFoundByACallToIt() =
+        runTest {
+            val net = FakeNetwork(this)
+            val server = net.serveHttp(Origin.Https("api.shop.test.")) { CannedAnswer.text("here") }
+            val http = net.httpClient(ConnectionScope(backgroundScope, net.config()))
+            assertEquals("here", assertIs<HttpResult.Success<String>>(http.get("https://api.shop.test./a", Bodies.Text)).value)
+            assertEquals("here", assertIs<HttpResult.Success<String>>(http.get("https://api.shop.test/b", Bodies.Text)).value)
+            assertEquals(listOf("GET /a", "GET /b"), server.requests.map { it.line() })
+        }
+
     @Test
     fun contentWrittenWhileTheCallRunsComesWhole() =
         runTest {

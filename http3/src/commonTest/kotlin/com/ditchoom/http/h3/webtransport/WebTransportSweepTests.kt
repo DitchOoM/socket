@@ -3,6 +3,7 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.Authority
 import com.ditchoom.http.h3.ConnectStreamPeer
 import com.ditchoom.http.h3.EndpointDid
 import com.ditchoom.http.h3.FakeDatagrams
@@ -137,7 +138,7 @@ class WebTransportSweepTests {
             settingsArrive(rig)
             val established =
                 assertIs<WebTransportConnect.Established<WebTransportSession>>(
-                    client.connectWebTransport(WebTransportRequest("h.test", "/")),
+                    client.connectWebTransport(WebTransportRequest(Authority("h.test"), "/")),
                 )
             val session = established.value
             assertIs<WebTransportStreamOpen.Opened<WebTransportStream>>(session.openStream())
@@ -165,7 +166,7 @@ class WebTransportSweepTests {
             val bug = IllegalStateException("the application failed")
             val thrown =
                 assertFailsWith<IllegalStateException> {
-                    client.connectWebTransport<Unit>(WebTransportRequest("h.test", "/")) {
+                    client.connectWebTransport<Unit>(WebTransportRequest(Authority("h.test"), "/")) {
                         openStream()
                         throw bug
                     }
@@ -186,7 +187,7 @@ class WebTransportSweepTests {
             val opened = CompletableDeferred<Unit>()
             val caller =
                 async {
-                    client.connectWebTransport<Unit>(WebTransportRequest("h.test", "/")) {
+                    client.connectWebTransport<Unit>(WebTransportRequest(Authority("h.test"), "/")) {
                         openStream()
                         opened.complete(Unit)
                         awaitCancellation()

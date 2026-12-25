@@ -6,6 +6,7 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.NamedFields
 import com.ditchoom.http.ProtocolName
+import com.ditchoom.http.RequestAuthority
 import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
@@ -81,15 +82,18 @@ public interface H2ReceivedRequest {
     /** `:path` as sent (`*` for a server-wide OPTIONS): empty for a plain CONNECT. */
     public fun pathBytes(): ReadBuffer
 
-    /** `:authority` as sent, else the value of `Host` (RFC 9113 §8.3.1): empty when the request names neither. */
-    public fun authorityBytes(): ReadBuffer
+    /**
+     * The authority this request is for: `:authority`, else Host (RFC 9113 §8.3.1). Read once, before the request was handed over: a request
+     * whose Host names another host or port than its `:authority` was refused. The value is built on each call.
+     */
+    public val authority: RequestAuthority
 
     /** The fields in order, pseudo-fields excluded; values are views of the bytes read (cookie crumbs as sent: [toHead] joins them, §8.2.3). */
     public val fields: NamedFields
 
     /**
      * A copy that outlives the call: the target is the path (a plain CONNECT's, its authority), the fields are copied into one arena
-     * from [factory], `Host` is the authority when the request had no such field, and the `cookie` crumbs are joined with `; `.
+     * from [factory], `Host` is `:authority` when the request had one ([fields] keeps the field as sent), and the `cookie` crumbs are joined with `; `.
      */
     public fun toHead(factory: BufferFactory): RequestHead
 }

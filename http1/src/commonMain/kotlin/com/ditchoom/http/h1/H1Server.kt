@@ -122,6 +122,9 @@ public class H1Server(
     private var contentDeadline = NEVER
     private var idleDeadline = NEVER
 
+    /** Since when this side has not been reading ([Outlet.readsStarved]), or [NEVER]: the deadlines above are for the peer's slowness and stand still meanwhile. */
+    private var pausedAt = NEVER
+
     // ── the connection ───────────────────────────────────────────────────────────────────────────────────────────
     private var conn = C_OPEN
     private var failure: End = End.WeFinished
@@ -356,14 +359,13 @@ public class H1Server(
         out: Outlet,
         now: Nanos,
     ): Next {
-        when (conn) {
-            C_SWITCHED -> return above.onFlush(out, now)
-            C_FAILED -> return Next.abort(ABORT)
-            C_OPEN -> Unit
-            else -> return lingering(now)
-        }
+        if (conn == C_SWITCHED) return above.onFlush(out, now)
         nowRaw = now.raw
-        expire()
+        if (conn == C_FAILED) return Next.abort(ABORT)
+        // A wait that ran out before this side stopped reading is the peer's: it ends now, as it would have.
+        if (conn == C_OPEN && pausedAt == NEVER) expire()
+        holdWaitsWhileStarved(out)
+        if (conn != C_OPEN) return lingering(now)
         val owed = writeOwed(out, now)
         if (conn == C_CLOSED) return lingering(now)
         if (conn != C_OPEN || owed != Next.Idle) return owed
@@ -376,7 +378,33 @@ public class H1Server(
     }
 
     /** After our end the client's is awaited [H1ServerSettings.idleWait] at most; past it the link is reset. */
-    private fun lingering(now: Nanos): Next = if (now.raw >= idleDeadline) Next.abort(ABORT) else Next.wakeAt(Nanos(idleDeadline))
+    private fun lingering(now: Nanos): Next =
+        when {
+            pausedAt != NEVER -> Next.Idle
+            now.raw >= idleDeadline -> Next.abort(ABORT)
+            else -> Next.wakeAt(Nanos(idleDeadline))
+        }
+
+    /**
+     * The waits of this machine are for the peer: while every receive chunk is held ([Outlet.readsStarved]) nothing the peer sends can arrive, which is
+     * this side's doing. They stand still then, and when reads go on each has what it had left. The lane runs a flush when reads stop and one when they go on.
+     */
+    private fun holdWaitsWhileStarved(out: Outlet) {
+        if (out.readsStarved) {
+            if (pausedAt == NEVER) pausedAt = nowRaw
+        } else if (pausedAt != NEVER) {
+            val held = nowRaw - pausedAt
+            headDeadline = later(headDeadline, held)
+            contentDeadline = later(contentDeadline, held)
+            idleDeadline = later(idleDeadline, held)
+            pausedAt = NEVER
+        }
+    }
+
+    private fun later(
+        deadline: Long,
+        by: Long,
+    ): Long = if (deadline == NEVER || by > NEVER - deadline) NEVER else deadline + by
 
     /** Writes what is owed, in the exchanges' order. */
     private fun writeOwed(
@@ -672,6 +700,7 @@ public class H1Server(
 
     /** The earliest deadline running, starting the idle one when the connection has just become idle. */
     private fun wake(): Next {
+        if (pausedAt != NEVER) return Next.Idle
         if (isIdle()) {
             if (idleDeadline == NEVER) idleDeadline = after(idleNanos)
         } else {

@@ -260,7 +260,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
                 } finally {
                     response.close()
                 }
-                val session = connectWebTransport(WebTransportRequest("localhost", "/wt")) { }
+                val session = connectWebTransport(WebTransportRequest(Authority("localhost"), "/wt")) { }
                 assertIs<WebTransportConnect.Established<*>>(session)
             }
         }

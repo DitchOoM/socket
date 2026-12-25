@@ -61,6 +61,8 @@ abstract interface com.ditchoom.http.h2/H2Calls { // com.ditchoom.http.h2/H2Call
 }
 
 abstract interface com.ditchoom.http.h2/H2ReceivedRequest { // com.ditchoom.http.h2/H2ReceivedRequest|null[0]
+    abstract val authority // com.ditchoom.http.h2/H2ReceivedRequest.authority|{}authority[0]
+        abstract fun <get-authority>(): com.ditchoom.http/RequestAuthority // com.ditchoom.http.h2/H2ReceivedRequest.authority.<get-authority>|<get-authority>(){}[0]
     abstract val fields // com.ditchoom.http.h2/H2ReceivedRequest.fields|{}fields[0]
         abstract fun <get-fields>(): com.ditchoom.http/NamedFields // com.ditchoom.http.h2/H2ReceivedRequest.fields.<get-fields>|<get-fields>(){}[0]
     abstract val kind // com.ditchoom.http.h2/H2ReceivedRequest.kind|{}kind[0]
@@ -68,7 +70,6 @@ abstract interface com.ditchoom.http.h2/H2ReceivedRequest { // com.ditchoom.http
     abstract val method // com.ditchoom.http.h2/H2ReceivedRequest.method|{}method[0]
         abstract fun <get-method>(): com.ditchoom.http/Method // com.ditchoom.http.h2/H2ReceivedRequest.method.<get-method>|<get-method>(){}[0]
 
-    abstract fun authorityBytes(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h2/H2ReceivedRequest.authorityBytes|authorityBytes(){}[0]
     abstract fun pathBytes(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h2/H2ReceivedRequest.pathBytes|pathBytes(){}[0]
     abstract fun schemeBytes(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h2/H2ReceivedRequest.schemeBytes|schemeBytes(){}[0]
     abstract fun toHead(com.ditchoom.buffer/BufferFactory): com.ditchoom.http/RequestHead // com.ditchoom.http.h2/H2ReceivedRequest.toHead|toHead(com.ditchoom.buffer.BufferFactory){}[0]

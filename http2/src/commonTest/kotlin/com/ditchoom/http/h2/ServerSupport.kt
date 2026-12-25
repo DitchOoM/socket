@@ -6,12 +6,15 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
+import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.MessageContent
+import com.ditchoom.http.RequestAuthority
 import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
+import com.ditchoom.http.textOr
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
@@ -130,10 +133,19 @@ internal class ServerRig(
     /** What the handler saw, in order: `request 1 GET /`, `contentEnded 1 PeerFinished bytes=4`, `ended 1 WeFinished`. */
     val log = ArrayList<String>()
 
+    /** The authority each request was handed up for, in order. */
+    val authorities = ArrayList<String>()
+
     /** The bytes of request content, by stream. */
     val bodies = HashMap<Int, StringBuilder>()
     val server: H2Server =
         H2Server(settings, memory, watch) { request, stream ->
+            authorities.add(request.authority.toString())
+            // The copy a handler keeps names the same host as the request itself, whichever field said it.
+            val copy = request.toHead(BufferFactory.managed())
+            check(RequestAuthority.ofHost(copy.fields) == request.authority) {
+                "${copy.fields.textOr(FieldNames.Host, "-")} is not ${request.authority}"
+            }
             log.add("request ${stream.id} ${request.method} ${latin1(request.pathBytes())}")
             when (val r = respond) {
                 Respond.Never -> Unit

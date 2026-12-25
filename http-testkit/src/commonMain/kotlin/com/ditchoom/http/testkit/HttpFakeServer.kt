@@ -139,7 +139,7 @@ fun FakeNetwork.serveHttp(
 ): CannedServer {
     val server = CannedServer()
     val answers = CannedAnswers(origin.authority.text, server, answer)
-    host(origin.host.toString()) {
+    host(origin.host.certificateHost) {
         val on = ServingOn(config(), this) { connection, _ -> launch { connection.close() } }
         launch {
             val _ =

@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.Authority
 import com.ditchoom.http.h3.ConnectStreamPeer
 import com.ditchoom.http.h3.EndpointDid
 import com.ditchoom.http.h3.FakeDatagrams
@@ -76,7 +77,7 @@ class WebTransportConnectRetryTests {
         return Rig(client, rig, peers, streams, datagrams)
     }
 
-    private fun request(path: String) = WebTransportRequest("h.test", path)
+    private fun request(path: String) = WebTransportRequest(Authority("h.test"), path)
 
     @Test
     fun aRejectedConnectWaitsForTheEarlierSessionsEndAndIsSentAgain() =

@@ -278,7 +278,7 @@ class OpensLeaveNothingTests {
             val http3 = world.http3()
             world.answers()
             object : OpenCase<WebTransportConnect<WebTransportSession>> {
-                override suspend fun open() = http3.connectWebTransport(WebTransportRequest("h.test", "/a"))
+                override suspend fun open() = http3.connectWebTransport(WebTransportRequest(Authority("h.test"), "/a"))
 
                 override suspend fun close(opened: WebTransportConnect<WebTransportSession>) {
                     if (opened is WebTransportConnect.Established) opened.value.close().let { }

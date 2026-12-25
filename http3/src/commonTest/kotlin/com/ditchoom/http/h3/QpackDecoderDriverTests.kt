@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -44,6 +45,9 @@ internal interface DecodeSections {
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class QpackDecoderDriverTests {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private val insert = QpackEncoderInstruction.InsertWithLiteralName("x-a", "1")
     private val fields = listOf(QpackHeaderField("x-a", "1"))
 

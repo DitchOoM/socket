@@ -110,6 +110,7 @@ import com.ditchoom.http.h3.wireType
 import com.ditchoom.http.stopsRequestContent
 import com.ditchoom.http.tell
 import com.ditchoom.io.Begins
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.startOwed
 import com.ditchoom.io.within
@@ -762,12 +763,13 @@ class Http3Connection private constructor(
 
     /**
      * Reads the final response head of a CONNECT on [stream] with [reader]: its status and fields other than pseudo-headers.
-     * Interim responses are skipped, and all of it is one wait; a frame out of place or a field section HTTP/3 refuses raises its violation.
+     * Interim responses are skipped, and all of it is one wait, [answerWait]; a frame out of place or a field section HTTP/3 refuses raises its violation.
      */
     internal suspend fun readConnectHead(
         stream: H3Stream,
         reader: Http3StreamReader,
-    ): ConnectHead = reader.waiting({ PROTOCOL_WAIT }) { until -> readConnectHead(stream, reader, until) }
+        answerWait: Deadline,
+    ): ConnectHead = reader.waiting({ answerWait.toDuration() }) { until -> readConnectHead(stream, reader, until) }
 
     private suspend fun readConnectHead(
         stream: H3Stream,

@@ -3,6 +3,7 @@ package com.ditchoom.http.server
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.RequestAuthority
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.Responded
 import com.ditchoom.http.ResponseHead
@@ -26,8 +27,14 @@ import com.ditchoom.sansio.Fields
 @ExperimentalHttpApi
 @ExperimentalIoApi
 public interface ServerRequest {
-    /** The request's method, target and fields; for HTTP/2 the `Host` field is the `:authority` when the request had no such field (RFC 9113 section 8.3.1). */
+    /** The request's method, target and fields; for HTTP/2 its `Host` field is `:authority` when the request had one. Which host the request is for is [authority]. */
     public val head: RequestHead
+
+    /**
+     * The one authority the request is for, whatever version it came by and whichever of its two places named it ([RequestAuthority]): what
+     * a route, a check or a cache key is made of.
+     */
+    public val authority: RequestAuthority
 
     /** The request's content: every [com.ditchoom.io.ByteIn] verb, read in place. Empty for a request that had none. */
     public val body: ReceiveStream

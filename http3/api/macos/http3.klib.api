@@ -143,8 +143,6 @@ abstract fun interface com.ditchoom.http.h3/Http3ReplaySafety { // com.ditchoom.
 }
 
 abstract interface com.ditchoom.http.h3.server/Http3ServerExchange : com.ditchoom.http.server/ServerExchange { // com.ditchoom.http.h3.server/Http3ServerExchange|null[0]
-    abstract val authority // com.ditchoom.http.h3.server/Http3ServerExchange.authority|{}authority[0]
-        abstract fun <get-authority>(): com.ditchoom.http/Authority // com.ditchoom.http.h3.server/Http3ServerExchange.authority.<get-authority>|<get-authority>(){}[0]
     abstract val scheme // com.ditchoom.http.h3.server/Http3ServerExchange.scheme|{}scheme[0]
         abstract fun <get-scheme>(): com.ditchoom.http/Scheme // com.ditchoom.http.h3.server/Http3ServerExchange.scheme.<get-scheme>|<get-scheme>(){}[0]
 
@@ -2825,7 +2823,7 @@ final class com.ditchoom.http.h3.webtransport/WebTransportLimits { // com.ditcho
 
 final class com.ditchoom.http.h3.webtransport/WebTransportOffer { // com.ditchoom.http.h3.webtransport/WebTransportOffer|null[0]
     final val authority // com.ditchoom.http.h3.webtransport/WebTransportOffer.authority|{}authority[0]
-        final fun <get-authority>(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportOffer.authority.<get-authority>|<get-authority>(){}[0]
+        final fun <get-authority>(): com.ditchoom.http/Authority // com.ditchoom.http.h3.webtransport/WebTransportOffer.authority.<get-authority>|<get-authority>(){}[0]
     final val headers // com.ditchoom.http.h3.webtransport/WebTransportOffer.headers|{}headers[0]
         final fun <get-headers>(): com.ditchoom.sansio/Fields // com.ditchoom.http.h3.webtransport/WebTransportOffer.headers.<get-headers>|<get-headers>(){}[0]
     final val offeredSubprotocols // com.ditchoom.http.h3.webtransport/WebTransportOffer.offeredSubprotocols|{}offeredSubprotocols[0]
@@ -2864,10 +2862,12 @@ final class com.ditchoom.http.h3.webtransport/WebTransportReceiveStream : com.di
 }
 
 final class com.ditchoom.http.h3.webtransport/WebTransportRequest { // com.ditchoom.http.h3.webtransport/WebTransportRequest|null[0]
-    constructor <init>(kotlin/String, kotlin/String = ..., kotlin.collections/List<kotlin/String> = ..., com.ditchoom.sansio/Fields = ..., com.ditchoom.http.h3.webtransport/WebTransportDatagramDelivery = ...) // com.ditchoom.http.h3.webtransport/WebTransportRequest.<init>|<init>(kotlin.String;kotlin.String;kotlin.collections.List<kotlin.String>;com.ditchoom.sansio.Fields;com.ditchoom.http.h3.webtransport.WebTransportDatagramDelivery){}[0]
+    constructor <init>(com.ditchoom.http/Authority, kotlin/String = ..., kotlin.collections/List<kotlin/String> = ..., com.ditchoom.sansio/Fields = ..., com.ditchoom.http.h3.webtransport/WebTransportDatagramDelivery = ..., com.ditchoom.io/Deadline = ...) // com.ditchoom.http.h3.webtransport/WebTransportRequest.<init>|<init>(com.ditchoom.http.Authority;kotlin.String;kotlin.collections.List<kotlin.String>;com.ditchoom.sansio.Fields;com.ditchoom.http.h3.webtransport.WebTransportDatagramDelivery;com.ditchoom.io.Deadline){}[0]
 
+    final val answerWait // com.ditchoom.http.h3.webtransport/WebTransportRequest.answerWait|{}answerWait[0]
+        final fun <get-answerWait>(): com.ditchoom.io/Deadline // com.ditchoom.http.h3.webtransport/WebTransportRequest.answerWait.<get-answerWait>|<get-answerWait>(){}[0]
     final val authority // com.ditchoom.http.h3.webtransport/WebTransportRequest.authority|{}authority[0]
-        final fun <get-authority>(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportRequest.authority.<get-authority>|<get-authority>(){}[0]
+        final fun <get-authority>(): com.ditchoom.http/Authority // com.ditchoom.http.h3.webtransport/WebTransportRequest.authority.<get-authority>|<get-authority>(){}[0]
     final val datagrams // com.ditchoom.http.h3.webtransport/WebTransportRequest.datagrams|{}datagrams[0]
         final fun <get-datagrams>(): com.ditchoom.http.h3.webtransport/WebTransportDatagramDelivery // com.ditchoom.http.h3.webtransport/WebTransportRequest.datagrams.<get-datagrams>|<get-datagrams>(){}[0]
     final val headers // com.ditchoom.http.h3.webtransport/WebTransportRequest.headers|{}headers[0]
@@ -3889,6 +3889,16 @@ final object com.ditchoom.http.h3/Http3Fault { // com.ditchoom.http.h3/Http3Faul
         final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Fault.UnexpectedPseudoHeader.toString|toString(){}[0]
     }
 
+    final object HostNotAuthority : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Fault.HostNotAuthority|null[0]
+        final val errorCode // com.ditchoom.http.h3/Http3Fault.HostNotAuthority.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.HostNotAuthority.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+
+        final fun describe(): kotlin/String // com.ditchoom.http.h3/Http3Fault.HostNotAuthority.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Fault.HostNotAuthority.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Fault.HostNotAuthority.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Fault.HostNotAuthority.toString|toString(){}[0]
+    }
+
     final object PushStreamFromClient : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Fault.PushStreamFromClient|null[0]
         final val errorCode // com.ditchoom.http.h3/Http3Fault.PushStreamFromClient.errorCode|{}errorCode[0]
             final fun <get-errorCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.PushStreamFromClient.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
@@ -3897,6 +3907,16 @@ final object com.ditchoom.http.h3/Http3Fault { // com.ditchoom.http.h3/Http3Faul
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Fault.PushStreamFromClient.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Fault.PushStreamFromClient.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Fault.PushStreamFromClient.toString|toString(){}[0]
+    }
+
+    final object SecondHost : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Fault.SecondHost|null[0]
+        final val errorCode // com.ditchoom.http.h3/Http3Fault.SecondHost.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.SecondHost.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+
+        final fun describe(): kotlin/String // com.ditchoom.http.h3/Http3Fault.SecondHost.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Fault.SecondHost.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Fault.SecondHost.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Fault.SecondHost.toString|toString(){}[0]
     }
 }
 

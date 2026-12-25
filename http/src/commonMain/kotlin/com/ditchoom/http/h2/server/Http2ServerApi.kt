@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * One request of an HTTP/2 server and the answer to it: the [com.ditchoom.http.server.ServerExchange] every HTTP version shares, and what
@@ -64,13 +65,21 @@ public sealed interface Http2Security {
 
 /**
  * What an HTTP/2 server connection is told: the protocol's [settings] (what it advertises, and the bounds it keeps), how long a handler's
- * read of a request waits for its next bytes ([readPolicy]) and a write of a response for the peer's window ([writePolicy]), where the
+ * read of a request's content waits ([readPolicy]) and a write of a response for the peer's window ([writePolicy]), where the
  * connection is pumped ([dispatcher], never a main dispatcher) and where handlers run ([workers]). Built from [Default] with one `with…`
  * per field.
  */
 @ExperimentalHttpApi
 public class Http2ServerOptions private constructor(
     public val settings: H2ServerSettings,
+    /**
+     * How long a handler's read of the request's content waits at most, in all for that read, whichever way the content is read: a policy of
+     * the read's own shortens it and does not lengthen it. Past it a `read` answers [com.ditchoom.outcome.DeadlinePassed], and what goes on to the
+     * content's end (`readEach`, `readAll`, `retainAll`), whose every piece is a read, ends with [com.ditchoom.outcome.End.Lost]; what the handler
+     * makes of that is its answer. Sixty seconds by default, as the `contentWait` of an HTTP/1.1 and an HTTP/3 server. A handler whose clients
+     * may be silent for longer (a stream both sides keep open) needs a longer one here, or [Deadline.UntilClosed] for no bound at all. A tunnel's
+     * bytes are not a request's content and have no limit from here.
+     */
     public val readPolicy: Deadline,
     public val writePolicy: Deadline,
     /**
@@ -105,11 +114,11 @@ public class Http2ServerOptions private constructor(
     override fun toString(): String = "Http2ServerOptions($settings, readPolicy=$readPolicy, writePolicy=$writePolicy)"
 
     public companion object {
-        /** [H2ServerSettings.Default], no bound on a read or a write wait, the library's pump, handlers on `Dispatchers.Default`, two minutes of idleness. */
+        /** [H2ServerSettings.Default], sixty seconds for a read of a request's content, no bound on a write wait, the library's pump, handlers on `Dispatchers.Default`, two minutes of idleness. */
         public val Default: Http2ServerOptions =
             Http2ServerOptions(
                 H2ServerSettings.Default,
-                Deadline.UntilClosed,
+                Deadline.Within(60.seconds),
                 Deadline.UntilClosed,
                 defaultPump(),
                 Dispatchers.Default,

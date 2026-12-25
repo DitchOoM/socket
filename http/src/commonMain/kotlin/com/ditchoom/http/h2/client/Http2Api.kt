@@ -93,7 +93,7 @@ public fun interface InterimHeads {
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
-public interface Http2Tunnel :
+public sealed interface Http2Tunnel :
     Http2Exchange,
     AutoCloseable {
     /**

@@ -123,7 +123,7 @@ import com.ditchoom.webtransport.WebTransportStream as NeutralWebTransportStream
  */
 abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
     private val on = WebTransportUse.On(WebTransportLimits.Default.withSessions(4u))
-    private val request = WebTransportRequest(authority = "localhost", path = "/wt")
+    private val request = WebTransportRequest(authority = Authority("localhost"), path = "/wt")
 
     /** Serves [onWebTransport] with WebTransport as [serverUse] says and runs [client] against it; [afterClient] runs beside the server. */
     private suspend fun <R> viaWebTransport(
@@ -227,7 +227,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                 viaWebTransport(
                     onWebTransport = { offer ->
                         offer.accept {
-                            serverSaw.complete(Triple(offer.authority, offer.path, this.facts.id.connectStream.id))
+                            serverSaw.complete(Triple(offer.authority.text, offer.path, this.facts.id.connectStream.id))
                             awaitEnd()
                         }
                     },
@@ -327,9 +327,9 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                     },
                 ) {
                     val (a, b) =
-                        connectWebTransport(WebTransportRequest("localhost", "/a")) {
+                        connectWebTransport(WebTransportRequest(Authority("localhost"), "/a")) {
                             val first = facts.id
-                            connectWebTransport(WebTransportRequest("localhost", "/b")) {
+                            connectWebTransport(WebTransportRequest(Authority("localhost"), "/b")) {
                                 first to facts.id
                             }.session()
                         }.session()
@@ -365,7 +365,8 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                         offer.accept(WebTransportAnswer(subprotocol = WebTransportSubprotocol.Chosen("b"))) { awaitEnd() }
                     },
                 ) {
-                    val connected = connectWebTransport(WebTransportRequest("localhost", "/wt", subprotocols = listOf("a", "b"))) { }
+                    val connected =
+                        connectWebTransport(WebTransportRequest(Authority("localhost"), "/wt", subprotocols = listOf("a", "b"))) { }
                     val facts = assertIs<WebTransportConnect.Established<*>>(connected).facts
                     assertEquals(WebTransportSubprotocol.Chosen("b"), facts.subprotocol)
                     assertEquals(listOf("a", "b"), withTimeout(5.seconds.scaled) { offered.await() })

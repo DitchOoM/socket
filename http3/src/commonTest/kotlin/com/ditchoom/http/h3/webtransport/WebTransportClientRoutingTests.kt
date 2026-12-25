@@ -23,6 +23,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -34,6 +35,9 @@ import kotlin.time.Duration.Companion.seconds
  * (design §1.2): a server's WebTransport stream, the one the client takes before the CONNECT is answered included.
  */
 class WebTransportClientRoutingTests {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private val buffered = WebTransportWire.WT_BUFFERED_STREAM_REJECTED
 
     /** Port: a server bidi stream that says nothing is abandoned by name at the head deadline; the connection serves on. */

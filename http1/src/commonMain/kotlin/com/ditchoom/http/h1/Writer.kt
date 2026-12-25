@@ -2,6 +2,7 @@ package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.http.AuthorityRules
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
@@ -37,7 +38,7 @@ public object H1Writer {
      * @throws NotHttp1 when [head]'s version is not 1.x.
      * @throws FramingConflict when its fields hold both Content-Length and Transfer-Encoding.
      * @throws HostRequired when an HTTP/1.1 request has no Host, or more than one.
-     * @throws InvalidSyntax when a field name or value breaks RFC 9110 §5.
+     * @throws InvalidSyntax when a field name or value breaks RFC 9110 §5, or Host is no `uri-host [":" port]` (§7.2) or names another host or port than an absolute-form target (§3.2.2).
      */
     public fun write(
         head: RequestHead,
@@ -54,6 +55,7 @@ public object H1Writer {
         checkFields(head.fields)
         val hosts = head.fields.count(FieldNames.Host)
         if (hosts > 1 || (hosts == 0 && head.version.minor >= 1)) throw HostRequired(hosts)
+        AuthorityRules.checkSent(head)
         val size = size(head) + addedSize(added)
         if (out.remaining() < size) return Put.Full
         ascii(out, head.method.token)

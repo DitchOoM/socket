@@ -765,27 +765,28 @@ class Http3ServerConnection internal constructor(
             val streamId = stream.streamId.toHttp3StreamId()
             val section =
                 stream.naming({ waits.headWait }) { decodeSection(readRequestHeaders(reader, until).encodedFieldSection, streamId, reader) }
-            val bound = Http3MessageRules.request(section)
-            val connect =
-                section.releasingOnFailure {
-                    link.watch.requestStarted(H3Role.Server, stream, section)
-                    // The response goes out as the request's Priority header says (RFC 9218 §5), unless a PRIORITY_UPDATE said better.
-                    stream.settlePriority(PriorityField.of(section.fields))
-                    hasPseudo(section.pseudo, ":method", "CONNECT")
-                }
+            val asked = Http3MessageRules.request(section)
+            section.releasingOnFailure {
+                link.watch.requestStarted(H3Role.Server, stream, section)
+                // The response goes out as the request's Priority header says (RFC 9218 §5), unless a PRIORITY_UPDATE said better.
+                stream.settlePriority(PriorityField.of(section.fields))
+            }
             // CONNECT, plain (RFC 9114 §4.4) or extended (RFC 9220): this server is no proxy, advertises no
             // SETTINGS_ENABLE_CONNECT_PROTOCOL and serves no protocol over CONNECT, WebTransport included. A CONNECT
-            // names its target in :authority, else it is malformed; either way it is answered 501, the stream ended.
-            if (connect) {
-                // A CONNECT's head is read as text, whole (WebTransport's, rare): its fields are copied to the heap, the section given back.
-                val all = section.asList()
-                section.release()
-                stream.leaveFlightToHandler()
-                pseudo(all, ":authority")
-                awaitHandshakeConfirmed(stream)
-                if (serveWebTransport(stream, reader, all) == ConnectServed.NotWebTransport) refuseConnect(stream)
-                return
-            }
+            // names its target in :authority, else it was refused above; it is answered 501, the stream ended.
+            val plain =
+                when (asked) {
+                    is Http3MessageRules.Request.Plain -> asked
+                    is Http3MessageRules.Request.Connect -> {
+                        // A CONNECT's head is read as text, whole (WebTransport's, rare): its fields are copied to the heap, the section given back.
+                        val all = section.asList()
+                        section.release()
+                        stream.leaveFlightToHandler()
+                        awaitHandshakeConfirmed(stream)
+                        if (serveWebTransport(stream, reader, all, asked.authority) == ConnectServed.NotWebTransport) refuseConnect(stream)
+                        return
+                    }
+                }
             val request =
                 section.releasingOnFailure {
                     val method = typed(":method") { Method(pseudo(section.pseudo, ":method")) }
@@ -793,12 +794,12 @@ class Http3ServerConnection internal constructor(
                     Http3ServerRequest(
                         head = typed(":path") { RequestHead(method, path, HttpVersion.Http3, section.fields) },
                         scheme = typed(":scheme") { Scheme(pseudo(section.pseudo, ":scheme")) },
-                        authority = typed(":authority") { Authority(pseudo(section.pseudo, ":authority")) },
+                        authority = plain.authority,
                         headerFields = section.fields,
                         reader = reader,
                         readTimeout = waits.contentWait,
                         decodeFields = { decodeSection(it, streamId, reader) },
-                        bound = bound,
+                        bound = plain.bound,
                         memory = link.bufferFactory,
                     )
                 }
@@ -922,6 +923,7 @@ class Http3ServerConnection internal constructor(
         stream: H3Stream,
         reader: Http3StreamReader,
         fields: List<QpackHeaderField>,
+        authority: Authority,
     ): ConnectServed {
         val wt = webTransport as? WebTransportRouting.On ?: return ConnectServed.NotWebTransport
         val protocol =
@@ -930,7 +932,7 @@ class Http3ServerConnection internal constructor(
                 is Pseudo.Present -> named.value
             }
         return WebTransportServing(wt.endpoint, config, clientSettings, onWebTransport)
-            .serve(stream, reader, fields, protocol) { encodeSection(it, Fields.Empty, stream.streamId.toHttp3StreamId()) }
+            .serve(stream, reader, fields, authority, protocol) { encodeSection(it, Fields.Empty, stream.streamId.toHttp3StreamId()) }
     }
 
     /** Answers a CONNECT with `501` and ends the stream's sending direction with the response. */
@@ -1126,12 +1128,6 @@ class Http3ServerConnection internal constructor(
         for (field in fields) if (field.name == name) return Pseudo.Present(field.value)
         return Pseudo.Absent
     }
-
-    private fun hasPseudo(
-        fields: List<QpackHeaderField>,
-        name: String,
-        value: String,
-    ): Boolean = fields.any { it.name == name && it.value == value }
 
     companion object {
         /** The largest client-initiated bidirectional stream id: the first GOAWAY names it, so it refuses nothing (RFC 9114 §5.2). */

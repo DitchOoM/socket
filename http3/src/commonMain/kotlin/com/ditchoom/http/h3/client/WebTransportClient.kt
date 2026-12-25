@@ -242,7 +242,7 @@ internal sealed interface WebTransportClient {
             val head =
                 try {
                     connection.writeRequestHead(stream, fields)
-                    connection.readConnectHead(stream, reader)
+                    connection.readConnectHead(stream, reader, request.answerWait)
                 } catch (violated: Http3StreamException) {
                     reader.release()
                     connection.reactToConnectError(stream, violated)
@@ -260,7 +260,7 @@ internal sealed interface WebTransportClient {
                     return fail(stream, failureOf(gone.failure, stream))
                 } catch (late: TimeoutCancellationException) {
                     reader.release()
-                    stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.PeerStalled(connection.config.readPolicy.toDuration()))
+                    stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.PeerStalled(request.answerWait.toDuration()))
                     core.notEstablished(stream)
                     return fail(stream, WebTransportConnectFailure.DeadlinePassed)
                 } catch (cancelled: CancellationException) {
@@ -365,7 +365,7 @@ private fun refused(refusal: WebTransportRefusal): Establish = Establish.NotEsta
 private fun failed(failure: WebTransportConnectFailure): Establish = Establish.NotEstablished(WebTransportConnect.Failed(failure))
 
 /** A CONNECT's fields, or the offered subprotocol that cannot be encoded. */
-private sealed interface RequestFields {
+internal sealed interface RequestFields {
     class Built(
         val fields: List<QpackHeaderField>,
     ) : RequestFields
@@ -375,7 +375,7 @@ private sealed interface RequestFields {
     ) : RequestFields
 }
 
-private fun requestFields(
+internal fun requestFields(
     request: WebTransportRequest,
     version: WebTransportVersion,
 ): RequestFields {
@@ -390,10 +390,12 @@ private fun requestFields(
             add(QpackHeaderField(":method", "CONNECT"))
             add(QpackHeaderField(":protocol", WebTransportAdvertisement.protocolToken(version)))
             add(QpackHeaderField(":scheme", "https"))
-            add(QpackHeaderField(":authority", request.authority))
+            add(QpackHeaderField(":authority", request.authority.text))
             add(QpackHeaderField(":path", request.path))
             addAll(offered)
-            addAll(request.headers.toQpack())
+            // RFC 9114 section 4.3.1: `:authority` is the host. A Host beside it could name another one, and a hop that reads the other would
+            // route the session elsewhere, so none is sent.
+            addAll(request.headers.toQpack().filterNot { it.name.equals("host", ignoreCase = true) })
         },
     )
 }

@@ -22,6 +22,7 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -30,6 +31,9 @@ import kotlin.time.Duration.Companion.seconds
 
 /** How many sending calls a buffered response costs its stream, and which of them carries the FIN. */
 class Http3ServerResponseSendTests {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private sealed interface Sent {
         data class Bytes(
             val count: Int,

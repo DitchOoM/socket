@@ -14,12 +14,14 @@ import com.ditchoom.http.h3.clientUniIds
 import com.ditchoom.http.h3.uniSinks
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.withTimeout
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -28,6 +30,9 @@ import kotlin.time.Duration.Companion.seconds
 
 /** A caller that gives up on one HTTP/3 call with `withTimeout` resets that call's stream and no other: the connection's other calls go on. */
 class Http3CancelOneCallTests {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     @Test
     fun aCallThatTimesOutResetsItsOwnStreamAndAnotherCallOnTheConnectionFinishes() =
         recordedTest {

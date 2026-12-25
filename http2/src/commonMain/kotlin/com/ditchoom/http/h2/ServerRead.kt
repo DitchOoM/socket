@@ -128,6 +128,7 @@ internal fun H2Server.admit(
     val declared = decoder.contentLength()
     val endStream = flags and END_STREAM != 0
     if (declared.isInvalid || (endStream && declared.fitAtEnd(0) != BodyFit.Fits)) return refuse(stream, H2Code.ProtocolError)
+    if (!view.settleAuthority()) return refuse(stream, H2Code.ProtocolError)
     if (view.kind !== RequestKind.Plain && !connectTargetOk()) return refuse(stream, H2Code.ProtocolError)
     if (active >= slots.size) return refuse(stream, H2Code.RefusedStream)
     val slot = freeSlot()

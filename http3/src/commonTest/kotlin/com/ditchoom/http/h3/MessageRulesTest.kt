@@ -44,7 +44,7 @@ class MessageRulesTest {
                                 it.value,
                             )
                         }
-                    return Http3MessageRules.request(sectionOf(folded))
+                    return boundOf(Http3MessageRules.request(sectionOf(folded)))
                 }
             }
         val failures = MessageRules.failures(Wire.Http3, h3(planted))
@@ -59,7 +59,14 @@ class MessageRulesTest {
         fun trailers(section: ReceivedSection) = Http3MessageRules.trailers(section)
 
         companion object {
-            val Real = Http3RulesUnderTest { Http3MessageRules.request(it) }
+            val Real = Http3RulesUnderTest { boundOf(Http3MessageRules.request(it)) }
         }
     }
 }
+
+private fun boundOf(request: Http3MessageRules.Request): BodyBound =
+    when (request) {
+        is Http3MessageRules.Request.Plain -> request.bound
+        // A CONNECT has no content: its stream is a tunnel (RFC 9114 section 4.4).
+        is Http3MessageRules.Request.Connect -> BodyBound.Unbounded
+    }

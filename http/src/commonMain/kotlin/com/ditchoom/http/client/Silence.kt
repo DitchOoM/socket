@@ -17,7 +17,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * How long a call may see no progress before the client gives up on it. Silence, not total time: a call waits for the response head, for the
  * next piece of the response content, and for the server to take more of the request content, and every byte of THIS call that moves
- * restarts the wait (on HTTP/2 and HTTP/3 other calls' traffic and pings do not). Time in which the application itself does not read, or does
+ * restarts the wait (on HTTP/2 and HTTP/3 other calls' traffic, pings and a frame header that is not whole do not). Time in which the application itself does not read, or does
  * not give the next piece of its request, does not count. The end is `HttpResult.NoResponse` of [com.ditchoom.http.Silent] (or, for content
  * already begun, an incomplete one ending in `End.Lost(LossKind.CallSilent)`); HTTP/1.1 ends the connection, HTTP/2 and HTTP/3 reset only the
  * stream. After an upgrade or a CONNECT the protocol that took over sets its own. Connecting has its own budget.

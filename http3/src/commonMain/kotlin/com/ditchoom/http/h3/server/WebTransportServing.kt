@@ -4,6 +4,7 @@ package com.ditchoom.http.h3.server
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.http.Authority
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3ErrorCode
@@ -68,12 +69,13 @@ internal class WebTransportServing(
 ) {
     /**
      * Serves the Extended CONNECT on [stream] whose `:protocol` is [protocol] and whose decoded [fields] [reader] read;
-     * [encode] makes a response section for it. A token this end does not speak is [ConnectServed.NotWebTransport].
+     * [authority] is the one the request was read to be for; [encode] makes a response section for it. A token this end does not speak is [ConnectServed.NotWebTransport].
      */
     suspend fun serve(
         stream: H3Stream,
         reader: Http3StreamReader,
         fields: List<QpackHeaderField>,
+        authority: Authority,
         protocol: String,
         encode: suspend (List<QpackHeaderField>) -> SectionToSend,
     ): ConnectServed {
@@ -120,7 +122,7 @@ internal class WebTransportServing(
             }
         val offer =
             WebTransportOffer(
-                authority = fields.first { it.name == ":authority" }.value,
+                authority = authority,
                 path = fields.firstOrNull { it.name == ":path" }?.value ?: "/",
                 origin =
                     fields.firstOrNull { it.name == "origin" }?.let { WebTransportOrigin.Present(it.value) } ?: WebTransportOrigin.Absent,

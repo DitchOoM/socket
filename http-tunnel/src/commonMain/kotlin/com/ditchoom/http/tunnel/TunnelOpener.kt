@@ -130,7 +130,10 @@ public sealed interface TunnelRefusal {
     /** The HTTP/2 connection runs as many streams as the server allows: try again once one ends, or use another connection. */
     public data object Busy : TunnelRefusal
 
-    /** No answer came: the connection could not be made, or ended first, as [failure] says (an `End`, or why no link was made). */
+    /**
+     * No answer came: the connection could not be made, or ended first, as [failure] says (an `End`, or why no link was made); or it is
+     * there and the server did not answer in time ([com.ditchoom.outcome.DeadlinePassed]): that tunnel was abandoned.
+     */
     @Value
     public class Unavailable(
         public val failure: Failure,

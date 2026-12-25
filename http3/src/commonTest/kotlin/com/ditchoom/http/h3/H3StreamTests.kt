@@ -9,6 +9,7 @@ import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -17,6 +18,9 @@ import kotlin.time.Duration.Companion.seconds
 
 /** The seam's stream keeps QUIC's own stream exceptions behind HTTP/3's transport failures. */
 class H3StreamTests {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     @Test
     fun aReadAfterThisSideStoppedReadingIsATypedTransportFailure() =
         recordedTest {

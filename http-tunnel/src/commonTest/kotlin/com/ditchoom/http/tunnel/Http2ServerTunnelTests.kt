@@ -512,4 +512,22 @@ class Http2ServerTunnelTests {
         }
 
     private suspend fun BidiStream.readEnd(): End = readEach { readString() }
+
+    /** A tunnel is quiet for as long as its two ends like: the server's limit on a request's content is not one on it. */
+    @Test
+    fun aTunnelsReadsHaveNoLimitFromTheServersReadPolicy() =
+        inTest {
+            val seen = CompletableDeferred<com.ditchoom.io.Deadline>()
+            val rig =
+                rig {
+                    serveTunnel {
+                        seen.complete(readPolicy)
+                        readEach { skip() }
+                    }
+                }
+            assertIs<com.ditchoom.io.Deadline.Within>(Http2ServerOptions.Default.readPolicy)
+            rig.stream().close()
+            assertEquals<com.ditchoom.io.Deadline>(com.ditchoom.io.Deadline.UntilClosed, seen.await())
+            rig.finish()
+        }
 }

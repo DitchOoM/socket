@@ -8,8 +8,10 @@ import com.ditchoom.http.h3.countedPool
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -21,6 +23,9 @@ import kotlin.time.Duration.Companion.seconds
  * connection serves on. The fourth, a stream for an unknown session, is CHANGED and lives in [WebTransportServerRoutingTests].
  */
 class WebTransportServerStallTests {
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private val cancelled = Disposition.Reset(Http3ErrorCode.REQUEST_CANCELLED)
 
     @Test

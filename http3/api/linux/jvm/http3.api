@@ -308,6 +308,20 @@ public final class com/ditchoom/http/h3/Http3Fault$GoawayIncreased : com/ditchoo
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/h3/Http3Fault$HostNotAuthority : com/ditchoom/http/h3/Http3Violation {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/Http3Fault$HostNotAuthority;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-Sj986dQ ()I
+	public fun getCode ()Lcom/ditchoom/outcome/WireCode;
+	public fun getErrorCode ()J
+	public fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
+	public fun getPath ()Ljava/lang/String;
+	public fun getSpec-DIBllUo ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/h3/Http3Fault$InvalidContentLength : com/ditchoom/http/h3/Http3Violation {
 	public fun <init> (Ljava/lang/String;)V
 	public fun describe ()Ljava/lang/String;
@@ -454,6 +468,20 @@ public final class com/ditchoom/http/h3/Http3Fault$QpackBlockedStreamsExceeded :
 	public fun getErrorCode ()J
 	public fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
 	public final fun getLimit ()J
+	public fun getPath ()Ljava/lang/String;
+	public fun getSpec-DIBllUo ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/Http3Fault$SecondHost : com/ditchoom/http/h3/Http3Violation {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/Http3Fault$SecondHost;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-Sj986dQ ()I
+	public fun getCode ()Lcom/ditchoom/outcome/WireCode;
+	public fun getErrorCode ()J
+	public fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
 	public fun getPath ()Ljava/lang/String;
 	public fun getSpec-DIBllUo ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -2404,7 +2432,6 @@ public final class com/ditchoom/http/h3/server/Http3ServerConnection$Companion {
 }
 
 public abstract interface class com/ditchoom/http/h3/server/Http3ServerExchange : com/ditchoom/http/server/ServerExchange {
-	public abstract fun getAuthority-CWHblLA ()Ljava/lang/String;
 	public abstract fun getScheme-Dap4Ng8 ()Ljava/lang/String;
 	public abstract fun reset-n2Z7yns (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -3201,7 +3228,7 @@ public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportOb
 public final class com/ditchoom/http/h3/webtransport/WebTransportOffer {
 	public final fun accept (Lcom/ditchoom/http/h3/webtransport/WebTransportAnswer;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun accept$default (Lcom/ditchoom/http/h3/webtransport/WebTransportOffer;Lcom/ditchoom/http/h3/webtransport/WebTransportAnswer;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun getAuthority ()Ljava/lang/String;
+	public final fun getAuthority-CWHblLA ()Ljava/lang/String;
 	public final fun getHeaders ()Lcom/ditchoom/sansio/Fields;
 	public final fun getOfferedSubprotocols ()Ljava/util/List;
 	public final fun getOrigin ()Lcom/ditchoom/http/h3/webtransport/WebTransportOrigin;
@@ -3406,9 +3433,10 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportReject$Rejected
 }
 
 public final class com/ditchoom/http/h3/webtransport/WebTransportRequest {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lcom/ditchoom/sansio/Fields;Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramDelivery;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lcom/ditchoom/sansio/Fields;Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramDelivery;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getAuthority ()Ljava/lang/String;
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lcom/ditchoom/sansio/Fields;Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramDelivery;Lcom/ditchoom/io/Deadline;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lcom/ditchoom/sansio/Fields;Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramDelivery;Lcom/ditchoom/io/Deadline;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAnswerWait ()Lcom/ditchoom/io/Deadline;
+	public final fun getAuthority-CWHblLA ()Ljava/lang/String;
 	public final fun getDatagrams ()Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramDelivery;
 	public final fun getHeaders ()Lcom/ditchoom/sansio/Fields;
 	public final fun getPath ()Ljava/lang/String;

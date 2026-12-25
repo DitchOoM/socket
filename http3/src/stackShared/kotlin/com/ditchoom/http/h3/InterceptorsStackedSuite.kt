@@ -298,7 +298,9 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
             wrapTestBody {
                 val probe = Probe()
                 http3(connectionOptions.withInterceptor(probe)) {
-                    assertIs<WebTransportConnect.Established<*>>(connectWebTransport(WebTransportRequest("localhost", "/wt")) { })
+                    assertIs<WebTransportConnect.Established<*>>(
+                        connectWebTransport(WebTransportRequest(Authority("localhost"), "/wt")) { },
+                    )
                 }
                 assertEquals(1, probe.count("SessionOpen"), "${probe.calls}")
                 assertEquals(0, probe.count("StreamOpen"), "${probe.calls}")
@@ -311,7 +313,9 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
             wrapTestBody {
                 http3(connectionOptions.withInterceptor(Breaks("SessionOpen"))) {
                     val refused =
-                        assertIs<WebTransportConnect.Intercepted>(connectWebTransport(WebTransportRequest("localhost", "/wt")) { })
+                        assertIs<WebTransportConnect.Intercepted>(
+                            connectWebTransport(WebTransportRequest(Authority("localhost"), "/wt")) { },
+                        )
                     assertEquals(BusyKind.Queue, assertIs<Busy>(refused.failure).what)
                 }
             }

@@ -310,7 +310,7 @@ public enum class H2Flood {
     /** RST_STREAMs this side sent for the peer's malformed requests and frames (CVE-2025-8671). */
     MadeYouReset,
 
-    /** CONTINUATION frames, or bytes, or time of one header block (CVE-2024-27316). */
+    /** CONTINUATION frames, or bytes, or time of one header block (CVE-2024-27316), or the time of one frame that is not whole. */
     Continuation,
 
     /** PING frames the connection owes answers to (CVE-2019-9512); reading stops until they are written. */

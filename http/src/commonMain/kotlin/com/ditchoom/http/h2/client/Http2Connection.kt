@@ -10,6 +10,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.client.HttpBusy
@@ -190,6 +191,19 @@ public class Http2Connection internal constructor(
         val lane = ask(StreamLane(core, Start.Tunnel(connect), withBody = true)).orReturn { return Outcome.failed(it) }
         return Outcome.ok(TunnelHandle(lane))
     }
+
+    /**
+     * The server's answer to [tunnel], for an opener of tunnels: at most [wait] in all, which nothing the server sends before the answer starts
+     * again. The connection's own read policy has no part in it.
+     */
+    @InternalHttpApi
+    public suspend fun answerTo(
+        tunnel: Http2Tunnel,
+        wait: Deadline,
+    ): Outcome<Http2Response> =
+        when (tunnel) {
+            is TunnelHandle -> tunnel.answer(wait)
+        }
 
     private suspend fun start(
         request: RequestHead,

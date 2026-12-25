@@ -92,7 +92,8 @@ public suspend fun Http2ServerExchange.serveTunnel(
 public class H2ServedTunnelStream internal constructor(
     private val stream: ServedStream,
 ) : TunnelStream {
-    override val readPolicy: Deadline get() = stream.readPolicy
+    // Not the server's readPolicy: that is a limit on a request's content, and a tunnel is quiet for as long as its two ends like.
+    override val readPolicy: Deadline get() = Deadline.UntilClosed
     override val writePolicy: Deadline get() = stream.writePolicy
 
     @com.ditchoom.io.InternalIoApi

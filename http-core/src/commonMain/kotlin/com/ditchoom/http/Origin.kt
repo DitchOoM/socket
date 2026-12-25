@@ -347,7 +347,8 @@ private fun parseUrl(text: String): UrlParse {
         }
     val defaultPort = if (https) DEFAULT_HTTPS_PORT else DEFAULT_HTTP_PORT
     val port =
-        if (hostEnd >= authority.length) {
+        // RFC 3986 section 3.2.3: `http://h:/` has a colon and no port, which is no port at all.
+        if (hostEnd >= authority.length || hostEnd == authority.length - 1 && authority[hostEnd] == ':') {
             defaultPort
         } else if (authority[hostEnd] != ':') {
             return invalid(UrlProblem.BadHost(HostProblem.Forbidden(hostEnd), authorityStart))

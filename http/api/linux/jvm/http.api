@@ -544,6 +544,7 @@ public final class com/ditchoom/http/h2/client/Http2Call$DefaultImpls {
 }
 
 public final class com/ditchoom/http/h2/client/Http2Connection {
+	public final fun answerTo-lPfEYJk (Lcom/ditchoom/http/h2/client/Http2Tunnel;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun close (Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun close$default (Lcom/ditchoom/http/h2/client/Http2Connection;Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun exchange-lPfEYJk (Lcom/ditchoom/http/RequestHead;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

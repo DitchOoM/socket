@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.AuthorityRules
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
@@ -14,6 +15,7 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.NamedFields
 import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.Pseudo
+import com.ditchoom.http.RequestAuthority
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Scheme
@@ -51,11 +53,39 @@ internal class ServerRequestView(
 
     override fun pathBytes(): ReadBuffer = pseudoView(Pseudo.Path)
 
-    override fun authorityBytes(): ReadBuffer {
-        if (decoder.hasPseudo(Pseudo.Authority)) return pseudoView(Pseudo.Authority)
+    // Where the authority stands in the arena, settled by [settleAuthority]; both the same when the request names none.
+    private var authorityStart = 0
+    private var authorityEnd = 0
+
+    override val authority: RequestAuthority get() = RequestAuthority.of(arena, authorityStart, authorityEnd)
+
+    /**
+     * Reads the request's authority once, before anything of it is handed up (RFC 9113 section 8.3.1): `:authority`, else Host, each a Host
+     * field value (RFC 9110 section 7.2). False for a malformed request: one of them is no such value, there are two Hosts, or Host names
+     * another host or port than `:authority`.
+     */
+    fun settleAuthority(): Boolean =
+        AuthorityRules.withHost(decoder.fields, none = { settleAuthority(NO_HOST) }, second = { false }, one = { settleAuthority(it) })
+
+    private fun settleAuthority(host: Int): Boolean {
         val f = decoder.fields
-        for (i in 0 until f.size) if (f.nameIs(i, FieldNames.Host)) return f.value(i)
-        return ReadBuffer.EMPTY_BUFFER
+        val named = decoder.hasPseudo(Pseudo.Authority)
+        authorityStart = 0
+        authorityEnd = 0
+        if (named) {
+            authorityStart = decoder.pseudoStart(Pseudo.Authority)
+            authorityEnd = decoder.pseudoEnd(Pseudo.Authority)
+        } else if (host != NO_HOST) {
+            authorityStart = f.valueStart(host)
+            authorityEnd = f.valueEnd(host)
+        }
+        if (!AuthorityRules.isAuthority(arena, authorityStart, authorityEnd)) return false
+        if (!named || host == NO_HOST) return true
+        val from = f.valueStart(host)
+        val to = f.valueEnd(host)
+        if (authorityStart == authorityEnd || from == to) return authorityStart == authorityEnd && from == to
+        val port = AuthorityRules.defaultPort(arena, decoder.pseudoStart(Pseudo.Scheme), decoder.pseudoEnd(Pseudo.Scheme))
+        return AuthorityRules.agree(arena, authorityStart, authorityEnd, arena, from, to, port)
     }
 
     override val fields: NamedFields get() = decoder.fields
@@ -63,7 +93,8 @@ internal class ServerRequestView(
     override fun toHead(factory: BufferFactory): RequestHead {
         val f = decoder.fields
         val list = FieldList(factory)
-        var hasHost = false
+        val named = decoder.hasPseudo(Pseudo.Authority)
+        if (named) list.addBinary(FieldNames.Host, pseudoView(Pseudo.Authority))
         var crumbs = 0
         var crumbBytes = 0
         for (i in 0 until f.size) {
@@ -72,13 +103,11 @@ internal class ServerRequestView(
                     crumbs++
                     crumbBytes += f.valueEnd(i) - f.valueStart(i)
                 }
-                else -> {
-                    if (f.nameIs(i, FieldNames.Host)) hasHost = true
-                    list.addBinary(f.name(i), f.value(i))
-                }
+                // The same host and port in other words at most ([settleAuthority]): the head says the one.
+                named && f.nameIs(i, FieldNames.Host) -> Unit
+                else -> list.addBinary(f.name(i), f.value(i))
             }
         }
-        if (!hasHost && (decoder.hasPseudo(Pseudo.Authority))) list.addBinary(FieldNames.Host, pseudoView(Pseudo.Authority))
         if (crumbs > 0) joinCrumbs(list, factory, crumbs, crumbBytes)
         val target =
             if (kind === RequestKind.Plain) {
@@ -124,8 +153,11 @@ internal class ServerRequestView(
         if (k === RequestKind.Plain) return ""
         if (!decoder.hasPseudo(Pseudo.Authority)) return ""
         val text = latin1Of(arena, decoder.pseudoStart(Pseudo.Authority), decoder.pseudoEnd(Pseudo.Authority))
-        if (k !is RequestKind.ExtendedConnect || hasPort(text)) return text
-        return text + (if (k.scheme == Scheme.Http) ":80" else ":443")
+        if (k !is RequestKind.ExtendedConnect) return text
+        // A colon with no digits names no port (RFC 3986 section 3.2.3): the scheme's default stands.
+        val bare = text.removeSuffix(":")
+        if (hasPort(bare)) return bare
+        return bare + (if (k.scheme == Scheme.Http) ":80" else ":443")
     }
 
     private fun hasPort(authority: String): Boolean = authority.lastIndexOf(':') > authority.lastIndexOf(']')
@@ -146,3 +178,6 @@ internal class ServerRequestView(
 
     override fun toString(): String = "H2ReceivedRequest($method, fields=${decoder.fields.size})"
 }
+
+/** [ServerRequestView.settleAuthority]: the request has no Host field. */
+private const val NO_HOST = -1
