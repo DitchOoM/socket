@@ -6,7 +6,6 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.TransportConfig
@@ -42,7 +41,6 @@ abstract class TlsMainThreadSafetyScenarios(
                             Dial("localhost", server.port),
                             TransportConfig.Default,
                             tls = TlsConfig.Default,
-                            options = TcpOptions.Default.withNoDelay(),
                         ) {
                             val socket = this
                             socket.write { writeText("hello") }.getOrElse { error("not written: $it") }
@@ -55,7 +53,6 @@ abstract class TlsMainThreadSafetyScenarios(
                         Dial("localhost", server.port),
                         TransportConfig.Default,
                         tls = TlsConfig.Insecure,
-                        options = TcpOptions.Default.withNoDelay(),
                     ) {
                         val socket = this
                         assertOnMainLike("TLS connect")

@@ -9,7 +9,9 @@ import reactor.blockhound.BlockHound
 import reactor.blockhound.BlockingOperationError
 import reactor.blockhound.integration.BlockHoundIntegration
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedTransferQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -109,7 +111,8 @@ fun runOnMainLike(
 ) {
     MainThreadSafety.install()
     MainThreadSafety.drain()
-    val executor = Executors.newSingleThreadScheduledExecutor { MainLikeThread(it) }
+    // A queue without a lock: whoever resumes a coroutine here, a loop's thread too, never waits for the one that takes from it.
+    val executor = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, LinkedTransferQueue()) { MainLikeThread(it) }
     var failure: Throwable? = null
     try {
         recordedBlocking {

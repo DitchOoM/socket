@@ -22,7 +22,6 @@ import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.read
 import com.ditchoom.tcp.TcpConfig
-import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.connectTcp
@@ -175,7 +174,6 @@ abstract class NetworkHarnessTestSuite {
                     val config =
                         TcpConfig.client(
                             TransportConfig.Default.withConnectTimeout(5.seconds.scaled),
-                            options = TcpOptions.Default.withNoDelay(),
                         )
                     val refused =
                         connectTcp(

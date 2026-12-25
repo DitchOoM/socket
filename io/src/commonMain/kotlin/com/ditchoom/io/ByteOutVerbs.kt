@@ -26,6 +26,11 @@ import kotlin.coroutines.coroutineContext
  * The failure is the [com.ditchoom.outcome.End] the link came to, or [com.ditchoom.outcome.DeadlinePassed] once [policy]'s
  * bound passed. A bound that passes before any byte of [bytes] left leaves the link as it was (nothing of the message is out);
  * one that passes with part of them out ends the link.
+ *
+ * On a TCP socket each awaited write goes out at once (no-delay is always on, the system never holds a small one back to join
+ * it to the next), so a flood of tiny writes, each awaited, sends a segment each. Many small messages belong in [write] with a
+ * codec, or in one buffer built with `write { ... }`. A gathered write ([ByteSegments]) is not one message under TLS on the JVM, Android and
+ * native Linux: each of its buffers is sealed as a record of its own.
  */
 suspend inline fun ByteOut.write(
     bytes: ReadBuffer,
