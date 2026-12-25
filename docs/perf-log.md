@@ -70,6 +70,12 @@ writes p50 44.7 ms -> 1.7 ms (clear); 100 awaited 16 B writes then the answer p5
 - Not measured: Android on a network path (loopback only), Windows over a wire, Windows with a delayed-ACK peer; the Linux and Apple numbers are those of `tcp-merge-writes-2026-12-23`.
 
 Rig: Android phone, Node on a 36-core arm64 Mac, Windows JVM (JDK 25) on x64; `TcpNoDelayAb` (5 rounds, 2 s a flood, 50 to 200 requests a cell, the order turned each round); base 30a5260036, new this commit.
+## 2026-12-25 TLS idle connection: +40 B for the bound of a write and of a read (bf77eca438 -> this branch)
+
+Perf (live bytes an idle connection keeps, measured on x64 Linux, JDK 25, slope 1,000 -> 4,000 connections, `:tcp:retainedMemoryTest`): tls-client 9,168 -> 9,208, tls-client-parked 10,054 -> 10,092, tls-server-no-read 10,308 -> 10,348, tls-server-parked 10,856 -> 10,896, session-tls 15,887 -> 15,923. Plain rows +8 or less (noise). CI measured 10,362 for tls-server-no-read, 2 B over its gate.
+
+Cause: `TlsRecords` holds the one bound of a write (`writeAsked`, `writeBegan`) and of a read (`wait`, `waitBegan`, `passesLate`) in five fields (782fb8c042, b118b4a267). They are what a write or a read needs to say how much of its bound is left, kept so that an operation allocates nothing; `ServerFlight` is a local of the handshake and is not kept. Gates of the five TLS rows are the measured value + 60 B, rounded up to ten. Rows with less than 30 B left before: tls-client-parked (18), tls-server-no-read (12), tls-server-parked (15), session-tls (17).
+
 ## 2026-12-24 What an idle connection keeps: 0.4 to 1.6 KB less, and gates that see one object more (30a5260036 -> this branch)
 
 Perf (bytes of heap an idle connection keeps, JVM on an arm64 Mac, slope from 1,000 to 4,000 connections, QUIC to 10,000; heap at 42f4e2deb6 of 12-22 -> heap at
