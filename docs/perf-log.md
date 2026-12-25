@@ -39,6 +39,21 @@ processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000
 
 
 
+## 2026-12-25 b5/a14-apple-pool: a loop's pass has an autorelease pool of its own on Apple, and a link's sends make no Kotlin block (ebafe725b6 -> this branch)
+
+Perf (median old -> new, range of 8 interleaved rounds, one process a side a round, native Mac, loopback): sends on a Network.framework link, one datagram a pass 165k [112k..190k] -> 167k
+[115k..181k] datagrams/s, eight a pass 164k [114k..208k] -> 167k [104k..202k]; QUIC bulk 847 [632..928] -> 886 [611..972] MiB/s; QUIC 64 B round trip p50 79.2 [77.5..94.6] -> 78.1 [74.2..238] us;
+UDP echo p50 53.2 [49.7..156] -> 54.8 [49.3..78.7] us; TCP round trip p50 50.8 [50.2..68.1] -> 50.6 [49.9..56.1] us; TCP burst 317k [304k..320k] -> 313k [302k..320k] messages/s: all within noise.
+Kotlin objects an operation: a send 10.75 -> 8.75, a pass of eight 13.3 -> 10.1, QUIC round trip 40.3 -> 36.3, QUIC bulk of 16 MiB 8641 -> 8103 (clear). TCP: the same.
+A pass of eight datagrams hands 18 fewer small blocks (648 B) and 2 fewer Kotlin objects to Objective-C.
+Rig: Mac, 36 cores, other programs running (load 8 to 15), K/N release executables; base ebafe725b6.
+
+- A turn (`withinTurn`) costs 7 to 8 ns in a debug binary and allocates nothing; a loop that sleeps is not woken for it.
+- Still made for each operation, and drained by the dispatch queue or the coroutine dispatcher it runs on: a TCP write 2 blocks (68 B), a TCP write and a read 6 blocks (312 B), a datagram that
+  arrives on a Network.framework connection one lambda with its holder and block. Not changed here.
+- Network.framework is still given one completion block and one `dispatch_data` for each datagram, made in C and freed when the send completed.
+- The link sends were measured with a benchmark that is not committed. Not measured: iOS devices, a network path.
+
 ## 2026-12-24 b5/a14-nodelay: TCP_NODELAY always on, `withNoDelay` removed (30a5260036 -> this commit)
 
 Perf (median Nagle -> no-delay, range of 5 interleaved rounds, both ends, on-device loopback). Android phone (ART): 16 B awaited writes, one writer 141k [134k..162k] -> 61k [59k..70k]
@@ -83,6 +98,19 @@ read parked 5,147 -> 5,370 -> 4,607; a TCP server's 4,968 -> 5,209 -> 4,566, par
 
 Rig: a 36-core arm64 Mac and an x64 Linux box, JDK 25, loopback. Not measured: QUIC on Linux here (the box's ports were taken; CI measures it), native, Android, speed
 on Linux, and rows for HTTP/1.1 and HTTP/2, which do not exist.
+## 2026-12-24 HTTP/3: every wait has one end; a small GET allocates 96 B less, its time is the same (30a5260036 -> 4c9585c564)
+
+Perf (median of 14 rounds, old -> new): allocated per request, a GET of 64 B 12,262 -> 12,166 B, lower in 14 of 14 rounds (clear); a GET of 64 KiB
+17,711 -> 17,136 B (within noise). p50 of 64 B 144 -> 119 us, pair ratio 0.97; of 64 KiB 370 -> 289 us, ratio 1.01; processor time per request ratio 0.93 and
+0.93 (all within noise). A neutral WebTransport read costs 112 B beside the core's, 120 B before.
+Rig: 36-core arm64 Mac, JDK 25, loopback, client and server in one process, one request at a time, 20,000 and 6,000 requests measured after as many to warm
+up; three sides rotating, the third the old code again.
+
+- The old code against itself had ratios of 1.04 and 1.21 for the same p50: the machine ran other builds, and nothing under about 20 % is seen here.
+- An earlier set of 10 pairs at a higher load had the new side at 1.32 and 1.17 of the old p50, without a control. The 14 rounds with one do not
+  show it again.
+- What made it less: a piece of content is read in one suspended frame above the reader's, two before. The first version, with a frame of its own for a
+  wait and a copy of its end in the reader's, allocated 96 B a small GET more than the old code.
 
 ## 2026-12-24 5.0.0-alpha13 against 5.0.0-alpha12: latency and throughput the same; one large value through a codec costs more (34597f45db -> 61a9c35597)
 
